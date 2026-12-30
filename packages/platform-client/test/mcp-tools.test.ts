@@ -200,6 +200,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   get_feedback_theme: { organisation: 'acme', project: 'NEX', theme: 'THM-3' },
   write_programme_week: { markdown: 'The bank has 3 open points.', requestId: 'week-52-page' },
   note_for_next_run: { changes: [{ part: 'decided', text: 'Adam, 12 December: the rounding is not a problem.' }, { note: 3, text: 'The export takes 4 s.' }, { note: 4 }], requestId: 'notes-of-run-7' },
+  note_only_on_paper: { promises: [{ says: 'A refund is paid within 30 days.', fileId: '0b9ad7f5-9d57-4d3f-8c38-0d6f4f4f2c11', section: 'Refunds', quote: 'We pay a refund within 30 days.' }], requestId: 'promises-of-area-7' },
   read_learning_places: { from: 26 },
   note_learning_patterns: { patterns: [{ saw: 'People asked to add what happens when a step fails.', skill: 'write-requirements', places: [1, 4, 9] }, { pattern: 1, places: [30] }], requestId: 'patterns-of-run-7' },
   propose_improvement: { kind: 'change_skill', skill: 'write-requirements', saw: 'People asked to add what happens when a step fails.', places: [1, 4, 9, 30], edits: [{ find: '- Ask once.', put: '- Ask once.\n- Say what happens when a step fails.' }], requestId: 'proposal-of-run-7' },
@@ -209,7 +210,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("a hundred and thirty-one tools (PGE-7's one, CWK-8's two, KNW-5's two, CNX-12's two, OLD-8's one, SHL-3's one, DFT-2's one, LNK-1's one, LRN-4's three, LRN-3's one, DOC-7's two, the one that asks other systems, SCP-3's one, STU-3's six, SCP-14's one, SCP-10's one, IMP-9's one, DBR-7's one, SCP-6's one, DBR-10's four, DBR-2's one, RPO-10's two, RPL-8's one, IMP-8's two, RPL-9's one, SCP-12's two, JSY-3's two, DSI-5's one, CIX-8's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-6's one, RPL-7's one, SGN-4.2's two, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => { 
+  test("a hundred and thirty-two tools (SOU-1's one, PGE-7's one, CWK-8's two, KNW-5's two, CNX-12's two, OLD-8's one, SHL-3's one, DFT-2's one, LNK-1's one, LRN-4's three, LRN-3's one, DOC-7's two, the one that asks other systems, SCP-3's one, STU-3's six, SCP-14's one, SCP-10's one, IMP-9's one, DBR-7's one, SCP-6's one, DBR-10's four, DBR-2's one, RPO-10's two, RPL-8's one, IMP-8's two, RPL-9's one, SCP-12's two, JSY-3's two, DSI-5's one, CIX-8's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-6's one, RPL-7's one, SGN-4.2's two, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => { 
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -336,6 +337,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'create_feedback_theme',
       'write_programme_week',
       'note_for_next_run',
+      'note_only_on_paper',
       'read_learning_places',
       'note_learning_patterns',
       'propose_improvement',
@@ -343,7 +345,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'update_feedback_theme',
       'merge_feedback_themes',
     ])
-    expect(SPECS_MCP_TOOL_NAMES.length).toBe(131)
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(132)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
@@ -780,8 +782,17 @@ describe('SPECS_MCP_TOOLS', () => {
     expect([pattern({ places: [4] }), pattern({ ...base, places: [] }), pattern({ pattern: 11, places: [4] }), ok('note_learning_patterns', { patterns: [] }), ok('note_learning_patterns', { patterns: Array.from({ length: 11 }, () => base) })]).toEqual([false, false, false, false, false])
   })
 
+  test('SOU-1: note_only_on_paper names a file or a ticket for each promise, and takes promises, what the code does after all, or both', () => {
+    const ok = (input: unknown) => SPECS_MCP_TOOLS.note_only_on_paper.input.safeParse(input).success
+    const promise = { says: 'A refund is paid within 30 days.', quote: 'We pay within 30 days.' }
+    const inCode = [{ promise: DOC, where: 'src/refunds/pay.ts:10-14' }]
+    expect([ok({ promises: [{ ...promise, fileId: DOC }] }), ok({ promises: [{ ...promise, fileId: DOC, section: 'Refunds' }], inCode }), ok({ promises: [{ ...promise, ticket: 'SHOP-14', comment: 2 }] }), ok({ inCode })]).toEqual([true, true, true, true])
+    expect([ok({}), ok({ promises: [] }), ok({ promises: [promise] }), ok({ promises: [{ ...promise, fileId: DOC, ticket: 'SHOP-14' }] }), ok({ promises: [{ ...promise, fileId: DOC, comment: 2 }] })]).toEqual([false, false, false, false, false])
+    expect([ok({ promises: [{ ...promise, fileId: DOC, says: 'Two\nlines' }] }), ok({ promises: [{ ...promise, fileId: DOC, quote: '' }] }), ok({ inCode: [{ promise: DOC, where: '' }] }), ok({ promises: Array.from({ length: 21 }, () => ({ ...promise, fileId: DOC })) })]).toEqual([false, false, false, false])
+  })
+
   test("AGT-4.2: read_chat_attachment is a read of the chat's own client, by a file id and a cursor", () => {
-    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_connected_system', 'read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases', 'report_difference', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'read_program', 'record_screen', 'record_try', 'note_program', 'read_package', 'read_package_format', 'read_business_map', 'read_documents', 'read_test_report', 'read_ready_connections', 'propose_systems', 'propose_package_change', 'write_programme_week', 'note_for_next_run', 'read_learning_places', 'note_learning_patterns', 'propose_improvement', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_connected_system', 'read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases', 'report_difference', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'read_program', 'record_screen', 'record_try', 'note_program', 'read_package', 'read_package_format', 'read_business_map', 'read_documents', 'read_test_report', 'read_ready_connections', 'propose_systems', 'propose_package_change', 'write_programme_week', 'note_for_next_run', 'note_only_on_paper', 'read_learning_places', 'note_learning_patterns', 'propose_improvement', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
     expect(SPECS_MCP_TOOLS.read_chat_attachment.access).toBe('read')
     expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain('read_chat_attachment')
     const input = SPECS_MCP_TOOLS.read_chat_attachment.input

@@ -3,11 +3,11 @@ import { type ReactNode, useId } from 'react'
 import { withLateTexts } from '../../i18n/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useTexts } from '../../state/console.tsx'
-import { areaPath } from '../../state/address.ts'
 import { LinkButton } from '../../ui/Link.tsx'
 import { nameOf } from '../picture/words.ts'
 import { Dot } from '../pages/StateMark.tsx'
 import type { From } from './from.ts'
+import { repeatPath } from './path.ts'
 import { quoted } from './words.ts'
 
 const STUDIO = { path: 'runs/in-studio', load: async () => (await withLateTexts(import('./InStudio.tsx'), 'caseTests', 'repeat')).InStudio }
@@ -22,9 +22,6 @@ export interface RepeatCardProps {
   /** What the run is called, where the area makes tests out of its cases for Studio. */
   studio: string | null
 }
-
-/** The address of the page that says what a repeat would do, before anybody decides. */
-export const repeatPath = (area: string, run: string, key: string): string => `${areaPath(area, 'runs', run, 'repeat')}?step=${encodeURIComponent(key)}`
 
 export function RepeatCard({ area, run, isOver, from, again, studio }: RepeatCardProps) {
   const { t } = useTexts()

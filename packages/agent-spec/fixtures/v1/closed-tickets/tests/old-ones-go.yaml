@@ -1,0 +1,8 @@
+id: old-ones-go
+title: What was never there is no mistake
+workflow: tidy-up
+at: 2027-02-01T09:00:00Z
+input: { tickets: [1, 2] }
+expect:
+  result: done
+  output: ["len(${output.tickets}) == 2", 'len(where(${output.tickets}, "wasThere", "==", true)) == 0']

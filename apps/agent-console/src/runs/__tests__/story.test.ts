@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { RunEvent } from '@nexgile/agent-runtime/contracts'
 import { decimalOf, indexRun, unitsOf } from '../run-index.ts'
 import { stepLines } from '../steps.ts'
-import { keyOf, storyOf, type StoryItem, type StoryLine } from '../story.ts'
+import { keyOf, lineAbout, storyOf, type StoryItem, type StoryLine } from '../story.ts'
 import { NO_NAMES, type RunEventView, type RunNames } from '../types.ts'
 import { placeOf } from '../words.ts'
 import { begin, end, finished, lines, minutes, NAMES, started, views, wordsFor } from './made-up.ts'
@@ -46,6 +46,37 @@ test('at every moment of a run each line of its story has a key of its own, also
   // both stand there while the first step of the branch is under way, with the number of the same event
   const now = events.slice(0, REFUND.findIndex((event) => event.type === 'step.started' && event.step === 'book') + 1)
   expect(tell(now).slice(-2)).toEqual(['  Allowed or not: The refund is allowed.', '… “Book the refund” is under way.'])
+})
+
+describe('the line about an event, to which the reason of a judge leads (EVA-1)', () => {
+  const at = (events: readonly RunEventView[], number: number) => {
+    const found = lineAbout(storyOf(events, wordsFor('en', events)), events, number)
+    return found && [...found.inside.map(({ text }) => text), found.line.text]
+  }
+  const numberOf = (events: readonly RunEventView[], is: (event: RunEvent) => boolean): number => events.find(({ event }) => event.type !== 'newer' && is(event))!.number
+  const events = views(REFUND)
+
+  test('is the one that says what came of the call, although the judge names the one that asked for it', () => {
+    const told = tell(events)
+    const [invoice, book] = ['invoice', 'book'].map((key) => at(events, numberOf(events, (event) => event.type === 'action.asked' && event.requestKey === key)))
+    expect([invoice, book].map((one) => one!.length)).toEqual([1, 1])
+    expect(invoice![0]).toBe(at(events, numberOf(events, (event) => event.type === 'action.done' && event.requestKey === 'invoice'))![0]!)
+    expect(book![0]).toBe(at(events, numberOf(events, (event) => event.type === 'action.done' && event.requestKey === 'book'))![0]!)
+    expect(told.map((line) => line.slice(2))).toEqual(expect.arrayContaining(['“Invoice” was read.', '“Refund to the customer” was done. Receipt: R-1.']))
+    expect([invoice, book]).toEqual([['“Invoice” was read.'], ['“Refund to the customer” was done. Receipt: R-1.']])
+  })
+  test('of an answer is the one that says that the agent is done, and an approval keeps its own', () => {
+    expect(at(events, numberOf(events, (event) => event.type === 'step.finished' && event.step === 'read-letter'))).toHaveLength(1)
+    const approval = numberOf(events, (event) => event.type === 'approval.decided')
+    expect(lineAbout(storyOf(events, wordsFor('en', events)), events, approval)?.line.number).toBe(approval)
+  })
+  test('comes with the groups around it, so that they can be opened', () => {
+    const all = views([started, begin('orders', 'each'), begin('check/1', 'read'), asked('one', 'check/1', 'read:get-invoice'), done('one'), end('check/1'), begin('check/2', 'read'), asked('two', 'check/2', 'read:get-invoice'), done('two')])
+    expect(at(all, numberOf(all, (event) => event.type === 'action.asked' && event.requestKey === 'two'))).toHaveLength(3)
+  })
+  test('is not there for what the story leaves out, or for a number that no event has', () => {
+    expect([at(events, numberOf(events, (event) => event.type === 'step.started')), at(events, 9_999), lineAbout([], [], 1)]).toEqual([null, null, null])
+  })
 })
 
 describe('somebody outside the company is asked', () => {
@@ -561,7 +592,7 @@ test('whoever asks for an approval has a name that people know, and none out of 
     const events = views([started, begin('book', 'action'), asked('book', 'book'), { ...approvalAsked, askedBy } as RunEvent])
     return /(?:because|weil) (.*?)\.? (?:asks for one|das verlangt)/.exec(lines(storyOf(events, wordsFor(language, events))).join('\n'))?.[1]
   }
-  const all = { 'action:book': ['the action itself', 'die Aktion selbst'], 'rule:refund-allowed': ['“When a refund is allowed”', '„When a refund is allowed“'], 'calculation-check': ['the check of what a program worked out', 'die Prüfung dessen, was ein Programm ausgerechnet hat,'], 'company-check': ['a check of the company', 'eine Prüfung des Unternehmens'], 'content-check': ['the check of the content', 'die Prüfung des Inhalts'], 'documents-check': ['the check of the documents', 'die Prüfung der Dokumente'], 'taken-back-check': ['the check of what was taken back', 'die Prüfung dessen, was zurückgenommen wurde,'] }
+  const all = { 'action:book': ['the action itself', 'die Aktion selbst'], 'rule:refund-allowed': ['“When a refund is allowed”', '„When a refund is allowed“'], 'calculation-check': ['the check of what a program worked out', 'die Prüfung dessen, was ein Programm ausgerechnet hat,'], 'company-check': ['a check of the company', 'eine Prüfung des Unternehmens'], 'content-check': ['the check of the content', 'die Prüfung des Inhalts'], 'documents-check': ['the check of the documents', 'die Prüfung der Dokumente'], 'system-check': ['the connection to this system', 'die Verbindung zu diesem System'], 'taken-back-check': ['the check of what was taken back', 'die Prüfung dessen, was zurückgenommen wurde,'] }
   for (const [askedBy, words] of Object.entries(all)) expect([because('en', askedBy), because('de', askedBy)]).toEqual([words[0], words[1]])
 })
 
@@ -575,4 +606,22 @@ test('what a person is asked for on a computer has words of its own, with a larg
   expect(all('en')).toContain('approved something on the computer.')
   expect(all('de')).toContain('Etwas am Computer brauchte eine Freigabe, weil die Regel für Computer das verlangt.')
   expect(all('de')).toContain('Freigabe für etwas am Computer erteilt von')
+})
+
+test('a package that an agent wants on its workbench has words of its own, and only what a person has to know of the work stands in the story', () => {
+  const did = (more: object): RunEvent => ({
+    type: 'workbench.did', v: 1, step: 'book', number: 3, act: 'ask_for_package', on: null, with: null, folder: null, end: 'asks', code: null, says: null, output: null, outputBytes: 0, receipt: null, reached: [], refused: [], loaded: 0, files: [],
+    approvalId: 'approval-1', entries: 0, bytes: 0, ms: 20, ...more,
+  }) as unknown as RunEvent
+  const quiet = [did({ number: 1, act: 'run', end: 'done', approvalId: null }), did({ number: 2, act: 'run', end: 'failed', code: 1, approvalId: null })]
+  const loud = [did({ number: 4, act: 'run', end: 'refused', approvalId: null }), did({ number: 5, act: 'hand_out', end: 'done', approvalId: null })]
+  const events = views([started, begin('book', 'agent'), ...quiet, { ...approvalAsked, askedBy: 'workbench:book' } as RunEvent, did({}), approvalGiven, ...loud])
+  const all = (language: 'en' | 'de'): string => lines(storyOf(events, wordsFor(language, events))).join('\n')
+  expect(all('en')).toContain('A package for the workbench needed an approval, because the rule for packages asks for one.')
+  expect(all('en')).toContain('approved a package for the workbench.')
+  expect(all('de')).toContain('Ein Paket für die Werkbank brauchte eine Freigabe, weil die Regel für Pakete das verlangt.')
+  expect(all('en')).toContain('it was not allowed: run a command.')
+  expect(all('en')).toContain('hand out files.')
+  expect(all('en')).not.toContain('did this on the workbench: run a command.')
+  expect(all('en')).not.toContain('it did not work')
 })

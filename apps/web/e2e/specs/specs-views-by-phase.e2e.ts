@@ -307,6 +307,8 @@ test.describe('the work items by phase', () => {
     await page.getByRole('dialog').getByRole('textbox').fill('With days')
     await page.getByRole('dialog').locator('button[type="submit"]').click()
     await expect(page.locator('[data-view-select]')).toHaveText('With days')
+    // the address names the view some 30 ms after the page does; a load before that opens the list by phase
+    await expect(page).toHaveURL(/[?&]view=/)
     await reloadShown(page, all.team, row(page, 'SHOP-5'))
     await expect(cell(page, 'SHOP-5', 'due')).toBeVisible()
     await expect(cell(page, 'SHOP-5', 'priority')).toHaveCount(0)

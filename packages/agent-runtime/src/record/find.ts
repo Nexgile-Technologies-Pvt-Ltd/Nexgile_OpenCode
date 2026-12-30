@@ -11,7 +11,7 @@ import { opinionsOf } from './judged.ts'
 import { type PersonText, textsIn } from './person-text.ts'
 import { PrivatePartLost } from './private-part.ts'
 import { openRow, readCaseKey } from './run-record.ts'
-import { spokenIn, summariesIn } from './talk.ts'
+import { sheetsIn, spokenIn, summariesIn } from './talk.ts'
 import { createSealer, type Sealer } from '../content-checks/seal.ts'
 import { signOf } from '../content-checks/signs.ts'
 import { openHiddenValue } from '../content-checks/stored-hidden-values.ts'
@@ -28,7 +28,7 @@ export type FoundPlace =
   | { in: 'hidden'; sign: string }
   | { in: 'name'; runId: string }
   | { in: 'event'; runId: string; number: number; type: string }
-  | { in: 'row'; runId: string; what: HeldIn | 'sender' | 'note' | 'title' | 'message' | 'reply' | 'scan' | 'summary' | 'judge' | 'mark' | 'test'; name: string }
+  | { in: 'row'; runId: string; what: HeldIn | 'sender' | 'note' | 'title' | 'message' | 'reply' | 'scan' | 'summary' | 'sheet' | 'judge' | 'mark' | 'test'; name: string }
 
 export interface FoundCase {
   areaId: string
@@ -209,6 +209,13 @@ async function lookInto({ store, keys }: FindOptions, areaId: string, run: RunOf
   for (const { conversationId, number, holds } of await summariesIn(store, { areaId, runId }, caseKey)) {
     if (holds) add(seen, texts, holds as unknown as Json, { in: 'row', runId, what: 'summary', name: `${number}` })
     else if (caseKey) seen.notRead.push({ ...about(`summary ${number} of the conversation ${conversationId}`), message: 'its bytes are lost' })
+  }
+
+  for (const { conversationId, sheet, version, title, holds } of await sheetsIn(store, { areaId, runId }, caseKey)) {
+    const name = `${sheet}, version ${version}`
+    // the drawing of a diagram says what its text says
+    if (holds) add(seen, texts, [title, holds.kind === 'diagram' ? holds.text : (holds as unknown as Json)], { in: 'row', runId, what: 'sheet', name })
+    else if (caseKey) seen.notRead.push({ ...about(`the sheet ${name} of the conversation ${conversationId}`), message: 'its bytes are lost' })
   }
 
   // the rows say mostly the same once more: only what no event has is named

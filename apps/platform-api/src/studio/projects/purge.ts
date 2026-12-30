@@ -223,14 +223,16 @@ export const PARTS: readonly Part[] = [
 
 /**
  * Deletes the project and all that hangs on it, and says whether it is gone. `mayGo` is asked at the beginning of each transaction, with the day
- * on which somebody deleted the project. The project is held until the end of it, so nobody can bring it back meanwhile.
+ * on which somebody deleted the project. The project is held until the end of it, so nobody can bring it back meanwhile. One that has other
+ * branches goes after them: each is as large as a project, and has releases of its own that stay.
  */
 export async function purgeProject(inOrg: InOrg, projectId: string, mayGo: (tx: OrgTx, deletedAt: Date | null) => Promise<boolean> | boolean): Promise<boolean> {
   for (;;) {
     const done = await inOrg(async (tx) => {
-      const [project] = await tx.named('studio.projects.purge_lock')<{ deletedAt: Date | null }>`
-        select deleted_at as "deletedAt" from studio_projects where org_id = ${tx.orgId} and id = ${projectId} for no key update`
-      if (!project || !(await mayGo(tx, project.deletedAt))) return 'stays' as const
+      const [project] = await tx.named('studio.projects.purge_lock')<{ deletedAt: Date | null; hasBranches: boolean }>`
+        select deleted_at as "deletedAt", exists (select 1 from studio_projects b where b.org_id = p.org_id and b.branch_of = p.id) as "hasBranches" from studio_projects p
+        where p.org_id = ${tx.orgId} and p.id = ${projectId} for no key update of p`
+      if (!project || project.hasBranches || !(await mayGo(tx, project.deletedAt))) return 'stays' as const
       // A part that was full may have more. The next transaction looks at the ones before it again, which are empty
       for (const part of PARTS) if ((await part.go(tx, projectId, part.rows)).length >= part.rows) return null
       // what was told about a project of some people would be there again for those who lost their right, once nothing says that it is shut to them
@@ -309,6 +311,12 @@ const PARTS_OF_ORG: ReadonlyArray<{ table: string; rows: number; go: (tx: OrgTx,
       delete from studio_decision_table_versions where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_decision_table_versions where org_id = ${tx.orgId} limit ${rows})) returning 1`,
   },
   {
+    // each up to one megabyte, with its signed file
+    table: 'studio_mail_design_versions', rows: 50,
+    go: (tx, rows) => tx.named('studio.org.purge_mail_designs')`
+      delete from studio_mail_design_versions where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_mail_design_versions where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_judge_versions', rows: 500,
     go: (tx, rows) => tx.named('studio.org.purge_judges')`
       delete from studio_judge_versions where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_judge_versions where org_id = ${tx.orgId} limit ${rows})) returning 1`,
@@ -322,6 +330,11 @@ const PARTS_OF_ORG: ReadonlyArray<{ table: string; rows: number; go: (tx: OrgTx,
     table: 'studio_runtime_areas', rows: 2_000,
     go: (tx, rows) => tx.named('studio.org.purge_runtime_areas')`
       delete from studio_runtime_areas where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_runtime_areas where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_proof_days', rows: 2_000,
+    go: (tx, rows) => tx.named('studio.org.purge_proof_days')`
+      delete from studio_proof_days where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_proof_days where org_id = ${tx.orgId} limit ${rows})) returning 1`,
   },
   {
     table: 'studio_runtime_agent_numbers', rows: 2_000,
@@ -355,7 +368,7 @@ export async function purgeStudioOf(inOrg: InOrg): Promise<{ projects: number }>
     if (org && !org.deleted) throw new Error('the organisation is not deleted (restored without cancelling its request)')
     return true
   }
-  const projects = await inOrg(async (tx) => (await goes(tx)) && tx.named('studio.org.purge_projects')<{ id: string }>`select id from studio_projects where org_id = ${tx.orgId} order by id`)
+  const projects = await inOrg(async (tx) => (await goes(tx)) && tx.named('studio.org.purge_projects')<{ id: string }>`select id from studio_projects where org_id = ${tx.orgId} order by branch_of is null, id`)
   let gone = 0
   for (const { id } of projects) if (await purgeProject(inOrg, id, goes)) gone++
   for (const part of PARTS_OF_ORG) while (await inOrg(async (tx) => (await goes(tx)) && (await part.go(tx, part.rows)).length >= part.rows)) continue

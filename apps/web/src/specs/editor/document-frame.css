@@ -106,8 +106,6 @@
 }
 
 .frame-tree > .frame-head {
-  border-block-end-color: transparent;
-
   /* the tree is narrow, and its name is read whole */
   @media (pointer: fine) { & .frame-button { width: 1.625rem; } }
 }
@@ -176,9 +174,18 @@
 /* Four words and what is open behind them. Where they have no room, only the open tab has its word, and the others are pictures with
    the word as a hint: a word that is cut off says nothing. At the first width there is room for the words and two marks, close together. */
 .frame-panel > .frame-head { container: panel-head / inline-size; }
-.frame-panel .frame-tabs:not([data-marked='0'], [data-marked='1']) > button { padding-inline: .25rem; }
+.frame-panel .frame-tabs:not([data-marked='0'], [data-marked='1']) > button { padding-inline: .1875rem; }
 @container panel-head (width < 21.5rem) {
   .frame-panel .frame-tabs > button[aria-selected=false] {
+    padding-inline: .5rem;
+
+    & > svg { display: block; }
+    & > .frame-tab-words { position: absolute; overflow: hidden; width: 1px; height: 1px; clip-path: inset(50%); }
+  }
+}
+/* With a fifth tab before them the open one keeps its word */
+@container panel-head (width < 33rem) {
+  .frame-panel .frame-tabs[data-passing] > button[aria-selected=false] {
     padding-inline: .5rem;
 
     & > svg { display: block; }
@@ -243,7 +250,8 @@
 /* The results are wider than the tree, and lie over the text */
 .frame-search {
   flex: none;
-  padding: .125rem .5rem .375rem;
+  padding: .5rem;
+  border-block-end: 1px solid var(--border);
 
   & [data-search-input] { height: 2rem; padding-inline: 2rem .5rem; }
   & [data-search-box] > svg { inset-block-start: .5rem; inset-inline-start: .625rem; }
@@ -562,7 +570,7 @@
 
   &:empty { display: none; }
   & > nav { min-width: 0; flex: 1; }
-  & > .frame-phases-wait { height: 1.4375rem; }
+  & > .frame-phases-wait { height: 3rem; }
   & ol { display: flex; min-width: 0; align-items: center; gap: .125rem; padding-inline: .5625rem; }
   & li { display: flex; min-width: 0; align-items: center; }
   & li > :is(a, span) {
@@ -587,6 +595,20 @@
     & > svg { width: .75rem; height: .75rem; flex: none; }
   }
   & li > [aria-current=page] { color: var(--foreground); font-weight: 650; }
+  & [data-phase-line] {
+    & ol { gap: .375rem; padding: .375rem 1rem; }
+    & li > :is(a, span) {
+      min-height: 2.25rem;
+      padding-inline: .75rem;
+      font-size: var(--fs-label);
+      font-weight: 500;
+    }
+    & li > [aria-current=page] {
+      background: var(--accent-tint);
+      color: var(--accent-text);
+      font-weight: 650;
+    }
+  }
   & li[data-done] > :is(a, span) > svg { color: var(--success-text); }
   @media (forced-colors: active) { & li > [aria-current=page] { border-block-end: 2px solid Highlight; border-radius: 0; } }
   /* An API contract is a part of the design */
@@ -595,8 +617,13 @@
 
   /* A finger needs 44 pixels, and has no pointer that would show how much of them is the word */
   @media (pointer: coarse) {
-    & li > :is(a, span) { height: 2.75rem; }
+    & li > :is(a, span) { min-width: 2.75rem; height: 2.75rem; justify-content: center; }
   }
+}
+
+.document-frame[data-phone] [data-phase-line] {
+  & ol { gap: .25rem; padding: .25rem .5rem; }
+  & li > :is(a, span) { padding-inline: .5rem; font-size: var(--fs-label-sm); }
 }
 
 .frame-scroll {
@@ -609,7 +636,16 @@
 
   &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
 
-  /* A comment stands beside its line (BesideTheLine.tsx): the text makes room for it, and keeps its width and its lines */
+  /* Project lists and specs use the pane. Leave the reading column for notes and inline comments. */
+  &:not([data-has-margin]) > .frame-column:is(
+    [data-wide]:not(:has(> .map-room)),
+    :has(div[data-spec-page], div[data-knowledge-home], div[data-knowledge-folder-page], div[data-knowledge-search-page])
+  ) {
+    box-sizing: border-box;
+    max-width: 100%;
+    margin-inline: 0;
+    padding: 1.125rem 1.125rem 4rem;
+  }
   &[data-has-margin] > .frame-column { margin-inline-start: var(--frame-pair); }
 }
 
@@ -963,22 +999,22 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: .0625rem;
+  gap: 4px; /* Also used by the virtual list in TreeRows. */
 
   & > li {
-    --at: calc(var(--level) * .875rem + .375rem);
+    --at: calc(var(--level) * .875rem + .625rem);
     position: relative;
     display: flex;
     box-sizing: border-box;
     min-width: 0;
-    min-height: 1.75rem;
+    min-height: 2rem;
     align-items: center;
-    gap: .375rem;
-    padding-inline: var(--at) .25rem;
-    border-radius: .4375rem;
-    color: var(--text-secondary);
+    gap: .5rem;
+    padding-inline: var(--at) .5rem;
+    border-radius: .5rem;
+    color: var(--foreground);
     cursor: default;
-    font-size: var(--fs-label-sm);
+    font-size: var(--fs-label);
     outline: none;
 
     &:hover { background: var(--fill-hover); }
@@ -986,9 +1022,10 @@
     &[data-kind=part], &[data-kind=more] { padding-inline-start: calc(var(--at) + .25rem); }
     /* a heading of the tree of the knowledge files, with what it holds below it */
     &[data-kind=group] {
-      color: var(--text-tertiary);
+      color: var(--text-secondary);
       font-size: var(--fs-label-sm);
-      font-weight: 500;
+      font-weight: 600;
+      padding-inline-end: 2rem;
 
       &:not(:first-child) { margin-block-start: .5rem; }
       & > .tree-arrow { inset-inline: auto .25rem; }
@@ -1011,7 +1048,7 @@
       &:is([aria-current=page], [data-drop=inside]) { border: 1px solid Highlight; }
       &:is([data-drop=before], [data-drop=after])::after { background: Highlight; }
     }
-    @media (pointer: coarse) { min-height: 2.5rem; }
+    @media (pointer: coarse) { min-height: 2.75rem; }
   }
 }
 
@@ -1023,16 +1060,31 @@
   padding-block: .25rem;
   outline: none;
 
-  & > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  & > span:last-child { min-width: 0; overflow: hidden; }
+  & > span:last-child:not(.tree-name-parts) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   /* "Returns on one page" beside "Returns": cut off before the end that tells them apart */
   & > .tree-name-parts {
     display: flex;
+    white-space: nowrap;
 
     & > span:first-child { min-width: 1.5rem; overflow: hidden; text-overflow: ellipsis; }
     & > span:last-child { flex: none; white-space: pre; }
   }
   /* the whole row leads there, its symbol too */
   a&::before { position: absolute; content: ""; inset: 0; }
+  @media (pointer: fine) {
+    :root:not([data-finger]) li:has(> .tree-menu):is(:hover, :focus-visible, :focus-within) > &,
+    :root:not([data-finger]) li:has(> .tree-menu button[data-state=open]) > & {
+      mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent calc(100% - 1.75rem));
+      &:dir(rtl) { mask-image: linear-gradient(to left, #000 calc(100% - 2.5rem), transparent calc(100% - 1.75rem)); }
+    }
+  }
   @media (pointer: coarse) { padding-block: .625rem; }
 }
 
@@ -1043,6 +1095,8 @@
 }
 
 .tree-icon {
+  color: var(--text-secondary);
+  [aria-current=page] > & { color: var(--accent-text); }
   width: 1rem;
   height: 1rem;
   flex: none;
@@ -1119,12 +1173,15 @@
   .tree-reading-ring { animation: none; }
 }
 
-/* How many files are on their way */
+/* How many files are on their way: below the files, which stay where they are when it comes and goes */
 .tree-reading {
+  position: sticky;
+  inset-block-end: 0;
   display: flex;
   align-items: center;
   gap: .375rem;
   padding: .25rem .375rem;
+  background: var(--surface-raised);
   color: var(--text-secondary);
   font-size: var(--fs-label-sm);
 }
@@ -1150,21 +1207,31 @@
   [data-phone] & { display: flex; }
 }
 
-/* It takes room only while somebody is at the row */
+/*
+ * Shown while somebody is at the row, over the end of the name: with room of its own it would break a name into two lines, and move the
+ * rows below away from under the pointer. A finger sees it always, and there it has its room.
+ */
 .tree-menu {
   position: relative;
   z-index: 1;
   display: flex;
-  width: 0;
   flex: none;
-  overflow: hidden;
-  opacity: 0;
 
-  li:is(:hover, :focus-visible, :focus-within) > &,
-  [data-finger] &,
-  &:has(button[data-state=open]) { width: auto; overflow: visible; opacity: 1; }
-  @media (pointer: coarse) { width: auto; overflow: visible; opacity: 1; }
+  @media (pointer: fine) {
+    :root:not([data-finger]) & {
+      width: 0;
+      justify-content: flex-end;
+      margin-inline-start: -.5rem;
+      opacity: 0;
+      pointer-events: none;
+
+      li:is(:hover, :focus-visible, :focus-within) > &,
+      &:has(button[data-state=open]) { opacity: 1; pointer-events: auto; }
+    }
+  }
 }
+/* so the sign of a file stays at the end of its row */
+@media (pointer: fine) { :root:not([data-finger]) .document-tree > li > .tree-name ~ :not(.tree-menu) { order: 1; } }
 
 .tree-filter {
   position: sticky;
@@ -1183,11 +1250,11 @@
 
 .document-tree-more {
   display: inline-flex;
-  min-height: 1.75rem;
+  min-height: 2rem;
   align-items: center;
-  gap: .375rem;
-  padding-inline: .375rem;
-  border-radius: .4375rem;
+  gap: .5rem;
+  padding-inline: .625rem;
+  border-radius: .5rem;
   color: var(--text-secondary);
   font-size: var(--fs-label-sm);
 

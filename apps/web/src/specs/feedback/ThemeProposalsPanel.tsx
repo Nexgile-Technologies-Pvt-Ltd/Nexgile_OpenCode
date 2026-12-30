@@ -10,6 +10,7 @@
 import { useTranslation } from 'react-i18next'
 import type { AgentJob, ThemeProposal } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useJobInLine, waitingJob } from '../../cloud/line/JobInLine'
 import { JobTrouble } from '../agent/JobTrouble'
 import { jobErrorKey } from '../agent/model'
 import { ShellLink } from '../components/parts'
@@ -115,6 +116,7 @@ function Group({ group, ...rest }: { group: ProposalGroup } & Omit<Parameters<ty
 export function ThemeProposalsPanel({ orgSlug, projectKey, state, canTriage, canCancel, onAccept, onReject, onAcceptAll, onCancel }: ThemeProposalsPanelProps) {
   const { t } = useTranslation()
   const job = state.job
+  const waits = useJobInLine({ projectId: job?.projectId ?? '', jobId: waitingJob(job) })
   if (!job) return state.problem ? <FeedbackProblemNotice problem={state.problem} /> : null
   const active = job.status === 'queued' || job.status === 'dispatched' || job.status === 'running'
   const proposals = state.proposals ?? []
@@ -134,10 +136,11 @@ export function ThemeProposalsPanel({ orgSlug, projectKey, state, canTriage, can
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex flex-col gap-1">
           <h3 id="suggest-themes-title" className="text-label-lg font-semibold">{t('specs.feedback.suggest.title')}</h3>
-          <RunLine job={job} decided={decided} />
+          {waits.card ?? <RunLine job={job} decided={decided} />}
+          {waits.live}
         </div>
         <div className="flex flex-wrap gap-2">
-          {active && canCancel && (
+          {active && canCancel && !waits.card && (
             <SecondaryButton onClick={onCancel} disabled={state.busy} data-suggest-cancel="">{t('specs.feedback.suggest.cancel')}</SecondaryButton>
           )}
           {canTriage && open.length > 0 && (

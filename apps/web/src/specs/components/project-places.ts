@@ -14,21 +14,30 @@
  * When a place is added: its entry here, its page in `pageTabs` of `SpecsPageBoundary.tsx`, and its group below.
  */
 import {
-  BadgeCheck, BookOpen, Bot, Boxes, ChartLine, CircleHelp, ClipboardList, FileCheck2, FileText, FlaskConical, GitCompareArrows, GitPullRequestArrow, History, House, Layers3, LayoutGrid,
-  ListChecks, ListTodo, MessageCircle, MessageCircleQuestion, MessageSquareText, Network, Package, Palette, Scale, ScanSearch, Settings2, ShieldAlert, Sparkles, SquareKanban, Zap, type LucideIcon,
+  ArrowLeftRight, BadgeCheck, BookOpen, Bot, Boxes, ChartLine, ChartNoAxesCombined, CircleHelp, ClipboardCheck, ClipboardList, Cloud, FileCheck2, FileQuestion, Files, FileText, FlaskConical, GitCompare, GitCompareArrows,
+  GitFork, GitMerge, GitPullRequestArrow, History, House, Layers3, LayoutGrid, ListChecks, ListTodo, MapPin, MessageCircle, MessageCircleQuestion, MessageSquareText, Network, Package, Palette, RefreshCw, Scale,
+  ScanSearch, Settings2, ShieldAlert, Sparkles, SquareKanban, Zap, type LucideIcon,
 } from 'lucide-react'
 import type { FlagKey, SpecProjectDetail } from '@nexgile/platform-client'
 import { GUEST_TABS, PART_TABS } from '../areas/places'
+import { LOST_PROGRAMS_FLAG } from '../lost-programs/flag'
+import { MEASUREMENTS_FLAG } from '../measurements/flag'
 import {
-  askPath, automationsPath, changesPath, demandsPath, designPath, differencesPath, featuresPath, feedbackPath, knowledgePath, openPointsPath, parityPath, productPath, programmePath, projectHistoryPath, projectPath,
-  projectSettingsPath, questionSetsPath, oldSystemPath, releasesPath, requirementsPath, resultsPath, scopePath, securityFindingsPath, skillsPath, sourcesToCheckPath, testsPath, toolsPath, topicsPath, workItemsPath,
+  askPath, automationsPath, changesPath, compareSystemsPath, cutoverPath, demandsPath, designPath, differencesPath, featuresPath, feedbackPath, forksPath, knowledgePath, lostProgramsPath, measurementsPath, mergePath, openPointsPath,
+  parityPath, placesPath, platformUpgradesPath, productPath, programmePath, projectHistoryPath, projectPath, projectSettingsPath, questionSetsPath, oldSystemPath, releasesPath, requirementsPath, resultsPath, ruleCheckProgressPath,
+  ruleChecksPath, scopePath, securityFindingsPath, sharedRequirementsPath, skillsPath, sourcesToCheckPath, testsPath, toolsPath, topicsPath, whatChangedPath, workItemsPath,
 } from '../paths'
 import { projectAllows, seesLess, visibleSettingsTabs } from '../permissions'
+import { PLATFORM_UPGRADES_FLAG } from '../platform-upgrades/flag'
 import { PROGRAMMES_FLAG } from '../programmes/model'
+import { SHARED_REQUIREMENTS_FLAG } from '../shared-requirements/flag'
 
 /** The places that were tabs, by which each page of a project says where it belongs. */
 export type ProjectTab = 'programme' | 'specs' | 'items' | 'tests' | 'feedback' | 'product' | 'features' | 'design' | 'skills' | 'knowledge' | 'ask' | 'automations' | 'security' | 'openPoints' | 'questionSets' | 'topics' | 'sourcesToCheck' | 'demands' | 'scope' | 'releases' | 'changes' | 'history' | 'settings'
-export type PlaceId = ProjectTab | 'home' | 'tools' | 'differences' | 'recovery' | 'parity' | 'results'
+/** EAS-1: the pages that stood as thirteen tiles below the list of features; with `specs.full_depth` they are tools (parity was one before). */
+export const FEATURE_TOOLS = ['cutover', 'merge', 'places', 'measurements', 'sharedRequirements', 'lostPrograms', 'upgrades', 'whatChanged', 'forks', 'compareSystems', 'ruleChecks', 'ruleCheckProgress'] as const
+export type FeatureTool = (typeof FEATURE_TOOLS)[number]
+export type PlaceId = ProjectTab | 'home' | 'tools' | 'differences' | 'recovery' | 'parity' | 'results' | FeatureTool
 /** The numbers of `specs.projects.counts`. */
 export type PlaceCounter = 'requirements' | 'work' | 'feedback'
 
@@ -60,6 +69,8 @@ export interface Place {
 }
 
 const on = (flag: FlagKey) => ({ isOn }: PlaceAccess) => isOn(flag)
+/** EAS-1: a tool that is one with `specs.full_depth` only; without it the page of the features leads there. */
+const inDepth = (flag: FlagKey, may: (project: PlaceProject) => boolean = () => true) => ({ project, isOn }: PlaceAccess) => isOn('specs.full_depth') && isOn(flag) && may(project)
 
 /** In the order of All tools. */
 export const PLACES: readonly Place[] = [
@@ -142,10 +153,23 @@ export const PLACES: readonly Place[] = [
   // SHL-5: what somebody asks who pays for the work. A programme has none of its own: its projects have them
   { id: 'results', name: 'specs.results.title', says: 'specs.menu.tool.resultsSays', also: 'specs.menu.tool.resultsAlso', icon: ChartLine, path: (org, { key }) => resultsPath(org, key), shownWhen: ({ project }) => project.kind !== 'programme' },
   { id: 'parity', name: 'specs.menu.tool.parity', says: 'specs.menu.tool.paritySays', also: 'specs.menu.tool.parityAlso', icon: BadgeCheck, path: (org, { key }) => parityPath(org, key), shownWhen: on('specs.parity') },
+  // EAS-1: what stood below the list of features
+  { id: 'cutover', name: 'specs.cutover.link', says: 'specs.menu.tool.cutoverSays', also: 'specs.menu.tool.cutoverAlso', icon: ArrowLeftRight, path: (org, { key }) => cutoverPath(org, key), shownWhen: inDepth('specs.cutover') },
+  { id: 'measurements', name: 'specs.measurements.link', says: 'specs.menu.tool.measurementsSays', also: 'specs.menu.tool.measurementsAlso', icon: ChartNoAxesCombined, path: (org, { key }) => measurementsPath(org, key), shownWhen: inDepth(MEASUREMENTS_FLAG) },
+  { id: 'lostPrograms', name: 'specs.lostPrograms.title', says: 'specs.menu.tool.lostProgramsSays', icon: FileQuestion, path: (org, { key }) => lostProgramsPath(org, key), shownWhen: inDepth(LOST_PROGRAMS_FLAG) },
+  { id: 'upgrades', name: 'specs.upgrades.link', says: 'specs.menu.tool.upgradesSays', also: 'specs.menu.tool.upgradesAlso', icon: Cloud, path: (org, { key }) => platformUpgradesPath(org, key), shownWhen: inDepth(PLATFORM_UPGRADES_FLAG) },
+  { id: 'whatChanged', name: 'specs.whatChanged.link', says: 'specs.menu.tool.whatChangedSays', icon: RefreshCw, path: (org, { key }) => whatChangedPath(org, key), shownWhen: inDepth('specs.feature_rechecks') },
+  { id: 'ruleChecks', name: 'specs.ruleChecks.title', says: 'specs.menu.tool.ruleChecksSays', icon: ClipboardCheck, path: (org, { key }) => ruleChecksPath(org, key), shownWhen: inDepth('specs.rule_checks', (project) => projectAllows(project, 'document.suggest')) },
+  { id: 'ruleCheckProgress', name: 'specs.ruleChecks.overview.title', says: 'specs.menu.tool.ruleCheckProgressSays', icon: ListChecks, path: (org, { key }) => ruleCheckProgressPath(org, key), shownWhen: inDepth('specs.rule_checks', (project) => projectAllows(project, 'document.edit')) },
+  { id: 'sharedRequirements', name: 'specs.shared.title', says: 'specs.menu.tool.sharedRequirementsSays', icon: Files, path: (org, { key }) => sharedRequirementsPath(org, key), shownWhen: inDepth(SHARED_REQUIREMENTS_FLAG) },
+  { id: 'places', name: 'specs.places.link', says: 'specs.menu.tool.placesSays', also: 'specs.menu.tool.placesAlso', icon: MapPin, path: (org, { key }) => placesPath(org, key), shownWhen: inDepth('specs.places') },
+  { id: 'forks', name: 'specs.forks.title', says: 'specs.menu.tool.forksSays', icon: GitFork, path: (org, { key }) => forksPath(org, key), shownWhen: inDepth('specs.product_forks') },
+  { id: 'merge', name: 'specs.productMerge.title', says: 'specs.menu.tool.mergeSays', also: 'specs.menu.tool.mergeAlso', icon: GitMerge, path: (org, { key }) => mergePath(org, key), shownWhen: inDepth('specs.product_merge') },
+  { id: 'compareSystems', name: 'specs.compareSystems.linkFromFeatures', says: 'specs.menu.tool.compareSystemsSays', icon: GitCompare, path: (org, { key }) => compareSystemsPath(org, [key]), shownWhen: inDepth('specs.compare_systems') },
 ]
 
 export interface PlaceGroup {
-  id: 'plan' | 'build' | 'learn' | 'agents' | 'quality' | 'planning' | 'oldSystems' | 'history'
+  id: 'plan' | 'build' | 'learn' | 'agents' | 'quality' | 'planning' | 'oldSystems' | 'products' | 'history'
   name: string
   places: readonly PlaceId[]
 }
@@ -160,9 +184,10 @@ export const MENU_GROUPS: readonly PlaceGroup[] = [
 
 /** What stands on All tools. */
 export const TOOL_GROUPS: readonly PlaceGroup[] = [
-  { id: 'quality', name: 'specs.menu.group.quality', places: ['differences', 'security', 'openPoints', 'sourcesToCheck', 'questionSets', 'topics'] },
+  { id: 'quality', name: 'specs.menu.group.quality', places: ['differences', 'security', 'openPoints', 'sourcesToCheck', 'questionSets', 'topics', 'ruleChecks', 'ruleCheckProgress', 'whatChanged'] },
   { id: 'planning', name: 'specs.menu.group.planning', places: ['results', 'releases', 'demands', 'scope', 'changes'] },
-  { id: 'oldSystems', name: 'specs.menu.group.oldSystems', places: ['recovery', 'parity'] },
+  { id: 'oldSystems', name: 'specs.menu.group.oldSystems', places: ['recovery', 'parity', 'cutover', 'measurements', 'lostPrograms', 'upgrades'] },
+  { id: 'products', name: 'specs.menu.group.products', places: ['sharedRequirements', 'places', 'forks', 'merge', 'compareSystems'] },
   { id: 'history', name: 'specs.menu.group.history', places: ['history', 'ask'] },
 ]
 

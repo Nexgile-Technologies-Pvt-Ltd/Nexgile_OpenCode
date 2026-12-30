@@ -61,6 +61,8 @@ export interface ShownArrow {
 export interface MapAbout {
   show: DesignMapShow
   failed: readonly DesignMapFact[]
+  /** DGN-1: under the name of a box stands what the code calls it, when that is another name. */
+  withCalled?: boolean
 }
 
 export interface ShownMap {
@@ -77,8 +79,8 @@ export interface ShownMap {
 
 const byPlace = (a: { place: DesignMapPlace }, b: { place: DesignMapPlace }): number => a.place.column - b.place.column || BANDS[a.place.band] - BANDS[b.place.band] || a.place.row - b.place.row
 
-/** What differs, what somebody works on and what must not be touched is not joined with others before the rest is. */
-const weightOf = (box: DesignMapBox, arrows: ReadonlyMap<string, number>, isMarked: boolean): number => (arrows.get(box.id) ?? 0) + (box.state === 'differs' ? 2000 : 0) + (box.workCount > 0 ? 1000 : 0) + (isMarked ? 500 : 0)
+/** What differs, what somebody works on, what must not be touched and what waits to be confirmed is not joined with others before the rest is. */
+const weightOf = (box: DesignMapBox, arrows: ReadonlyMap<string, number>, isMarked: boolean): number => (arrows.get(box.id) ?? 0) + (box.state === 'differs' ? 2000 : 0) + (box.workCount > 0 ? 1000 : 0) + (isMarked ? 500 : 0) + (box.concludedFrom ? 250 : 0)
 
 /** Splits the boxes of a level into those that stand alone and those that are joined, by group. */
 function joined(boxes: readonly DesignMapBox[], arrows: readonly DesignMapArrow[], keep: string | null, keyOf: (box: DesignMapBox) => GroupKey, isMarked: (id: string) => boolean): { alone: DesignMapBox[]; groups: Map<GroupKey, DesignMapBox[]> } {
@@ -114,7 +116,7 @@ function placeOfGroup(members: readonly DesignMapBox[], boxes: readonly DesignMa
   return { column, band, row: Math.max(-1, ...rows) + 1 }
 }
 
-export function shownMap(system: DesignMap, part: DesignMap | null, view: MapView, show: DesignMapShow = 'state'): ShownMap {
+export function shownMap(system: DesignMap, part: DesignMap | null, view: MapView, show: DesignMapShow = 'state', withCalled = false): ShownMap {
   const byId = new Map(system.boxes.map((b) => [b.id, b]))
   const open = view.part === null ? null : (byId.get(view.part) ?? null)
   const isOpen = (key: GroupKey) => view.groups.includes(groupId(key))
@@ -166,7 +168,7 @@ export function shownMap(system: DesignMap, part: DesignMap | null, view: MapVie
       if ([a.from, a.to].some((id) => id === open!.id || byId.get(id)?.parent === open!.id)) add(a)
     }
   }
-  return { about: { show, failed: system.failed }, items, arrows: [...arrows.values()], part: open, count: top.length }
+  return { about: { show, failed: system.failed, ...(withCalled ? { withCalled } : {}) }, items, arrows: [...arrows.values()], part: open, count: top.length }
 }
 
 /** What must not be touched on a level (MAP-5): on that of an open part, at the part or one of its pieces. On the system's also what is in no box. */

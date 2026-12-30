@@ -38,6 +38,8 @@ const ROUTES = [
 
   // the form of a requirement's number and the language of the documents
   'specs.writingStandard.get',
+  // DPH-3: the cases that every requirement goes through, and how those of their pages stand
+  'specs.requirementCases.get',
 
   // specs and documents
   'specs.specs.list',
@@ -49,6 +51,8 @@ const ROUTES = [
   'specs.contents.tree',
   'specs.contents.search',
   'specs.features.tree',
+  // EAS-1: the numbers of the features that they see
+  'specs.features.numbers',
   'specs.features.ofSpec',
   'specs.features.changes',
   'specs.featureDesigns.list',
@@ -60,6 +64,7 @@ const ROUTES = [
   'specs.scope.document',
   // which goals it serves: the product documents that have them are not of a part, so there are none to name
   'specs.goals.document',
+  'specs.caseStates.get',
   'specs.designDocs.links',
   'specs.designDocs.backlinks',
   'specs.designDocs.mentions',
@@ -108,6 +113,13 @@ const ROUTES = [
   'specs.suggestions.decide',
   'specs.suggestions.undo',
   'specs.suggestions.withdraw',
+  // SOU-3: what changed on their pages; a place on another page is a number, and lines of code are not shown
+  'specs.valueChanges.list',
+  'specs.valueChanges.get',
+  'specs.valueChanges.change',
+  'specs.valueChanges.flag',
+  'specs.valueChanges.other',
+  'specs.valueChanges.back',
 
   // DFT-1: the differences with a passage in their parts; no repository is of a part, so what the code says is not there
   'specs.differences.list',
@@ -224,12 +236,17 @@ const ROUTES = [
   'specs.agentChats.send',
   'specs.agentChats.cancel',
   'specs.agentChats.removeQueued',
+  // TIM-4: their own requests in the line for a workspace, and how many wait; a guest learns nothing of who is busy
+  'specs.projects.workspaceLine',
+  'specs.agentChats.changeWaiting',
   'specs.agentChats.changes',
   'specs.agentChats.steps',
   'specs.agentChats.helper',
   'specs.agentChats.stopHelper',
   'specs.agentChats.decideChanges',
   'specs.agentChats.apply',
+  'specs.pagesToTake.ofChat',
+  'specs.pagesToTake.get',
   'specs.agentChats.takeBack',
   'specs.agentChats.attachments',
   'specs.agentChats.attachment',

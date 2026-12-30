@@ -16,8 +16,8 @@ export type TalkEvent =
   /** `body`: the source that a sign of the answer stands for. */
   | { type: 'source'; facts: { number: number }; body: Uint8Array }
   | { type: 'tool.began'; facts: { call: string; tool: UsedTool; title: string } }
-  /** `ms`: how long it worked, without the time for which it waited for a person. Left out: a program of before wrote it. `ofTables`: it has answered a question about tables. */
-  | { type: 'tool.ended'; facts: { call: string; tool: UsedTool; title: string; state: 'done' | 'not_done' | 'unknown'; id: string | null; ms?: number; ofTables?: true } }
+  /** `ms`: how long it worked, without the time for which it waited for a person. Left out: a program of before wrote it. `ofTables`: it has answered a question about tables. `sheet`: what it has put beside the chat. */
+  | { type: 'tool.ended'; facts: { call: string; tool: UsedTool; title: string; state: 'done' | 'not_done' | 'unknown'; id: string | null; ms?: number; ofTables?: true; sheet?: { sheet: number; version: number } } }
   /** The answer waits for a person, or no longer. `after`: when it goes on, the number of the last message that was there then. */
   | { type: 'approval'; facts: { call: string; id: string; tool: UsedTool; title: string; state: 'open' | 'over'; after?: number } }
   | { type: 'question'; facts: { call: string; id: string; state: 'open' | 'over'; after?: number } }
@@ -62,6 +62,11 @@ export async function takeWriting(tx: AreaTx, { conversationId, number, isOver }
   await sql`update conversation_turns set writer = ${writer}, over_at = null where area_id = ${tx.area} and conversation_id = ${conversationId} and number = ${number}`
   // once for each time that the answer is tried
   if (isOver || !began) await addTalkEvents(tx, { conversationId, number }, [{ type: 'turn.began', facts: {} }], at)
+}
+
+/** The person sees the first words of the answer now. Only the first time counts. The caller holds the turn. */
+export async function noteFirstShown(tx: AreaTx, { conversationId, number }: Pick<HeldTurn, 'conversationId' | 'number'>, at: Date): Promise<void> {
+  await sqlOf(tx)`update conversation_turns set first_shown_at = greatest(${at}, said_at) where area_id = ${tx.area} and conversation_id = ${conversationId} and number = ${number} and first_shown_at is null`
 }
 
 /** One whose `key` the turn has already is left out. The caller holds the conversation. */

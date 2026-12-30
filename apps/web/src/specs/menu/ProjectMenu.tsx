@@ -3,7 +3,7 @@
  * four groups, the tools the person pinned, and at the end All tools, Settings and Get started.
  *
  * - Who has which place is said in `project-places.ts`, for this menu and for the tabs of before.
- * - It stands beside every page of the project and stays when the page changes (`SpecsPageBoundary`), 170 pixels wide or, folded, 52
+ * - It stands beside every page of the project and stays when the page changes (`SpecsPageBoundary`), 224–256 pixels wide or, folded, 52
  *   with the names as tips. The person folds it (`menu-choices.ts`), and it folds by itself while the agent's panel is open in a window
  *   under 1280 pixels: that is not kept, and pressing the button opens it all the same.
  * - On a phone it is a line with a button at the top of the page, which opens the same menu as a drawer.
@@ -215,18 +215,37 @@ function GetStarted({ steps, onFollow }: { steps: FirstSteps; onFollow?: (() => 
   )
 }
 
-/** In a low window the places scroll: the one that is open is in sight. Only the list moves, not the page. */
+/**
+ * In a low window the places scroll: the one that is open is in sight. Only the list moves, not the page. It stays in sight when the list
+ * gets lower by itself, as when the number beside Get started comes and its name takes a second line, until the person moves the list.
+ */
 function useShown(list: RefObject<HTMLElement | null>, current: PlaceId | null): void {
   useEffect(() => {
     const places = list.current
     const row = places?.querySelector('[aria-current]')
     if (!places || !row) return
-    const box = places.getBoundingClientRect()
-    const { top, bottom } = row.getBoundingClientRect()
-    if (top < box.top) places.scrollTop -= box.top - top
-    else if (bottom > box.bottom) places.scrollTop += bottom - box.bottom
+    let height = -1
+    const show = () => {
+      if (places.clientHeight === height) return
+      height = places.clientHeight
+      const box = places.getBoundingClientRect()
+      const { top, bottom } = row.getBoundingClientRect()
+      if (top < box.top) places.scrollTop -= box.top - top
+      else if (bottom > box.bottom) places.scrollTop += bottom - box.bottom
+    }
+    show()
+    const heights = new ResizeObserver(show)
+    heights.observe(places)
+    const leave = () => heights.disconnect()
+    for (const hand of HANDS) places.addEventListener(hand, leave, { passive: true })
+    return () => {
+      leave()
+      for (const hand of HANDS) places.removeEventListener(hand, leave)
+    }
   }, [list, current])
 }
+/** How a person moves the list: the wheel, a finger, the bar beside it, the keyboard. */
+const HANDS = ['wheel', 'touchmove', 'pointerdown', 'focusin'] as const
 
 function Counter({ of, counts }: { of: PlaceCounter; counts: ProjectMenuCounts | null }) {
   const { t } = useTranslation()

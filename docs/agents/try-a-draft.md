@@ -90,6 +90,7 @@ when `studio.gaps.cht` is on for your organisation.
    When one model fails, the others go on, and **Send again** asks this one alone.
 4. **Look at what it did.** Under each answer stand the tools that ran, with what they got and gave. The answer to a [question about tables](questions.md#what-the-person-sees) stands there as people
    will see it: the lines or the chart, the file, and how it was asked. A number in the answer opens its source. "1 source is missing" means: the agent read something, and no sentence of its answer names it.
+   A chart, a table, a document or a page that the agent puts [beside the chat](sheets.md#in-studio) opens beside it here too, with its versions.
 5. **See what it was told.** "Show everything the model reads" has the instructions, all messages and the tools of the last call, as the model got them, after the [content checks](content-checks.md).
 6. **Say yes and no for everybody.** An approval or a question stands under the answer. What is booked is booked in the systems for tests.
 7. **Stop** ends an answer at once. What was written until then stays, and the agent knows at the next message that it was stopped.
@@ -138,7 +139,8 @@ areas:
   That holds for reads, actions, tools of agents and [functions of workers](workers.md).
 - With `test: { worlds, … }` in place of `test: true`, [a system is made for each try](#a-system-for-each-try). That does not go for workers: a try
   reaches only one with `test: true`.
-- A system that people use with [their own account](person-access.md) is not reached: nobody signs in for a try.
+- A system that people use with [their own account](person-access.md) is not reached: nobody signs in for a try. Only one action that a person
+  tries [on the page of its system](ready-connections.md#try-an-action-on-its-page) is done with their own account.
 - Without `test: true` anywhere, a draft can still be tried: its rules, agents, waits, questions and approvals work, and its first call to a
   system fails.
 - A Runtime for [development](dev.md) has made-up people and is for tests as a whole, with all its connections.
@@ -325,7 +327,8 @@ The files of a draft stay in the object store of the Runtime. A draft stands in 
 - `packages/agent-runtime/src/tries` does the order `try` of [Studio](connect-studio.md): `tries.ts` begins, watches, hears and ends,
   `steps.ts` makes the steps out of the run and its record, `support.ts` says which connections a try reaches and what an earlier try did,
   `talk.ts` sends a message of a chat into the conversation of a made-up person, `answer.ts` and `told.ts` tell the words, the sources and what the model was given,
-  `draft.ts` changes the package as far as the table above says, and gives each step with code a workflow of its own (`step:<workflow>:<step>`) for a try of the step alone. `apps/agent-runtime/src/tries-part.ts` ends what nobody watches and deletes
+  `draft.ts` changes the package as far as the table above says, and gives each step with code, each read and each action a workflow of its own (`step:<workflow>:<step>`, `read:<id>`, `action:<id>`) for a try of it alone,
+  `of-connection.ts` makes the small package for one action of a ready connection that a person tries on [the page of its system](ready-connections.md#try-an-action-on-its-page). `apps/agent-runtime/src/tries-part.ts` ends what nobody watches and deletes
   what is old. `apps/agent-runtime/src/try-systems.ts` has the systems that are made for each try, and the gateway asks it before every call.
 - **What is told.** `POST /api/v1/studio-link/orders/:orderId/progress` brings whole steps, whenever one has changed; a step that comes again
   takes the place of the one before (`TryProgress` in `packages/agent-spec/src/studio-link/tries.ts`). Values longer than 100 KB come as their

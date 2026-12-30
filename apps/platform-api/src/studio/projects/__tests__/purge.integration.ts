@@ -33,6 +33,8 @@ const most = (table: string): number => Math.max(100, ...PARTS.filter((part) => 
 const FEW: Record<string, string> = {
   studio_git_links: 'one for each project', studio_maps: 'one for each project', studio_test_sets: 'at most 100 for each project', studio_project_origins: 'one for each project', studio_text_uses: 'at most 100 for each project', studio_text_shares: 'one for each skill that is for some projects only',
   studio_project_people: 'at most 500 for each project',
+  // a branch itself is a project, and goes before the main one
+  studio_branches: 'one for each project',
   studio_project_locks: 'at most 50 that hold and 200 that ended, for each project', studio_unlock_asks: 'one of each person for a lock that holds, and they go with its end',
   // what is in the app store stays there, and forgets the project
   studio_store_entries: 'at most 200 in an organisation', studio_store_versions: 'they stay with their entry',
@@ -78,12 +80,16 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   await s`insert into studio_given_versions (org_id, given_id, number, state, title, description, area, licence, store_number, files, file_count, size_bytes, digest, summary, sent_at)
     values (${org}, ${given}, 1, 'waiting', 'x', 'x', 'it', 'MIT', 1, '[]', 1, 0, ${sum}, '{}', ${at})`
   await s`insert into studio_project_origins (org_id, project_id, ready_id) values (${org}, ${id}, 'offer')`
+  await s`insert into studio_branches (org_id, project_id, is_protected, made_at) values (${org}, ${id}, true, ${at})`
   const text = Bun.randomUUIDv7()
   await s`insert into studio_texts (id, org_id, name, version) values (${text}, ${org}, ${`text-${id.slice(-12)}`}, 1)`
   await s`insert into studio_text_versions (org_id, text_id, version, title, description, file, sha256, characters, written_at) values (${org}, ${text}, 1, 'x', 'x', 'x', ${sum}, 1, ${at})`
   await s`insert into studio_text_uses (org_id, project_id, text_id, version) values (${org}, ${id}, ${text}, 1)`
   await s`insert into studio_text_files (id, org_id, text_id, path, from_version, content, sha256, size_bytes) values (${Bun.randomUUIDv7()}, ${org}, ${text}, 'x', 1, 'x', ${sum}, 1)`
   await s`insert into studio_text_shares (org_id, text_id, project_id) values (${org}, ${text}, ${id})`
+  const design = Bun.randomUUIDv7()
+  await s`insert into studio_mail_designs (id, org_id, name, title, header_colour, button_colour, changed_at, created_at) values (${design}, ${org}, ${`design-${id.slice(-12)}`}, 'x', '#000000', '#000000', ${at}, ${at})`
+  await s`insert into studio_mail_design_versions (org_id, design_id, number, revision, title, design, file, taken_at, signed_at, digest) select ${org}, ${design}, i, i, 'x', '{}', 'x', ${at}, ${at}, repeat('a', 64) from generate_series(1, 60) i`
   const judge = Bun.randomUUIDv7()
   const table = Bun.randomUUIDv7()
   await s`insert into studio_decision_tables (id, org_id, name, version, created_at) values (${table}, ${org}, ${`table-${id.slice(-12)}`}, 1, ${at})`
@@ -154,6 +160,9 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   await s`update studio_releases r set before_id = b.before from (select id, lag(id) over (order by state, id) as before from studio_releases where project_id = ${id}) b where r.id = b.id`
   const trial = Bun.randomUUIDv7()
   await s`insert into studio_trials (id, org_id, label, state, place, created_at, ends_at, limit_usd, state_at, ended_at, ended_why, proof) values (${trial}, ${org}, ${id.replaceAll('-', '').slice(-20)}, 'ended', 'x', ${at}, ${at}::timestamptz + interval '1 day', 1, ${at}, ${at}, 'asked', '{}')`
+  await s`
+    insert into studio_hosted (id, org_id, label, region, state, size, image, created_at, key_at, settings, state_at, ended_at, ended_why, proof)
+    values (${Bun.randomUUIDv7()}, ${org}, ${id.replaceAll('-', '').slice(-20)}, 'eu', 'ended', 'small', 'x', ${at}, ${at}, 'areas: {}', ${at}, ${at}, 'asked', '{}')`
   await s`insert into studio_trial_releases (org_id, trial_id, release_id, project_id, asked_at, state, problem, plan) select ${org}, ${trial}, id, ${id}, ${at}, 'failed', 'away', '{}' from studio_releases where project_id = ${id} limit 1`
   await s`insert into studio_release_files (org_id, release_id, archive) select ${org}, id, 'x' from studio_releases where project_id = ${id} and state = 'taken_back' limit ${n('studio_release_files')}`
   return id
@@ -353,6 +362,7 @@ describe('the deletion of an organisation', () => {
     await sql()`insert into studio_runtime_agent_numbers (org_id, runtime_id, day, area, package, agent, runs, failed, cost_usd, told_at) select ${B}, ${runtime!.id}, '2026-01-01'::date + i, 'live', 'refund', 'booker', 1, 0, 0, now() from generate_series(1, 4100) i`
     await sql()`insert into studio_runtime_agents (org_id, runtime_id, area, package, agent, known_since, told_at) select ${B}, ${runtime!.id}, 'live', 'refund', 'booker-' || i, now(), now() from generate_series(1, 4100) i`
     await sql()`insert into studio_runtime_areas (org_id, runtime_id, area, waiting, told_at) select ${B}, ${runtime!.id}, 'area-' || i, 1, now() from generate_series(1, 4100) i`
+    await sql()`insert into studio_proof_days (org_id, runtime_id, area, day, is_whole, told_at) select ${B}, ${runtime!.id}, 'live', '2026-01-01'::date + i, true, now() from generate_series(1, 4100) i`
     await sql()`insert into studio_registry_folders (id, org_id, name, name_key) values (gen_random_uuid(), ${B}, 'Travel', 'travel')`
     await sql()`insert into studio_registry_outside (id, org_id, name, platform, purpose, does, sees, folder_id, created_at, changed_at) select gen_random_uuid(), ${B}, 'Agent ' || i, 'p', 'x', 'answers', 'nothing', f.id, now(), now() from studio_registry_folders f, generate_series(1, 900) i where f.org_id = ${B}`
     await sql()`insert into studio_registry_views (id, org_id, user_id, name, name_key, query, created_at) values (gen_random_uuid(), ${B}, ${owner}, 'Mine', 'mine', '{}', now())`
@@ -376,7 +386,7 @@ describe('the deletion of an organisation', () => {
     // once more, as after a stop
     expect(await run()).toEqual({ projects_deleted: 0 })
     const left = Object.entries(await orgRows(B)).filter(([, n]) => n > 0).map(([table]) => table)
-    expect(left).toEqual(['studio_decision_tables', 'studio_given_projects', 'studio_judges', 'studio_registry_folders', 'studio_registry_views', 'studio_runtimes', 'studio_signing_keys', 'studio_store_entries', 'studio_texts', 'studio_trials'])
+    expect(left).toEqual(['studio_decision_tables', 'studio_given_projects', 'studio_hosted', 'studio_judges', 'studio_mail_designs', 'studio_registry_folders', 'studio_registry_views', 'studio_runtimes', 'studio_signing_keys', 'studio_store_entries', 'studio_texts', 'studio_trials'])
     expect(await run('rows')).toMatchObject({ organizations: 1 })
     expect(Object.values(await orgRows(B)).every((n) => n === 0)).toBe(true)
     expect(await orgRows(A)).toEqual(others)

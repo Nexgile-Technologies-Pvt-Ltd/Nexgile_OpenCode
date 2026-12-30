@@ -30,7 +30,7 @@ export function WhereIndexIs({ area, base: { id: base, index } }: OfPlace) {
         <Place isUsed={index?.use !== 'read'}>
           <span className="font-medium">{t('bases.place.ours')}</span>
           {index === null && <Used />}
-          {index?.use === 'write' && <span className="basis-full text-secondary">{t('bases.place.ours.write')}</span>}
+          {index?.use === 'write' && <span className="basis-full text-secondary">{t(index.texts ? 'bases.place.ours.texts' : 'bases.place.ours.write')}</span>}
         </Place>
         <Place isUsed={index !== null} go={may && (index ? <LinkButton to={indexPath(area.id, base)}>{t('bases.place.see')}</LinkButton> : <LinkButton to={indexPath(area.id, base)} aria-label={t('bases.place.connect.of')}>{t('bases.place.connect')}</LinkButton>)}>
           {index ? (

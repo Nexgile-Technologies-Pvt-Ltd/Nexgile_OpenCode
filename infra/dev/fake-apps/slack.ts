@@ -46,7 +46,7 @@ const ANSWER_MS = 3000
 const AGAIN_MS = [0, 60_000, 300_000]
 const TOKEN_LASTS = 43_200
 
-interface SlackFile { id: string; name: string; type: string; size: number; bytes: Uint8Array | null; by: string; shared: boolean; at: number }
+interface SlackFile { id: string; name: string; type: string; size: number; bytes: Uint8Array | null; by: string; shared: boolean; at: number; deleted?: true }
 interface Message {
   ts: string
   user: string
@@ -332,10 +332,21 @@ export function createSlack(around: Around): AppService {
     return { page: all.slice(from, from + size), next: more ? Buffer.from(`offset:${from + size}`).toString('base64') : '' }
   }
 
-  const fileShown = (file: SlackFile) => ({
+  /** What is left of one that was deleted, in each message in which it stood. */
+  const fileShown = (file: SlackFile) => (file.deleted ? { id: file.id, mode: 'tombstone' } : {
     id: file.id, created: Math.floor(file.at / 1000), timestamp: Math.floor(file.at / 1000), name: file.name, title: file.name, mimetype: file.type, filetype: /\.([^.]+)$/.exec(file.name)?.[1] ?? 'binary', user: file.by, size: file.size, mode: 'hosted', is_external: false, is_public: false,
     url_private: `${at('files.slack.com')}/files-pri/${TEAM.id}-${file.id}/${encodeURIComponent(file.name)}`, url_private_download: `${at('files.slack.com')}/files-pri/${TEAM.id}-${file.id}/download/${encodeURIComponent(file.name)}`, permalink: `${at('fabrikam.slack.com')}/files/${file.by}/${file.id}`, file_access: 'visible',
   })
+  /** Where a file stands, by the numbers of the channels. https://docs.slack.dev/reference/objects/file-object */
+  const placesOf = (file: SlackFile) => {
+    const all = [...channels.values()].map(c => ({ c, messages: c.messages.filter(m => !m.deleted && m.files.includes(file.id)) })).filter(one => one.messages.length > 0)
+    const ids = (type: Channel['type'][]) => all.filter(({ c }) => type.includes(c.type)).map(({ c }) => c.id)
+    const shares = (isPublic: boolean) => {
+      const some = all.filter(({ c }) => (c.type === 'channel') === isPublic)
+      return some.length === 0 ? {} : { [isPublic ? 'public' : 'private']: Object.fromEntries(some.map(({ c, messages }) => [c.id, messages.map(m => ({ reply_users: [], reply_users_count: 0, reply_count: 0, ts: m.ts, ...(m.thread !== null && { thread_ts: m.thread }), channel_name: c.name, team_id: TEAM.id, share_user_id: m.user }))])) }
+    }
+    return { channels: ids(['channel']), groups: ids(['group', 'mpim']), ims: ids(['im']), shares: { ...shares(true), ...shares(false) } }
+  }
   const messageShown = (m: Message, channel: Channel) => {
     const author = userOf(m.user)
     const replies = channel.messages.filter(r => r.thread === m.ts && r.ts !== m.ts && !r.deleted && r.only === null)
@@ -546,7 +557,8 @@ export function createSlack(around: Around): AppService {
       run(args) {
         const channel = toWrite(args.channel)
         const message = own(channel, args.ts)
-        if (!message.bot) throw new No('cant_delete_message')
+        // "When used with a user token, this method may only delete messages that user themselves can delete in Slack": https://docs.slack.dev/reference/methods/chat.delete
+        if (me === null ? !message.bot : message.user !== me.user) throw new No('cant_delete_message')
         message.deleted = true
         return { channel: channel.id, ts: message.ts }
       },
@@ -759,7 +771,20 @@ export function createSlack(around: Around): AppService {
       run(args) {
         const file = files.get(String(args.file))
         if (!file || !canSee(file)) throw new No('file_not_found')
-        return { file: fileShown(file), content: null }
+        if (file.deleted) throw new No('file_deleted')
+        return { file: { ...fileShown(file), ...placesOf(file) }, content: null }
+      },
+    },
+    // https://docs.slack.dev/reference/methods/files.delete
+    'files.delete': {
+      json: true, token: 'bot', scope: 'files:write', tier: 3, needs: ['file'],
+      run(args) {
+        const file = files.get(String(args.file))
+        if (!file || !canSee(file)) throw new No('file_not_found')
+        if (file.deleted) throw new No('file_deleted')
+        if (file.by !== acting()) throw new No('cant_delete_file')
+        file.deleted = true
+        return {}
       },
     },
     'reactions.add': {
@@ -1228,7 +1253,7 @@ export function createSlack(around: Around): AppService {
     state: () => ({
       app: { ...app }, sockets: sockets.size,
       channels: [...channels.values()].map(c => ({ id: c.id, name: c.name, type: c.type, members: [...c.members], archived: c.archived, shared: c.shared, messages: c.messages.map(m => ({ ...m, files: m.files.map(id => files.get(id)!.name) })) })),
-      files: [...files.values()].map(f => ({ id: f.id, name: f.name, type: f.type, size: f.size, by: f.by, shared: f.shared, ...(f.bytes && f.bytes.byteLength <= 4096 ? { text: Buffer.from(f.bytes).toString('utf8') } : {}) })),
+      files: [...files.values()].map(f => ({ id: f.id, name: f.name, type: f.type, size: f.size, by: f.by, shared: f.shared, ...(f.deleted && { deleted: true }), ...(f.bytes && f.bytes.byteLength <= 4096 ? { text: Buffer.from(f.bytes).toString('utf8') } : {}) })),
       homes: Object.fromEntries([...homes].map(([user, home]) => [user, home.view])), opened, statuses: Object.fromEntries(statuses), problems,
     }),
     signIns: () => ({ app: DEV_SLACK_APP, workspace: TEAM, other_workspace: PARTNER, bot_user: BOT, scopes: app.scopes, events: app.events, api: at('slack.com') + '/api/', authorize: `${at('slack.com')}/oauth/v2/authorize`, people: Object.fromEntries(PEOPLE.map(p => [p.key, slackUser(p)])), channels: Object.fromEntries([...channels.values()].filter(c => c.name).map(c => [c.name, c.id])) }),

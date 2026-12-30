@@ -10,7 +10,8 @@ import { Pill } from '../../ui/Pill.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { Tick } from '../../ui/Tick.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
-import { type AboutIndex, type Found, foundText, inOrderOfUse, kindText, LEAST_REASON, OUR_FIELDS, type OurField, RIGHTS, type RightsIn } from '../index-form.ts'
+import type { Store } from '../index-names.ts'
+import { type AboutIndex, fieldText, type Found, foundText, inOrderOfUse, kindText, LEAST_REASON, OUR_FIELDS, type OurField, RIGHTS, type RightsIn } from '../index-form.ts'
 
 type Wrong = ReadonlyMap<string, ReactNode>
 interface FieldTableProps {
@@ -32,19 +33,19 @@ export function FieldTable({ about, fields, found, wrong, choose }: FieldTablePr
     { id: 'found', name: t('bases.index.column.found') },
   ]
   return (
-    <Table label={t('bases.index.fields')} columns={columns}>
-      {OUR_FIELDS.map((ours) => {
+    <Table label={t('bases.index.fields')} columns={columns} look="short">
+      {OUR_FIELDS.filter((ours) => !(ours === 'rights' && about.asPerson)).map((ours) => {
         const field = about.fields[ours] ?? ''
         const matched = found?.matched.find((one) => one.ours === ours && (one.field ?? '') === field)
         const known = fields.find(({ name }) => name === field)
         const { tone, text } = matched && found ? foundText(texts, matched, found) : { tone: 'none' as const, text: known ? kindText(texts, known) : '' }
         return (
           <Row key={ours} data-ours={ours}>
-            <RowName className="align-middle @max-xl:font-medium">{t(`bases.index.our.${ours}`)}</RowName>
-            <Cell of="field" className="align-middle @max-xl:mt-1">
+            <RowName className="align-middle @max-md:font-medium">{t(`bases.index.our.${ours}`)}</RowName>
+            <Cell of="field" className="align-middle @max-md:mt-1">
               <FieldOfIndex ours={ours} chosen={field} fields={fields} error={wrong.get(`fields.${ours}`) ?? null} choose={(name) => choose(ours, name)} />
             </Cell>
-            <Cell className="align-middle @max-xl:mt-1">{text !== '' && <Pill tone={tone}>{text}</Pill>}</Cell>
+            <Cell className="align-middle @max-md:mt-1">{text !== '' && <Pill tone={tone}>{text}</Pill>}</Cell>
           </Row>
         )
       })}
@@ -78,10 +79,10 @@ function FieldOfIndex({ ours, chosen, fields, error, choose }: { ours: OurField;
           }}
         >
           <option value="">{t('bases.index.noField')}</option>
-          {chosen !== '' && !fields.some(({ name }) => name === chosen) && <option value={chosen}>{visible(chosen)}</option>}
+          {chosen !== '' && !fields.some(({ name }) => name === chosen) && <option value={chosen}>{fieldText(texts, chosen)}</option>}
           {inOrderOfUse(fields, ours).map((one) => (
             <option key={one.name} value={one.name}>
-              {visible(one.name)}
+              {fieldText(texts, one.name)}
             </option>
           ))}
           <option value={TYPED}>{t('bases.index.otherField')}</option>
@@ -123,6 +124,28 @@ export function WhoMaySee({ about: { rights, everybody }, readers, wrong, set }:
 }
 
 /** Without a field for the rights nobody is kept from anything, so an administrator says why that is right. */
+/** Why an administrator says so. */
+function Why({ field, reason, error, set }: { field: string; reason: string; error: ReactNode; set(reason: string): void }) {
+  const { t } = useTexts()
+  return (
+    <Field field={field} label={t('bases.index.open.reason')} hint={t('bases.index.open.reason.hint', { count: LEAST_REASON })} error={error}>
+      {(given) => <textarea {...given} rows={2} value={reason} maxLength={500} onChange={(event) => set(event.target.value)} />}
+    </Field>
+  )
+}
+
+/** Our own index there: only vectors go into it, until an administrator says that the texts may, too. */
+export function TextsThere({ about: { textsReason }, store: { title, texts }, wrong, set }: { about: AboutIndex; store: Pick<Store, 'title' | 'texts'>; wrong: Wrong; set(reason: string | null): void }) {
+  const { t } = useTexts()
+  const error = wrong.get('texts') ?? null
+  return (
+    <div className="max-w-prose space-y-3">
+      <Tick field="texts" label={t('bases.index.texts.tick')} hint={t(texts === 'must' ? 'bases.index.texts.must' : 'bases.index.texts.may', { store: visible(title) })} error={textsReason === null ? error : null} isOn={textsReason !== null} set={(isOn) => set(isOn ? '' : null)} />
+      {textsReason !== null && <Why field="texts.reason" reason={textsReason} error={error} set={set} />}
+    </div>
+  )
+}
+
 export function OpenToAll({ about: { openReason }, isAsked, wrong, set }: { about: AboutIndex; /** Nothing names who may see a part. */ isAsked: boolean; wrong: Wrong; set(reason: string | null): void }) {
   const { t } = useTexts()
   const error = wrong.get('open_to_all') ?? null
@@ -134,13 +157,15 @@ export function OpenToAll({ about: { openReason }, isAsked, wrong, set }: { abou
       {isAsked && (
         <div className="mt-2 space-y-3">
           <Tick field="open_to_all" label={t('bases.index.open.tick')} error={openReason === null ? error : null} isOn={openReason !== null} set={(isOn) => set(isOn ? '' : null)} />
-          {openReason !== null && (
-            <Field field="open_to_all.reason" label={t('bases.index.open.reason')} hint={t('bases.index.open.reason.hint', { count: LEAST_REASON })} error={error}>
-              {(given) => <textarea {...given} rows={2} value={openReason} maxLength={500} onChange={(event) => set(event.target.value)} />}
-            </Field>
-          )}
+          {openReason !== null && <Why field="open_to_all.reason" reason={openReason} error={error} set={set} />}
         </div>
       )}
     </Notice>
   )
+}
+
+/** Some stores know by themselves who may see what, when they are asked in the name of that person. */
+export function AskAsPerson({ about: { asPerson }, title, wrong, set }: { about: AboutIndex; title: string; wrong: Wrong; set(place: string, next: Partial<AboutIndex>): void }) {
+  const { t } = useTexts()
+  return <Tick field="ask_as_person" label={t('bases.index.asPerson')} hint={t('bases.index.asPerson.more', { store: visible(title) })} error={wrong.get('ask_as_person') ?? null} isOn={asPerson} set={(isOn) => set('ask_as_person', { asPerson: isOn })} />
 }

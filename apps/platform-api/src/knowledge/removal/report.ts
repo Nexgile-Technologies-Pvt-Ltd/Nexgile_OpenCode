@@ -146,13 +146,15 @@ const NAMES: Partial<Record<KnowledgeRemovalPlaceKind, NamesOf>> = {
   old_spec_decision: (tx, ids) => tx.named('knowledge.removals.old_spec_decisions')<Named>`select id::text as id, left(now_text, 300) as title, 'old-specs' as path from old_spec_decisions where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   rule_sample: (tx, ids) => tx.named('knowledge.removals.rule_samples')<Named>`select id::text as id, null as title, 'old-system?step=experts' as path from rule_samples where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   word_change: (tx, ids) => tx.named('knowledge.removals.word_changes')<Named>`select id::text as id, null as title, 'old-system/words' as path from word_changes where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  value_change: (tx, ids) => tx.named('knowledge.removals.value_changes')<Named>`select id::text as id, null as title, null as path from value_changes where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   feedback_item: async (tx, ids) =>
     (await tx.named('knowledge.removals.feedback')<{ id: string; title: string; number: number }>`select id::text as id, title, number from feedback_items where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`).map((r) => ({ id: r.id, title: r.title, path: `feedback/${feedbackKey(Number(r.number))}` })),
   feedback_theme: (tx, ids) => tx.named('knowledge.removals.themes')<Named>`select id::text as id, title, 'feedback/themes/THM-' || number as path from feedback_themes where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   // a ticket is read in the tracker itself: its key and title find it there
   ticket: (tx, ids) => tx.named('knowledge.removals.tickets')<Named>`select id::text as id, left(key || ' ' || title, 300) as title, 'settings/tickets' as path from tracker_items where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   term: (tx, ids) => tx.named('knowledge.removals.terms')<Named>`select id::text as id, term as title, case when project_id is not null then 'settings/terms' end as path from spec_terms where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
-  template: (tx, ids) => tx.named('knowledge.removals.templates')<Named>`select id::text as id, null as title, case when project_id is not null then 'settings/templates' end as path from spec_templates where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  template: (tx, ids) => tx.named('knowledge.removals.templates')<Named>`select id::text as id, null as title, case when project_id is not null then 'settings/templates' end as path from spec_templates where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])
+    union all select id::text, null, case when project_id is not null then 'settings/templates' end from requirement_case_lists where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   parity_plan: (tx, ids) => tx.named('knowledge.removals.parity')<Named>`select id::text as id, name as title, 'parity?plan=' || id as path from parity_plans where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   cutover_plan: (tx, ids) => tx.named('knowledge.removals.cutover')<Named>`select id::text as id, name as title, 'switch-over?plan=' || id as path from cutover_plans where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   product_merge: (tx, ids) => tx.named('knowledge.removals.product_merges')<Named>`select id::text as id, name as title, 'merge?merge=' || id as path from product_merges where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
@@ -171,7 +173,7 @@ const NAMES: Partial<Record<KnowledgeRemovalPlaceKind, NamesOf>> = {
   skill: (tx, ids) => tx.named('knowledge.removals.skills')<Named>`select id::text as id, name as title, '/specs/skills-library/' || id as path from library_skills where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   // ORG-1: of one that only some people see, the others hear only that it is there
   studio_project: (tx, ids) => tx.named('knowledge.removals.studio')<Named>`
-    select id::text as id, title, '/studio/projects/' || id as path, deleted_at is not null as gone from studio_projects where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])
+    select id::text as id, title || case when branch_of is null then '' else ' (' || branch_name || ')' end as title, '/studio/projects/' || id as path, deleted_at is not null as gone from studio_projects where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])
     union all select h.id::text, null, null, false from studio_projects_shut() as h(id) where h.id = any(${uuids(ids)}::uuid[])`,
   // a title that nobody approved is for who put it in
   studio_store: (tx, ids) => tx.named('knowledge.removals.studio_store')<Named>`

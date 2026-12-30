@@ -1,0 +1,7 @@
+version: "1.0"
+areas: [letters]
+en: { title: Plain language, line: "Easy to read, nothing lost", when: "A difficult text has to be understood by everybody" }
+de: { title: Einfache Sprache, line: "Leicht zu lesen, nichts verloren", when: "Einen schwierigen Text sollen alle verstehen" }
+words: simple easy read understand simplify rewrite clear jargon citizens patients accessibility leichte sprache verständlich einfach umschreiben amtsdeutsch fachwörter
+changes:
+  - { version: "1.0", what: The first version }

@@ -17,7 +17,7 @@ const INPUT = {
   },
   required: ['order'],
 } as unknown as ObjectData
-const PACKAGE = { title: 'Every night', at: ['30 2 * * MON-FRI'], timeZone: 'Europe/Berlin', catchUp: 'last', input: { order: '${run.startedAt}' } } as NonNullable<OneSchedule['ofPackage']>
+const PACKAGE = { title: 'Every night', at: ['30 2 * * MON-FRI'], timeZone: 'Europe/Berlin', catchUp: 'last', input: { order: '${run.startedAt}' }, tryAgain: null } as NonNullable<OneSchedule['ofPackage']>
 
 /** One as the Runtime tells of it, with this setting. */
 function saved(value: ScheduleValue | null, ofPackage: OneSchedule['ofPackage'] = null): Pick<OneSchedule, 'schedule' | 'ofPackage' | 'setting'> {

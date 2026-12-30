@@ -17,6 +17,9 @@ export function momentIn(language: Language, at: number, timeZone?: string): str
 /** By an hour, and by half of one on Lord Howe Island. */
 const CLOCKS_GO_BACK = [3_600_000, 1_800_000]
 
+/** `4 December 2026`, for such a moment in a sentence. */
+export const longDateIn = (language: Language, at: number, timeZone?: string): string => new Intl.DateTimeFormat(tagOf(language), { dateStyle: 'long', timeZone }).format(at)
+
 /** `4 Dec 2026`, for a moment of which only the day matters. */
 export const dateIn = (language: Language, at: number, timeZone?: string): string => new Intl.DateTimeFormat(tagOf(language), { dateStyle: 'medium', timeZone }).format(at)
 
@@ -60,16 +63,21 @@ function relativeIn(language: Language, ms: number, sign: 1 | -1): string {
 export const dayOf = (at: number, timeZone?: string): string => new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone }).format(at)
 
 /** The last minute of a day, as the clocks of this time zone show it. Null: that is no day. */
-export function endOfDay(day: string, timeZone?: string): number | null {
-  const wanted = /^\d{4}-\d{2}-\d{2}$/.test(day) ? Date.parse(`${day}T23:59:00Z`) : NaN
+export const endOfDay = (day: string, timeZone?: string): number | null => (/^\d{4}-\d{2}-\d{2}$/.test(day) ? momentOfWall(`${day}T23:59`, timeZone) : null)
+
+/** `2026-12-28T18:00`, what the clocks of this time zone show at a moment: what a field for a day with its time takes. */
+export function wallOf(at: number, timeZone?: string): string {
+  const part = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone }).formatToParts(at).map(({ type, value }) => [type, value]))
+  return `${part.year!.padStart(4, '0')}-${part.month}-${part.day}T${part.hour}:${part.minute}`
+}
+
+/** The moment at which the clocks of this time zone show this. Null: that is no such day or time. */
+export function momentOfWall(wall: string, timeZone?: string): number | null {
+  const wanted = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(wall) ? Date.parse(`${wall}:00Z`) : NaN
   // the 30th of February is the 2nd of March for a computer
-  if (Number.isNaN(wanted) || new Date(wanted).toISOString().slice(0, 10) !== day) return null
-  const shown = (at: number): number => {
-    const part = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone }).formatToParts(at).map(({ type, value }) => [type, value]))
-    return Date.parse(`${part.year!.padStart(4, '0')}-${part.month}-${part.day}T${part.hour}:${part.minute}:00Z`)
-  }
+  if (Number.isNaN(wanted) || new Date(wanted).toISOString().slice(0, 16) !== wall) return null
   // twice, because the clocks can change between the first guess and the moment itself
   let at = wanted
-  for (let round = 0; round < 2; round++) at += wanted - shown(at)
+  for (let round = 0; round < 2; round++) at += wanted - Date.parse(`${wallOf(at, timeZone)}:00Z`)
   return at
 }

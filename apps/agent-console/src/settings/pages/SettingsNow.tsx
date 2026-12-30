@@ -4,7 +4,7 @@ import { useTexts } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import type { TextKey } from '../../i18n/index.ts'
-import { type Setting, settingName } from '../words.ts'
+import { isPart, type Setting, settingName } from '../words.ts'
 import { Value } from './Differences.tsx'
 import { OfValue } from './Refused.tsx'
 import { ChangeSetting, GoBack, type SettingButtonProps, waitsId } from './SettingButtons.tsx'
@@ -19,11 +19,16 @@ export function SettingsNow({ settings, ...rest }: Shared & { settings: readonly
         {t('changes.settings')}
       </h2>
       <ul className="divide-y divide-subtle rounded-lg border bg-paper">
-        {settings.map((setting) => (
+        {settings.filter(({ name }) => !isPart(name)).map((setting) => (
           <li key={setting.name} aria-labelledby={`setting-${setting.name}`} className="min-w-0 px-4 py-3">
             <One setting={setting} {...rest} />
           </li>
         ))}
+        <li className="min-w-0 px-4 py-3 text-label">
+          <Link to={areaPath(rest.area, 'new-parts')} className="underline underline-offset-2">
+            {t('changes.parts')}
+          </Link>
+        </li>
       </ul>
     </section>
   )

@@ -60,6 +60,15 @@ export function teamOf({ agent, pkg, askedBy, release }: AgentInUse, all: readon
 /** What is behind a digest never changes, and `StoredReleases` answers with the same package again. */
 const known = new WeakMap<AgentPackage, ReturnType<typeof agentsOf>>()
 
+/** All agents of one release. */
+export function agentsWithin(pkg: AgentPackage): ReturnType<typeof agentsOf> {
+  const before = known.get(pkg)
+  if (before) return before
+  const agents = agentsOf(pkg)
+  known.set(pkg, agents)
+  return agents
+}
+
 /** Each agent once, by package and title. One of an older release is here only when the active one does not have it any more. */
 export async function agentsInUse({ store, releases }: Pick<Runtime, 'store' | 'releases'>, area: string): Promise<AgentInUse[]> {
   const inUse = await store.inArea(area, listReleasesInUse, 'agents.releases')
@@ -69,9 +78,7 @@ export async function agentsInUse({ store, releases }: Pick<Runtime, 'store' | '
     const pkg = packages[index]
     // it cannot be read any more: `troubles` says so
     if (!pkg) continue
-    let agents = known.get(pkg)
-    if (!agents) known.set(pkg, (agents = agentsOf(pkg)))
-    for (const one of agents) {
+    for (const one of agentsWithin(pkg)) {
       const key = `${release.package}/${one.agent.id}`
       if (!found.has(key)) found.set(key, { ...one, release })
     }

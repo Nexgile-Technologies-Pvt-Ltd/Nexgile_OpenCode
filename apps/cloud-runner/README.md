@@ -1018,7 +1018,9 @@ The agent's `code_history` says which commits changed some lines (`src/code-hist
 - **`codeHistory:lines`** (DBR-3.2, `runnerCodeHistorySource`): the same question from platform-api's `specs-agent` service, for
   **Why?** beside a rule. The repository is one of the workspace's; one that is opened on demand is opened for the
   question's session and given back when it is answered.
-- **Off.** `cloud.code_history` in the heartbeat's `disabledFeatures`: the tool is not offered, and `codeHistory:lines` answers `off`.
+- **`codeHistory:merged`** (PAS-1): what was merged into a repository's default branch, some at a time, for the work that is
+  already done. Same service, same rules for the repository.
+- **Off.** `cloud.code_history` in the heartbeat's `disabledFeatures`: the tool is not offered, and both channels answer `off`.
 
 ## Repository trust (RUN-05)
 

@@ -1,7 +1,8 @@
 /**
  * `areas/<area>/memory`: what agents remember from one case for the next one. `memory/<id>`: what one of them remembers about one subject (docs/agents/memory.md).
  * `memory/waiting`: what was found worth keeping in cases and waits for a yes. `memory/me`: what is kept about whoever looks at it. `memory/unused`: what
- * nobody has used for a year. `memory/service`: what somebody has changed in the memory service of another company, and not here.
+ * nobody has used for a year. `memory/where`: the services of other companies that could keep it, and the one that does. `memory/service`: what
+ * somebody has changed in such a service, and not here.
  * `memory/values` and `memory/values/<id>`: what workflows keep from one run for the next one (docs/agents/kept-values.md).
  */
 import { KeptList } from '../kept/pages/KeptList.tsx'
@@ -13,14 +14,19 @@ import { MyMemory } from '../memory/pages/MyMemory.tsx'
 import { ServiceDifferences } from '../memory/pages/ServiceDifferences.tsx'
 import { UnusedPage } from '../memory/pages/UnusedPage.tsx'
 import { WaitingPage } from '../memory/pages/WaitingPage.tsx'
+import { WhereKept } from '../memory/pages/WhereKept.tsx'
+import { WherePage } from '../memory/pages/WherePage.tsx'
 import { areaPath } from '../state/address.ts'
 import { type ConsolePageProps, isHere, maySee } from './index.ts'
 
 export function Memory({ area, me, rest: [id, kept] }: ConsolePageProps) {
   const hasParts = isHere({ feature: 'memory' }, area)
   const isLooking = maySee({ needs: 'memory.list' }, area.roles)
+  // an administrator connects the service, and needs no right to read what agents remember
+  const isConnecting = hasParts && maySee({ needs: 'memory.service' }, area.roles)
+  if (id === 'where' && isConnecting) return <WherePage area={area} />
   // whoever does not look after the area has here what is about themselves
-  if (hasParts && (id === 'me' || !isLooking)) return <MyMemory area={area} me={me} path={areaPath(area.id, 'memory', 'me')}>{isLooking && <MemoryTabs area={area} shown="me" />}</MyMemory>
+  if (hasParts && (id === 'me' || !isLooking)) return <MyMemory area={area} me={me} path={areaPath(area.id, 'memory', 'me')}>{isLooking ? <MemoryTabs area={area} shown="me" /> : isConnecting && <WhereKept area={area} />}</MyMemory>
   if (id === undefined) return <MemoryList area={area} me={me} />
   if (hasParts && id === 'waiting') return <WaitingPage area={area} />
   if (hasParts && id === 'unused') return <UnusedPage area={area} />

@@ -143,6 +143,8 @@ export const WorkItemPhase = z.strictObject({
   targetDate: WorkItemDate.nullable(),
   /** What was said about its time, one line for each thing (KNW-4: "Invoice payment: not before February"). Absent: nothing. */
   note: z.string().max(VIEW_LIMITS.phaseNoteChars).optional(),
+  /** PAS-2: it was not planned here, but taken over from the history of the code. */
+  fromPast: z.literal(true).optional(),
   /** Items in the phase, the canceled ones too. */
   itemCount: z.number().int().min(0),
   /** Those that are done, and those that are neither done nor canceled: "2 of 5 done" is `doneCount` of both together. */

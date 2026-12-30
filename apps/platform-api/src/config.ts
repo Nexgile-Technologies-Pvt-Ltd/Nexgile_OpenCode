@@ -30,6 +30,7 @@ import { isKmsKeyId, KMS_KEY_ID_FORMS } from './modules/keys/kms-ids.ts'
 import { loadDockerRunnerSecurity } from './modules/runners/providers/docker-security.ts'
 import { loadRunnerPodSecurity } from './modules/runners/providers/hosted-security.ts'
 import { loadRunnerCa } from './modules/runners/providers/runner-ca.ts'
+import { type HostedConfig, parseHosted } from './studio/hosted/real/settings.ts'
 import { parseTrials, TRIAL_SECRETS, type TrialsConfig } from './studio/hosted/settings.ts'
 
 /** The runner image of RUN-02 (`bun run runner:image`), used when neither the setting nor RUNNER_IMAGE names one. */
@@ -313,8 +314,12 @@ export interface PlatformConfig {
   hostedModel: HostedModelConfig | null
   /** Runtimes for trials that Nexgile runs (HST-1, STUDIO_TRIALS_*). Null: there are none, and nothing about them is shown. */
   trials: TrialsConfig | null
+  /** Runtimes for real work that Nexgile runs (RDY-6, STUDIO_HOSTED_*). Null: there are none, and nothing about them is shown. */
+  hosted: HostedConfig | null
   /** Email addresses of the people at Nexgile who check projects before other organisations get them (LIB-4, STUDIO_GIVEN_CHECKERS). None: no organisation gives any, whatever the switch says. */
   givenCheckers: readonly string[]
+  /** Email addresses of the people who run the product (SWI-2, PLATFORM_OPERATORS): they try connections with a real account and switch them on. Nobody: that page is 404 for everybody. */
+  operators: readonly string[]
   /** GitLab and other Git hosts through access tokens (PLT-06, docs/cloud/git-hosts.md). */
   gitHosts: GitHostsConfig
   /** Single sign-on (PLT-18, docs/cloud/single-sign-on.md): how verified domains are looked up in DNS. */
@@ -392,6 +397,8 @@ export interface GitHostsConfig {
   azureDevOpsFakeUrl?: string
   /** BITBUCKET_FAKE_URL (RPO-4): the same for Bitbucket Cloud and one Data Center server (`infra/dev/fake-bitbucket.ts`). */
   bitbucketFakeUrl?: string
+  /** OPEN_GIT_FAKE_URL (BLD-7): where made-up repositories that are open to everybody answer for `FAKE_OPEN_GIT_HOSTS` (`infra/dev/fake-open-git.ts`). */
+  openGitFakeUrl?: string
 }
 
 export const BILLING_PROVIDERS = ['none', 'fake'] as const
@@ -870,7 +877,7 @@ export interface SpecsConfig {
   maxMembersPerProject: number
   /** SPECS_MAX_SPECS_PER_PROJECT: live (not deleted) specs of a project; default 500. */
   maxSpecsPerProject: number
-  /** SPECS_MAX_DOCUMENTS_PER_PROJECT: default 1000. */
+  /** SPECS_MAX_DOCUMENTS_PER_PROJECT: default 5000. */
   maxDocumentsPerProject: number
   /** SPECS_MAX_DOCUMENT_BYTES: the Markdown of one document in UTF-8 bytes, at most 524288 (the database's check); default 524288. */
   maxDocumentBytes: number
@@ -917,6 +924,16 @@ export interface SpecsAgentConfig {
    * minutes).
    */
   chatWorkflowTimeoutMs: number
+  /**
+   * SPECS_AGENT_CHAT_REQUEST_TIMEOUT_MS (TIM-1): how long one request to write may go on, over all parts of its answer, each of at most
+   * SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS. Only with the switch `specs.full_depth`. Default 3600000 (an hour).
+   */
+  chatRequestTimeoutMs: number
+  /**
+   * SPECS_AGENT_CHAT_REQUEST_MAX_COST_USD (TIM-1): what such a request may cost, all parts together. An organisation can set its own
+   * (`requestUsd` of its agent limits). At least SPECS_AGENT_CHAT_MAX_COST_USD. Default 10.
+   */
+  chatRequestMaxCostUsd: number
   /** SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY: Ask the agent turns one person starts in an organisation in a UTC day. Default 60. */
   chatTurnsPerPersonPerDay: number
   /** SPECS_AGENT_CHAT_RETENTION_DAYS: days a chat not updated is kept before `agent_chat.purge` removes it. Default 180. */
@@ -948,6 +965,8 @@ export interface AgentLimitsMaxConfig {
   runsDayUsd: number
   /** AGENT_LIMITS_MAX_RUN_USD: the budget of one cloud run. Default 500. */
   runUsd: number
+  /** AGENT_LIMITS_MAX_REQUEST_USD: what one request to write in a chat may cost, all parts of its answer together. Default 200. */
+  requestUsd: number
   /** AGENT_LIMITS_MAX_RUNS_AT_ONCE: cloud runs at work at once. Default 100. */
   runsAtOnce: number
   /** AGENT_LIMITS_MAX_JOBS_AT_ONCE: agent jobs at once. Default 10. */
@@ -1306,10 +1325,12 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_ALLOW_PRIVATE_GIT_HOSTS',
   'AZURE_DEVOPS_FAKE_URL',
   'BITBUCKET_FAKE_URL',
+  'OPEN_GIT_FAKE_URL',
   'PLATFORM_SSO_DNS_RESOLVER',
   'PLATFORM_SSO_DNS_SERVERS',
   'PLATFORM_SSO_ENFORCEMENT_OFF',
   'STUDIO_GIVEN_CHECKERS',
+  'PLATFORM_OPERATORS',
   ...SECRET_VARIABLES.filter((name) => name.startsWith('PLATFORM_')).map((name) => `${name}_FILE`),
 ]
 
@@ -1488,7 +1509,7 @@ const EnvSchema = z.object({
   SPECS_MAX_PROJECTS_PER_ORG: int(1, 100_000).default(200),
   SPECS_MAX_MEMBERS_PER_PROJECT: int(1, 100_000).default(500),
   SPECS_MAX_SPECS_PER_PROJECT: int(1, 100_000).default(500),
-  SPECS_MAX_DOCUMENTS_PER_PROJECT: int(1, 1_000_000).default(1000),
+  SPECS_MAX_DOCUMENTS_PER_PROJECT: int(1, 1_000_000).default(5000),
   SPECS_MAX_DOCUMENT_BYTES: int(1024, 524_288).default(524_288),
   SPECS_MAX_TITLE_CHARS: int(1, 200).default(200),
   SPECS_MAX_PENDING_SUGGESTIONS: int(1, 500).default(500),
@@ -1507,12 +1528,15 @@ const EnvSchema = z.object({
   SPECS_AGENT_CHAT_TIMEOUT_MS: int(10_000, 3_600_000).default(180_000),
   SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD: usd(100).default(5),
   SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS: int(10_000, 900_000).default(900_000),
+  SPECS_AGENT_CHAT_REQUEST_TIMEOUT_MS: int(60_000, 14_400_000).default(3_600_000),
+  SPECS_AGENT_CHAT_REQUEST_MAX_COST_USD: usd(1000).default(10),
   SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY: int(1, 100_000).default(60),
   SPECS_RECOVERY_ORG_DAILY_COST_USD: usd(100_000).default(25),
   AGENT_LIMITS_MAX_SPECS_DAY_USD: usd(1_000_000).default(1000),
   AGENT_LIMITS_MAX_RECOVERY_DAY_USD: usd(1_000_000).default(1000),
   AGENT_LIMITS_MAX_RUNS_DAY_USD: usd(1_000_000).default(5000),
   AGENT_LIMITS_MAX_RUN_USD: usd(10_000).default(500),
+  AGENT_LIMITS_MAX_REQUEST_USD: usd(10_000).default(200),
   AGENT_LIMITS_MAX_RUNS_AT_ONCE: int(1, 10_000).default(100),
   AGENT_LIMITS_MAX_JOBS_AT_ONCE: int(1, 100).default(10),
   AGENT_LIMITS_MAX_ANSWERS_PER_PERSON: int(1, 100_000).default(500),
@@ -1621,9 +1645,11 @@ const EnvSchema = z.object({
   PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: z.string().max(4096).optional(),
   AZURE_DEVOPS_FAKE_URL: z.string().max(200).optional(),
   BITBUCKET_FAKE_URL: z.string().max(200).optional(),
+  OPEN_GIT_FAKE_URL: z.string().max(200).optional(),
   PLATFORM_SSO_DNS_RESOLVER: z.enum(SSO_DNS_RESOLVERS, { message: `must be one of ${SSO_DNS_RESOLVERS.join(', ')}` }).default('system'),
   PLATFORM_SSO_DNS_SERVERS: z.string().max(4096).optional(),
   STUDIO_GIVEN_CHECKERS: z.string().max(4096).optional(),
+  PLATFORM_OPERATORS: z.string().max(4096).optional(),
   PLATFORM_SSO_ENFORCEMENT_OFF: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
   OAUTH_ACCESS_TOKEN_TTL_SECONDS: int(60, 86_400).default(3600),
   OAUTH_REFRESH_IDLE_DAYS: int(1, 365).default(30),
@@ -2341,7 +2367,7 @@ function parseInboundMail(e: z.infer<typeof EnvSchema>, problems: string[]): Inb
   return domain === null || secret === null ? null : { domain, secrets: Object.freeze([secret, ...(previous === null ? [] : [previous])]) }
 }
 
-/** PLATFORM_ALLOW_PRIVATE_GIT_HOSTS (PLT-06): a comma list of CIDRs, each checked. AZURE_DEVOPS_FAKE_URL (RPO-3) and BITBUCKET_FAKE_URL (RPO-4). */
+/** PLATFORM_ALLOW_PRIVATE_GIT_HOSTS (PLT-06): a comma list of CIDRs, each checked. AZURE_DEVOPS_FAKE_URL (RPO-3), BITBUCKET_FAKE_URL (RPO-4) and OPEN_GIT_FAKE_URL (BLD-7). */
 function parseGitHosts(e: z.infer<typeof EnvSchema>, problems: string[]): GitHostsConfig {
   const out: string[] = []
   for (const raw of (e.PLATFORM_ALLOW_PRIVATE_GIT_HOSTS ?? '').split(',').map((v) => v.trim()).filter(Boolean)) {
@@ -2349,7 +2375,7 @@ function parseGitHosts(e: z.infer<typeof EnvSchema>, problems: string[]): GitHos
     if (!p) problems.push(`PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: "${raw.slice(0, 60)}" is not a CIDR such as 10.0.0.0/8 or fd00::/8`)
     else out.push(`${p.network}/${p.prefix}`)
   }
-  const fakeOf = (name: 'AZURE_DEVOPS_FAKE_URL' | 'BITBUCKET_FAKE_URL', host: string, port: number): string | null => {
+  const fakeOf = (name: 'AZURE_DEVOPS_FAKE_URL' | 'BITBUCKET_FAKE_URL' | 'OPEN_GIT_FAKE_URL', host: string, port: number): string | null => {
     const fake = e[name]?.trim() || null
     if (fake !== null && e.NEXGILE_ENV !== 'development' && e.NEXGILE_ENV !== 'test') problems.push(`${name}: refused in ${e.NEXGILE_ENV} (it is for development and tests: the made-up ${host})`)
     else if (fake !== null && !/^http:\/\/[^\s/@]+\/?$/.test(fake)) problems.push(`${name}: must be an http address without a path, such as http://127.0.0.1:${port}`)
@@ -2357,7 +2383,8 @@ function parseGitHosts(e: z.infer<typeof EnvSchema>, problems: string[]): GitHos
   }
   const azure = fakeOf('AZURE_DEVOPS_FAKE_URL', 'Azure DevOps', 4141)
   const bitbucket = fakeOf('BITBUCKET_FAKE_URL', 'Bitbucket', 4142)
-  return { allowPrivateAddresses: Object.freeze(out), ...(azure === null ? {} : { azureDevOpsFakeUrl: azure }), ...(bitbucket === null ? {} : { bitbucketFakeUrl: bitbucket }) }
+  const openGit = fakeOf('OPEN_GIT_FAKE_URL', 'open repositories', 4143)
+  return { allowPrivateAddresses: Object.freeze(out), ...(azure === null ? {} : { azureDevOpsFakeUrl: azure }), ...(bitbucket === null ? {} : { bitbucketFakeUrl: bitbucket }), ...(openGit === null ? {} : { openGitFakeUrl: openGit }) }
 }
 
 /** A DNS server as `Resolver.setServers` takes it: an IP address, `<IPv4>:<port>` or `[<IPv6>]:<port>`. */
@@ -3086,10 +3113,16 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const inboundMail = parseInboundMail(e, problems)
   const billing = parseBilling(e, problems, publicOrigin)
   const hostedModel = parseHostedModel(e, problems)
-  const givenCheckers = [...new Set((e.STUDIO_GIVEN_CHECKERS ?? '').split(',').map((one) => one.trim().toLowerCase()).filter(Boolean))]
-  if (givenCheckers.some((one) => !/^[^\s@]+@[^\s@]+$/.test(one))) problems.push('STUDIO_GIVEN_CHECKERS: has something that is not an email address')
+  const addressesOf = (name: 'STUDIO_GIVEN_CHECKERS' | 'PLATFORM_OPERATORS'): string[] => {
+    const all = [...new Set((e[name] ?? '').split(',').map((one) => one.trim().toLowerCase()).filter(Boolean))]
+    if (all.some((one) => !/^[^\s@]+@[^\s@]+$/.test(one))) problems.push(`${name}: has something that is not an email address`)
+    return all
+  }
+  const givenCheckers = addressesOf('STUDIO_GIVEN_CHECKERS')
+  const operators = addressesOf('PLATFORM_OPERATORS')
   // the machines of the trials have settings of their own, which are read as those of the workspaces are
   const trials = parseTrials({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin, runnersOf: (own) => loadConfig(own).runners }, problems)
+  const hosted = parseHosted({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin, runnersOf: (own) => loadConfig(own).runners, readFile: (path) => readFileSync(path, 'utf8') }, problems)
   const gitHosts = parseGitHosts(e, problems)
   const sso = parseSso(e, problems)
   const oauth = parseOAuth(e, problems)
@@ -3097,6 +3130,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const notifications = parseNotifications(e, problems)
   // BRN-1.1: a workflow skill's turn gets more than a turn, never less
   if (e.SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD < e.SPECS_AGENT_CHAT_MAX_COST_USD) problems.push('SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD: must be at least SPECS_AGENT_CHAT_MAX_COST_USD')
+  if (e.SPECS_AGENT_CHAT_REQUEST_MAX_COST_USD < e.SPECS_AGENT_CHAT_MAX_COST_USD) problems.push('SPECS_AGENT_CHAT_REQUEST_MAX_COST_USD: must be at least SPECS_AGENT_CHAT_MAX_COST_USD')
   // RPO-7.2: else no area of a long recovery run would ever fit into a day
   if (e.SPECS_RECOVERY_ORG_DAILY_COST_USD < e.SPECS_RECOVERY_AREA_MAX_COST_USD) problems.push('SPECS_RECOVERY_ORG_DAILY_COST_USD: must be at least SPECS_RECOVERY_AREA_MAX_COST_USD')
   if (e.BACKUP_VOLUME_SNAPSHOTS && runners.provider === null) problems.push('BACKUP_VOLUME_SNAPSHOTS: needs a runner provider with volume snapshots (RUNNER_PROVIDER; OPS-11\'s hosted provider in staging and production)')
@@ -3175,6 +3209,8 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       chatTimeoutMs: e.SPECS_AGENT_CHAT_TIMEOUT_MS,
       chatWorkflowMaxCostUsd: e.SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD,
       chatWorkflowTimeoutMs: e.SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS,
+      chatRequestTimeoutMs: e.SPECS_AGENT_CHAT_REQUEST_TIMEOUT_MS,
+      chatRequestMaxCostUsd: e.SPECS_AGENT_CHAT_REQUEST_MAX_COST_USD,
       chatTurnsPerPersonPerDay: e.SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY,
       chatRetentionDays: e.SPECS_AGENT_CHAT_RETENTION_DAYS,
       chatSuggestionsPerTurn: e.SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN,
@@ -3187,6 +3223,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       recoveryDayUsd: e.AGENT_LIMITS_MAX_RECOVERY_DAY_USD,
       runsDayUsd: e.AGENT_LIMITS_MAX_RUNS_DAY_USD,
       runUsd: e.AGENT_LIMITS_MAX_RUN_USD,
+      requestUsd: e.AGENT_LIMITS_MAX_REQUEST_USD,
       runsAtOnce: e.AGENT_LIMITS_MAX_RUNS_AT_ONCE,
       jobsAtOnce: e.AGENT_LIMITS_MAX_JOBS_AT_ONCE,
       answersPerPerson: e.AGENT_LIMITS_MAX_ANSWERS_PER_PERSON,
@@ -3231,7 +3268,9 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     billing,
     hostedModel,
     trials,
+    hosted,
     givenCheckers,
+    operators,
     gitHosts,
     sso,
     oauth,
@@ -3351,6 +3390,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     agent_limits_max_recovery_day_usd: config.agentLimitsMax.recoveryDayUsd,
     agent_limits_max_runs_day_usd: config.agentLimitsMax.runsDayUsd,
     agent_limits_max_run_usd: config.agentLimitsMax.runUsd,
+    agent_limits_max_request_usd: config.agentLimitsMax.requestUsd,
     agent_limits_max_runs_at_once: config.agentLimitsMax.runsAtOnce,
     agent_limits_max_jobs_at_once: config.agentLimitsMax.jobsAtOnce,
     agent_limits_max_answers_per_person: config.agentLimitsMax.answersPerPerson,
@@ -3427,6 +3467,12 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     trials_provider: config.trials?.provider ?? null,
     trials_address: config.trials?.address.host ?? null,
     trials_most: config.trials?.most ?? null,
+    // RDY-6: never a key of a region, or a login
+    hosted_for: config.hosted?.for ?? null,
+    hosted_regions: config.hosted?.regions.map(({ code, provider, address }) => `${code} ${provider} ${address.host}`) ?? [],
+    hosted_doors: config.hosted?.doors ?? [],
+    hosted_certificates: config.hosted?.certificates?.directory ?? null,
+    hosted_own_keys: config.hosted?.ownKeys?.providers ?? [],
     git_allow_private_addresses: config.gitHosts.allowPrivateAddresses,
     sso_dns_resolver: config.sso.dnsResolver,
     sso_dns_servers: config.sso.dnsServers,

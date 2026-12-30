@@ -9,9 +9,10 @@
  *   integration suite wrote passes too, and no request has two access lines.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createInterface } from 'node:readline'
 import { defineRoute } from '@nexgile/platform-client'
 import { checkLogLine, findLeaks } from '@nexgile/shared/telemetry/log-schema'
 import { z } from 'zod'
@@ -171,14 +172,18 @@ describe('the capture for the integration suite', () => {
 const CAPTURED = process.env.NEXGILE_LOG_CAPTURE_CHECK
 
 describe.if(!!CAPTURED)('every line the integration suite wrote (NEXGILE_LOG_CAPTURE_CHECK)', () => {
-  test('is JSON with the required fields and holds no email or secret; no request has two access lines', () => {
+  // one line after the other: a run of all files writes more than 3 GB, which fit into no text
+  test('is JSON with the required fields and holds no email or secret; no request has two access lines', async () => {
     expect(existsSync(CAPTURED!)).toBe(true)
-    const lines = readFileSync(CAPTURED!, 'utf8').split('\n').filter((l) => l.length > 0)
-    expect(lines.length).toBeGreaterThan(0)
+    let count = 0
+    let wrong = 0
     const problems: string[] = []
+    const problem = (text: string) => void (++wrong <= 30 && problems.push(text))
     const accessBySpan = new Map<string, number>()
-    for (const line of lines) {
-      for (const p of checkLogLine(line)) problems.push(`${p}: ${line.slice(0, 200)}`)
+    for await (const line of createInterface({ input: createReadStream(CAPTURED!), crlfDelay: Infinity })) {
+      if (line.length === 0) continue
+      count++
+      for (const p of checkLogLine(line)) problem(`${p}: ${line.slice(0, 200)}`)
       try {
         const entry = JSON.parse(line) as { event?: string; span_id?: string }
         if (entry.event === 'request' && entry.span_id) accessBySpan.set(entry.span_id, (accessBySpan.get(entry.span_id) ?? 0) + 1)
@@ -186,8 +191,9 @@ describe.if(!!CAPTURED)('every line the integration suite wrote (NEXGILE_LOG_CAP
         // reported above
       }
     }
-    for (const [span, count] of accessBySpan) if (count > 1) problems.push(`${count} access lines for the request of span ${span}`)
-    console.log(`[logging] ${lines.length} captured lines, ${accessBySpan.size} requests, ${problems.length} problems`)
-    expect(problems.slice(0, 30)).toEqual([])
-  })
+    for (const [span, times] of accessBySpan) if (times > 1) problem(`${times} access lines for the request of span ${span}`)
+    console.log(`[logging] ${count} captured lines, ${accessBySpan.size} requests, ${wrong} problems`)
+    expect(count).toBeGreaterThan(0)
+    expect(problems).toEqual([])
+  }, 30_000 + (CAPTURED && existsSync(CAPTURED) ? statSync(CAPTURED).size / 5_000 : 0))
 })

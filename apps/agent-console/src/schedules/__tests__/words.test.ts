@@ -13,7 +13,7 @@ const [en, de] = [textsOf('en'), textsOf('de')]
 const plain = (text: string): string => text.replaceAll(/[\u00A0\u202F]/g, ' ')
 const NOW = Date.parse('2026-12-28T10:00:00Z')
 const run = (state: NonNullable<Start['run']>['state'], made = 0): Start['run'] => ({ id: 'r1', state, startedAt: null, endedAt: null, error: null, made })
-const start = (part: Partial<Start>): Start => ({ id: 's1', plannedAt: '2026-12-28T06:00:00.000Z', at: '2026-12-28T06:00:01.000Z', outcome: 'started', why: null, times: 1, by: null, isLate: false, run: null, ...part })
+const start = (part: Partial<Start>): Start => ({ id: 's1', plannedAt: '2026-12-28T06:00:00.000Z', at: '2026-12-28T06:00:01.000Z', outcome: 'started', why: null, times: 1, by: null, isLate: false, run: null, series: null, ...part })
 
 test('a time by the clock of its zone, with the word for a day that is near', () => {
   const say = (at: string, zone = 'Europe/Berlin') => [en, de].map((texts) => plain(dayTime(texts, at, NOW, zone)))
@@ -98,6 +98,11 @@ test('whoever has to agree to a change reads the setting in words', () => {
   expect(settingWords(de, { at: ['30 2 * * *'], leaveOut: { holidays: 'at' } })).toBe('Jeden Tag um 02:30, nicht an Feiertagen: Österreich')
   // a text that no form can show stays one
   expect(settingWords(en, { at: ['0 7 24 12 *', '5 5 5 5 *'] })).toBe('0 7 24 12 *; 5 5 5 5 *')
+  // that it is tried again when it fails is a change to agree to as well
+  expect(settingWords(en, { ...whole, tryAgain: { times: 3, pause: '30m', longer: true, notAfter: '06:00' } })).toEndWith('days of its own; tried again up to 3 times when it fails, first after 30 minutes, then later each time, not after 06:00, when a system was away or the time was up'.slice(13))
+  expect(settingWords(en, { tryAgain: { times: 1, pause: '1h', begins: 'from_start', tellEach: true, errors: ['any'] } })).toBe('tried again once when it fails, 1 hour later, after any failure but a refusal, from the beginning, the operators hear of each try')
+  expect(settingWords(de, { tryAgain: { times: 0 } })).toBe('bei einem Fehler nicht noch einmal versucht')
+  for (const tryAgain of [7, 'often', {}, { times: 'often' }, { times: 3, errors: 7 }, { times: 3, errors: ['bad_weather'] }, { times: 3, begins: 'tomorrow' }]) expect(settingWords(en, { tryAgain })).toBeNull()
   // what a newer version may write
   expect(settingWords(en, { at: 7, title: 7, leaveOut: { holidays: 7, days: 7 } })).toBeNull()
   for (const value of [null, { catchUp: 'none' }, { leaveOut: null }]) expect(settingWords(en, value)).toBeNull()

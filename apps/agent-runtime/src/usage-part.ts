@@ -11,6 +11,8 @@ import { hasFeature } from './features.ts'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
+import type { BeingMadeOptions } from './use/being-made.ts'
+import { UseReports } from './use/reports.ts'
 
 /** Somebody whose account was closed is not named for longer than this. */
 const LOOK_EVERY_MS = 3_600_000
@@ -26,7 +28,7 @@ export interface UsageBase {
   log: Log
 }
 
-export function createUsage({ settings, areaSettings, store, clock, log }: UsageBase, { lookEveryMs = LOOK_EVERY_MS, breathMs = BREATH_MS }: { lookEveryMs?: number; breathMs?: number } = {}): { usage: UsageDesk; part: Part } {
+export function createUsage({ settings, areaSettings, store, clock, log }: UsageBase, { lookEveryMs = LOOK_EVERY_MS, breathMs = BREATH_MS, reports }: { lookEveryMs?: number; breathMs?: number; reports?: Omit<BeingMadeOptions, 'clock'> } = {}): { usage: UsageDesk; useReports: UseReports; part: Part } {
   const areas = settings.areas.map(({ id }) => id)
   const isOn = (area: string): boolean => hasFeature(settings, area, 'usage')
   const usage = new UsageDesk({ store, clock, rulesOf: (area) => (isOn(area) ? areaSettings.of(area, 'usage') : null) })
@@ -66,6 +68,7 @@ export function createUsage({ settings, areaSettings, store, clock, log }: Usage
   })
   return {
     usage,
+    useReports: new UseReports({ store, clock, areaSettings, ...reports }),
     part: {
       name: 'usage',
       start: async () => {

@@ -1,5 +1,7 @@
 /** What people do with conversations (CHT-1), and what they get. docs/agents/conversations.md is the page. */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { CellChange, SheetContent, SheetKind, WhyNoCell } from '@nexgile/agent-spec/sheets'
+import type { OpenSheet, SheetHead } from '../sheets/types.ts'
 import type { AnswerSource, KeptAct } from '../agent-step/index.ts'
 import type { BudgetDesk, BudgetStopTold } from '../budgets/index.ts'
 import type { HarmDesk } from '../content-checks/index.ts'
@@ -8,10 +10,11 @@ import type { CancelRequest, RunStart } from '../interpreter/index.ts'
 import type { ForgettingEngine, RuntimeKeys } from '../record/index.ts'
 import type { MayAnswer, Seen } from '../people/index.ts'
 import type { MayNot } from '../people/who.ts'
-import type { ApprovalRowState, AreaActor, AreaTx, ConversationRow, QuestionRowState, Store } from '../store/index.ts'
+import type { ApprovalRowState, AreaActor, AreaTx, ConversationRow, QuestionRowState, Store, WholeRoom } from '../store/index.ts'
 import type { HeadersOfStart } from '../triggers/passed-on.ts'
 import type { FilesOfPeople } from './handed.ts'
 import type { HeldPart } from './held.ts'
+import type { OutsidePlace, TalksElsewhere } from './outside.ts'
 import type { ToolPart } from './steps.ts'
 import type { SaidBefore, SaidFile } from './texts.ts'
 
@@ -49,12 +52,22 @@ export type TalkRefusal =
   | 'no_such_summary'
   /** A newer summary has come in between: that one is to be corrected. */
   | 'summary_changed'
+  /** Nothing with this number stands beside the conversation, or this version of it is deleted. */
+  | 'no_such_sheet'
+  /** A newer version has come in between. `newest` says which one. */
+  | 'sheet_changed'
+  /** What the person has written cannot stand in the sheet. `cell` says where. */
+  | 'sheet_wrong'
+  /** It has as many versions as it may have. */
+  | 'sheet_full'
   /** Nobody knows yet what became of an action, so the answer cannot go on. */
   | 'result_unknown'
   /** The releases change all the time, or two do the same at this moment. */
   | 'busy'
   /** A budget of the area has nothing free, and it says that new runs are refused then. */
   | 'budget_over'
+  /** The storage of the whole Runtime is full, where it has a limit. */
+  | 'runtime_full'
   /** It has to stay for a legal case, so nobody deletes it. */
   | 'held'
 
@@ -69,6 +82,10 @@ export interface TalkRefused {
   fields?: Array<{ field: string; code: string; message: string }>
   /** Of `budget_over`. */
   stop?: BudgetStopTold
+  /** Of `sheet_changed`. */
+  newest?: number
+  /** Of `sheet_wrong`: the cell, by its places in the table, and why it cannot be so. */
+  cell?: { line: number; column: number; why: WhyNoCell }
 }
 
 /** A person, with the roles that they have in the area at this moment. */
@@ -109,6 +126,8 @@ export interface BeginRequest extends TalkRequest {
 }
 export interface SendRequest extends TalkRequest {
   conversation: string
+  /** What the person has open beside the chat while they write, and how they have filtered it: the agent hears of it. One that is not there counts for nothing. */
+  sheet?: Pick<OpenSheet, 'sheet' | 'version' | 'view'>
 }
 
 export interface MessageTaken {
@@ -157,14 +176,16 @@ export interface ConversationView {
   endedAt: Date | null
   /** Then it is deleted, unless there is a new message: after the time that the agent says, or that the area keeps records if this is shorter. */
   until: Date
+  /** Where a copy of it stands too. Null: nowhere. Left out in lists. */
+  outside?: OutsidePlace | null
 }
 
 export type MessagePart =
   | { kind: 'text'; text: string }
   /** What the person has sent with the message, or what the agent has made for its answer. */
   | ({ kind: 'file'; /** It is a picture that a model has made for the agent. */ isDrawn: boolean } & SaidFile)
-  /** What the agent has read beside it: what others had written before in the same thread of a chat program. */
-  | { kind: 'before'; messages: SaidBefore[] }
+  /** What the agent has read beside it. `thread`: what others had written before in the same thread of a chat program. `elsewhere`: what came to the conversation in the memory service of another company. */
+  | { kind: 'before'; from: 'thread' | 'elsewhere'; messages: HeardMessage[] }
   /** What the sign `[source 2]` in the text stands for. */
   | ({ kind: 'source' } & AnswerSource)
   /** Whether each sentence of the text has a source, when the package wants that. */
@@ -175,6 +196,9 @@ export type MessagePart =
   | ({ kind: 'approval' } & ApprovalPart)
   /** What a person was asked, by the agent, one of its rules or a system, or back by whoever has to approve something. */
   | ({ kind: 'question' } & QuestionPart)
+
+/** What others have said, for whoever reads it. */
+export type HeardMessage = Pick<SaidBefore, 'by' | 'at' | 'text'>
 
 /** Whom an answer waits for, or has waited for. */
 export interface AskedPart {
@@ -239,7 +263,7 @@ export type AnswerState = 'in_line' | 'works' | 'waits' | 'held' | 'answered' | 
 
 /** Why there is no answer: a word for a page, and a sentence for a person. */
 export interface AnswerProblem {
-  code: 'costs_too_much' | 'model_away' | 'model_not_ready' | 'model_refused' | 'too_much' | 'content_refused' | 'not_sourced' | 'result_unknown' | 'overdue' | 'failed'
+  code: 'costs_too_much' | 'limit_reached' | 'model_away' | 'model_not_ready' | 'model_refused' | 'too_much' | 'content_refused' | 'off_topic' | 'no_sense' | 'not_sourced' | 'result_unknown' | 'overdue' | 'failed'
   message: string
 }
 
@@ -303,10 +327,57 @@ export interface WholeSummaryView extends SummaryView {
   earlier: SummaryView[]
 }
 
+/** One version of something beside the chat, without what stands in it. */
+export interface SheetVersionView extends SheetHead {
+  version: number
+  kind: SheetKind
+  by: 'agent' | 'person'
+  /** The version that it was made from. Null: it is the first. */
+  basedOn: number | null
+  at: Date
+  /** For the answer to this message, or by hand after it. */
+  turn: number
+  /** Bytes of what stands in it. */
+  size: number
+}
+export interface SheetInTalk extends SheetVersionView {
+  sheet: number
+  /** So many versions of it are there. This one is the newest. */
+  versions: number
+}
+export interface WholeSheetView extends SheetVersionView {
+  sheet: number
+  /** Null: nobody can read it any more, because its key or its bytes are lost. */
+  content: SheetContent | null
+  /** All that are there, the oldest first. */
+  versions: SheetVersionView[]
+}
+export interface SheetSaved {
+  sheet: number
+  version: number
+  /** False: nothing was changed, or the same came before. */
+  isNew: boolean
+}
+/** What a person changes by hand. */
+export interface SheetChange {
+  /** The version from which they went out, and the newest one that they have seen. */
+  from: number
+  newest: number
+  title?: string
+  /** Of a page, a document, a diagram or code: the whole text. */
+  text?: string
+  /** Of a table or a chart: the cells that they have changed. */
+  cells?: readonly CellChange[]
+  /** The same name again is the same change, however often it comes. */
+  key?: string
+}
+
 export interface MessagesView {
   messages: MessageView[]
   /** Null: the agent hears every message word for word. */
   summary: SummaryView | null
+  /** What came to it in the memory service of another company since the last message. The next one takes it along. Only for the person themselves, and with the newest messages. */
+  heard: HeardMessage[]
   /** So many messages at the beginning are deleted, because the area keeps none for longer. */
   deleted: number
   /** There are earlier ones, and later ones. */
@@ -326,8 +397,10 @@ export interface UsedInTalk {
 }
 
 /** What a person takes along. */
-export interface WholeConversation extends Pick<MessagesView, 'messages' | 'deleted'> {
+export interface WholeConversation extends Pick<MessagesView, 'messages' | 'deleted' | 'heard'> {
   conversation: ConversationView
+  /** Every version of everything that stands beside it. */
+  sheets: Array<Omit<WholeSheetView, 'versions'>>
   summary: WholeSummaryView | null
 }
 
@@ -359,6 +432,8 @@ export interface ConversationsOptions {
   settingsOf(areaId: string): AreaOfTalks
   /** The budgets of the areas (ORG-2). Left out: no area has one. */
   budgets?: BudgetDesk
+  /** The storage of the whole Runtime, where it has a limit. */
+  room?: WholeRoom | undefined
   /** The headers that the connections of an area pass on from a message (`pass_on`). Left out: none. */
   passesOn?(areaId: string): readonly string[]
   /** Gets a run whose rows are written and that may begin now. */
@@ -367,6 +442,8 @@ export interface ConversationsOptions {
   onWaits(): void
   /** Ends a run that is open, with everything that belongs to it. */
   cancel(run: CancelRequest): Promise<boolean>
+  /** The copies of conversations in the memory service of another company. Left out: there are none. */
+  outside?: TalksElsewhere
   /** Lets a run that failed go on from the step at which it failed. */
   goOn(areaId: string, runId: string, by: { person: string; reason: string }): Promise<'goes_on' | 'goes_on_already' | 'not_failed' | 'result_unknown'>
   /** With it, large values and what the engine keeps are deleted at once, and else with the next cleaning. */

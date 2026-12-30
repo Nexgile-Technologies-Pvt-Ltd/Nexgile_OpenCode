@@ -10,7 +10,7 @@
  *
  * Pure and browser-safe.
  */
-import { plainRuleText, ruleKey, splitRuleRef, type FeatureRule } from './feature-rules.ts';
+import { parseFeatureRules, plainRuleText, ruleKey, splitRuleRef, type FeatureRule } from './feature-rules.ts';
 import { headingOf, specLines } from './grammar/spec/lines.ts';
 import { rulesWithValues } from './rule-values.ts';
 import { findTermUses, hasWords, termKey, type Term, type TermLanguage } from './terms.ts';
@@ -221,23 +221,25 @@ export function exchangeInRules(markdown: string, exchange: (text: string) => Ex
   return new Map([...found].map(([i, of]) => [i, { rule: rules[i]!, before: rules[i]!.text, after: of.words === 0 ? rules[i]!.text : isSame ? after[i]!.text : null, ...of }]));
 }
 
-/** What the headings of a document say, as plain text; those that begin with the id of a rule are none of them. */
-export const headingTexts = (markdown: string): string[] =>
-  specLines(markdown).flatMap((line) => {
+/** The headings of a feature document that are no rules: one with an id is, and the title of a requirement that waits for one. */
+function headingsWithoutRule(markdown: string): string[] {
+  const titles = new Set(parseFeatureRules(markdown).flatMap((r) => (r.kind === 'requirement' ? [r.line + 1] : [])));
+  return specLines(markdown).flatMap((line) => {
     const heading = headingOf(line);
-    return heading && splitRuleRef(heading.text).ref === null ? [plainRuleText(heading.text)] : [];
+    return heading && !titles.has(line.number) && splitRuleRef(heading.text).ref === null ? [heading.text] : [];
   });
+}
 
-/** The headings of a document that use one of the words, each once by its text. The id that a heading begins with is no word of it. */
+/** What the headings of a feature document say, as plain text; those that are rules are none of them. */
+export const headingTexts = (markdown: string): string[] => headingsWithoutRule(markdown).map(plainRuleText);
+
+/** The headings of a feature document that use one of the words, each once by its text; those that are rules are none of them. */
 export function exchangeInHeadings(markdown: string, exchange: (text: string) => Exchanged): ExchangedPart[] {
   const out = new Map<string, ExchangedPart>();
-  for (const line of specLines(markdown)) {
-    const heading = headingOf(line);
-    // a heading with an id is a rule
-    if (!heading || splitRuleRef(heading.text).ref !== null) continue;
-    const before = plainRuleText(heading.text);
+  for (const text of headingsWithoutRule(markdown)) {
+    const before = plainRuleText(text);
     if (before === '' || out.has(before)) continue;
-    const made = exchange(heading.text);
+    const made = exchange(text);
     if (made.places.length > 0) out.set(before, { before, after: plainRuleText(made.text), isBoth: made.isBoth, left: made.left, words: made.places.length });
   }
   return [...out.values()];

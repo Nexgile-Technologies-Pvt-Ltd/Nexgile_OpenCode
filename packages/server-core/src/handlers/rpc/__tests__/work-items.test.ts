@@ -3,7 +3,7 @@
  * service starts only when something asks for it; the runs follow their threads from then on), check what Start takes
  * from the view, and hand it to the service.
  */
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { WorkItemStartOptions } from '@nexgile/shared/cloud/work-items'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
@@ -44,6 +44,8 @@ class RecordingService extends DesktopWorkItemsService {
 
 const deps = { platform: { logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} } } } as never
 
+// An earlier file of the same run may have left a service started (seen after `registration-profiles.test.ts`)
+beforeEach(resetThreadsServiceForTests)
 afterEach(() => {
   setWorkItemsServiceForTests(null)
   resetThreadsServiceForTests()

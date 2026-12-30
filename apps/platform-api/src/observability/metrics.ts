@@ -301,6 +301,11 @@ export interface HttpMetrics {
   capacityMaxRunningRunners: Gauge
   /** Creates, starts and wakes refused with 503 `capacity_full` (OPS-13). */
   capacityRejected: Counter
+  /** TIM-4: requests that wait in line for a workspace, in every organisation, and how long the oldest one has waited. */
+  lineWaiting: Gauge
+  lineOldestWait: Gauge
+  /** How long each request waited until it had its workspace, by kind of work. */
+  lineWaited: Histogram
   /** Runner provider calls that threw, by method (PLT-07). */
   runnerProviderErrors: Counter
   /** `register` calls by outcome: `ok` or the refusal reason (PLT-15). */
@@ -341,6 +346,7 @@ export interface HttpMetrics {
    * first text and to the end of a turn; what a turn cost; the event streams open on this instance.
    */
   specsAgentChatTurns: Counter
+  specsAgentChatWriting: Counter
   specsAgentChatFirstToken: Histogram
   specsAgentChatTurnSeconds: Histogram
   specsAgentChatCost: Histogram
@@ -615,6 +621,9 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     capacityRunningRunners: registry.gauge('capacity_running_runners', 'Workspaces of every organisation that hold a runner (the count PLATFORM_MAX_RUNNING_RUNNERS caps), recounted every minute.'),
     capacityMaxRunningRunners: registry.gauge('capacity_max_running_runners', 'PLATFORM_MAX_RUNNING_RUNNERS: the most runners the environment runs at once.'),
     capacityRejected: registry.counter('capacity_rejected_total', 'Workspace creates, starts and wakes refused with 503 capacity_full.'),
+    lineWaiting: registry.gauge('runners_line_waiting', 'Requests of every organisation that wait in line for a workspace.'),
+    lineOldestWait: registry.gauge('runners_line_oldest_wait_seconds', 'How long the oldest request has waited in line for a workspace; 0 while nobody waits.'),
+    lineWaited: registry.histogram('runners_line_wait_seconds', 'How long a request waited until it had its workspace, by kind of work.', ['kind'], [1, 5, 15, 60, 120, 300, 600, 900, 1800, 3600, 7200]),
     runnerProviderErrors: registry.counter('runner_provider_errors_total', 'Runner provider calls that threw, by method.', ['method']),
     runnerRegister: registry.counter('runner_register_total', 'Runner register calls, by outcome (ok or the refusal reason).', ['outcome']),
     runnerCredentialsRefused: registry.counter('runner_credentials_refused_total', 'Runner credentials refused on the runner routes, by reason.', ['reason']),
@@ -638,6 +647,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsAgentLimitRefusals: registry.counter('specs_agent_limit_refusals_total', 'Agent job requests, Ask the agent messages and the writes of a turn refused at a limit (person_rate, daily_cost, jobs_daily; SAG-01; chat_turns_daily, chat_daily_cost; SAG-09; chat_suggestions_per_turn, chat_documents_per_turn, chat_comments_per_turn; AGT-2.3; rules_not_read: a write before the skills tied to its kind were read, SSK-2.2).', ['limit']),
     specsAgentJobFailures: registry.counter('specs_agent_job_failures_total', 'Agent jobs that ended failed, by kind and error code (runner_unavailable, turn_failed, lost, no_document, …; SAG-01).', ['kind', 'error_code']),
     specsAgentChatTurns: registry.counter('specs_agent_chat_turns_total', 'Ask the agent turns that ended, by outcome (done, failed, canceled, cost_limit, timeout; SAG-09).', ['outcome']),
+    specsAgentChatWriting: registry.counter('specs_agent_chat_writing_total', 'Ask the agent answers with the time to write that ended, by what came of them (written, asked, stopped, nothing; TIM-1).', ['outcome']),
     specsAgentChatFirstToken: registry.histogram('specs_agent_chat_first_token_seconds', "Seconds from a person's message to the first text of the answer (SAG-09).", [], AGENT_CHAT_FIRST_TOKEN_BUCKETS),
     specsAgentChatTurnSeconds: registry.histogram('specs_agent_chat_turn_seconds', "Seconds from a person's message to the end of the answer (SAG-09).", [], AGENT_CHAT_TURN_BUCKETS),
     specsAgentChatCost: registry.histogram('specs_agent_chat_cost_usd', 'US dollars an Ask the agent turn cost, when the runner reported it (SAG-09).', [], AGENT_JOB_COST_BUCKETS),

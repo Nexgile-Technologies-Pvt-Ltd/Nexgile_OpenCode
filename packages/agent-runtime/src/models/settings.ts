@@ -11,7 +11,7 @@ import { z } from 'zod'
 import { isDecimal } from './decimal.ts'
 import type { ModelPrices } from './prices.ts'
 import type { JsonObject } from '../contracts/index.ts'
-import { azureAccessWith, type KeptPlace, keyPlace, type KeyPlace, type PlaceOf, secretAddress } from '../secrets/places.ts'
+import { azureAccessWith, type KeptPlace, keyPlace, type KeyPlace, type NamedPlace, namedPlace, type PlaceOf, secretAddress } from '../secrets/places.ts'
 
 export type { KeyPlace } from '../secrets/places.ts'
 
@@ -132,15 +132,16 @@ export type ConnectionSettings = z.output<typeof connection>
 
 const STORED = 'stored'
 const NOWHERE = { area: '', kept: '' }
+const NOBODYS = { area: '', by: '' }
 /**
  * The same for one area alone, whose administrators save it on a page. Where it says `stored`, one of them gives the value to the Runtime. Which area
- * and which connection it is stands around it (`ofArea`).
+ * and which connection it is stands around it (`ofArea`). `named`: one of the area's named secrets, which others share (TOL-1).
  */
 export const areaConnection = connectionWith(
   part =>
     z
-      .union([z.literal(STORED), ...keyPlace.options], { error: 'is a secret, so it does not stand here: write stored when an administrator of the area gives it to the Runtime, { env: NAME } or { file: /path }' })
-      .transform((place): KeyPlace => (place === STORED ? { ...NOWHERE, part } : place)),
+      .union([z.literal(STORED), ...keyPlace.options, namedPlace], { error: 'is a secret, so it does not stand here: write stored when an administrator of the area gives it to the Runtime, { env: NAME }, { file: /path } or { named: NAME } for a secret of the area' })
+      .transform((place): KeyPlace => (place === STORED ? { ...NOWHERE, part } : 'named' in place ? { ...NOBODYS, named: place.named } : place)),
   true,
 )
 
@@ -148,21 +149,22 @@ export const areaConnection = connectionWith(
 export function keysIn(connection: ConnectionSettings): Array<{ path: string[]; place: KeyPlace }> {
   const look = (value: unknown, path: string[]): Array<{ path: string[]; place: KeyPlace }> => {
     if (typeof value !== 'object' || value === null || Array.isArray(value)) return []
-    if ('env' in value || 'file' in value || 'kept' in value) return [{ path, place: value as KeyPlace }]
+    if ('env' in value || 'file' in value || 'kept' in value || 'named' in value) return [{ path, place: value as KeyPlace }]
     return Object.entries(value).flatMap(([name, inner]) => look(inner, [...path, name]))
   }
   return look(connection, [])
 }
 
-const replaced = (value: unknown, by: (place: KeptPlace) => unknown): unknown => {
+const replaced = (value: unknown, by: (place: KeptPlace | NamedPlace) => unknown): unknown => {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return value
-  if ('kept' in value) return by(value as KeptPlace)
+  if ('kept' in value || 'named' in value) return by(value as KeptPlace | NamedPlace)
   return Object.fromEntries(Object.entries(value).map(([name, inner]) => [name, replaced(inner, by)]))
 }
-/** Says whose secrets those are that are `stored`. */
-export const ofArea = (connection: ConnectionSettings, area: string, name: string): ConnectionSettings => replaced(connection, ({ part }) => ({ area, kept: name, part }) satisfies KeptPlace) as ConnectionSettings
+/** Says whose secrets those are that are `stored` or a named one of the area. */
+export const ofArea = (connection: ConnectionSettings, area: string, name: string): ConnectionSettings =>
+  replaced(connection, (place): KeptPlace | NamedPlace => ('named' in place ? { area, named: place.named, by: name } : { area, kept: name, part: place.part })) as ConnectionSettings
 /** As it is written, without whose they are. */
-export const writtenOf = (connection: ConnectionSettings): JsonObject => replaced(connection, () => STORED) as JsonObject
+export const writtenOf = (connection: ConnectionSettings): JsonObject => replaced(connection, (place) => ('named' in place ? { named: place.named } : STORED)) as JsonObject
 export type ConnectionKind = ConnectionSettings['kind']
 /** A connection to models that write texts. */
 export type WritingConnection = Exclude<ConnectionSettings, { kind: 'on-this-machine' }>
@@ -290,6 +292,8 @@ export const modelChoice = z.strictObject({
   thinking: z.enum(['off', 'low', 'medium', 'high']).default('off'),
   temperature: temperature.optional(),
   topP: topP.optional(),
+  /** What the model thinks before it answers is kept with the run, as a text of its case. Without it, only how many tokens it was (SEE-1). */
+  keepsThinking: z.boolean().optional(),
   /** What an agent may ask for in its package in place of the two above. Without it, whatever its model takes. */
   agentsMaySet: z.strictObject({ temperature: range(temperature).optional(), topP: range(topP).optional() }).optional(),
   /** The models that step in, in their order. They get the same thinking, temperature and top-p. */
@@ -397,7 +401,7 @@ export const roleProblem = (role: string, connection: ConnectionSettings, chosen
   : role === EMBEDDING_ROLE ? embeddingProblem(connection, chosen) : role === SORTING_ROLE ? sortingProblem(connection, chosen) : writingProblem(connection, chosen)
 
 /** What only a model that writes has. */
-const OF_WRITING = ['temperature', 'topP', 'agentsMaySet', 'next', 'slowAfter', 'levels'] as const
+const OF_WRITING = ['temperature', 'topP', 'keepsThinking', 'agentsMaySet', 'next', 'slowAfter', 'levels'] as const
 
 function embeddingProblem(connection: ConnectionSettings, chosen: ModelChoice): { at: string; message: string } | null {
   const { model, dimensions } = chosen
@@ -451,7 +455,7 @@ function writingProblem(connection: ConnectionSettings, { model, dimensions, tem
 export const mostTemperature = (connection: ConnectionSettings, model: string): number => (connection.kind === 'amazon-bedrock' || isClaude(connection, model) ? 1 : 2)
 
 /** What only an area with the part `models` has: a list of models, those of easy and hard requests, and temperature and top-p. */
-const PART_MODELS = ['next', 'slowAfter', 'temperature', 'topP', 'agentsMaySet', 'levels'] as const
+const PART_MODELS = ['next', 'slowAfter', 'temperature', 'topP', 'keepsThinking', 'agentsMaySet', 'levels'] as const
 
 /**
  * The first thing of this role that came with the part `models`, for an area that has it off. `isFile`: a model of another maker at Google passed the

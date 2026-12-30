@@ -8,14 +8,14 @@
   "main": "src/index.ts",
   "scripts": {
     "test": "bun test src",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "bun ../../node_modules/typescript-7/bin/tsc --noEmit",
     "lint": "eslint src/"
   },
   "dependencies": {
     "@nexgile/server-core": "workspace:*",
     "@nexgile/shared": "workspace:*",
     "@nexgile/ui": "workspace:*",
-    "axe-core": "4.14.0",
+    "axe-core": "4.14.1",
     "playwright-core": "1.63.0"
   },
   "devDependencies": {

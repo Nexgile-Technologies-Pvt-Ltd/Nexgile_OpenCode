@@ -221,6 +221,17 @@ describe('circles, doubles and states', () => {
     expect(state({ 'services/letters/print.ts': 'unchecked' })).toBe('not_checked')
     expect(state({ 'services/letters/print.ts': 'missing' })).toBe('differs')
   })
+  test('what an agent concluded says from which lines, each opened there; a part that a person wrote says nothing (DGN-1)', () => {
+    const hosts = new Map([['acme/shop', { provider: 'github', htmlUrl: 'https://git.test/acme/shop', branch: 'main' }]])
+    const docs = [doc('System', 'overview', block('name: Night', 'kind: job', 'concluded_from:', '  - acme/shop//db/night.sql:3', '  - acme/bank//run.ts'), block('name: Shop', 'kind: service', 'code: [acme/shop//src]'))]
+    const map = Level.parse(levelOf(buildMap({ ...inputOf(docs), hosts }), 'system'))
+    const [night, shop] = ['Night', 'Shop'].map((name) => map.boxes.find((b) => b.name === name)!)
+    expect(night!.concludedFrom).toEqual([
+      { repository: 'acme/shop', path: 'db/night.sql', line: 3, url: 'https://git.test/acme/shop/blob/main/db/night.sql#L3' },
+      { repository: 'acme/bank', path: 'run.ts', line: null, url: null },
+    ])
+    expect(shop).not.toHaveProperty('concludedFrom')
+  })
   test('where a place is opened: on its own host and branch, not where it is known to be gone, nor where nobody can say which host it is', () => {
     const docs = [doc('Night', 'service', 'Runs.', block('name: Night', 'code: [jobs/night.jcl, ACME.CNTL/PAY, jobs, ., "acme/api//src/a b.ts", "acme/zip//cobol", "acme/zip//cobol/A.cbl", "acme/zip//ACME.PLI/PAY", "acme/old//x.ts", "acme/odd//x.ts"]'), '[gone](jobs/gone.jcl)')]
     const host = (provider: string, htmlUrl: string | null, branch: string | null = 'main') => ({ provider, htmlUrl, branch })

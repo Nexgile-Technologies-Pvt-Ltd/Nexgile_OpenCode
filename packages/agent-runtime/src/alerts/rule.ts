@@ -3,7 +3,8 @@
  * long, and at which times nobody is told. docs/agents/alerts.md says it in words.
  */
 import { createHash } from 'node:crypto'
-import { IdSchema } from '@nexgile/agent-spec/schema'
+import { IdSchema, SEVERITIES } from '@nexgile/agent-spec/schema'
+import { WORK_KINDS } from '@nexgile/agent-spec/work-kinds'
 import { z } from 'zod'
 import { isAmount } from '../ledger/amount.ts'
 import type { AlertBy } from '../store/index.ts'
@@ -49,8 +50,10 @@ const whenSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('cost'), ...whose, usd: z.string().refine((text) => isAmount(text) && Number(text) > 0, 'write an amount above zero as text, such as "50.00"'), per: z.enum(['day', 'month']) }),
   /** So much of a budget is used. */
   z.strictObject({ kind: z.literal('budget'), budget: z.string().min(1).max(80).optional(), percent: z.number().min(1).max(100) }),
-  /** The average score of an agent, from 1 to 5. */
-  z.strictObject({ kind: z.literal('score'), ...whose, under: z.number().min(1).max(5) }),
+  /** The average score of an agent, from 1 to 5. `work`: of this kind of its work alone, and of calls for each tool (EVA-3). Left out: of its runs and its answers together. */
+  z.strictObject({ kind: z.literal('score'), ...whose, work: z.enum(WORK_KINDS).optional(), under: z.number().min(1).max(5) }),
+  /** Judges found something that is not good in the work of an agent (EVA-2). What is critical is told at once, and everything else that is at least as bad as `from` once a day in one message. `work`: only in this kind of work. */
+  z.strictObject({ kind: z.literal('finding'), ...whose, work: z.enum(WORK_KINDS).optional(), from: z.enum(SEVERITIES).default('low') }),
   /** A connection does not answer, or refuses our sign-in. */
   z.strictObject({ kind: z.literal('connection_away'), connection: z.string().min(1).max(200).optional() }),
   /** A model gives no answer, or refuses us. */
@@ -65,16 +68,23 @@ const whenSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('ends_soon'), days: z.number().int().min(1).max(ALERT_NUMBERS.endsInDays) }),
   /** Nobody can say whether an action happened. */
   z.strictObject({ kind: z.literal('action_unknown') }),
+  /** A run failed at its last try, or a person has to go on with it. Where its start says so, also each try that failed. */
+  z.strictObject({ kind: z.literal('tries_over') }),
 ])
 export type AlertWhen = z.output<typeof whenSchema>
 export type AlertKind = AlertWhen['kind']
 export const ALERT_KINDS = whenSchema.options.map((one) => one.shape.kind.value) as readonly AlertKind[]
 /** Here the time says it all: `forMinutes` is the number of the question. */
 export const TIMED_KINDS: ReadonlySet<AlertKind> = new Set(['connection_away', 'model_away', 'approval_waits', 'schedule_late', 'action_unknown'])
+/** Told once, and never that they are over: there is nothing that would become fine by itself, and a second message at night says nothing new. */
+export const ONCE_KINDS: ReadonlySet<AlertKind> = new Set(['tries_over'])
 
 /** One line of an address of an email. Whether it exists, only its mail server knows. */
 const EMAIL = /^[^\s@<>"',;:\\]{1,64}@[^\s@<>"',;:\\]{1,190}$/
+const peopleSchema = z.array(z.string().trim().max(254).regex(EMAIL, 'is no address of an email')).max(MOST_PEOPLE)
 const names = (most: number) => z.array(z.string().trim().min(1).max(200)).max(most)
+/** Whom a setting that is no alert itself tells by email: everybody with one of these roles in the area, and these people. */
+export const tellSchema = z.strictObject({ roles: names(20).optional(), people: peopleSchema.optional() }).refine(({ roles = [], people = [] }) => roles.length + people.length > 0, 'names nobody')
 /** This way is taken only when the one before it does not work. */
 const onlyIfFailed = z.boolean().optional()
 
@@ -83,8 +93,8 @@ const waySchema = z.discriminatedUnion('by', [
     by: z.literal('email'),
     /** Everybody with one of these roles in the area. */
     roles: names(20).optional(),
-    people: z.array(z.string().trim().max(254).regex(EMAIL, 'is no address of an email')).max(MOST_PEOPLE).optional(),
-    /** Whoever answers for the agent that it is about. */
+    people: peopleSchema.optional(),
+    /** Whoever answers for the agent that it is about, or has the role that looks after the secret. */
     owner: z.boolean().optional(),
     /** The people who may decide about the approval that waits. */
     group: z.boolean().optional(),
@@ -129,6 +139,7 @@ export const alertSchema = z
   .superRefine(({ when, forMinutes, tell }, ctx) => {
     const wrong = (path: Array<string | number>, message: string) => ctx.addIssue({ code: 'custom', path, message })
     if ('agent' in when && when.agent !== undefined && when.package === undefined) wrong(['when', 'agent'], 'needs "package" beside it')
+    if (when.kind === 'finding' && forMinutes > 0) wrong(['forMinutes'], 'is not there for what judges find: it is told at once, or once a day')
     if (TIMED_KINDS.has(when.kind) && forMinutes < 1) wrong(['forMinutes'], 'is missing: say after how many minutes somebody is told')
     const seen = new Set<string>()
     tell.forEach((way, index) => {

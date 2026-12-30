@@ -15,7 +15,7 @@
  * (`members`), is not listed there.
  */
 import type { ComponentType } from 'react'
-import { memberAllows, ORG_ROLES, personalSpaceAllows, standingOf, type MemberStanding, type OrgRole } from '@nexgile/platform-client'
+import { memberAllows, ORG_ROLES, personalSpaceAllows, standingOf, type MemberStanding, type OrgRole, type StudioGapsGroup } from '@nexgile/platform-client'
 
 /** The groups of the navigation, in its order, with the key of each name. */
 export const SETTINGS_GROUPS = {
@@ -46,6 +46,10 @@ export interface OrgSettingsPageDef {
   teamOnly?: boolean
   /** A page about agents: not in the navigation of an organisation that uses no AI, and its address says why. */
   aboutAgents?: boolean
+  /** A page of Studio: not in the navigation where Studio is off (`studio.enabled`), and its address says that it is off. */
+  ofStudio?: boolean
+  /** With `ofStudio`: it came with this group of new parts, and shows only where its switch `studio.gaps.<group>` is on. */
+  gap?: StudioGapsGroup
   load: () => Promise<{ default: ComponentType }>
 }
 

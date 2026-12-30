@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { frameOf } from '../frames.ts'
+import { BenchKeeper } from '../benches.ts'
 import { BoxKeeper, type KeeperOptions } from '../keeper.ts'
 import type { BoxCall, BoxEnd } from '../../contracts/boxes.ts'
 import { type Behave, callOf, LIMITS, MadeUpMaker, prints, until } from '../testing/index.ts'
@@ -144,9 +145,16 @@ describe('the walls', () => {
     const maker = new MadeUpMaker()
     maker.hole = '/var/run/docker.sock'
     const keeper = await keeperOf(maker, {}, false)
-    await until(() => maker.trials > 0 && keeper.state.trials.length > 0 && log.some((line) => line.startsWith('boxes_do')) === false && keeper.state.why!.includes('hole'))
+    await until(() => maker.trials > 0 && keeper.state.trials.length > 0 && keeper.state.why!.includes('hole'))
     expect(keeper.state).toMatchObject({ way: null, why: 'The walls of the box have a hole. From the inside it could reach or do: /var/run/docker.sock.' })
     expect(await keeper.run(callOf('x'))).toMatchObject({ kind: 'refused', code: 'no_box' })
+    // the log says it too, although no box has ever worked here. Each reason stands there once, however often it looks again
+    const tried = maker.trials
+    await until(() => maker.trials > tried + 2)
+    expect(log).toEqual(['boxes_do_not_work: The walls of the box have a hole. From the inside it could reach or do: /var/run/docker.sock.'])
+    maker.hole = 'example.com'
+    await until(() => keeper.state.why!.includes('example.com'))
+    expect(log).toEqual([expect.any(String), 'boxes_do_not_work: The walls of the box have a hole. From the inside it could reach or do: example.com.'])
     maker.hole = null
     await until(() => keeper.state.way === 'gvisor')
     expect(textOf(await keeper.run(callOf('x')))).toBe('x')
@@ -299,5 +307,39 @@ describe('boxes with a browser', () => {
     const keeper = await keeperOf(new MadeUpMaker(({ authorities, ...more }, box) => prints({ ...more, authorities, program: String(authorities) }, box)), { sites: { inside: [], authorities: 'PEM' } })
     expect(textOf(await keeper.run(callOf('x', { sites: ['shop.example.com'] })))).toBe('PEM')
     expect(textOf(await keeper.run(callOf('x')))).toBe('null')
+  })
+})
+
+describe('boxes of workbenches', () => {
+  const call = (more: Partial<BoxCall> = {}) => callOf('{}', { language: 'workbench', writtenBy: 'agent', ...more })
+  const over = { output: () => {}, ended: () => {} }
+
+  test('whatever asks for a workbench, a container without a kernel of its own is refused', async () => {
+    const weak = await keeperOf(new MadeUpMaker(prints, 'container'), { runs: 'workbench' })
+    const benches = new BenchKeeper({ boxes: weak, images: { general: 'general' }, limits: LIMITS, processors: 4, fetch: async () => new Response(null, { status: 404 }), log: { info: () => {} } })
+    const asked = { id: 'one', image: 'general', sites: [], never: [], packages: [], repositories: [], author: null, limits: { memory: LIMITS.memory, disk: LIMITS.disk, processes: 5, processors: 1 }, keepSeconds: 60 } as const
+    expect(await benches.open(asked)).toMatchObject({ kind: 'refused', code: 'too_weak' })
+  })
+
+  test('they need the kernel of gVisor, and run no single program', async () => {
+    const weak = await keeperOf(new MadeUpMaker(prints, 'container'), { runs: 'workbench' })
+    expect(await weak.hold(call(), over)).toEqual({ kind: 'refused', code: 'too_weak', message: 'The walls of the boxes on this server are not strong enough for the commands of an agent. That needs gVisor.' })
+    const strong = await keeperOf(new MadeUpMaker(), { runs: 'workbench' })
+    expect(await strong.hold(callOf('print(1)'), over)).toEqual({ kind: 'refused', code: 'bad_call', message: 'This box is a workbench, and runs no single program.' })
+    expect(await strong.hold(call({ limits: { ...LIMITS, memory: LIMITS.memory + 1 } }), over)).toMatchObject({ kind: 'refused' })
+    expect(await (await keeperOf(new MadeUpMaker())).run(call())).toMatchObject({ kind: 'refused', code: 'bad_call' })
+  })
+
+  test('each is made for its call: the image, the limits and the part of a processor go to the maker', async () => {
+    const maker = new MadeUpMaker()
+    const seen: unknown[] = []
+    const make = maker.make.bind(maker)
+    maker.make = (...given: unknown[]) => (seen.push(given[1]), make())
+    const keeper = await keeperOf(maker, { runs: 'workbench' })
+    seen.length = 0
+    const limits = { ...LIMITS, memory: LIMITS.memory / 2 }
+    const held = await keeper.hold(call({ limits, made: { image: 'registry.acme.test/node:1', processors: 0.5 } }), over)
+    expect('kind' in held).toBe(false)
+    expect(seen).toEqual([{ image: 'registry.acme.test/node:1', processors: 0.5, limits }])
   })
 })

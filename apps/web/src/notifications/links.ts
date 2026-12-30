@@ -87,6 +87,8 @@ function workspaceLink(item: InboxItem, org: { slug: string }): string | null {
 
 registerNotificationLink('thread.', workspaceLink)
 registerNotificationLink('workspace.', workspaceLink)
+// TIM-4: the list of the busy workspaces, where the person stops their own work
+registerNotificationLink('workspace.asked_for', (_item, org) => orgPath(org, '/agents?busy'))
 // A service token's notice goes to the organisation's API tokens page (WEB-18), a personal token's to the person's own, and that of the
 // company's directory to the page where the owners make the next one
 registerNotificationLink('api_token.expiring', (item, org) => (item.payload.directory === true ? orgPath(org, '/settings/sso') : payloadString(item, 'kind') === 'service' ? orgPath(org, '/settings/api-tokens') : '/account/api-tokens'))

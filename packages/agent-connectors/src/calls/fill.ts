@@ -19,11 +19,22 @@ export class ChangedThere extends Error {}
 /** The account has no right to this, as a function has read before the change: the system itself says it in words that mean something else. */
 export class NotAllowed extends Error {}
 
+/** No right of the account would change this: the settings of the connection keep it closed, or the description leaves it to people. */
+export class KeptClosed extends NotAllowed {}
+
 /** The system has taken the last request with a good status, and says in its answer that it did nothing. */
 export class NotDone extends Error {}
 
-/** The system has taken the order and is still at it, so nobody knows how it ends. A change is asked again later with the same key. */
-export class NotYet extends Error {}
+/**
+ * The system has taken the order and is still at it, so nobody knows how it ends. A change is asked again later with the same key. `clearInMs`: so long after
+ * this the same call can say it, because what was sent before it has arrived by then or never will. Then the next one waits for that.
+ */
+export class NotYet extends Error {
+  constructor(message: string, readonly clearInMs: number | null = null) { super(message) }
+}
+
+/** What the change needs is not ready over there, such as a file that the system still reads. Nothing was changed, so the whole begins once more after a pause. */
+export class NotReady extends Error {}
 
 const MISSING = Symbol('missing')
 const ONE = /^\$\{([^{}]*)\}$/

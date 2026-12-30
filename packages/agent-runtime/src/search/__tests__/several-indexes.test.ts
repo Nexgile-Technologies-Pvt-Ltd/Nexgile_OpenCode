@@ -11,6 +11,7 @@ describe('two indexes behind one name', () => {
   const lookAt = async (second: object) => {
     const line: HttpLine = {
       host: 'search.example.test',
+      home: '',
       ask: ({ path }) => Promise.resolve({ status: 200, answer: path.endsWith('_count') ? { count: 12 } : { 'help-1': { mappings: { properties: FIRST } }, 'help-2': { mappings: { properties: { ...FIRST, only: undefined, ...second } } } } }),
     }
     const { fields } = await elasticsearch.look(line as never, 'help', new AbortController().signal)

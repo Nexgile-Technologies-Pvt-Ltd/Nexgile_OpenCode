@@ -99,11 +99,14 @@ const CALLS: Array<[of: { prototype: object }, calls: Calls]> = [
     pause: async (w, { who, source }) => [await w.sources.pause(AREA, who, BASE, source, true), await w.sources.pause(AREA, who, BASE, source, false)],
     read: (w, { who, source }) => w.sources.read(AREA, who, BASE, source),
     remove: 'names no document', add: 'names no document', addSystem: 'names no document', basesOf: 'names no document', basesByConnection: 'names no document',
+    // it reads a page of a website, for whoever may set the source, and refuses one that reads a document system
+    tryPage: (w, { who, source }) => said(() => w.sources.tryPage(AREA, who, BASE, { address: 'https://help.example.com/', source }, new AbortController().signal)),
+    withoutBrowser: 'names no document',
     // it shows what the connection of the area sees, and only to administrators
     places: 'names no document',
     // the bases ask it for the documents that they show, and `documents` above is asked here
     ofDocuments: 'private',
-    view: 'private', chooser: 'private', mayAdd: 'private', keep: 'private', otherPages: 'private', otherPlace: 'private', readerThere: 'private', checked: 'private',
+    view: 'private', chooser: 'private', mayAdd: 'private', keep: 'private', otherPages: 'private', otherPlace: 'private', readerThere: 'private', checked: 'private', placesOf: 'private',
   }],
 ]
 

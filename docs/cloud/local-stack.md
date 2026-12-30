@@ -34,8 +34,8 @@ bun run local:dev stop
 | Objects | The folder `infra/.data/local-objects/` | SeaweedFS (S3) |
 | Workspaces | No: `RUNNER_PROVIDER=none`, and creating a workspace answers 503. With `--workspaces`: on Fly.io ([Workspaces on Fly.io](#workspaces-on-flyio)) | Yes, in containers of the machine |
 | The fake model, the fake GitHub | No | Yes |
-| The fake Microsoft, Confluence and Jira ([Fake document systems](#fake-document-systems)), the fake Azure DevOps ([Fake Azure DevOps](#fake-azure-devops)) and the fake Bitbucket ([Fake Bitbucket](#fake-bitbucket)) | With `--local-db` only, so that nothing from them gets into staging's database | Yes |
-| Ports | The same: 5180 and 5181 (web), 4100 and 4101 (platform-api), 9400 (sign-in), 4140 (document systems), 4141 (Azure DevOps), 4142 (Bitbucket). Also 4102, only where port 5432 is closed, and 4103 with `--workspaces` | |
+| The fake Microsoft, Confluence and Jira ([Fake document systems](#fake-document-systems)), the fake Azure DevOps ([Fake Azure DevOps](#fake-azure-devops)), the fake Bitbucket ([Fake Bitbucket](#fake-bitbucket)) and the fake open Git hosts ([Fake open Git hosts](#fake-open-git-hosts)) | With `--local-db` only, so that nothing from them gets into staging's database | Yes |
+| Ports | The same: 5180 and 5181 (web), 4100 and 4101 (platform-api), 9400 (sign-in), 4140 (document systems), 4141 (Azure DevOps), 4142 (Bitbucket), 4143 (open Git hosts). Also 4102, only where port 5432 is closed, and 4103 with `--workspaces` | |
 
 With staging's database, what you change locally you change on staging, for everyone. So the local
 API runs no background jobs (`PLATFORM_ROLE=api`) and `local:dev` never runs a migration there: it
@@ -178,6 +178,36 @@ it has to say, and somebody who talks with an agent gets one sentence. The made-
 machine too. The Console of a trial is the last one that was built (`cd apps/agent-console && bun run build`). A trial ends with the platform's program, and goes on after its next start. **End the
 trial** on the page deletes its database and its folder.
 
+### Hosted Runtimes for real work
+
+A hosted Runtime ([docs/agents/hosted-runtime.md](../agents/hosted-runtime.md)) runs on this machine as a program of its
+own too, with a database (`hosted_<id>`), a folder in the temporary folder, and a gateway that lets it out only to the
+addresses on its list. The same switches as for a trial show the page:
+http://localhost:5180/o/acme-dev/studio/runtimes/hosted. The region to choose is "This computer". Its address is
+`http://<label>.hosted.localhost:4100`, its files stay in its folder, and there is no own domain and no own key.
+
+- **Sign-in.** It needs a sign-in service that both it and your browser reach at one address. Start one with
+  `bun apps/platform-api/scripts/dev-oidc.ts --port 4153 --issuer http://localhost:4153`, then enter
+  `http://localhost:4153`, the client `nexgile-web-dev` and the secret `dev-only` on the page. It names no groups, so order the Runtime with a
+  person as its administrator, such as `owner@acme.test`.
+- **What it reaches on this machine.** Through its gateway only what stands in `STUDIO_HOSTED_HERE_REACHES`: Studio, 4153, and the made-up
+  business systems of `bun run agents:dev` as `http://business.test:4151`, after somebody put `business.test:4151` on its list. The name leads to
+  this machine in this gateway alone. Write that name in a connection and not `localhost`: a program calls the machine that it runs on itself, past every
+  gateway. In a real place that is its own machine, and nothing else is there. Such a connection has `tls: off`, because the address is not encrypted.
+  Everywhere else an address of the place itself is refused, whoever allows it.
+- **Whether it is there** is measured from outside, and here only when you start the two made-up places yourself, each in a terminal of its own:
+
+  ```sh
+  export NEXGILE_MEASURE_PLATFORM=http://localhost:4100 NEXGILE_MEASURE_OTHERS=http://127.0.0.1:9400,http://localhost:5180
+  NEXGILE_MEASURE_STATE=/tmp/place-one NEXGILE_MEASURE_KEY=made-up-key-of-the-first-place-on-this-computer bun infra/hosted/measure/measure.ts run
+  NEXGILE_MEASURE_STATE=/tmp/place-two NEXGILE_MEASURE_KEY=made-up-key-of-the-second-place-on-this-computer bun infra/hosted/measure/measure.ts run
+  ```
+
+  Stop the Runtime's program for some minutes, and the page of its state tells the break within two.
+- **The people of Nexgile** are made up too: sign in with `operator@nexgile.test` or `support@nexgile.test` and open http://localhost:5180/hosted-runtimes. The first one sees all hosted Runtimes, and the second one those that somebody let
+  them look into.
+- **End it** with **Cancel the order** or **Move to an own Runtime** on the page: that deletes its database and its folder.
+
 ## Prerequisites
 
 | Tool | Minimum | Install |
@@ -262,6 +292,7 @@ each one can be moved with its variable in `infra/.env.local` (or in the shell f
 | 4140 | fake Microsoft (SharePoint and Teams), Google, Notion, Slack, Confluence, Jira and Figma (SRC-2, SRC-12, SRC-13, JSY-1, DSI-5) | `NEXGILE_DEV_DOCUMENTS_PORT` |
 | 4141 | fake Azure DevOps (RPO-3) | `NEXGILE_DEV_AZURE_DEVOPS_PORT` |
 | 4142 | fake Bitbucket (RPO-4) | `NEXGILE_DEV_BITBUCKET_PORT` |
+| 4143 | fake open Git hosts (BLD-7) | `NEXGILE_DEV_OPEN_GIT_PORT` |
 | 5180 | web app | `NEXGILE_DEV_WEB_PORT` |
 | 5181 | frames origin (WEB-13) | `NEXGILE_DEV_FRAMES_PORT` |
 | 5442 | PostgreSQL | `NEXGILE_DEV_PG_PORT` |
@@ -285,8 +316,9 @@ each one can be moved with its variable in `infra/.env.local` (or in the shell f
 | 4158 | made-up web of the agent stack: searches, and sites behind a proxy (only `bun run agents:dev --features=web`) | `NEXGILE_DEV_MADE_UP_WEB_PORT` |
 | 4160 | made-up warehouses of the agent stack, with the five ports after it (only `bun run agents:dev --features=connections`) | `NEXGILE_DEV_WAREHOUSES_PORT` |
 | 4166 | made-up website of the agent stack (only `bun run agents:dev --features=knowledge`) | `NEXGILE_DEV_WEBSITE_PORT` |
-| 4167 | made-up indexes of the agent stack, with the three ports after it (only `bun run agents:dev --features=knowledge,outside_index`) | `NEXGILE_DEV_INDEXES_PORT` |
 | 4172 | made-up document systems of the agent stack, behind a proxy (only `bun run agents:dev --features=knowledge`) | `NEXGILE_DEV_DOCUMENT_COMPANY_PORT` |
+| 4173 | made-up memory services of the agent stack, behind a proxy (only `bun run agents:dev --features=memory`) | `NEXGILE_DEV_MEMORIES_PORT` |
+| 4180 | made-up indexes of the agent stack, with the five ports after it (only `bun run agents:dev --features=knowledge,outside_index`) | `NEXGILE_DEV_INDEXES_PORT` |
 | 5182 | agent console (only `bun run agents:dev`) | `NEXGILE_DEV_AGENT_CONSOLE_PORT` |
 | 5443 | PostgreSQL of the agent stack (only `bun run agents:dev`) | `NEXGILE_DEV_AGENTS_PG_PORT` |
 
@@ -396,17 +428,21 @@ host service and to `docker compose`. Rules:
 | `SPECS_AGENT_MCP_URL` | unset; `http://host.docker.internal:4100/mcp` in provider mode | SAG-09 |
 | `SPECS_AGENT_CHAT_MAX_COST_USD`, `SPECS_AGENT_CHAT_TIMEOUT_MS`, `SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY`, `SPECS_AGENT_CHAT_RETENTION_DAYS` | `0.50`, `180000`, `60`, `180`: the cap and wall time of one Ask the agent turn, the turns a person starts in an organisation in a UTC day, and the days a chat not updated is kept | SAG-09 |
 | `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`, `SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS` | `5`, `900000`: the cap and wall time of an Ask the agent turn that runs a workflow skill (Get started, Reverse engineering) | BRN-1.1 |
+| `SPECS_AGENT_CHAT_REQUEST_MAX_COST_USD`, `SPECS_AGENT_CHAT_REQUEST_TIMEOUT_MS` | `10`, `3600000`: the cap and time of one request to write, all parts of its answer together (with `specs.full_depth`) | TIM-1 |
 | `SPECS_RECOVERY_AREA_MAX_COST_USD`, `SPECS_RECOVERY_ORG_DAILY_COST_USD` | `5`, `25`: the cap of one try of an area of a long recovery run, and what an organisation's runs may cost in a UTC day | RPO-7 |
 | `SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN`, `SPECS_AGENT_CHAT_DOCUMENTS_PER_TURN`, `SPECS_AGENT_CHAT_COMMENTS_PER_TURN` | `200`, `30`, `20`: the suggestions, the documents written in and the comments of one Ask the agent answer | AGT-2.3 |
 | `PLATFORM_HOSTED_MODEL_API_KEY`, `PLATFORM_HOSTED_MODEL_FAKE_URL`, `PLATFORM_HOSTED_MODEL_DAILY_COST_USD` | generated, the fake model (`http://127.0.0.1:4120/v1`, or `host.docker.internal` in provider mode; set by cloud:dev), `5`: Nexgile's own model for the Specs agent, offered to no organisation until `bun run admin flags set specs.hosted_model --allow-org <slug>` ([organisation-ai.md](organisation-ai.md#nexgiles-model)) | ACC-5 |
-| `SPECS_MAX_DOCUMENTS_PER_PROJECT` | `1600`: room for a project of 500 specs with their three documents each, beside the 36 built-in skills every new project gets, which count as documents too (SPC-01's default is 1000) | SPC-16 |
 | `KNOWLEDGE_FILE_MAX_BYTES`, `KNOWLEDGE_PROJECT_MAX_FILES`, `KNOWLEDGE_ORG_MAX_BYTES`, `KNOWLEDGE_VERSIONS_KEPT` | `52428800` (50 MiB a file), `1000` files a project, `5368709120` (5 GiB an organisation), `20` versions a file | SAG-02 |
 | `KNOWLEDGE_LARGE_FILE_MAX_BYTES`, `KNOWLEDGE_LARGE_FILE_MAX_CHARS` | `209715200` (200 MiB for a PDF or a `.docx` file), `10000000`: the text kept of one file that is read part by part | DRD-12 |
 | `KNOWLEDGE_CONNECTIONS_FAKE_URL` | `http://127.0.0.1:4140`: Microsoft's, Google's, Notion's, Slack's, Atlassian's, GitHub's (`api.github.com`, for issues) and GitLab's (`gitlab.com`, for issues) hosts answer from the made-up document systems ([Fake document systems](#fake-document-systems)); empty for the real ones; refused outside development and test | SRC-2 |
 | `AZURE_DEVOPS_FAKE_URL` | `http://127.0.0.1:4141`: `dev.azure.com` and its Microsoft sign-in answer from the made-up organisation ([Fake Azure DevOps](#fake-azure-devops)); empty for the real one; refused outside development and test | RPO-3 |
 | `BITBUCKET_FAKE_URL` | `http://127.0.0.1:4142`: `bitbucket.org` and `api.bitbucket.org` answer from the made-up workspace, and `bitbucket.contoso.test` as a Data Center server ([Fake Bitbucket](#fake-bitbucket)); empty for the real ones; refused outside development and test | RPO-4 |
+| `OPEN_GIT_FAKE_URL` | `http://127.0.0.1:4143`: `github.com`, `gitlab.com` and `git.northwind.test` answer from made-up repositories where Studio takes in a skill by its address ([Fake open Git hosts](#fake-open-git-hosts)); empty for the real ones; refused outside development and test | BLD-7 |
 | `STUDIO_TRIALS_PROVIDER`, `STUDIO_TRIALS_ADDRESS`, `STUDIO_TRIALS_PLACE`, `STUDIO_TRIALS_DATABASE`, `STUDIO_TRIALS_OPERATORS`, `STUDIO_TRIALS_MODEL_ADDRESS`, `STUDIO_TRIALS_MODEL_KEY` | `made-up`, `http://trials.localhost:4100`, `This computer`, the stack's own `DATABASE_URL`, `operator@nexgile.test`, the fake model, generated: the Runtimes for trials of Studio as programs of this machine, each with a database of its own ([Runtimes for trials](#runtimes-for-trials)); offered to no organisation until `bun run admin flags set studio.gaps.hst --allow-org <slug>`; never with staging's database; refused outside development and test | HST-1 |
+| `STUDIO_HOSTED_REAL`, `STUDIO_HOSTED_REGIONS`, `STUDIO_HOSTED_HERE_NAME`, `STUDIO_HOSTED_HERE_PROVIDER`, `STUDIO_HOSTED_HERE_ADDRESS`, `STUDIO_HOSTED_HERE_DATABASE`, `STUDIO_HOSTED_HERE_REACHES` | `all`, `here`, `This computer`, `made-up`, `http://hosted.localhost:4100`, the stack's own `DATABASE_URL`, `localhost:5180,localhost:4153,business.test:4151`: the hosted Runtimes for real work, each a program of this machine with a database and a gateway of its own ([Hosted Runtimes for real work](#hosted-runtimes-for-real-work)); offered to no organisation until `bun run admin flags set studio.gaps.hst --allow-org <slug>`; never with staging's database; refused outside development and test | RDY-6 |
+| `STUDIO_HOSTED_PLACES`, `STUDIO_HOSTED_PLACE_ONE_NAME`, `STUDIO_HOSTED_PLACE_ONE_KEY`, `STUDIO_HOSTED_PLACE_TWO_NAME`, `STUDIO_HOSTED_PLACE_TWO_KEY`, `STUDIO_HOSTED_PROMISE`, `STUDIO_HOSTED_OPERATORS`, `STUDIO_HOSTED_SUPPORT` | `one,two` with made-up names and keys, `99.9`, `operator@nexgile.test`, `support@nexgile.test`: who measures [hosted Runtimes](#hosted-runtimes-for-real-work), what is promised, and who of Nexgile looks after them ([hosted-runtime-operators.md](../agents/hosted-runtime-operators.md#measure-from-two-places)) | RDY-8 |
 | `STUDIO_GIVEN_CHECKERS` | `operator@nexgile.test`: who checks at Nexgile what organisations give to each other ([given-projects-operators.md](../agents/given-projects-operators.md)). Sign in with this address and open `/given-projects`; no organisation sees any of it until `bun run admin flags set studio.given_projects --allow-org <slug>` | LIB-4 |
+| `PLATFORM_OPERATORS` | `operator@nexgile.test`: who runs the product and tries connections to other systems ([connection-tries.md](../specs/connection-tries.md)). Sign in with this address, make an organisation and open `/operate/connections` | SWI-2 |
 | `KNOWLEDGE_SOURCE_MAX_FILES`, `KNOWLEDGE_SOURCE_MAX_BYTES` | `50000` files and `21474836480` (20 GiB) copied from one connected source; they do not count in the limits above | SRC-5 |
 | `KNOWLEDGE_EXTRACT_TIMEOUT_MS`, `KNOWLEDGE_EXTRACT_MAX_CHARS`, `KNOWLEDGE_EXTRACT_MAX_RSS_MB`, `KNOWLEDGE_INGEST_CONCURRENCY` | `60000`, `2000000`, `1024`, `2`: the converter's time, text and memory caps, and conversions at a time per instance | SAG-02 |
 | `KNOWLEDGE_OCR_LANGUAGES`, `KNOWLEDGE_OCR_LANGUAGE_DIR`, `KNOWLEDGE_OCR_PAGE_TIMEOUT_MS`, `KNOWLEDGE_OCR_MAX_PAGES` | `eng,deu` (the languages of scanned pages, as Tesseract's codes; both come with the product), empty (a folder with `<code>.traineddata` files of more languages), `30000` a page, `300` pages of a file | DRD-5 |
@@ -441,6 +477,7 @@ them in dependency order and waits for each health check before the services tha
 | `fake-documents` | `bun --watch infra/dev/fake-documents.ts --port 4140`: a made-up Microsoft, a made-up Google, a made-up Notion, a made-up Slack, two made-up Confluences, two made-up Jiras, two made-up GitHubs, two made-up GitLabs with issues and two libraries of policies with an MCP server ([Fake document systems](#fake-document-systems)) | 4140 | `GET /healthz` | always on (SRC-2) |
 | `fake-azure-devops` | `bun --watch infra/dev/fake-azure-devops.ts --port 4141`: a made-up Azure DevOps organisation and the Microsoft tenant that signs in to it ([Fake Azure DevOps](#fake-azure-devops)) | 4141 | `GET /healthz` | always on (RPO-3) |
 | `fake-bitbucket` | `bun --watch infra/dev/fake-bitbucket.ts --port 4142`: a made-up workspace of Bitbucket Cloud and a made-up Data Center server ([Fake Bitbucket](#fake-bitbucket)) | 4142 | `GET /healthz` | always on (RPO-4) |
+| `fake-open-git` | `bun --watch infra/dev/fake-open-git.ts --port 4143`: made-up repositories that everybody can read ([Fake open Git hosts](#fake-open-git-hosts)) | 4143 | `GET /healthz` | always on (BLD-7) |
 | `dev-oidc` | `bun apps/platform-api/scripts/dev-oidc.ts --port 9400 --users infra/dev/seed/users.json` | 9400 | OIDC discovery | always on (PLT-03) |
 | `platform-api` | `bun run dev` in `apps/platform-api`, with `PLATFORM_PORT=4100`, `PLATFORM_INTERNAL_PORT=4101` | 4100, 4101 | `GET /healthz` | always on (PLT-01) |
 | `web` | `bun run dev` in `apps/web`, with `NEXGILE_WEB_PORT=5180` and `NEXGILE_WEB_HOST=127.0.0.1` (Vite's own `localhost` is ::1 only where that name resolves to ::1 first, as on GitHub's Linux runners, and the health check asks 127.0.0.1) | 5180, 5181 | `GET /` | skipped (added by WEB-01) |
@@ -1104,6 +1141,36 @@ curl http://127.0.0.1:4142/_dev/requests                           # what was as
 
 What is in it is gone when the server stops. An end-to-end test makes a workspace, or a project of the server, and tokens of its own.
 
+## Fake open Git hosts
+
+`infra/dev/fake-open-git.ts` (port 4143) answers for repositories that everybody can read, when Studio takes in a skill by its address
+([skills.md](../agents/skills.md#from-an-address)): at `github.com`, at `gitlab.com`, and at a server that nobody knows, `git.northwind.test`. As with
+the others it listens on 127.0.0.1, calls nothing, and a request names the real host in the header `x-fake-host`. The hosts themselves are
+`apps/platform-api/test/fakes/open-repositories.ts`, with real Git repositories behind them.
+
+| Address to enter | What is there |
+| --- | --- |
+| `https://github.com/northwind/skills` | `travel-costs` and `supplier-letter` with a free licence, and `price-magic` with a hidden order and a licence that forbids the use at work; the tag `v1.0.0` and the branch `next/2027` |
+| `https://git.northwind.test/office/twenty-skills` | 20 skills without a licence |
+| `https://gitlab.com/northwind/closed-skills` | a repository that is not open: the page says that nobody can read it without signing in |
+
+```sh
+curl http://127.0.0.1:4143/_dev                                    # the addresses, and every command
+# a newer version of a skill; Studio finds it at its next look (Look now on the skill's page)
+curl -d '{"address":"https://github.com/northwind/skills","files":{"skills/travel-costs/limits.md":"# Limits\n\nA night: 155 EUR.\n"}}' http://127.0.0.1:4143/_dev/commit
+# a repository of your own, a tag that moves, a new name, closed, gone
+curl -d '{"address":"https://github.com/me/skills","files":{"letters/SKILL.md":"---\nname: letters\ndescription: Writes letters.\n---\n\nWrite.\n"}}' http://127.0.0.1:4143/_dev/repository
+curl -d '{"address":"https://github.com/me/skills","tag":"v1"}' http://127.0.0.1:4143/_dev/tag
+curl -d '{"address":"https://github.com/me/skills","rename":"us/skills"}' http://127.0.0.1:4143/_dev/repository
+curl -d '{"address":"https://github.com/us/skills","private":true}' http://127.0.0.1:4143/_dev/repository
+curl -d '{"address":"https://github.com/us/skills","remove":true}' http://127.0.0.1:4143/_dev/repository
+# GitHub asks for a pause; then no more
+curl -d '{"match":{"host":"github.com"},"fault":{"kind":"status","status":429}}' http://127.0.0.1:4143/_dev/fail
+curl -d '{"clear":true}' http://127.0.0.1:4143/_dev/fail
+```
+
+What is in it is gone when the server stops. An end-to-end test makes repositories of its own.
+
 ## Test GitHub App (`--github=app`)
 
 For a manual check against real GitHub, each developer uses their own test App on their own
@@ -1341,8 +1408,7 @@ it reuses it. Its global setup waits for platform-api's `/healthz`, the seeds an
 and deletes it at its end; the run fails if one is left. The stack's
 `PLATFORM_RATE_LIMIT_FACTOR=100` (`infra/.env.example`) keeps the suite's many sign-ins and
 organisations under the rate limits; platform-api refuses any other value than 1 outside
-development and test. Its `SPECS_MAX_DOCUMENTS_PER_PROJECT=1600` makes room for the Specs tests'
-project of 500 specs (SPC-16, `@slow` and `@perf`); on a stack started without it those tests skip and say why. The suite's addresses come from `NEXGILE_E2E_WEB_URL`, `NEXGILE_E2E_API_URL`,
+development and test. The suite's addresses come from `NEXGILE_E2E_WEB_URL`, `NEXGILE_E2E_API_URL`,
 `NEXGILE_E2E_FAKE_LLM_URL` and the other `NEXGILE_E2E_*_URL` variables (`apps/web/e2e/support/stack.ts`),
 with this stack's ports as defaults; the web address must be on `localhost`, the host of
 `PLATFORM_PUBLIC_URL`, or the session cookie is not sent.

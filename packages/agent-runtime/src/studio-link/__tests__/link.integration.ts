@@ -752,7 +752,7 @@ test('what the units say is kept, comes again only when it changed, and goes wit
   expect(await kept()).toEqual({ digest: studio.rules!.digest, rules: { sets: [europe], budgets: studio.rules!.budgets } })
   await pass(MINUTE)
   expect(studio.asked.at(-1)!.rules).toBe(studio.rules!.digest)
-  expect(one.said.filter(({ event }) => event === 'studio_rules')).toEqual([{ event: 'studio_rules', sets: 1, budgets: 1 }])
+  expect(one.said.filter(({ event }) => event === 'studio_rules')).toEqual([{ event: 'studio_rules', sets: 1, budgets: 1, limits: 0 }])
   studio.rule([])
   await settle()
   expect(await kept()).toMatchObject({ rules: { sets: [], budgets: [] } })

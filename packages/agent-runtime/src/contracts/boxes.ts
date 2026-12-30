@@ -5,12 +5,17 @@
  * What a program does in a box changes nothing outside of it. So a call that was lost can be made again, and nothing happens twice.
  */
 
+import type { BenchImage } from './benches.ts'
+import type { READER } from './readers.ts'
+
 export const BOX_LANGUAGES = ['python', 'javascript'] as const
 export type BoxLanguage = (typeof BOX_LANGUAGES)[number]
 /** No program at all: the text of the call says which page of the web a browser opens, and what it does there (CNX-10, #2018). It has a box of its own. */
 export const BROWSER = 'browser'
 /** Neither: the browser stays open, and gets one act after the other (SBX-4, #2075, `computers.ts`). */
 export const COMPUTER = 'computer'
+/** The same for a shell with a folder (TOL-4, #2153, `benches.ts`). */
+export const WORKBENCH = 'workbench'
 
 /** What a call can reach the end of. The same words stand in the record, in the Console and in the problem of a step. */
 export const BOX_LIMITS = ['time', 'memory', 'processes', 'disk', 'output', 'files'] as const
@@ -40,7 +45,7 @@ export interface BoxFile {
 }
 
 export interface BoxCall {
-  language: BoxLanguage | typeof BROWSER | typeof COMPUTER
+  language: BoxLanguage | typeof BROWSER | typeof COMPUTER | typeof WORKBENCH | typeof READER
   /** The text of the program. It works in a folder with `files`. */
   program: string
   files: readonly BoxFile[]
@@ -51,6 +56,8 @@ export interface BoxCall {
   limits: BoxLimits
   /** Whose program it is. That of a model runs in a box of the way `gvisor` alone. */
   writtenBy: 'people' | 'agent'
+  /** The box is made for this call: from this image, with so much of a processor. Without it, as the service makes its boxes. */
+  made?: { image: string; processors: number }
 }
 
 export interface BoxTimes {
@@ -120,5 +127,7 @@ export type AskedBoxes = Boxes & {
   /** Null: the service does not answer. */
   state(): Promise<BoxState | null>
 }
-/** The same of the boxes with a browser, and of the computers that stay open, where the service makes them. Null: it makes none. */
-export type ServiceState = BoxState & { browser: BoxState | null; computers: BoxState | null }
+/** The same of the boxes with a browser, of the computers that stay open, of the workbenches and of the browsers that read pages, where the service makes them. Null: it makes none. */
+export type ServiceState = BoxState & { browser: BoxState | null; computers: BoxState | null; benches: BenchesState | null; readers: BoxState | null }
+/** `images`: what is in the workbenches that it can make. */
+export type BenchesState = BoxState & { images: BenchImage[]; processors: number }

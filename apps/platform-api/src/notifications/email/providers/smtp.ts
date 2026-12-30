@@ -64,6 +64,7 @@ export function createSmtpProvider(o: { url: string; requireTls: boolean }): Ema
         subject: msg.subject,
         text: msg.text,
         html: msg.html,
+        ...(msg.pictures && { attachments: msg.pictures.map(({ cid, type, data }) => ({ cid, contentType: type, content: Buffer.from(data, 'base64'), contentDisposition: 'inline' as const, filename: false as const })) }),
         headers,
         messageId: `<${msg.idempotencyKey}@${domainOf(msg.from)}>`,
         disableUrlAccess: true,

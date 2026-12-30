@@ -9,14 +9,20 @@
  *   out of time with something written), waits for its next try, or failed after three.
  * - **The run pauses** when the agent cannot work (`agent_unavailable`), after five tries that failed one after another
  *   (`failures`; one that found no free machine is none), when its budget is spent (`budget`) and when the organisation's long runs reached their limit of the day
- *   (`daily_limit`: it goes on the next day by itself). What works then still ends, but for the first.
+ *   (`daily_limit`: it goes on the next day by itself), or when what a person approved first of its tree is written (`part`, WHL-2). What works then still ends, but for the first.
  * - **Areas start** in the order of the plan, those that failed before after the others, at most two at a time and each in
  *   another repository, so that no worker opens or closes a repository under another. What works counts with its limit, so a
  *   run spends at most its budget and one area's limit, and two workers never take the same last dollar.
  * - **The person it works for is told** what they have to look at (notices.ts).
  * - **The rules** of the documents that ended areas proposed are read beside their code and written again where they are wrong
  *   (OLD-3, rule-verdicts/work.ts), with the run's budget and its pauses. A run of the kind `check` does nothing else.
- * - **At the end** one answer reads the list of all features and names those that describe the same thing; then the run is done.
+ * - **The map of the system comes first** (DGN-1, `specs.full_depth`; draw-map.ts): one answer of the agent looks for the parts that no build file shows,
+ *   then the map is drawn from the code and that answer, without a person, and only then the areas start, which are told of it. Whatever goes wrong
+ *   with it, the areas are written.
+ * - **At the end** one answer reads what people wrote and no area read, where the run reads that too (SOU-1, sources.ts), and one
+ *   reads the list of all features and names those that describe the same thing; then the run is done.
+ *
+ * WHL-1: a run that makes a tree reads first (reading.ts); nothing of the above happens before the tree is there.
  *
  * An area is an answer of Ask the agent in a chat of its own, of the person who started the run (agent-chat/service.ts
  * `storeRecoveryTurn`): the agent proposes with that person's rights, as in any chat, and nothing is created before
@@ -29,7 +35,9 @@ import { agentLimit } from '../../agent-limits/limits.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { SpecsRecoveryConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
+import { modelOfJobs } from '../../knowledge/labels/model.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
+import { chatSubject, whereInLine } from '../../modules/runners/line/work.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { mergeCandidates } from '../agent-chat/recovery-turn.ts'
@@ -38,13 +46,20 @@ import { readChat, readMessage } from '../agent-chat/store.ts'
 import { agentSpendToday, refusePastHostedPlanCap, utcDay } from '../agent-jobs/limits.ts'
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
+import { projectRepositories } from '../design-docs/coverage.ts'
+import { FULL_DEPTH_FLAG, fullDepthOf } from '../full-depth.ts'
 import type { RuleVerdictsEnv } from '../rule-verdicts/env.ts'
-import { checksLeft, jobsHaveRoom, workRules } from '../rule-verdicts/work.ts'
-import { AREA_GOES_ON_TEXT, AREA_TEXT, MERGE_CHAT_TITLE, MERGE_TEXT, mergesOf } from './prompt.ts'
+import { checksLeft, jobsHaveRoom, workRules, type RunRules } from '../rule-verdicts/work.ts'
+import { drawRunMap, type RunMapEnv } from './draw-map.ts'
+import { AREA_GOES_ON_TEXT, AREA_TEXT, MERGE_CHAT_TITLE, MERGE_TEXT, mergesOf, SOURCES_CHAT_TITLE, SOURCES_TEXT } from './prompt.ts'
+import { workReading, type ReadingEnv } from './reading.ts'
+import { isAnythingLeft, leftToRead } from './source-state.ts'
 import { tellBudget, tellPaused, tellReady, tellReadyLater } from './notices.ts'
+import { MAP_CHAT_TITLE, MAP_TEXT, mapAnswerOf } from './run-map.ts'
 import { endRun, RECOVERY_FLAG, said, type DayLimit } from './service.ts'
-import { readArea, readAreas, readRun, writeArea, writeRun, type AreaRow, type RunRow } from './store.ts'
-import { endJob, enqueueWork, insertJob, lockOrgRecovery, readDocuments, readJobs, RECOVERY_WORK_JOB, recoverySpendToday, withoutMachine, NO_MACHINE, type JobRow } from './work-store.ts'
+import { readArea, readAreas, readRun, readRunMap, writeArea, writeRun, writeRunMap, type AreaRow, type RunRow } from './store.ts'
+import { hasOpenFeatures } from './tree-store.ts'
+import { answersInLine, endJob, enqueueWork, insertJob, lockOrgRecovery, readDocuments, readJobs, RECOVERY_WORK_JOB, recoverySpendToday, renewLease, withoutMachine, NO_MACHINE, type JobRow } from './work-store.ts'
 
 export interface RecoveryWorkEnv {
   db: Db
@@ -58,6 +73,10 @@ export interface RecoveryWorkEnv {
   notifier?: SpecsNotifier
   /** OLD-3: without it no rule is checked. */
   verdicts?: RuleVerdictsEnv
+  /** DGN-1. */
+  map: RunMapEnv
+  /** WHL-1: without it no run reads for a tree. */
+  reading?: ReadingEnv
 }
 
 /** How often a run that works is looked at when nothing happens. */
@@ -73,6 +92,11 @@ export const ROUNDS_PER_TRY = 6
 /** A try goes on only with at least this part of the area's limit left. */
 const ROUND_LEAST = 0.1
 export const MERGE_TRIES = 2
+/** Answers that look for the parts of the system; then the map is drawn with what the rules found. */
+export const MAP_TRIES = 2
+/** Every area waits for the answer that completes the map, so it gets less time and money than an area. */
+export const MAP_TIMEOUT_MS = 480_000
+export const MAP_MAX_USD = 2
 /** The longest wait between two looks for a free machine. The first one is after a minute, the next after two, and so on. */
 const NO_MACHINE_WAITS = 10
 
@@ -85,6 +109,8 @@ interface Plan {
   starts: AgentChatTurnStart[]
   /** Answers to stop, since nobody waits for them any more. */
   stops: string[]
+  /** The map of the system is to be drawn, before anything else starts. */
+  draws?: true
 }
 
 export async function workRun(env: RecoveryWorkEnv, orgId: string, runId: string): Promise<void> {
@@ -93,22 +119,37 @@ export async function workRun(env: RecoveryWorkEnv, orgId: string, runId: string
   const going = await inOrg('next', async (tx) => {
     const run = await readRun(tx, runId)
     if (!run) return false
-    if (run.state === 'running') await lookAgain(tx, run.id, env.now() + WORK_EVERY_MS)
+    if (run.state === 'running' || run.state === 'reading') await lookAgain(tx, run.id, env.now() + WORK_EVERY_MS)
     else if (run.pause === 'daily_limit') await lookAgain(tx, run.id, Math.min(utcDay(env.now()).end.getTime(), env.now() + WAITING_EVERY_MS))
-    return true
+    return run.way === 'tree' && run.readAt === null ? 'reading' : 'work'
   })
   if (!going) return
+  const rules: RunRules = { pause: async (tx, run, why, at) => void (await pauseFor(env, tx, run, why, at)), day: (tx, run, at) => dayLimitOf(env, tx, run, at) }
+  if (going === 'reading') {
+    if (env.reading) await workReading(env.reading, orgId, runId, rules)
+    return
+  }
   for (const job of await inOrg('lost', (tx) => readJobs(tx, runId, { state: 'running' }))) {
     if (job.leaseUntil.getTime() > env.now()) continue
+    // TIM-4: it waits in line for a workspace, or just got one: nobody has to say that they work on it
+    const inLine = await inOrg('in_line', async (tx) => {
+      const place = await whereInLine(tx, chatSubject(job.messageId))
+      if (!place || (place.begunAt !== null && place.state === 'started')) return false
+      await renewLease(tx, job.messageId, new Date(env.now()), false)
+      return true
+    })
+    if (inLine) continue
     env.logger.warn('Recovery run: the worker of an area is gone', { event: 'specs.recovery.worker_lost', run_id: runId, job_id: job.id })
     await stopAnswer(env.chat, orgId, job.messageId, { status: 'failed', errorCode: 'lost' })
   }
-  const { starts, stops } = await inOrg('look', (tx) => look(env, tx, runId))
+  let { starts, stops, draws } = await inOrg('look', (tx) => look(env, tx, runId))
+  // the hosts are read for it, so it is in no transaction; what starts after it is seen by another look
+  if (draws && (await drawRunMap(env.map, orgId, runId))) ({ starts, stops } = await inOrg('look', (tx) => look(env, tx, runId)))
   for (const messageId of stops) await stopAnswer(env.chat, orgId, messageId, { status: 'canceled' })
   // each start hands its turn to the runner and comes back; the answer's end has the run looked at again
   for (const turn of starts) await startStoredTurn(env.chat, turn)
   if (stops.length > 0) await inOrg('settle', async (tx) => void (await look(env, tx, runId)))
-  if (env.verdicts) await workRules(env.verdicts, orgId, runId, { pause: async (tx, run, why, at) => void (await pauseFor(env, tx, run, why, at)), day: (tx, run, at) => dayLimitOf(env, tx, run, at) })
+  if (env.verdicts) await workRules(env.verdicts, orgId, runId, rules)
 }
 
 const lookAgain = (tx: OrgTx, runId: string, at: number) => enqueueWork(tx, runId, `at:${Math.ceil(at / WORK_EVERY_MS)}`, new Date(at))
@@ -145,7 +186,7 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   }
   if (run.state !== 'running') {
     // paused: what works now ends by itself; stopped, or the agent was turned off: it ends at once
-    if (run.state !== 'paused' || run.pause === 'agent_unavailable') plan.stops = running.map((j) => j.messageId)
+    plan.stops = run.state !== 'paused' || run.pause === 'agent_unavailable' ? running.map((j) => j.messageId) : await answersInLine(tx, running)
     return plan
   }
 
@@ -157,15 +198,26 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   }
   const waiting = areas.filter((a) => a.state === 'waiting')
   const checks = env.verdicts ? await checksLeft(env.verdicts, tx, run, at) : { left: false, reservedUsd: 0, running: 0 }
-  const merge = waiting.length === 0 && running.length === 0 && (await wantsMerge(tx, run, areas))
-  if (waiting.length === 0 && running.length === 0 && !merge && !checks.left) {
+  const map = await mapStep(env, tx, run, at)
+  // it costs nothing, so no budget and no limit of the day holds it up
+  if (map === 'draw') return { ...plan, draws: true }
+  const over = !map && waiting.length === 0 && running.length === 0
+  // WHL-2: a person had only a part of the tree written first, to look at it
+  const isPart = over && run.treeVersion > 0 && (await hasOpenFeatures(tx, run.id))
+  // what no area read is read first: it can say more of the features than their names do
+  const last = over && !isPart && (await wantsSources(env, tx, run)) ? 'sources' : over && (await wantsMerge(tx, run, areas)) ? 'merge' : null
+  if (over && !last && !checks.left) {
+    if (isPart) {
+      await pauseFor(env, tx, run, 'part', at)
+      return plan
+    }
     await endRun(env.db, tx, env, null, run, 'done', at)
     return plan
   }
 
   const pause = async (why: RecoveryPause): Promise<Plan> => {
     await pauseFor(env, tx, run!, why, at)
-    if (why === 'agent_unavailable') plan.stops = running.map((j) => j.messageId)
+    plan.stops = why === 'agent_unavailable' ? running.map((j) => j.messageId) : await answersInLine(tx, running)
     return plan
   }
   const agent = await agentOf(env, tx, run)
@@ -184,28 +236,29 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   const atOnce = without ? 1 : RECOVERY_LIMITS.areasAtOnce
   let reserved = checks.reservedUsd + running.reduce((n, j) => n + j.maxCostUsd, 0)
   const busy = new Set(running.map((j) => areas.find((a) => a.id === j.areaId)?.repositoryId))
-  const next = merge ? [null] : waiting.toSorted((a, b) => goesOn(jobs, b) - goesOn(jobs, a) || a.tries - b.tries || a.position - b.position)
-  for (const area of next) {
+  const mapAtWork = running.some((j) => j.kind === 'map')
+  const next: Array<AreaRow | keyof typeof OF_THE_RUN> = map ? (mapAtWork ? [] : ['map']) : last ? [last] : waiting.toSorted((a, b) => goesOn(jobs, b) - goesOn(jobs, a) || a.tries - b.tries || a.position - b.position)
+  for (const work of next) {
+    const area = typeof work === 'string' ? null : work
     if (running.length + plan.starts.length >= atOnce || usd(run.spentUsd + reserved) >= run.budgetUsd!) break
     if (area && busy.has(area.repositoryId)) continue
     const day = await dayHasRoom(env, tx, run, at)
     // what works now holds money of the day that it may not need: it is looked at again when that ended
     if (!day.room) return day.later ? plan : pause('daily_limit')
     const limit = day.limitUsd
-    const cap = usd(Math.max(limit * ROUND_LEAST, limit - (area ? spentIn(tryOf(jobs, area)) : 0)))
+    const cap = usd(Math.min(work === 'map' ? MAP_MAX_USD : Infinity, Math.max(limit * ROUND_LEAST, limit - (area ? spentIn(tryOf(jobs, area)) : 0))))
     if (agent.hostedModel && !(await planHasRoom(env, tx, cap))) return pause('agent_unavailable')
     const turn = await storeRecoveryTurn(env.chat, tx, {
       projectId: run.projectId,
       userId: run.startedBy!,
       chatId: area ? (jobs.findLast((j) => j.areaId === area.id && j.chatId !== null)?.chatId ?? null) : null,
-      title: area ? area.name : MERGE_CHAT_TITLE,
-      text: area ? (jobs.some((j) => j.areaId === area.id) ? AREA_GOES_ON_TEXT : AREA_TEXT) : MERGE_TEXT,
+      ...(typeof work === 'string' ? OF_THE_RUN[work] : { title: work.name, text: jobs.some((j) => j.areaId === work.id) ? AREA_GOES_ON_TEXT : AREA_TEXT }),
       maxCostUsd: cap,
-      timeoutMs: AREA_TIMEOUT_MS,
+      timeoutMs: work === 'map' ? MAP_TIMEOUT_MS : AREA_TIMEOUT_MS,
     })
     // the person asks something in the chat of this area right now
     if (!turn) continue
-    await insertJob(tx, { id: Bun.randomUUIDv7(), projectId: run.projectId, runId: run.id, kind: area ? 'area' : 'merge', areaId: area?.id ?? null, chatId: turn.chatId, messageId: turn.messageId, maxCostUsd: cap }, at)
+    await insertJob(tx, { id: Bun.randomUUIDv7(), projectId: run.projectId, runId: run.id, kind: typeof work === 'string' ? work : 'area', areaId: area?.id ?? null, chatId: turn.chatId, messageId: turn.messageId, maxCostUsd: cap }, at)
     if (area) {
       await writeArea(tx, { ...area, state: 'running', startedAt: area.startedAt ?? at, finishedAt: null }, at)
       busy.add(area.repositoryId)
@@ -257,6 +310,13 @@ async function settle(tx: OrgTx, run: RunRow, job: JobRow, message: Ended, at: D
       merges = mergesOf(message!.text, await mergeCandidates(tx, run.id))
       if (!merges) error = 'no_answer'
     }
+  } else if (job.kind === 'map') {
+    const map = !error && !calledOff ? await readRunMap(tx, run.id) : null
+    const answer = map && mapAnswerOf(message!.text, (await projectRepositories(tx, run.projectId)).filter((r) => !r.forkOf).map((r) => r.fullName))
+    if (map?.state === 'found' && answer) {
+      await writeRunMap(tx, run.id, { ...map, state: 'answered', said: answer }, at)
+      next.mapState = 'answered'
+    } else if (map?.state === 'found') error = 'no_answer'
   } else if (area) {
     const own = (await readDocuments(tx, run.id)).filter((d) => d.areaId === area.id)
     // the workspace says which commit an answer read: without one it never had the code, whatever the answer proposes
@@ -294,9 +354,41 @@ async function tryHasRoom(tx: OrgTx, run: RunRow, area: AreaRow, job: JobRow, co
   return before.length + 1 < ROUNDS_PER_TRY && limit - spent >= limit * ROUND_LEAST
 }
 
-/** Two areas proposed a feature each, and nobody has compared the features yet. */
+/** SOU-1: files, chapters or tickets are left that no area read, or an area found a promise in no code of its own, and no answer looked at them yet. */
+async function wantsSources(env: RecoveryWorkEnv, tx: OrgTx, run: RunRow): Promise<boolean> {
+  if (!run.withSources || !fullDepthOf(tx.orgId) || !run.startedBy || run.spentUsd >= run.budgetUsd!) return false
+  const jobs = await readJobs(tx, run.id, { kind: 'sources' })
+  if (jobs.some((j) => j.state === 'done') || jobs.filter((j) => j.state === 'failed' && j.error !== NO_MACHINE).length >= MERGE_TRIES) return false
+  const on = (key: FlagKey) => env.flagEnabled(key, { orgId: tx.orgId, userId: run.startedBy! })
+  const who = { userId: run.startedBy, projectId: run.projectId, knowledge: on('specs.knowledge'), tickets: on('specs.agent_tracker_items') && on('specs.tracker_comments') }
+  return isAnythingLeft(await tx.readForModel(await modelOfJobs(tx), () => leftToRead(tx, who, run.id)))
+}
+
+/** The answers that are about the whole run and not about one area. */
+const OF_THE_RUN = {
+  map: { title: MAP_CHAT_TITLE, text: MAP_TEXT },
+  merge: { title: MERGE_CHAT_TITLE, text: MERGE_TEXT },
+  sources: { title: SOURCES_CHAT_TITLE, text: SOURCES_TEXT },
+}
+
+/**
+ * DGN-1: what the map of the system waits for: an answer of the agent (`ask`, also while it works), or to be drawn. Null: it is there, it could not be
+ * drawn, or this run draws none. After its tries it is drawn without the agent.
+ */
+async function mapStep(env: Pick<RecoveryWorkEnv, 'flagEnabled'>, tx: OrgTx, run: RunRow, at: Date): Promise<'ask' | 'draw' | null> {
+  const { mapState } = run
+  if ((mapState !== 'found' && mapState !== 'answered') || !env.flagEnabled(FULL_DEPTH_FLAG, { orgId: tx.orgId, ...(run.startedBy ? { userId: run.startedBy } : {}) })) return null
+  if (mapState === 'answered') return 'draw'
+  const failed = (await readJobs(tx, run.id, { kind: 'map' })).filter((j) => j.state === 'failed' && j.error !== NO_MACHINE)
+  if (failed.length < MAP_TRIES) return 'ask'
+  const map = await readRunMap(tx, run.id)
+  if (map) await writeRunMap(tx, run.id, { ...map, state: 'answered', said: null }, at)
+  return 'draw'
+}
+
+/** Two areas proposed a feature each, and nobody has compared the features yet. The features of a tree have one place each already. */
 async function wantsMerge(tx: OrgTx, run: RunRow, areas: readonly AreaRow[]): Promise<boolean> {
-  if (areas.length < 2 || run.spentUsd >= run.budgetUsd!) return false
+  if (run.treeVersion > 0 || areas.length < 2 || run.spentUsd >= run.budgetUsd!) return false
   const jobs = await readJobs(tx, run.id, { kind: 'merge' })
   if (jobs.some((j) => j.state === 'done') || jobs.filter((j) => j.state === 'failed' && j.error !== NO_MACHINE).length >= MERGE_TRIES) return false
   return new Set((await readDocuments(tx, run.id)).filter((d) => d.kind === 'feature').map((d) => d.areaId)).size > 1

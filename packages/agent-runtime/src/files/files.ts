@@ -7,12 +7,13 @@
  * - Loss of the line: the bytes that came through stay, and the sender goes on behind them.
  */
 import { mediaTypeOf, type TestFile } from '@nexgile/agent-spec/schema'
+import { zipSync } from 'fflate'
 import { AtOnce } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import { orLater } from '../engine/outage.ts'
 import { addAreaEvent, type RuntimeKeys } from '../record/index.ts'
 import {
-  addFile, addFilePart, addTrouble, type AreaActor, type AreaTx, dropFile, dropOldFiles, endFile, endLook, type FileFound, type FileGiver, type FileRow, getFile, getFiles, keepLook, letGoOfLook, settleTroubles, type Store, takeLook, type ToldFile,
+  RUNTIME_FULL, type WholeRoom, addFile, addFilePart, addTrouble, type AreaActor, type AreaTx, dropFile, dropOldFiles, endFile, endLook, type FileFound, type FileGiver, type FileRow, getFile, getFiles, keepLook, letGoOfLook, settleTroubles, type Store, takeLook, type ToldFile,
 } from '../store/index.ts'
 import { sha256 } from '../store/objects.ts'
 import { folderOfFile, forgetGoneFiles, forgetOne } from './gone.ts'
@@ -32,6 +33,8 @@ export type FileProblem =
   | 'too_many_files'
   /** The files of the area take all the room that its settings give them. */
   | 'area_full'
+  /** The storage of the whole Runtime is full, where it has a limit. */
+  | 'runtime_full'
   /** Nobody gave this caller such a file, or its time is over. */
   | 'file_unknown'
   /** The bytes do not go on where the last ones ended. */
@@ -56,6 +59,8 @@ export interface FilesOptions {
   rulesOf(areaId: string): FileRules
   /** Whether a file of this size still has room in the area. Left out: it always has. */
   hasRoom?(areaId: string, size: number): Promise<boolean>
+  /** That of the whole Runtime, where it has a limit. */
+  room?: WholeRoom | undefined
   /** A look that broke for a reason that is none of the file. */
   onError(error: unknown, file: { areaId: string; id: string }): void
 }
@@ -114,7 +119,10 @@ export class Files {
     const name = fileName(given)
     if (name === null) return refused('file_name', 'This file has no name that can be saved. Rename it, and choose it again.')
     // what a case at work gets and makes comes in in any case: no run ends because the room is full
-    if (told === null && (FROM_OUTSIDE.has(by.kind) || forBase) && (await this.options.hasRoom?.(areaId, size)) === false) return AREA_FULL
+    if (told === null && (FROM_OUTSIDE.has(by.kind) || forBase)) {
+      if (this.options.room?.hasRoom(size) === false) return RUNTIME_FULL
+      if ((await this.options.hasRoom?.(areaId, size)) === false) return AREA_FULL
+    }
     const at = clock.now()
     const file = await store.inArea(areaId, async (tx) => {
       const row = { id, name, type: safeType(type), size, digest: digest ?? null, told, givenBy: by, addedAt: at, dataKey: newFileKey(keys, areaId, id), until: this.until(areaId, at) }
@@ -342,9 +350,14 @@ async function tellOfVirus(tx: AreaTx, clock: Pick<Clock, 'now'>, { id, by, scan
   await addAreaEvent(tx, clock, { type: 'file.refused', v: 1, actor: actorOf(by), details: { file: id, why: 'virus', digest, found: finding, lookedBy } })
 }
 
-/** What the area keeps of a file that somebody made up. An empty file is none, so one in which nobody can read anything has a sentence that says so. */
-export const bytesTold = ({ text }: TestFile): { bytes: Uint8Array; told: ToldFile } =>
-  text === undefined ? { bytes: new TextEncoder().encode('Somebody made this file up. Nobody can read a text in it.'), told: 'nothing' } : { bytes: new TextEncoder().encode(text), told: 'text' }
+/**
+ * What the area keeps of a file that somebody made up. An empty file is none, so one in which nobody can read anything has a sentence that says so.
+ * An archive is a real one, and is read like one that somebody has handed in.
+ */
+export const bytesTold = ({ text, files }: TestFile): { bytes: Uint8Array; told: ToldFile | null } =>
+  files !== undefined ? { bytes: zipSync(Object.fromEntries(files.map((one) => [one.name, new TextEncoder().encode(one.text)])), { mtime: OLD }), told: null } : text === undefined ? { bytes: new TextEncoder().encode('Somebody made this file up. Nobody can read a text in it.'), told: 'nothing' } : { bytes: new TextEncoder().encode(text), told: 'text' }
+/** The same archive has the same bytes, whenever it is made. */
+const OLD = new Date(2000, 0, 1)
 async function* once(bytes: Uint8Array): AsyncGenerator<Uint8Array> {
   yield bytes
 }

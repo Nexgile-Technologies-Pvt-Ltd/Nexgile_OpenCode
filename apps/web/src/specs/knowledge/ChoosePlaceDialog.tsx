@@ -29,7 +29,7 @@ import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/p
 import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { Choice } from '../../settings/components/form-fields'
-import { useFlag } from '../../shell/flags'
+import { useFlag, useOpenSystems } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { projectsStore } from '../hooks/useSpecsProject'
@@ -127,6 +127,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, conn
   const changed = useRef(onChanged)
   changed.current = onChanged
   const step = useRef<HTMLDivElement>(null)
+  const { isOff } = useOpenSystems(orgId)
 
   useEffect(() => {
     // Someone who only looks at a count, or changes what a source copies, needs no list of connections
@@ -137,7 +138,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, conn
     client.call('specs.knowledgeConnections.list', { params: { orgId } }).then(
       (answer) => {
         if (gone) return
-        const items = choosable(answer.connections, locale)
+        const items = choosable(answer.connections, locale, isOff)
         setConnections({ status: 'ready', items })
         const open = items.filter((c) => c.state !== 'paused')
         const had = connectionWas.current
@@ -152,7 +153,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, conn
     return () => {
       gone = true
     }
-  }, [client, orgId, locale, connectionsRound, counting, changing])
+  }, [client, orgId, locale, connectionsRound, counting, changing, isOff])
 
   const changeId = change?.id
   useEffect(() => {

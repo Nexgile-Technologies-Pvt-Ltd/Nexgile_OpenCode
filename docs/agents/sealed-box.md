@@ -59,7 +59,7 @@ At each start and once a day, the service lets a program of ours try to get out:
 Code runs in an area only when three things are so. Whatever is missing, a program is refused with the reason, and never runs without a box.
 
 1. The settings of the Runtime name the service ([install it](#install-it)).
-2. The settings of the area turn the part on: `features: [sealed_box]` ([runtime.md](runtime.md#new-parts-of-an-area)).
+2. An administrator [turns the part on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or the settings of the area do: `features: [sealed_box]` ([runtime.md](runtime.md#new-parts-of-an-area)).
 3. An administrator of the area has allowed it, with a reason: on the page **Sealed box** of the [Console](console.md#sealed-box), or with `PUT /api/v1/areas/<area>/box` with `{ "isOn": true, "reason": "For the sums of the month" }`. A key cannot do it. Nobody has allowed it at the beginning.
 
 Who allowed it, who forbade it again, when and why stands in the record of the area (`code.turned_on`, `code.turned_off`). Forbidding it holds from the next program on; one that is at work comes to its end. The page, and `GET /api/v1/areas/<area>/box`, says to administrators, operators and auditors whether code may run, how strong the walls are, what the trial from the inside found, how many boxes are at work, and how many programs of the area came to a limit today.
@@ -87,7 +87,9 @@ The service is the program of the Runtime with another command, `boxes serve`, a
 The [chart of the Runtime](install.md) brings the service. A box is a pod in a name space for boxes alone, in which the network is closed and Kubernetes takes no pod with rights. The service may make and delete pods there and has no right anywhere else.
 
 1. The cluster needs **gVisor** on some of its nodes, and a RuntimeClass that leads to it. Google GKE has it as "GKE Sandbox". On other clusters, [put it on a group of nodes](https://gvisor.dev/docs/user_guide/containerd/quick_start/). `kubectl get runtimeclass` then names `gvisor`.
-2. The **network** of the cluster has to keep the rules of pods (NetworkPolicy). Calico and Cilium do, others only when that is turned on. You need not take our word for it: when the network does not, the trial at the start finds the hole, and no code runs.
+2. The **network** of the cluster has to keep the rules of pods (NetworkPolicy). Calico and Cilium do, others only when that is turned on. You need not take our word for it: when the network does not, no code runs, and the service says so.
+
+   Some networks close a new pod only a moment after it has started, and let everything through until then. So each box looks for itself: it tries to reach the cluster, the internet and the address where a cloud machine asks for its rights, and says that it is ready only when nothing has come through for two seconds. No program and no file of a case is in it before. On Amazon EKS, let new pods [start closed](https://docs.aws.amazon.com/eks/latest/userguide/cni-network-policy-configure.html) all the same (`NETWORK_POLICY_ENFORCING_MODE: strict`), because the other pods of the cluster do not look for themselves. In that mode each pod of the cluster needs a rule for what it may reach.
 3. Make a key, and put it into the Secret with the files of the Runtime:
 
    ```sh
@@ -204,8 +206,9 @@ The program finds `prices.csv` in its folder. What it prints comes to the termin
 | `endsWithInput` | no | `true`: it stops when its standard input ends. For a program that starts it, as `nexgile-agents dev` does |
 | `sitesInside` | no | Sites in your own network that a call may name, such as `*.intranet.example.com`. Without it, a name that leads into your network is refused also when a call names it |
 | `unreachable` | no | More places for the trial at the start, each with `name`, `host` and `port`. Name your database, and what else must never be reached |
-| `browser` | no | Boxes with a browser, in which an agent opens pages of allowed sites: their `image`, and `most`, `warm`, `processors` and `limits` ([web.md](web.md#install-the-browser)). Only with gVisor |
+| `browser` | no | Boxes with a browser, in which an agent opens pages of allowed sites: their `image`, and `most`, `warm`, `processors` and `limits` ([web.md](web.md#install-the-browser)). `readers`: so many browsers that read [websites for knowledge bases](knowledge-bases.md#websites-that-need-their-scripts). Only with gVisor |
 | `computers` | no | Computers that stay open for an agent, made from the image of `browser`: `most`, `processors` and `limits` ([computer.md](computer.md#install-it)). Only with gVisor |
+| `workbenches` | no | Computers with a shell that stay open for an agent: their `images`, and `most`, `processors` and `limits` ([workbench.md](workbench.md#install-it)). Only with gVisor |
 | `network` | no | How the service reaches the sites that a call names: `proxy`, `noProxy`, `otherProxies` and `certificates`, as in the [settings of the Runtime](runtime.md#settings). A program in a box trusts these certificates too when it may reach a site |
 
 A box takes `memoryMb` and `diskMb` and 192 MB for itself: its folder lies in memory, not on the disk of the machine. Ten boxes with the usual limits need 8 GB when all of them take what they may.
@@ -225,7 +228,7 @@ Measured on 28 December 2026 on a machine with 4 processors, with Docker and not
 | A new box for each | 0.18 s | 0.13 s |
 | 50 programs at the same moment (`most: 50`), each at work for some seconds | 5.7 s | 3.1 s |
 
-While these 50 programs took all processors, the Runtime on the same machine answered each request within 10 ms. In a cluster a new box is a new pod, which takes a second or two. So let some wait there: `warm: 5`.
+While these 50 programs took all processors, the Runtime on the same machine answered each request within 10 ms. In a cluster a new box is a new pod, and it looks at its network for two seconds before it takes a program, so it is there after about three seconds. So let some wait there: `warm: 5`.
 
 ## When something is wrong
 
@@ -235,7 +238,8 @@ While these 50 programs took all processors, the Runtime on the same machine ans
 | `Docker has no runtime "runsc"` | Install gVisor, or name its runtime in `docker.gvisor` |
 | `The image of the box is not there and cannot be loaded` | Load it by hand with `docker pull`, and look at what that says. A registry of your own may need a login |
 | `The disk of Docker is full` | Make room, for example with `docker system prune`. The service looks again every 15 seconds and goes on by itself |
-| `The walls of the box have a hole` | It names what could be reached. In a cluster, the network does not keep the rules of pods: take a network that does |
+| `The walls of the box have a hole` | It names what could be reached, or says that the network of a new box stayed open. In a cluster, look first whether the rule is there: `kubectl get networkpolicy --all-namespaces --selector app.kubernetes.io/part-of=nexgile-agents` names it beside the boxes. When it is, the network does not keep the rules of pods: take a network that does |
+| `The box does not say whether its network is closed` | The image of the box is older than the service. Take both from the same release |
 | `The boxes are said to run in gVisor, and they do not` | The runtime of that name is another program |
 | `All boxes are at work, and none became free in time` | More boxes (`most`) or a longer wait |
 
@@ -264,6 +268,6 @@ docker build -f infra/agent-runtime/browser/Dockerfile -t nexgile/agent-browser:
 NEXGILE_IMAGE_TESTS=1 NEXGILE_IMAGE_ONLY=agent-browser bun test ./infra/tests/agent-browser.test.ts ./infra/tests/agent-computer.test.ts
 ```
 
-With `NEXGILE_BOX_CLUSTER=agents` they run in pods of the cluster too.
+With `NEXGILE_BOX_CLUSTER=agents` they run in pods of the cluster too. The box with a shell has a [guide of its own](workbench.md#for-developers).
 
 About half of the attacks on the box for programs run a second time in a container without walls, where they have to work: an attack that can never work shows nothing.

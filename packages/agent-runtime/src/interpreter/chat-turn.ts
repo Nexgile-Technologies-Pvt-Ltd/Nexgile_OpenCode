@@ -31,9 +31,11 @@ export interface ChatHistory {
   model?: string
   /** What the agent hears of whoever writes to it. Left out: nothing. */
   knows?: Chat['knows']
+  /** It may put something beside the chat. */
+  hasSheets?: true
 }
 
-export const historyOf = (chat: Chat | undefined): ChatHistory => ({ last: chat?.history?.last ?? 8, older: chat?.history?.older ?? 'summary', ...(chat?.history?.model !== undefined && { model: chat.history.model }), ...(chat?.knows && { knows: chat.knows }) })
+export const historyOf = (chat: Chat | undefined): ChatHistory => ({ last: chat?.history?.last ?? 8, older: chat?.history?.older ?? 'summary', ...(chat?.history?.model !== undefined && { model: chat.history.model }), ...(chat?.knows && { knows: chat.knows }), ...(chat?.sheets && { hasSheets: true as const }) })
 
 export type HeardTurn = { number: number; end: 'answered' | 'waits' | 'stopped' | 'none' }
 
@@ -47,6 +49,8 @@ export type ChatBefore = {
   observationIds: string[]
   /** Who has written this message and those before it, as far as the agent may know it: a conversation has one person. */
   writer?: { name?: string; email?: string }
+  /** What stands beside the chat: the newest version of each sheet, and the one that the person has open. Left out: this agent puts nothing there. */
+  sheets?: { /** Others read the answer too, so it sees and makes nothing that is for the person alone. */ isForAll: boolean; there: Array<{ sheet: number; version: number }>; open?: { sheet: number; version: number } }
   /** What stands before `turns`. Left out: nothing does. */
   older?: {
     /** Others read the answer too, so nothing stands in its summary that is for the person alone. */

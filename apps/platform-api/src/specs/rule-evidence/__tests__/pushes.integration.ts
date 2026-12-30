@@ -739,7 +739,7 @@ describe.each(HOSTS)('a push on %s', (host) => {
   })
 })
 
-const jobsOf = async (repositoryId: string) => w.t.admin<Array<{ status: string; payload: unknown }>>`select status, payload from jobs where kind = ${EVIDENCE_PUSH_JOB} and payload ->> 'repositoryId' = ${repositoryId}`
+const jobsOf = async (repositoryId: string): Promise<Array<{ status: string; payload: unknown }>> => await w.t.admin<Array<{ status: string; payload: unknown }>>`select status, payload from jobs where kind = ${EVIDENCE_PUSH_JOB} and payload ->> 'repositoryId' = ${repositoryId}`
 const ZEROS = '0'.repeat(40)
 
 describe('which pushes are followed', () => {

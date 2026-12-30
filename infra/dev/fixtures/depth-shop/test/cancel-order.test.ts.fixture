@@ -1,0 +1,49 @@
+import { expect, test } from 'bun:test'
+import { refusal, REFUSED_CARD, shopInMemory } from './shop-in-memory.ts'
+
+const HOURS_24 = 24 * 3_600_000
+
+test('an order is cancelled in time, and a second time changes nothing', async () => {
+  const shop = shopInMemory()
+  await shop.fill({ fern: 1 })
+  const { id } = await shop.order()
+  await shop.asNela(`/orders/${id}/cancel`)
+  await shop.asNela(`/orders/${id}/cancel`)
+  await shop.goOn()
+  expect((await shop.see(id)).status).toBe('cancelled')
+  expect((await shop.subjects()).filter(s => s.includes('cancelled'))).toHaveLength(1)
+  expect(shop.bank.charged.size).toBe(0)
+})
+
+test('a paid order is not cancelled', async () => {
+  const shop = shopInMemory()
+  await shop.fill({ fern: 1 })
+  const { id } = await shop.order()
+  await shop.goOn()
+  expect(await refusal(shop.asNela(`/orders/${id}/cancel`))).toBe('already_paid')
+})
+
+test('a cancellation while the hall counts gives the pieces back', async () => {
+  const shop = shopInMemory()
+  await shop.fill({ fern: 3 })
+  const { id } = await shop.order()
+  shop.clock.forward(60_000)
+  await shop.round()
+  expect((await shop.see(id)).status).toBe('checking')
+  await shop.asNela(`/orders/${id}/cancel`)
+  await shop.queue.settled()
+  expect([(await shop.see(id)).status, (await shop.stock.get('fern'))?.pieces]).toEqual(['cancelled', 10])
+  expect(shop.bank.charged.size).toBe(0)
+})
+
+test('an order that nobody pays ends after 24 hours, and its pieces come back', async () => {
+  const shop = shopInMemory()
+  await shop.fill({ fern: 3 })
+  const { id } = await shop.order(REFUSED_CARD)
+  await shop.goOn()
+  expect([(await shop.see(id)).status, (await shop.stock.get('fern'))?.pieces]).toEqual(['refused', 7])
+  await shop.goOn(HOURS_24 - 1)
+  expect((await shop.see(id)).status).toBe('refused')
+  await shop.goOn(1)
+  expect([(await shop.see(id)).status, (await shop.stock.get('fern'))?.pieces]).toEqual(['cancelled', 10])
+})

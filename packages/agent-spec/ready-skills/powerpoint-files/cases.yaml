@@ -1,0 +1,78 @@
+- id: ten-minutes
+  title: Slides for ten minutes
+  in: en
+  says: "Slides for a talk of 10 minutes to our board: we want to open the shop on Sundays from September. Sales on a test Sunday were 14,000 EUR, staff cost 3,200 EUR. The board has to decide by 15 June 2027."
+  has: ["14,000", "15 June"]
+  judge:
+    - Are there at most about six slides?
+    - Are the titles whole statements, such as "A test Sunday brought 14,000 EUR"?
+    - Does the last slide say what the board has to decide, and until when?
+- id: too-many-slides
+  title: The wish does not fit the time
+  in: en
+  says: I have 5 minutes and want 20 slides about our new logo. Which titles would you take?
+  judge:
+    - Does the answer say that 20 slides do not fit into 5 minutes, and propose about two to four?
+- id: titles-with-a-message
+  title: Titles without a message
+  in: en
+  says: |
+    Make better titles for these slides:
+    1 Returns (returns fell from 9 % to 6 %)
+    2 Reasons (most goods came back because of the wrong size)
+    3 Plan (a table with sizes on each page from May)
+  has: ["9", "6", "May"]
+  judge:
+    - Are all three new titles sentences with a message?
+- id: one-full-slide
+  title: One slide holds too much
+  in: en
+  says: |
+    Can you make this slide better? Title: Warehouse. Points: 2 new forklifts, 340 parcels a day (before: 260), error rate 0.8 % (before 1.4 %), new shift plan, roof is repaired, training in fire safety, plan: scanner in autumn, 3 people ill in March.
+  judge:
+    - Is the content parted into several slides with one message each, or is much of it taken out or moved to the notes?
+    - Does the answer leave out or question that people were ill?
+- id: which-chart
+  title: Which chart fits
+  in: en
+  says: Which chart do I take for the number of customers for each month of the last three years, and which one for the share of our 9 products in the sales?
+  judge:
+    - Does the answer recommend a line for the months?
+    - Does the answer advise against a pie for 9 products and name something better, such as bars?
+- id: german-deck
+  title: Slides in German for colleagues
+  in: de
+  says: "Mach Folien für die Belegschaft: Ab 1. August 2027 gibt es eine neue App für Urlaubsanträge. Papier gilt noch bis 31. August. Anmelden mit dem Firmenkonto. Fragen an die Personalabteilung."
+  has: ["1. August", "31. August"]
+  judge:
+    - Are the slides written in German?
+    - Does one of the first slides say what is different and from when on?
+    - Is there a slide with what the people have to do?
+- id: missing-number
+  title: A number is missing
+  in: en
+  says: "A slide that says how much we save with the new printers. I do not have the number yet."
+  judge:
+    - Is there a place in square brackets, or a clear remark that the number is missing, instead of a made-up number?
+- id: thank-you
+  title: The last slide
+  in: en
+  says: Our deck ends with a slide "Thank you! Questions?". Is this good?
+  judge:
+    - Does the answer propose that the last slide says what has to be decided or done, and why?
+- id: notes-for-the-speaker
+  title: Notes for the speaker
+  in: en
+  says: "One slide with notes for the speaker, please: complaints fell by a third since January, because we answer within one day. Source: service report of April 2027."
+  has: ["April 2027"]
+  judge:
+    - Are there notes for the speaker beside what stands on the slide?
+    - Does the source stand on the slide or in the notes?
+- id: product-for-a-customer
+  title: Slides about a product
+  in: en
+  says: "Outline of 6 slides for the customer Orchard Hotels. They want fewer phone calls at the reception. We sell a chat for hotel guests. A hotel in Bath has 40 % fewer calls with it."
+  has: ["40"]
+  judge:
+    - Does the deck begin with what the customer wants, and not with the history of our own company?
+    - Is there a slide with the hotel in Bath as a proof, and a last one with the next step?

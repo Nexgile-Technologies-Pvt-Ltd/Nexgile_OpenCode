@@ -6,6 +6,8 @@
  *   start                          a new agent, begun with its procedure or a few words (docs/cloud/home.md)
  *   runtimes                       the connected Runtimes (STU-12); `#<id>` opens the page at one of them
  *   runtimes/trial                 the Runtime that Nexgile runs for a first try (HST-1)
+ *   runtimes/hosted                the Runtime that Nexgile runs for real work (RDY-6)
+ *   runtimes/hosted/state          how often it was there, each break, and what it takes beside its limits (RDY-8)
  *   all-runtimes                   what works in all of them, what it costs and who answers (OBS-5); `days` and `search` in the query
  *   agents                         every agent of every project (#1770), of which `?search=`, `?does=` and `?stage=` find some, and the filters of `agents/register/filters.ts` (LIB-1)
  *   agents/:projectId/:agent       one of them: who answers for it, where it works, its versions, its tests and its cost (LIB-1)
@@ -25,8 +27,15 @@
  *   skills/:textId                 one of them, in its newest version or in `?version=`, with the file `?file=`
  *   skills/:textId/change          the form for its next version
  *   skills/:textId/compare         what is different between its versions `?from=` and `?to=`
+ *   skills/ready[/:readyId]        the ready skills that come with Studio (BLD-6), with one of them open; `?search=` and `?area=` find some, `?language=` says in which language
+ *   skills/ready/:readyId/in/:projectId/:name   what would be different in the newer version of a copy that a project has, with the file `?file=`
+ *   skills/:textId/ready           the same for a copy in the library
+ *   skills/address                 skills from a Git address (BLD-7), with the link `?address=` in its field
+ *   skills/:textId/together        those that came in with this one and wait, to decide about all of them
+ *   skills/:textId/newer           what would be different in the newer version at its source, with the file `?file=`
  *   decision-tables                the library of decision tables (FLW-4), of which `?search=` and `?waits=` find some
  *   decision-tables/:tableId       one of them, in the version that waits or that projects can take, or in `?version=`
+ *   mail-designs/:designId         a design for the emails in which people are asked (STP-3); the list of them is a page of the organisation's settings
  *   programs                       what a program may do with a token, and examples for a build server (OPN-1), of which `?rights=` and `?example=` name what is chosen
  *   access                         who sees new projects, the groups, and the projects that are shut to an Owner or Admin (ORG-1)
  *   access/groups/:groupId         the people of a group
@@ -43,11 +52,13 @@
 export const PROJECT_VIEWS = ['picture', 'code', 'map', 'documents', 'tables', 'assistant', 'try', 'tests', 'versions', 'releases', 'git', 'members'] as const
 export type ProjectView = (typeof PROJECT_VIEWS)[number]
 
-export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'trial' } | { page: 'allRuntimes' } | { page: 'programs' } | { page: 'contentRules' } | { page: 'contentRulesTry' } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'given'; givenId: string } | { page: 'giving' } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'skills'; textId: string | null } | { page: 'newSkill' } | { page: 'changeSkill'; textId: string } | { page: 'compareSkill'; textId: string } | { page: 'tableLibrary'; tableId: string | null } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'person'; userId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
+/** Where a copy of a ready skill stands. */
+export type ReadyCopyAt = { in: 'library'; textId: string } | { in: 'project'; projectId: string; name: string }
+export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'trial' } | { page: 'hosted' } | { page: 'hostedState' } | { page: 'allRuntimes' } | { page: 'programs' } | { page: 'mailDesign'; designId: string } | { page: 'contentRules' } | { page: 'contentRulesTry' } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'given'; givenId: string } | { page: 'giving' } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'skills'; textId: string | null } | { page: 'newSkill' } | { page: 'changeSkill'; textId: string } | { page: 'compareSkill'; textId: string } | { page: 'skillsAddress' } | { page: 'readySkills'; readyId: string | null } | { page: 'newerReadySkill'; at: ReadyCopyAt } | { page: 'skillsTogether'; textId: string } | { page: 'newerSkill'; textId: string } | { page: 'tableLibrary'; tableId: string | null } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'person'; userId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 export const isId = (text: string): boolean => UUID.test(text)
-/** The id of a ready project: its page says whether there is one. */
+/** The id of a ready project or a ready skill, and the name of a skill in a project: the page says whether there is one. */
 const READY_ID = /^[a-z][a-z0-9-]{0,63}$/
 const isView = (name: string): name is ProjectView => (PROJECT_VIEWS as readonly string[]).includes(name)
 
@@ -57,6 +68,8 @@ export function matchStudioRoute(rest: string): StudioRoute {
   if (rest === 'start' || rest === 'start/') return { page: 'start' }
   if (rest === 'runtimes' || rest === 'runtimes/') return { page: 'runtimes' }
   if (rest === 'runtimes/trial' || rest === 'runtimes/trial/') return { page: 'trial' }
+  if (rest === 'runtimes/hosted' || rest === 'runtimes/hosted/') return { page: 'hosted' }
+  if (rest === 'runtimes/hosted/state' || rest === 'runtimes/hosted/state/') return { page: 'hostedState' }
   if (rest === 'all-runtimes' || rest === 'all-runtimes/') return { page: 'allRuntimes' }
   if (rest === 'content-rules' || rest === 'content-rules/') return { page: 'contentRules' }
   if (rest === 'content-rules/try' || rest === 'content-rules/try/') return { page: 'contentRulesTry' }
@@ -88,15 +101,23 @@ export function matchStudioRoute(rest: string): StudioRoute {
     const [, first, view] = parts
     if (parts.length === 1) return { page: 'skills', textId: null }
     if (parts.length === 2 && first === 'new') return { page: 'newSkill' }
+    if (parts.length === 2 && first === 'address') return { page: 'skillsAddress' }
+    if (first === 'ready') {
+      const [, , readyId = null, within, projectId, name] = parts
+      if (readyId !== null && !READY_ID.test(readyId)) return { page: 'notFound' }
+      if (parts.length <= 3) return { page: 'readySkills', readyId }
+      return parts.length === 6 && within === 'in' && isId(projectId!) && READY_ID.test(name!) ? { page: 'newerReadySkill', at: { in: 'project', projectId: projectId!.toLowerCase(), name: name! } } : { page: 'notFound' }
+    }
     if (parts.length > 3 || !isId(first!)) return { page: 'notFound' }
     const textId = first!.toLowerCase()
-    return view === undefined ? { page: 'skills', textId } : view === 'change' ? { page: 'changeSkill', textId } : view === 'compare' ? { page: 'compareSkill', textId } : { page: 'notFound' }
+    return view === undefined ? { page: 'skills', textId } : view === 'change' ? { page: 'changeSkill', textId } : view === 'compare' ? { page: 'compareSkill', textId } : view === 'together' ? { page: 'skillsTogether', textId } : view === 'newer' ? { page: 'newerSkill', textId } : view === 'ready' ? { page: 'newerReadySkill', at: { in: 'library', textId } } : { page: 'notFound' }
   }
   if (parts[0] === 'decision-tables') {
     if (parts.length === 1) return { page: 'tableLibrary', tableId: null }
     if (parts.length === 2 && isId(parts[1]!)) return { page: 'tableLibrary', tableId: parts[1]!.toLowerCase() }
     return { page: 'notFound' }
   }
+  if (parts[0] === 'mail-designs' && parts.length === 2 && isId(parts[1]!)) return { page: 'mailDesign', designId: parts[1]!.toLowerCase() }
   if (parts[0] === 'access') {
     if (parts.length === 1) return { page: 'access' }
     if (parts.length === 3 && parts[1] === 'groups' && isId(parts[2]!)) return { page: 'group', groupId: parts[2]!.toLowerCase() }
@@ -117,6 +138,9 @@ export const studioPath = (orgSlug: string): string => `/o/${encodeURIComponent(
 /** The start page with the projects that `search` finds, of one unit or of all. */
 export const studioSearchPath = (orgSlug: string, search: string, unitId: string | null = null): string => `${studioPath(orgSlug)}${queryOf({ search: search.trim(), unit: unitId })}`
 export const studioStartPath = (orgSlug: string): string => `${studioPath(orgSlug)}/start`
+/** The list of the designs for emails, in the settings of the organisation. */
+export const mailDesignsPath = (orgSlug: string): string => `/o/${encodeURIComponent(orgSlug)}/settings/mail-designs`
+export const mailDesignPath = (orgSlug: string, designId: string): string => `${studioPath(orgSlug)}/mail-designs/${designId}`
 export const studioAccessPath = (orgSlug: string): string => `${studioPath(orgSlug)}/access`
 export const studioPersonPath = (orgSlug: string, userId: string): string => `${studioAccessPath(orgSlug)}/people/${userId}`
 export const studioGroupPath = (orgSlug: string, groupId: string): string => `${studioAccessPath(orgSlug)}/groups/${groupId}`
@@ -124,6 +148,8 @@ export const studioGroupPath = (orgSlug: string, groupId: string): string => `${
 export const studioUnitsPath = (orgSlug: string, unitId: string | null = null): string => `${studioPath(orgSlug)}/units${unitId ? `/${unitId}` : ''}`
 export const studioRuntimesPath = (orgSlug: string): string => `${studioPath(orgSlug)}/runtimes`
 export const studioTrialPath = (orgSlug: string): string => `${studioRuntimesPath(orgSlug)}/trial`
+export const studioHostedPath = (orgSlug: string): string => `${studioRuntimesPath(orgSlug)}/hosted`
+export const studioHostedStatePath = (orgSlug: string): string => `${studioHostedPath(orgSlug)}/state`
 export const studioProgramsPath = (orgSlug: string): string => `${studioPath(orgSlug)}/programs`
 
 type Place = Readonly<Record<string, string | null | undefined>>
@@ -154,8 +180,14 @@ export const studioNewTextPath = (orgSlug: string): string => `${studioTextsPath
 export const studioTextPath = (orgSlug: string, textId: string): string => `${studioTextsPath(orgSlug)}/${textId}`
 /** `place`: what is searched there, and for one of them its version and its open file. */
 export const studioSkillsPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/skills${queryOf(place)}`
+export const studioSkillsAddressPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/skills/address${queryOf(place)}`
+export const studioReadySkillsPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/skills/ready${queryOf(place)}`
+export const studioReadySkillPath = (orgSlug: string, readyId: string, place: Place = {}): string => `${studioPath(orgSlug)}/skills/ready/${readyId}${queryOf(place)}`
+/** What is new for a copy of a ready skill: in the library, or in a project. */
+export const studioNewerReadyPath = (orgSlug: string, readyId: string, at: ReadyCopyAt, place: Place = {}): string =>
+  `${studioPath(orgSlug)}/skills/${at.in === 'library' ? `${at.textId}/ready` : `ready/${readyId}/in/${at.projectId}/${at.name}`}${queryOf(place)}`
 export const studioNewSkillPath = (orgSlug: string): string => `${studioPath(orgSlug)}/skills/new`
-export const studioSkillPath = (orgSlug: string, textId: string, place: Place = {}, view: '' | '/change' | '/compare' = ''): string => `${studioPath(orgSlug)}/skills/${textId}${view}${queryOf(place)}`
+export const studioSkillPath = (orgSlug: string, textId: string, place: Place = {}, view: '' | '/change' | '/compare' | '/together' | '/newer' = ''): string => `${studioPath(orgSlug)}/skills/${textId}${view}${queryOf(place)}`
 /** The library of decision tables, or one of its tables. `place`: what is searched there, and for one of them its version. */
 export const studioTableLibraryPath = (orgSlug: string, tableId: string | null = null, place: Place = {}): string => `${studioPath(orgSlug)}/decision-tables${tableId === null ? '' : `/${tableId}`}${queryOf(place)}`
 

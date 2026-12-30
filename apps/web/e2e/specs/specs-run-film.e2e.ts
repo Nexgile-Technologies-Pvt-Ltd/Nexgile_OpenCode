@@ -230,8 +230,8 @@ test('while it comes, after its days and without room; slow, lost and run out', 
   delete films.instead
 
   // Firefox keeps the page before for "Back", goes on with what its player had of the same address, and asks for nothing: a film of its own each time
-  const anotherFilm = (n: number) => {
-    answers.runs = [filmed(filmNote({ id: FILM_ID.replace(/.$/, String(n)) }))]
+  const anotherFilm = (n: number, more: Parameters<typeof filmNote>[0] = {}) => {
+    answers.runs = [filmed(filmNote({ ...more, id: FILM_ID.replace(/.$/, String(n)) }))]
   }
 
   // The link ran out while somebody watched: another one is asked for, and it goes on at the same place
@@ -295,9 +295,9 @@ test('while it comes, after its days and without room; slow, lost and run out', 
   }
 
   // It ended while the page was open: the page finds out when somebody presses
-  answers.runs = [filmed(filmNote())]
+  anotherFilm(4)
   await openShown(page, team, address, video(page))
-  answers.runs = [filmed(filmNote({ video: 'gone', until: null }))]
+  anotherFilm(4, { video: 'gone', until: null })
   await playButton(page).click()
   await expect(page.locator('[data-run-film-pictures="3"]')).toBeVisible({ timeout: 10_000 })
 

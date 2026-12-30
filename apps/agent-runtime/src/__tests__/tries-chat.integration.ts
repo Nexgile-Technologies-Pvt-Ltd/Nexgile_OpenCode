@@ -62,7 +62,7 @@ beforeAll(async () => {
       .replace('https://studio.example.com', `${server.url}\n  orders: [releases, try]`)
       .replace('sign_in: none } }', 'sign_in: none }, test: true }')
       .replace('    connections:\n', '    forTests: true\n    content: { places: { input: { email: hide, iban: refuse } } }\n    connections:\n')
-    return settings.replace(/features: \[chat\]/, 'features: [chat, files, questions]').replace('areas:\n', `areas:
+    return settings.replace(/features: \[chat\]/, 'features: [chat, files, questions, organization_rules]').replace('areas:\n', `areas:
   quiet:
     name: Nobody talks here
     timeZone: Europe/Berlin
@@ -369,6 +369,23 @@ describe('what cannot be', () => {
     expect(world.heard).toHaveLength(heard)
     // the chat goes on behind the last message that came in
     expect(await resultOf(say('Then without.', { after: id }))).toMatchObject({ state: 'done' })
+  })
+
+  test('a message that is nothing for the agent is answered by the area, and the one who tries it reads why (GRD-5)', async () => {
+    const head = helpdeskFiles().get('agent-package.yaml')!
+    const line = new TextDecoder().decode(head).split('\n').find((one) => one.startsWith('name:'))!
+    const limited = draft(['agent-package.yaml', line, `${line}\ncontent_rules:\n  only_topics: { topics: [{ name: Refunds, about: Money that goes back to a customer. }] }\n  sense: { says: What do you mean? }`])
+    const id = say('asdkj qwe asdkj qwe zxmcn', {}, {}, limited)
+    await resultOf(id)
+    expect(step(id)).toMatchObject({ talk: { by: 'area', text: 'What do you mean?' }, fit: { became: 'held', sense: { why: 'random' }, topics: null } })
+    expect(world.heard).toHaveLength(0)
+    const next = say('Hello!', { after: id }, {}, limited)
+    await resultOf(next)
+    expect(step(next)).toMatchObject({ talk: { by: 'agent', text: 'Good morning.' }, fit: { became: 'goes_on', sense: null, topics: { is: 'talk', by: 'program', names: [] } } })
+    // without rules nothing is said about it
+    const free = say('Hello!')
+    await resultOf(free)
+    expect(step(free)!.fit).toBeUndefined()
   })
 
   test('the agent takes so many messages, and no more', async () => {

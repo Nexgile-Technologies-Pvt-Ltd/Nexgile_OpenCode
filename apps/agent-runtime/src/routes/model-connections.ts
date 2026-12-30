@@ -71,7 +71,7 @@ export const modelConnectionRoutes = [
       number: z.number().nullable(),
       proposal: Id.nullable(),
       /** `missing`: it needs one and has none. After a change that waited, it is given when somebody has agreed. */
-      key: z.enum(['kept', 'missing', 'none']),
+      key: z.enum(['kept', 'missing', 'none', 'named']),
     }),
     async handle({ runtime, area, caller, params: { connection: name }, body }) {
       if (!hasFeature(runtime.settings, area, 'settings')) throw new HttpError('conflict', 'In this area only the settings file of the installation names connections: the part "settings" is off.', { reason: 'only_in_file' })

@@ -9,7 +9,7 @@ import { Layers, ListChecks, Plus } from 'lucide-react'
 import type { RecoveryRunList, SpecProjectDetail } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { useFlag } from '../../shell/flags'
+import { useFlag, useSetFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
@@ -24,6 +24,7 @@ import { designTextPath, recoveryPath } from '../paths'
 import { CheckDialog, PlanDialog } from './dialogs'
 import { areasOf, isCheckRun, isOver, openedRun, readRecoveryQuery, recoveryProblem, recoverySearch, usd, withoutPrice, type RecoveryProblem, type RecoveryQuery } from './model'
 import { Boxed, RunBadge, useRunName } from './parts'
+import { asksForTree } from './product-tree'
 import { rulesChecked } from './rules-model'
 import { RunView } from './RunView'
 
@@ -61,6 +62,7 @@ function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProj
   const [problem, setProblem] = useState<RecoveryProblem | null>(null)
   const [planning, setPlanning] = useState<'write' | 'check' | null>(null)
   const checksOn = useFlag('specs.rule_verdicts', org.orgId)
+  const treeOn = useSetFlag('specs.full_depth', org.orgId)
   const [seq, setSeq] = useState(0)
   const round = useRef(0)
 
@@ -96,13 +98,15 @@ function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProj
   const mayPlan = data !== null && data.enabled && data.mayPlan && !goesOn
   const others = runs.filter((r) => r.id !== shown)
   const Dialog = planning === 'check' ? CheckDialog : PlanDialog
+  // WHL-2: a page that asks one question begins with it
+  const asksTree = treeOn && runs.some((r) => r.id === shown && asksForTree(r))
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="design" title={t('specs.menu.tool.recovery')}>
       <nav aria-label={t('specs.parity.backLabel')}>
         <ShellLink href={designTextPath(org.slug, project.key)} className="text-label-sm text-foreground/70 hover:text-accent">{t('specs.recovery.back')}</ShellLink>
       </nav>
-      <div className="flex min-w-0 flex-wrap items-end justify-between gap-3">
+      {!asksTree && <div className="flex min-w-0 flex-wrap items-end justify-between gap-3">
         <p className="max-w-3xl min-w-0 flex-1 basis-72 text-label-sm text-muted-foreground">{t('specs.recovery.intro')}</p>
         {mayPlan && (
           <div className="flex min-w-0 flex-wrap gap-2">
@@ -110,7 +114,7 @@ function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProj
             {runs.length > 0 && <SecondaryButton className="gap-2" onClick={() => setPlanning('write')} data-recovery-plan=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('specs.recovery.plan.another')}</SecondaryButton>}
           </div>
         )}
-      </div>
+      </div>}
       {!data && !problem && <SkeletonRows rows={4} label={t('specs.recovery.loading')} />}
       {problem && <SpecsProblemNotice problem={problem} onRetry={readAgain} />}
       {data && !data.enabled && !shown && <Boxed data-recovery-off="">{t('specs.recovery.off')}</Boxed>}

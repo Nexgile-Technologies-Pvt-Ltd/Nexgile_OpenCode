@@ -9,6 +9,7 @@
  * (migration 0012) that the member functions run at once (`set constraints … immediate`) so its refusal is a 409.
  */
 import { sqlState, type OrgTx } from '@nexgile/db'
+import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { buildStarterDocument, type SpecStarter } from '@nexgile/spec-model/starter-documents'
 import { createWorkflowState, defaultFlowForType, type DesignLevel, type SpecFlow, type SpecWorkflowState } from '@nexgile/spec-model/flows'
 import { SPEC_DOC_KINDS_BY_TYPE, type SpecDocKind, type SpecType } from '@nexgile/spec-model/types'
@@ -33,6 +34,7 @@ import { formerNames, lastWithKey, namesArray } from './former-names.ts'
 import { freeKeyForProject } from './org-knowledge-project.ts'
 import { copyOrgTemplates, projectTemplateTexts, projectWritingStandard } from './templates.ts'
 import { addBuiltinSkills } from './builtin-skills.ts'
+import { uuidArray } from './work-items/rules.ts'
 
 /** The limits of SPC-01 step 6 (SPECS_* environment variables; PLT-11 may lower them per plan). */
 export interface SpecsLimits {
@@ -49,7 +51,7 @@ export const DEFAULT_SPECS_LIMITS: SpecsLimits = Object.freeze({
   maxProjectsPerOrg: 200,
   maxMembersPerProject: 500,
   maxSpecsPerProject: 500,
-  maxDocumentsPerProject: 1000,
+  maxDocumentsPerProject: 5_000,
   maxDocumentBytes: 524_288,
   maxTitleChars: 200,
 })
@@ -83,6 +85,8 @@ export type SpecsLimitName =
   | 'quality_entries_per_org'
   // SCP-12: the organisation's own topics (`TOPIC_LIMITS.ownPerOrg`)
   | 'own_topics_per_org'
+  // DPH-3: the own cases of a project's or an organisation's list (`REQUIREMENT_CASE_LIMITS.own`)
+  | 'own_cases_per_list'
   // SCP-11: the requirements one Scope board holds, and those one requirement needs (`SCOPE_LIMITS`)
   | 'requirements_per_scope'
   | 'goals_per_requirement'
@@ -189,9 +193,16 @@ const iso = (ms: number) => new Date(ms).toISOString()
 
 // ---- errors ----
 
+/** BIG-1: what to do about a limit, for a program or an agent that reads the message; the web app has words of its own (`refusal-words.ts`). */
+const LIMIT_ADVICE: Partial<Record<SpecsLimitName, string>> = {
+  features_per_project: 'The project has as many features as it can hold. Join features that say the same, retire what the product no longer has (a retired feature takes no room), or put a part of the product into a second project.',
+  design_documents_per_project: 'The project has as many system design documents as it can hold. Delete those that nobody needs, or put a part of the product into a second project.',
+}
+
 export function limitReached(ctx: SpecsContext, limit: SpecsLimitName, max: number): ApiError {
   ctx.onLimit?.(limit)
-  return new ApiError('limit_reached', `The limit ${limit} (${max}) is reached.`, { details: { limit, max } })
+  const advice = LIMIT_ADVICE[limit]
+  return new ApiError('limit_reached', `The limit ${limit} (${max}) is reached.${advice ? ` ${advice}` : ''}`, { details: { limit, max } })
 }
 
 const keyTaken = (key: string) => new ApiError('key_taken', undefined, { details: { key } })
@@ -483,6 +494,24 @@ export interface CreateSpecInput {
    * `tasks.md`). The routes never set it: a spec made through the API starts with the starter documents.
    */
   markdown?: Partial<Record<SpecDocKind, string>>
+  /** BIG-2: the document that starts with what an agent wrote. The routes never set it. */
+  written?: WrittenText & { kind: SpecDocKind }
+}
+
+/** BIG-2: what an agent wrote for a new document. Whoever makes the document has read it and takes it over. */
+export interface WrittenText {
+  /** The document's whole text, from the one that it would start with. */
+  compose: (start: string, kind: SpecDocumentKind) => string
+  /** The chat that it was written in, which the first version of the document names. */
+  agentChatId: string
+}
+
+/** The first version of a document: the text it starts with, by who made it; and, when an agent wrote it, that too. */
+export async function insertFirstVersion(tx: OrgTx, v: { documentId: string; projectId: string; markdown: string; sha: string; userId: string | null; at: Date; written?: WrittenText | undefined }): Promise<void> {
+  const by = v.written ? { authors: v.userId ? [v.userId] : [], sources: ['agent'], chats: [v.written.agentChatId] } : { authors: [], sources: [], chats: [] }
+  await tx.named('specs.version.insert')`
+    insert into spec_document_versions (id, org_id, document_id, project_id, kind, markdown, markdown_sha256, created_by, authors, sources, agent_chats, created_at)
+    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${v.documentId}, ${v.projectId}, 'auto', ${v.markdown}, ${v.sha}, ${v.userId}, ${uuidArray(by.authors)}::uuid[], ${`{${by.sources.join(',')}}`}::text[], ${uuidArray(by.chats)}::uuid[], ${v.at})`
 }
 
 /** The flow `createSpec` (packages/shared/src/specs/storage.ts) gives: a bugfix spec always gets `bugfix`. */
@@ -602,13 +631,15 @@ export async function createSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
     if (template !== undefined && renderedTemplateBytes(template, { title, description: input.description }) > ctx.limits.maxDocumentBytes) {
       throw limitReached(ctx, 'document_bytes', ctx.limits.maxDocumentBytes)
     }
-    const markdown =
+    const start =
       input.markdown?.[kind] ??
       buildStarterDocument(kind, title, input.description, input.type, workflow.designLevel, template, {
         ...(standard?.language ? { language: standard.language } : {}),
         ...((kind === 'requirements' || starter) && standard ? { standard } : {}),
         ...(starter ? { starter } : {}),
       })
+    const written = input.written?.kind === kind ? input.written : undefined
+    const markdown = written ? written.compose(start, kind) : start
     const size = utf8Bytes(markdown)
     if (size > ctx.limits.maxDocumentBytes) throw limitReached(ctx, 'document_bytes', ctx.limits.maxDocumentBytes)
     const sha = sha256Hex(markdown)
@@ -617,9 +648,7 @@ export async function createSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
       insert into spec_documents (id, org_id, project_id, spec_id, kind, title, markdown, markdown_sha256, size_bytes, created_at, updated_at)
       values (${documentId}, ${tx.orgId}, ${projectId}, ${id}, ${kind}, ${DOCUMENT_TITLES[kind]}, ${markdown}, ${sha}, ${size}, ${at}, ${at})
       returning ${DOCUMENT_COLUMNS(tx)}`
-    await tx.named('specs.version.insert')`
-      insert into spec_document_versions (id, org_id, document_id, project_id, kind, markdown, markdown_sha256, created_by, created_at)
-      values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${documentId}, ${projectId}, 'auto', ${markdown}, ${sha}, ${actor.userId}, ${at})`
+    await insertFirstVersion(tx, { documentId, projectId, markdown, sha, userId: actor.userId, at, written })
     documents.push(rows[0] as SpecDocumentRow)
   }
   await recordSpecsEvent(tx, ctx, {
@@ -629,7 +658,7 @@ export async function createSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
     objectId: id,
     specId: id,
     ...eventActor(actor),
-    data: { project_id: projectId, type: input.type, flow: workflow.flow, documents: documents.length, ...(starter ? { template: starter } : {}) },
+    data: { project_id: projectId, type: input.type, flow: workflow.flow, documents: documents.length, ...(starter ? { template: starter } : {}), ...(input.written ? { by_agent: true } : {}) },
     meta: actor.meta,
   })
   await touchProject(tx, projectId, at)

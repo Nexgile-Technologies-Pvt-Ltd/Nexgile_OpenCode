@@ -1,0 +1,23 @@
+id: where-to
+title: Which address is it?
+description: The address that Google knows, or the one that a person has written when Google knew none or several.
+input:
+  type: object
+  properties:
+    found: { type: string, title: What Google Maps has found }
+    told: { type: string, title: What a person has said }
+  required: [found]
+output:
+  type: object
+  properties:
+    address: { type: string, maxLength: 500 }
+  required: [address]
+table:
+  fits: first
+  rows:
+    - { id: found, when: { told: { expr: "is_missing(${input.told})" } }, then: { address: "${input.found}" } }
+  otherwise: { address: "${input.told}" }
+state: approved
+source: { kind: document, ref: how-we-visit.pdf, place: page 1, quote: "When a street is in several towns, ask. Do not guess." }
+owner: role:sales-lead
+valid: { from: 2026-01-01, until: null }

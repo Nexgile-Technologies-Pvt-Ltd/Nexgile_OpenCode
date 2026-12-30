@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import type { ApprovalRequest, Json } from '../../contracts/index.ts'
+import type { ApprovalRequest, Json, ShownBefore } from '../../contracts/index.ts'
 import { filesShown, shownText } from '../shown.ts'
 
 const request: ApprovalRequest = {
@@ -50,6 +50,27 @@ test('the limits with what is left of them, and why it asks', () => {
     'Cannot be undone.',
     'Asked for by: refund-above-500, because decimal(${input.amount}) > 500',
   ])
+})
+
+test('why the system itself wants a yes', () => {
+  expect(shownText({ ...request, askedBy: 'system-check', asksFirst: ['public', 'costs'] }).split('\n').slice(3, 6)).toEqual(['Asked for by: system-check', 'Needs a yes: Everybody can see this.', 'Needs a yes: This costs money.'])
+})
+
+test('what would come of a yes, with a sum of all of it that tells another text of the same length apart', () => {
+  const shows: ShownBefore = {
+    as: { name: 'Acme lamps', handle: '@acme-lamps' }, parts: [{ to: 'Kim Example', title: 'Your offer', text: 'Dear Kim,\nAmount: 1.00 EUR', files: ['file_1'], raw: { html: '<p>a</p>' } }, { to: 'Lee Sample' }], people: 2, records: 1,
+    leftOut: [{ name: 'Mo\nAmount: 1', why: 'wants_none' }], facts: [{ kind: 'written_down_at', value: 'Opportunity 1182' }],
+  }
+  const lines = shownText({ ...request, shows }).split('\n')
+  const from = lines.indexOf('What comes of a yes:')
+  expect(lines.slice(from, from + 10)).toEqual([
+    'What comes of a yes:', '  In the name of: Acme lamps, @acme-lamps', '  To Kim Example: Your offer', '    Dear Kim,\\nAmount: 1.00 EUR', '    With the files: file_1', '  To Lee Sample', '  Goes to 2 people', '  Changes 1 record', '  Left out: Mo\\nAmount: 1, wants no mail',
+    '  Is written down at: Opportunity 1182',
+  ])
+  expect(lines[from + 10]).toMatch(/^ {2}SHA-256 of all of it: [0-9a-f]{64}$/)
+  // the layout is not in the text, and its sum says that it is another one
+  const other = shownText({ ...request, shows: { ...shows, parts: [{ ...shows.parts[0]!, raw: { html: '<p>b</p>' } }, shows.parts[1]!] } }).split('\n')
+  expect(other.filter((line, at) => line !== lines[at])).toEqual([expect.stringContaining('SHA-256 of all of it')])
 })
 
 test('a file that goes out with something in it that a rule hides, and one that nobody could read', () => {

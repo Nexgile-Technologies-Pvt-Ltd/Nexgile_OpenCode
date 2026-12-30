@@ -102,8 +102,8 @@ function trust(file: string): void {
   }
 }
 
-/** The browser, whose every line goes to the door of the box. */
-export function launch(downloadsPath?: string): Promise<Browser> {
+/** The browser, whose every line goes to the door of the box. `more`: what this one is started with beside that. */
+export function launch(downloadsPath?: string, more: readonly string[] = []): Promise<Browser> {
   if (process.env.NODE_EXTRA_CA_CERTS) trust(process.env.NODE_EXTRA_CA_CERTS)
   return chromium.launch({
     executablePath: PROGRAM,
@@ -111,7 +111,7 @@ export function launch(downloadsPath?: string): Promise<Browser> {
     args: [
       // also one to this machine. "socks" is the way of the lines that stay open (WebSocket), and it leads nowhere
       `--proxy-server=http=${DOOR};https=${DOOR};socks=${NOWHERE}`, '--proxy-bypass-list=<-loopback>',
-      '--disable-blink-features=SharedWorker', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp', '--disable-quic', '--disable-gpu', '--no-zygote',
+      '--disable-blink-features=SharedWorker', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp', '--disable-quic', '--disable-gpu', '--no-zygote', ...more,
     ],
   })
 }

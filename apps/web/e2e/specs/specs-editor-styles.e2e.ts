@@ -13,6 +13,9 @@ import { openStill } from './support/measure.ts'
 import { createProject, createSpec, expect, specsPaths, test } from './support/specs-fixtures.ts'
 import { editorContent } from './support/spec-editor.ts'
 
+/** Without idle time, as in Safari, nothing is fetched ahead. */
+const withoutIdleTime = (page: Page) => page.addInitScript(() => Object.defineProperty(window, 'requestIdleCallback', { value: undefined }))
+
 /** Which style sheets of the page, by their place in it, have a rule for exactly this selector. */
 const sheetsWith = (page: Page, selector: string) => page.evaluate((wanted) => {
   const names = (rules: CSSRuleList): boolean => [...rules].some(rule => (rule as CSSStyleRule).selectorText === wanted || ('cssRules' in rule && names((rule as CSSGroupingRule).cssRules)))
@@ -20,16 +23,17 @@ const sheetsWith = (page: Page, selector: string) => page.evaluate((wanted) => {
 }, selector)
 
 for (const isAhead of [false, true]) {
-  test(`the styles of the editor come ${isAhead ? 'when Specs is fetched ahead' : 'with the first document'}, right behind the app's own, whatever was open before`, async ({ page, browser, specsTeam }) => {
-    // Without idle time, as in Safari, nothing is fetched ahead
-    if (!isAhead) await page.addInitScript(() => Object.defineProperty(window, 'requestIdleCallback', { value: undefined }))
+  test(`the styles of the editor come ${isAhead ? 'when Specs is fetched ahead' : 'with the first document'}, right behind the app's own, whatever was open before`, async ({ page, browser, browserName, specsTeam }) => {
+    test.skip(isAhead && browserName === 'webkit', 'Safari tells a page of no idle time, so nothing is fetched ahead there: the test before this one is its way')
+    if (!isAhead) await withoutIdleTime(page)
     const team = await specsTeam(browser, [])
     const project = await createProject(team, { name: 'Styles', key: 'ST' })
     const [one, two] = [await createSpec(team, project.id, { name: 'One', type: 'feature' }), await createSpec(team, project.id, { name: 'Two', type: 'feature' })]
 
     await openStill(page, `/o/${team.orgSlug}/home`)
     const [atHome] = await sheetsWith(page, '#root')
-    if (isAhead) await expect.poll(() => sheetsWith(page, '.spec-check-badge'), { timeout: 20_000 }).toEqual([atHome! + 1])
+    // a browser on a busy machine has no idle time for a while
+    if (isAhead) await expect.poll(() => sheetsWith(page, '.spec-check-badge'), { timeout: 60_000 }).toEqual([atHome! + 1])
     else expect(await sheetsWith(page, '.spec-check-badge')).toEqual([])
     // Its pieces are those of the Specs area, with styles that a document has too
     await openStill(page, `/o/${team.orgSlug}/settings/knowledge`, { inApp: true })
@@ -54,6 +58,8 @@ test('without its styles a document says that it could not be loaded, and Reload
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Styles', key: 'ST' })
   const spec = await createSpec(team, project.id, { name: 'One', type: 'feature' })
+  // Firefox keeps a style sheet that was fetched ahead, and asks nobody for it again
+  await withoutIdleTime(page)
   await openStill(page, `/o/${team.orgSlug}/home`)
 
   const styles = /\/editor(-[\w-]+)?\.css(\?.*)?$/

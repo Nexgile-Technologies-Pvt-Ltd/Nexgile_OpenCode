@@ -29,6 +29,8 @@ for a look at the repository, and decide when the two are not in step.
 - A new folder gets a `.gitattributes`, so that Git on Windows does not change the ends of the lines. A folder that has files already keeps
   its own rules.
 
+A project that is in no repository yet can get [one of its own](branches.md#make-a-repository), and each branch of a project is [a branch of the repository](branches.md#branches-in-git).
+
 ## The page
 
 The view **Git** of a project, `/o/<organisation>/studio/projects/<project>/git` (`apps/web/src/studio/git`), connects the project, says which
@@ -78,12 +80,15 @@ Where a program cannot decide, nothing is written on either side. The connection
 | `history_rewritten` | A forced push took commits away that had been taken over, and the files are others | Take Studio or Git. With the same files (a rebase) nothing is asked |
 | `not_readable` | A file is no text in UTF-8, a link, over 1 MB, or no program can read it | Repair it in Git, or take Studio |
 | `locked` | Somebody [locked](project-locks.md) the project, or files that the commit changes | Nothing: the commit is taken when somebody unlocks or the time of the lock is over. Or ask to unlock |
+| `protected_here` | The branch is [protected](branches.md#protected-and-may-be-released) in Studio, and nobody who may release the project pushed the commit | Whoever may release it takes Git, for this commit alone, or takes Studio. When the protection is taken away, the commit comes in by itself |
 | `limit` | The package or the project would be too large | Repair it in Git, or take Studio |
 | `request_closed` | The pull request was closed without a merge | Take Studio (another request) or Git. A new version opens another request too |
 | `secret` | The newest version has a secret in it | Take it out and save |
 | `branch_protected` | The branch takes changes from pull requests only | Connect with `pull_request` |
 | `no_right`, `no_access` | The connection may not write, or cannot sign in there any more | Give it the right again, then ask for a look |
-| `repository_gone`, `branch_gone` | It is not there. An empty repository has no branch yet: it needs a first commit | Bring it back or connect another place |
+| `repository_gone` | It is not there | Bring it back or connect another place |
+| `branch_gone` | Somebody deleted the branch, or gave it another name | Let Studio make it again. One that is not the main one can go here too ([branches in Git](branches.md#branches-in-git)) |
+| `main_first` | A branch that was made here waits until the one that it was made from is there | Nothing. It passes by itself |
 | `repository_too_large` | More than 100,000 files or folders | Use a repository with less |
 | `refused` | Another refusal, with the words of the host | As it says |
 | `not_answering`, `rate_limited` | The host is away or limits calls | Nothing: it is tried again at `retryAt`, less and less often, at most 30 minutes apart |

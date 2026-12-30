@@ -8,6 +8,13 @@ export interface Limits {
   perSecond: number | null
 }
 
+/** A system takes one call for the same thing in so many milliseconds, whoever asks: Teams, one question a second for the messages of a channel. */
+export interface Spaced {
+  /** What it counts, by a name. */
+  of: string
+  ms: number
+}
+
 /**
  * The place of one piece of work that needs several calls, such as a change that looks first and then acts. When its first call has had its turn, the next ones go before
  * the work that nobody has begun yet. Otherwise a crowd begins everything and finishes nothing in its time, and all of it is asked again.
@@ -46,6 +53,7 @@ interface Waiting {
   limits: Limits
   place: Place
   part: Part
+  spaced: Spaced | null
   go(): void
   fail(reason: Error): void
 }
@@ -74,6 +82,8 @@ export class Gate {
   private readonly parts = new Map<string, Part>()
   /** The turns of work that is over, by what it belongs to, the one that ended last at the end. */
   private readonly kept = new Map<string, { turn: number; at: number }>()
+  /** When the next call for a thing may begin, of which the system takes only one in some time. */
+  private readonly nextOf = new Map<string, number>()
   private waiting: Waiting[] = []
   private timer: ReturnType<typeof setTimeout> | null = null
 
@@ -152,14 +162,14 @@ export class Gate {
   }
 
   /** Waits until a call may begin, for at most `mayWaitMs`. Gives what has to be called at its end. Whoever has a `place` says also when the work is `over`. */
-  async enter(limits: Limits, signal: AbortSignal, mayWaitMs = Infinity, given?: Place, name = ''): Promise<() => void> {
+  async enter(limits: Limits, signal: AbortSignal, mayWaitMs = Infinity, given?: Place, name = '', spaced: Spaced | null = null): Promise<() => void> {
     const [place, part] = [given ?? {}, this.partOf(name)]
     signal.throwIfAborted()
     this.atOnce = limits.atOnce
     const tooLong = this.tooLong()
     if (tooLong !== null) throw tooLong
     const { promise, resolve, reject } = Promise.withResolvers<void>()
-    const mine: Waiting = { limits, place, part, go: resolve, fail: reject }
+    const mine: Waiting = { limits, place, part, spaced, go: resolve, fail: reject }
     const stop = () => {
       this.waiting = this.waiting.filter((one) => one !== mine)
       reject(signal.reason as Error)
@@ -200,10 +210,10 @@ export class Gate {
       this.begun = this.begun.filter((at) => now - at < SECOND_MS)
       /** When somebody can go for whom it is too early now. */
       let soonest = Infinity
-      const at = this.waiting.findIndex(({ limits: { atOnce, perSecond }, place, part }) => {
+      const at = this.waiting.findIndex(({ limits: { atOnce, perSecond }, place, part, spaced }) => {
         if (this.open >= atOnce || !part.hasRoom(place)) return false
         const free = perSecond === null || this.begun.length < perSecond ? now : this.begun[this.begun.length - perSecond]! + SECOND_MS
-        const from = Math.max(free, this.pausedUntil, part.pausedUntil)
+        const from = Math.max(free, this.pausedUntil, part.pausedUntil, (spaced && this.nextOf.get(spaced.of)) ?? 0)
         soonest = Math.min(soonest, from)
         return from <= now
       })
@@ -211,10 +221,14 @@ export class Gate {
         if (soonest < Infinity) this.timer = setTimeout(() => this.next(), Math.ceil(soonest - now))
         return
       }
-      const [{ place, part, go }] = this.waiting.splice(at, 1) as [Waiting]
+      const [{ place, part, spaced, go }] = this.waiting.splice(at, 1) as [Waiting]
       this.open++
       part.open++
       this.begun.push(now)
+      if (spaced) {
+        for (const [of, at] of this.nextOf) if (at <= now) this.nextOf.delete(of)
+        this.nextOf.set(spaced.of, now + spaced.ms)
+      }
       place.turn ??= this.turns++
       place.calls = (place.calls ?? 0) + 1
       if (place.calls < CALLS_AHEAD) part.atWork.add(place)

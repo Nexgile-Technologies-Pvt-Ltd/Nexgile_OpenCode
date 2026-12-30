@@ -39,7 +39,7 @@ export const RETIREMENT_LIMITS = {
   /** Earlier plans of the feature an answer holds, the newest first. */
   earlierShown: 20,
   /** Retired features the feature tree lists, the newest first. */
-  listed: 500,
+  listed: 1_000,
 } as const
 
 /** `waiting`: for its approver. `approved`: the day has not come. `retired`: it has. The others are over. */

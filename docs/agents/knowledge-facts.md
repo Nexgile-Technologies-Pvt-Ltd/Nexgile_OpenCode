@@ -4,7 +4,7 @@
 
 A [knowledge base](knowledge-bases.md) can keep such sentences as **facts**: two things and how they belong together, with the words of the document that say it. A question then goes from one thing to the next, over up to six links, and the answer names each fact and opens the page that says it.
 
-It needs the parts `knowledge` and `knowledge_facts` in the area ([new parts](runtime.md#new-parts-of-an-area)). Without `knowledge_facts` there is no page, no route and no read for it, and the bases work as before. The facts are kept, and are there again with the part.
+It needs the parts `knowledge` and `knowledge_facts` in the area, from the page [**New parts**](new-parts.md#turn-a-part-on-and-off) or from its [settings](runtime.md#new-parts-of-an-area). Without `knowledge_facts` there is no page, no route and no read for it, and the bases work as before. The facts are kept, and are there again with the part.
 
 | | Facts of a knowledge base (this page) | [Facts of a package](knowledge.md#facts-out-of-documents) |
 | --- | --- | --- |

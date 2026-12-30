@@ -260,9 +260,40 @@ export async function wentOutBefore(tx: AreaTx, { action, keys, id }: { action: 
   return yes
 }
 
-/** The failures with the key are not looked at any more: a look could not tell which of them it sees. The new attempt is looked at instead (`wentOutBefore`). */
-export async function endLooksAtFailures(tx: AreaTx, action: string, key: string): Promise<void> {
-  await sqlOf(tx)`update action_attempts set look_at = null where area_id = ${tx.area} and action = ${action} and key = ${key} and state = 'failed' and look_at is not null`
+/**
+ * The failures with the key are not looked at any more: a look could not tell which of them it sees. The new attempt is looked at instead
+ * (`wentOutBefore`). It answers whether one of them has left something that `takeMemoryOver` could take: mostly there is nothing, and then nobody asks.
+ */
+export async function endLooksAtFailures(tx: AreaTx, action: string, key: string): Promise<boolean> {
+  const [{ yes }] = (await sqlOf(tx)`
+    with ended as (update action_attempts set look_at = null where area_id = ${tx.area} and action = ${action} and key = ${key} and state = 'failed' and look_at is not null)
+    select exists (
+      select 1 from action_attempts where area_id = ${tx.area} and action = ${action} and key = ${key} and state = 'failed' and sends > 0 and settled_by <> 'answer' and note ? 'memory'
+    ) as yes`) as [{ yes: boolean }]
+  return yes
+}
+
+/**
+ * What the last attempt with the same key and input has written down goes on with this one, when only a look or a person said that nothing came of
+ * it. A look sees a whole result and not the half of one, such as a chart that has no name yet, and without this the half stays there beside a
+ * second one. Only from the same request, or from a failure after `since`: the older it is, the more others have changed there. Null: there is nothing.
+ */
+export async function takeMemoryOver(tx: AreaTx, id: string, since: Date): Promise<AttemptRow | null> {
+  return attemptOf(
+    await sqlOf(tx)<Raw>`
+      update action_attempts set note = jsonb_set(note, '{memory}', before.memory)
+      from (
+        select last.note -> 'memory' as memory from action_attempts mine cross join lateral (
+          select * from action_attempts f where f.area_id = mine.area_id and f.action = mine.action and f.key = mine.key and f.state = 'failed'
+          order by f.claimed_at desc, f.id desc limit 1
+        ) last
+        where mine.area_id = ${tx.area} and mine.id = ${id} and last.sends > 0 and last.settled_by <> 'answer' and last.note ? 'memory'
+          and last.input_canonical = mine.input_canonical and last.case_id = mine.case_id
+          and ((last.run_id = mine.run_id and last.request_key = mine.request_key) or last.ended_at > ${since})
+      ) before
+      where area_id = ${tx.area} and id = ${id} and state = 'claimed'
+      returning ${columns(tx)}`,
+  )
 }
 
 export async function getAttempt(tx: AreaTx, id: string): Promise<AttemptRow | null> {
@@ -374,6 +405,16 @@ export async function keepAttemptMemory(tx: AreaTx, id: string, memory: JsonObje
       update action_attempts set note = jsonb_set(note, '{memory}', ${JSON.stringify(memory)}::text::jsonb)
       where area_id = ${tx.area} and id = ${id} and state = 'sent' returning id`).length > 0
   )
+}
+
+/** What connectors have written down for the attempts with these actions in one run, however they ended, but not for `besides`. The oldest first. */
+export async function memoriesOfRun(tx: AreaTx, runId: string, actions: readonly string[], besides: string): Promise<JsonObject[]> {
+  const rows = await sqlOf(tx)<{ memory: JsonObject }>`
+    select note -> 'memory' as memory from action_attempts
+    where area_id = ${tx.area} and run_id = ${runId} and id <> ${besides} and note ? 'memory' and jsonb_typeof(note -> 'memory') = 'object'
+      and action = any(array(select jsonb_array_elements_text(${JSON.stringify(actions)}::text::jsonb)))
+    order by claimed_at, id`
+  return rows.map(({ memory }) => memory)
 }
 
 /** Somebody took note of the loud entry. False: there is none, or somebody did already. */

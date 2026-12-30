@@ -27,7 +27,7 @@ export class CompanyFields {
   ) {}
 
   /** `names`: those that somebody needs. `anew`: for whoever has changed them just now. A `BadInput` when there is no such kind. */
-  async of(app: AppDescription, { areaId, connection, forPerson }: Asker, kind: string, ask: PrepareParts['ask'], names: readonly string[] | 'anew' = []): Promise<RecordKind> {
+  async of(app: AppDescription, { areaId, connection, forPerson }: Asker, kind: string, there: Pick<PrepareParts, 'ask' | 'settings'>, names: readonly string[] | 'anew' = []): Promise<RecordKind> {
     const key = JSON.stringify([areaId, connection, forPerson, app.id, kind])
     const kept = this.kept.get(key)
     const age = kept ? this.now().getTime() - kept.at : Infinity
@@ -36,7 +36,7 @@ export class CompanyFields {
       const isWhole = found !== null && names.every((name) => found.fields.some((one) => one.name === name))
       if (isWhole || age < AGAIN_MS) return found ?? nothing(app, kind)
     }
-    const found = this.readerOf(app).of(kind, { ask })
+    const found = this.readerOf(app).of(kind, there)
     const mine: Kept = { at: this.now().getTime(), found }
     this.kept.delete(key)
     this.kept.set(key, mine)
@@ -61,10 +61,10 @@ export class CompanyFields {
     return found.length > 0
   }
 
-  async kinds(app: AppDescription, ask: PrepareParts['ask']): Promise<KindName[]> {
+  async kinds(app: AppDescription, there: Pick<PrepareParts, 'ask' | 'settings'>): Promise<KindName[]> {
     const listed = app.fields_of?.kinds
     if (listed) return Object.entries(listed).map(([kind, { en }]) => ({ kind, title: en }))
-    return (await this.readerOf(app).kinds?.({ ask })) ?? []
+    return (await this.readerOf(app).kinds?.(there)) ?? []
   }
 
   private readerOf(app: AppDescription) {

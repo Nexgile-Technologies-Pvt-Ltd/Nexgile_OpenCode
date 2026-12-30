@@ -3,14 +3,18 @@
  * integration tests, for the tests in a browser, and for a demo project to look at. Every text that a person asked with or that an agent
  * wrote is {@link SECRET}: an answer that has the word tells too much.
  */
-import type { AgentWork } from '@nexgile/platform-client'
+import type { AgentWork, AutomationEffectivePermissions, CloudRunTryLine } from '@nexgile/platform-client'
 import { aSpec, type Admin } from '../../../handover/__tests__/world.ts'
 
 const id = () => Bun.randomUUIDv7()
 const MINUTE = 60_000
 
 export const SECRET = 'xylophone'
-const MAY = { read: true, writeSuggestions: true, writeComments: false, updateWorkItems: true, openPullRequests: false, readRepository: true, readKnowledge: true, webhook: false, maxCostUsdPerRun: 5 }
+const MAY = {
+  projectRole: 'editor', mayRunAgentJob: true, mayStartCloudTask: false, maySendWebhook: false, mayChangeWorkItemStatus: true, mayOpenPullRequests: false, cloudTaskPermissionMode: 'safe',
+  maxCostUsd: 5, webhookAllowedHosts: [], allowedSourceSlugs: [], mayRunAgentPrompt: true,
+} satisfies Omit<AutomationEffectivePermissions, 'runAsUserId'>
+const TRIED = [{ line: 1, text: SECRET, result: 'holds', sentence: `It showed ${SECRET}.` }] satisfies CloudRunTryLine[]
 
 export interface WorkFor {
   orgId: string
@@ -80,7 +84,7 @@ export async function aCloudRun(sql: Admin, o: WorkFor, at: { workspaceId: strin
   }
   if (of.recorded !== undefined) {
     await sql`insert into work_item_run_tries (org_id, run_id, round, time, state, kind, lines, recording_seconds, tried_at)
-      values (${o.orgId}, ${run}, 1, 1, 'tried', 'web', ${[{ n: 1, text: SECRET, result: 'yes' }]}::jsonb, ${of.recorded}, ${began})`
+      values (${o.orgId}, ${run}, 1, 1, 'tried', 'web', ${TRIED}::jsonb, ${of.recorded}, ${began})`
     const [film, video] = [id(), id()]
     await sql`insert into objects (id, org_id, class, bucket, key, file_name, content_type, size_bytes, state, created_at, ready_at)
       values (${video}, ${o.orgId}, 'run_film', 'objects', ${`orgs/${o.orgId}/run_film/${video}`}, 'video.webm', 'video/webm', 10, 'ready', ${began}, ${began})`

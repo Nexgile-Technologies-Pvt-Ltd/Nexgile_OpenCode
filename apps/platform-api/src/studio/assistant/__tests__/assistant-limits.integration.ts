@@ -129,9 +129,10 @@ describe('limits', () => {
     await world.call(editor, 'POST', id, `/chats/${chatId}/stop`)
     for (const body of [{ text: '  \n ' }, { text: 'x'.repeat(L.messageChars + 1) }, {}, { text: 'a', answers: { messageId: chatId, skipped: true } }]) expect((await world.call(editor, 'POST', id, `/chats/${chatId}/messages`, body)).status).toBe(400)
     expect(StudioChatStart.safeParse({ text: 'x', more: 1 }).success).toBe(false)
-    // ten at once: one is taken
-    world.model = (turn) => turn.done()
-    const answers = await Promise.all(Array.from({ length: 10 }, () => world.call(editor, 'POST', id, `/chats/${chatId}/messages`, { text: 'Now' })))
+    // ten at once: one is taken. Its answer ends after the ten: on a slow machine it would be over before the last of them comes
+    const { promise: tenAnswered, resolve: go } = Promise.withResolvers<void>()
+    world.model = (turn) => tenAnswered.then(() => turn.done())
+    const answers = await Promise.all(Array.from({ length: 10 }, () => world.call(editor, 'POST', id, `/chats/${chatId}/messages`, { text: 'Now' }))).finally(go)
     expect(answers.map(({ status }) => status).sort()).toEqual([201, ...Array.from({ length: 9 }, () => 409)])
     await assistantTurnsIdle()
   })

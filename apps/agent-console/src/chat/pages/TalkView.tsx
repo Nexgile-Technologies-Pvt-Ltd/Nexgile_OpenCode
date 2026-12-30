@@ -1,12 +1,15 @@
 /** A conversation: what was said, the cards for what somebody has to decide, the sources beside it, and the field to go on. */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { withLateTexts } from '../../i18n/index.ts'
+import { isHere, seesAllRuns } from '../../pages/index.ts'
 import { useTimes } from '../../runs/pages/useTimes.ts'
+import type { Times } from '../../runs/times.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { deedOf, titleOfQuestion } from '../../inbox/own-question.ts'
 import { EVERY_MS, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
+import { CopyText } from '../../ui/CopyText.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { useIsWide } from '../../ui/use-is-wide.ts'
@@ -14,17 +17,24 @@ import { useKeptBar } from '../../ui/use-kept-bar.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { entriesOf } from '../entries.ts'
 import type { Opened } from '../held.ts'
+import { toldOf } from '../sheets.ts'
 import { type AnswerMessage, isOver, partsOf, type PersonMessage, Talk, type TalkState, textOf } from '../talk.ts'
 import { problemWords, standingOf } from '../words.ts'
 import { inWords, spoken } from './AnswerText.tsx'
 import type { TalkPlace } from './Card.tsx'
 import { Composer } from './Composer.tsx'
-import { Stop, TalkEntry } from './TalkEntry.tsx'
+import { NotTaken } from './NotTaken.tsx'
+import { OfOthers, Stop, TalkEntry } from './TalkEntry.tsx'
+import { useSheets } from './use-sheets.tsx'
 
 type Conversation = Answer<'conversations.get'>
 /** Loaded with the first one that somebody opens. */
 const SOURCE = { path: 'chat/source', load: async () => (await withLateTexts(import('./SourcePanel.tsx'), 'chat', 'inbox.data', 'inbox.problem', 'sentences')).SourcePanel }
+/** Loaded with the first chart, table or document that opens beside a conversation. */
+const SHEET = { path: 'chat/sheet', load: async () => (await withLateTexts(import('./SheetPanel.tsx'), 'figures', 'sheet')).SheetPanel }
 const SUMMARY = { path: 'chat/summary', load: async () => (await withLateTexts(import('./SummaryWindow.tsx'), 'chat', 'inbox.problem')).SummaryWindow }
+/** Only where work is judged, and for whoever sees all runs of the area. */
+const WHOLE = { path: 'chat/whole', load: async () => (await withLateTexts(import('../../quality/pages/AtItsPlace.tsx'), 'quality', 'severity')).WholeTalk }
 /** From here on a source stands beside the conversation, and does not cover it. */
 const BESIDE = 1280
 
@@ -47,21 +57,23 @@ export interface TalkViewProps {
   isFirst?: boolean
 }
 
-export function TalkView({ place: given, about, onChange, talk, state: { messages, summary, hasEarlier, deleted, cutAfter, at }, isFirst = false }: TalkViewProps) {
+export function TalkView({ place: given, about, onChange, talk, state: { messages, summary, heard, hasEarlier, deleted, cutAfter, at }, isFirst = false }: TalkViewProps) {
   const texts = useTexts()
   const { t } = texts
   const { client } = useConsole()
   // asked again from time to time, with the same answer
   const place = useMemo(() => given, [JSON.stringify(given)])
-  const times = useTimes(messages[0]?.at, messages.at(-1)?.at)
+  const times = useTimes(messages[0]?.at, heard.at(-1)?.at ?? messages.at(-1)?.at)
   const entries = useMemo(() => entriesOf(messages), [messages])
   const params = { area: place.area.id, conversation: about.id }
   const { data: agents } = useAnswer('conversations.agents', { params: { area: place.area.id } }, { every: 10 * EVERY_MS })
+  const { data: judged } = useAnswer('quality.talk', { params }, { every: 10 * EVERY_MS, waits: !isHere({ feature: 'quality' }, place.area) || !seesAllRuns(place.area.roles) })
   // whoever stops what is being written does not mean a question that waits for days: that one has a button of its own
   const isAtWork = messages.some((one) => one.role === 'agent' && !isOver(one) && one.state !== 'waits')
   const newest = messages.findLast((one): one is PersonMessage => one.role === 'person')
   const { list, end, keepPlace, toEnd } = useScrolling(messages)
   useNewsHeard(messages, about.agentTitle, place)
+  useOthersHeard(at === null ? null : heard.length)
   const agent = visible(about.agentTitle)
   const stop = isAtWork && <Stop place={place} conversation={about.id} talk={talk} text="chat.stop" />
   const [isSummaryOpen, setSummaryOpen] = useState(false)
@@ -77,13 +89,17 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
     setSource(null)
     mark.current?.focus({ preventScroll: true })
   }
+  const sheets = useSheets(params, messages, at, isBeside, isFirst)
+  const { open: sheet, isShown: isSheetShown } = sheets
+  const hasPane = isBeside && (source !== null || isSheetShown)
   const earlier = async (): Promise<void> => {
     keepPlace()
     await talk.earlier()
   }
   return (
-    <div className={`grow ${source && isBeside ? 'grid grid-cols-[minmax(0,1fr)_minmax(22rem,26rem)] gap-6' : 'flex flex-col'}`}>
+    <div className={`grow ${hasPane ? `grid gap-6 ${source ? 'grid-cols-[minmax(0,1fr)_minmax(22rem,26rem)]' : 'grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] print:block'}` : 'flex flex-col'}`}>
       <div className="flex min-w-0 grow flex-col gap-6">
+        {about.outside && <AlsoAt outside={about.outside} />}
         {deleted > 0 && !hasEarlier && <p className="text-label text-secondary">{t('chat.deleted', { count: deleted })}</p>}
         {hasEarlier && (
           <div>
@@ -93,10 +109,12 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
         <ol ref={list} aria-label={t('chat.messages')} className="max-w-4xl grow space-y-6">
           {entries.map((entry) => (
             <li key={entry.key} className="min-w-0">
-              <TalkEntry entry={entry} place={place} conversation={about.id} agent={agent} asked={entry.by === 'agent' && !entry.isFirst ? textOf(messages.find((one) => one.role === 'person' && one.turn === entry.message.turn) ?? { parts: [] }) : ''} talk={talk} times={times} onSource={openSource} />
+              <TalkEntry entry={entry} place={place} conversation={about.id} agent={agent} asked={entry.by === 'agent' && !entry.isFirst ? textOf(messages.find((one) => one.role === 'person' && one.turn === entry.message.turn) ?? { parts: [] }) : ''} talk={talk} times={times} onSource={openSource} sheets={sheets.cards} judged={entry.by === 'agent' ? judged?.answers.find((one) => one.message === entry.message.turn) : undefined} />
             </li>
           ))}
         </ol>
+        {judged && judged.talk.length > 0 && <OpenPage page={WHOLE} area={place.area.id} talk={judged.talk} />}
+        {heard.length > 0 && <HeardElsewhere heard={heard} service={about.outside?.service ?? null} isOpen={about.state !== 'ended'} times={times} />}
         <Said className="max-w-4xl empty:hidden">{cutAfter !== null && cutAfter === messages.at(-1)?.number && <Notice>{t('chat.cut')}</Notice>}</Said>
         <div ref={bar} data-kept-bar className="sticky bottom-0 z-10 max-w-4xl space-y-2 border-t border-subtle bg-paper pt-3 pb-3 print:hidden">
           {summary && (
@@ -107,6 +125,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
               </Button>
             </div>
           )}
+          {sheets.line}
           {about.state === 'ended' ? (
             <div data-tour-at="ended" className="flex flex-wrap items-start justify-end gap-2">
               <p className="min-w-0 flex-1 basis-32 text-label text-secondary">{t('chat.ended')}</p>
@@ -121,7 +140,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
               draft={about.id}
               newest={newest ? { number: newest.number, text: textOf(newest), files: partsOf(newest, 'file').length } : null}
               at={at}
-              send={(message, key) => client('conversations.send', { params, body: message }, { idempotencyKey: key })}
+              send={(message, key) => client('conversations.send', { params, body: { ...message, ...(sheet && { sheet: toldOf(sheet) }) } }, { idempotencyKey: key })}
               // it can have ended in another window, and after an answer that got lost the messages say whether this one came
               onFailed={() => void Promise.all([onChange(), talk.refresh()])}
               onTaken={() => {
@@ -136,8 +155,40 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
         <div ref={end} />
       </div>
       {source && <OpenPage page={SOURCE} place={place} conversation={about.id} source={source} times={times} isBeside={isBeside} onOpen={setSource} onClose={closeSource} />}
+      {!source && sheet && isSheetShown && <OpenPage page={SHEET} area={place.area.id} conversation={about.id} open={sheet} known={sheets.cards.about?.find((one) => one.sheet === sheet.sheet)} onOpen={sheets.look} onClose={sheets.close} onHold={sheets.hold} onVersions={sheets.onVersions} isByPerson={sheets.isByPerson} isBeside={isBeside} cited={(turn, receipt) => messages.flatMap((one) => (one.role === 'agent' && one.turn === turn ? partsOf(one, 'source') : [])).find((one) => one.receipt === receipt)} notTaken={(error, at) => <NotTaken error={error} at={at} />} onSource={openSource} times={times} mayChange={about.state !== 'ended'} onChanged={() => void talk.refresh()} />}
+      {sheets.known}
       {isSummaryOpen && <OpenPage page={SUMMARY} area={place.area.id} conversation={about.id} mayCorrect={about.state !== 'ended'} times={times} onClose={() => setSummaryOpen(false)} onChange={() => void talk.refresh()} />}
     </div>
+  )
+}
+
+/** Where else the conversation stands, so that an agent of the company can go on with it there: its address and the name that the person has in it. */
+function AlsoAt({ outside: { service, address, person } }: { outside: NonNullable<Conversation['outside']> }) {
+  const { t } = useTexts()
+  const name = visible(service)
+  return (
+    <details className="max-w-4xl text-label print:hidden">
+      <summary className="min-h-6 text-secondary pointer-coarse:min-h-11">{t('chat.alsoAt', { service: name })}</summary>
+      <div className="mt-2 space-y-3 rounded-lg border border-subtle bg-paper p-4">
+        <p className="max-w-prose">{t('chat.alsoAt.what')}</p>
+        <CopyText text={address} name={t('chat.alsoAt.address', { service: name })} label={t('chat.alsoAt.copy')} copied="chat.alsoAt.copied" notCopied="chat.notCopied" />
+        <p className="wrap-anywhere text-secondary">{t('chat.alsoAt.person', { person: visible(person) })}</p>
+      </div>
+    </details>
+  )
+}
+
+/** What somebody has added to the conversation there since the last message here. */
+function HeardElsewhere({ heard, service, isOpen, times }: { heard: TalkState['heard']; /** Null: it does not stand there any more. */ service: string | null; isOpen: boolean; times: Times }) {
+  const { t } = useTexts()
+  const id = useId()
+  const title = service === null ? t('chat.heard.before') : t('chat.heard', { service: visible(service) })
+  return (
+    <section aria-labelledby={id} className="max-w-4xl space-y-2 rounded-2xl border border-subtle bg-paper px-4 py-3">
+      <h2 id={id} className="text-label font-semibold wrap-anywhere">{title}</h2>
+      <OfOthers messages={heard} isOwn label={title} times={times} className="text-label" />
+      {isOpen && <p className="text-label text-secondary">{t('chat.heard.next')}</p>}
+    </section>
   )
 }
 
@@ -184,6 +235,17 @@ function useScrolling(messages: TalkState['messages']) {
       isAtEnd.current = true
     },
   }
+}
+
+/** Reads out that somebody has added something at the other place. Null: nobody knows yet what is there. */
+function useOthersHeard(count: number | null): void {
+  const { t } = useTexts()
+  const { voice } = useConsole()
+  const known = useRef<number | null>(null)
+  useEffect(() => {
+    if (count !== null && known.current !== null && count > known.current) voice.say(t('chat.heard.said', { count: count - known.current }), { from: 'heard' })
+    known.current = count
+  }, [count])
 }
 
 const failedAt = ({ state, at }: AnswerMessage): string | null => (state === 'failed' ? at : null)

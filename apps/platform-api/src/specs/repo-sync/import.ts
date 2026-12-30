@@ -24,7 +24,7 @@
  * notes `kind_from_export`). GitLab lists the folders an import reads only (its whole tree takes a call for each 100 files), and
  * tells no file's size: there a file is read up to its limit, and refused with the same reason past it. Before any blob is
  * read, the listing is checked: a file over 512 KB is `refused: too_large` and never read, a folder or file name the layout does not allow `invalid_name`,
- * a symlink or submodule `not_a_file`, any other file of a spec folder `unknown_file`; more than 2,000 files, 200
+ * a symlink or submodule `not_a_file`, any other file of a spec folder `unknown_file`; more than 5,000 files, 200
  * specs or 50 MB of text answers 422 `import_too_large`. Each spec's type is its `workflow.json` flow, or, without one,
  * whether it has `bugfix.md` (the grammar's rule); a spec of the project whose type differs is `type_changed`. Each file
  * is then planned against the document here and the sync base (plan.ts), and the plan is stored (`spec_imports`):
@@ -98,7 +98,7 @@ import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { FEATURES_ROOT, featureTitleOf } from '@nexgile/spec-model/features'
 import { KNOWLEDGE_EXPORT_ROOT } from '@nexgile/spec-model/knowledge-tree'
-import { designFrontMatterOf, MAX_PROJECT_DOC_BYTES, starterProjectDoc } from '@nexgile/spec-model/project-docs'
+import { designFrontMatterOf, MAX_DESIGN_DOCS_PER_PROJECT, MAX_PROJECT_DOC_BYTES, starterProjectDoc } from '@nexgile/spec-model/project-docs'
 import { rulesWithValues } from '@nexgile/spec-model/rule-values'
 import { MAX_SKILL_BYTES, SKILL_FILE, SKILLS_ROOT, skillTitleOf } from '@nexgile/spec-model/skills'
 import { GLOSSARY_DOC_NAME, isExportedGlossary } from '@nexgile/spec-model/terms'
@@ -255,13 +255,13 @@ export const refusedFile = (path: string, reason: SpecImportRefusal, extra: Part
 const notAFile = (e: GitTreeEntry) => e.type !== 'blob' || e.mode === '120000'
 const blobShaOf = (e: GitTreeEntry) => (e.type === 'blob' && SHA.test(e.sha) ? e.sha : null)
 
-/** Files of no known place that are read to see whether they are system design documents. */
-const DESIGN_CANDIDATES_MAX = 200
+/** Files of no known place that are read to see whether they are system design documents: as many as a project holds. */
+const DESIGN_CANDIDATES_MAX = MAX_DESIGN_DOCS_PER_PROJECT
 
 /**
  * The tree's spec and steering files (see the file comment), refused ones apart; `paths` keeps only those files and the
  * files under those folders. `own`: the paths that system design documents of the project are exported to. Pure.
- * 422 `import_too_large` past 2,000 files, 200 specs or 50 MB.
+ * 422 `import_too_large` past 5,000 files, 200 specs or 50 MB.
  */
 export function listRepository(entries: readonly GitTreeEntry[], roots: { specsRoot: string; steeringRoot: string }, paths?: readonly string[], own: ReadonlySet<string> = new Set()): Listing {
   const wanted = (path: string) => !paths || paths.some((p) => path === p || path.startsWith(p.endsWith('/') ? p : `${p}/`))
@@ -1693,7 +1693,7 @@ async function specsMade(c: ApplyContext, todo: readonly SpecImportFile[]): Prom
 }
 
 /**
- * The transaction with the lock of the import hears nothing while up to 2,000 files are read from the host and written in transactions of
+ * The transaction with the lock of the import hears nothing while up to 5,000 files are read from the host and written in transactions of
  * their own. For so long an instance that is gone keeps nobody from anything but another import or export of this repository.
  */
 const APPLY_SILENCE_MS = 30 * 60_000

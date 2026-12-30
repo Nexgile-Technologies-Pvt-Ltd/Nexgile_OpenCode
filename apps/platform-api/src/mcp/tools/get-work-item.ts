@@ -109,6 +109,7 @@ export async function workItemAnswer(deps: McpToolDeps, ctx: McpToolContext, tx:
     labels: row.labels.map((l) => l.name),
     startDate: row.startDate,
     dueDate: row.dueDate,
+    ...(row.fromPast ? { fromPast: true as const } : {}),
     brief: detail.brief ?? '',
     acceptance: acceptanceOf(row.acceptance, detail.criteria ?? []),
     dependencies: (detail.waitsFor ?? []).map(dependencyRef),

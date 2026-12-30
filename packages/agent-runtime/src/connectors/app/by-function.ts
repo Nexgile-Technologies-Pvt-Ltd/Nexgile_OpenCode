@@ -6,12 +6,13 @@
  * - A part was changed, and then it went wrong: nobody knows. With `repeat: key` the ledger lets the same function run again, and it goes on from
  *   what it has written down.
  */
-import { type AppFile, type AppFunction, type AskedAnswer, type AskHow, BadInput, ChangedThere, type FunctionParts, NotAllowed, NotDone, NotYet, type PrepareParts } from '@nexgile/agent-connectors/run'
+import { type AppFile, type AppFunction, type AskedAnswer, type AskHow, BadInput, ChangedThere, type FunctionParts, KeptClosed, NotAllowed, NotDone, NotReady, NotYet, type PrepareParts } from '@nexgile/agent-connectors/run'
 import type { ActionDescription, AppRequest } from '@nexgile/agent-connectors/schema'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
-import { type CameAlong, type Json, type JsonObject, placeOfFile, type ToolCall } from '../../contracts/index.ts'
+import { type CameAlong, type Json, type JsonObject, placeOfFile, TOO_MANY_CALLS, type ToolCall, type Turn } from '../../contracts/index.ts'
+import { isAway } from '../../store/index.ts'
 import { paused } from '../deadline.ts'
-import { CallFailure, VERSION_CHANGED } from '../failure.ts'
+import { CallFailure, SETTINGS_AWAY, VERSION_CHANGED } from '../failure.ts'
 import { fileOf, readFile } from './body.ts'
 
 /** One request of the function, and what came of it. */
@@ -33,6 +34,8 @@ export interface FunctionCall extends Omit<PrepareParts, 'ask'> {
   kind: 'read' | 'write'
   /** Where the system has to send its events, for the function that tells it. */
   told?: FunctionParts['told']
+  /** What a person has said yes to before. */
+  agreed?: FunctionParts['agreed']
   /** `make-file of Todoist` */
   what: string
   named: AppFunction
@@ -43,8 +46,17 @@ export interface FunctionCall extends Omit<PrepareParts, 'ask'> {
   signal: AbortSignal
 }
 
+/** The file of the case behind a number in the input. */
+export function appFileOf(files: ToolCall['files'], id: Json | undefined, signal: AbortSignal, bad: (message: string) => CallFailure): AppFile {
+  const file = fileOf(files, String(id), bad)
+  const { name, mediaType: type, size, digest } = file
+  return { name, type, size, digest, read: () => readFile(file, signal) }
+}
+
 /** What it writes down are numbers of what it has made, and no more. */
 const MOST_WRITTEN = 4_000
+/** Or what nobody could say afterwards: what stood there before the change, and what the system would take money for once more. */
+const MOST_BEFORE = 2_000_000
 
 /** A mistake in a function of the catalogue. */
 export class WrongFunction extends Error {}
@@ -55,17 +67,29 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
   /** Whether something was changed before the last request. */
   let wasChanged = false
   const came: CameAlong[] = []
+  const turns: Turn[] = []
+  /** Something is on its way, and nobody has seen its end. */
+  let isOpen = false
   const notSent = (code: string) => (message: string) => new CallFailure(isChanged ? 'not_known' : kind === 'read' ? 'refused' : 'not_sent', code, message)
+  const ours = async <T>(asked: Promise<T | null>): Promise<T> => {
+    const got = await asked.catch(() => {
+      throw notSent('not_written')('Whether another change of the same thing is at work could not be seen, so nothing more was asked of the system.')
+    })
+    if (got === null) throw new CallFailure(isChanged ? 'not_known' : 'not_sent', TOO_MANY_CALLS, 'Another change of the same thing is still at work. Try it again in a moment.', true)
+    return got
+  }
   try {
     const value = await named({
       ...parts,
       limit,
       known: memory?.known ?? null,
       async ask(request, values = parts.input, how = {}) {
-        const isRead = request.method === 'GET' || request.method === 'HEAD'
+        const isRead = (request.method === 'GET' || request.method === 'HEAD') && how.costs !== true
+        if (kind === 'read' && how.costs) throw new WrongFunction(`The function "${action.code}" for ${what} costs money, and this is a read.`)
         if (kind === 'read' && !isRead && request.method !== 'POST') throw new WrongFunction(`The function "${action.code}" for ${what} changes something, and this is a read.`)
         const changes = kind === 'write' && !isRead && how.prepares !== true
         wasChanged = isChanged
+        if (changes && turns.some((turn) => !turn.isOurs())) throw notSent(TOO_MANY_CALLS)('This took so long that another change of the same thing may have begun. Nothing more was asked of the system.')
         try {
           last = await ask(request, values, how, isRead || kind === 'read')
         } catch (error) {
@@ -73,21 +97,30 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
           if (changes && !(error instanceof CallFailure && (error.kind === 'refused' || error.kind === 'not_sent'))) isChanged = true
           throw error
         }
-        isChanged ||= changes && last.status < 400
+        isChanged ||= changes && (how.hasDone?.(last.value) ?? last.status < 400)
         return answerFor(last)
       },
-      file: (id): AppFile => {
-        const file = fileOf(files, String(id), notSent('bad_input'))
-        const { name, mediaType: type, size, digest } = file
-        return { name, type, size, digest, read: () => readFile(file, signal) }
-      },
+      file: (id) => appFileOf(files, id, signal, notSent('bad_input')),
       // "Invoice 11/2026" is a name over there and no way into a folder, and nothing of it may be lost
       keep: ({ name, type, bytes }) => placeOfFile(came.push({ name: name?.replaceAll(/[/\\]/g, '-') ?? null, mediaType: type ?? (name === null ? null : mediaTypeOf(name)), bytes }) - 1),
-      async writeDown(noted) {
-        if (kind === 'read' || JSON.stringify(noted).length > MOST_WRITTEN) throw new WrongFunction(`The function "${action.code}" for ${what} writes down what nobody can keep.`)
-        await memory?.write(noted).catch(() => {
-          throw notSent('not_written')('What the next try needs could not be written down, so nothing more was asked of the system.')
+      async writeDown(noted, holds) {
+        const size = JSON.stringify(noted).length
+        if (kind !== 'read' && holds === 'before' && size > MOST_BEFORE) throw notSent('bad_input')('What stands there now is too long to be kept, and nobody could put it back. Change less of it at once.')
+        if (kind === 'read' || size > (holds === undefined ? MOST_WRITTEN : MOST_BEFORE)) throw new WrongFunction(`The function "${action.code}" for ${what} writes down what nobody can keep.`)
+        if (memory) await writtenDown(() => memory.write(noted), signal).catch((error: unknown) => {
+          // our own database is away, and nothing was changed over there: the run waits for it, and then begins this once more
+          throw notSent(!isChanged && isAway(error) ? SETTINGS_AWAY : 'not_written')('What the next try needs could not be written down, so nothing more was asked of the system.')
         })
+      },
+      async turn(name, isOfAccount = false) {
+        if (kind === 'read' || memory?.turn === undefined) return
+        turns.push(await ours(memory.turn({ name: `${what} ${name}`, isOfAccount }, signal)))
+      },
+      async inRun() {
+        if (kind === 'read' || memory?.inRun === undefined) return []
+        const { turn, written } = await ours(memory.inRun(signal))
+        turns.push(turn)
+        return written
       },
       // when the time of the call ends meanwhile, a change is on its way whose end nobody has seen
       wait: (ms) => paused(ms, signal).catch((error: unknown) => { throw isChanged ? new NotYet('The time of the call was over before the system had done it.') : error }),
@@ -95,9 +128,11 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
     const { at = new Date(), headers = new Headers(), notes = [] } = (last ?? {}) as Partial<Answered>
     return { value, at, headers, notes, files: came }
   } catch (error) {
+    isOpen = isChanged
     if (error instanceof WrongFunction) throw error
-    if (error instanceof NotYet) throw new CallFailure('not_known', 'timeout', error.message)
+    if (error instanceof NotYet) throw new CallFailure('not_known', 'timeout', error.message, false, error.clearInMs)
     if (error instanceof NotDone) throw new CallFailure(wasChanged ? 'not_known' : 'refused', 'server_refused', error.message)
+    if (error instanceof NotReady) throw notSent(TOO_MANY_CALLS)(error.message)
     const failure = error instanceof BadInput ? notSent('bad_input')(error.message)
       : error instanceof ChangedThere || error instanceof NotAllowed ? refusedBefore(error)
       // it did not find in an answer what has to be there
@@ -108,11 +143,28 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
     if (isChanged) throw failure.kind === 'not_known' || failure.kind === 'unusable' ? failure : new CallFailure('not_known', failure.code, `A part of this was done, and then it went wrong. ${failure.message}`)
     // it was a question that went wrong, and nothing was changed before it
     throw beforeChange(failure)
+  } finally {
+    for (const turn of turns) await turn.end(!isOpen)
+  }
+}
+
+/** Nobody has to be told which right is missing (`KeptClosed`). */
+export class NoRightHelps extends CallFailure {}
+
+const WRITE_AGAIN_MS = 500
+
+/** While our own database is away for a moment, the call waits for it as long as its own time lasts. */
+async function writtenDown(write: () => Promise<unknown>, signal: AbortSignal): Promise<void> {
+  for (;;) {
+    const away = await write().then(() => null, (error: unknown) => { if (!isAway(error)) throw error; return error })
+    if (away === null) return
+    await paused(WRITE_AGAIN_MS, signal).catch(() => { throw away })
   }
 }
 
 /** The function has read before the change that it cannot be: the record is not the one that the decision rests on, or the account may not. */
-export const refusedBefore = (error: ChangedThere | NotAllowed): CallFailure => new CallFailure('refused', error instanceof ChangedThere ? VERSION_CHANGED : 'not_allowed', error.message)
+export const refusedBefore = (error: ChangedThere | NotAllowed): CallFailure =>
+  new (error instanceof KeptClosed ? NoRightHelps : CallFailure)('refused', error instanceof ChangedThere ? VERSION_CHANGED : 'not_allowed', error.message)
 
 /** A question before a change that went wrong: whatever came of it, nothing was changed. */
 export function beforeChange(failure: unknown): unknown {

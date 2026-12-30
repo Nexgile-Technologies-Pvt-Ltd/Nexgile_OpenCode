@@ -68,4 +68,6 @@ export const isFromThere = (readers: readonly string[] | null): boolean => reade
 
 export const mayRead = (readers: readonly string[] | null, reader: readonly string[]): boolean => readers === null || readers.some((one) => reader.includes(one))
 
+/** Whether workflows of this package bring documents. Only a package that is named: there is no word for all of them. */
+export const mayWrite = ({ writers }: Pick<BaseRow, 'writers'>, packageName: string): boolean => writers.includes(packageName)
 export const isOpenTo = ({ agents }: Pick<BaseRow, 'agents'>, packageName: string): boolean => agents.includes(EVERY_AGENT) || agents.includes(packageName)

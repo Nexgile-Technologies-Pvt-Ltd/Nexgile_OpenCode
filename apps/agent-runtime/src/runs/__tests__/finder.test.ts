@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import type { RunFinder } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../../http/caller.ts'
 import { asksMore, edgesOf, FINDER, finderOf, KeptFilter, MOST_BARS, periodFor, timesOf } from '../finder.ts'
@@ -75,19 +76,48 @@ describe('the filter', () => {
   })
 
   test('of somebody whose role only a package names is about their own runs, and a tag finds none of them', () => {
-    expect(finderOf(read({ last: '7d' }), options(['employee']))).toMatchObject({ forPerson: 'ada', states: undefined })
-    expect(finderOf(read({ tag: 'fraud' }), options(['employee']))).toMatchObject({ forPerson: 'ada', states: [], tag: undefined })
-    expect(finderOf(read({ tag: 'fraud' }), options(['employee', 'builder']))).toMatchObject({ tag: 'fraud', states: undefined })
+    const asked = (raw: Record<string, string>, roles = ['employee']): Partial<RunFinder> => {
+      const { forPerson, states, tag, asks } = finderOf(read(raw), options(roles))
+      return { forPerson, states, tag, asks }
+    }
+    expect(asked({ last: '7d' })).toEqual({ forPerson: 'ada' })
+    expect(asked({ tag: 'fraud' })).toEqual({ forPerson: 'ada', asks: [{ by: 'nothing' }] })
+    expect(asked({ tag: 'fraud' }, ['employee', 'builder'])).toEqual({ tag: 'fraud' })
+    // nor does a score or a mark, which they do not see anywhere, and what has none of it are all of their runs, whatever the truth is
+    for (const hidden of [{ has: 'score' }, { scoreFrom: '3' }, { scoreTo: '2' }, { mark: 'bad' }, { tag: 'a\nb' }] as Array<Record<string, string>>) expect(asked(hidden)).toEqual({ forPerson: 'ada', asks: [{ by: 'nothing' }] })
+    expect(asked({ has: '-score' })).toEqual({ forPerson: 'ada', asks: [{ by: 'nothing', not: true }] })
+    expect(asked({ tag: 'fraud', mark: 'good', not: 'tag,mark' })).toEqual({ forPerson: 'ada', asks: [{ by: 'nothing', not: true }, { by: 'nothing', not: true }] })
+    expect(asked({ has: 'tokens', state: 'done' })).toEqual({ forPerson: 'ada', states: ['done'], asks: [{ by: 'has', any: ['tokens'] }] })
+    expect(asked({ has: 'score' }, ['auditor'])).toEqual({ asks: [{ by: 'has', any: ['score'] }] })
+  })
+
+  test('takes several values with "or" between them, and each field the other way round', () => {
+    const asks = (raw: Record<string, string>) => finderOf(read(raw), options(['auditor'])).asks
+    expect(asks({ agent: 'refunds/clerk,helper', tool: 'refunds/pay', not: 'tool' })).toEqual([{ by: 'agent', any: [{ package: 'refunds', id: 'clerk' }, { id: 'helper' }] }, { by: 'tool', any: [{ package: 'refunds', id: 'pay' }], not: true }])
+    // a tag, a model and a cost centre can hold a comma, so one from before still means what it meant
+    expect(finderOf(read({ tag: 'late, again', model: 'own/a,b', costCentre: '47,11' }), options(['auditor']))).toMatchObject({ tag: 'late, again', model: 'own/a,b', costCentre: '47,11' })
+    expect(asks({ tag: 'late, again\nurgent', costCentre: '-\n4711' })).toEqual([{ by: 'tag', any: ['late, again', 'urgent'] }, { by: 'costCentre', any: [null, '4711'] }])
+    expect(asks({ has: 'file,-wait' })).toEqual([{ by: 'has', any: ['file'] }, { by: 'has', any: ['wait'], not: true }])
+    expect(asks({ moreTokensThan: '4000', fewerTokensThan: '9000', moreThinkingThan: '1', firstWordOverMs: '2000', scoreTo: '2.5' })).toEqual([
+      { by: 'tokens', more: 4000, less: 9000 }, { by: 'thinking', more: 1 }, { by: 'firstWordMs', more: 2000 }, { by: 'score', from: undefined, to: 2.5 },
+    ])
+    expect(asks({ channel: 'slack,-', language: 'de', conversation: 'c1', case: 'k1,k2', mark: 'bad', state: 'done', not: 'state,language' })).toEqual([
+      { by: 'state', any: ['done'], not: true }, { by: 'conversation', any: ['c1'] }, { by: 'case', any: ['k1', 'k2'] }, { by: 'mark', any: ['bad'] }, { by: 'channel', any: ['slack', null] }, { by: 'language', any: ['de'], not: true },
+    ])
+    expect(asks({ package: 'refunds', not: 'package' })).toEqual([{ by: 'package', any: ['refunds'], not: true }])
+    // what is asked the other way round has to be there
+    expect(asks({ not: 'agent' })).toBeUndefined()
+    expect(asks({ who: 'person:ada,api:k', startedBy: 'api,event', error: 'timeout,limit', release: 'a,b', proof: 'stops,faults' })?.map((ask) => [ask.by, 'any' in ask && ask.any.length > 1])).toEqual([['release', true], ['who', true], ['startedBy', true], ['error', true], ['events', true]])
   })
 
   test('says what is not right in it', () => {
-    const wrong = { last: '8d', from: '2026-02-30', to: 'yesterday', state: 'done,gone', who: 'ada', startedBy: 'magic', longerThanMs: '-1', dearerThanUsd: '1,5', tag: '', release: '', endedWithinHours: '169', proof: 'roles' }
+    const wrong = { last: '8d', from: '2026-02-30', to: 'yesterday', state: 'done,gone', who: 'ada', startedBy: 'magic', longerThanMs: '-1', dearerThanUsd: '1,5', tag: '', release: '', endedWithinHours: '169', proof: 'roles', has: 'luck', moreTokensThan: 'many', fewerTokensThan: '-1', moreThinkingThan: '1.5', firstWordOverMs: '', scoreFrom: '0', scoreTo: '6', mark: 'fine', language: 'german', channel: '', conversation: '', case: 'a,,b', not: 'last', agent: Array.from({ length: 51 }, (_, n) => `a${n}`).join() }
     for (const [field, value] of Object.entries(wrong)) expect([field, z.object(FINDER).safeParse({ [field]: value }).error?.issues.map(({ path }) => path[0])]).toEqual([field, [field]])
   })
 
   test('that could be asked before is told from one that needs the counted facts', () => {
     expect(['search', 'state', 'package', 'workflow', 'endedWithinHours'].map((field) => asksMore(read({ [field]: { state: 'done', endedWithinHours: '3' }[field] ?? 'x' })))).toEqual([false, false, false, false, false])
-    for (const [field, value] of Object.entries({ last: '7d', from: '2026-12-01', to: '2026-12-01', agent: 'a', release: 'r', who: 'api:k', startedBy: 'api', model: 'm/x', tool: 't', longerThanMs: '0', dearerThanUsd: '0', error: 'e', tag: 't', proof: 'texts' })) expect([field, asksMore(read({ [field]: value }))]).toEqual([field, true])
+    for (const [field, value] of Object.entries({ last: '7d', from: '2026-12-01', to: '2026-12-01', agent: 'a', release: 'r', who: 'api:k', startedBy: 'api', model: 'm/x', tool: 't', longerThanMs: '0', dearerThanUsd: '0', error: 'e', tag: 't', proof: 'texts', has: 'tokens', conversation: 'c', case: 'c', channel: 'slack', language: 'de', mark: 'bad', moreTokensThan: '0', scoreTo: '3', package: 'a,b', workflow: 'refunds/refund', not: 'state' })) expect([field, asksMore(read({ [field]: value }))]).toEqual([field, true])
   })
 
   test('of a view holds only fields that there are, and never what people have typed to find a case', () => {

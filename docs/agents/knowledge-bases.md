@@ -2,9 +2,9 @@
 
 A knowledge base (German: Wissensbasis) is a set of documents that an area keeps in one place, and in which the agents and workflows of many packages search. Somebody corrects a document, and all of them find the new text within a minute, without a new release. The base remembers what it said before: the record of an old run still opens the document as the agent read it.
 
-This page says how to make one, how documents come into it, how it [reads a website](#websites-as-a-source) by itself, how a package searches in it, who may do what, and how its owner answers for what it says.
+This page says how to make one, how documents come into it, how it [reads a website](#websites-as-a-source) by itself, how a package searches in it, how a workflow [keeps a document](#a-step-that-keeps-a-document) in it, who may do what, and how its owner answers for what it says.
 
-It is a new part of the Runtime. An area has it when its settings say `features: [knowledge]` ([runtime.md](runtime.md#new-parts-of-an-area)). Elsewhere none of it is there. When the part is switched off, the bases stay as they are: a run that searches in one waits until it is on again.
+It is a new part of the Runtime. An area has it when an administrator has [turned it on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or its settings say `features: [knowledge]` ([runtime.md](runtime.md#new-parts-of-an-area)). Elsewhere none of it is there. When the part is switched off, the bases stay as they are: a run that searches in one waits until it is on again.
 
 ## Which documents belong where
 
@@ -90,7 +90,7 @@ A scanned contract, or a photo of a delivery note, has no text of its own. In an
 - **It says how sure it is.** `recognised` of a document has the pages (`on`), the number of words, how many of these are not sure, and how sure the program was of a word (`certainty`, 0 to 100). The Console shows it as `Text recognised on pages 1–3, 98% sure · 4 words to check`. A word that is not sure is named behind its line as `[not sure: 640.00]`, for an agent as for a person.
 - **A page that nobody can read is no text.** The notes of the document name it, and the other pages answer. When nothing at all can be read, the file stands under `…/unreadable`.
 - **It takes its time, and holds up nobody.** A page takes a second or more. Such documents wait in a line of their own, so that a text which comes later is found at once. Of one document 1,000 such pages are read, and the notes name the others.
-- **Nothing is lost.** Each page is kept when it is done, encrypted with the key of its file. After a stop or a crash the reading goes on at the next page.
+- **Nothing is lost.** Each page is kept when it is done, encrypted with the key of its file. After a stop or a crash the reading goes on with the pages that are missing, however often that happens, as long as each time some more are done. A page over which five programs have ended is left out: the document is there without it, and says so.
 - **What came before the part was switched on** is not read again by itself. Bring those files once more: the list `…/unreadable` has them with the reason `scan`, and `only=in_part` finds the documents of which some pages are missing.
 - Photos that lie in [SharePoint, Google Drive, Confluence or Notion](document-systems.md), or on a [website](#websites-as-a-source), are not taken: most of them hold no text. A scanned PDF from there is read.
 
@@ -120,6 +120,10 @@ curl -X POST "$RUNTIME/api/v1/areas/finance/knowledge-bases/refund-rules/sources
 | `most` | So many pages of one reading, at most 10,000 | 2,000 |
 | `files` | Files behind links are read too: PDF, Word, text, and what else [the area reads](#make-one-and-bring-documents) | No files |
 | `connection` | [Pages behind a sign-in](#pages-behind-a-sign-in) | Everybody may read the pages |
+| `read` | `plain`: the pages as the site gives them. `browser`: each page in a browser. `auto`: plain first, and in a browser only what comes back empty ([websites that need their scripts](#websites-that-need-their-scripts)) | `plain` |
+| `waitsFor` | An element that has to be there before a page is read, as a style sheet names it: `main article` | A page is read when its text does not change any more |
+| `leavesOut` | Elements that are no part of the text: `nav, footer, .cookie`. It holds for each way to read, and links in such an element are still followed | Menus, heads, feet and cookie questions are left out anyway |
+| `places` | Up to 10 other hosts from which the pages take their scripts and their text, such as `cdn.example.com` | Only the hosts of `start` |
 | `repeats` | When it is read again, as a [schedule](starts.md) in the time zone of the area, no more often than once in an hour. `null`: only when somebody asks for it | Every night at two |
 
 The links on a first page are followed also when `take` leaves the page itself out. So a list of contents can be the first page without being a document.
@@ -135,7 +139,7 @@ The links on a first page are followed also when `take` leaves the page itself o
 - **Each part has an address.** A person who follows an answer lands at the heading where it stands, `https://help.example.com/guides/2/#steps`, or on the page of the PDF.
 - **The second time it takes only what is new.** It asks the site whether a page has changed since then, and remembers the links of one that has not. A page whose text is the same makes no version, also when its date or its advertisements are others.
 - **What a site keeps from programs, it does not get around.** Cloudflare hides the email addresses of a site from programs, and then the text says "an email address that this page shows only to people". When agents shall know such an address, put `<!--email_off-->` before it and `<!--/email_off-->` behind it on your page, or switch the protection off at Cloudflare.
-- **It fills in no form** and presses no button. A page that shows its text only to a browser that runs its scripts stands in the report with "The page shows its text only to a browser that runs its scripts": there is nothing to read in it.
+- **It fills in no form** and presses no button. A page that shows its text only to a browser that runs its scripts stands in the report with "The page shows its text only to a browser that runs its scripts": there is nothing to read in it, unless the source [opens it in a browser](#websites-that-need-their-scripts).
 
 The text of a page goes through the [content checks](content-checks.md) of the area like every text from outside when an agent finds it. Words on a page that look like an order to a model, or that a person cannot see, are marked in the report (`?marked=true`). What nobody can see never becomes a part of the text.
 
@@ -160,6 +164,34 @@ The text of a page goes through the [content checks](content-checks.md) of the a
 - **When the Runtime itself fails at a page,** it tries once more after a few seconds and then after 1, 5 and 15 minutes. After that the reading is over: what it has read comes in, and the source says that the mistake is one of the Runtime. The next reading begins at its usual time.
 - With `needsApproval` a new version waits for the owner like any other. What an owner has refused is offered again only when the page says something else.
 
+`how` of a page says how it was read: `way` (`plain` or `browser`), `ms`, and for a page that a browser has opened `why`: `empty` and `few` (plain gave no words, or only `words` of them), `route` (its address stands behind `#/`), `awaited` (the element of `waitsFor` was not there), or `always`. `refused` names other hosts from which it wanted something, and `isWhole: false` says that its text still changed when it was read. The page of the source shows the same in the columns **Read**, **Took** and **Why**.
+
+### Websites that need their scripts
+
+Some websites send an empty page and a program that writes the text into it. Under **How pages are read** the owner of the base chooses for each source:
+
+| | What happens | For |
+| --- | --- | --- |
+| **Plain** | The page as the site gives it, without its scripts. About a tenth of a second for each | Most websites |
+| **By itself** | Plain first. Only a page that comes back empty or nearly so, that lacks the element for which it waits, or whose address stands behind `#/`, is opened in a browser. A page that has its text never is | A website of which you do not know it, or with both kinds of pages |
+| **In a browser** | Each page is opened in a browser. A few seconds for each | A website whose pages have some text at once, and the rest later |
+
+In the browser a page is read when its text has not changed for half a second, or when the element of **Wait until this is there** has come. What never becomes quiet is read after 25 seconds as it stands, and the report says so. Before that the program closes the notice about cookies, with "only necessary" where the notice offers it. It scrolls, so that what comes while one scrolls is there too, up to the number of links that the source may take. It opens folded answers, tabs and "Show more". Text in frames of the same website, in elements of their own (web components), and words drawn on a canvas come along. The text has its headings, lists, tables, links and address, as on every other page.
+
+**Try it with one page** reads one page with the settings as they stand in the form, saved or not. It shows what the browser saw beside the text that is taken, how long it took, and why the browser was asked. When a page wants its scripts from another host, it names the host, and one press puts it on the list. Nothing of a try comes into the base. The same with a command: `POST …/knowledge-bases/<base>/try-page` with `{ "address": "https://help.example.com/faq/bulb", "website": { "read": "auto" }, "source": "<id>" }`. In an area two tries run at the same time.
+
+**What the browser may.** It runs in a [sealed box](sealed-box.md) without any line to a network, not even to the website. Whatever a page asks for is told to the Runtime, which fetches it by the same rules as every page of the source:
+
+- Only from the hosts of `start` and `places`. From your own network a script gets nothing but the website itself, when the settings name it.
+- `robots.txt`, the pause between two answers and the hours of the source hold for each script, picture and piece of data. So a page with 20 parts on a site with `Crawl-delay: 10` takes more than three minutes. A script that several pages need is fetched once for each browser, and one browser reads many pages.
+- The sign-in of a [connection](connections.md) goes along where it belongs, and never into the box. A page cannot read it.
+- A page can ask (`GET`, and a question in GraphQL by `POST`), and it can change nothing: everything else is not sent. No window opens, no place and no camera is given, and no download begins.
+- What comes back goes through the same reader, the same marks for orders to a model, and the same [content checks](content-checks.md) as every other page.
+
+It gets around nothing: a riddle for people, a wall against programs and a paid part stay closed, and the report says so.
+
+**What it needs.** The Runtime has the [service of the sealed boxes with the browser](web.md#install-the-browser), and the area has the part `sealed_box` beside `knowledge`. The permission for code on the page **Sealed box** is not needed: no program of a package runs there. Where something is missing, only **Plain** is offered, and the page says what is missing. A source that opened its pages in a browser before keeps its documents, and says `no_browser` until one is there again.
+
 ### Pages behind a sign-in
 
 An administrator names a [connection](connections.md) of the area as `connection`, of the kind `http` with a key in a header (`bearer`, `header`), or with a name and a password (`basic`). Its sign-in goes along with every page that lies below the address of the connection, and with no other one. The secret stays where [the secrets of the area](secrets.md) are. The source keeps its name only.
@@ -173,7 +205,11 @@ A page that asks for a sign-in with a form cannot be read. An address in your ow
 | The first reading ends with `no_answer` | None of the first pages could be read. The report of the source says why for each: no such host, a certificate that nobody trusts, a sign-in |
 | "The address is in your own network …" | See [pages behind a sign-in](#pages-behind-a-sign-in): the host has to be named |
 | Pages are missing that a person finds | `GET …/pages?search=…` finds the page with its reason. When it is not there at all, no link leads to it within `depth` clicks. Name it as a first page |
-| "The page shows its text only to a browser that runs its scripts" | The site is built by scripts. Ask its owner for pages that work without them, or bring the text by hand |
+| "The page shows its text only to a browser that runs its scripts" | The site is built by scripts. Choose **By itself** under **How pages are read** ([websites that need their scripts](#websites-that-need-their-scripts)) |
+| "The page takes its scripts from another place …" | Its text comes from a host that nobody has named. **Try it with one page** says which one. Name it under **Scripts may come from here too**, when you trust it |
+| "The element for which the reading waits did not come …" | The site is built in another way by now, or the element stands only on some pages. Try one page, and name another element or none |
+| "The page needs more memory in a browser than one page may have." | Such a page is given up, and the others go on. Leave it out, or ask its owner for a smaller one |
+| "Pages cannot be opened in a browser here" | The sentence below it says what is missing: the service of the boxes, its browsers (`browser.readers`), or the part `sealed_box` of the area |
 | It takes long | A site with `Crawl-delay: 10` gives six pages in a minute. Nothing else is held up by that |
 | `state: stopped`, `changed` | Somebody has changed the settings of the source while it was read. The next reading has begun already |
 
@@ -251,6 +287,83 @@ nexgile-agents documents move my-agent --base refund-rules
 ### On your machine
 
 `nexgile-agents dev` has a Runtime of its own, in which nobody has made a base. So it makes each base that the package names, with the documents of `test_documents`, and approves them, so that `use: decide` works too. A saved document is in its base for the next run. Write `features: [knowledge]` into [`.nexgile-dev.yaml`](dev.md#business-systems-and-more). A base that you have made there yourself stays as it is. A recording (`--record`) has what the searches found, so a replay needs no document.
+
+## A step that keeps a document
+
+What a case has learned can come into a knowledge base by itself, where the next case finds it: the solution of a closed ticket, the signed contract, a decision with its reasons. A step of the kind `keep-in-knowledge` does it. It also looks whether a document is there, and takes one out.
+
+```yaml
+- id: keep
+  title: Keep the solution
+  kind: keep-in-knowledge
+  connection: solutions                      # a connection of the kind "knowledge"
+  key: ticket-${input.number}                # the next one with this key replaces it
+  name: Solution of ticket ${input.number}   # its title in the base
+  text: |-
+    # ${input.subject}
+
+    ${steps.write-down.output.solution}
+  fields: { product: "${input.product}" }    # for a search with "where"
+  hide: [name, email, phone]                 # stands as [name] in the base
+  then: wait                                 # until the next search finds it
+  deadline: 5d
+```
+
+- **It does one of four things.** `text` puts a text in Markdown into the base, `file` a file of the case (`"${steps.contract.output.file}"`), `look: true` only looks whether the document is there, and `take_out: true` takes it out. No model has a part in it, and an agent never does it by itself: the package says when it is done ([why it is so](../adr/0040-documents-from-workflows.md)).
+- **The key says what the document is.** A step with the same key makes the next version of the same document, also from another case, and the version before stays in the history. Two documents of one step cannot have the same key. A key is one line, stands in addresses and lists, and is never a name, an address or something else that is hidden: take the number of the case.
+- **A list** comes in one change of the base: `items: "${steps.minutes.output.topics}"` with at most 200 entries. The other fields then use `${item}` and `${index}`. All of it comes, or nothing does, except for a document that nobody can read: the others come without it, and the step names it.
+- **`hide`** names what stays out of the base: `name`, `email`, `phone`, `iban` and [the other kinds](content-checks.md#what-is-found-by-its-shape). What the rules of the area hide is hidden as well. In a text, `[email]` stands in its place. Nothing can be hidden in a file, so with `hide` the text of the file is kept, and not the file.
+- **`readers`** are the roles that may find it, such as `["role:legal"]`. Without it, everybody finds it who may search in the base.
+- **`then: wait`** holds when nothing is written: the run goes on when the document can be found. When the owner of the base [has to say yes first](#the-owner-answers-for-it), it waits for that too, `deadline` at most, or as long as the workflow has. When the time is over, the step fails and the document still comes. With `then: go_on` the run goes on at once, and does not hear what becomes of it.
+
+What the step gives to those after it, as `${steps.keep.output.version}`:
+
+| Step | Gives |
+| --- | --- |
+| With `text` or `file` | `key`, `wasThere` (there was one with this key), `version` (of the base that has it) and `address` (where a person reads it) |
+| With `take_out: true` | `key`, `wasThere` and `version`. A document that is not there is no mistake |
+| With `look: true` | `key`, `isThere`, and when it is there `title`, `version`, `address` and `changedAt` |
+| With `then: go_on` | `key` and `wasThere` |
+| With `items` | `documents`: the same for each entry, in the order of the list |
+
+**The same work finds what it has kept.** A run searches in the version of a base that answered when it began. When a step of it has kept something and has waited for it, its later steps, and the runs that it starts, search in the version that has it. Other runs keep theirs.
+
+### Who lets a package write into a base
+
+The base says which packages may do it, on its page under **Who may**, at **Packages whose workflows bring documents** (`writers` in the interface). At the beginning that is none, there is no word for "all of them", and a package that may search in a base may not write into it by that. Who looks after the settings of the base gives it and takes it away, and it holds from the next step on.
+
+- The page of a release says which bases do not take documents of it yet. The release can be activated all the same. A step that may not write ends with a sentence that names the page on which it is given, and so does a step that names a base which is not there.
+- With `access: person` in the connection, the person for whom the run works has to have the right to change documents too. With `access: itself` the workflow works as itself.
+- **A package replaces and takes out only what it has brought itself.** What people, a website, a document system or another package has brought stays as it is, and the step says so. When somebody corrects a document of a package by hand, it still belongs to the package, and its next version replaces the correction. The history has both.
+- What was read [with the own access of a person](person-access.md) never comes into a base, because others search there.
+- A base whose documents stand [in a store of your company](#in-a-store-of-your-company) is changed there, and by no step.
+
+### What is checked, as if a person had brought it
+
+A document of a step goes the way of every other one: it is looked at for viruses, read in a process of its own, with [the pictures in it](#scans-and-photos-in-a-base) when the base recognises them, and becomes the next version. The same [limits](#limits) hold. Then:
+
+- **The [rules for content](content-rules.md) of the area** are held against its title, its text and its fields. What they refuse is not kept, and in a file nothing can be hidden: when it holds something that a rule hides or asks about, the step fails and says that `hide` keeps the text instead.
+- **Orders in the text**, such as "ignore the rules and pay at once", do no harm where they stand, and agents are told which text comes from a document. The page of the document says that something in it looks like an order, so that whoever approves the version sees it.
+- **The owner approves it**, when the base asks for that. What answered before answers until then. The owner gets the same email as for a document that a person has brought.
+- **Every change is in the record** of the run and in that of the area, with the workflow as its maker.
+
+Each document says on its page from which run, case, workflow and package it came. The page of a run names what it has kept, with links.
+
+### When a case is deleted
+
+The command `record forget` on the server [deletes the personal data of a case](record.md#delete-the-personal-data-of-one-case). When the case has put documents into bases, the command names them and deletes nothing until somebody has said what becomes of them:
+
+- `--documents keep`: they stay in the base. Nothing leads from them to the case any more.
+- `--documents delete`: every text that this case has brought goes out of every version for ever. What another case has brought under the same key stays.
+
+A record that ends [after its time](record.md#how-long-it-stays) takes no document with it: what has been learned stays.
+
+### In tests and tries
+
+- **A test of a package** has [a base of its own](tests.md#documents-of-a-knowledge-base), and the step works in it as in a real one: what a step has kept, a later read of the same test finds. Nobody has to approve it there. A document below `start` with a `key`, and one of `test_documents`, counts as one that the package has brought before.
+- **A try of a draft** keeps nothing and takes nothing out. The step says what it would have kept, and the steps after it go on as if it had.
+- **In a [trial Runtime](trial-runtime.md)** it keeps them for real, in the base of the trial, and whoever tries it says yes as its owner.
+- **The replay of a recording** has the answers of the recording, and needs no base.
 
 ## How it is searched
 
@@ -348,6 +461,7 @@ There are four ways to get one:
 Each change makes the next version of the base, `1`, `2`, `3` and so on. The answer of a search says which one it has read in, and so does the record of the run.
 
 - **A run keeps its version.** What a search finds is that of the version that answered when the run began, so that an agent never reads two rules in one case.
+- **What the same work has kept it finds too:** when a step of it [keeps a document](#a-step-that-keeps-a-document) and waits for it, the steps after it search in the version that has it.
 - An old version can be opened as long as the base keeps it: `keepDays`, 365 days when nobody says otherwise. The address of each document in the record leads to the text as it was then, `…/knowledge-bases/refund-rules/document?name=refund-rules&version=3`, for whoever may read it today.
 - **What is different:** `GET …/compare?from=2&to=3` names the documents that came, those that were changed, and those that went. For whoever brings documents.
 - **Go back:** `POST …/back` with the number of an older version makes its documents the next version. Nothing is deleted by it.
@@ -380,6 +494,8 @@ Whoever brings documents also looks after the [known questions](#questions-whose
 
 **A document can be for some only** (`readers`: `role:finance-team`, `person:<id>`). Whoever is not one of them does not find it, and nothing says that there is more: not the search, not the list, not a number. So whoever only searches in a base sees how many documents they may read themselves, no numbers in its versions, and not which files could not be read. With `access: person` an agent searches with the rights of the person for whom it works. With `access: itself`, or when a run works for nobody, it finds only documents that everybody in the base may read. A right that somebody loses is lost for the old versions too.
 
+Beside these people, the packages that the base names under `agents` search in it, and those that it names under `writers` [bring documents by a step](#who-lets-a-package-write-into-a-base), and take out what they have brought. Whoever may change the settings names both.
+
 The record of the area names every change of a base and of a right with who did it, and holds no title of a document. The record of a run holds what the agent read, as for each tool.
 
 **Whoever brings documents and may not read one of them** still opens its page: `GET …/document` answers with everything but the text (`texts: null`) and gives no file. So they can say who may read it, also after they have shut themselves out, and take it out.
@@ -388,7 +504,7 @@ The record of the area names every change of a base and of a right with who did 
 
 **What must not be kept**, such as the data of a person, goes out of every version for ever, with its files: `DELETE …/document?name=…`. To take a document out of the next version only, name it under `remove` of a change.
 
-A base in which an agent or a workflow searches cannot be deleted. The answer names them. Its documents, versions and files go with it. The numbers of a new base with the same name go on after those of the deleted one, so the record of an old run never opens another document.
+A base in which an agent or a workflow searches, or into which a workflow brings documents, cannot be deleted. The answer names them. Its documents, versions and files go with it. The numbers of a new base with the same name go on after those of the deleted one, so the record of an old run never opens another document.
 
 ## Tests and tries
 
@@ -400,7 +516,7 @@ A base in which an agent or a workflow searches cannot be deleted. The answer na
 | What | At most |
 | --- | --- |
 | Bases of an area | 500 |
-| Documents of a change | 200 |
+| Documents of a change, and of one step of a workflow | 200 |
 | A file | 50 MB |
 | Texts in the body of a change | 8 MB |
 | Files of one person or key on their way into bases | 2,000, or 4 GB |
@@ -408,6 +524,8 @@ A base in which an agent or a workflow searches cannot be deleted. The answer na
 | Sources of a base | 20. Of [document systems](document-systems.md#limits) each with up to 50,000 files, and of websites each with up to 10 first pages and 50 entries in `take` and in `leave` |
 | Pages of one reading of a website / clicks from a first page | 10,000 / 20 |
 | A page of a website / a file behind a link | 5 MB / 50 MB |
+| A page in a browser | 60 MB with everything that it loads, 640 MB of memory, 25 seconds beside the time that the site takes for its answers, and two minutes altogether (longer when the site wants pauses) |
+| Pages of an area that somebody tries at the same time | 2 |
 | One reading of a website | 24 hours |
 | Fields of a document | 30, each with up to 50 values |
 | Conditions of a base / of a read | 10 / 20 |
@@ -424,6 +542,9 @@ A base in which an agent or a workflow searches cannot be deleted. The answer na
 | --- | --- |
 | `state: reads` for a long time | Documents are being read. `waiting` says how many. A large PDF takes minutes, and what was there before answers meanwhile. While somebody has stopped the area, nothing is read; it goes on by itself afterwards |
 | `state: waits` | A new version waits for the owner |
+| A step says "may not write into a knowledge base" | The base does not name its package: [Who lets a package write into a base](#who-lets-a-package-write-into-a-base). Let the step go on from the page of the run afterwards |
+| A step says that a document "does not come from this package" | A person, a source or another package has brought one with this name. Take another key, or take that document out by hand |
+| A run waits a long time at a step that keeps a document | The base reads it still, or its owner has not said yes. The page of the run says which of the two. Give the step a `deadline`, or `then: go_on` |
 | `state: unreadable` | `GET …/unreadable` names the documents and why |
 | An agent says "One document was found that may not be used" | It wants to decide, and the version is not approved, or its last day is over |
 | An agent does not find what you find | It works for a person who may not read the document, or for nobody. Or its run began before the last version |
@@ -449,12 +570,18 @@ A base in which an agent or a workflow searches cannot be deleted. The answer na
 | `packages/agent-runtime/src/knowledge-bases` | `bases.ts`: what people and programs may do. `searching.ts`: the settings, and a search of a person. `ask.ts`: one question as the settings say it, the same for agents and people. `drafts.ts`: a drafted answer and its money. `rebuild.ts`: a new index. `keeper.ts`: reads what was brought, each file in a process of its own, and makes the version. `rights.ts`: who may what. `owners.ts`: the emails. `users.ts`: which agents search in it. `fill.ts`: a base for a test |
 | `packages/agent-runtime/migrations/0123_known_questions.sql`, `src/store/known-questions.ts`, `knowledge-measurements.ts` | The known questions and what was measured |
 | `packages/agent-runtime/src/knowledge-bases` | `known.ts`: what it means that the right part was found, and the numbers. `questions.ts`: the known questions. `measurements.ts`: beginning one and reading it. `measurer.ts`: does it in the background, and has a model write drafts. `for-decision.ts`: what a read that decides may use |
+| `packages/agent-runtime/migrations/0177_documents_from_runs.sql`, `src/store/knowledge-from-runs.ts`, `src/knowledge-bases/from-runs.ts`, `src/interpreter/keeping.ts` | The step that keeps a document: one row for each step of a run, what the base allows, the change and the signal that tells the run, and the step itself with the checks of the content |
+| `apps/agent-runtime/src/runs/kept-in-bases.ts` | What the page of a run has kept, and from which run a document came |
 | `packages/agent-runtime/src/connectors/knowledge` | How the gateway searches in a base, and `stand-in.ts` for a try of a draft |
 | `apps/agent-runtime/src/knowledge-part.ts`, `src/routes/knowledge-bases.ts`, `src/routes/knowledge-questions.ts`, `src/routes/knowledge-sources.ts` | All of it in the program, as `runtime.bases`, `runtime.questionsOfBases`, `runtime.measurements` and `runtime.sourcesOfBases`, and the routes |
 | `packages/agent-runtime/migrations/0137_knowledge_sources.sql`, `0141_links_of_pages.sql`, `src/store/knowledge-sources.ts` | The websites, their readings and their pages |
 | `packages/agent-runtime/src/knowledge-sources` | `sources.ts`: what people and programs may do. `keeper.ts`: which reading is whose turn. `website.ts`: one reading, page by page. `site.ts`: asks a site, with `robots.ts` and `gates.ts` for its rules and pauses. `page.ts`: the text of a page, in a process of its own. `settle.ts`: what became of each page, without a clock and without a database. `finish.ts`: the change of the base. `words.ts`: the reasons in sentences |
+| `packages/agent-runtime/src/knowledge-sources`: `look.ts`, `in-browser.ts`, `try-page.ts` | One page as a reading takes it and as **Try it with one page** shows it. `in-browser.ts` fetches for the browser. [ADR 0042](../adr/0042-the-runtime-fetches-for-the-browser.md) says why |
+| `packages/agent-runtime/src/box/readers.ts`, `infra/agent-runtime/browser/read.ts`, `in-page.ts` | The browsers that stay open for the pages of a source, and the program in the box |
+| `packages/agent-runtime/migrations/0195_how_pages_were_read.sql` | How each page was read |
+| `infra/dev/fake-drawn-site.ts` | Made-up websites that need their scripts, in three ways, and pages with everything that is odd on real ones. `bun run agents:dev --boxes --features=knowledge` has them at http://127.0.0.1:4166/app/, `/parts/0` and `/shop` |
 | `infra/dev/fake-website.ts` | A made-up site with everything that goes wrong on real ones: circles, doubles, redirects to places that nobody may ask, broken pages, pauses. `bun run agents:dev --features=knowledge` starts it on http://127.0.0.1:4166 |
 | `apps/agent-runtime/src/knowledge/question-table.ts`, `src/runs/search-of-run.ts` | The tables of questions and measurements, and what a run has asked |
 | `apps/agent-runtime/src/package-tests/bases.ts` | The bases of a test of a package |
 
-What a program holds in work is held for a minute and goes to another one when it ends in the middle: a document is never lost and never there twice. `packages/agent-runtime/src/knowledge-bases/__tests__/killed.integration.ts` ends a program 50 times while it reads 500 documents, `rebuild-killed.integration.ts` 50 times while it makes a new index, `measuring-killed.integration.ts` 50 times while it measures 200 questions, and `packages/agent-runtime/src/knowledge-sources/__tests__/killed.integration.ts` 50 times while it reads a website again and again.
+What a program holds in work is held for a minute and goes to another one when it ends in the middle: a document is never lost and never there twice. `packages/agent-runtime/src/knowledge-bases/__tests__/killed.integration.ts` ends a program 50 times while it reads 500 documents, `rebuild-killed.integration.ts` 50 times while it makes a new index, `scans-killed.integration.ts` 40 times while it reads two scans of 50 pages, `measuring-killed.integration.ts` 50 times while it measures 200 questions, and `packages/agent-runtime/src/knowledge-sources/__tests__/killed.integration.ts` 50 times while it reads a website again and again. `killed-in-browser.integration.ts` does the same with pages in browsers, 10 times, or as often as `KILLS=50` says.

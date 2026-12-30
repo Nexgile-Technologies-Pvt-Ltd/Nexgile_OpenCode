@@ -1,9 +1,11 @@
-/** Messages into Teams at the made-up Microsoft 365: in the name of a person, into a channel or a chat, with people who are named, and once. */
+/** Messages into Teams at the made-up Microsoft 365, with the first version of both actions, which workflows of before go on using: in the name of a person, into a channel or a chat, with people who are named, and once. */
 import { beforeEach, describe, expect, test } from 'bun:test'
 import type { JsonObject } from '../../../../contracts/index.ts'
 import { ADAM, EDDIE, INVOICES, MIA, microsoftWorld, OTTO } from './microsoft-world.ts'
 
-const w = microsoftWorld()
+const now = microsoftWorld()
+const first = (action: string, more: JsonObject = {}) => ({ ...(['post-in-channel', 'write-in-chat'].includes(action) && { operation: { app: 'microsoft-365', action, version: '1' } }), ...more })
+const w = Object.create(now, Object.fromEntries((['ask', 'done', 'out', 'callOf'] as const).map((name) => [name, { value: (action: string, input: JsonObject, more?: JsonObject) => (now[name] as (...all: unknown[]) => unknown)(action, input, first(action, more)) }]))) as typeof now
 const places = (): any[] => (w.apps.state('teams') as any).conversations
 const said = (place: string): any[] => places().find(({ id }) => id === place)?.messages ?? []
 const refused = async (action: string, input: JsonObject, words: string | RegExp, more: JsonObject = {}) => {
@@ -39,11 +41,14 @@ describe('where', () => {
   })
   test('the own chats, by who is in them, and nothing of what is written', async () => {
     expect(await w.out('find-chats', {})).toEqual([{ chat: expect.stringMatching(/^19:\w+@thread\.v2$/), name: 'Refunds', kind: 'group', people: expect.arrayContaining([MIA, EDDIE]), changedAt: expect.any(String), link: expect.any(String) }])
+    w.later(2_000)
     expect(await w.out('find-chats', { words: 'REFUND nora' })).toHaveLength(1)
+    w.later(2_000)
     const { chat } = await w.out('write-in-chat', { person: EDDIE, text: 'Secret words' })
     const [, ...found] = await w.out('find-chats', { words: 'eddie' })
     expect(found).toEqual([{ chat, name: null, kind: 'two', people: expect.arrayContaining([MIA, EDDIE]), changedAt: expect.any(String), link: expect.any(String) }])
     expect(JSON.stringify(found)).not.toContain('Secret')
+    w.later(2_000)
     expect(await w.out('find-chats', { words: 'adam' })).toEqual([])
     await w.signIn('adam')
     expect(await w.out('find-chats', {})).toEqual([])

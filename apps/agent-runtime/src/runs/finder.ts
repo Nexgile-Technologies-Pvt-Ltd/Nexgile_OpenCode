@@ -4,7 +4,7 @@
  */
 import { PROOFS, PROOFS_OF_RUNS } from '@nexgile/agent-spec/content-rules'
 import { startOfDay, endOfDay, windowOf, dayAfter, dayOf } from '@nexgile/agent-runtime/ledger'
-import { type AreaTx, LONGEST_TAG, oldestRunAt, type RunFinder } from '@nexgile/agent-runtime/store'
+import { type AreaTx, LONGEST_TAG, oldestRunAt, type PartOfPackage, RUN_HAS, type RunAsk, type RunFinder, type RunHas, type RunState, type StarterKind } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
@@ -25,6 +25,10 @@ export const MOST_BARS = 400
 
 /** Of a run whose use counts for no cost centre. The id of one begins with a letter or a digit. */
 export const NO_CENTRE = '-'
+/** The same for the chat program and the language of a message: there is none, or nobody could tell it. */
+export const NONE = '-'
+/** So many values one field can have. */
+export const MOST_VALUES = 50
 
 /** A text of one line that can be read. */
 export const Tag = z.string().trim().min(1).max(LONGEST_TAG).regex(/^[^\p{Cc}\p{Cf}\p{Cs}]*$/u, 'has signs in it that nobody can see')
@@ -32,7 +36,34 @@ export const Tag = z.string().trim().min(1).max(LONGEST_TAG).regex(/^[^\p{Cc}\p{
 const Moment = z.union([Day, z.iso.datetime()], { error: 'is not a day such as 2026-12-24 and not a moment such as 2026-12-24T09:00:00.000Z' })
 const NoMore = z.string().regex(/^\d{1,9}(?:\.\d{1,9})?$/, 'is not an amount such as 0.50')
 
-/** What can be asked of a run, all of it as text, as it stands in an address. */
+/** One of these: with a comma between two of them, or with the end of a line where a value can hold a comma. What is wrong is told of the field itself. */
+const several = <Out>(one: z.ZodType<Out, string>, between: ',' | '\n' = ',') => z.string().transform((text, ctx): Out[] => {
+  const parts = [...new Set(text.split(between))]
+  const read = parts.map((part) => one.safeParse(part))
+  const wrong = read.findIndex(({ success }) => !success)
+  if (wrong >= 0) ctx.addIssue({ code: 'custom', message: `${parts.length > 1 ? `has "${parts[wrong]!.slice(0, 60)}", which ` : ''}${read[wrong]!.error!.issues[0]!.message}` })
+  if (parts.length > MOST_VALUES) ctx.addIssue({ code: 'custom', message: `has more than ${MOST_VALUES} values` })
+  return read.flatMap(({ data }) => (data === undefined ? [] : [data]))
+})
+/** Something of a package. In front of it can stand its package: `refunds/clerk`. */
+const PartName = Id.transform((text): PartOfPackage => {
+  const at = text.indexOf('/')
+  return at > 0 && at < text.length - 1 ? { package: text.slice(0, at), id: text.slice(at + 1) } : { id: text }
+})
+const Owner = z.string().regex(/^(?:person|api):/, 'is not a person such as person:… or a key such as api:…').transform((text) => ({ kind: text.slice(0, text.indexOf(':')) as 'person' | 'api', id: text.slice(text.indexOf(':') + 1) })).pipe(z.object({ kind: z.enum(['person', 'api']), id: Id }))
+const Has = z.string().transform((text) => (text.startsWith('-') ? { not: true, has: text.slice(1) } : { not: false, has: text })).pipe(z.object({ not: z.boolean(), has: z.enum(RUN_HAS) }))
+/** An empty text is no number, and not 0. */
+const written = <T extends z.ZodType>(number: T) => z.preprocess((text) => (text === '' ? 'nothing' : text), number)
+const Whole = written(z.coerce.number().int().min(0).max(1e12))
+const Score = written(z.coerce.number().min(1).max(5))
+/** What can be asked the other way round. */
+export const NEGATABLE = ['package', 'workflow', 'agent', 'release', 'state', 'who', 'startedBy', 'model', 'tool', 'error', 'tag', 'costCentre', 'proof', 'conversation', 'case', 'mark', 'channel', 'language'] as const
+export type Negatable = (typeof NEGATABLE)[number]
+
+/**
+ * What can be asked of a run, all of it as text, as it stands in an address. Everything that is asked has to hold. A field with several values asks for one of
+ * them (SEE-2): with a comma between two, and with the end of a line in a tag, a model and a cost centre, whose names can hold a comma.
+ */
 export const FINDER = {
   /** The beginning of the key of a case, a whole receipt, or the id of a run. */
   search: Search.optional(),
@@ -44,38 +75,69 @@ export const FINDER = {
   from: Moment.optional(),
   /** Made on this day at the latest, or before this moment. */
   to: Moment.optional(),
-  package: Id.optional(),
-  workflow: Id.optional(),
+  package: several(Id).optional(),
+  /** Also with its package in front of it, such as `refunds/refund`. So are the agents and the tools. */
+  workflow: several(PartName).optional(),
   /** One that has asked a model in the run, or works on it from outside. */
-  agent: Id.optional(),
+  agent: several(PartName).optional(),
   /** The id of a release. */
-  release: Id.optional(),
+  release: several(Id).optional(),
   state: z.string().transform((text) => text.split(',')).pipe(z.array(z.enum(STATES))).optional(),
   /** `person:` or `api:` with an id: whoever has started the run, or in whose name it works, with the runs that these have started. */
-  who: z.string().regex(/^(?:person|api):/, 'is not a person such as person:… or a key such as api:…').transform((text) => ({ kind: text.slice(0, text.indexOf(':')) as 'person' | 'api', id: text.slice(text.indexOf(':') + 1) })).pipe(z.object({ kind: z.enum(['person', 'api']), id: Id })).optional(),
-  startedBy: z.enum(STARTS).optional(),
+  who: several(Owner).optional(),
+  startedBy: several(z.enum(STARTS)).optional(),
   /** The connection, `/` and the name of the model, or `*`: it has asked any of them. */
-  model: z.string().min(1).max(500).optional(),
+  model: several(z.string().min(1).max(500), '\n').optional(),
   /** The id of a read or an action. */
-  tool: Id.optional(),
+  tool: several(PartName).optional(),
   /** It has worked for longer than so many milliseconds, without the times at which it waited. */
-  longerThanMs: z.coerce.number().int().min(0).max(1e12).optional(),
+  longerThanMs: Whole.optional(),
   /** Its models have cost more, in US dollars. */
   dearerThanUsd: NoMore.optional(),
   /** The code of its error. */
-  error: Id.optional(),
+  error: several(Id).optional(),
   /** Whoever has only a role that a package names sees no tags, so none of their runs has one. */
-  tag: Tag.optional(),
+  tag: several(Tag, '\n').optional(),
   /** The id of a cost centre that the use of the run counts for, or `-`: it has none. */
-  costCentre: Tag.optional(),
+  costCentre: several(Tag, '\n').optional(),
   /** What stands in its record: a text in which something was found, what a person approved or answered, what a rule decided, a stop, or a fault. */
-  proof: z.enum(PROOFS_OF_RUNS).optional(),
+  proof: several(z.enum(PROOFS_OF_RUNS)).optional(),
+  /**
+   * What one of the numbers above the runs is counted from: a time that is over, a first word, tokens, a cost, a conversation, a person who started it
+   * or in whose name it works, the score of a judge, a wait for a person, a call of a tool, or something that a cache saved. Whoever has only a role
+   * that a package names sees no scores, so none of their runs has one. `file`: one came in with it, or was written in it. Of several, all have to
+   * hold, and `-` in front of one says that it has none: `file,-wait`.
+   */
+  has: several(Has).optional(),
+  /** The ids of conversations: their answers, and the runs that these have started. */
+  conversation: several(Id).optional(),
+  /** The ids of cases. */
+  case: several(Id).optional(),
+  /** Its models have used more tokens, those that went in and those that came out together, and fewer. */
+  moreTokensThan: Whole.optional(),
+  fewerTokensThan: Whole.optional(),
+  /** Of the tokens that came out: more of them for thinking. A vendor that does not tell them has none here. */
+  moreThinkingThan: Whole.optional(),
+  /** More milliseconds went by until a person could read the first word. */
+  firstWordOverMs: Whole.optional(),
+  /** What judges gave it, from 1 to 5, both with it. Whoever has only a role that a package names sees no scores and no marks, so none of their runs has one. */
+  scoreFrom: Score.optional(),
+  scoreTo: Score.optional(),
+  /** One person at least has marked it as good, or as bad. */
+  mark: several(z.enum(['good', 'bad'])).optional(),
+  /** The chat program over which the message came that it answers, such as `slack`. `-`: over none. */
+  channel: several(Id).optional(),
+  /** The language of that message, such as `de`. `-`: there is no message, or it was too short to tell. */
+  language: several(z.string().regex(/^(?:[a-z]{2}|-)$/, 'is not a language such as de')).optional(),
+  /** The names of fields of this filter that are asked the other way round: `not=agent,tag` finds the runs of all other agents that have none of these tags. */
+  not: several(z.enum(NEGATABLE)).optional(),
 } as const
 const Finder = z.object(FINDER)
 export type FinderQuery = z.output<typeof Finder>
 
-/** The fields that the list did not have before. */
-export const asksMore = (query: FinderQuery): boolean => (['last', 'from', 'to', 'agent', 'release', 'who', 'startedBy', 'model', 'tool', 'longerThanMs', 'dearerThanUsd', 'error', 'tag', 'costCentre', 'proof'] as const).some((field) => query[field] !== undefined)
+/** The list has always known these, each with one value. All others are found in the facts of the runs (OBS-1). */
+export const asksMore = ({ search: _search, endedWithinHours: _ended, state: _state, package: name, workflow, ...query }: FinderQuery): boolean =>
+  (name?.length ?? 0) > 1 || (workflow?.length ?? 0) > 1 || workflow?.[0]?.package !== undefined || Object.values(query).some((value) => value !== undefined)
 
 const isDay = (text: string): boolean => text.length === 10
 const dayStart = (day: string, timeZone: string): Date => {
@@ -100,11 +162,52 @@ export function timesOf({ last, from, to }: Pick<FinderQuery, 'last' | 'from' | 
 }
 
 /** The runs that a filter asks for, of those that the caller may see. */
-export function finderOf({ search, endedWithinHours, last, from, to, package: name, workflow, agent, release, state, who, startedBy, model, tool, longerThanMs, dearerThanUsd, error, tag, costCentre, proof }: FinderQuery, { caller, area, timeZone, now }: { caller: Caller; area: string; timeZone: string; now: Date }): RunFinder {
-  // of a tag they would learn that somebody has put it on their run
-  const isHidden = tag !== undefined && !seesAllRuns(caller, area)
+export function finderOf(query: FinderQuery, { caller, area, timeZone, now }: { caller: Caller; area: string; timeZone: string; now: Date }): RunFinder {
+  const { search, endedWithinHours, last, from, to, longerThanMs, dearerThanUsd, has = [], scoreFrom, scoreTo } = query
+  const seesAll = seesAllRuns(caller, area)
+  // of a tag or a mark they would learn that somebody has put it on their run, and of a score that a judge looked at it
+  const isHidden = (field: string): boolean => !seesAll && ['tag', 'mark', 'score'].includes(field)
+  const asks: RunAsk[] = []
+  const single: Partial<RunFinder> = {}
+  /** One value as the store has always taken it, and everything else as what the store calls an ask. */
+  const ask = <T>(field: Negatable, one: (value: T) => Partial<RunFinder> | null, more: (values: T[]) => RunAsk): void => {
+    const values = query[field] as T[] | undefined
+    if (values === undefined) return
+    const isNot = query.not?.includes(field) ?? false
+    const alone = !isNot && !isHidden(field) && values.length === 1 ? one(values[0]!) : null
+    if (alone) Object.assign(single, alone)
+    else asks.push({ ...(isHidden(field) ? { by: 'nothing' } : more(values)), ...(isNot && { not: true }) } as RunAsk)
+  }
+  const ofPackage = (field: 'workflow' | 'agent' | 'tool'): void => ask<PartOfPackage>(field, (one) => (one.package === undefined ? { [field]: one.id } : null), (any) => ({ by: field, any }))
+  const orNone = (values: readonly string[]): Array<string | null> => values.map((value) => (value === NONE ? null : value))
+  ask<string>('package', (one) => ({ package: one }), (any) => ({ by: 'package', any }))
+  ofPackage('workflow')
+  ofPackage('agent')
+  ofPackage('tool')
+  ask<string>('release', (releaseId) => ({ releaseId }), (any) => ({ by: 'release', any }))
+  if (query.state !== undefined && !query.not?.includes('state')) single.states = query.state
+  else ask<RunState>('state', () => null, (any) => ({ by: 'state', any }))
+  ask<{ kind: 'person' | 'api'; id: string }>('who', (who) => ({ who }), (any) => ({ by: 'who', any }))
+  ask<StarterKind>('startedBy', (startedBy) => ({ startedBy }), (any) => ({ by: 'startedBy', any }))
+  ask<string>('model', (model) => ({ model }), (any) => ({ by: 'model', any }))
+  ask<string>('error', (error) => ({ error }), (any) => ({ by: 'error', any }))
+  ask<string>('tag', (tag) => ({ tag }), (any) => ({ by: 'tag', any }))
+  ask<string>('costCentre', (centre) => ({ costCentre: centre === NO_CENTRE ? null : centre }), (any) => ({ by: 'costCentre', any: orNone(any) }))
+  ask<keyof typeof PROOFS>('proof', (proof) => ({ events: PROOFS[proof] }), (any) => ({ by: 'events', any: any.flatMap((proof) => PROOFS[proof]) }))
+  ask<string>('conversation', () => null, (any) => ({ by: 'conversation', any }))
+  ask<string>('case', () => null, (any) => ({ by: 'case', any }))
+  ask<'good' | 'bad'>('mark', () => null, (any) => ({ by: 'mark', any }))
+  ask<string>('channel', () => null, (any) => ({ by: 'channel', any: orNone(any) }))
+  ask<string>('language', () => null, (any) => ({ by: 'language', any: orNone(any) }))
+  for (const { has: one, not } of has) asks.push({ ...(isHidden(one) ? { by: 'nothing' } : { by: 'has', any: [one as RunHas] }), ...(not && { not: true }) } as RunAsk)
+  const { moreTokensThan, fewerTokensThan, moreThinkingThan, firstWordOverMs } = query
+  if (moreTokensThan !== undefined || fewerTokensThan !== undefined) asks.push({ by: 'tokens', more: moreTokensThan, less: fewerTokensThan })
+  if (moreThinkingThan !== undefined) asks.push({ by: 'thinking', more: moreThinkingThan })
+  if (firstWordOverMs !== undefined) asks.push({ by: 'firstWordMs', more: firstWordOverMs })
+  if (scoreFrom !== undefined || scoreTo !== undefined) asks.push(isHidden('score') ? { by: 'nothing' } : { by: 'score', from: scoreFrom, to: scoreTo })
   return {
-    ...timesOf({ last, from, to }, timeZone, now), text: search, endedAfter: endedWithinHours === undefined ? undefined : new Date(now.getTime() - endedWithinHours * HOUR_MS), package: name, workflow, agent, releaseId: release, states: isHidden ? [] : state, who, startedBy, model, tool, longerThanMs, dearerThanUsd, error, tag: isHidden ? undefined : tag, costCentre: costCentre === NO_CENTRE ? null : costCentre, events: proof && PROOFS[proof], ...runsOf(caller, area),
+    ...timesOf({ last, from, to }, timeZone, now), text: search, endedAfter: endedWithinHours === undefined ? undefined : new Date(now.getTime() - endedWithinHours * HOUR_MS), longerThanMs, dearerThanUsd, ...single,
+    ...(asks.length > 0 && { asks }), ...runsOf(caller, area),
   }
 }
 

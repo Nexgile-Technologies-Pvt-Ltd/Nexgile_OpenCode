@@ -168,7 +168,7 @@ export function TopicsView({ value, at, rights: given, busy, problem, onAction, 
           <p className="min-w-0 wrap-anywhere" data-topic-systems={value.systems.join(' ')}>
             {value.systems.length === 0 ? t('specs.topics.systems.none') : t(value.isSystemsChosen ? 'specs.topics.systems.chosen' : 'specs.topics.systems.byAgent', { systems })}
           </p>
-          {rights.edit && <SecondaryButton disabled={busy} onClick={onSystems} data-topic-systems-change="">{t(value.systems.length === 0 ? 'specs.topics.systems.choose' : 'specs.topics.systems.change')}</SecondaryButton>}
+          {rights.edit && <SecondaryButton className="h-8 !px-2.5 text-label-sm pointer-coarse:h-11" disabled={busy} onClick={onSystems} data-topic-systems-change="">{t(value.systems.length === 0 ? 'specs.topics.systems.choose' : 'specs.topics.systems.change')}</SecondaryButton>}
         </div>
         <p data-topics-checked={value.checkedAt ?? ''}>
           {value.checkedAt === null ? t('specs.topics.neverChecked') : t(value.checkedByName ? 'specs.topics.checkedBy' : 'specs.topics.checkedOn', { date: formatDate(value.checkedAt), name: value.checkedByName ?? '' })}

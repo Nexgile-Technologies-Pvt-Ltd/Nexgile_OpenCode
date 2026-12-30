@@ -675,6 +675,29 @@
             "remove_file"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "git": {
+              "type": "string",
+              "enum": [
+                "push",
+                "open_pull_request",
+                "answer_review"
+              ],
+              "description": "What is done in a repository: \"open_pull_request\" pushes the branch of the agent and opens a pull request for it, \"push\" sends more commits to one that is open, \"answer_review\" writes a comment there. Nothing merges, and nothing is pushed with force."
+            },
+            "new_branch": {
+              "type": "boolean",
+              "const": true,
+              "description": "Only for \"push\": also a branch for which no pull request is open. For a server without pull requests. Without it, such a push is refused."
+            }
+          },
+          "required": [
+            "git"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -1798,6 +1821,46 @@
                           "maxLength": 10000,
                           "description": "The text of the email, without a greeting and without a link: the Runtime writes both."
                         },
+                        "facts": {
+                          "minItems": 1,
+                          "maxItems": 10,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "label": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "description": "What it is: \"Price\"."
+                              },
+                              "value": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 10000,
+                                "description": "The value: \"${steps.offer.output.total}\". One that is empty is left out."
+                              }
+                            },
+                            "required": [
+                              "label",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "What the question is about, one line for each: [{ label: Price, value: \"${steps.offer.output.total}\" }]. They stand below the text of the email, and on the page."
+                        },
+                        "button": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "What stands on the button of the email: \"Yes, it is right\". It opens the page, where the person answers. Without it: \"Open and answer\"."
+                        },
+                        "no": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "The words of the link below the button, for whoever says no: \"No, something is wrong\". It opens the page too."
+                        },
                         "page": {
                           "type": "string",
                           "minLength": 1,
@@ -1826,6 +1889,46 @@
                           "minLength": 1,
                           "maxLength": 10000,
                           "description": "The text of the email, without a greeting and without a link: the Runtime writes both."
+                        },
+                        "facts": {
+                          "minItems": 1,
+                          "maxItems": 10,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "label": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "description": "What it is: \"Price\"."
+                              },
+                              "value": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 10000,
+                                "description": "The value: \"${steps.offer.output.total}\". One that is empty is left out."
+                              }
+                            },
+                            "required": [
+                              "label",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "What the question is about, one line for each: [{ label: Price, value: \"${steps.offer.output.total}\" }]. They stand below the text of the email, and on the page."
+                        },
+                        "button": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "What stands on the button of the email: \"Yes, it is right\". It opens the page, where the person answers. Without it: \"Open and answer\"."
+                        },
+                        "no": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "The words of the link below the button, for whoever says no: \"No, something is wrong\". It opens the page too."
                         },
                         "page": {
                           "type": "string",
@@ -1857,6 +1960,12 @@
                     ]
                   },
                   "description": "Kinds of values that may stand in this email: \"amount\", \"person\" for what is personal, \"text\" for any other text. The area has to allow them too. Days, whole numbers, choices and the number of a thing need no word."
+                },
+                "design": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]*$",
+                  "maxLength": 64,
+                  "description": "The design of the organization in which people outside get this email and see the page behind it, by its name. Without it, or where an area has none of this name: the one that the area has chosen."
                 }
               },
               "required": [
@@ -1870,7 +1979,7 @@
               "properties": {
                 "people": {
                   "minItems": 1,
-                  "maxItems": 5,
+                  "maxItems": 20,
                   "type": "array",
                   "items": {
                     "type": "object",
@@ -1892,6 +2001,12 @@
                         "minLength": 1,
                         "maxLength": 10000,
                         "description": "\"en\" or \"de\", fixed or from the case. Without it, or when there is no text in it: the first language of the email."
+                      },
+                      "group": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "To which group this person belongs, such as \"Purchasing\". For \"enough: each_group\"."
                       }
                     },
                     "required": [
@@ -1899,7 +2014,35 @@
                     ],
                     "additionalProperties": false
                   },
-                  "description": "Who is asked. The answer of one of them is enough."
+                  "description": "Who is asked. Without \"enough\", the answer of one of them is enough."
+                },
+                "enough": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "one",
+                        "all",
+                        "each_group"
+                      ]
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 20
+                    }
+                  ],
+                  "description": "How many of them have to say yes: \"one\", a number such as 3, \"all\", or \"each_group\" for one of each group. It ends with the last yes that it needs, or as soon as too many have said no, and the others hear that it is settled. Without it, the first answer counts, a no too."
+                },
+                "remind": {
+                  "type": "string",
+                  "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                  "description": "So long after the email, whoever has not answered is reminded once. Without it: after half of the time."
+                },
+                "end": {
+                  "type": "string",
+                  "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                  "description": "So long after the email, their link ends, and people of the area are asked. Not longer than the deadline, which holds without it."
                 },
                 "files": {
                   "minItems": 1,

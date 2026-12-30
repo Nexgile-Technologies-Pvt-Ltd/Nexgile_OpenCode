@@ -480,7 +480,8 @@ test('a Viewer uses the prototype but cannot replace it; Suggesting (an Editor\'
   await expectNoDocumentAction(editor, 'attachments.insert-embed')
   const before = await untilStored(team, documentId, () => true, 'the document')
   // far down the document, where its top is out of sight, the reason is still in sight
-  await editor.locator('main').evaluate((main) => { main.scrollTop = main.scrollHeight })
+  await editor.locator('[data-frame-scroll]').evaluate((text) => { text.scrollTop = text.scrollHeight })
+  expect(await editor.locator('[data-frame-scroll]').evaluate((text) => text.scrollTop)).toBeGreaterThan(0)
   await dropFile(editor, 'second.html', CHECKOUT)
   await expect(editor.locator('[data-edit-refused="specs.editor.embeds.editingOnly"]')).toContainText(en('specs.editor.embeds.editingOnly'))
   await expect(editor.locator('[data-edit-refused="specs.editor.embeds.editingOnly"]')).toBeInViewport()

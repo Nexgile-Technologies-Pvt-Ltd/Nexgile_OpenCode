@@ -51,6 +51,21 @@ export async function unseal<T>(env: Pick<ClassEnv, 'decryptForOrg'>, tx: OrgTx,
   return JSON.parse(new TextDecoder().decode(await env.decryptForOrg(tx, { label, id }, unpackEncrypted(new Uint8Array(value))))) as T
 }
 
+const KEPT_PAGE = 100
+/** A new branch gets the cases of the one that it is made from (BLD-8), with the classes that people marked. */
+export async function copyCases(env: Pick<ClassEnv, 'encryptForOrg' | 'decryptForOrg'>, tx: OrgTx, from: string, to: string): Promise<void> {
+  for (let after: string | null = null; ; ) {
+    const page: db.KeptCase[] = await db.keptCases(tx, from, after, KEPT_PAGE)
+    for (const row of page) {
+      const id = Bun.randomUUIDv7()
+      const [about, content] = [await unseal<unknown>(env, tx, CASE_ABOUT_LABEL, row.id, row.about), await unseal<unknown>(env, tx, CASE_LABEL, row.id, row.content)]
+      await db.insertKept(tx, to, { ...row, id, about: await seal(env, tx, CASE_ABOUT_LABEL, id, about), content: await seal(env, tx, CASE_LABEL, id, content) })
+    }
+    if (page.length < KEPT_PAGE) return
+    after = page.at(-1)!.id
+  }
+}
+
 const textOf = (of: unknown): string => (typeof of === 'string' ? of : JSON.stringify(of))
 /** Of data the list shows the values alone: `{"subject": "Chairs"}` is "Chairs". */
 const wordsOf = (of: unknown): string => (of === null || typeof of !== 'object' ? String(of ?? '') : Object.values(of).map(wordsOf).filter(Boolean).join(' · '))

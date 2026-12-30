@@ -595,6 +595,8 @@ export interface StepRow {
   endedAt: Date | null
   /** The run that has done it, when this one has only taken over the result. */
   takenFrom: string | null
+  /** What it gave left the record, because the terms of a system do not allow to keep it. Then `output` has null in its place. */
+  outputLeftAt: Date | null
 }
 
 interface RawStep {
@@ -614,6 +616,7 @@ interface RawStep {
   started_at: Date
   ended_at: Date | null
   taken_from: string | null
+  output_left_at: Date | null
 }
 
 const toStep = (runId: string, row: RawStep): StepRow => ({
@@ -629,12 +632,13 @@ const toStep = (runId: string, row: RawStep): StepRow => ({
   startedAt: row.started_at,
   endedAt: row.ended_at,
   takenFrom: row.taken_from,
+  outputLeftAt: row.output_left_at,
 })
 
 /** The steps of a run in the order of their start. */
 export async function listSteps(tx: AreaTx, runId: string): Promise<StepRow[]> {
   const rows = await sqlOf(tx)<RawStep>`
-    select key, attempt, step, kind, state, input::text as input, input_digest, input_size, output::text as output, output_digest, output_size, error::text as error, trim_scale(cost_usd + cost_rest)::text as cost_usd, started_at, ended_at, taken_from
+    select key, attempt, step, kind, state, input::text as input, input_digest, input_size, output::text as output, output_digest, output_size, error::text as error, trim_scale(cost_usd + cost_rest)::text as cost_usd, started_at, ended_at, taken_from, output_left_at
     from run_steps where area_id = ${tx.area} and run_id = ${runId} order by started_at, key, attempt`
   return rows.map((row) => toStep(runId, row))
 }
@@ -661,11 +665,12 @@ export async function askedFor(tx: AreaTx, runId: string): Promise<string | null
 /**
  * What a step was given, the last time that it began. Without `input`: it has not begun, or it was given nothing. `taken`: this run has the
  * result from that one, which has done the step and was given this, and what came out. `actionId`: the last attempt in the ledger of an action that the
- * step has asked for itself, as a step of a workflow does; what an agent asked for has the record.
+ * step has asked for itself, as a step of a workflow does; what an agent asked for has the record. `hasLeft`: something of it left the record, because
+ * the terms of a system do not allow to keep it.
  */
-export async function inputOfStep(tx: AreaTx, runId: string, key: string): Promise<{ input: Kept | undefined; taken: { runId: string; output: Kept | undefined } | null; actionId: string | null }> {
-  const read = async (id: string) => one(await sqlOf(tx)<Pick<RawStep, 'input' | 'input_digest' | 'input_size' | 'output' | 'output_digest' | 'output_size' | 'taken_from'>>`
-    select input::text as input, input_digest, input_size, output::text as output, output_digest, output_size, taken_from
+export async function inputOfStep(tx: AreaTx, runId: string, key: string): Promise<{ input: Kept | undefined; hasLeft: boolean; taken: { runId: string; output: Kept | undefined } | null; actionId: string | null }> {
+  const read = async (id: string) => one(await sqlOf(tx)<Pick<RawStep, 'input' | 'input_digest' | 'input_size' | 'output' | 'output_digest' | 'output_size' | 'taken_from'> & { has_left: boolean; output_has_left: boolean }>`
+    select input::text as input, input_digest, input_size, output::text as output, output_digest, output_size, taken_from, input_left_at is not null as has_left, output_left_at is not null as output_has_left
     from run_steps where area_id = ${tx.area} and run_id = ${id} and key = ${key} order by attempt desc limit 1`)
   const row = await read(runId)
   const from = row?.taken_from ?? null
@@ -674,6 +679,7 @@ export async function inputOfStep(tx: AreaTx, runId: string, key: string): Promi
     select id from action_attempts where area_id = ${tx.area} and run_id = ${from ?? runId} and request_key = ${key} and undoes is null order by claimed_at desc limit 1`)
   return {
     actionId: action?.id ?? null,
+    hasLeft: done?.has_left === true || (from !== null && row!.output_has_left),
     input: done ? fromColumns(`runs/${from ?? runId}`, done.input, done.input_digest, done.input_size) : undefined,
     taken: from === null ? null : { runId: from, output: fromColumns(`runs/${runId}`, row!.output, row!.output_digest, row!.output_size) },
   }
@@ -682,7 +688,7 @@ export async function inputOfStep(tx: AreaTx, runId: string, key: string): Promi
 /** One attempt of a step. Asked for by its whole key: a run can have 100,000 steps, and asks this at the end of each. */
 export async function getStep(tx: AreaTx, runId: string, { key, attempt }: Pick<StepRow, 'key' | 'attempt'>): Promise<StepRow | null> {
   const row = one(await sqlOf(tx)<RawStep>`
-    select key, attempt, step, kind, state, input::text as input, input_digest, input_size, output::text as output, output_digest, output_size, error::text as error, trim_scale(cost_usd + cost_rest)::text as cost_usd, started_at, ended_at, taken_from
+    select key, attempt, step, kind, state, input::text as input, input_digest, input_size, output::text as output, output_digest, output_size, error::text as error, trim_scale(cost_usd + cost_rest)::text as cost_usd, started_at, ended_at, taken_from, output_left_at
     from run_steps where area_id = ${tx.area} and run_id = ${runId} and key = ${key} and attempt = ${attempt}`)
   return row ? toStep(runId, row) : null
 }

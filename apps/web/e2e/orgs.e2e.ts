@@ -10,6 +10,7 @@ import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test } from './support/fixtures.ts'
 import { ConsoleGuard } from './support/guards.ts'
+import { pressUntilFocused } from './support/keys.ts'
 import { recordOrg, signedInRequestContext } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { en, expectCsrfOnEveryCall, recordUnsafeApiCalls } from './support/session-checks.ts'
@@ -179,7 +180,7 @@ test('with two organisations, the switcher changes the URL and the current organ
 
   // Arrow down to the test's organisation (other tests' organisations of this owner may be listed too)
   const target = menu.getByRole('menuitemradio', { name: new RegExp(org.name) })
-  for (let i = 0; i < 40 && !(await target.evaluate(el => el === document.activeElement)); i++) await page.keyboard.press('ArrowDown')
+  await pressUntilFocused(target, 'ArrowDown', 40)
   await expect(target).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/home`)

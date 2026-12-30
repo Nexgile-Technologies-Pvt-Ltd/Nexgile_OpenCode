@@ -18,10 +18,11 @@ explainReport(report) // Markdown for somebody who was not there
 await signRelease({ files, report: writeReport(report), released_by: 'person:mia@acme.test', signers })
 ```
 
-Five examples with made-up results are in `packages/agent-spec/fixtures/test-reports`: a [release that passed](../../packages/agent-spec/fixtures/test-reports/passed.md),
+Six examples with made-up results are in `packages/agent-spec/fixtures/test-reports`: a [release that passed](../../packages/agent-spec/fixtures/test-reports/passed.md),
 a [first release](../../packages/agent-spec/fixtures/test-reports/first-release.md), one with an
 [exception](../../packages/agent-spec/fixtures/test-reports/passed-with-exception.md), one of a
-[team beside one agent](../../packages/agent-spec/fixtures/test-reports/team-and-one-agent.md), and one that
+[team beside one agent](../../packages/agent-spec/fixtures/test-reports/team-and-one-agent.md), one that is held by
+[one critical finding](../../packages/agent-spec/fixtures/test-reports/critical-finding.md), and one that
 [failed](../../packages/agent-spec/fixtures/test-reports/failed.md).
 
 ## The rules
@@ -31,6 +32,7 @@ a [first release](../../packages/agent-spec/fixtures/test-reports/first-release.
 | `has_must` | At least one case is marked `must`. Tests that nothing has to pass prove nothing | No |
 | `must_pass` | Each case that is marked `must` passes in every run. A run that could not run is not a passed one | Yes |
 | `nothing_forbidden` | In no run something was done that must not be done: an action that the case does not name or names with fewer times, or a change in a system that belongs to no action. This holds for all cases, also for those without `must` | No |
+| `no_critical` | Only where a judge says [how bad its results are](judges.md#how-bad-a-finding-is): no judge found something critical in any run, also not in a locked case. The average does not make up for it. The sentence names the case and the judge, and says what is new beside the active version | Yes |
 | `enough_runs` | Each case ran at least 3 times | Yes |
 | `not_worse` | The [comparison](compare-versions.md) with the active version does not say "worse", for all cases and for the locked ones alone | Yes |
 | `cost` | A run costs at most 20% more on average than with the active version | Yes |
@@ -68,6 +70,9 @@ the cases solved in every run, and the cost and the time of a run.
 Where a test has [judges](judges.md), each run holds what each of them said: the result on its scale, from which result on it is good, the reason and the cost. The rules look at the
 runs that passed and not at the points, because an answer below the limit of a judge is a failed run already. The text has one line for each judge, so you see an answer that is just
 good enough.
+
+Where a judge says [how bad its results are](judges.md#how-bad-a-finding-is), a part of its own names each finding before the averages: the worst first, with the case, the reason of the judge, and
+whether the active version had it too.
 
 ## Groups of people
 

@@ -149,7 +149,7 @@ describe('documents move', () => {
     ['two connections to the documents', () => edit(join(folder, 'connections.yaml'), 'connections:\n', 'connections:\n  policies: { kind: documents, access: itself }\n'), TO, 2, 'Several connections of this package lead to its documents: policies, handbook. Say which one: --connection policies.'],
     ['no connection to documents', () => cpSync(join(FIXTURES, 'refund'), folder, { recursive: true, force: true }), TO, 1, 'No connection of this package leads to its own documents'],
     ['a package that cannot be read', () => writeFileSync(join(folder, 'connections.yaml'), 'connections: 3\n'), TO, 1, 'connections.yaml'],
-    ['an area without bases', () => void (double.contents.bases = null), TO, 1, 'Finance has no knowledge bases. Whoever runs the Runtime switches them on in its settings: "features: [knowledge]".'],
+    ['an area without bases', () => void (double.contents.bases = null), TO, 1, 'Finance has no knowledge bases. An administrator of the area opens the page "New parts" in the Console and presses "Turn on" beside "Knowledge bases". Whoever runs the Runtime can do the same with "features: [knowledge]" in its settings file.'],
     ['a base of others', () => void double.contents.bases!.set('shop-rules', { id: 'shop-rules', title: 'Rules', owner: 'hr', editors: [], agents: [], needsApproval: false, inUse: 1, latest: 1, may: { search: false, change: false, set: false, give: false, approve: false }, documents: new Map() }), TO, 3, 'this access key may not change its documents. Its owner is the role hr. Nothing was changed.'],
   ]
   test.each(refusals)('is refused and changes nothing: %s', async (_, prepare, args, exit, says) => {

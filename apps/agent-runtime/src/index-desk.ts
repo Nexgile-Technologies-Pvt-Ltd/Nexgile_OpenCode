@@ -7,7 +7,7 @@ import { createHmac, randomBytes } from 'node:crypto'
 import type { SettingAnswer, SettingsDesk } from '@nexgile/agent-runtime/area-settings'
 import { type CompanyIndexSettings, aboutStore, connectionOfBase, IndexAway, LEAST_REASON, StoreProblem } from '@nexgile/agent-runtime/connectors/company-index'
 import type { Clock, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
-import { type NotUsable, type OwnIndexNow, type OwnIndexWriter, type TriedIndex, type TriedOwn, whyNotUsable } from '@nexgile/agent-runtime/search'
+import { type IndexThere, type NotUsable, type OwnIndexNow, type OwnIndexWriter, type TriedIndex, type TriedOwn, whyNotUsable } from '@nexgile/agent-runtime/search'
 import { getBase, listBases, listShelfModels, listSources, sizeOfVectors, type Store } from '@nexgile/agent-runtime/store'
 import type { CompanyIndexes } from './company-indexes.ts'
 import type { ConnectionAnswer, SavedConnections } from './saved-connections.ts'
@@ -17,18 +17,31 @@ export interface IndexToTry {
   /** Without `base`: that one is said beside it. */
   settings: JsonObject
   secret: Readonly<Record<string, string>> | null
+  /** The secret of the area that it uses in place of one of its own (`ConnectionToSave.named`). */
+  named?: Readonly<Record<string, string | null>> | undefined
   replaces: number | null
   by: string
+  /** The same person with their roles: only what they may see themself is named. */
+  reader: readonly string[]
 }
 export interface IndexToSave extends IndexToTry {
   secretEndsAt: Date | null
   reason: string
 }
 
-export type IndexTest = { ok: boolean; /** Why not. */ code: string | null; message: string | null; /** Null: nobody got so far, or the Runtime makes the index itself. */ found: TriedIndex | null; /** What came of a small index that was made for the test. Null: none was. */ wrote: TriedOwn | null }
+export type IndexTest = { ok: boolean; /** Why not. */ code: string | null; message: string | null; /** Null: nobody got so far, or the Runtime makes the index itself. */ found: TriedIndex | null; /** What came of a small index that was made for the test. Null: none was. */ wrote: TriedOwn | null; /** Rights of the account that nothing here needs. Null: the store does not say it. */ tooMuch: string[] | null }
 type NotTried = Exclude<Awaited<ReturnType<SavedConnections['toTry']>>, { kind: 'ready' }>
 export type IndexRefused = { kind: 'has_documents'; documents: number }
 export type IndexTried = { kind: 'tried'; test: IndexTest } | NotTried | IndexRefused
+/** The indexes that are there, for whoever does not know the name of the right one. `isWhole`: there are no more. */
+export interface IndexesThere {
+  ok: boolean
+  code: string | null
+  message: string | null
+  there: IndexThere[]
+  isWhole: boolean
+}
+export type IndexesSeen = { kind: 'seen'; seen: IndexesThere } | NotTried | IndexRefused
 export type IndexSaved = Extract<ConnectionAnswer, { kind: 'saved' }> | { kind: 'not_usable'; test: IndexTest } | NotTried | IndexRefused
 
 /** Its connection goes, and the base is searched in the database of the Runtime again. */
@@ -53,6 +66,10 @@ interface Parts {
 /** One request, and all of them together: a person waits for it on a page. */
 const EACH_MS = 15_000
 const ALL_MS = 60_000
+/** Nobody waits long for what is only good to know. */
+const RIGHTS_MS = 5_000
+/** More of them nobody reads through: whoever has so many knows the name. */
+const MOST_THERE = 300
 /** So long a test that went well counts for the same settings with the same secret: somebody reads it, and then keeps the index. */
 const COUNTS_MS = 5 * 60_000
 /** Of the vectors in a test, when the base has none yet. */
@@ -91,22 +108,47 @@ export class IndexDesk {
 
   async test(areaId: string, base: string, asked: IndexToTry): Promise<IndexTried> {
     const ready = await this.ready(areaId, base, asked, withForm(asked.settings))
-    return ready.kind === 'ready' ? { kind: 'tried', test: await this.ask(areaId, ready) } : ready
+    return ready.kind === 'ready' ? { kind: 'tried', test: await this.ask(areaId, ready, asked.reader) } : ready
+  }
+
+  /** Which indexes such an account sees there. Nothing in them is read, and nothing is kept. */
+  async there(areaId: string, base: string, asked: IndexToTry): Promise<IndexesSeen> {
+    // which of them it is to be is the question
+    const settings: JsonObject = { ...asked.settings, use: 'read', index: NOT_SAID }
+    const ready = await this.ready(areaId, base, { ...asked, settings }, withForm(settings))
+    if (ready.kind !== 'ready') return ready
+    try {
+      const all = await this.parts.indexes.there(areaId, { name: ready.name, settings: ready.settings as unknown as CompanyIndexSettings }, ready.secret === '' ? null : ready.secret, { most: MOST_THERE + 1, withinMs: EACH_MS, signal: AbortSignal.timeout(ALL_MS) })
+      return { kind: 'seen', seen: { ok: true, code: null, message: null, there: all.slice(0, MOST_THERE), isWhole: all.length <= MOST_THERE } }
+    } catch (error) {
+      const { code, message } = notTested(error)
+      return { kind: 'seen', seen: { ok: false, code, message, there: [], isWhole: true } }
+    }
   }
 
   async save(areaId: string, base: string, { reason, secretEndsAt, ...asked }: IndexToSave): Promise<IndexSaved> {
     // as somebody typed them: what only a test may leave out is refused here with its field, before anybody asks the store
     const ready = await this.ready(areaId, base, asked, asked.settings)
-    if (ready.kind !== 'ready') return ready
-    const known = this.right.get(ready.key)
-    if (!known || this.parts.clock.now().getTime() - known.at > COUNTS_MS) {
-      const test = await this.ask(areaId, ready)
-      if (!test.ok) return { kind: 'not_usable', test }
+    // a secret of the area goes to a new place when a second administrator has agreed: until then there is nothing to test, and the change waits
+    const waits = ready.kind === 'wrong_secret' && ready.needsTwo === true
+    if (ready.kind !== 'ready' && !waits) return ready
+    if (ready.kind === 'ready') {
+      const known = this.right.get(ready.key)
+      if (!known || this.parts.clock.now().getTime() - known.at > COUNTS_MS) {
+        const test = await this.ask(areaId, ready, asked.reader)
+        if (!test.ok) return { kind: 'not_usable', test }
+      }
     }
-    const answer = await this.parts.saved.save(areaId, { kind: 'index', name: ready.name, settings: { ...asked.settings, base }, secret: asked.secret, secretEndsAt, test: false, replaces: asked.replaces, reason, by: asked.by })
+    const answer = await this.parts.saved.save(areaId, { kind: 'index', name: this.nameOf(areaId, base), settings: { ...asked.settings, base }, secret: asked.secret, named: asked.named, secretEndsAt, test: false, replaces: asked.replaces, reason, by: asked.by })
     if (answer.kind === 'not_right') throw new TypeError('only a database is asked when it is saved')
     if (answer.kind === 'saved' && answer.saved.proposal === null) await this.parts.writer.hurry(areaId, base)
     return answer
+  }
+
+  /** Somebody has given this connection its secret, or another one: an index that waits for it goes on now, not only after its pause. */
+  async hurryConnection(areaId: string, connection: string): Promise<void> {
+    const its = this.parts.indexes.connections(areaId).find(({ name }) => name === connection)
+    if (its) await this.parts.writer.hurry(areaId, its.base)
   }
 
   /** How far the index is that this base keeps for itself. Null: it has none. */
@@ -135,24 +177,25 @@ export class IndexDesk {
   }
 
   /** By the rules for settings, with the secret. `form`: what they are held to. */
-  private async ready(areaId: string, base: string, { settings, secret, replaces, by }: IndexToTry, form: JsonObject): Promise<{ kind: 'ready'; key: string; name: string; settings: JsonObject; matched: { fields: boolean; rights: boolean }; secret: string } | NotTried | IndexRefused> {
+  private async ready(areaId: string, base: string, { settings, secret, named, replaces, by }: IndexToTry, form: JsonObject): Promise<{ kind: 'ready'; key: string; name: string; settings: JsonObject; matched: { fields: boolean; rights: boolean }; secret: string } | NotTried | IndexRefused> {
     const documents = settings.use === 'read' ? await this.ownDocuments(areaId, base) : 0
     if (documents > 0) return { kind: 'has_documents', documents }
     const name = this.nameOf(areaId, base)
     const matched = { fields: settings.fields !== undefined, rights: settings.rights !== undefined }
     const whole = { ...form, base }
-    const may = await this.parts.saved.toTry(areaId, { kind: 'index', name, settings: whole, secret, test: false, replaces, by })
+    const may = await this.parts.saved.toTry(areaId, { kind: 'index', name, settings: whole, secret, named, test: false, replaces, by })
     if (may.kind !== 'ready') return may
-    // whom it is opened to says nothing about what a search finds in it
-    const { open_to_all: _, ...tested } = settings
-    const key = createHmac('sha256', this.ofThisProgram).update(JSON.stringify([areaId, base, inOrder(tested), may.secret])).digest('hex')
+    // whom it is opened to, and why, says nothing about what a search finds in it
+    const { open_to_all: _, texts, ...tested } = settings
+    const key = createHmac('sha256', this.ofThisProgram).update(JSON.stringify([areaId, base, inOrder(tested), texts !== undefined, may.secret])).digest('hex')
     return { kind: 'ready', key, name, settings: whole, matched, secret: may.secret }
   }
 
-  private async ask(areaId: string, { key, name, settings, matched, secret }: { key: string; name: string; settings: JsonObject; matched: { fields: boolean; rights: boolean }; secret: string }): Promise<IndexTest> {
+  private async ask(areaId: string, { key, name, settings, matched, secret }: { key: string; name: string; settings: JsonObject; matched: { fields: boolean; rights: boolean }; secret: string }, reader: readonly string[]): Promise<IndexTest> {
     const its = settings as unknown as CompanyIndexSettings
     const given = secret === '' ? null : secret
-    const test = await (its.use === 'write' ? this.write(areaId, name, its, given) : this.look(areaId, name, its, matched, given))
+    const said = await (its.use === 'write' ? this.write(areaId, name, its, given) : this.look(areaId, name, its, matched, given, reader))
+    const test = said.ok ? { ...said, tooMuch: await this.parts.indexes.tooMuch(areaId, { name, settings: its }, given, { withinMs: RIGHTS_MS, signal: AbortSignal.timeout(RIGHTS_MS) }) } : said
     const at = this.parts.clock.now().getTime()
     for (const [other, one] of this.right) if (at - one.at > COUNTS_MS) this.right.delete(other)
     if (test.ok) this.right.set(key, { at, test })
@@ -160,23 +203,23 @@ export class IndexDesk {
   }
 
   private async write(areaId: string, name: string, settings: CompanyIndexSettings, secret: string | null): Promise<IndexTest> {
-    const size = await this.parts.store.inArea(areaId, async (tx) => {
+    const { size, model } = await this.parts.store.inArea(areaId, async (tx) => {
       const shelf = (await getBase(tx, settings.base))?.shelf
       const [model] = shelf === undefined ? [] : await listShelfModels(tx, shelf)
-      return model ? sizeOfVectors(tx, { shelf: shelf!, model: model.model }) : null
+      return { size: model ? await sizeOfVectors(tx, { shelf: shelf!, model: model.model }) : null, model: model?.model ?? '' }
     }, 'indexes.size')
     try {
-      return { ok: true, code: null, message: null, found: null, wrote: await this.parts.indexes.tryOwn(areaId, { name, settings }, secret, { size: size ?? USUAL_SIZE, signal: AbortSignal.timeout(ALL_MS) }) }
+      return { ok: true, code: null, message: null, found: null, tooMuch: null, wrote: await this.parts.indexes.tryOwn(areaId, { name, settings }, secret, { size: size ?? USUAL_SIZE, model, signal: AbortSignal.timeout(ALL_MS) }) }
     } catch (error) {
       return notTested(error)
     }
   }
 
-  private async look(areaId: string, name: string, settings: CompanyIndexSettings, matched: { fields: boolean; rights: boolean }, secret: string | null): Promise<IndexTest> {
+  private async look(areaId: string, name: string, settings: CompanyIndexSettings, matched: { fields: boolean; rights: boolean }, secret: string | null, reader: readonly string[]): Promise<IndexTest> {
     try {
-      const found = await this.parts.indexes.tryOut(areaId, { name, settings }, secret, matched, { withinMs: EACH_MS, signal: AbortSignal.timeout(ALL_MS) })
+      const found = await this.parts.indexes.tryOut(areaId, { name, settings }, secret, matched, reader, { withinMs: EACH_MS, signal: AbortSignal.timeout(ALL_MS) })
       const wrong: { code: NotUsable; message: string } | null = whyNotUsable(found, aboutStore(settings.store).title)
-      return { ok: wrong === null, code: wrong?.code ?? null, message: wrong?.message ?? null, found, wrote: null }
+      return { ok: wrong === null, code: wrong?.code ?? null, message: wrong?.message ?? null, found, wrote: null, tooMuch: null }
     } catch (error) {
       return notTested(error)
     }
@@ -185,17 +228,18 @@ export class IndexDesk {
 
 /** What the store has said in place of an answer. Anything else is a mistake of the program. */
 function notTested(error: unknown): IndexTest {
-  if (error instanceof IndexAway || error instanceof StoreProblem) return { ok: false, code: error.code, message: error.message, found: null, wrote: null }
-  if (error instanceof DOMException && error.name === 'TimeoutError') return { ok: false, code: 'too_slow', message: `The store did not answer all questions within ${ALL_MS / 1_000} seconds.`, found: null, wrote: null }
+  if (error instanceof IndexAway || error instanceof StoreProblem) return { ok: false, code: error.code, message: error.message, found: null, wrote: null, tooMuch: null }
+  if (error instanceof DOMException && error.name === 'TimeoutError') return { ok: false, code: 'too_slow', message: `The store did not answer all questions within ${ALL_MS / 1_000} seconds.`, found: null, wrote: null, tooMuch: null }
   throw error
 }
 
 /** Somebody who has not matched the fields yet, or not said who may see the parts, can test the rest already. It is not kept like this. */
 function withForm(settings: JsonObject): JsonObject {
-  if (settings.use !== 'read') return settings
+  // why the texts may lie there can be written after the test
+  if (settings.use !== 'read') return typeof settings.texts === 'object' && settings.texts !== null ? { ...settings, texts: { reason: NOT_SAID } } : settings
   const fields = (settings.fields ?? { text: NOT_SAID }) as JsonObject
   if (typeof fields !== 'object' || fields === null || Array.isArray(fields)) return settings
-  const says: JsonObject = fields.rights === undefined ? (settings.open_to_all === undefined ? { open_to_all: { reason: NOT_SAID } } : {}) : settings.rights === undefined ? { rights: 'groups' } : {}
+  const says: JsonObject = settings.ask_as_person === true ? {} : fields.rights === undefined ? (settings.open_to_all === undefined ? { open_to_all: { reason: NOT_SAID } } : {}) : settings.rights === undefined ? { rights: 'groups' } : {}
   return { ...settings, fields, ...says }
 }
 

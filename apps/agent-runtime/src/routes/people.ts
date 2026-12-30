@@ -5,6 +5,7 @@
 import { dayAfter, startOfDay } from '@nexgile/agent-runtime/ledger'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
 import { type AreaTx, changedAt, countRoles, type EndedRole, findPeople, forgetUsagePerson, getArea, getPerson, getPersonInArea, giveRole, listAreaPeople, listRoleTimes, ROLE_ENDS, ROLES, rolesOf, takeEveryRole, takeRole } from '@nexgile/agent-runtime/store'
+import { forgetRunsOfLeavers } from '@nexgile/agent-runtime/usage'
 import { z } from 'zod'
 import type { Caller, PersonCaller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
@@ -256,6 +257,7 @@ export const peopleRoutes = [
         // the reports of the use name them no more from this moment on
         await forgetUsagePerson(tx, params.person, runtime.clock.now())
       })
+      await forgetRunsOfLeavers(runtime.store, area)
       // the operators hear now for which agents nobody answers any more
       await runtime.identities.round(area)
     },

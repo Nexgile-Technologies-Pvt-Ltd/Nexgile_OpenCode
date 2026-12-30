@@ -53,7 +53,7 @@ describe('a step', () => {
   test('that changes something has no pin, nor one that gives nothing', () => {
     expect(whyNot('pay>book')).toBe('changes')
     expect(whyNot('pause')).toBe('changes')
-    expect((['action', 'remember', 'choose', 'parallel', 'end', 'wait'] as const).filter((kind) => mayBePinned({ kind }))).toEqual([])
+    expect((['action', 'remember', 'keep-in-knowledge', 'choose', 'parallel', 'end', 'wait'] as const).filter((kind) => mayBePinned({ kind }))).toEqual([])
     expect(mayBePinned({ kind: 'wait', event: 'paid' })).toBe(true)
   })
 

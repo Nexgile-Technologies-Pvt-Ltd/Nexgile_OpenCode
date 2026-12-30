@@ -5,7 +5,10 @@
  * Every count is one of runs that the caller may see (`runsOf`), so nobody learns from a filter how many runs others have.
  */
 import {
-  addRunView, type AreaTx, changeRunTags, changeRunView, countedSince, deleteRunView, getArea, getRunView, listRunChoices, listRunTags, listRunViews, MOST_TAGS, MOST_VIEWS, namesOfIds, numbersOfRuns, oldestRunAt, ROLES, type RunNumbers, type RunView, sumRunUses,
+  addRunView, type AreaTx, cardsOf, changeRunTags, changeRunView, chooseCards, chooseRunColumns, countedSince, deleteRunView, getArea, getRunView,
+  listRunChoices, listRunTags, listRunViews, MORE_NUMBERS, type MoreNumbers, moreNumbersOfRuns, MOST_CARDS, MOST_TAGS, MOST_VIEWS, namesOfIds, numbersOfRuns,
+  oldestRunAt, ROLES, ROWS_BY, type RowsBy, RUN_CARDS, RUN_SUMS, runColumnsOf, type RunFinder, type RunNumbers, type RunView, summedSince, sumRunUses,
+  USUAL_CARDS,
 } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
@@ -13,8 +16,10 @@ import { HttpError } from '../http/errors.ts'
 import { Id, Name, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
+import { checkColumns, checkLook, COLUMN_IDS, Columns, columnsFor, KeptLook, ShownLook, shownColumns, shownLook, USUAL_COLUMNS } from '../runs/columns.ts'
 import { barsFor, FINDER, finderOf, KeptFilter, type FinderQuery, NO_CENTRE, PERIODS, STARTS, Tag } from '../runs/finder.ts'
 import { rolesOf, seesAllRuns } from '../runs/may-see.ts'
+import { AGAINST, edgesBefore, stepBack, stepBackOf } from '../runs/time-before.ts'
 import { packagesForTitles, titlesIn } from '../runs/workflow-titles.ts'
 import { personOf } from './people.ts'
 import { isThere, noSuchRun, RunPath } from './runs.ts'
@@ -28,28 +33,58 @@ const Numbers = z.object({
   errors: z.int(),
   /** Of the models, in US dollars. */
   costUsd: z.string(),
+  /** So many have a cost. */
+  priced: z.int(),
+  /** So many are over, and it is known how long they worked: the next three are theirs. */
+  timed: z.int(),
   /** Half of the runs that are over worked no longer than this, and 95 and 99 of 100 no longer than the next two. */
   half: Took,
   p95: Took,
   p99: Took,
 })
-const shownNumbers = ({ runs, errors, costUsd, half, p95, p99 }: RunNumbers): z.input<typeof Numbers> => ({ runs, errors, costUsd, half, p95, p99 })
+const shownNumbers = ({ runs, errors, costUsd, priced, timed, half, p95, p99 }: RunNumbers): z.input<typeof Numbers> => ({ runs, errors, costUsd, priced, timed, half, p95, p99 })
+
+/** `runs`: so many the number is counted from, which `has` of the filter finds. The others have nothing to say to it, or nobody knows. */
+const times = { /** So many the number is counted from. */ runs: z.int(), half: Took, p95: Took }
+/** Only what `with` asks for. */
+const More = z.object({
+  /** Until a person could read the first word of a model, in milliseconds. */
+  firstWord: z.object(times).optional(),
+  /** Of the models. `input` with what came from a cache, `output` with what they thought. */
+  tokens: z.object({ runs: z.int(), input: z.int(), output: z.int() }).optional(),
+  /** Conversations with an agent: a run is one answer in one of them. */
+  talks: z.object({ runs: z.int(), talks: z.int() }).optional(),
+  /** Those who have started a run, or in whose name it works. */
+  people: z.object({ runs: z.int(), people: z.int() }).optional(),
+  /** The mean of what judges gave the runs that the lot has chosen, from 1 to 5. Of whoever has only a role that a package names, no run has a score. */
+  scores: z.object({ runs: z.int(), judged: z.int(), mean: z.number().nullable() }).optional(),
+  /** How long people let a run wait that has asked them, in milliseconds. */
+  waited: z.object(times).optional(),
+  /** Reads and actions that have ended. */
+  toolCalls: z.object({ runs: z.int(), calls: z.int() }).optional(),
+  /** What the caches of the vendors saved, in US dollars. Below 0: writing into them has cost more than reading from them saved. */
+  saved: z.object({ runs: z.int(), usd: z.string() }).optional(),
+})
+const NumbersAndMore = Numbers.extend({ more: More.optional() })
+const NAMES_OF_MORE = [...RUN_SUMS, ...MORE_NUMBERS] as const
 
 /** Runs that are older than these numbers are counted beside the other work, the newest first. */
-const Counted = {
+export const Counted = {
   /** False: some runs from before an update of the Runtime are not counted yet, so numbers and lists with a filter miss them. */
   isComplete: z.boolean(),
   /** Then: all runs that were made since are counted. Null: only those since the update. */
   completeFrom: Time.nullable(),
 }
-const counted = async (tx: AreaTx, from: Date): Promise<{ isComplete: boolean; completeFrom: Date | null }> => {
-  const left = await countedSince(tx)
-  return left === null || (left.at !== null && left.at <= from) ? { isComplete: true, completeFrom: null } : { isComplete: false, completeFrom: left.at }
+export const counted = async (tx: AreaTx, from: Date, hasMore = false): Promise<{ isComplete: boolean; completeFrom: Date | null }> => {
+  const left = [await countedSince(tx), hasMore ? await summedSince(tx) : null].filter((one) => one !== null && (one.at === null || one.at > from))
+  if (left.length === 0) return { isComplete: true, completeFrom: null }
+  const [first] = left.map((one) => one!.at).sort((a, b) => (a === null ? -1 : b === null ? 1 : b.getTime() - a.getTime()))
+  return { isComplete: false, completeFrom: first! }
 }
 
-const asking = async (tx: AreaTx, { runtime, caller, area, query }: { runtime: Runtime; caller: Caller; area: string; query: FinderQuery }) => {
+/** `now`: the moment until when the last days go. */
+export const asking = async (tx: AreaTx, { runtime, caller, area, query, now = runtime.clock.now() }: { runtime: Runtime; caller: Caller; area: string; query: FinderQuery; now?: Date }) => {
   const { timeZone } = (await getArea(tx))!
-  const now = runtime.clock.now()
   return { timeZone, now, finder: finderOf(query, { caller, area, timeZone, now }) }
 }
 
@@ -61,6 +96,8 @@ const View = z.object({
   owner: z.object({ id: Id, name: z.string(), isMe: z.boolean() }),
   /** The filter, as `runs.list` takes it. */
   filter: z.record(z.string(), z.string()),
+  /** How it arranges the table, as far as the caller may see it. Null: it says nothing of that. */
+  look: ShownLook.nullable(),
   /** Goes up with each change. */
   version: z.int(),
   changedAt: Time,
@@ -70,7 +107,26 @@ const View = z.object({
 const viewFor = (caller: Caller, area: string) => {
   const { id: me } = personOf(caller)
   const isAdministrator = rolesOf(caller, area).has('administrator')
-  return ({ id, name, isShared, personId, personName, query, version, changedAt }: RunView): z.input<typeof View> => ({ id, name, isShared, owner: { id: personId, name: personName, isMe: personId === me }, filter: query, version, changedAt, mayChange: personId === me || isAdministrator })
+  return ({ id, name, isShared, personId, personName, query, look, version, changedAt }: RunView): z.input<typeof View> => ({ id, name, isShared, owner: { id: personId, name: personName, isMe: personId === me }, filter: query, look: look && shownLook(caller, area, look), version, changedAt, mayChange: personId === me || isAdministrator })
+}
+const Cards = z.array(z.enum(RUN_CARDS)).min(1).max(MOST_CARDS).refine((cards) => new Set(cards).size === cards.length, 'names one of them twice')
+const Look = z.object({
+  /** How many runs, those that failed, how long half of them worked, the time to the first word, tokens, cost, conversations, people, scores, the wait for a person, calls of tools, and what the caches saved. */
+  cards: Cards,
+  /** The columns of each kind of row, from the left to the right. */
+  columns: z.object({ run: Columns, conversation: Columns, case: Columns }),
+  /** Which of them the person has chosen. The others show the usual columns. */
+  chosen: z.array(z.enum(ROWS_BY)),
+  /** What there is to choose from, as far as the caller may see it. */
+  offered: z.object({ run: z.array(z.enum(COLUMN_IDS)), conversation: z.array(z.enum(COLUMN_IDS)), case: z.array(z.enum(COLUMN_IDS)) }),
+})
+async function lookOf(tx: AreaTx, caller: Caller, area: string): Promise<z.input<typeof Look>> {
+  const { id } = personOf(caller)
+  const [cards, kept] = [await cardsOf(tx, id), await runColumnsOf(tx, id)]
+  const each = <T>(of: (by: RowsBy) => T): Record<RowsBy, T> => ({ run: of('run'), conversation: of('conversation'), case: of('case') })
+  const chosen = each((by) => shownColumns(caller, area, by, kept[by] ?? []))
+  const usual = (by: RowsBy) => shownColumns(caller, area, by, USUAL_COLUMNS[by].map((id) => ({ id, width: null })))
+  return { cards: [...(cards ?? USUAL_CARDS)], columns: each((by) => (chosen[by].length > 0 ? chosen[by] : usual(by))), chosen: ROWS_BY.filter((by) => chosen[by].length > 0), offered: each((by) => columnsFor(caller, area, by)) }
 }
 const ViewPath = z.object({ area: z.string(), view: Id })
 const ViewName = Name.max(100)
@@ -92,40 +148,63 @@ export const findRunRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/runs/numbers',
     who: { kind: 'any_role' },
-    summary: 'The numbers of the runs that a filter finds: how many, how long they worked, how many had an error and what they cost, of all together and of each hour, day, week or month. The filter is that of `runs.list`, and only runs that the caller may see count.',
+    summary: 'The numbers of the runs that a filter finds: how many, how long they worked, how many had an error and what they cost, of all together and of each hour, day, week or month, and with `with` more of them. The filter is that of `runs.list`, and only runs that the caller may see count. With `against`, the same numbers of the time before, to compare them.',
     query: Filter.extend({
       /** How long a bar is. Without it, one that fits the time. */
       per: z.enum(PERIODS).optional(),
+      /** What else to count, with commas between them. Each needs a moment more. */
+      with: z.string().transform((text) => text.split(',')).pipe(z.array(z.enum(NAMES_OF_MORE))).optional(),
+      /**
+       * The numbers of the time before in place of those of this one. `before`: of the time right before it, of the same length and until the same time
+       * of the clock: of yesterday until 10:14, of the seven days before the last seven, of the month before this one. `year_ago`: of the same days a
+       * year ago. A time without a beginning, and one that is still to come, have none before.
+       */
+      against: z.enum(AGAINST).optional(),
     }),
-    answer: Numbers.extend({
+    answer: NumbersAndMore.extend({
       timeZone: z.string(),
       /** The time that these numbers are about, `to` not with it. */
       from: Time,
       to: Time,
       per: z.enum(PERIODS),
+      /** Only with `against`: how far back this time lies, in days or months of the calendar, or in milliseconds. */
+      back: z.object({ days: z.int().optional(), months: z.int().optional(), ms: z.int().optional() }).optional(),
       /** All runs of this time that the caller may see, whatever else the filter asks. */
       of: z.int(),
       /** False: the caller may see no run at all in this area, whatever the time. */
       hasRuns: z.boolean(),
-      /** Each from its beginning until that of the next one, also those without a run. The first and the last one can be shorter than the others. */
-      bars: z.array(Numbers.extend({ from: Time, to: Time })),
+      /** Each from its beginning until that of the next one, also those without a run. The first and the last one can be shorter than the others. With `against`, the first one lies before the first one of this time, and so on. */
+      bars: z.array(NumbersAndMore.extend({ from: Time, to: Time })),
       ...Counted,
       /** When they were read. */
       at: Time,
     }),
-    handle: ({ runtime, area, caller, query: { per: asked, ...query } }) =>
-      runtime.store.inArea(area, async (tx) => {
-        const { timeZone, now, finder } = await asking(tx, { runtime, caller, area, query })
-        const { edges, per } = await barsFor(tx, finder, asked, timeZone, now)
+    async handle({ runtime, area, caller, query: { per: asked, with: names = [], against, ...query } }) {
+      const { timeZone, now, edges, per, back, seen } = await runtime.store.inArea(area, async (tx) => {
+        const { timeZone: zone, now: at, finder } = await asking(tx, { runtime, caller, area, query })
+        const { edges: own, per: each } = await barsFor(tx, finder, asked, zone, at)
         const { from: _from, to: _to, ...rest } = finder
-        const { all, total, parts } = await numbersOfRuns(tx, rest, edges)
-        const known = await counted(tx, edges[0]!)
-        return {
-          timeZone, from: edges[0]!, to: edges.at(-1)!, per, of: all, ...shownNumbers(total), at: now, ...known,
-          hasRuns: all > 0 || !known.isComplete || (await oldestRunAt(tx, { forPerson: finder.forPerson })) !== null,
-          bars: parts.map((part, index) => ({ from: edges[index]!, to: edges[index + 1]!, ...shownNumbers(part) })),
-        }
-      }, 'runs.numbers'),
+        const step = against && stepBackOf(against, query, { start: own[0]!, end: own.at(-1)! }, zone, at)
+        if (step === null) throw new HttpError('bad_request', 'There is no time before this one: the filter names no beginning, or it asks for what is still to come.', { fields: [{ field: 'against', message: 'needs a time with a beginning that has begun' }] })
+        const ended = step && rest.endedAfter && { endedAfter: stepBack(step, rest.endedAfter, zone), endedBefore: stepBack(step, at, zone) }
+        return { timeZone: zone, now: at, edges: step ? edgesBefore(step, own, each, zone, at) : own, per: each, back: step, seen: { ...rest, ...ended } satisfies Omit<RunFinder, 'from' | 'to'> }
+      }, 'runs.numbers')
+      // a score is for those who see all runs. What needs a walk over the runs of its own is counted beside the first numbers, not after them
+      const own = MORE_NUMBERS.filter((name) => names.includes(name) && (name !== 'scores' || seesAllRuns(caller, area)))
+      const [first, others] = await Promise.all([
+        runtime.store.inArea(area, async (tx) => {
+          const numbers = await numbersOfRuns(tx, seen, edges, RUN_SUMS.filter((name) => names.includes(name)))
+          const known = await counted(tx, edges[0]!, names.length > 0)
+          return { ...numbers, known, hasRuns: numbers.all > 0 || !known.isComplete || (await oldestRunAt(tx, { forPerson: seen.forPerson })) !== null }
+        }, 'runs.numbers'),
+        own.length === 0 ? null : runtime.store.inArea(area, (tx) => moreNumbersOfRuns(tx, seen, edges, own), 'runs.numbers'),
+      ])
+      const shown = ({ tokens, toolCalls, saved, ...numbers }: (typeof first)['total'], more: MoreNumbers | undefined): z.input<typeof NumbersAndMore> => ({ ...shownNumbers(numbers), ...(names.length > 0 && { more: { tokens, toolCalls, saved, ...more } }) })
+      return {
+        timeZone, from: edges[0]!, to: edges.at(-1)!, per, of: first.all, ...shown(first.total, others?.total), at: now, ...first.known, ...(back && { back }), hasRuns: first.hasRuns,
+        bars: first.parts.map((part, index) => ({ from: edges[index]!, to: edges[index + 1]!, ...shown(part, others?.parts[index]) })),
+      }
+    },
   }),
   route({
     id: 'runs.uses',
@@ -173,7 +252,7 @@ export const findRunRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/runs/choices',
     who: { kind: 'any_role' },
-    summary: 'What there is to choose from in the filter of the runs: the workflows, agents, releases, people, access keys, tools, models, errors, cost centres and tags of the runs of a time that the caller may see.',
+    summary: 'What there is to choose from in the filter of the runs: the workflows, agents, releases, people, access keys, tools, models, errors, cost centres, chat programs, languages and tags of the runs of a time that the caller may see.',
     query: z.object({ last: FINDER.last, from: FINDER.from, to: FINDER.to }),
     answer: z.object({
       packages: z.array(
@@ -193,6 +272,9 @@ export const findRunRoutes = [
       errors: z.array(z.string()),
       /** Empty when no run counts for one. `-`: runs without one. A title is null when the settings of the area have none for it. */
       costCentres: z.array(z.object({ id: z.string(), title: z.string().nullable() })),
+      /** The chat programs over which people have written to agents, such as `slack`, and the languages in which they wrote, such as `de`. */
+      channels: z.array(z.string()),
+      languages: z.array(z.string()),
       /** Of all runs of the area, whatever the time is. Empty for whoever has only a role that a package names. */
       tags: z.array(z.string()),
     }),
@@ -222,7 +304,7 @@ export const findRunRoutes = [
           })),
           who: byName([...people.map((id) => ({ id: `person:${id}`, kind: 'person' as const, name: names.people[id] ?? null })), ...keys.map((id) => ({ id: `api:${id}`, kind: 'api' as const, name: names.keys[id] ?? null }))]),
           startedBy: STARTS.filter((kind) => found.startedBy.some((one) => one.kind === kind) || (kind === 'workflow' && found.hasInner)),
-          models: found.models.toSorted(), errors: found.errors.toSorted(),
+          models: found.models.toSorted(), errors: found.errors.toSorted(), channels: found.channels, languages: found.languages,
           costCentres: centres.length === 0 ? [] : [...byName(centres.map((id) => ({ id, title: titles.get(id) ?? null }))), ...(found.costCentres.includes(null) ? [{ id: NO_CENTRE, title: null }] : [])],
           tags: seesAllRuns(caller, area) ? found.tags : [],
         }
@@ -265,18 +347,20 @@ export const findRunRoutes = [
     path: '/api/v1/areas/:area/run-views',
     who: { kind: 'any_role', people: true },
     summary: `Keeps a filter of runs under a name, for the caller or for everybody of the area. ${MOST_VIEWS} for each person at most.`,
-    body: z.strictObject({ name: ViewName, isShared: z.boolean().default(false), filter: KeptFilter }),
+    body: z.strictObject({ name: ViewName, isShared: z.boolean().default(false), filter: KeptFilter, /** How the table is arranged with it. */ look: KeptLook.nullable().default(null) }),
     answer: View,
     status: 201,
     errors: ['conflict'],
-    handle: ({ runtime, area, caller, body: { name, isShared, filter } }) =>
-      runtime.store.inArea(area, async (tx) => {
+    async handle({ runtime, area, caller, body: { name, isShared, filter, look } }) {
+      if (look) checkLook(caller, area, look)
+      return runtime.store.inArea(area, async (tx) => {
         const [id, personId] = [Bun.randomUUIDv7(), personOf(caller).id]
-        const done = await addRunView(tx, { id, personId, name, isShared, query: filter, at: runtime.clock.now() })
+        const done = await addRunView(tx, { id, personId, name, isShared, query: filter, look, at: runtime.clock.now() })
         if (done === 'too_many') throw new HttpError('conflict', `You keep ${MOST_VIEWS} views already. Delete one that you do not need any more.`, { reason: 'too_many_views' })
         if (done === 'name_taken') throw nameTaken()
         return viewFor(caller, area)((await getRunView(tx, id, personId))!)
-      }, 'run_views.add'),
+      }, 'run_views.add')
+    },
   }),
   route({
     id: 'run_views.change',
@@ -286,18 +370,20 @@ export const findRunRoutes = [
     who: { kind: 'any_role', people: true },
     summary: 'Gives a view another name or another filter, shares it, or shares it no longer. Only its owner and an administrator may.',
     params: ViewPath,
-    body: z.strictObject({ /** The one that the caller has seen. */ version: z.int().min(1), name: ViewName, isShared: z.boolean(), filter: KeptFilter }),
+    body: z.strictObject({ /** The one that the caller has seen. */ version: z.int().min(1), name: ViewName, isShared: z.boolean(), filter: KeptFilter, /** Null: the view says nothing of it any more. Left out: it stays as it is. */ look: KeptLook.nullable().optional() }),
     answer: View,
     errors: ['conflict'],
-    handle: ({ runtime, area, caller, params: { view }, body: { version, name, isShared, filter } }) =>
-      runtime.store.inArea(area, async (tx) => {
+    async handle({ runtime, area, caller, params: { view }, body: { version, name, isShared, filter, look } }) {
+      if (look) checkLook(caller, area, look)
+      return runtime.store.inArea(area, async (tx) => {
         const before = await toChange(tx, caller, area, view)
-        const done = await changeRunView(tx, view, { version, name, isShared, query: filter, at: runtime.clock.now() })
+        const done = await changeRunView(tx, view, { version, name, isShared, query: filter, look, at: runtime.clock.now() })
         if (done === 'name_taken') throw before.personId === personOf(caller).id ? nameTaken() : new HttpError('conflict', `${before.personName} has another view with this name. Take another one.`, { reason: 'name_taken' })
         if (done === 'changed') throw changedMeanwhile()
         // an administrator who ends the sharing of a view does not see it any more
         return viewFor(caller, area)((await getRunView(tx, view, before.personId))!)
-      }, 'run_views.change'),
+      }, 'run_views.change')
+    },
   }),
   route({
     id: 'run_views.delete',
@@ -315,6 +401,40 @@ export const findRunRoutes = [
         await toChange(tx, caller, area, view)
         if (!(await deleteRunView(tx, view, version))) throw changedMeanwhile()
       }, 'run_views.delete')
+    },
+  }),
+  route({
+    id: 'run_look.get',
+    feature: 'runs',
+    method: 'GET',
+    path: '/api/v1/areas/:area/run-look',
+    who: { kind: 'any_role', people: true },
+    summary: 'What the caller wants to see of the runs of this area: the numbers that stand above them on cards, and the columns of their table, each in its order.',
+    answer: Look,
+    handle: ({ runtime, area, caller }) => runtime.store.inArea(area, (tx) => lookOf(tx, caller, area), 'run_look.get'),
+  }),
+  route({
+    id: 'run_look.choose',
+    feature: 'runs',
+    method: 'PUT',
+    path: '/api/v1/areas/:area/run-look',
+    who: { kind: 'any_role', people: true },
+    summary: `Chooses the numbers that stand above the runs for the caller, ${MOST_CARDS} at most, or the columns of the table. What is left out stays as it is. It is kept with the person, so every browser shows the same, and it changes nothing for others.`,
+    body: z.strictObject({
+      cards: Cards.optional(),
+      /** For one kind of row or more. Null: the usual columns again. */
+      columns: z.strictObject({ run: Columns.nullable().optional(), conversation: Columns.nullable().optional(), case: Columns.nullable().optional() }).optional(),
+    }).refine(({ cards, columns }) => cards !== undefined || Object.values(columns ?? {}).some((one) => one !== undefined), 'names nothing to change'),
+    answer: Look,
+    async handle({ runtime, area, caller, body: { cards, columns } }) {
+      const chosen = ROWS_BY.flatMap((by) => (columns?.[by] === undefined ? [] : [[by, columns[by]] as const]))
+      for (const [by, list] of chosen) checkColumns(caller, area, by, list ?? [], `columns.${by}`)
+      return runtime.store.inArea(area, async (tx) => {
+        const [personId, at] = [personOf(caller).id, runtime.clock.now()]
+        if (cards) await chooseCards(tx, { personId, cards, at })
+        if (chosen.length > 0) await chooseRunColumns(tx, { personId, columns: Object.fromEntries(chosen), at })
+        return lookOf(tx, caller, area)
+      }, 'run_look.choose')
     },
   }),
 ]

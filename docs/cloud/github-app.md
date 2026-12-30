@@ -82,6 +82,16 @@ collaborators, secrets, webhooks, deploy keys), write checks or statuses (so the
 drift check or a CI result), merge past branch protection, or reach a repository the installation
 was not given.
 
+### An optional permission
+
+| Permission | Level | Why |
+|---|---|---|
+| Repository creation | read and write | [Making a repository](../agents/branches.md#make-a-repository) for a project of Studio. It makes repositories in an organisation and gives no right over those that are there, as Administration would |
+
+GitHub has this permission since [13 October 2026](https://github.blog/changelog/2026-10-13-github-app-improvements-for-least-privilege-and-management) (GitHub Enterprise Server from 3.24). The App works without it, and the page then says that it is missing. An owner of the App adds it under
+**Permissions & events**; every organisation that has the App already is asked to accept it, and until then the page names it as missing there. It is not in the manifest for a developer's own App, and stands in `OPTIONAL_PERMISSIONS` of `permission-sets.ts`. The set
+`repository_create` holds it, for platform-api alone and for one call: no runner and no agent gets it.
+
 **Events** (subscribe to these; the App receives `installation` and `installation_repositories`
 without subscribing, "All GitHub Apps receive this event by default"): Repository, Pull request,
 Pull request review, Pull request review comment, Issue comment, Push, Check suite, Check run, Status. Each needs

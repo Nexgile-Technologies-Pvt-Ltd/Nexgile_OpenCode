@@ -30,12 +30,13 @@ const { fetch } = fakeFetch(() => errorAnswer(500, 'internal'))
 const client = createWebPlatformClient({ onUnauthorized: () => {}, fetch })
 const params = { orgId: IDS.acme, projectId: IDS.created }
 const nothing = () => {}
+const NO_SHEETS = { versions: new Map(), open: null, onOpen: nothing }
 const RUNS = { state: 'running', endedAt: null } as const
 
 describe('what was said with one model', () => {
   const said = (text: string, one: SeenAnswer, number = 1): TurnOfModel => ({ group: one.try.group, turn: number, text, files: [], answer: one })
   const show = (turns: readonly TurnOfModel[], more: Partial<ComponentProps<typeof Column>> = {}) =>
-    whole(html(<Column client={client} params={params} model={MODEL} title="main · careful-1" role={null} turns={turns} sending={null} error={null} mayEdit onAgain={nothing} onAsked={nothing} isShown {...more} />))
+    whole(html(<Column client={client} params={params} model={MODEL} title="main · careful-1" role={null} turns={turns} sending={null} error={null} mayEdit onAgain={nothing} onAsked={nothing} sheets={NO_SHEETS} isShown {...more} />))
   const INVOICE = tool({ key: 'invoice' })
 
   test('stands there with the sources of the answer, what was looked up, the price and the times', () => {
@@ -108,6 +109,17 @@ describe('what was said with one model', () => {
   })
   test('words of the area are marked as such', () => {
     expect(show([said('I want to hurt myself', answer(talk('Please talk with somebody.', { by: 'area' })))])).toContain('data-by-area')
+    const area = (fit?: object) => words(show([said('asdkj qwe', answer(talk('What do you mean?', { by: 'area' }), { more: { fit } as never }))]))
+    expect(area()).toContain('The message can hurt somebody')
+    expect(area({ became: 'held', sense: { why: 'random', sure: '0.99' }, topics: null })).toContain('The message says nothing, so the area answers it itself.')
+    expect(area({ became: 'held', sense: null, topics: { is: 'none', names: [], by: 'model', sure: '0.91', without: null } })).toContain('about none of the topics of the agent, so the area answers it itself.')
+  })
+  test('of a message about two things it says which part is answered', () => {
+    const fit = { became: 'part', sense: null, topics: { is: 'part', names: ['Network'], by: 'model', sure: '0.94', without: null } }
+    const page = show([said('My VPN, and my holiday', answer(talk('Switch it off and on.'), { more: { fit } as never }))])
+    expect(words(page)).toContain('Only a part of it is about a topic of the agent: Network. The agent answers this part alone.')
+    expect(page).not.toContain('data-by-area')
+    expect(show([said('My VPN', answer(talk('Off and on.'), { more: { fit: { ...fit, became: 'goes_on' } } as never }))])).not.toContain('data-step-fit')
   })
   test('only the last answer can be sent again, each one before has its numbers, and all of them their price', () => {
     const [first, second] = [answer(talk('A'), { one: asked(1, 1, { state: 'stopped' }) }), answer(talk('B'), { one: asked(2, 2, { state: 'stopped' }) })]

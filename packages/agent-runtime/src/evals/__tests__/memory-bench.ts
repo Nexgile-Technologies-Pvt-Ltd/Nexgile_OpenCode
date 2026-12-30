@@ -9,6 +9,7 @@ import { runnableOf } from '../agent-alone.ts'
 import { changesBetween } from '../changes.ts'
 import { evidenceOf } from '../evidence.ts'
 import { givenKept } from '../kept.ts'
+import type { Lines } from '../work.ts'
 import type { AttemptFact, Bench, Evidence, FaultOrder, Look, OpenAsk, OpenWait, Room, RunFacts, TestSystem } from '../types.ts'
 
 type Rows = Record<string, JsonObject[]>
@@ -332,8 +333,11 @@ export class MemoryRoom implements Room {
     const { workflows } = this.run.pkg
     const agents = new Map<string, string>()
     walkSteps(workflows[this.run.workflow]!, (step) => void (step.kind === 'agent' && agents.set(step.id, step.agent)))
-    const events = this.workflows.record.events.flatMap((one) => (one.runId === runId && one.event.type !== 'newer' ? [one.event] : []))
-    return evidenceOf([{ steps: steps.map(({ key, state, input, output }) => ({ key, agent: agents.get(key.split('/')[0]!) ?? null, isDone: state === 'done', input: (input ?? null) as Json, output: (output ?? null) as Json })), events: [...events, ...this.used] }])
+    const kept = this.workflows.record.events.filter((one) => one.runId === runId)
+    const events = kept.flatMap(({ event }) => (event.type === 'newer' ? [] : [event]))
+    // what the agent asked is written beside the record here, and stands behind it
+    const lines: Lines = new Map([...kept.flatMap(({ event, number, at }) => (event.type === 'newer' ? [] : [[event, { number, at }] as const])), ...this.used.map((event, index) => [event, { number: kept.length + index + 1, at: kept[0]!.at }] as const)])
+    return evidenceOf([{ id: runId, lines, steps: steps.map(({ key, state, input, output }) => ({ key, agent: agents.get(key.split('/')[0]!) ?? null, isDone: state === 'done', input: (input ?? null) as Json, output: (output ?? null) as Json })), events: [...events, ...this.used] }], this.run.pkg)
   }
   readsOf = async (): Promise<[]> => []
   reveal = async (_runId: string, value: Json): Promise<Json> => value

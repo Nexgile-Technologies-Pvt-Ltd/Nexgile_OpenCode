@@ -64,23 +64,25 @@ export function checkFileCall(entry: Read | Action, all: AgentPackage['connectio
     if (output.type !== 'array' || output.items.type !== 'object') add(errors, 'wrong_type', ['output'], 'This read gives a list of files. The output has to be a list of objects.')
     else {
       if (output.maxItems !== undefined && call.limit > output.maxItems) add(warnings, 'may_be_too_long', ['call', 'limit'], `Up to ${call.limit} come from this read, and its output takes only ${output.maxItems}. When there are more, the whole read is refused. Write "limit: ${output.maxItems}", or "maxItems: ${call.limit}" in the output.`)
-      fieldsOf(output.items, FILE_THERE, ['output', 'items', 'properties'], 'Of a file there it is known')
+      fieldsOf(output.items, FILE_THERE, ['output', 'items', 'properties'], 'Of a file there it is known', 'a file', { errors, warnings })
     }
   } else if ('fetch' in call) {
     if (output.type === 'object') {
       if (!Object.hasOwn(output.properties, 'file')) add(errors, 'missing', ['output'], 'This read fetches a file, and its output has no field "file" with "type: string, format: file".')
-      fieldsOf(output, FILE_THERE, ['output', 'properties'], 'Of a file there it is known')
+      fieldsOf(output, FILE_THERE, ['output', 'properties'], 'Of a file there it is known', 'a file', { errors, warnings })
     } else if (!(output.type === 'string' && output.format === 'file')) add(errors, 'wrong_type', ['output'], `This read fetches a file, and its output is ${sayType(typeOfData(output))}. Write "type: string, format: file", or an object with it in the field "file".`)
   } else if (output.type !== 'object') add(errors, 'wrong_type', ['output'], `The output has to be an object. What is known afterwards: ${Object.keys(FILE_DONE).join(', ')}.`)
-  else fieldsOf(output, FILE_DONE, ['output', 'properties'], 'Afterwards it is known')
+  else fieldsOf(output, FILE_DONE, ['output', 'properties'], 'Afterwards it is known', 'a file', { errors, warnings })
   return { errors, warnings }
+}
 
-  function fieldsOf({ properties, required = [] }: ObjectData, known: Readonly<Record<string, string>>, at: PlacePath, said: string): void {
-    for (const [name, field] of Object.entries(properties)) {
-      const must = required.includes(name)
-      if (!Object.hasOwn(known, name)) add(must ? errors : warnings, must ? 'missing' : 'never_filled', [...at, name], `Nothing gives this field. ${said}: ${Object.keys(known).join(', ')}.`)
-      else if (!FITS[known[name]!]!(field)) add(errors, 'wrong_type', [...at, name], `"${name}" of a file is ${SAID_TYPE[known[name]!]}.`)
-    }
+/** The fields of an output against what the system is known to give. `said`: how the sentence about all of them begins. `of`: whose they are. */
+export function fieldsOf({ properties, required = [] }: ObjectData, known: Readonly<Record<string, string>>, at: PlacePath, said: string, of: string, { errors, warnings }: { errors: Problem[]; warnings: Problem[] }): void {
+  for (const [name, field] of Object.entries(properties)) {
+    const must = required.includes(name)
+    const place = { from: 0, to: 0, path: [...at, name] }
+    if (!Object.hasOwn(known, name)) (must ? errors : warnings).push({ code: must ? 'missing' : 'never_filled', message: `Nothing gives this field. ${said}: ${Object.keys(known).join(', ')}.`, ...place })
+    else if (!FITS[known[name]!]!(field)) errors.push({ code: 'wrong_type', message: `"${name}" of ${of} is ${SAID_TYPE[known[name]!]}.`, ...place })
   }
 }
 

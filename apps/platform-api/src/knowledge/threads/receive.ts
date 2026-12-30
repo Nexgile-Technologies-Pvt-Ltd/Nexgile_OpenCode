@@ -13,7 +13,9 @@ import type { Counter } from '../../observability/metrics.ts'
 import { BusyProblem, ConnectionProblem } from '../connections/kinds.ts'
 import { noteConnection, type ConnectionDeps } from '../connections/service.ts'
 import type { KnowledgeContext } from '../files.ts'
+import { noteRefusal } from '../../specs/connection-tries/refusals.ts'
 import { offerTo, saveThread, type Offer, type Saved, type ThreadToSave } from './save.ts'
+import { isRefusal } from './try.ts'
 import type { DialogProblem } from './words.ts'
 
 /** Connections to one workspace or tenant that are looked at: it can be connected by several organisations, each with an app of its own. */
@@ -24,7 +26,8 @@ export interface ThreadWebhookDeps {
   auditSink: AuditSink
   connections: ConnectionDeps
   /** For one organisation: the switch of threads, and those of knowledge and of connections. */
-  enabled(orgId: string): boolean
+  /** With a kind: whether that chat is open, which each is by itself (SWI-2). */
+  enabled(orgId: string, kind: ChatConnectionKind): boolean
   knowledge: KnowledgeContext
   now(): number
   /** The web app's address, for the link to the project. */
@@ -55,10 +58,11 @@ export interface Connected {
 export type ThreadResult = 'asked' | 'saved' | 'again' | 'ignored' | 'dropped' | 'refused' | DialogProblem
 
 /** Counts and logs what became of a message: never who sent it, or what it was about. */
-export function noteResult(deps: Pick<ThreadWebhookDeps, 'messages'>, log: Logger, kind: ChatConnectionKind, result: ThreadResult, { at, reason }: { at?: Connected | undefined; reason?: string } = {}): void {
+export async function noteResult(deps: Pick<ThreadWebhookDeps, 'db' | 'messages' | 'now'>, log: Logger, kind: ChatConnectionKind, result: ThreadResult, { at, reason }: { at?: Connected | undefined; reason?: string } = {}): Promise<void> {
   deps.messages?.inc({ result })
   const isWrong = result === 'refused' || result === 'dropped' || result === 'failed'
   log[isWrong ? 'warn' : 'info']('Message from a chat', { event: 'knowledge.thread_message', from: kind, result, ...(reason ? { reason } : {}), ...(at ? { org_id: at.orgId, connection_id: at.id } : {}) })
+  if (at && isRefusal(result)) await noteRefusal(deps.db, log, at.orgId, kind, result, deps.now())
 }
 
 /** The connections to the workspace or tenant, of organisations that are not suspended or deleted. */
@@ -73,9 +77,11 @@ export const connectionsTo = (db: Db, kind: ChatConnectionKind, workspaceId: str
   )
 
 /** Somebody sent a message for this connection with a signature that is wrong. */
-export async function noteRefused(deps: Pick<ThreadWebhookDeps, 'auditSink'>, message: Pick<ChatMessage, 'mayNote'>, kind: ChatConnectionKind, connected: readonly Connected[]): Promise<void> {
+export async function noteRefused(deps: Pick<ThreadWebhookDeps, 'auditSink' | 'db' | 'now'>, message: Pick<ChatMessage, 'log' | 'mayNote'>, kind: ChatConnectionKind, connected: readonly Connected[]): Promise<void> {
   for (const at of connected) {
-    if (await message.mayNote(at.id)) await deps.auditSink.record({ action: 'specs.knowledge.thread_refused', orgId: at.orgId, actor: { type: 'webhook', id: `${kind}:${at.id}` }, target: { type: 'knowledge_connection', id: at.id }, outcome: 'failure', details: { kind, reason: 'invalid' } })
+    if (!(await message.mayNote(at.id))) continue
+    await noteRefusal(deps.db, message.log, at.orgId, kind, 'refused', deps.now())
+    await deps.auditSink.record({ action: 'specs.knowledge.thread_refused', orgId: at.orgId, actor: { type: 'webhook', id: `${kind}:${at.id}` }, target: { type: 'knowledge_connection', id: at.id }, outcome: 'failure', details: { kind, reason: 'invalid' } })
   }
 }
 

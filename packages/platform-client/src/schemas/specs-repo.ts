@@ -42,7 +42,7 @@ export const REPO_SYNC_LIMITS = {
   /** Specs in one export or import. */
   specsPerTransfer: 200,
   /** Files in one export, import or archive. */
-  filesPerTransfer: 2000,
+  filesPerTransfer: 5_000,
   /** Bytes of one archive (zip). */
   archiveBytes: 50 * 1024 * 1024,
   /** Bytes of file text one import reads. */

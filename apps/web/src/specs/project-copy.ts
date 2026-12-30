@@ -91,8 +91,8 @@ export function checkCopy(values: CopyValues): CopyFault[] {
   return faults
 }
 
-/** The `POST …/spec-projects/:projectId/copy` body. */
-export function copyBody(values: CopyValues): CopySpecProjectRequest {
+/** The `POST …/spec-projects/:projectId/copy` body. `features` (BIG-1): of the features only these, with everything below them. */
+export function copyBody(values: CopyValues, features?: readonly string[]): CopySpecProjectRequest {
   const description = values.description.trim()
   return {
     name: values.name.trim(),
@@ -100,6 +100,7 @@ export function copyBody(values: CopyValues): CopySpecProjectRequest {
     description: description || null,
     visibility: values.visibility,
     parts: PROJECT_COPY_PARTS.filter(p => values.parts.includes(p)),
+    ...(features ? { features: [...features] } : {}),
   }
 }
 

@@ -5,6 +5,7 @@
 import { useTranslation } from 'react-i18next'
 import { CLOUD_RUN_AI_WAITS, cloudRunAiWait, type CloudRun } from '@nexgile/platform-client'
 import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../../pages/page-parts'
+import { ProjectWorkInLine } from '../../../cloud/line/JobInLine'
 import { useOptionalCurrentOrg } from '../../../shell/OrgRoute'
 import { AnswerMarkdown } from '../../agent/chat/AnswerMarkdown'
 import { mayConnect } from '../../agent/missing-ai'
@@ -39,6 +40,8 @@ export function RunNotes({ client, orgId, orgSlug, projectKey, run, now }: RunNo
   const mayRepair = org !== null && mayConnect(org)
   return (
     <>
+      {/* TIM-4: Stop stands beside these notes, and takes it out of the line */}
+      {run.status === 'queued' && !held && run.waitsFor.length === 0 && <ProjectWorkInLine client={client} projectId={run.projectId} work={{ type: 'cloud_run', projectId: run.projectId, runId: run.id }} canStop={false} />}
       {run.statusSync === 'off' && <p className="text-label-sm" data-run-status-by-people="">{t('specs.cloudRun.panel.statusByPeople')}</p>}
       {end && (
         <div className="flex flex-col gap-1 text-label-sm" data-run-end={run.errorCode ?? 'other'}>

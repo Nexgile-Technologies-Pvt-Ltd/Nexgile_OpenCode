@@ -2,8 +2,8 @@
  * Looks after the boxes of one machine or one cluster (SBX-1): some wait warm, so many are at work at the same time, and the others stand in
  * a line. It runs nothing before its own trial from the inside has found every way out closed (`probe.ts`), and tries that again each day.
  */
-import { BOX_LANGUAGES, type Boxes, type BoxCall, type BoxEnd, type BoxLanguage, type BoxLimits, type BoxState, type BoxTimes, type BoxTrial, BROWSER, type Clock, COMPUTER } from '../contracts/index.ts'
-import { type BoxMaker, NoBox } from './maker.ts'
+import { BOX_LANGUAGES, type Boxes, type BoxCall, type BoxEnd, type BoxLanguage, type BoxLimits, type BoxState, type BoxTimes, type BoxTrial, BROWSER, type Clock, COMPUTER, READER, WORKBENCH } from '../contracts/index.ts'
+import { type BoxMaker, type MadeFor, NoBox } from './maker.ts'
 import { whyNoName } from './names.ts'
 import { type ProbePlace, PROBE_PLACES, probeAnswer, probeCall } from './probe.ts'
 import { BoxSession, GRACE_MS, type SessionEnd } from './session.ts'
@@ -30,7 +30,7 @@ export interface KeeperOptions {
   againMs?: number
 }
 
-export type BoxUse = 'programs' | typeof BROWSER | typeof COMPUTER
+export type BoxUse = 'programs' | typeof BROWSER | typeof COMPUTER | typeof WORKBENCH | typeof READER
 
 export interface KeeperLog {
   info(event: string, details: Record<string, string | number | boolean | null>): void
@@ -47,6 +47,8 @@ const MOST_WAITING = 500
 /** A box that has waited for so long is thrown away unused: what it was made from may be another one by now. */
 const WARM_MS = 15 * 60_000
 const DAY_MS = 86_400_000
+/** What nobody has read before it runs. */
+const WHOSE: Record<BoxUse, string> = { programs: 'code that an agent has written', browser: 'what a page of the web brings along', computer: 'what a page of the web brings along', reader: 'what a page of the web brings along', workbench: 'the commands of an agent' }
 const STARTS = 200
 type Refused = Extract<BoxEnd, { kind: 'refused' }>
 const BUSY: Refused = { kind: 'refused', code: 'busy', message: 'All boxes are at work, and none became free in time.' }
@@ -114,7 +116,7 @@ export class BoxKeeper implements Boxes {
     if (wrong) return { kind: 'refused', ...wrong }
     if (this.over.signal.aborted) return OVER
     if (this.why !== null) return { kind: 'refused', code: 'no_box', message: this.why }
-    if (call.writtenBy === 'agent' && maker.way !== 'gvisor') return { kind: 'refused', code: 'too_weak', message: `The walls of the boxes on this server are not strong enough for ${runs === 'programs' ? 'code that an agent has written' : 'what a page of the web brings along'}. That needs gVisor.` }
+    if (call.writtenBy === 'agent' && maker.way !== 'gvisor') return { kind: 'refused', code: 'too_weak', message: `The walls of the boxes on this server are not strong enough for ${WHOSE[runs]}. That needs gVisor.` }
     return null
   }
 
@@ -135,13 +137,13 @@ export class BoxKeeper implements Boxes {
   }
 
   /** A box that stays open and is spoken with (SBX-4), until somebody ends it, its program ends, or the time of the call is over. It has a place like any other box. */
-  async hold(call: BoxCall, { output, ended }: { output(piece: Uint8Array): void; ended(): void }): Promise<HeldBox | Refused> {
+  async hold(call: BoxCall, { output, ended, sites }: { output(piece: Uint8Array): void; ended(): void; /** What is different for this one. */ sites?: Partial<SitesOptions> }): Promise<HeldBox | Refused> {
     const refused = this.refusal(call)
     if (refused) return refused
     if (!(await this.enter())) return BUSY
     let session: BoxSession
     try {
-      session = await this.take()
+      session = await (call.made ? this.make(undefined, { ...call.made, limits: call.limits }) : this.take())
     } catch (error) {
       this.leave()
       if (this.over.signal.aborted) return OVER
@@ -153,8 +155,8 @@ export class BoxKeeper implements Boxes {
     const time = setTimeout(end, call.limits.seconds * 1000 + GRACE_MS)
     const cancel = () => void end()
     this.over.signal.addEventListener('abort', cancel, { once: true })
-    void session.run(call, this.options.sites ?? { inside: [] }, () => performance.now(), output).then(({ errors }) => {
-      if (errors !== '') this.options.log.warn('computer_said', { box: session.box.name, why: errors.slice(-1000) })
+    void session.run(call, { inside: [], ...this.options.sites, ...sites }, () => performance.now(), output).then(({ errors }) => {
+      if (errors !== '') this.options.log.warn(`${call.language}_said`, { box: session.box.name, why: errors.slice(-1000) })
     }, () => {}).finally(async () => {
       clearTimeout(time)
       this.over.signal.removeEventListener('abort', cancel)
@@ -195,8 +197,10 @@ export class BoxKeeper implements Boxes {
         this.starts.push(times.startMs)
         if (this.starts.length > STARTS) this.starts.shift()
       }
-      const { outOfMemory } = await this.takeAway(session)
-      return endOf(said, times, why === 'time', outOfMemory)
+      // the time of the call may run out while the box is taken away, and that is not what ended it
+      const wasEnded = why
+      const { outOfMemory } = await this.takeAway(session, said.end === null && wasEnded === null)
+      return endOf(said, times, wasEnded === 'time', outOfMemory)
     } finally {
       clearTimeout(time)
       until.removeEventListener('abort', cancel)
@@ -211,17 +215,17 @@ export class BoxKeeper implements Boxes {
     return warm ? warm.session : this.make(signal)
   }
 
-  private make(signal?: AbortSignal): Promise<BoxSession> {
-    const making = this.makeOne(signal)
-    const made = making.then(() => {}, () => {})
-    this.leaving.add(made)
-    void made.finally(() => this.leaving.delete(made))
+  private make(signal?: AbortSignal, made?: MadeFor): Promise<BoxSession> {
+    const making = this.makeOne(signal, made)
+    const over = making.then(() => {}, () => {})
+    this.leaving.add(over)
+    void over.finally(() => this.leaving.delete(over))
     return making
   }
 
-  private async makeOne(signal?: AbortSignal): Promise<BoxSession> {
+  private async makeOne(signal?: AbortSignal, made?: MadeFor): Promise<BoxSession> {
     const until = signal ? AbortSignal.any([signal, this.over.signal]) : this.over.signal
-    const session = new BoxSession(await this.options.maker.make(until))
+    const session = new BoxSession(await this.options.maker.make(until, made))
     if (until.aborted) {
       this.takeAway(session)
       until.throwIfAborted()
@@ -229,10 +233,11 @@ export class BoxKeeper implements Boxes {
     const stop = () => void this.takeAway(session)
     until.addEventListener('abort', stop, { once: true })
     try {
-      if (await session.isReady()) return session
+      const why = await session.whyNotReady()
+      if (why === null) return session
       this.takeAway(session)
       until.throwIfAborted()
-      throw new NoBox('A new box ended before it began.')
+      throw new NoBox(why)
     } finally {
       until.removeEventListener('abort', stop)
     }
@@ -255,10 +260,10 @@ export class BoxKeeper implements Boxes {
   }
 
   private readonly gone = new WeakMap<BoxSession, Promise<{ outOfMemory: boolean }>>()
-  private takeAway(session: BoxSession): Promise<{ outOfMemory: boolean }> {
+  private takeAway(session: BoxSession, isLost = false): Promise<{ outOfMemory: boolean }> {
     const known = this.gone.get(session)
     if (known) return known
-    const going = session.box.remove().catch((error: unknown) => {
+    const going = session.box.remove(isLost).catch((error: unknown) => {
       this.options.log.warn('box_not_taken_away', { box: session.box.name, why: (error as Error).message })
       return { outOfMemory: false }
     })
@@ -304,7 +309,8 @@ export class BoxKeeper implements Boxes {
   }
 
   private doesNotWork(why: string): void {
-    if (this.why === null) this.options.log.warn('boxes_do_not_work', { why })
+    // once for each reason, and at the first start too: the log is where an administrator looks first
+    if (this.why !== why) this.options.log.warn('boxes_do_not_work', { why })
     this.why = why
     for (const { session } of this.warm.splice(0)) this.takeAway(session)
   }
@@ -371,7 +377,7 @@ function whyNot({ language, program, files, sites, never = [], limits }: BoxCall
   const bad = (message: string) => ({ code: 'bad_call' as const, message })
   const large = (message: string) => ({ code: 'too_large' as const, message })
   const isBrowser = runs !== 'programs'
-  if (isBrowser ? language !== runs : !BOX_LANGUAGES.includes(language as BoxLanguage)) return bad(isBrowser ? 'This box has a browser, and runs no program.' : 'There are boxes for Python and for JavaScript.')
+  if (isBrowser ? language !== runs : !BOX_LANGUAGES.includes(language as BoxLanguage)) return bad(runs === WORKBENCH ? 'This box is a workbench, and runs no single program.' : isBrowser ? 'This box has a browser, and runs no program.' : 'There are boxes for Python and for JavaScript.')
   for (const [name, value] of Object.entries(most) as Array<[keyof BoxLimits, number]>) {
     const asked = limits[name]
     if (!Number.isFinite(asked) || asked <= 0) return bad(`The limit ${name} is no number above 0.`)

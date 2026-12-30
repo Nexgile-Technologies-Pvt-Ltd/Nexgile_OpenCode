@@ -3,8 +3,8 @@
  * branches and pull requests, counters of what was called, and faults to throw once.
  */
 import type { CodeReleaseRef } from '@nexgile/shared/protocol'
-import type { GitFileAt, GitFileChange, GitHostClient, GitTreeEntry, RepoRef } from '../git-host.ts'
-import { gitBlobSha, HISTORY_PAGE } from '../git-host.ts'
+import type { FirstCommit, GitBranchDeleted, GitBranches, GitFileAt, GitFileChange, GitHostClient, GitTreeEntry, RepoRef } from '../git-host.ts'
+import { firstBranches, gitBlobSha, GitHostBranchMovedError, HISTORY_PAGE } from '../git-host.ts'
 
 interface Commit {
   sha: string
@@ -220,6 +220,25 @@ export class InMemoryGitHostClient implements GitHostClient {
     if (!base) throw new Error(`no tree ${c.baseTreeSha}`)
     const tree = this.putTree(base, Object.fromEntries(c.files.map((f) => [f.path, f.content])))
     return { commitSha: this.putCommit(tree, [c.parentSha], c.message) }
+  }
+
+  async firstCommit(_repo: RepoRef, c: FirstCommit): Promise<void> {
+    this.enter('firstCommit')
+    if (this.branches.size > 0) throw new GitHostBranchMovedError(c.branch)
+    this.push(c.branch, { [c.path]: c.text }, c.message)
+  }
+
+  async listBranches(_repo: RepoRef, max: number): Promise<GitBranches> {
+    this.enter('listBranches')
+    return firstBranches([...this.branches].map(([name, commitSha]) => ({ name, commitSha })), max)
+  }
+
+  async deleteBranch(_repo: RepoRef, branch: string, commitSha: string): Promise<GitBranchDeleted> {
+    this.enter('deleteBranch')
+    const head = this.branches.get(branch)
+    if (head !== commitSha) return head ? 'moved' : 'gone'
+    this.branches.delete(branch)
+    return 'deleted'
   }
 
   async createBranch(_repo: RepoRef, branch: string, commitSha: string): Promise<void> {

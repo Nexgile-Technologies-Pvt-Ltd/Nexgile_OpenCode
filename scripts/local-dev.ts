@@ -7,7 +7,8 @@
  *   the web app       Vite's dev server and the frames origin
  *   fake-documents    a made-up Microsoft, Confluences and Jiras (`infra/dev/fake-documents.ts`),
  *   fake-azure-devops a made-up Azure DevOps (`infra/dev/fake-azure-devops.ts`), and
- *   fake-bitbucket    a made-up Bitbucket Cloud (`infra/dev/fake-bitbucket.ts`), all three only with `--local-db`:
+ *   fake-bitbucket    a made-up Bitbucket Cloud (`infra/dev/fake-bitbucket.ts`), and
+ *   fake-open-git     made-up repositories that everybody can read (`infra/dev/fake-open-git.ts`), all four only with `--local-db`:
  *                     what comes from them never gets into staging's database
  *
  * The database is staging's own, over the internet (`infra/dev/staging-db.env`; Aryan's decision of 2026-12-18,
@@ -330,13 +331,14 @@ export function stagingApiEnv(stack: Readonly<Record<string, string>>, staging: 
     env.PLATFORM_SMTP_URL_FILE = resolve(paths.repoRoot, smtpUrlFile)
     env.PLATFORM_EMAIL_FROM = 'notifications@nxgyle.ai'
   }
-  // The made-up document systems, Azure DevOps and Bitbucket run with a database of the machine only: what is entered here goes to
+  // The made-up document systems, Azure DevOps, Bitbucket and open Git hosts run with a database of the machine only: what is entered here goes to
   // the real ones
   delete env.KNOWLEDGE_CONNECTIONS_FAKE_URL
   delete env.AZURE_DEVOPS_FAKE_URL
   delete env.BITBUCKET_FAKE_URL
-  // A trial asked for on staging's rows is made where staging makes them, never on this machine
-  for (const key of Object.keys(env)) if (key.startsWith('STUDIO_TRIALS_')) delete env[key]
+  delete env.OPEN_GIT_FAKE_URL
+  // A trial or a hosted Runtime asked for on staging's rows is made where staging makes them, never on this machine
+  for (const key of Object.keys(env)) if (key.startsWith('STUDIO_TRIALS_') || key.startsWith('STUDIO_HOSTED_')) delete env[key]
   return {
     ...env,
     DATABASE_URL: staging.DATABASE_URL,
@@ -546,6 +548,7 @@ interface Endpoints {
   documents: number
   azureDevOps: number
   bitbucket: number
+  openGit: number
 }
 
 function endpoints(env: Record<string, string>): Endpoints {
@@ -558,6 +561,7 @@ function endpoints(env: Record<string, string>): Endpoints {
     documents: port(env, 'NEXGILE_DEV_DOCUMENTS_PORT'),
     azureDevOps: port(env, 'NEXGILE_DEV_AZURE_DEVOPS_PORT'),
     bitbucket: port(env, 'NEXGILE_DEV_BITBUCKET_PORT'),
+    openGit: port(env, 'NEXGILE_DEV_OPEN_GIT_PORT'),
   }
 }
 
@@ -763,7 +767,7 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
       ['development sign-in', local(ep.oidc, '/.well-known/openid-configuration')],
       ['platform-api', local(ep.api, '/healthz')],
       ['web app', local(ep.web, '/')],
-      ...(recorded?.database === 'local' ? [['document systems', local(ep.documents, '/healthz')], ['Azure DevOps', local(ep.azureDevOps, '/healthz')], ['Bitbucket', local(ep.bitbucket, '/healthz')]] as Array<[string, string]> : []),
+      ...(recorded?.database === 'local' ? [['document systems', local(ep.documents, '/healthz')], ['Azure DevOps', local(ep.azureDevOps, '/healthz')], ['Bitbucket', local(ep.bitbucket, '/healthz')], ['open Git hosts', local(ep.openGit, '/healthz')]] as Array<[string, string]> : []),
     ]
     let allUp = true
     for (const [name, url] of checks) {
@@ -863,7 +867,7 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
     ['the web app', ep.web],
     ['the frames origin', ep.frames],
     ['the development sign-in', ep.oidc],
-    ...(parsed.localDb ? [['the made-up document systems', ep.documents] as const, ['the made-up Azure DevOps', ep.azureDevOps] as const, ['the made-up Bitbucket', ep.bitbucket] as const] : []),
+    ...(parsed.localDb ? [['the made-up document systems', ep.documents] as const, ['the made-up Azure DevOps', ep.azureDevOps] as const, ['the made-up Bitbucket', ep.bitbucket] as const, ['the made-up open Git hosts', ep.openGit] as const] : []),
     ...(parsed.workspaces ? [['the proxy to the runners on Fly.io', workspacesProxyPort] as const] : []),
   ] as const) {
     if (!(await portFreeWithin(p, 5_000))) {
@@ -983,9 +987,11 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
     start('documents', [BUN, '--watch', 'infra/dev/fake-documents.ts', '--port', String(ep.documents)], paths.repoRoot, {})
     start('azure-devops', [BUN, '--watch', 'infra/dev/fake-azure-devops.ts', '--port', String(ep.azureDevOps)], paths.repoRoot, {})
     start('bitbucket', [BUN, '--watch', 'infra/dev/fake-bitbucket.ts', '--port', String(ep.bitbucket)], paths.repoRoot, {})
+    start('open-git', [BUN, '--watch', 'infra/dev/fake-open-git.ts', '--port', String(ep.openGit)], paths.repoRoot, {})
     if (!(await waitFor(local(ep.documents, '/healthz'), 30_000))) return fail(`the made-up document systems did not answer (see ${join(paths.logsDir, 'local-documents.log')})`)
     if (!(await waitFor(local(ep.azureDevOps, '/healthz'), 30_000))) return fail(`the made-up Azure DevOps did not answer (see ${join(paths.logsDir, 'local-azure-devops.log')})`)
     if (!(await waitFor(local(ep.bitbucket, '/healthz'), 30_000))) return fail(`the made-up Bitbucket did not answer (see ${join(paths.logsDir, 'local-bitbucket.log')})`)
+    if (!(await waitFor(local(ep.openGit, '/healthz'), 30_000))) return fail(`the made-up open Git hosts did not answer (see ${join(paths.logsDir, 'local-open-git.log')})`)
   }
   if (parsed.sharedFly) {
     const { env } = Bun.TOML.parse(await Bun.file(join(paths.repoRoot, 'infra/fly/staging/api/fly.toml')).text()) as { env: Record<string, string> }
@@ -1025,6 +1031,7 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
     io.out(`Document systems     ${local(ep.documents, '/_dev')}   (made up: what to enter to connect them)`)
     io.out(`Azure DevOps         ${local(ep.azureDevOps, '/_dev')}   (made up: what to enter to connect it)`)
     io.out(`Bitbucket            ${local(ep.bitbucket, '/_dev')}   (made up: what to enter to connect it)`)
+    io.out(`Open Git hosts       ${local(ep.openGit, '/_dev')}   (made up: addresses of skills)`)
   }
   io.out(`Database             ${databaseLine}`)
   if (workspacesLine) io.out(`Workspaces           ${workspacesLine}`)

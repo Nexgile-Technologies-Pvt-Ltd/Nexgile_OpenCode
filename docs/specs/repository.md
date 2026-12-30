@@ -187,7 +187,7 @@ read them, and stay in its history after the pull request is closed.
 - One export at a time per project and repository: a second person pressing **Export** meanwhile is told who is
   exporting (`export_running`); while an import from that repository is applied, an export waits for it too. An export that has not moved for 15 minutes (its server stopped) is marked failed
   (`abandoned`) by the next export or within the hour, which frees the repository again.
-- 200 specs and 2,000 files per export or archive (images included); the images of one export or archive add up to
+- 200 specs and 5,000 files per export or archive (images included); the images of one export or archive add up to
   100 MB at most (`limit_reached`); archives up to 50 MB.
 - Every limit is in [docs/cloud/limits.md](../cloud/limits.md).
 
@@ -321,7 +321,7 @@ An import reads the repository with read-only access (contents and metadata); it
 ### Limits
 
 - 10 import previews an hour per project (`rate_limited`).
-- 2,000 files, 200 specs and 50 MB of text per import (`import_too_large`: choose folders).
+- 5,000 files, 200 specs and 50 MB of text per import (`import_too_large`: choose folders).
 - One apply at a time per project and repository, and none while an export of that project to that repository runs
   (`export_running`).
 

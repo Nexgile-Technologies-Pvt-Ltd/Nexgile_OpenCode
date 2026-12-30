@@ -656,7 +656,7 @@ export async function insertSources(
   now: Date,
 ): Promise<InsertedSource[]> {
   if (sources.length === 0) return []
-  await lockSourceDocument(tx, doc.id)
+  const document = await lockSourceDocument(tx, doc.id)
   const fileIds = [...new Set(sources.flatMap((s) => (s.checked.fileId ? [s.checked.fileId] : [])))]
   const files = new Set(
     fileIds.length === 0
@@ -670,8 +670,10 @@ export async function insertSources(
   let total = have.length
   const perAnchor = new Map<string, number>()
   const keys = new Set<string>()
-  // RUL-2: the same lines named again for other words of the rule are another source, which takes the old one's place
-  const wordings = sources.map((s) => (OF_WORDS.has(s.checked.kind) && kindOfAnchorId(s.anchor.id) === 'requirement' ? (s.wordingKey ?? wordingKey(s.anchor.whole ?? s.anchor.text)) : null))
+  // RUL-2: the same lines named again for other words of the rule are another source, which takes the old one's place. The criteria of a
+  // feature are its rules too (DPH-1)
+  const isRule = (id: string) => kindOfAnchorId(id) === 'requirement' || (document?.kind === 'feature' && kindOfAnchorId(id) === 'criterion')
+  const wordings = sources.map((s) => (OF_WORDS.has(s.checked.kind) && isRule(s.anchor.id) ? (s.wordingKey ?? wordingKey(s.anchor.whole ?? s.anchor.text)) : null))
   const keyOf = (anchor: string, k: { kind: string; fileId: string | null; fileVersion: number | null; refId: string | null; url: string | null }, sha: string | null, wording: string | null) =>
     JSON.stringify([anchor, k.kind, k.fileId, k.fileVersion, k.refId, k.url, sha, wording])
   for (const h of have) {

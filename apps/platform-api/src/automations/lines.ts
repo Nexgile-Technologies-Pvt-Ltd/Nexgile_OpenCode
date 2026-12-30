@@ -115,6 +115,17 @@ export async function automationLines(tx: OrgTx, env: LinesEnv, catalogue: Recom
   return out
 }
 
+/** SWI-1: how some of the lines stand, for what is offered: whether one could run now, is on, is there, and was ever switched. */
+export async function lineStands<L extends IdeaToCodeLine>(tx: OrgTx, env: LinesEnv, catalogue: RecommendedCatalogue, callerId: string, projectId: string, lines: readonly L[], rows: readonly AutomationRow[]): Promise<Record<L, { canRun: boolean; isOn: boolean; isThere: boolean; wasSwitched: boolean }>> {
+  const ground = await groundOf(tx, env, callerId, projectId)
+  return Object.fromEntries(
+    lines.map((line) => {
+      const mine = automationsOf(line, rows)
+      return [line, { canRun: offeredEntry(line, env, catalogue, tx.orgId) !== null && missingOf(line, ground) === null, isOn: mine.some(isOn), isThere: mine.length > 0, wasSwitched: mine.some((a) => a.enabled || a.switchedAt !== null) }]
+    }),
+  ) as Record<L, { canRun: boolean; isOn: boolean; isThere: boolean; wasSwitched: boolean }>
+}
+
 const conflict = (reason: string, message: string) => new ApiError('conflict', message, { details: { reason } })
 
 const NEEDS: Readonly<Record<AutomationLineNeed, string>> = {

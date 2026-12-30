@@ -16,10 +16,9 @@ A project's **Features** page (`/o/<org>/specs/<KEY>/features`) shows its featur
 [The feature tree](#the-feature-tree)), each with the file it becomes in a repository (`.nexgile/features/<name>.md`)
 and when it last changed. Everyone in the project sees it. People who may create specs (Editors and above) see **New
 feature**, and **Rename** and the move buttons in the bar above the tree; Admins and Owners also see **Delete**. These
-act on the selected feature: the one you last clicked or reached with the arrow keys. A project holds at most 200
-features: at 200 the page says so and New feature is off until one is deleted. The tree follows changes made by
-others (another tab, another person) without a reload: a new, renamed, moved or deleted feature shows within a
-second or two.
+act on the selected feature: the one you last clicked or reached with the arrow keys. A project holds at most 1,000
+features ([How much room a project has](#how-much-room-a-project-has)). The tree follows changes made by others
+(another tab, another person) without a reload: a new, renamed, moved or deleted feature shows within a second or two.
 
 **What changed?** above the tree compares the code of every feature with the code its rules were read from, and has the
 agent read only what does something else now: [feature-rechecks.md](feature-rechecks.md). **Second look** in a feature's
@@ -49,8 +48,38 @@ d'ensemble, Terminologie, Exigences, Comportement et règles, Hors périmètre. 
 **Behaviour and rules** are rules in all three languages, whatever the project's setting is. The agent that brings a
 feature up to date keeps the sections and the language the feature has, also when the spec is in another one.
 
+With the switch `specs.full_depth`, a new feature starts with the project's own template instead, which its Owners and Admins change under
+**Settings**, **Templates**, **Feature**: [The page of a feature](templates.md#the-page-of-a-feature).
+
 Select a line of guidance and write over it, or press Enter at its end: what you write is
 [plain text](editing.md#lines-of-guidance), not in italics. A line that is all in italics counts as guidance and is no rule.
+
+### What there is and what is open
+
+With the switch `specs.full_depth` the Features page is a calm list (EAS-1, `apps/web/src/specs/features/in-depth/`). Without it, the page is as described above.
+
+![The Features page of a made-up shop: the sentence "26 features, 20 complete, 7 flags to decide", the views, the button Only with something open and the menus Filter and Show; below them one line for each feature with its letters, name, sentence, requirements and criteria, how far the work is, its flags, how complete it is and when it changed last](assets/features-in-depth.webp)
+
+- **One line for each feature:** the letters of its numbers, its name, what it is about (the first sentence of its page), how many requirements and
+  criteria, how far the work is, its flags, how complete it is ([How complete a page is](#how-complete-a-page-is)) and when it changed last. A feature
+  with others below it stands for all of them, so a closed branch says what is in it. Its work is **being built** as soon as one of them is, **built**
+  when all are, and **partly built** in between; a page without a requirement that only holds others together has no work of its own.
+- **The sentence above the list** says how many features there are, how many are complete and how many flags wait for a decision. Each part is a filter.
+- **Only with something open** shows the pages that have a case without an answer. **Filter** has: with flags to decide, not complete, not built yet,
+  without a test, mine (the ones you look after). "Something open", "flags", "built" and "test" ask the page itself, "complete" what its row says. A
+  feature that only stands above a hit stays in sight, grey. **Find a feature** also takes the letters of its numbers (`BAS`, `REQ-BAS`).
+- **Views:** Tree, A to Z, Last changed, and **Open first**, the tree with the most open cases and flags first. View, words and filters are in the address.
+- **Details** of a feature (its button at the end of the line, or **Space**) opens beside the list: how complete its own page is and how complete it is
+  with its sub-features, flags, work, whether a test checks it, its places in the code, its file in the repository, the changes of it, and the
+  buttons to rename, move and delete it. J and K go to the next and the previous one.
+- **Show** adds to the list what somebody wants to see there: when it changed last (at first the only one), the places in the code, the file in the
+  repository, the changes below each feature. It is kept in the browser for each person, for all of their projects.
+- **The tools** that stood as tiles below the list are in **All tools**, each with a line that says what it is for. The ones that you opened in the
+  last month, three at most, stand above the list as well.
+- **The numbers come on their own.** While they are read, and when they cannot be read, the list is there without them, with one sentence and **Try again**.
+- **On a phone** a line has the name, the flags and how complete it is; the rest is under Details.
+- **The page of a feature begins with its text.** What stood in the line under its name (where it is live, the changes, the releases, who looks after
+  it, its code, its rules) stands open at the top of **Connections** beside the text. Only that a feature leaves the product is still said above it.
 
 ## A feature's page
 
@@ -135,6 +164,28 @@ feature the spec did not change gets no suggestion.
   AI connection, and counts toward the organisation's daily agent cost and job limits. More in
   [agent-jobs.md](agent-jobs.md#feature-updates-when-a-spec-is-finished).
 
+#### Its requirements come word for word
+
+With the switch [`specs.full_depth`](../runbooks/kill-switches.md#specsfull_depth) the requirements of a finished spec go into the feature as they
+are written, each with its title, its story and every criterion with its number, and not as one line that an agent made of them. No AI model writes them,
+so they come also without an AI connection.
+
+- Each requirement is a suggestion of its own, from **the finished spec** with its name, that a person accepts or rejects. Changes says how many
+  still wait. The agent suggests only the other edits: the overview, the behaviour, the limits, and the rules that the spec changes or removes.
+- **Its number.** A requirement with a lasting id (`REQ-RET-004`) keeps it if no other requirement of the project ever had it; the others get the next
+  one of the feature. Its criteria keep theirs.
+- **What the feature has already** does not come again. A requirement that it has, by its number or its title, gets only the criteria that
+  are missing, and a criterion with other words is changed where it stands. A criterion that people
+  [linked with a rule](#which-criterion-changes-which-rule) changes that rule; it is not repeated.
+- **Finishing the spec twice adds nothing.** When its words changed in between, the new words take the place of the suggestion that still waits, with
+  the same number. What a person rejected comes again only with other words; what a person took out of the feature stays out.
+- **A spec for several features** puts each requirement into one of them: where it was before, where its criteria are linked with a rule, where its
+  number, its title or the letters of its number are, else where most of its words are. Only then the suggestion says that it may belong to another feature.
+- Below **Not live** nothing is put, a page in another language than the spec is left to the agent, which translates, and a page
+  that is approved and locked gets nothing.
+
+Once a person accepted them, each criterion of the feature is connected with the one of the spec that brought it (**Connections**), and says since when it is live.
+
 An [urgent fix](urgent-fixes.md) has no spec to finish. Once its pull request is merged, the agent suggests the changes
 of the features from the merged code.
 
@@ -160,6 +211,119 @@ still recorded, so the spec shows as finished with its date either way.
 | Another agent job on this feature was still running after ten minutes. | The update waited two minutes at a time, six times. | Update by hand once that job ends. |
 | Nobody could be named to run the update. | The person and the spec's author have both left. | Update by hand. |
 | The agent job could not start. | Anything else. | Update by hand. |
+
+## A requirement in full depth
+
+A rule can stand on the page as one line. It can also stand there in full depth, in the same form as in the requirements document of a
+spec: a title with its number, a user story, and numbered criteria. (DPH-1; `packages/spec-model/src/requirement-form.ts`
+knows the words of the form, `feature-rules.ts` reads the page.)
+
+```markdown
+## Requirements
+
+### REQ-ORD-002: A paid order cannot be cancelled
+
+**User Story:** As a customer, I want to know at once whether my order can still be stopped, so that I do not wait for nothing.
+
+#### Acceptance Criteria
+
+1. WHEN the customer cancels an order that is submitted, THEN the shop SHALL set it to Cancelled.
+2. IF the order is paid or shipped, THEN the shop SHALL refuse and say why.
+
+### REQ-ORD-003: The reason is kept
+
+- AC-ORD-003.1: WHEN an order is cancelled, THEN the shop SHALL ask why.
+
+## Behaviour and rules
+
+- REQ-ORD-001: A cancelled order stays in the list for 90 days.
+```
+
+| Part | How it is written | What it is |
+|---|---|---|
+| Title | a heading that begins with the number, `### REQ-ORD-002: …`, or with `Requirement 3: …` while it has none | the requirement. While it has no criteria, the title is what holds |
+| User story | a paragraph that begins with **User Story:** | says for whom and why. It is no rule, and nothing hangs on it |
+| Criteria | the list below **Acceptance Criteria**, as a heading or as a bold line | one rule each, with the number of the requirement and its own: the second one is `AC-ORD-002.2` |
+| Criterion with its number written | a list item that begins with `AC-ORD-003.1:` | keeps this number, wherever it stands in the list |
+
+- The words of the form may be English, German (**Nutzergeschichte**, **Akzeptanzkriterien**) or French, as on the page of a spec.
+- A criterion can have a table, a picture, code or a list of its own below it. They belong to it, and are no rules.
+- A requirement without a story is a requirement. A criterion without a requirement above it is a rule of one line.
+- Rules of one line stay valid, on the same page too. A page from before is read as before, and reading a page never changes it.
+- **Numbers stay.** `REQ-ORD-002` belongs to the title and `AC-ORD-002.2` to the criterion, so moving the requirement, or deleting the one
+  before it, changes no number. Numbers are given once in a project ([Rules with an id](rule-evidence.md)).
+- **What hangs on a criterion** is what can hang on any rule: lines of code, the reason for a conclusion, a confirmation, a check by an expert, a
+  test case, a difference, a link, a comment. The title of a requirement that has criteria takes none of these and is not counted among the
+  rules, because its criteria say what holds. A page with five requirements and 40 criteria has 40 rules.
+- **In a work item** a whole requirement (`REQ-ORD-002`) is said with all its criteria, and its brief lists them below it. An item can also
+  name one criterion.
+
+### Numbers come by themselves
+
+With the switch [`specs.full_depth`](../runbooks/kill-switches.md#specsfull_depth) nobody has to write a number.
+
+- **Insert requirement** (in the menu of the page, and with `/`) writes the parts of a requirement at the end of **Requirements**, in the language of
+  the page. Its title gets the number a few seconds after the first words. The same happens to a heading that somebody types, with
+  **Acceptance Criteria** below it.
+- A new criterion gets the next number that its requirement has never had. One that is taken out leaves a gap: `1`, `3`, `4`. A list of
+  bullets that begins below **Acceptance Criteria** becomes a numbered one.
+- A copy of a requirement gets a number of its own, on the same page and on the page of another feature. The first one keeps its number, with all that hangs on it.
+- A number that was given once is not given again, also after its requirement was deleted.
+- Nothing older than a day is numbered by itself: for the rules of an old page there is **Number the rules**. An approved page is left as it is.
+- In the history the number counts as the change of the person who wrote last. Ctrl+Z takes back what a person typed, and never a number alone.
+
+How it works: after each stored revision of a feature `apps/platform-api/src/specs/rule-numbers.ts` asks `numbersToGive`
+(`packages/spec-model/src/feature-numbers.ts`) what lacks a number. It takes the numbers from the project's counters and changes the live text,
+one change of a page at a time, so two people on two servers never get the same one.
+
+### Bring a page to the new form
+
+A page from before the switch has rules of one line. **Bring this page to the new form** in the menu of the page, under **Agent**, asks the agent to
+write each of them as a requirement: a title, a user story where the page says for whom and why, and criteria in the words of the rule. It is there
+for people who may edit the feature, while the page has a rule of one line.
+
+- **Nothing changes by itself.** Each rule becomes a suggestion of its own beside the text: the line is taken out, and the requirement stands at the end
+  of the same section. Accept or reject one after the other. A rejected rule stays letter for letter as it was.
+- **Each rule keeps its number.** `REQ-ORD-001` is the number of the requirement now. What hung on the rule (lines of code, a confirmation, a check, a
+  source, a test case) follows to the criterion that says the same, also when the title is worded in another way.
+- **The rule's words win.** Where the agent's text lost a number, a link, a piece of code or a "not", the rule's own words are written in its place. A rule that
+  cannot stand in the new form, such as one with a table below it, stays as it is; the card says how many.
+- A rule on which a suggestion waits already, or that somebody changes while the agent works, is left alone.
+- One time takes 60 rules. **Go on with the next rules** on the card takes the next ones. Rules whose new form was rejected come last.
+- While the agent works, who asked can cancel. The page can be left; the home of the project says when it is done.
+
+Over the API it is the [agent job](agent-jobs.md#the-new-form-of-a-page) `requirement_form`.
+
+**In a file.** The text above is what an export writes and an import reads: the page's own Markdown, byte for byte
+([In a repository](#in-a-repository)). A file from before has rules of one line and is imported as before.
+
+## How complete a page is
+
+With the switch `specs.full_depth`, each requirement goes through a [list of cases](templates.md#the-cases). From what was said about them follows how
+complete a page is (EAS-1, DPH-6). The same numbers stand everywhere: in the list of features, over the API and for the agent.
+
+| Word | What it means |
+|---|---|
+| Complete | It has a requirement, and each of the cases that are on has an answer in a criterion or is not needed, with a reason |
+| 3 open | Three times somebody or an agent looked for the answer to a case and found none, or the case is a question |
+| Not checked yet | None is known to be open, and some cases were not looked at by anybody. This is said, never counted as open |
+| Nothing written | It has no requirement yet |
+| Not complete | What is there is complete, and a sub-feature has nothing written yet |
+
+- **A feature with sub-features** stands for all of them together: most such pages have no requirement of their own.
+- **A case that is switched off** in the project's list counts nowhere from that moment, an own case that is added counts everywhere. No page is read
+  again for it.
+- **Open** is not the same as a **flag**. A flag is an open comment that says what is wrong with a text: it contradicts another one, something is missing or
+  unclear, it is written twice, or the code differs. An agent or a person sets it, and a person decides it.
+- **How far the work is** follows from the feature's changes: *in work* while an open change has a work item that began, *planned* while it has an open one,
+  *built* when it has a finished one or code is named for it, else *not built*.
+- **Tests** says whether a test case checks one of its rules, or a criterion of a change of it. Somebody who may not read the project's test cases is not
+  told.
+
+The numbers are kept beside the page (`requirement_count`, `criterion_count`, `case_counts` of `spec_documents`) and worked out after each new revision and
+after each answer to a case; whoever asks first after a failure works them out. So the list of 1,000 features reads no text.
+`GET /api/v1/orgs/:orgId/spec-projects/:projectId/features/numbers` answers with them, also for an API token with `specs:read`: one row for each feature
+that the caller may read, and the sums of these. Somebody with a part of the project gets that part and its sums only.
 
 ## How a feature works inside
 
@@ -224,7 +388,8 @@ feature.
 ## Live, planned or retired
 
 Every list item and every paragraph under **Requirements** and under **Behaviour and rules** is a rule of the feature
-(table rows, code, quotes, pictures and lines of guidance in italics are not). While specs are in work, a
+(table rows, code, quotes, pictures and lines of guidance in italics are not), and so is each criterion of a
+[requirement in full depth](#a-requirement-in-full-depth). While specs are in work, a
 feature document says what holds today, and some of its rules are about to change. A rule can have an id
 (`REQ-BIL-014`), name the lines of code it comes from, and say whether it was read in the code, concluded by the agent or
 confirmed by a person: [rule-evidence.md](rule-evidence.md). A rule keeps today's words until the
@@ -260,6 +425,9 @@ Linking is optional. A project that links nothing sees no marks, and its feature
   gave it its words. A rule that will change shows today's words, then each open spec with the wording of its criterion.
   **Retired rules** are those that left the text with a finished spec, each with its date, its reason, that spec and
   the rule in its place.
+- A [requirement in full depth](#a-requirement-in-full-depth) stands there as a title with its criteria below it. The numbers of the section, of
+  its filters, of the tests and of the check of the code count the criteria. Where a filter leaves out the title, it is still
+  named above the criteria that are listed.
 - **Show** at the top filters the list: **All rules**, **What is live today** (the rules as they hold now, without
   anything that is only planned), **Changing** and **Retired**.
 
@@ -404,7 +572,7 @@ what becomes of the feature, and people do the work.
 
 ### What a retired feature is
 
-- It stands in the group **Retired** below the feature tree, and does not count towards the 200 features of the project. Its
+- It stands in the group **Retired** below the feature tree, and does not count towards the 1,000 features of the project. Its
   sub-features move up to where it was, as when a feature is deleted.
 - Its page opens as before and says since when it is retired, why, and what took its place. Its text can be read and not changed;
   comments stay.
@@ -435,7 +603,7 @@ The panel on the feature's page lists, before the day and after it:
 **Bring it back** asks for a reason and makes the feature part of the product again at once, with its text, rules, comments and
 versions. It goes back to its place in the tree when its parent is still there and has room below it, and to the top otherwise;
 sub-features that moved up stay where they are. It needs room:
-with 200 features in the project it is refused until there is one less. The plan stays under **Earlier plans**, with who brought the
+with 1,000 features in the project it is refused until there is one less. The plan stays under **Earlier plans**, with who brought the
 feature back, when and why. Work items that were made, and test cases that were set to Deprecated, stay as they are.
 
 The kill switch `specs.feature_retirement` stops new plans, answers and the day itself. Features that are retired stay retired, and can
@@ -461,11 +629,36 @@ still be brought back.
 The server checks each of these; the page only hides what a person may not do. Another organisation's people never see
 the project's features.
 
+## How much room a project has
+
+A project holds 1,000 features and 1,000 designs. Retired and deleted ones take no room. One more than that is refused wherever it
+comes from: made by hand, created from an answer of the agent, brought back, restored, copied or imported from a repository. What is
+there is never changed or cut for it, and can be edited as before.
+
+**From 900 on** the pages Features, Requirements and (for designs) Designs say how much room is used, and in how many weeks the rest
+is used up when the project goes on growing as in the last four weeks. One large import does not count as growth. Somebody who sees
+only a part of the project is told nothing, for the number says how many others there are. A run that writes features from code says
+before you approve it when what it proposes does not all fit ([recovery-runs.md](recovery-runs.md)).
+
+Two buttons stand beside it:
+
+- **Show what can go** lists features, or designs, that may not be needed any more, each with the reason: nobody wrote in them, their
+  feature was retired or deleted (designs), the code that they name is gone, another one has the same title, or nobody changed them for
+  a year. Nothing is done there. Open each one and decide.
+- **Divide the project**, for those who may make a project: choose the parts of the product that get a project of their own. Each is
+  copied with everything below it and with its designs, as [Copy project](getting-started.md) copies them. Then those who may delete
+  features can press **Delete them here**. What was deleted can be restored for 30 days. Specs, work items and their history stay in the first
+  project. Whoever closes the dialog in between has both, and loses nothing.
+
+In a project with more than 200 features the tree opens with its first level only, each row says how many features stand below it, and
+the search stands above the tree from the start.
+
 ## Limits
 
 | What | Limit |
 |---|---|
-| Features in a project | 200, without the retired ones |
+| Features in a project | 1,000, without the retired ones |
+| Features deleted by one request | 50 |
 | Features a spec changes | 20 |
 | A feature's text | 256 KB |
 | A name | 64 characters: lower-case letters, digits and dashes, starting with a letter or digit |

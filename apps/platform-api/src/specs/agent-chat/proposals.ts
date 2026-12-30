@@ -27,7 +27,7 @@ import { isNearlySameName } from '@nexgile/spec-model/new-change'
 import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
 import { designStartFor, projectDocNameOf } from '@nexgile/spec-model/project-docs'
 import { starterTitleOnly } from '@nexgile/spec-model/starter-documents'
-import type { SpecDocKind } from '@nexgile/spec-model/types'
+import type { SpecDocKind, SpecType } from '@nexgile/spec-model/types'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
 import { ApiError } from '../../http/errors.ts'
 import { createNote, lockKnowledge, type KnowledgeContext } from '../../knowledge/files.ts'
@@ -37,7 +37,6 @@ import { isFolderShown } from '../../knowledge/readers/folders.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { allowedSpecsActions, findLiveProject, type SpecsAction, type SpecsActor, type SpecsCheck, type SpecsTarget } from '../authz.ts'
 import { deleteComment, type CommentsEnv } from '../comments.ts'
-import { sectionApart } from '../agent-jobs/block-diff.ts'
 import { fitText } from '../fit-text.ts'
 import type { CellByName } from '../config-tables/service.ts'
 import { moveFeature } from '../feature-tree.ts'
@@ -46,7 +45,7 @@ import { placeAtPath, specNamed } from '../folders/for-agent.ts'
 import { checkNamedSources, codeSource, conclusionSource, sourcesByPart, type CheckedSource, type NamedSource, type SourceOfText } from '../requirement-sources.ts'
 import { codeRepositories } from '../rule-evidence/check.ts'
 import type { CheckedCode } from '../rule-evidence/rows.ts'
-import { createProjectDoc, deleteProjectDoc, updateProjectDoc } from '../project-docs.ts'
+import { createProjectDoc, deleteProjectDoc, startOfProjectDoc, updateProjectDoc, type CreateProjectDocInput } from '../project-docs.ts'
 import { getSpecBySlug } from '../reads.ts'
 import { createSpec, deleteSpec, getSpecRow, updateSpec, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { wordingKey } from '../rule-certainty.ts'
@@ -71,6 +70,7 @@ import { isAboutNewChange, openChange } from './new-change.ts'
 import { eachSpecOnce, inFolders } from './planned-specs.ts'
 import type { ItemBefore } from './take-back.ts'
 import { readMessage, readMessages, type AgentChatMessageRow } from './store.ts'
+import { pageWithText, partsOfNewText, type PageText, type TakenPage } from './with-text.ts'
 
 /** A proposal as a tool makes it: the answer gives it its id, and it is not applied yet. */
 export type NewAgentChatProposal = AgentChatProposal extends infer P ? (P extends AgentChatProposal ? Omit<P, 'id' | 'applied'> : never) : never
@@ -133,21 +133,24 @@ const isSameStructure = (a: NewAgentChatProposal, b: NewAgentChatProposal): bool
  * Adds a proposal to the turn's answer while it streams (its row locked): `p<n>` after the ones it holds. A document that
  * the answer proposes again replaces its earlier proposal, so the person never has two of one name to choose from, and a
  * spec that a structure plans and a card of its own writes is on that card alone (DOC-7, `eachSpecOnce`). `folders` are the
- * folders that a structure gives to the answer's other cards. 403
+ * folders that a structure gives to the answer's other cards. `instead`: the card that this one is by now (a page with its next piece, TIM-1): it
+ * keeps its id and its place. 403
  * `forbidden` once the answer ended; 422 `limit_reached` past `AGENT_CHAT_LIMITS.proposalsPerMessage`.
  */
-export async function addTurnProposal(tx: OrgTx, messageId: string, proposal: NewAgentChatProposal, folders: ReadonlyMap<string, string[]> = new Map()): Promise<AgentChatProposal> {
+export async function addTurnProposal(tx: OrgTx, messageId: string, proposal: NewAgentChatProposal, folders: ReadonlyMap<string, string[]> = new Map(), instead?: string): Promise<AgentChatProposal> {
   const message = await readMessage(tx, messageId, { lock: true })
   if (!message || message.role !== 'agent' || message.status !== 'streaming') throw new ApiError('forbidden', 'This answer has ended; nothing more can be proposed from it.')
   const max = AGENT_CHAT_LIMITS.proposalsPerMessage
   const oneCard = proposal.kind === 'document' && proposal.change !== undefined && message.proposals.length > 0 && (await isAnswerToNewChange(tx, message))
-  const kept = message.proposals.filter((p) => !isSameDocument(p, proposal) && !isSameChange(p, proposal, oneCard) && !isSameStructure(p, proposal))
+  const at = instead === undefined ? -1 : message.proposals.findIndex((p) => p.id === instead && p.applied === null)
+  const kept = message.proposals.filter((p, i) => i !== at && !isSameDocument(p, proposal) && !isSameChange(p, proposal, oneCard) && !isSameStructure(p, proposal))
   if (kept.length >= max) {
     throw new ApiError('limit_reached', `An answer carries at most ${max} proposals: say what else you would change in the answer instead.`, { details: { limit: 'proposals_per_message', max } })
   }
-  const made = { ...proposal, id: `p${nextProposalNumber(message.proposals)}`, applied: null } as AgentChatProposal
+  const made = { ...proposal, id: at < 0 ? `p${nextProposalNumber(message.proposals)}` : instead, applied: null } as AgentChatProposal
+  const place = at < 0 ? kept.length : kept.filter((p) => message.proposals.indexOf(p) < at).length
   await tx.named('specs.agent_chat.proposal_add')`
-    update spec_agent_chat_messages set proposals = ${JSON.stringify(eachSpecOnce(inFolders([...kept, made], folders)))}::text::jsonb where id = ${messageId} and org_id = ${tx.orgId}`
+    update spec_agent_chat_messages set proposals = ${JSON.stringify(eachSpecOnce(inFolders([...kept.slice(0, place), made, ...kept.slice(place)], folders)))}::text::jsonb where id = ${messageId} and org_id = ${tx.orgId}`
   return made
 }
 
@@ -396,10 +399,45 @@ export function firstDocumentKind(proposal: Pick<DocumentProposal, 'specType' | 
   return proposal.flow === 'design-first' ? 'design' : 'requirements'
 }
 
+/** What a proposed spec is made with: the document that the agent's text goes into starts with its title only (GRN-1.2), in the language of that text, else the project's (LNG-3). */
+async function proposedSpec(tx: OrgTx, projectId: string, proposal: DocumentProposal): Promise<{ kind: SpecDocKind; type: SpecType; start: string }> {
+  const kind = firstDocumentKind(proposal)
+  const type = proposal.specType ?? 'feature'
+  const language = writingLanguageOf({ kind, markdown: proposal.markdown }, [], (await projectWritingStandard(tx, projectId)).language)
+  return { kind, type, start: starterTitleOnly(kind, proposal.title, type, language) }
+}
+
+/** What a proposed project document is made with, without the text of the agent. */
+async function proposedProjectDoc(tx: OrgTx, projectId: string, proposal: DocumentProposal): Promise<CreateProjectDocInput> {
+  const { documentType, title } = proposal
+  const name = proposal.name ?? ''
+  if (documentType === 'system_design') {
+    const featureId = await featureOfProposedDesign(tx, projectId, proposal)
+    const scope = featureId ? 'feature' : (proposal.scope ?? 'overview')
+    const hasSections = agentChatDocumentSections(proposal.markdown).length > 0
+    return { kind: 'system_design', name, title, scope, ...(featureId ? { featureId } : {}), ...(hasSections ? { compose: (start: string) => designStartFor(scope, start, proposal.markdown) } : {}) }
+  }
+  // GRN-1.2: a feature document gets its sections from the proposal, not twice; so does a design
+  if (documentType === 'feature') return { kind: 'feature', name, title, titleOnly: true }
+  if (documentType === 'product' || documentType === 'steering') return { kind: documentType, name, title }
+  throw new Error(`a ${documentType} is no document of the project`)
+}
+
+/** BIG-2: the page that **Create** makes of a proposal, as it would be now. Nothing is made and nothing is locked. */
+export async function pageOfProposal(tx: OrgTx, ctx: SpecsContext, projectId: string, proposal: DocumentProposal): Promise<PageText & { kind: SpecDocumentKind }> {
+  if (proposal.documentType === 'spec') {
+    const { kind, start } = await proposedSpec(tx, projectId, proposal)
+    return { kind, ...pageWithText(start, proposal.markdown, kind) }
+  }
+  const input = await proposedProjectDoc(tx, projectId, proposal)
+  return { kind: input.kind, ...pageWithText(await startOfProjectDoc(tx, ctx, projectId, input), proposal.markdown, input.kind) }
+}
+
 /**
  * A `document` proposal's spec or project document, created as the person in the caller's transaction (with the
- * proposal's mark). The suggestions follow in `suggestSections`, each in its own server change. `answer` is every
- * proposal of the same answer (for a feature's children created before it).
+ * proposal's mark). BIG-2: with `page` it has the agent's text at once; without it the suggestions follow in
+ * `suggestSections`, each in its own server change. `answer` is every proposal of the same answer (for a feature's
+ * children created before it).
  */
 export async function createProposedDocument(
   tx: OrgTx,
@@ -408,6 +446,7 @@ export async function createProposedDocument(
   projectId: string,
   proposal: DocumentProposal,
   answer: readonly AgentChatProposal[] = [],
+  page?: TakenPage,
 ): Promise<NonNullable<AgentChatApplied['created']>> {
   if (proposal.change) return openChange(tx, s, person, projectId, { ...proposal, change: proposal.change })
   if (proposal.documentType === 'spec') {
@@ -416,14 +455,9 @@ export async function createProposedDocument(
     if (await specNamed(tx, projectId, proposal.title)) {
       throw new ApiError('conflict', 'The project has a spec of this name since the agent proposed it. Ask the agent to write its text there.', { details: { reason: 'spec_exists' } })
     }
-    const kind = firstDocumentKind(proposal)
-    const type = proposal.specType ?? 'feature'
-    // GRN-1.2: the document the agent's text goes into starts with its title only (the starter's first line), so that
-    // once the suggestions are accepted it holds the agent's sections once, without the starter's placeholders
-    // LNG-3: in the language of the agent's text, else the project's
-    const language = writingLanguageOf({ kind, markdown: proposal.markdown }, [], (await projectWritingStandard(tx, projectId)).language)
-    const markdown = agentChatDocumentSections(proposal.markdown).length > 0 ? { markdown: { [kind]: starterTitleOnly(kind, proposal.title, type, language) } } : {}
-    const { spec, documents } = await createSpec(tx, s.specs, person, projectId, { name: proposal.title, type, ...(proposal.flow ? { flow: proposal.flow } : {}), ...markdown })
+    const { kind, type, start } = await proposedSpec(tx, projectId, proposal)
+    const markdown = agentChatDocumentSections(proposal.markdown).length > 0 ? { markdown: { [kind]: start } } : {}
+    const { spec, documents } = await createSpec(tx, s.specs, person, projectId, { name: proposal.title, type, ...(proposal.flow ? { flow: proposal.flow } : {}), ...markdown, ...(page ? { written: { ...page, kind } } : {}) })
     const doc = documents.find((d) => d.kind === kind) ?? documents[0]
     if (!doc) throw new Error('createSpec made no document')
     if (type === 'feature') {
@@ -454,21 +488,7 @@ export async function createProposedDocument(
     return { type: 'product', id: page.id, specId: null, specSlug: null, name: page.name }
   }
   const name = proposal.name ?? ''
-  const featureId = proposal.documentType === 'system_design' ? await featureOfProposedDesign(tx, projectId, proposal) : null
-  const scope = featureId ? 'feature' : (proposal.scope ?? 'overview')
-  const hasSections = agentChatDocumentSections(proposal.markdown).length > 0
-  const doc = await createProjectDoc(
-    tx,
-    s.specs,
-    person,
-    projectId,
-    proposal.documentType === 'system_design'
-      ? { kind: 'system_design', name, title: proposal.title, scope, ...(featureId ? { featureId } : {}), ...(hasSections ? { compose: (start: string) => designStartFor(scope, start, proposal.markdown) } : {}) }
-      : // GRN-1.2: a feature document gets its sections from the proposal's suggestions, not twice; so does a design
-        proposal.documentType === 'feature'
-        ? { kind: 'feature', name, title: proposal.title, titleOnly: true }
-        : { kind: proposal.documentType, name, title: proposal.title },
-  )
+  const doc = await createProjectDoc(tx, s.specs, person, projectId, await proposedProjectDoc(tx, projectId, proposal), page)
   if (proposal.documentType === 'feature' && proposal.parent) {
     // BRN-1.2: under the feature of that name when the project has it now (one proposed before and not created yet: the top)
     const [parent] = await tx.named('specs.agent_chat.feature_parent')<{ id: string }>`
@@ -622,22 +642,34 @@ export async function createProposedNote(s: ProposalServices, db: Parameters<typ
   return { type: 'note', id: file.id, specId: null, specSlug: null, name: file.name }
 }
 
+/** Whether the sources of this kind are in use for somebody (`specs.requirement_sources` and the switch of each kind). */
+export type SourceInUse = (source: ProposalSource) => boolean
+
 /**
- * TRC-1: the sources of a proposed document, checked again as the person who presses Create: a file changed or deleted
- * since, or no longer theirs to open, is left out (`left`).
+ * TRC-1: the sources of proposed documents, checked again as the person who presses Create, or looks at them: a file changed or
+ * deleted since, or no longer theirs to open, is left out (`lost`). Each file is read once for all of them.
  */
-export async function proposalSources(tx: OrgTx, userId: string, projectId: string, proposal: DocumentProposal): Promise<{ sources: SourceOfText[]; left: number }> {
-  const named = proposal.sources ?? []
-  if (named.length === 0) return { sources: [], left: 0 }
-  const files: NamedSource[] = named.flatMap((s): NamedSource[] => ('code' in s || 'concluded' in s ? [] : 'point' in s ? [{ anchor: s.anchor, point: s.point }] : 'cell' in s ? [{ anchor: s.anchor, cell: s.cell }] : 'ticket' in s ? [{ anchor: s.anchor, ticket: s.ticket, comment: s.comment, quote: s.quote }] : [{ anchor: s.anchor, fileId: s.fileId, quote: s.quote, ...(s.section ? { section: s.section } : {}) }]))
-  const { checked } = await checkNamedSources(tx, { userId }, projectId, files)
-  const connected = named.some((s) => 'code' in s) ? new Set((await codeRepositories(tx, projectId)).map((r) => r.id)) : new Set<string>()
+export async function sourcesOfProposals(tx: OrgTx, userId: string, projectId: string, proposals: ReadonlyArray<Pick<DocumentProposal, 'sources'>>, isInUse: SourceInUse = () => true): Promise<Array<{ sources: SourceOfText[]; lost: ProposalSource[] }>> {
+  const named = proposals.map((p) => (p.sources ?? []).filter(isInUse))
+  const files: NamedSource[] = named.flat().flatMap((s): NamedSource[] => ('code' in s || 'concluded' in s ? [] : 'point' in s ? [{ anchor: s.anchor, point: s.point }] : 'cell' in s ? [{ anchor: s.anchor, cell: s.cell }] : 'ticket' in s ? [{ anchor: s.anchor, ticket: s.ticket, comment: s.comment, quote: s.quote }] : [{ anchor: s.anchor, fileId: s.fileId, quote: s.quote, ...(s.section ? { section: s.section } : {}) }]))
+  const { checked } = files.length > 0 ? await checkNamedSources(tx, { userId }, projectId, files) : { checked: [] }
+  const connected = named.some((list) => list.some((s) => 'code' in s)) ? new Set((await codeRepositories(tx, projectId)).map((r) => r.id)) : new Set<string>()
   let file = 0
-  const sources = named.flatMap((s) => {
-    const found = 'code' in s ? codeProposed(s.code, connected) : 'concluded' in s ? conclusionSource(s.concluded) : checked[file++]
-    return found ? [{ anchor: { id: s.anchor, text: s.anchorText }, checked: found }] : []
+  return named.map((list) => {
+    const lost: ProposalSource[] = []
+    const sources = list.flatMap((s) => {
+      const found = 'code' in s ? codeProposed(s.code, connected) : 'concluded' in s ? conclusionSource(s.concluded) : checked[file++]
+      if (!found) lost.push(s)
+      return found ? [{ anchor: { id: s.anchor, text: s.anchorText }, checked: found }] : []
+    })
+    return { sources, lost }
   })
-  return { sources, left: named.length - sources.length }
+}
+
+/** The sources of one of them, and how many are left out. */
+export async function proposalSources(tx: OrgTx, userId: string, projectId: string, proposal: Pick<DocumentProposal, 'sources'>, isInUse?: SourceInUse): Promise<{ sources: SourceOfText[]; left: number }> {
+  const [found] = await sourcesOfProposals(tx, userId, projectId, [proposal], isInUse)
+  return { sources: found!.sources, left: found!.lost.length }
 }
 
 /** Proposed lines of code as a source; null once their repository is not connected any more. */
@@ -661,9 +693,7 @@ export async function suggestSections(
   named: { kind: SpecDocumentKind; sources: readonly SourceOfText[] } | null = null,
   options: { keepTitle?: boolean } = {},
 ): Promise<{ ids: string[]; skipped: number; sourcesLeft: number }> {
-  const whole = agentChatDocumentSections(markdown, AGENT_CHAT_LIMITS.sectionsPerDocument, options)
-  const apart = named?.kind === 'requirements' ? whole.flatMap(sectionApart) : whole
-  const sections = apart.length <= AGENT_CHAT_LIMITS.sectionsPerDocument ? apart : whole
+  const sections = partsOfNewText(markdown, named?.kind, options)
   const sources = named && named.sources.length > 0 ? sourcesByPart(named.sources, sections, named.kind) : null
   const ids: string[] = []
   let skipped = 0

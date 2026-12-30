@@ -7,8 +7,10 @@
  */
 import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import { settingDigest } from '@nexgile/agent-runtime/area-settings'
-import { activateRelease, addMemoryProposal, addObservation, addRunView, addSummary, addTrouble, beginRecoveries, getActiveRelease, getPerson, getRelease, getSettingProposal, listAreaPeople, listPeopleFor, listTurns, markRecoveryTold, putAlertTime, putAreaAccess, putConnection, putPersonAccess, type Role, takeAlert, type WebhookRow } from '@nexgile/agent-runtime/store'
-import { hasFeature } from '../features.ts'
+import { TalkTexts } from '@nexgile/agent-runtime/conversations'
+import { readCaseKey } from '@nexgile/agent-runtime/record'
+import { activateRelease, addMemoryProposal, addObservation, addRound, addRunView, addSettingProposal,addSheetVersion, addSummary, addTrouble, beginRecoveries, closeRound, endRoundWork, getActiveRelease, getConversation, getPerson, getRelease, getSettingProposal, listAreaPeople, listPeopleFor, listTurns, markRecoveryTold, putAlertTime, putAreaAccess, putConnection, putPersonAccess, type Role, takeAlert, takeRoundWork, type WebhookRow } from '@nexgile/agent-runtime/store'
+import { AREA_FEATURES, hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
 import { approvalOf, approvedPage, document, nameIn, sourceAnswer } from './approved-page.ts'
@@ -52,6 +54,17 @@ export interface RouteFixture {
   request(program: Program, roles: readonly string[], caller?: TestCaller): Promise<{ path: string; body?: unknown; headers?: Record<string, string> }>
 }
 
+/** A list of runs that the caller has saved. */
+const savedRuns = (path = '') => async ({ runtime: { runFiles, clock } }: Program, _: unknown, caller?: TestCaller) => {
+  const owner = { kind: caller?.headers.cookie ? 'person' : 'access_key', id: caller?.id || 'somebody' } as const
+  const person = owner.kind === 'person' ? owner.id : null
+  const asked = { rows: { by: 'run', sort: 'at', finder: {}, until: clock.now().toISOString() }, reader: { person, seesAll: false, seesValues: false }, form: { columns: ['name'], format: 'csv', language: null, separator: null, timeZone: 'UTC' }, name: 'runs.csv' }
+  const file = await runFiles.ask('finance', { owner, asked, told: {} })
+  if (file === 'too_many') throw new Error('too many files on their way')
+  while ((await runFiles.get('finance', owner, file.id))?.state !== 'done') if ((await runFiles.work('finance', new AbortController().signal)) === 'none') await Bun.sleep(5)
+  return { path: `/api/v1/areas/finance/run-files/${file.id}${path}` }
+}
+
 /** With a boundary that stands in its type, as `fetch` would write it. */
 const formOf = (fields: Record<string, string>): Blob =>
   new Blob([...Object.entries(fields).map(([name, value]) => `--made-up\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`), '--made-up--\r\n'], { type: 'multipart/form-data; boundary=made-up' })
@@ -63,7 +76,7 @@ async function ofLink(program: Program, deed: string, more = {}) {
   return { path: `${path}/${deed}`, body: { ...link, ...more }, headers: { origin: program.runtime.settings.address.origin } }
 }
 /** Where people outside are not asked, there is nobody, and the route has to say so before it looks for one. */
-const invitedIn = async (program: Program): Promise<string> => (hasFeature(program.runtime.settings, 'finance', 'flows') ? (await inviteOutside(program)).id : crypto.randomUUID())
+const invitedIn = async (program: Program, which: 'id' | 'aboutId' = 'id'): Promise<string> => (hasFeature(program.runtime.settings, 'finance', 'flows') ? (await inviteOutside(program))[which] : crypto.randomUUID())
 async function ofPage(program: Program, deed: string, body?: unknown) {
   const invited = await inviteOutside(program)
   return { path: `${invited.path}${deed}`, body, headers: (await openedBy(program, invited)).headers }
@@ -107,6 +120,31 @@ const ofHook = (deed: string, body: (hook: WebhookRow) => object) => async (prog
 const ofCase = (state: 'draft' | 'asked', deed: string, more: object = {}) => async (program: Program) => {
   const { path, revision } = await caseOut(program, state)
   return { path: `${path}${deed}`, body: { revision, ...more } }
+}
+const ROUNDS = '/api/v1/areas/finance/quality/rounds'
+/** A round of judging that is over, of this caller. */
+const ofRound = (path = '', body?: unknown) => async (program: Program, _: unknown, caller?: TestCaller) => {
+  const { store, clock } = program.runtime
+  const [id, runId, at] = [crypto.randomUUID(), await recordedRun(program), clock.now()]
+  await store.inArea('finance', async (tx) => {
+    const work = { round: id, runId, agent: 'reader' }
+    await addRound(tx, {
+      id, name: 'After the new model', maker: { kind: caller?.headers.cookie ? 'person' : 'access_key', id: caller?.id || 'somebody' }, askedAt: at, chosen: { filter: null, searched: false, named: 1, most: 1, agents: null }, found: 1, leftOut: {}, expectedUsd: null, expectedMs: null,
+      works: [{ package: 'refunds', agent: 'reader', runId, caseId: runId, workflow: 'refund', kind: 'run', version: '1.0.0', releaseDigest: 'd' }], judges: [{ judge: 'ready:tool-failed@1', asked: { ready: 'tool-failed', version: 1 }, title: 'No tool failed', least: 0, most: 1, goodFrom: 1 }],
+    })
+    await takeRoundWork(tx, id, { program: 'made-up', at, until: new Date(at.getTime() + 60_000), today: '2026-12-30', but: [] })
+    await endRoundWork(tx, work, { program: 'made-up', score: '1', severity: null, problem: null, said: [], at })
+    await closeRound(tx, id, at)
+  })
+  return { path: `${ROUNDS}/${id}${path}`, ...(body !== undefined && { body }) }
+}
+/** A round is about work of an agent in a release that the Runtime can read. One is enough for all kinds of callers. */
+const readable = new WeakMap<Program, Promise<string>>()
+const toJudge = (path: string, more: object = {}) => async (program: Program) => {
+  const release = readable.get(program) ?? installedRelease(program)
+  readable.set(program, release)
+  const run = await recordedRun(program, { release: { id: await release, package: 'refund' }, events: [[{ kind: 'agent', id: 'letter-reader' }, { type: 'model.called', v: 1, step: 'read', role: 'main', model: { connection: 'house', model: 'small', version: null }, usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, estimated: false }, costUsd: '0', failure: null }], { type: 'run.finished', v: 1, result: 'done', output: {}, problem: null, costUsd: '0' }] })
+  return { path: `${ROUNDS}${path}`, body: { runs: [run], ...more } }
 }
 const QUESTIONS = '/api/v1/areas/finance/run-questions'
 /** The question of a person about the runs, which are none of an access key. */
@@ -198,6 +236,28 @@ async function savedConnection({ runtime }: Program): Promise<string> {
   return name
 }
 
+const SECRETS = '/api/v1/areas/finance/secrets'
+const MIA = { kind: 'person', id: 'mia' } as const
+/** A secret of the area with a value, that nobody uses. `next`: a new value waits beside it. In an area without these pages there is none. */
+async function namedSecret({ runtime: { secretDesk, settings } }: Program, { value = 'made-up' as string | null, next = false } = {}): Promise<{ name: string; next: string }> {
+  const name = `made-${crypto.randomUUID().slice(0, 8)}`
+  const made = await secretDesk.make('finance', { name, setting: { title: 'Made for a test', place: 'stored' }, value, reason: 'For a test' }, MIA)
+  if (made.kind !== 'made' && settings.areas.find(({ id }) => id === 'finance')!.features.includes('connections')) throw new Error(JSON.stringify(made))
+  const put = next ? await secretDesk.putNew('finance', name, 'made-up too', { replaces: null }, MIA) : null
+  return { name, next: put?.kind === 'waits' ? put.id : '1.1' }
+}
+/** A connection with a secret of its own, at a door that nobody answers. */
+async function connectionWithKey({ runtime }: Program): Promise<string> {
+  const name = `keyed-${crypto.randomUUID().slice(0, 8)}`
+  const answer = await runtime.savedConnections.save('finance', { ...LEDGER, settings: { url: 'https://127.0.0.1:1', sign_in: 'bearer' }, secret: { token: 'made-up' }, name, by: 'mia' })
+  if (answer.kind !== 'saved' && !(answer.kind === 'refused' && answer.code === 'unknown')) throw new Error(JSON.stringify(answer))
+  return `connections.${name}`
+}
+const ofSecret = (path = '', body?: object, more: Parameters<typeof namedSecret>[1] = {}) => async (program: Program) => {
+  const { name, next } = await namedSecret(program, more)
+  return { path: `${SECRETS}/${name}${path}`, ...(body && { body: 'id' in body ? { ...body, id: next } : body }) }
+}
+
 /** A filter of runs that somebody else keeps and shares with the area. */
 async function sharedView(program: Program): Promise<string> {
   const { id: personId } = await addPerson(program, 'owner of a view')
@@ -259,6 +319,26 @@ async function settingThatWaits({ runtime: { settingsDesk, areaSettings, store }
   return { id: made.proposal, digest: settingDigest(value) }
 }
 
+/** The parts that the settings file of these tests leaves to the page: one that is turned, and one that waits for a second administrator. No route belongs to them. */
+const [TURNED, WAITS] = ['hosted', 'answer_sources'] as const
+export const PARTS_IN_FILE = AREA_FEATURES.filter((name) => name !== TURNED && name !== WAITS)
+async function partToTurn({ runtime: { areaSettings } }: Program) {
+  const row = areaSettings.stored('finance').get(`parts.${TURNED}`)?.row
+  return { parts: [{ part: TURNED, on: row?.value !== true, replaces: row?.number ?? null }], reason: WHY }
+}
+async function partThatWaits({ runtime: { areaSettings, clock, store } }: Program): Promise<{ id: string; digest: string }> {
+  const name = `parts.${WAITS}`
+  return await store.inArea('finance', async (tx) => {
+    const waits = await getSettingProposal(tx, { waitsFor: name })
+    if (waits) return { id: waits.id, digest: settingDigest(waits.value) }
+    const row = areaSettings.stored('finance').get(name)?.row
+    const [id, value] = [Bun.randomUUIDv7(), row?.value !== true]
+    // the settings file of these tests asks for one administrator, so nobody could make it wait
+    await addSettingProposal(tx, { id, name, value, replaces: row?.number ?? null, backTo: null, by: 'mia', at: clock.now(), reason: 'For a test' })
+    return { id, digest: settingDigest(value) }
+  })
+}
+
 const untouched = new WeakMap<Program, string>()
 /**
  * A release that nobody has retired or deleted yet: the one of the call before when that changed nothing. The check of a new one takes a
@@ -314,6 +394,23 @@ async function withRead(program: Program, conversationId: string): Promise<strin
   return `${conversationId}/tools/${id}`
 }
 const ownSummary = (body?: unknown) => async (program: Program, _: unknown, caller?: TestCaller) => ({ path: `/api/v1/areas/finance/conversations/${await withSummary(program, await conversationOf(program, caller?.id))}/summary`, ...(body === undefined ? {} : { body }) })
+
+/** What stands beside this conversation: a page, and a text of an agent. */
+async function withSheet(program: Program, conversationId: string): Promise<string> {
+  const { store, clock, settings: { encryptionKeys } } = program.runtime
+  const [at, texts] = [clock.now(), new TalkTexts(store.objects)]
+  await store.inArea('finance', async (tx) => {
+    const [first, talk] = [(await listTurns(tx, conversationId, {}))[0]!, (await getConversation(tx, conversationId))!]
+    const [place, key] = [{ areaId: 'finance', runId: first.runId }, (await readCaseKey(encryptionKeys, tx, { areaId: 'finance', caseId: talk.caseId }))!]
+    for (const content of [{ kind: 'page' as const, html: '<p>Hello</p>', refused: [] }, { kind: 'document' as const, text: 'Hello' }]) {
+      const closed = await texts.closeSheet(place, key, { title: 'Hello' }, content)
+      await addSheetVersion(tx, { conversationId, number: null, kind: content.kind, by: 'agent', basedOn: null, isForAll: false, runId: first.runId, turn: 1, requestKey: content.kind, ...closed, digest: 'd', size: 5, rests: [], at, mostSheets: 50, mostVersions: 200 })
+    }
+  })
+  return conversationId
+}
+const ownSheet = (path: string, body?: unknown) => async (program: Program, _: unknown, caller?: TestCaller) => ({ path: `/api/v1/areas/finance/conversations/${await withSheet(program, await conversationOf(program, caller?.id))}/sheets${path}`, ...(body === undefined ? {} : { body }) })
+const sheetOfOthers = (path: string) => async (program: Program) => ({ path: `/api/v1/areas/finance/all-conversations/${await withSheet(program, await conversationOf(program))}/sheets${path}` })
 
 /** What an agent remembers about somebody, by its id. */
 async function rememberedIn({ runtime }: Program, field = 'customerId', value: string = crypto.randomUUID()): Promise<string> {
@@ -451,6 +548,16 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'quality.days': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/quality/days?package=refunds&agent=reader') },
   'quality.runs': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/quality/runs?low=true') },
   'quality.choices': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/quality/choices') },
+  'quality_rounds.look': { who: ['builder', 'operator', 'administrator'], status: 200, request: toJudge('/look') },
+  'quality_rounds.start': { who: ['builder', 'operator', 'administrator'], status: 201, request: toJudge('', { judges: [{ ready: 'tool-failed', version: 1 }] }) },
+  'quality_rounds.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at(ROUNDS) },
+  'quality_rounds.get': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: ofRound() },
+  'quality_rounds.runs': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: ofRound('/runs?low=true') },
+  'quality_rounds.reasons': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: ofRound('/reasons') },
+  'quality_rounds.stop': { who: ['builder', 'operator', 'administrator'], status: 200, request: ofRound('/stop') },
+  'quality_rounds.change': { who: ['builder', 'operator', 'administrator'], status: 200, request: ofRound('', { name: 'Another', was: 'After the new model' }) },
+  'quality_rounds.delete': { who: ['builder', 'operator', 'administrator'], status: 204, request: ofRound() },
+  'quality_rounds.file': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: ofRound('/file') },
   'quality.run': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/quality` }) },
   'case_tests.make': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await refundThatWas(program)}/case-test`, body: {} }) },
   'case_tests.list': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/case-tests') },
@@ -472,11 +579,13 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
       return { path: `${path}?revision=${revision}` }
     },
   },
+  'quality.talk': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/conversations/${await conversationOf(program)}/quality` }) },
   'quality.mark': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/mark`, body: { good: false, why: 'Not polite' } }) },
   'quality.unmark': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/mark` }) },
   'budgets.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/budgets') },
   // whoever begins to look at an area is there in the first moments of the program, or a little later
   'usage.get': { who: ['builder', 'operator', 'auditor', 'administrator'], costsKey: true, status: 200, request: async ({ runtime }) => (await runtime.usage.ready('finance'), { path: '/api/v1/areas/finance/usage?by=model' }) },
+  'usage.report': { who: ['builder', 'operator', 'auditor', 'administrator'], costsKey: true, status: 200, request: async ({ runtime }) => (await runtime.usage.ready('finance'), { path: '/api/v1/areas/finance/usage/report?by=model&then=day' }) },
   // an access key has no conversation
   'run_questions.list': { who: 'any_role', keys: false, status: 200, request: at(QUESTIONS) },
   'run_questions.ask': {
@@ -498,6 +607,10 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'alerts.take': { who: 'any_role', keys: false, status: 200, onlyFor: ['administrator', 'operator'], saysNo: 'to_readers', request: async (program) => ({ path: `${await toldAlert(program)}/taker` }) },
   'alerts.give_back': { who: 'any_role', keys: false, status: 204, onlyFor: ['administrator', 'operator'], saysNo: 'to_readers', request: async (program) => ({ path: `${await toldAlert(program, true)}/taker` }) },
   'budgets.give': { who: ['administrator'], keys: false, status: 200, request: async (program) => { const { id, limit, until } = await newBudget(program); return { path: `/api/v1/areas/finance/budgets/${id}/more`, body: { amount: '5', reason: 'The end of the month', limit, until } } } },
+  'evidence.get': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/evidence') },
+  'evidence.exceptions': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/evidence/exceptions') },
+  'evidence.changes': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/evidence/changes?group=roles') },
+  'evidence.files': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/evidence/files') },
   'organization_rules.get': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/organization-rules') },
   // the rules hold in every area, and nobody here administers both: organization-rules.integration.ts
   'organization_rules.take': { who: ['administrator'], keys: false, status: 403, request: async () => ({ path: '/api/v1/areas/finance/organization-rules/versions', body: new Blob(['{}'], { type: 'application/json' }) }) },
@@ -523,6 +636,18 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'connections.test': { who: ['operator', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program, { url: 'http://127.0.0.1:1' })}/test` }) },
   // a door that nobody answers: the test says so, and that is an answer
   'connections.try': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: `/api/v1/areas/finance/connections/tried-${crypto.randomUUID().slice(0, 8)}/try`, body: { kind: 'sql', settings: { system: 'postgresql', host: '127.0.0.1', port: 1, database: 'orders', user: 'reads', tls: 'off' }, secret: { password: 'made-up' }, test: false, replaces: null } }) },
+  // no connection here is a ready one. What comes of a try is in connection-tries.integration.ts
+  'connections.tries.start': { who: ['administrator', 'builder', 'operator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/connections/none/tries', body: { id: crypto.randomUUID(), action: 'read-issue', input: {} } }) },
+  'connections.tries.look': { who: ['administrator', 'builder', 'operator'], keys: false, status: 404, request: async () => ({ path: `/api/v1/areas/finance/connections/none/tries/${crypto.randomUUID()}` }) },
+  'connections.tries.answer': { who: ['administrator', 'builder', 'operator'], keys: false, status: 404, request: async () => ({ path: `/api/v1/areas/finance/connections/none/tries/${crypto.randomUUID()}/answer`, body: { ask: 'a', answer: 'yes' } }) },
+  // the area of these tests has no ready connection: what they do is in connection-checks.integration.ts
+  'connections.check.look': { who: ['administrator'], keys: false, status: 404, request: at('/api/v1/areas/finance/connections/none/check') },
+  'connections.check.account': { who: ['administrator'], keys: false, status: 404, request: at('/api/v1/areas/finance/connections/none/check/account') },
+  'connections.check.begin': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/connections/none/check', body: { id: crypto.randomUUID(), what: 'reads' } }) },
+  'connections.check.stop': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/connections/none/check/stop', body: { id: crypto.randomUUID() } }) },
+  'connections.check.answer': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/connections/none/check/answer', body: { id: crypto.randomUUID(), question: 1, does: true } }) },
+  'connections.check.clean_up': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/connections/none/check/clean-up', body: { id: crypto.randomUUID() } }) },
+  'connections.check.files': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: `/api/v1/areas/finance/connections/none/check/${crypto.randomUUID()}/files` }) },
   'connections.uses': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/uses` }) },
   'connections.changes': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/changes` }) },
   'connections.put_secret': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/secret`, body: { value: 'made-up' } }) },
@@ -646,10 +771,19 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'conversations.again': { who: 'own', onlyFor: ['operator'], status: 200, request: ownTalk('/again') },
   'conversations.summary': { who: 'own', status: 200, request: ownSummary() },
   'conversations.correct_summary': { who: 'own', status: 200, request: ownSummary({ text: '- The invoice is INV-2', instead: 1 }) },
+  'conversations.sheets': { who: 'own', status: 200, request: ownSheet('') },
+  'conversations.sheet': { who: 'own', status: 200, request: ownSheet('/1?version=1') },
+  'conversations.sheet_shown': { who: 'own', status: 200, request: ownSheet('/1/versions/1/shown') },
+  'conversations.sheet_file': { who: 'own', status: 200, request: ownSheet('/2/versions/1/file?as=docx') },
+  'conversations.change_sheet': { who: 'own', status: 201, request: ownSheet('/2/versions', { from: 1, newest: 1, text: 'Hello again' }) },
   'conversations.export': { who: 'own', status: 200, request: ownTalk('/export?format=markdown&language=de') },
   'conversations.all': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/all-conversations?limit=2') },
   // the settings of the area name nobody who may read what others say
   'conversations.read': { who: 'any_role', keys: false, status: 403, request: async (program) => ({ path: `/api/v1/areas/finance/all-conversations/${await conversationOf(program)}/messages` }) },
+  'conversations.read_sheets': { who: 'any_role', keys: false, status: 403, request: sheetOfOthers('') },
+  'conversations.read_sheet': { who: 'any_role', keys: false, status: 403, request: sheetOfOthers('/1') },
+  'conversations.read_sheet_shown': { who: 'any_role', keys: false, status: 403, request: sheetOfOthers('/1/versions/1/shown') },
+  'conversations.read_sheet_file': { who: 'any_role', keys: false, status: 403, request: sheetOfOthers('/2/versions/1/file?as=docx') },
   'conversations.read_summary': { who: 'any_role', keys: false, status: 403, request: async (program) => ({ path: `/api/v1/areas/finance/all-conversations/${await conversationOf(program)}/summary` }) },
   'event_addresses.list': { who: EVERY_ROLE, status: 200, request: at(ADDRESSES) },
   'event_addresses.choices': { who: ['administrator'], status: 200, request: at(`${ADDRESSES}/choices`) },
@@ -697,8 +831,20 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'runs.take_computer': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/computers/take`, body: { step: 'book' } }) },
   'runs.give_computer_back': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/computers/give-back`, body: { step: 'book' } }) },
   'runs.use_computer': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/computers/hand`, body: { step: 'book', act: { do: 'key', name: 'Tab' } } }) },
+  // and no agent of it has a workbench: workbench.integration.ts and workbench-rules.integration.ts
+  'runs.workbenches': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/workbenches` }) },
+  'runs.workbench_acts': { who: 'any_role', onlyFor: EVERY_ROLE, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/workbenches/acts?step=book` }) },
+  'runs.workbench_folder': { who: 'any_role', onlyFor: EVERY_ROLE, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/workbenches/folder?step=book` }) },
+  'runs.workbench_file': { who: 'any_role', onlyFor: EVERY_ROLE, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/workbenches/folder/file?step=book&path=a.txt` }) },
+  'runs.take_workbench': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/workbenches/take`, body: { step: 'book' } }) },
+  'runs.give_workbench_back': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/workbenches/give-back`, body: { step: 'book' } }) },
+  'runs.use_workbench': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/workbenches/hand`, body: { step: 'book', act: { do: 'run', command: 'ls' } } }) },
   'runs.repeat_look': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await orderThatIsDone(program)}/repeat?step=${FIRST_STEP}` }) },
   'runs.repeat': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await orderThatIsDone(program)}/repeat`, body: { step: FIRST_STEP, reason: 'The shop answers again' } }) },
+  'runs.tries': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await orderThatIsDone(program)}/tries` }) },
+  // nothing waits: whoever may press it hears that
+  'runs.try_now': { who: ['operator', 'administrator'], status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await orderThatIsDone(program)}/tries/now`, body: {} }) },
+  'runs.stop_tries': { who: ['operator', 'administrator'], status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await orderThatIsDone(program)}/tries/stop`, body: { reason: 'We do it by hand' } }) },
   'runs.failed': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/runs/failed') },
   'runs.retry_steps': {
     who: ['operator'],
@@ -730,6 +876,11 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
       return { path: '/api/v1/areas/finance/recovery/open', body: { reason: 'Compared the list of refunds' } }
     },
   },
+  // of a Runtime that Nexgile runs for its customer alone: hosted/__tests__/help.integration.ts
+  'help_doors.looks': { who: ['administrator', 'auditor'], keys: false, status: 404, request: async () => ({ path: `/api/v1/areas/finance/help-doors/${Bun.randomUUIDv7()}/looks` }) },
+  'help_doors.list': { who: ['administrator', 'auditor'], keys: false, status: 404, request: at('/api/v1/areas/finance/help-doors') },
+  'help_doors.open': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: `/api/v1/areas/finance/help-doors/${Bun.randomUUIDv7()}/open` }) },
+  'help_doors.close': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: `/api/v1/areas/finance/help-doors/${Bun.randomUUIDv7()}/close` }) },
   'stops.list': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/stops') },
   'stops.set': { who: ['operator'], status: 201, request: async () => ({ path: '/api/v1/areas/finance/stops', body: { covers: 'tool', id: 'no-such-tool', form: 'pause', reason: 'Odd amounts' } }) },
   'stops.lift': {
@@ -744,6 +895,12 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // a role that only a package names shows the runs in the name of its person: open-starts.integration.ts
   'runs.list': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs?search=INV&state=running,done') },
   'runs.numbers': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/numbers?last=7d&tool=book-refund') },
+  'run_files.list': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/run-files') },
+  'run_files.make': { who: 'any_role', status: 201, request: async () => ({ path: '/api/v1/areas/finance/run-files', body: { filter: { last: '7d' }, columns: ['name', 'tokens'] } }) },
+  'run_files.get': { who: 'any_role', status: 200, request: savedRuns() },
+  'run_files.content': { who: 'any_role', status: 200, request: savedRuns('/content') },
+  'run_files.delete': { who: 'any_role', status: 204, request: savedRuns() },
+  'runs.rows': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/rows?rows=conversation&sort=tokens&last=30d') },
   'runs.uses': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/uses?last=30d') },
   'runs.choices': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/choices?last=90d') },
   'runs.tag': { who: EVERY_ROLE, keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/tags`, body: { add: ['look again'] } }) },
@@ -754,6 +911,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'run_views.delete': { who: 'any_role', keys: false, onlyFor: ['administrator'], saysNo: 'to_all', status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/run-views/${await sharedView(program)}?version=1` }) },
   'runs.get': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}` }) },
   'runs.agents': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/agents` }) },
+  'runs.times': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/times` }) },
   'runs.events': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/events?after=1` }) },
   'runs.picture': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/picture` }) },
   'runs.step_input': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/step-input?step=invoice` }) },
@@ -768,6 +926,24 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'runs.decision_page': { who: 'any_role', status: 200, request: async (program, roles) => ({ path: `/api/v1/areas/finance/runs/${await decidedRun(program, roles[0])}/decision/page?language=de` }) },
   'box.get': { who: ['administrator', 'operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/box') },
   'box.set': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/box', body: { isOn: true, reason: 'For the sums of the month.' } }) },
+  'secrets.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => (await namedSecret(program), { path: `${SECRETS}?limit=5` }) },
+  'secrets.choices': { who: ['administrator'], status: 200, request: at('/api/v1/areas/finance/secret-choices') },
+  'secrets.make': { who: ['administrator'], status: 201, request: async () => ({ path: SECRETS, body: { title: `Made ${crypto.randomUUID().slice(0, 8)}`, value: 'made-up', reason: WHY } }) },
+  'secrets.move': { who: ['administrator'], keys: false, status: 201, request: async (program) => ({ path: `${SECRETS}/move`, body: { from: await connectionWithKey(program), title: `Moved ${crypto.randomUUID().slice(0, 8)}`, reason: WHY } }) },
+  'secrets.get': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: ofSecret() },
+  'secrets.history': { who: ['auditor', 'administrator'], status: 200, request: ofSecret('/history') },
+  'secrets.change': { who: ['administrator'], status: 200, request: async (program) => { const { name } = await namedSecret(program); return { path: `${SECRETS}/${name}`, body: { title: 'Another title', replaces: program.runtime.settingsDesk.one('finance', `secrets.${name}`).change?.row.number ?? null, reason: WHY } } } },
+  'secrets.delete': { who: ['administrator'], status: 200, request: ofSecret('', { reason: WHY }) },
+  'secrets.put_value': { who: ['administrator'], status: 200, request: ofSecret('/value', { value: 'made-up too' }) },
+  'secrets.test': { who: ['administrator'], status: 200, request: ofSecret('/test') },
+  'secrets.take': { who: ['administrator'], status: 200, request: ofSecret('/take', { id: '' }, { next: true }) },
+  'secrets.drop': { who: ['administrator'], status: 200, request: ofSecret('/drop', undefined, { next: true }) },
+  'secrets.end_old': { who: ['administrator'], status: 200, request: async (program) => {
+    const { name, next } = await namedSecret(program, { next: true })
+    await program.runtime.secretDesk.take('finance', name, { id: next, anyway: null }, MIA)
+    return { path: `${SECRETS}/${name}/end-old` }
+  } },
+  'secrets.use': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `${SECRETS}/${(await namedSecret(program)).name}/use`, body: { place: await connectionWithKey(program), reason: WHY } }) },
   'settings.list': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/settings') },
   'settings.changes': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/settings/changes') },
   'settings.get_change': { who: ['administrator', 'auditor'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/settings/changes/${(await changedSetting(program)).replaces}` }) },
@@ -776,9 +952,16 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'settings.proposals': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/settings/proposals') },
   'settings.approve': { who: ['administrator'], keys: false, status: 200, request: async (program) => { const { id, digest } = await waitingSetting(program); return { path: `/api/v1/areas/finance/settings/proposals/${id}/approve`, body: { digest } } } },
   'settings.refuse': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/settings/proposals/${(await waitingSetting(program)).id}/refuse`, body: { reason: 'Not now' } }) },
+  'new_parts.list': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/new-parts') },
+  'new_parts.changes': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/new-parts/changes') },
+  'new_parts.stops': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/new-parts/chat/stops') },
+  'new_parts.turn': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: '/api/v1/areas/finance/new-parts', body: await partToTurn(program) }) },
+  'new_parts.approve': { who: ['administrator'], keys: false, status: 200, request: async (program) => { const { id, digest } = await partThatWaits(program); return { path: `/api/v1/areas/finance/new-parts/waiting/${id}/approve`, body: { digest } } } },
+  'new_parts.refuse': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/new-parts/waiting/${(await partThatWaits(program)).id}/refuse`, body: { reason: 'Not now' } }) },
   'models.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/models') },
   'models.places_to_try': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/models/try') },
   'models.catalogue': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/models/catalogue') },
+  'models.times': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/models/times?days=30') },
   // the area has no connection to a model
   'models.test_search': { who: ['operator', 'administrator'], status: 404, request: async () => ({ path: '/api/v1/areas/finance/models/roles/embedding/test' }) },
   'models.test': { who: ['operator', 'administrator'], status: 400, request: async () => ({ path: '/api/v1/areas/finance/models/test', body: { connection: 'nobody', model: 'large' } }) },
@@ -801,10 +984,14 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'memory.growth': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-growth') },
   'memory.unused': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-unused') },
   'memory.delete_unused': { who: ['operator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/memory-unused/delete', body: { before: '2020-01-01T00:00:00Z', reason: 'Nobody needs it.' } }) },
+  'libraries.get': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/libraries') },
+  'run_look.get': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/run-look') },
+  'run_look.choose': { who: 'any_role', keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/run-look', body: { cards: ['runs', 'saved'] } }) },
   'my_tours.list': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/my-tours') },
   'my_tours.keep': { who: 'any_role', keys: false, status: 204, request: async () => ({ path: '/api/v1/areas/finance/my-tours/chat', body: { step: 'files', address: 'work/finance/chat' } }) },
-  'memory.service': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-service') },
-  'memory.connect_service': { who: ['administrator'], keys: false, status: 409, request: async () => ({ path: '/api/v1/areas/finance/memory-service/mem0', body: { address: 'https://memory.example', key: { value: 'made-up' }, textsLeaveTheNetwork: true, replaces: 999_999, reason: WHY } }) },
+  'memory.service': { who: ['operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/memory-service') },
+  'memory.connect_service': { who: ['administrator'], keys: false, status: 409, request: async () => ({ path: '/api/v1/areas/finance/memory-service/mem0', body: { address: 'https://127.0.0.1:1', key: { value: 'made-up' }, textsLeaveTheNetwork: true, replaces: 999_999, reason: WHY } }) },
+  'memory.service_talks': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/memory-service/vertex/talks', body: { isOn: true, replaces: null, reason: WHY } }) },
   'memory.give_service_key': { who: ['administrator'], keys: false, status: 400, request: async () => ({ path: '/api/v1/areas/finance/memory-service-key', body: { value: ' ' } }) },
   'memory.service_differences': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-service-differences') },
   'memory.settle_differences': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/memory-service-differences/settle', body: { entries: [{ memory: 'memory-1', number: 1 }], how: 'write', reason: WHY } }) },
@@ -850,6 +1037,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'knowledge_bases.index': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `${(await sameBase(program)).path}/index` }) },
   // nobody answers there: a test says so, and nothing is kept of it
   'knowledge_bases.test_index': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `${(await emptyBase(program)).path}/index/test`, body: { settings: NOBODYS_INDEX, secret: { key: 'made-up' }, replaces: null } }) },
+  // this store has no list of its indexes, and says so
+  'knowledge_bases.list_indexes': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `${(await emptyBase(program)).path}/index/there`, body: { settings: NOBODYS_INDEX, secret: { key: 'made-up' }, replaces: null } }) },
   // what holds already is said again: no connection of the made-up base is there
   'knowledge_bases.take_index_away': { who: ['administrator'], keys: false, status: 409, request: async (program) => ({ path: `${(await emptyBase(program)).path}/index/take-away`, body: { replaces: null, reason: 'It is searched here again' } }) },
   'knowledge_bases.save_index': { who: ['administrator'], keys: false, status: 409, request: async (program) => ({ path: `${(await emptyBase(program)).path}/index`, body: { settings: NOBODYS_INDEX, secret: { key: 'made-up' }, replaces: null, reason: 'The help desk works with it' } }) },
@@ -888,6 +1077,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'knowledge_facts.ask': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/facts/questions`, body: { question: 'Which units is P-20 built into?' } }) },
   'knowledge_bases.sources': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameSource(program)).path}/sources` }) },
   'knowledge_bases.add_source': { who: 'any_role', status: 201, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newBase(program, { isEmpty: true })).path}/sources`, body: { title: 'Help pages', repeats: '0 3 * * 1', website: { start: [NO_SITE], take: ['/guides/*'], leave: [], depth: 2, most: 50, files: true, connection: null } } }) },
+  // nobody answers there, and the answer says so
+  'knowledge_bases.try_page': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/try-page`, body: { address: `${NO_SITE}/guides/1`, website: { start: [NO_SITE], leavesOut: 'nav' } } }) },
   'knowledge_bases.source': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ofSource(await sameSource(program), '') },
   'knowledge_bases.set_source': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ofSource(await newSource(program), '', { title: 'Help', website: { depth: 3 } }) },
   'knowledge_bases.delete_source': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ofSource(await newSource(program), '?documents=go') },
@@ -951,6 +1142,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'outside_rules.allow_kinds': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/outside/kinds', body: { kinds: ['amount'], seen: null, reason: 'They know the price.' } }) },
   'outside_people.renew': { who: 'any_role', keys: false, status: 200, onlyFor: ['approver', 'operator'], request: async (program) => ({ path: `/api/v1/areas/finance/outside/people/${await invitedIn(program)}/renew`, body: { link: 1 } }) },
   'outside_people.take_back': { who: 'any_role', keys: false, status: 200, onlyFor: ['approver', 'operator'], request: async (program) => ({ path: `/api/v1/areas/finance/outside/people/${await invitedIn(program)}/take-back`, body: { link: 1 } }) },
+  'outside_people.add': { who: 'any_role', keys: false, status: 200, onlyFor: ['approver', 'operator'], request: async (program) => ({ path: `/api/v1/areas/finance/outside/asked/question/${await invitedIn(program, 'aboutId')}/people`, body: { email: 'anna@weber.test', name: 'Anna Weber', language: 'en' } }) },
+  'outside_people.remind': { who: 'any_role', keys: false, status: 200, onlyFor: ['approver', 'operator'], request: async (program) => ({ path: `/api/v1/areas/finance/outside/asked/question/${await invitedIn(program, 'aboutId')}/remind` }) },
   'events.follow': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/events?of=all') },
   'webhooks.list': { who: ['administrator', 'operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/webhooks') },
   'webhooks.add': { who: ['administrator'], keys: false, status: 201, request: async () => ({ path: '/api/v1/areas/finance/webhooks', body: { address: `https://${crypto.randomUUID()}.test/agents`, ...HOOK, secret: null, reason: WHY } }) },

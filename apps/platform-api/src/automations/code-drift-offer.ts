@@ -261,15 +261,20 @@ export async function turnOnCodeDrift(tx: OrgTx, env: AutomationsEnv, catalogue:
   return { turnedOn }
 }
 
-/** **Not now**: hides the offer for the project (a second press within the days changes and records nothing). */
-export async function hideCodeDriftOffer(tx: OrgTx, env: Pick<AutomationsEnv, 'now'>, events: SpecsEventContext, actor: SpecsActor & { meta?: SpecsRequestMeta }, projectId: string): Promise<void> {
+/** Hides the offer for the project without a word in its activity; whether it was shown until now. */
+export async function hideOffer(tx: OrgTx, env: Pick<AutomationsEnv, 'now'>, projectId: string): Promise<boolean> {
   const now = new Date(env.now())
   const rows = await tx.named('automations.hide_code_drift_offer')<{ id: string }>`
     update spec_projects set code_drift_offer_hidden_at = ${now}
     where org_id = ${tx.orgId} and id = ${projectId} and archived_at is null
       and (code_drift_offer_hidden_at is null or code_drift_offer_hidden_at <= ${new Date(now.getTime() - HIDDEN_MS)})
     returning id`
-  if (rows.length === 0) return
+  return rows.length > 0
+}
+
+/** **Not now**: hides the offer for the project (a second press within the days changes and records nothing). */
+export async function hideCodeDriftOffer(tx: OrgTx, env: Pick<AutomationsEnv, 'now'>, events: SpecsEventContext, actor: SpecsActor & { meta?: SpecsRequestMeta }, projectId: string): Promise<void> {
+  if (!(await hideOffer(tx, env, projectId))) return
   await recordSpecsEvent(tx, events, {
     projectId,
     verb: 'specs.code_drift_offer.hidden',

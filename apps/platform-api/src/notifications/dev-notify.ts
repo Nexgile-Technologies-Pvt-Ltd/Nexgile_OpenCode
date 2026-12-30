@@ -18,6 +18,8 @@ export const DEV_NOTIFY_REFUSED: Readonly<Partial<Record<NotificationType, strin
   'guest.questions': 'it is sent to the email address of a guest who is asked questions; ask one from a question set of a project',
   'invitation.received': 'it is sent to an email address with an invitation link; invite through the Members page or the invitations route',
   'setup.step_received': 'it is sent to an email address with a link to one step of the setup; hand a step over on the Setup page',
+  'studio.hosted.elsewhere': 'it is sent to the address that a customer gave for a hosted Runtime; Studio, Runtimes, the state of the hosted one, "Try it"',
+  'studio.hosted.help_open': 'it is sent to the people of the support whom STUDIO_HOSTED_SUPPORT names; let one of them look into a hosted Runtime',
   'studio.given.waits': 'it is sent to the people at Nexgile whom STUDIO_GIVEN_CHECKERS names; send a project from the app store to other organisations',
   'setup.step_ending': 'it is sent to the email address that a step of the setup was handed to, two days before it ends',
 }
@@ -49,6 +51,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', reason: 'dev_notify' }
     case 'workspace.transferred':
       return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', byName: 'A development admin' }
+    case 'workspace.asked_for':
+      return { name: 'A development project', work: 'run', byName: 'A development colleague' }
     case 'member.joined':
       return { memberId: crypto.randomUUID(), memberName: 'A development member', role: 'editor' }
     case 'setup.handover_finished':
@@ -164,7 +168,9 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
     case 'specs.recovery_run.paused':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', runId: crypto.randomUUID(), reason: 'budget' }
     case 'specs.recovery_run.ended':
-      return { projectId: crypto.randomUUID(), projectKey: 'NEX', runId: crypto.randomUUID(), state: 'done', done: 38, failed: 2, documents: 12 }
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', runId: crypto.randomUUID(), state: 'done', done: 38, failed: 2, documents: 12, report: { pages: 42, requirements: 161, criteria: 1284, minutes: 52, costUsd: 7.8, differs: 9, nobody: 5 } }
+    case 'specs.agent_work.ended':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', chatId: crypto.randomUUID(), why: 'done', pages: 1, written: 14, left: 0, waiting: 1 }
     case 'specs.feature_retirement.changed':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', documentId: crypto.randomUUID(), name: 'fax-orders', title: 'Orders by fax', what: 'asked', day: '2027-03-31' }
     case 'specs.closing.due':
@@ -318,8 +324,22 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { personName: 'Kim Example', count: 4 }
     case 'studio.unit.no_administrator':
       return { unitId: crypto.randomUUID(), name: 'Finance', personName: 'Kim Example' }
+    case 'studio.part.opened':
+      return { part: 'hst', name: 'Runtimes hosted by us' }
     case 'studio.trial.ends':
       return { trialId: crypto.randomUUID(), endsAt: new Date(Date.now() + 3 * 86_400_000).toISOString() }
+    case 'studio.hosted.needs_you':
+      return { hostedId: crypto.randomUUID(), why: 'key_away' }
+    case 'studio.hosted.break':
+      return { hostedId: crypto.randomUUID(), breakId: crypto.randomUUID(), from: new Date(Date.now() - 17 * 60_000).toISOString(), until: new Date(Date.now() - 3 * 60_000).toISOString(), minutes: 14 }
+    case 'studio.hosted.planned':
+      return { hostedId: crypto.randomUUID(), from: new Date(Date.now() + 4 * 86_400_000).toISOString(), until: new Date(Date.now() + 4 * 86_400_000 + 3_600_000).toISOString() }
+    case 'studio.hosted.limit':
+      return { hostedId: crypto.randomUUID(), what: 'storage', level: 80 }
+    case 'studio.hosted.help':
+      return { hostedId: crypto.randomUUID(), doorId: crypto.randomUUID(), name: 'Kim Example', what: 'open', until: new Date(Date.now() + 4 * 3_600_000).toISOString() }
+    case 'studio.hosted.export_ready':
+      return { hostedId: crypto.randomUUID(), deletesAt: new Date(Date.now() + 30 * 86_400_000).toISOString() }
     case 'studio.given.decided':
       return { givenId: crypto.randomUUID(), name: 'Late delivery', number: 3, what: 'approved' }
     case 'studio.given.ended':

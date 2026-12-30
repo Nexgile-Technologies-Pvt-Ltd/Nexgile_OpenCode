@@ -9,7 +9,8 @@ const DAY = 86_400_000
 const at = (days: number, ms = 0): string => new Date(NOW + days * DAY + ms).toISOString()
 type Secret = NonNullable<Listed['secret']>
 const kept = (endsAt: string | null = null): Secret => ({ source: 'stored', kept: { changedBy: null, changedAt: at(-30), hasOldKey: false, endsAt, oldUntil: null } } as unknown as Secret)
-const MISSING: Secret = { source: 'stored', kept: null }
+const MISSING: Secret = { source: 'stored', named: null, kept: null }
+const named = (isGiven: boolean): Secret => ({ source: 'named', named: { name: 'shop-key', isGiven }, kept: null })
 const ofFunction = (name: string, secret: Secret) => ({ name, ...secret })
 const one = (over: Partial<Listed> = {}): Listed => ({ name: 'orders', kind: 'http', pausedAt: null, isOfPeople: false, secret: kept(), functionSecrets: [], ...over }) as Listed
 const tested = (question?: string): Partial<Listed> => ({ lastTest: { ok: question === undefined, at: at(-1), ...(question && { question }) } }) as unknown as Partial<Listed>
@@ -29,7 +30,9 @@ describe('one word for how it stands', () => {
     ['nobody has given its secret', { secret: MISSING, ...tested() }, ['info', 'noSecret']],
     ['one function of a worker has none', { kind: 'worker', secret: null, functionSecrets: [ofFunction('a', kept()), ofFunction('b', MISSING)] }, ['info', 'noSecret']],
     // outside of the Runtime nobody can see whether it is there
-    ['its secret stands in the environment', { secret: { source: 'environment', kept: null } }, ['none', 'untested']],
+    ['its secret stands in the environment', { secret: { source: 'environment', named: null, kept: null } }, ['none', 'untested']],
+    ['its secret is one of the area', { secret: named(true) }, ['none', 'untested']],
+    ['its secret is one of the area that nobody has given yet', { secret: named(false), ...tested() }, ['info', 'noSecret']],
     ['it does not answer', tested('reached'), ['bad', 'away']],
     ['nobody trusts its certificate', tested('certificate'), ['bad', 'certificate']],
     ['it does not take the account', tested('sign_in'), ['bad', 'refused']],

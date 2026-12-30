@@ -1,0 +1,115 @@
+# The place of the hosted Runtimes for real work in a Kubernetes cluster (RDY-6, docs/agents/hosted-runtime-operators.md): one namespace for one region, with nothing else in it.
+#
+#   kubectl apply -f infra/hosted/kubernetes/place.yaml
+#
+# The platform runs in the same cluster, in the namespace nexgile-platform-api, and its pods have the label app.kubernetes.io/name: nexgile-platform-api. Change the names here when yours are others. What the workspaces have too is
+# not here, and docs/cloud/runner-hosting.md says it: the rights of the platform in this namespace ("Cluster access"), the class of the volumes and of their copies, the class of the machines (a sandbox of its own for each pod),
+# the admission rules and the pool of machines.
+#
+# It is not the namespace of the workspaces: two programs that each remove what they do not know would remove each other's. And its rules are others. A Runtime calls the platform by nothing but its public address, through
+# its gateway, so the way to the inside of the platform that a runner has is not here.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nexgile-hosted
+  labels:
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
+    app.kubernetes.io/part-of: nexgile-cloud
+---
+# the names of the machines, for the platform alone: STUDIO_HOSTED_<REGION>_RUNNER_K8S_SERVICE
+apiVersion: v1
+kind: Service
+metadata:
+  name: nexgile-hosted
+  namespace: nexgile-hosted
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app.kubernetes.io/name: nexgile-runner
+  ports:
+    - { name: rpc, port: 9100, targetPort: rpc, protocol: TCP }
+    - { name: health, port: 9101, targetPort: health, protocol: TCP }
+---
+# what has no rule of its own has no network
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nexgile-hosted-nothing
+  namespace: nexgile-hosted
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+# A machine: the platform calls it, and it calls its own gateway. Which gateway is its own says the rule that the platform makes with each volume (<volume>-egress).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nexgile-hosted-machine
+  namespace: nexgile-hosted
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: nexgile-runner
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: nexgile-platform-api
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: nexgile-platform-api
+      ports:
+        - { protocol: TCP, port: 9100 }
+        - { protocol: TCP, port: 9101 }
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: nexgile-egress-gateway
+      ports:
+        - { protocol: TCP, port: 3128 }
+---
+# A gateway: every port, because a customer may allow one of their systems with its own (db.example.com:5432), and only outside. The gateway itself lets through what is on the customer's list.
+# Add the ranges of your cluster, its machines and your own networks here when they are not below.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nexgile-hosted-gateway
+  namespace: nexgile-hosted
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: nexgile-egress-gateway
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 0.0.0.0/8
+              - 10.0.0.0/8
+              - 100.64.0.0/10
+              - 127.0.0.0/8
+              - 169.254.0.0/16
+              - 172.16.0.0/12
+              - 192.0.0.0/24
+              - 192.168.0.0/16
+              - 198.18.0.0/15
+              - 224.0.0.0/4
+              - 240.0.0.0/4
+      ports:
+        - { protocol: TCP, port: 1, endPort: 65535 }
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }

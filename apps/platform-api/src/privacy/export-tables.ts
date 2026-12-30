@@ -253,6 +253,14 @@ export const TABLE_FILES: Record<string, TableFile> = {
       from repositories where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
+  // TIM-4: what waits for a workspace or works in one; `resume` is the job that goes on with it, ids that the others name already
+  workspace_line: {
+    columns: ['id', 'org_id', 'workspace_id', 'project_id', 'kind', 'rank', 'subject', 'user_id', 'start_reason', 'actor_type', 'actor_id', 'state', 'blocked_by', 'asked_at', 'started_at', 'begun_at', 'ended_at', 'end_reason'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_workspace_line')<Row>`
+      select id, org_id, workspace_id, project_id, kind, rank, subject, user_id, start_reason, actor_type, actor_id, state, blocked_by, asked_at, started_at, begun_at, ended_at, end_reason
+      from workspace_line where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
   workspace_events: {
     columns: ['id', 'org_id', 'workspace_id', 'at', 'from_state', 'to_state', 'reason', 'actor_type', 'actor_id'],
     page: (tx, after, limit) => tx.named('privacy.export_t_workspace_events')<Row>`
@@ -395,12 +403,12 @@ export const TABLE_FILES: Record<string, TableFile> = {
             from org_ai_policies where org_id = ${tx.orgId}`,
   },
   org_agent_limits: {
-    columns: ['org_id', 'specs_day_usd', 'recovery_day_usd', 'runs_day_usd', 'run_usd', 'runs_at_once', 'jobs_at_once', 'answers_per_person', 'version', 'updated_by', 'updated_at'],
+    columns: ['org_id', 'specs_day_usd', 'recovery_day_usd', 'request_usd', 'runs_day_usd', 'run_usd', 'runs_at_once', 'jobs_at_once', 'answers_per_person', 'version', 'updated_by', 'updated_at'],
     page: async (tx, after) =>
       after
         ? []
         : tx.named('privacy.export_t_org_agent_limits')<Row>`
-            select org_id, specs_day_usd, recovery_day_usd, runs_day_usd, run_usd, runs_at_once, jobs_at_once, answers_per_person, version, updated_by, updated_at
+            select org_id, specs_day_usd, recovery_day_usd, request_usd, runs_day_usd, run_usd, runs_at_once, jobs_at_once, answers_per_person, version, updated_by, updated_at
             from org_agent_limits where org_id = ${tx.orgId}`,
   },
   // SPC-13's part (#1132): the specs projects, with their documents, versions, comments, work items and approvals.
@@ -572,7 +580,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     feedback_theme_lives: ['theme_id', 'subject', 'words'],
     // agent-chats.json (SAG-09's part, specs/agent-chat/privacy.ts): the person's chats that are not deleted, with their messages
     spec_agent_chats: ['id', 'org_id', 'project_id', 'user_id', 'title', 'context', 'continued_from', 'created_at', 'updated_at', 'pinned_at', 'archived_at', 'last_read_at', 'model_connection', 'model_id'],
-    spec_agent_chat_messages: ['id', 'org_id', 'chat_id', 'role', 'text', 'status', 'error_code', 'citations', 'proposals', 'tools_unreachable', 'cost_usd', 'model', 'context', 'refs', 'questions', 'answers', 'attachments', 'skill_ids', 'delivery', 'steered_into', 'queued_at', 'todo', 'step_count', 'is_summary', 'edited_at', 'created_at', 'finished_at'],
+    spec_agent_chat_messages: ['id', 'org_id', 'chat_id', 'role', 'text', 'status', 'error_code', 'citations', 'proposals', 'tools_unreachable', 'cost_usd', 'model', 'context', 'refs', 'questions', 'answers', 'attachments', 'skill_ids', 'delivery', 'steered_into', 'queued_at', 'todo', 'written_pages', 'step_count', 'is_summary', 'edited_at', 'created_at', 'finished_at'],
     spec_agent_chat_steps: ['org_id', 'message_id', 'position', 'kind', 'tool', 'target_kind', 'target_id', 'target_path', 'target_line', 'target_commit', 'state', 'helper', 'started_at', 'ended_at'],
     spec_agent_chat_helpers: ['org_id', 'message_id', 'position', 'title', 'state', 'reason', 'cost_usd', 'result', 'stopped_by', 'started_at', 'ended_at'],
     // studio-chats.json (STU-3): the person's chats with Studio's assistant that are not deleted, with what it proposes in them
@@ -605,6 +613,9 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     studio_text_versions: ['org_id', 'text_id', 'version', 'title', 'state', 'note', 'written_by', 'written_at', 'decided_by', 'decided_at', 'reason'],
     // studio-decision-tables.json (FLW-4): the versions of tables of the library that the person wrote, and those about which they decided
     studio_decision_table_versions: ['org_id', 'table_id', 'version', 'title', 'state', 'note', 'written_by', 'written_at', 'decided_by', 'decided_at', 'reason'],
+    // studio-mail-designs.json (STP-3): the versions of designs for emails that the person took into use or signed, and the pages before ours that they allowed
+    studio_mail_design_versions: ['org_id', 'design_id', 'number', 'title', 'taken_by', 'taken_at', 'signed_by', 'signed_at'],
+    studio_mail_fronts: ['org_id', 'address', 'reason', 'added_by', 'added_at'],
     // studio-judges.json (QUA-1): the versions of judges that the person wrote, and the answers that they marked
     studio_judge_versions: ['org_id', 'judge_id', 'version', 'title', 'note', 'written_by', 'written_at'],
     studio_judge_answers: ['org_id', 'id', 'judge_id', 'ready', 'mark', 'marked_by', 'marked_at'],
@@ -685,6 +696,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     join_requests: ['note', 'created_at'],
     setup_handovers: ['step', 'note', 'created_at'],
     guest_invitations: ['project_id', 'message', 'created_at'],
+    // workspace-requests.json (TIM-4's part, modules/runners/line/privacy.ts): what the person asked for that needed a workspace
+    workspace_line: ['org_id', 'project_id', 'kind', 'state', 'user_id', 'asked_at', 'started_at', 'ended_at'],
     // run-changes.json (CWK-2's part, handoff/privacy.ts): what the person asked cloud runs to change
     work_item_run_changes: ['org_id', 'run_id', 'round', 'text', 'asked_by', 'created_at'],
     // test-comments.json, test-results.json, test-bugs.json and work-reasons.json (QAL-4's part, testing/privacy.ts): what the person wrote while they tested, and their reasons
@@ -707,6 +720,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     demand_answers: ['demand_id', 'state', 'answer', 'reason', 'updated_at', 'updated_by'],
     demands: ['number', 'body'],
     control_proofs: ['demand_id', 'kind', 'title', 'url', 'created_at', 'created_by'],
+    requirement_case_states: ['anchor', 'case_id', 'state', 'reason', 'decided_at', 'decided_by'],
     requirement_scope: ['anchor', 'importance', 'value', 'cut_from', 'decided_at', 'decided_by'],
     product_merge_rows: ['name', 'choice', 'side', 'reason', 'decided_at', 'decided_by', 'difference', 'difference_at', 'difference_by'],
     project_requests: ['to_project_name', 'title', 'need', 'needed_by', 'sent_at', 'created_by', 'refusal_reason', 'answered_at', 'answered_by'],

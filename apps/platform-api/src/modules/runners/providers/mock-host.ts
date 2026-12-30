@@ -5,6 +5,7 @@
  *
  * - `failNext(op, code, times)` makes the next calls of `op` fail with a `RunnerHostError` of that code;
  * - `hang(op)` makes calls of `op` wait until the caller's deadline aborts them (a host that never answers);
+ * - `isFull`: no machine of the cluster has room for a new sandbox, which stays `created` and says so, as in Kubernetes;
  * - `crash(name, exitCode)` ends a running sandbox as an OOM kill or a lost host would;
  * - `maxSandboxes` and `maxVolumes` give `quota` errors;
  * - `lateDeletes` keeps deleted objects listed for that many more reads (a host that deletes asynchronously).
@@ -89,6 +90,8 @@ export class MockRunnerHost implements RunnerHost {
     this.region = o.region ?? 'mock-region-1'
     this.startDelayMs = o.startDelayMs ?? 20
   }
+
+  isFull = false
 
   failNext(op: MockHostOp, code: RunnerHostErrorCode, times = 1): this {
     this.failures.set(op, [...(this.failures.get(op) ?? []), ...Array<RunnerHostErrorCode>(times).fill(code)])
@@ -186,6 +189,10 @@ export class MockRunnerHost implements RunnerHost {
     const s = this.sandboxes.get(name)
     if (!s) throw new RunnerHostError('not_found', 'no such sandbox')
     if (s.phase === 'running' || s.phase === 'starting') return
+    if (this.isFull) {
+      s.reason = 'Unschedulable'
+      return
+    }
     s.phase = 'starting'
     s.exitCode = undefined
     s.reason = undefined

@@ -105,6 +105,21 @@ const sumOf = (nodes: readonly TreeNode[]): OpenFlags => nodes.reduce((sum, { fl
 
 const suggestedIn = (nodes: readonly { suggestions?: number }[]): number => nodes.reduce((sum, { suggestions = 0 }) => sum + suggestions, 0)
 
+/** BIG-1: a longer tree says how many features, specs and documents it has and how many stand below each row, and its search is open from the start. */
+export const LONG_SPEC_TREE = 200
+
+/** How many features, specs and documents stand below each row that has some; the parts of a text are none of them. */
+export function countsBelow(nodes: readonly TreeNode[]): Map<string, number> {
+  const counts = new Map<string, number>()
+  const count = (node: TreeNode): number => {
+    const below = node.children.reduce((sum, child) => sum + count(child), 0)
+    if (below > 0) counts.set(node.key, below)
+    return below + (node.kind === 'feature' || node.kind === 'item' ? 1 : 0)
+  }
+  for (const node of nodes) count(node)
+  return counts
+}
+
 /** The specs and documents with the place that the tree gives them. */
 export function treeItems(tree: Pick<SpecTree, 'specs' | 'documents' | 'tree'>): TreeItem[] {
   const places = new Map(tree.tree.places.map((p) => [contentsKey(p), p]))

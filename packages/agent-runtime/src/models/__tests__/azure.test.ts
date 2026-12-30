@@ -263,7 +263,7 @@ describe('the settings', () => {
   test('in an area without the part "models", nothing is asked, and the sentence says how to switch it on', async () => {
     const { client, notices } = clientFor({ access: 'machine' }, { hasNewWays: () => false })
     const answer = (await client.call(request())) as Failed
-    expect([answer.code, answer.message]).toEqual(['not_set_up', 'The model "gpt-5.5-eu" of the connection "azure-eu" is not set up. The answer was: It has a sign-in without a key, a new part of the models that is off in this area. The settings file switches it on: "features: [models]".'])
+    expect([answer.code, answer.message]).toEqual(['not_set_up', 'The model "gpt-5.5-eu" of the connection "azure-eu" is not set up. The answer was: It has a sign-in without a key, a new part of the models that is off in this area. An administrator of the area opens the page "New parts" in the Console and presses "Turn on" beside "Several models for each role". Whoever runs the Runtime can do the same with "features: [models]" in its settings file.'])
     expect(notices).toHaveLength(1)
     expect([...azure.service.asked, ...vendors.seen]).toEqual([])
   })

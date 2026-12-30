@@ -1,15 +1,17 @@
-/** The judges beside each other (QUA-1): those of the library, or those of the project, each with a switch for this project. */
+/** The judges beside each other (QUA-1): those of the library, or those of the project, each with a switch for this project, what it looks at, and how often it says what people say (EVA-1). */
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
-import type { StudioJudgeInfo, StudioProjectJudge } from '@nexgile/platform-client'
-import { READY } from '@nexgile/agent-spec/judges'
+import type { StudioJudgeInfo, StudioJudgeProposal, StudioProjectJudge } from '@nexgile/platform-client'
+import { groupOf, isReadyCheck, JUDGE_GROUPS, looksAt, READY, type JudgeGroup } from '@nexgile/agent-spec/judges'
 import { written } from '@nexgile/agent-spec/signs'
 import { formatNumber } from '../../format'
 import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
-import { BADGE, Card, FIELD, Segments, Switch } from './parts'
-import { agreementWords, kindWords } from './words'
+import { whyWords } from './fit-words'
+import { readFile } from './JudgeFacts'
+import { BADGE, Card, Chips, FIELD, Segments, Switch } from './parts'
+import { agreesWords, looksWords } from './words'
 
 export type JudgePlace = { judge: string } | { file: string }
 
@@ -18,6 +20,10 @@ export interface JudgeListProps {
   orgName: string
   library: readonly StudioJudgeInfo[]
   ofProject: readonly StudioProjectJudge[]
+  /** Which of those that come with the program fit the agents here, and why (EVA-2). */
+  proposal: readonly StudioJudgeProposal[]
+  /** The files of the judges in this project, by their names. */
+  files: Readonly<Record<string, Record<string, unknown>>>
   isProject: boolean
   onTab(isProject: boolean): void
   /** What is open beside the list. */
@@ -32,7 +38,11 @@ export interface JudgeListProps {
 
 /** So many lines are drawn at a time. */
 const PAGE = 100
-const NEEDS_KNOWN: ReadonlySet<string> = new Set(READY.filter(({ needsKnown }) => needsKnown).map(({ id }) => id))
+const READY_ONES: ReadonlyMap<string, (typeof READY)[number]> = new Map(READY.map((one) => [one.id, one]))
+const NEEDS_KNOWN: ReadonlySet<string> = new Set(READY.filter((one) => !isReadyCheck(one) && one.needsKnown).map(({ id }) => id))
+/** So many lines are found at a glance. */
+const FEW = 8
+type Group = 'all' | JudgeGroup
 
 interface Line {
   key: string
@@ -40,17 +50,23 @@ interface Line {
   title: string
   about: string
   badge: string | null
-  kind: string
+  /** No model is asked. */
+  isProgram: boolean
+  /** Under which heading it stands. Null: nobody can read it. */
+  group: JudgeGroup | null
+  looks: string
   agrees: string
   /** What the project has of it, below its title. */
   notes: string[]
+  /** Why nobody offers it here: whoever looks for it reads it. */
+  never: string | null
   /** Null: there is nothing to turn on, or several files of one judge. */
   toggle: { name: string; isOn: boolean } | null
 }
 
 const plain = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
 
-export function JudgeList({ heading, orgName, library, ofProject, isProject, onTab, open, hrefOf, onMove, mayEdit, busy, onSwitch }: JudgeListProps) {
+export function JudgeList({ heading, orgName, library, ofProject, proposal, files, isProject, onTab, open, hrefOf, onMove, mayEdit, busy, onSwitch }: JudgeListProps) {
   const { t } = useTranslation()
   const id = useId()
   const [search, setSearch] = useState('')
@@ -61,37 +77,48 @@ export function JudgeList({ heading, orgName, library, ofProject, isProject, onT
       ...(has.of?.changed ? [t('studio.judges.has.changed')] : []),
       ...(has.tests > 0 ? [t('studio.judges.has.tests', { count: has.tests, number: formatNumber(has.tests) })] : []),
     ]
+    /** What stands in its columns. `id`: of one that comes with the program. */
+    const columns = (id: string | undefined, counts: StudioJudgeInfo['counts'], looks: readonly string[]): Pick<Line, 'isProgram' | 'group' | 'looks'> => ({ isProgram: counts.kind === 'program', group: READY_ONES.get(id ?? '')?.group ?? groupOf(counts.kind === 'program', looks), looks: looksWords(t, looks, id) })
     if (isProject) {
       const byId = new Map(library.map((one) => [one.id as string, one]))
       return ofProject.map((has) => {
         const info = has.of && byId.get(has.of.id)
+        // one that somebody changed here may look at something else than the one of the library
+        const isAsThere = info !== null && info !== undefined && !has.of!.changed
+        const file = isAsThere || !Object.hasOwn(files, has.name) ? null : readFile(files[has.name]!)
+        const agreement = isAsThere && has.of!.version === info.version ? info.agreement : null
         return {
           key: has.name, to: info ? { judge: info.id } : { file: has.name }, title: has.title ?? has.name, about: info?.about ?? '', badge: has.of ? null : t('studio.judges.list.projectOnly'),
-          kind: has.counts ? kindWords(t, has.counts) : t('studio.judges.kind.broken'), agrees: has.counts ? agreementWords(t, has.counts, info && has.of!.version === info.version && !has.of!.changed ? info.agreement : null) : '',
-          notes: notesOf(has), toggle: has.counts ? { name: has.name, isOn: has.isOn } : null,
+          ...(has.counts ? columns(isAsThere && info.isReady ? info.id : undefined, has.counts, isAsThere ? info.looksAt : file ? looksAt(file) : []) : { isProgram: false, group: null, looks: t('studio.judges.kind.broken') }),
+          agrees: has.counts ? agreesWords(t, has.counts, agreement) : '', never: null, notes: notesOf(has), toggle: has.counts ? { name: has.name, isOn: has.isOn } : null,
         }
       })
     }
+    const nothing = new Map(proposal.flatMap((one) => (one.state === 'nothing' ? [[one.ready as string, whyWords(t, one)] as const] : [])))
     const uses = Map.groupBy(ofProject.filter(({ of }) => of !== null), ({ of }) => of!.id as string)
     return library.map((info) => {
       const has = uses.get(info.id) ?? []
       return {
-        key: info.id, to: { judge: info.id }, title: info.title, about: info.about, badge: info.isReady ? null : t('studio.judges.list.ofOrg', { org: orgName }), kind: kindWords(t, info.counts), agrees: agreementWords(t, info.counts, info.agreement),
+        key: info.id, to: { judge: info.id }, title: info.title, about: info.about, badge: info.isReady ? null : t('studio.judges.list.ofOrg', { org: orgName }), ...columns(info.isReady ? info.id : undefined, info.counts, info.looksAt), never: (info.isReady && nothing.get(info.id)) || null, agrees: agreesWords(t, info.counts, info.agreement),
         notes: NEEDS_KNOWN.has(info.id) && has.length < 2 ? [t('studio.judges.has.known'), ...has.flatMap(notesOf)] : has.length > 1 ? [t('studio.judges.has.several', { count: has.length, number: formatNumber(has.length) })] : has.flatMap(notesOf),
         toggle: has.length > 1 ? null : has[0] ? { name: has[0].name, isOn: has[0].isOn } : { name: info.name, isOn: false },
       }
     })
-  }, [t, library, ofProject, isProject, orgName])
+  }, [t, library, ofProject, proposal, files, isProject, orgName])
   // every word that somebody typed, in any order
+  const [chosen, setGroup] = useState<Group>('all')
+  const hasMany = lines.length > FEW
+  const group = hasMany ? chosen : 'all'
   const found = useMemo(() => {
     const words = wanted.split(/\s+/)
-    return wanted === '' ? lines : lines.filter(({ title, about, key }) => {
-      const text = plain(`${title} ${about} ${key}`)
+    const some = group === 'all' ? lines : lines.filter((one) => one.group === group)
+    return wanted === '' ? some : some.filter(({ title, about, looks, key }) => {
+      const text = plain(`${title} ${about} ${looks} ${key}`)
       return words.every((word) => text.includes(word))
     })
-  }, [lines, wanted])
+  }, [lines, wanted, group])
   const [most, setMost] = useState(PAGE)
-  useEffect(() => setMost(PAGE), [wanted, isProject])
+  useEffect(() => setMost(PAGE), [wanted, group, isProject])
   // Whoever asked for more goes on at the first new line
   const body = useRef<HTMLTableSectionElement>(null)
   const next = useRef<number | null>(null)
@@ -107,19 +134,20 @@ export function JudgeList({ heading, orgName, library, ofProject, isProject, onT
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Segments
             name="judges" label={t('studio.judges.list.which')} value={isProject ? 'project' : 'library'} onChange={(value) => onTab(value === 'project')}
-            options={[['library', t('studio.judges.list.library')], ['project', t('studio.judges.list.project', { number: formatNumber(ofProject.length) })]]}
+            options={[['library', t('studio.judges.list.library', { number: formatNumber(library.length) })], ['project', t('studio.judges.list.project', { number: formatNumber(ofProject.length) })]]}
           />
           {mayEdit && <ShellLink href={hrefOf({ judge: 'new' })} onClick={onMove} className={PRIMARY_BUTTON_CLASS} data-new-judge=""><Plus aria-hidden="true" className="me-1 inline size-4" />{t('studio.judges.list.new')}</ShellLink>}
         </div>
       }
     >
-      {lines.length > 8 && (
+      {hasMany && <Chips<Group> name="judges" label={t('studio.judges.chips.which')} value={group} onChange={setGroup} options={(['all', ...JUDGE_GROUPS] as const).map((one) => [one, t(`studio.judges.chips.${one}`)])} />}
+      {hasMany && (
         <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor={`${id}-search`} className="sr-only">{t('studio.judges.list.search')}</label>
           <input id={`${id}-search`} type="search" dir="auto" value={search} placeholder={t('studio.judges.list.search')} onChange={(event) => setSearch(event.target.value)} className={`${FIELD} h-9 w-full sm:max-w-72`} data-judge-search="" />
         </div>
       )}
-      <p role="status" className="sr-only">{wanted !== '' && t('studio.judges.list.found', { count: found.length, number: formatNumber(found.length) })}</p>
+      <p role="status" className="sr-only">{(wanted !== '' || group !== 'all') && t('studio.judges.list.found', { count: found.length, number: formatNumber(found.length) })}</p>
       {lines.length === 0 && <p className="text-secondary" data-no-judges="">{t('studio.judges.list.noneInProject')}</p>}
       {lines.length > 0 && found.length === 0 && <p className="text-secondary" data-no-judge-found="">{t('studio.judges.list.noneFound')}</p>}
       {found.length > 0 && (
@@ -129,12 +157,12 @@ export function JudgeList({ heading, orgName, library, ofProject, isProject, onT
             <tr className="border-b border-border text-label-sm text-secondary">
               <th scope="col" className="w-14 py-2 text-start font-medium"><span className="sr-only">{t('studio.judges.list.on')}</span></th>
               <th scope="col" className="py-2 pe-3 text-start font-medium">{t('studio.judges.list.judge')}</th>
-              <th scope="col" className="w-[22%] py-2 pe-3 text-start font-medium max-sm:hidden">{t('studio.judges.list.kind')}</th>
-              <th scope="col" className="w-[21%] py-2 text-start font-medium max-sm:hidden">{t('studio.judges.list.agrees')}</th>
+              <th scope="col" className="w-[30%] py-2 pe-3 text-start font-medium max-sm:hidden">{t('studio.judges.list.looksAt')}</th>
+              <th scope="col" className="w-[20%] py-2 text-start font-medium max-sm:hidden">{t('studio.judges.list.agrees')}</th>
             </tr>
           </thead>
           <tbody ref={body}>
-            {found.slice(0, most).map(({ key, to, title, about, badge, kind, agrees, notes, toggle }) => (
+            {found.slice(0, most).map(({ key, to, title, about, badge, isProgram, looks, agrees, notes, never, toggle }) => (
               <tr key={key} className={`border-b border-border align-top last:border-0 ${open === ('judge' in to ? to.judge : to.file) ? 'bg-fill-selected' : ''}`} data-judge={key}>
                 <td className="py-3 ps-1">
                   {toggle && <Switch name={toggle.name} isOn={toggle.isOn} label={t('studio.judges.list.turnOn', { title: written(title) })} isLocked={!mayEdit || (busy !== null && busy !== toggle.name)} isBusy={busy === toggle.name} onChange={(isOn) => onSwitch(toggle.name, isOn)} />}
@@ -142,25 +170,28 @@ export function JudgeList({ heading, orgName, library, ofProject, isProject, onT
                 <td className="min-w-0 py-3 pe-3">
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                     <ShellLink href={hrefOf(to)} onClick={onMove} aria-current={open === ('judge' in to ? to.judge : to.file) ? 'true' : undefined} dir="auto" className="min-w-0 rounded-sm font-semibold wrap-anywhere hover:text-accent focus-visible:ring-2 focus-visible:ring-accent" data-open-judge={key}>{written(title)}</ShellLink>
+                    {isProgram && <span className={`${BADGE} bg-sunken text-secondary`} data-judge-program="">{t('studio.judges.list.byProgram')}</span>}
                     {badge && <span dir="auto" className={`${BADGE} max-w-full bg-accent-tint text-accent wrap-anywhere`}>{badge}</span>}
                   </div>
-                  {about && <p dir="auto" className="mt-0.5 line-clamp-3 text-label-sm text-secondary wrap-anywhere">{written(about)}</p>}
+                  {/* Whoever searches sees why it was found */}
+                  {about && wanted !== '' && <p dir="auto" className="mt-0.5 line-clamp-3 text-label-sm text-secondary wrap-anywhere">{written(about)}</p>}
+                  {never && wanted !== '' && <p dir="auto" className="mt-0.5 text-label-sm wrap-anywhere" data-judge-never="">{t('studio.judges.fit.neverHere')} {never}</p>}
                   {/* On a phone the other columns stand here */}
-                  <p className="mt-0.5 text-label-sm sm:hidden">{t('studio.judges.list.kindAndAgrees', { kind, agrees })}</p>
+                  <p className="mt-0.5 text-label-sm sm:hidden">{t('studio.judges.list.looksAndAgrees', { looks, agrees })}</p>
                   {notes.map((note) => <p key={note} className="mt-0.5 text-label-sm" data-judge-note="">{note}</p>)}
                 </td>
-                <td className="py-3 pe-3 max-sm:hidden">{kind}</td>
+                <td dir="auto" className="py-3 pe-3 max-sm:hidden wrap-anywhere" data-judge-looks="">{looks}</td>
                 <td className="py-3 tabular-nums max-sm:hidden" data-judge-agrees="">{agrees}</td>
               </tr>
             ))}
-            {!isProject && wanted === '' && most >= found.length && mayEdit && (
+            {!isProject && wanted === '' && (group === 'all' || group === 'program') && most >= found.length && mayEdit && (
               <tr className="align-top" data-judge="program">
                 <td className="py-3 ps-1" />
                 <td className="min-w-0 py-3 pe-3">
                   <ShellLink href={hrefOf({ judge: 'program' })} onClick={onMove} aria-current={open === 'program' ? 'true' : undefined} className="rounded-sm font-semibold hover:text-accent focus-visible:ring-2 focus-visible:ring-accent" data-open-judge="program">{t('studio.judges.list.program')}</ShellLink>
                   <p className="mt-0.5 text-label-sm text-secondary">{t('studio.judges.list.programAbout')}</p>
                 </td>
-                <td className="py-3 pe-3 max-sm:hidden">{t('studio.judges.kind.program')}</td>
+                <td className="py-3 pe-3 max-sm:hidden">{t('studio.judges.looksAt.answer')}</td>
                 <td className="py-3 max-sm:hidden">{t('studio.judges.agrees.program')}</td>
               </tr>
             )}

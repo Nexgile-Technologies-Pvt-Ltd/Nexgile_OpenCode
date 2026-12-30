@@ -40,6 +40,8 @@ export interface RunIndex {
   stepOf(event: RunEventView['event']): string | null
   /** What an agent wanted to press on its computer, when an approval was asked for that (SBX-4). Null: this person may not read it. Undefined: it was for something else. */
   pressOf(requestKey: string): string | null | undefined
+  /** Whether the request is for a package that an agent wants on its workbench (TOL-4). */
+  isPackage(requestKey: string): boolean
   /** The title of a job in the plan of a step. Undefined: this person may not read it. */
   titleOfJob(planKey: string, job: string): string | undefined
   /** What a file of this run is called. Undefined: it came from somewhere else, or this person may not read its name. */
@@ -53,7 +55,7 @@ export interface RunIndex {
   /** Whether another model of the list answers from this call on, or the first one again. A run of many calls says that once. */
   isOtherModel(event: RunEvent): boolean
   /** This run repeats another one: who wanted it, and from where. It is the first event of its record. */
-  repeats: EventOf<'run.repeated'> | null
+  repeats: EventOf<'run.repeated'> | EventOf<'run.tried_again'> | null
   /** Null also after a person let a failed run go on. */
   finished: EventOf<'run.finished'> | null
   /** A person paused it and nobody has let it go on. */
@@ -79,6 +81,9 @@ export function decimalOf(value: bigint): string {
   return `${text.slice(0, -PLACES)}.${text.slice(-PLACES)}`.replace(/(\.\d\d\d*?)0+$/, '$1')
 }
 
+/** A model for easy or hard requests was asked. When it gives no answer, the one of the role does the work. */
+export const hasLevel = (event: EventOf<'model.called'>): boolean => 'level' in event && event.level !== undefined
+
 /** Whether the run left this step because it had to read something again. */
 export const goesBack = ({ result, problem }: EventOf<'step.finished'>): boolean => result === 'canceled' && problem?.code === 'data_changed'
 
@@ -97,7 +102,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
   const unknown = new Set<string>()
   const openLoops: StepState[] = []
   /** By the approval that was asked for it. */
-  const presses = new Map<string, { step: string; on: string | null }>()
+  const presses = new Map<string, { step: string; on: string | null; isPackage: boolean }>()
   /** By the request that an approval is for. */
   const asked = new Map<string, string>()
   /** By the step that plans and the id of the job. */
@@ -110,7 +115,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
   let finished: RunIndex['finished'] = null
   let isPaused = false
   const [first] = events
-  const repeats = first?.number === 1 && first.event.type === 'run.repeated' ? first.event : null
+  const repeats = first?.number === 1 && (first.event.type === 'run.repeated' || first.event.type === 'run.tried_again') ? first.event : null
 
   function holderOf(key: string): string | null {
     const { id, places, callerKey } = placeOf(key)
@@ -187,9 +192,9 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
       }
       case 'model.called': {
         const step = steps.get(stepOfKey(event.step))
-        const answers = event.v === 2 && event.passedOver.length > 0 && event.model ? `${event.model.connection}/${event.model.model}` : undefined
+        const answers = 'passedOver' in event && (event.passedOver ?? []).length > 0 && event.model ? `${event.model.connection}/${event.model.model}` : undefined
         // the model of a level is another one on purpose, and `model.level` says why
-        if (event.v !== 3 && event.failure === null && answers !== inPlace.get(event.role)) {
+        if (!hasLevel(event) && event.failure === null && answers !== inPlace.get(event.role)) {
           otherModel.add(event)
           if (answers) inPlace.set(event.role, answers)
           else inPlace.delete(event.role)
@@ -224,7 +229,8 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
         asked.set(event.requestKey, event.approvalId)
         break
       case 'computer.acted':
-        if (event.approvalId !== null) presses.set(event.approvalId, { step: event.step, on: event.on })
+      case 'workbench.did':
+        if (event.approvalId !== null) presses.set(event.approvalId, { step: event.step, on: event.on, isPackage: event.type === 'workbench.did' })
         break
       case 'outside.asked':
         outside.set(event.outsideId, event.about === 'question' ? { step: questions.get(event.askedId)?.step } : { requestKey: approvals.get(event.askedId) })
@@ -256,6 +262,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
     wasUnknown: (requestKey) => unknown.has(requestKey),
     isAnswered: (id) => answered.has(id),
     pressOf: (requestKey) => pressOf(requestKey)?.on,
+    isPackage: (requestKey) => pressOf(requestKey)?.isPackage === true,
     titleOfJob: (planKey, job) => jobs.get(`${planKey} ${job}`),
     nameOfFile: (id) => files.get(id),
     channelsOf: (approvalId) => [...(channels.get(approvalId) ?? [])],

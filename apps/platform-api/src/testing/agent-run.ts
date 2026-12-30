@@ -117,7 +117,10 @@ import { REPOSITORY_MOUNT_ROOT } from '../modules/runners/control.ts'
 import { endpointHostsFor } from '../modules/ai-settings/validate.ts'
 import { egressAllowList } from '../modules/runners/env.ts'
 import { developmentModelHosts } from '../modules/runners/providers/docker-egress-wiring.ts'
+import { WorkspaceUnavailableError } from '../modules/runners/errors.ts'
 import type { RunnerServices } from '../modules/runners/index.ts'
+import { leaveLine } from '../modules/runners/line/store.ts'
+import { placeOrRest, testSubject, whereInLine, type Place } from '../modules/runners/line/work.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import type { Logger } from '../observability/logger.ts'
 import { recordSpecsEvent } from '../specs/activity.ts'
@@ -201,7 +204,7 @@ export interface TestAgentEnv {
   /** PLT-15's runner calls. */
   runnerCalls: RunnerCallDeps
   /** PLT-07's project agent workspace. */
-  runners: Pick<RunnerServices, 'createAgentWorkspace' | 'renewAgentNetwork' | 'setAgentWorkspaceRepositories'>
+  runners: Pick<RunnerServices, 'createAgentWorkspace' | 'renewAgentNetwork' | 'setAgentWorkspaceRepositories'> & Partial<Pick<RunnerServices, 'line'>>
   /**
    * BRN-4: the repositories the person who started the run may have the agent read, when their organisation limits the
    * agent to them (specs/agent-jobs/person-scope.ts). Absent: every connected repository, as before.
@@ -535,6 +538,7 @@ export async function stopTestAgentRun(tx: OrgTx, env: TestsEnv, actor: TestsAct
     data: { projectId: row.projectId, runId: row.runId, agentRunId: row.id, done: row.position, executions: row.executionIds.length },
     ...(actor.meta ? { meta: actor.meta } : {}),
   })
+  await leaveLine(tx, testSubject(row.id), at)
   const ended = (await readAgentRun(tx, row.id)) as AgentRunRow
   await recordFinished(tx, env, ended)
   return ended
@@ -572,6 +576,7 @@ async function endInTx(env: TestAgentEnv, tx: OrgTx, row: AgentRunRow, status: E
   await tx.named('tests.agent_run_end')`
     update test_agent_runs set status = ${status}, error_code = ${status === 'finished' ? null : errorCode}, finished_at = ${at}, updated_at = ${at}
     where org_id = ${tx.orgId} and id = ${row.id}`
+  await leaveLine(tx, testSubject(row.id), at)
   const ended = (await readAgentRun(tx, row.id)) as AgentRunRow
   await recordFinished(tx, env.tests(), ended)
   return ended
@@ -619,6 +624,7 @@ function logEnded(env: TestAgentEnv, row: AgentRunRow, detail?: string): void {
 /** A short code of a failure for a log line, never its text. */
 export const detailOf = (err: unknown): string => {
   if (err instanceof RunnerCallError) return `${err.reason}${err.detail ? `:${err.detail}` : ''}`.slice(0, 200)
+  if (err instanceof WorkspaceUnavailableError) return err.reason
   if (err instanceof ApiError) return err.code
   return err instanceof Error ? err.name : 'error'
 }
@@ -637,6 +643,8 @@ interface Turn extends TurnRepositories {
   organisation: string
   projectKey: string
   maxCostUsd: number
+  /** The second turn of a test case whose first one was lost. */
+  again: boolean
   /** SCP-10: the variant the run is for, as the project calls it; null for a run that is for none. */
   variant: string | null
   /** The Run tests skill's instructions (TST-4.3): the project's copy, else the catalogue's. */
@@ -657,6 +665,8 @@ async function advanceInTx(env: TestAgentEnv, tx: OrgTx, ctx: Pick<JobContext, '
     update test_agent_runs set position = ${next}, current_execution_id = null, turn_started_at = null, turn_evidence = '{}', turn_recorded = false, updated_at = ${at}
     where org_id = ${tx.orgId} and id = ${row.id}`
   const moved = { ...row, position: next, currentExecutionId: null }
+  // TIM-4: each test case asks for the workspace anew, so a long run never keeps it from the others who wait
+  await leaveLine(tx, testSubject(row.id), at)
   if (next >= row.executionIds.length) return endInTx(env, tx, moved, 'finished', null)
   const queue = ctx?.queue ?? IN_TX
   await queue.enqueue({ kind: EXECUTION_JOB, payload: { agentRunId: row.id, position: next }, dedupeKey: `test-agent-run:${row.id}:${next}`, maxAttempts: EXECUTION_MAX_ATTEMPTS }, tx)
@@ -668,6 +678,8 @@ async function runExecution(payload: Record<string, unknown>, ctx: JobContext): 
   const agentRunId = String(payload.agentRunId ?? '')
   const position = Number.isInteger(payload.position) ? Number(payload.position) : -1
   const again = payload.again === true
+  // TIM-4: it waited in line; the number is no earlier one's, as the dedupe key of its watchdog follows from it
+  const line = Number.isInteger(payload.line) ? Number(payload.line) : null
   const orgId = ctx.orgId
   if (!orgId || !UUID.test(agentRunId) || position < 0) {
     ctx.log.warn('Agent run job without an agent run', { event: 'tests.agent_run.invalid_payload' })
@@ -679,7 +691,11 @@ async function runExecution(payload: Record<string, unknown>, ctx: JobContext): 
     orgId,
     async (tx): Promise<PhaseOne> => {
       let row = await readAgentRun(tx, agentRunId, { lock: true })
+      const place = await whereInLine(tx, testSubject(agentRunId))
+      if (!row || FINAL.has(row.status)) await leaveLine(tx, testSubject(agentRunId), new Date(env.now()), 'gone')
       if (!row || FINAL.has(row.status) || row.position !== position) return { kind: 'skip' }
+      // another instance went on with it already
+      if (line !== null && place?.begunAt) return { kind: 'skip' }
       const end = async (status: EndStatus, code: TestAgentRunError | null): Promise<PhaseOne> => {
         const ended = await endInTx(env, tx, row as AgentRunRow, status, code)
         return ended ? { kind: 'ended', row: ended } : { kind: 'skip' }
@@ -725,7 +741,7 @@ async function runExecution(payload: Record<string, unknown>, ctx: JobContext): 
         {
           kind: WATCHDOG_JOB,
           payload: { agentRunId, position, deadline, ...(again ? { again } : {}) },
-          dedupeKey: `test-agent-run-watchdog:${agentRunId}:${position}:${again ? 'again:' : ''}${ctx.attempt}`,
+          dedupeKey: `test-agent-run-watchdog:${agentRunId}:${position}:${again ? 'again:' : ''}${line === null ? '' : `line:${line}:`}${ctx.attempt}`,
           maxAttempts: 3,
           runAt: new Date(at.getTime() + WATCH_EVERY_MS),
         },
@@ -755,6 +771,7 @@ async function runExecution(payload: Record<string, unknown>, ctx: JobContext): 
         workspaceReadingIds: facts.workspaceReadingIds,
         accessKey: facts.accessKey,
         maxCostUsd,
+        again,
         variant,
         skill,
         ...(testAccounts ? { testAccounts } : {}),
@@ -836,6 +853,42 @@ export async function takeNewNetwork(env: Pick<TestAgentEnv, 'logger' | 'runners
   if (network === 'in_use') env.logger.warn("The agent's workspace is in use and keeps the allowed hosts it started with", { event: 'tests.agent_run.old_network', org_id: orgId, workspace_id: workspaceId, ...ids })
 }
 
+/** TIM-4: a place for the turn, or null: it waits in line as a run that has not begun, or stands between two test cases. */
+async function placeForRun(env: TestAgentEnv, turn: Turn, workspaceId: string): Promise<Place | null> {
+  const { row } = turn
+  return placeOrRest(
+    { ...env, line: env.runners.line },
+    row.orgId,
+    workspaceId,
+    {
+      subject: testSubject(row.id),
+      kind: 'test',
+      rank: 2,
+      userId: turn.startedBy,
+      projectId: row.projectId,
+      resume: { kind: EXECUTION_JOB, payload: { agentRunId: row.id, position: row.position, line: Math.floor(env.now() / 1000), ...(turn.again ? { again: true } : {}) }, maxAttempts: EXECUTION_MAX_ATTEMPTS },
+      reason: 'platform_call',
+      actor: { type: 'system', id: 'platform:specs-test-agent' },
+    },
+    async (tx) => {
+      const current = await readAgentRun(tx, row.id, { lock: true })
+      if (!current || !isTurnOf(current, turn)) return false
+      const isNew = row.position === 0 && !turn.again
+      await tx.named('tests.agent_run_waits')`
+        update test_agent_runs set status = case when ${isNew} then 'queued' else status end, started_at = case when ${isNew} then null else started_at end,
+          current_execution_id = null, turn_started_at = null, updated_at = ${new Date(env.now())}
+        where org_id = ${tx.orgId} and id = ${row.id}`
+      return true
+    },
+  )
+}
+
+/** Whether the run stands in line, or has its place and is on its way to its workspace: then nobody has lost its turn. */
+async function waitsOrStarts(tx: OrgTx, agentRunId: string): Promise<boolean> {
+  const place = await whereInLine(tx, testSubject(agentRunId))
+  return place !== null && place.begunAt === null
+}
+
 async function runTurn(env: TestAgentEnv, ctx: JobContext, turn: Turn): Promise<void> {
   const { row } = turn
   let workspaceId: string
@@ -847,6 +900,23 @@ async function runTurn(env: TestAgentEnv, ctx: JobContext, turn: Turn): Promise<
   } catch (err) {
     return unreachable(env, ctx, turn, err, `workspace:${detailOf(err)}`)
   }
+  let place: Place | null
+  try {
+    place = await placeForRun(env, turn, workspaceId)
+  } catch (err) {
+    return unreachable(env, ctx, turn, err, detailOf(err))
+  }
+  if (!place) return
+  try {
+    await runInPlace(env, ctx, turn, workspaceId, place)
+  } finally {
+    place.stop()
+  }
+}
+
+/** `runTurn` once its workspace may run: the runner's part of it. */
+async function runInPlace(env: TestAgentEnv, ctx: JobContext, turn: Turn, workspaceId: string, place: Place): Promise<void> {
+  const { row } = turn
   const target: RunnerCallTarget = { orgId: row.orgId, workspaceId }
   const actingFor = { userId: turn.startedBy }
   let runnerWs: RunnerWorkspace
@@ -890,7 +960,7 @@ async function runTurn(env: TestAgentEnv, ctx: JobContext, turn: Turn): Promise<
   }
   let waiting = false
   try {
-    await callAndWait(env, ctx, turn, { target, actingFor, runnerWs, token, onWait: () => (waiting = true) })
+    await callAndWait(env, ctx, turn, { target, actingFor, runnerWs, token, place, onWait: () => (waiting = true) })
   } finally {
     if (!waiting) await revokeToken(env, row, token)
   }
@@ -909,6 +979,8 @@ export interface RunnerTurn {
   actingFor: { userId: string }
   runnerWs: RunnerWorkspace
   token: string
+  /** TIM-4: its place in the line, until it began. */
+  place: Pick<Place, 'began'>
   onWait(): void
 }
 
@@ -979,6 +1051,7 @@ async function callAndWait(env: TestAgentEnv, ctx: JobContext, turn: Turn, rt: R
     await releaseAndClose(env, row, rt, turn.execution.id, true)
     return
   }
+  await rt.place.began()
   await sayAlive(env, turn)
   ctx.log.info('Agent run turn started', { event: 'tests.agent_run.turn_started', agent_run_id: row.id, org_id: row.orgId, position: row.position, attempt: ctx.attempt, continued: start.continued })
   rt.onWait()
@@ -1422,7 +1495,7 @@ async function watchdog(payload: Record<string, unknown>, ctx: JobContext): Prom
       const row = await readAgentRun(tx, agentRunId, { lock: true })
       if (!row || row.status !== 'running' || row.position !== position) return null
       // this job's last attempt took the turn for lost and did not come to its end
-      if (!row.currentExecutionId) return row
+      if (!row.currentExecutionId) return (await waitsOrStarts(tx, row.id)) ? null : row
       // a later attempt of the same turn started after this watchdog was set: its own deadline counts
       const due = Math.max(planned, row.turnStartedAt ? row.turnStartedAt.getTime() + env.config.executionTimeoutMs + WATCHDOG_GRACE_MS : 0)
       const look = nextLook({ nowMs, due, turnStartedMs: row.turnStartedAt?.getTime() ?? null, aliveMs: row.updatedAt.getTime(), silentSince })
@@ -1518,7 +1591,7 @@ export function testAgentEnvOf(deps: {
   logger: Logger
   flags: { isEnabled(key: 'specs.tests_agent' | 'specs.tests' | 'specs.open_repository' | 'specs.lost_programs', ctx: { orgId: string; userId?: string }): boolean }
   runnerCalls: RunnerCallDeps
-  runners: Pick<RunnerServices, 'createAgentWorkspace' | 'renewAgentNetwork' | 'setAgentWorkspaceRepositories'>
+  runners: Pick<RunnerServices, 'createAgentWorkspace' | 'renewAgentNetwork' | 'setAgentWorkspaceRepositories' | 'line'>
   objects: Pick<ObjectsService, 'putFromServer' | 'delete' | 'read'>
   tests: () => TestsEnv
   keys?: Pick<KeyServices, 'decryptForOrg'>

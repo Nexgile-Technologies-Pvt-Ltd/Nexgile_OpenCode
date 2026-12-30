@@ -105,7 +105,7 @@ export async function openStill(page: Page, address: string, { inApp = false, ti
 function turnToTop(): void {
   const main = document.getElementById('main')
   ;(main ?? document.body).dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -1 }))
-  for (const scroller of [document.documentElement, document.body, document.getElementById('root'), main]) if (scroller) scroller.scrollTop = 0
+  for (const scroller of [document.documentElement, document.body, document.getElementById('root'), main, document.querySelector('[data-page-scroll]')]) if (scroller) scroller.scrollTop = 0
 }
 
 /** The first drawn line of text in the first `container` that has one, or null. Runs in the page. */

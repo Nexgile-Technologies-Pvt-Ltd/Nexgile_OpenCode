@@ -131,8 +131,8 @@ export interface ConnectionDeps {
   enabled(orgId: string): boolean
   /** The kill switch `specs.connected_systems`, without which no MCP server is called; absent: on. */
   systems?(orgId: string): boolean
-  /** The flag `specs.arriving_meetings` (KNW-6), without which nobody signs in where their meetings are; absent: off. */
-  meetings?(orgId: string): boolean
+  /** The flag `specs.arriving_meetings` (KNW-6), without which nobody signs in where their meetings are; absent: off. With a kind: whether that place is open, which each is by itself (SWI-2). */
+  meetings?(orgId: string, kind?: MeetingConnectionKind): boolean
   /**
    * Where each person signs in at an MCP server (../systems/people.ts): the address that the browser comes back to, and in development
    * the one of the made-up systems, which is no HTTPS. Absent in a process where nobody can sign in.
@@ -512,7 +512,7 @@ async function look(deps: ConnectionDeps, orgId: string, row: ConnectionRow, cre
 
 /** An MCP server is called only while the systems are switched on, and a place of meetings while they arrive; whatever calls none goes on. */
 function requireSystems(deps: ConnectionDeps, orgId: string, kind: KnowledgeConnectionKind): void {
-  if (isMeetingKind(kind) && deps.meetings?.(orgId) !== true) throw new ApiError('feature_disabled', 'Meetings do not arrive by themselves for now.', { details: { flag: 'specs.arriving_meetings' satisfies FlagKey } })
+  if (isMeetingKind(kind) && deps.meetings?.(orgId, kind) !== true) throw new ApiError('feature_disabled', 'Meetings do not arrive by themselves for now.', { details: { flag: 'specs.arriving_meetings' satisfies FlagKey } })
   if (kind !== 'mcp' || deps.systems?.(orgId) !== false) return
   throw new ApiError('feature_disabled', 'Other systems over MCP are turned off for now.', { details: { flag: 'specs.connected_systems' satisfies FlagKey } })
 }

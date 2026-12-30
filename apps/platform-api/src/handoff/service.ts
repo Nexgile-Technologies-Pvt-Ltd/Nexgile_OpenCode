@@ -36,6 +36,9 @@ import type { HandoffConfig } from '../config.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RunnerCallDeps } from '../modules/runners/call-runner.ts'
 import { workspaceRoleFor } from '../modules/runners/access.ts'
+import type { Line } from '../modules/runners/line/line.ts'
+import { leaveLine } from '../modules/runners/line/store.ts'
+import { cloudSubject } from '../modules/runners/line/work.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
 import type { Logger } from '../observability/logger.ts'
 import type { SpecsRequestMeta } from '../specs/activity.ts'
@@ -112,6 +115,8 @@ export interface HandoffEnv {
   flagEnabled: (key: 'specs.run_in_cloud' | 'specs.contracts' | 'specs.run_steps' | 'specs.run_check' | 'specs.knowledge' | 'specs.tests' | 'specs.model_words', ctx: { orgId: string; userId?: string }) => boolean
   /** PLT-15's runner calls. */
   runnerCalls: Pick<RunnerCallDeps, 'callRunner'>
+  /** TIM-4: a run whose workspace cannot run now waits in line. Absent: it is refused. */
+  line?: Line
   /** The pull requests of the runs, at their Git hosts (CWK-4). */
   pullRequests?: RunPullRequests
 }
@@ -248,8 +253,14 @@ export const roundKey = (runId: string, round: number): string => (round > 1 ? `
 export async function enqueueRunJobs(env: HandoffEnv, tx: OrgTx, id: string, nowMs: number, round: number): Promise<void> {
   const key = roundKey(id, round)
   await IN_TX.enqueue({ kind: DISPATCH_JOB, payload: { runId: id, round }, dedupeKey: `handoff:${key}`, maxAttempts: DISPATCH_MAX_ATTEMPTS }, tx)
-  const deadline = nowMs + env.startTimeoutSeconds * 1000 + WATCHDOG_GRACE_MS
-  await IN_TX.enqueue({ kind: WATCHDOG_JOB, payload: { runId: id, deadline, round }, dedupeKey: `handoff-watchdog:${key}`, maxAttempts: 3, runAt: new Date(deadline) }, tx)
+  await enqueueWatchdog(tx, id, nowMs + startDeadlineMs(env), round, `handoff-watchdog:${key}`)
+}
+
+/** So long a run has to start, from the request or from its place in the line. */
+export const startDeadlineMs = (env: Pick<HandoffEnv, 'startTimeoutSeconds'>): number => env.startTimeoutSeconds * 1000 + WATCHDOG_GRACE_MS
+
+export async function enqueueWatchdog(tx: OrgTx, runId: string, deadline: number, round: number, dedupeKey = `handoff-watchdog:${roundKey(runId, round)}:${deadline}`): Promise<void> {
+  await IN_TX.enqueue({ kind: WATCHDOG_JOB, payload: { runId, deadline, round }, dedupeKey, maxAttempts: 3, runAt: new Date(deadline) }, tx)
 }
 
 /** A run of the organisation takes no place any more: the ones that a limit held may start. In the transaction that ended it. */
@@ -602,6 +613,7 @@ export async function finishRun(env: HandoffEnv, tx: OrgTx, run: RunRow, f: Fini
   await closeSteps(tx, run, f.status, at)
   const row = await readRun(tx, run.id)
   if (!row) throw new Error('work_item_runs: the finished run is gone')
+  await leaveLine(tx, cloudSubject(run.id), at)
   if (run.waitsFor.length === 0 && !run.heldBy) await roomFreed(tx, `${run.id}:${env.now()}`)
   // the automation's run ends with it, not at its watchdog's next look: the item's label and what waits for its place go on at once (CWK-6)
   if (run.automationRunId) await enqueueLookNow(tx, run.automationRunId, `cloud:${run.id}:${env.now()}`)

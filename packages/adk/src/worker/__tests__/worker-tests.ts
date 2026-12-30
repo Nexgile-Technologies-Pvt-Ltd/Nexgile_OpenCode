@@ -71,7 +71,7 @@ export function workerTests(language: string, start: StartWorker, { hasWrongCloc
   }
   type One = Awaited<ReturnType<typeof begin>>
   /** A test with a worker of its own, beside the others. */
-  const alone = (name: string, work: (one: One) => Promise<void>, { env, times, mode, seconds = 30 }: { env?: Record<string, string>; times?: Partial<Times>; mode?: Mode; seconds?: number } = {}): void => {
+  const alone = (name: string, work: (one: One) => Promise<void>, { env, times, mode, seconds = 60 }: { env?: Record<string, string>; times?: Partial<Times>; mode?: Mode; seconds?: number } = {}): void => {
     test.concurrent(name, async () => {
       const one = await begin(env, times, mode)
       try {

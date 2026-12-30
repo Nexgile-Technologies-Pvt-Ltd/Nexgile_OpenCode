@@ -8,10 +8,24 @@ const COMPLAINT = 'workflows/complaint.yaml'
 const PRICES = 'workflows/prices.yaml'
 const BUYER = 'agents/buyer.yaml'
 const OFFER_WRITER = 'agents/offer-writer.yaml'
+const CHECK_DELIVERY = 'workflows/check-delivery.yaml'
+const DATA_CLERK = 'agents/data-clerk.yaml'
+const COUNTER = 'agents/counter.yaml'
+const [REPAIR_ISSUE, REPAIRER] = ['workflows/repair-issue.yaml', 'agents/repairer.yaml']
+/** What lies on the workbench of the ready project that repairs, and how long it waits for the checks. */
+const REPOSITORIES = `      # only by the gateway of the Runtime: the key of the server never comes onto the workbench
+      repositories:
+        - { connection: code, repository: "\${input.repository}", branch: "agent/issue-\${steps.issue.output.number}" }
+      # the workbench is closed while the server tests
+      checks: { within: 2h, tries: 3 }
+`
+const WITH_COUNTER = 'team: { helpers: [{ agent: counter }] }\n'
 const WITH_CLERK = 'team: { helpers: [{ agent: clerk }] }\n'
 const LETTERS_OF_A_DAY = 'workflows/letters-of-a-day.yaml'
 const ONE_LETTER = 'workflows/one-letter.yaml'
 const CLAIM_DELIVERY = 'workflows/claim-delivery.yaml'
+const CLOSE_TICKET = 'workflows/close-ticket.yaml'
+const TIDY_UP = 'workflows/tidy-up.yaml'
 const CLAIMS_OF_A_WEEK = 'workflows/claims-of-the-week.yaml'
 
 const REFUND_RULE = 'ontology/rules/refund-allowed.yaml'
@@ -79,6 +93,11 @@ const WRITES_AGAIN = `    kind: improve
     at_once: 2
     max: 6
     budget: { money: { amount: "1.00", currency: EUR } }
+`
+const POLITE_READY = `id: polite
+title: The letter is polite
+ready: tone
+version: 1
 `
 const POLITE_POINTS = POLITE.replace('scale: yes_no', 'scale: { points: [It greets, It thanks, It explains, It offers help, It says goodbye] }').replace('for: every_test\n', '')
 const ONLY_READS = [swap(CLERK, 'mode: act\ntools: [read:get-invoice, action:unmark-invoice]', 'mode: read\ntools: [read:get-invoice]'), swap(CLERK, '  When an invoice was marked by mistake, take the mark away with the tool action:unmark-invoice.\n', '')] as const
@@ -513,6 +532,16 @@ deadline`)),
     changes: [write('judges/number.yaml', NUMBER.replace('[0-9]', '[0-9'))],
     repair: [write('judges/number.yaml', NUMBER)],
   },
+  {
+    code: 'JUDGE_SEVERITY', name: 'a-result-that-is-good-is-critical', base: 'complaints', at: { file: 'judges/polite.yaml', path: 'severity.critical' },
+    changes: [write('judges/polite.yaml', `${POLITE}severity: { critical: 1 }\n`)],
+    repair: [write('judges/polite.yaml', `${POLITE}severity: { critical: 0 }\n`)],
+  },
+  {
+    code: 'JUDGE_REAL_WORK', name: 'the-tone-of-a-call', base: 'complaints', at: { file: 'judges/polite.yaml', path: 'real_work[1]' },
+    changes: [write('judges/polite.yaml', `${POLITE_READY}real_work: [answer, call]\n`)],
+    repair: [write('judges/polite.yaml', `${POLITE_READY}real_work: [answer, talk]\n`)],
+  },
   // --- tests that compare groups of people ---
   {
     code: 'ALIKE_PERSON', name: 'the-name-is-written-another-way-in-the-case', base: 'lending', at: { file: SAME_ADVICE, path: 'expect.alike.cases[1].person' },
@@ -737,6 +766,14 @@ forbid (principal in Role::"trainee", action == Action::"get-refund", resource);
     code: 'NO_DOCUMENTS', name: 'a-search-in-nothing', base: 'credit', at: { file: FIND_LETTERS, path: 'call.search' },
     changes: [swap(FIND_LETTERS, HTTP_LETTERS, SEARCHED_LETTERS), swap('connections.yaml', 'connections:\n', OWN_DOCUMENTS), swap(FIND_LETTERS, 'object: customer\n', '')],
     repair: [write('documents/handbook.md', '---\nid: handbook\ntitle: Handbook\n---\n\n# Letters\n\nEach letter gets an answer within two days.\n')],
+  },
+  {
+    code: 'DOCUMENTS_UNDER_ONE_KEY', name: 'one-key-for-every-ticket', base: 'closed-tickets', at: { file: TIDY_UP, path: 'steps[0].key' },
+    changes: [swap(TIDY_UP, 'key: ticket-${item}', 'key: ticket')],
+  },
+  {
+    code: 'DOCUMENT_FIELD_NOT_PLAIN', name: 'a-field-that-has-fields', base: 'closed-tickets', at: { file: CLOSE_TICKET, path: 'steps[1].fields.product' },
+    changes: [swap(CLOSE_TICKET, 'fields: { product: "${input.product}" }', 'fields: { product: { name: "${input.product}" } }')],
   },
   {
     code: 'DOCUMENTS_CANNOT_DECIDE', name: 'a-decision-by-own-documents', base: 'credit', at: { file: FIND_LETTERS, path: 'use' },
@@ -1054,6 +1091,39 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
   {
     code: 'COMPUTER_ONLY_READS', name: 'a-question-that-never-comes', base: 'supplier-portal', at: { file: PRICES, path: 'steps[0].ask' },
     changes: [swap(BUYER, 'mode: act', 'mode: read')],
+  },
+  {
+    code: 'WORKBENCH_SITE_UNKNOWN', name: 'a-workbench-that-reaches-too-far', base: 'data-delivery', at: { file: CHECK_DELIVERY, path: 'steps[0].workbench.network.sites[1]' },
+    changes: [swap(CHECK_DELIVERY, 'connection: computers\n', 'connection: computers\n        sites: [files.example.test, numbers.example.test]\n')],
+    repair: [swap('connections.yaml', 'sites: [files.example.test]', 'sites: [files.example.test, numbers.example.test]')],
+  },
+  {
+    code: 'WORKBENCH_CAN_SEND', name: 'reads-and-could-send', base: 'data-delivery', at: { file: COUNTER, path: 'workbench.network.sites' },
+    changes: [swap(COUNTER, 'image: general, ', 'image: general, network: { connection: computers, sites: [files.example.test] }, ')],
+  },
+  {
+    code: 'WORKBENCH_WITH_HELPERS', name: 'two-agents-on-one-workbench', base: 'data-delivery', at: { file: CHECK_DELIVERY, path: 'steps[0].agent' },
+    changes: [swap(DATA_CLERK, 'max_model_calls: 80\n', `max_model_calls: 80\n${WITH_COUNTER}`)],
+    repair: [swap(DATA_CLERK, WITH_COUNTER, '')],
+  },
+  {
+    code: 'WORKBENCH_TWICE', name: 'two-workbenches-for-one-step', base: 'data-delivery', at: { file: CHECK_DELIVERY, path: 'steps[0].workbench' },
+    changes: [swap(DATA_CLERK, 'max_model_calls: 80\n', 'max_model_calls: 80\nworkbench: { image: python, keep: 14d }\n')],
+    repair: [swap(DATA_CLERK, 'workbench: { image: python, keep: 14d }\n', '')],
+  },
+  {
+    code: 'WORKBENCH_NOT_THERE', name: 'a-workbench-for-several-workers', base: 'data-delivery', at: { file: CHECK_DELIVERY, path: 'steps[1].agent' },
+    changes: [swap(CHECK_DELIVERY, 'kind: agent\n    agent: counter\n', 'kind: plan\n    agent: counter\n    goal: Count the files.\n    at_once: 2\n    max: 4\n    budget: { money: { amount: "0.50", currency: USD } }\n'), swap(CHECK_DELIVERY, '${steps.count.output.files} !=', '${steps.count.output.result.files} !='), swap(CHECK_DELIVERY, 'other one ${steps.count.output.files}', 'other one ${steps.count.output.result.files}')],
+  },
+  {
+    code: 'PUSH_WITHOUT_REPOSITORY', name: 'a-pull-request-of-nothing', base: 'small-repair', at: { file: REPAIR_ISSUE, path: 'steps[1].agent' },
+    changes: [swap(REPAIR_ISSUE, REPOSITORIES, ''), swap(REPAIR_ISSUE, '  repositories: ${steps.repair.output.repositories}', ''), swap('tests/one-line.yaml', '    - len(${output.repositories}) == 1', ''), swap(REPAIRER, ', action:push-repair, action:answer-review', '')],
+    repair: [swap(REPAIR_ISSUE, '      image: node\n', `      image: node\n${REPOSITORIES}`)],
+  },
+  {
+    code: 'PUSH_WITHOUT_REQUEST', name: 'more-for-what-nobody-opens', base: 'small-repair', at: { file: REPAIRER, path: 'tools[0]' },
+    changes: [swap(REPAIRER, 'action:open-pull-request, ', '')],
+    repair: [swap(REPAIRER, 'tools: [action:push-repair', 'tools: [action:open-pull-request, action:push-repair')],
   },
   {
     code: 'IMPROVES_WITH_FILES', name: 'six-letters-in-word', base: 'complaints', at: { file: COMPLAINT, path: 'steps[3].agent' },

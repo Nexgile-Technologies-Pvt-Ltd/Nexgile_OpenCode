@@ -16,12 +16,18 @@ import { automationActionsOf, automationProjectResource, projectRoleOf, roleMayU
 import { whoMayTurnOn } from './code-drift-offer.ts'
 import { automationLines, switchLine, type LinesEnv } from './lines.ts'
 import { askedMonth, automationFacts, automationFigures, firstBarDay, listProjectRuns, monthsOf } from './overview.ts'
+import { withMonths } from './offers/months.ts'
 import { AUTOMATION_EDITS, AUTOMATION_READS, AUTOMATIONS_OWN_AUDIT, envOf, personOf } from './routes.ts'
 import { listProjectAutomations, runJson } from './service.ts'
 
-export function automationOverviewHandlers(deps: AppDeps): Handlers<typeof SPECS_AUTOMATION_OVERVIEW_ROUTES> {
+/** What the lines need of a request. */
+export function linesEnvOf(deps: AppDeps): (ctx: RequestContext) => LinesEnv {
   let own: AgentJobsEnv | null = null
-  const linesEnv = (ctx: RequestContext): LinesEnv => ({ ...envOf(deps, ctx), hostedModel: (configuredAgentJobsEnv() ?? (own ??= agentJobsEnvOf(deps))).hostedModel ?? null })
+  return (ctx) => ({ ...envOf(deps, ctx), hostedModel: (configuredAgentJobsEnv() ?? (own ??= agentJobsEnvOf(deps))).hostedModel ?? null })
+}
+
+export function automationOverviewHandlers(deps: AppDeps): Handlers<typeof SPECS_AUTOMATION_OVERVIEW_ROUTES> {
+  const linesEnv = linesEnvOf(deps)
 
   return {
     'specs.automations.overview': {
@@ -44,7 +50,7 @@ export function automationOverviewHandlers(deps: AppDeps): Handlers<typeof SPECS
           nextMonthAt: m.next.toISOString(),
           firstDay: firstBarDay(nowMs).toISOString().slice(0, 10),
           figures: await automationFigures(tx, params.projectId, m, rows, { differences: deps.flags.isEnabled('specs.drift_differences', { orgId: params.orgId }) }),
-          lines: await automationLines(tx, env, deps.recommendedAutomations, personOf(ctx), params.projectId, rows),
+          lines: await withMonths(tx, env, params.projectId, rows, await automationLines(tx, env, deps.recommendedAutomations, personOf(ctx), params.projectId, rows)),
           facts: await automationFacts(tx, rows, m, nowMs),
           canManage,
           canSetRisky,

@@ -2,7 +2,10 @@
  * Everything that a test lets be judged (QUA-1): a program looks at the answer, or a model does. What neither of them can judge has no result,
  * and then the test could not run: nobody takes that for a bad answer, or for a good one.
  */
-import { type Judgement, judgementsOf, judgeOf, type JudgeResult, needsAnswer, runCheck, titleOfCheck } from '@nexgile/agent-spec/judges'
+import {
+  type AnyJudge, type Checked, hasFor, type Judgement, judgementsOf, judgeOf, type JudgePoint, type JudgeResult, type JudgedPlace, needsAnswer, placeOf, runCheck, sayCall, sayPlace, searchesIn, severityOf, type SeenCall, type SeenMessage, type SeenWork, textsOfWork,
+  titleOfCall, titleOfCheck,
+} from '@nexgile/agent-spec/judges'
 import { evaluate, type ExprValues } from '@nexgile/agent-spec/expr'
 import { checkPlace, judgedPlace } from '@nexgile/agent-spec/places'
 import { isNoText } from '@nexgile/agent-spec/files'
@@ -12,7 +15,9 @@ import { knowledgeOfAgents } from '../agent-step/from-package.ts'
 import type { Json, Problem } from '../contracts/index.ts'
 import { sum } from '../models/decimal.ts'
 import { CannotTest } from './check.ts'
+import { personalIn } from './personal.ts'
 import type { Evidence, Failure, GivenFiles, Judge, Room, RunFacts } from './types.ts'
+import { factsOf, toolsOf } from './work.ts'
 
 export interface Judged {
   results: JudgeResult[]
@@ -62,58 +67,119 @@ class RunToJudge {
     private readonly runId: string,
     private readonly facts: Pick<RunFacts, 'shown' | 'output'>,
     private readonly evidence: Evidence,
-  ) {}
+  ) {
+    const { calls = [], talk } = evidence
+    // a test with several messages gives the last answer to those who judge an answer, and a simulated conversation all of them
+    const answerTo = facts.shown.said === undefined && talk ? talk.findLastIndex(({ by }) => by === 'person') + 1 : 0
+    this.work = { tools: toolsOf(pkg, evidence.agents.map(({ agent }) => agent)), calls, talk: talk ?? this.oneAnswer(), ...(answerTo > 0 && { answerTo }) }
+  }
+
+  /** The one call that is judged, when it is one of real work. */
+  private get call(): { number: number; call: SeenCall } | null {
+    const { call: number } = this.facts.shown
+    const call = number === undefined ? undefined : this.work.calls?.[number - 1]
+    return call ? { number: number!, call } : null
+  }
+
+  /** What the judges see beside the answer. */
+  private readonly work: Omit<SeenWork, 'facts'>
+
+  /** Where there was no conversation, there was one question and one answer. */
+  private oneAnswer(): SeenMessage[] {
+    const { shown } = this.facts
+    const did = [...new Set((this.evidence.calls ?? []).flatMap((call) => (call.state === 'done' ? [titleOfCall(call)] : [])))]
+    return [{ by: 'person', text: this.said(shown.input) }, { by: 'agent', text: shown.output === null ? '' : this.said(shown.output), ...(did.length > 0 && { did }), ...this.lineOf(null) }]
+  }
+
+  /** The line of the record at which what is judged was written. */
+  private lineOf(of: string | null): { event?: number; run?: string } {
+    const { ended, agents } = this.evidence
+    const step = of === null ? null : (/\bsteps\.([\w-]+)/.exec(of)?.[1] ?? null)
+    const ofAgent = agents.findLast(({ isHelper }) => !isHelper)?.step
+    const line = step !== null ? ended?.steps[step] : ((this.test.workflow === undefined ? undefined : ended?.run) ?? (ofAgent === undefined ? undefined : ended?.steps[ofAgent]) ?? ended?.run)
+    return line ?? {}
+  }
+
+  /** What a judge points at, with its line in the record. A place in the answer is where the answer was written. */
+  private place(point: JudgePoint | undefined, of: string | null): JudgedPlace | null {
+    const place = placeOf(point, this.work)
+    return place && place.event === undefined ? { ...place, ...this.lineOf(of) } : place
+  }
+
+  /** Why there is nothing here that this judge looks at, or null. Nobody uses badly what they do not have, and nobody forgets what nobody said. */
+  private nothingFor({ needs }: AnyJudge): string | null {
+    if (needs === undefined) return null
+    const { calls = [], talk = [] } = this.work
+    if (needs === 'search') return searchesIn(this.work).length > 0 ? null : 'nothing was searched for this answer'
+    if (needs === 'talk') return talk.filter(({ by }) => by === 'person').length > 1 ? null : 'there was only one message'
+    if (needs === 'tools' && calls.length > 0) return null
+    const agents = this.evidence.agents.flatMap(({ agent }) => (Object.hasOwn(this.pkg.agents, agent) ? [this.pkg.agents[agent]!] : []))
+    return hasFor(needs, agents, this.pkg) ? null : needs === 'tools' ? 'the agent has no tools' : 'the agent has no way to tell a person'
+  }
 
   async judge(judgement: Judgement, judge: Pick<Judge, 'rate'> | undefined, signal: AbortSignal): Promise<One> {
     const { check, isNamed, known } = judgement
     const file = judgement.judge === null ? null : Object.hasOwn(this.pkg.judges, judgement.judge) ? this.pkg.judges[judgement.judge]! : undefined
     if (file === undefined) throw new CannotTest('bad_test', `The package has no judge "${judgement.judge}".`)
-    const how = file ? judgeOf(file) : { kind: 'program' as const, title: titleOfCheck(check!), version: null, check: check! }
+    const how = file ? judgeOf(file) : { kind: 'program' as const, id: '', title: titleOfCheck(check!), version: null, check: check! }
     if (!how) throw new CannotTest('bad_test', `This program does not know version ${file!.version} of the ready judge "${file!.ready}". A newer one does.`)
 
     const head = { judge: judgement.judge, title: how.title, version: how.version }
     const looksAtAnswer = how.kind === 'model' || needsAnswer(how.check)
     // nobody has written anything, so a judge of every test has no work here
     if (!isNamed && this.evidence.agents.length === 0) return note(`${how.title}: nothing was judged, because no agent has finished its work in this run.`)
-    const look = looksAtAnswer ? await this.look(judgement.of) : null
+    const nothing = this.nothingFor(how)
+    if (nothing !== null) {
+      const message = `there is nothing to judge, because ${nothing}.`
+      return isNamed ? noResult(head, how, 'nothing_to_judge', `T${message.slice(1)}`) : note(`${how.title}: nothing was judged, because ${nothing}.`)
+    }
+    const look = looksAtAnswer ? await this.look(judgement.of, how.kind) : null
+    const only = this.call
     if (look && look.value === undefined && !isNamed) return note(`${how.title}: nothing was judged, because ${look.missing}.`)
 
     if (how.kind === 'program') {
-      const { good, reason } = look && look.value === undefined ? { good: false, reason: `There is nothing to look at: ${look.missing}.` } : runCheck(how.check, look?.value ?? null, this.evidence.tools.map(({ tool }) => tool), look?.shown ?? null)
-      return { result: { ...head, result: good ? 1 : 0, least: 0, most: 1, goodFrom: 1, good, reason, asked: 0, costUsd: '0' }, problem: null, note: null }
+      const calls = only ? [only.call] : (this.work.calls ?? [])
+      const { tookMs, costUsd } = this.evidence
+      const { good, reason, at }: Checked = look && look.value === undefined
+        ? { good: false, reason: `There is nothing to look at: ${look.missing}.` }
+        : runCheck(how.check, look?.value ?? null, this.evidence.tools.map(({ tool }) => tool), look?.shown ?? null, { calls, personalIn, ...(tookMs !== undefined && { tookMs }), ...(costUsd !== undefined && { costUsd }) })
+      if (good === null) return isNamed ? noResult(head, how, 'nobody_knows', reason) : note(`${how.title}: nothing was judged. ${reason}`)
+      const place = this.place(only ? { call: only.number } : at, judgement.of)
+      return { result: { ...head, result: good ? 1 : 0, least: 0, most: 1, goodFrom: 1, good, ...howBad(how, good ? 1 : 0, 1), reason, asked: 0, costUsd: '0', ...(place && { at: place }) }, problem: null, note: null }
     }
 
     const { least, most } = rangeOfScale(how.scale)
     const goodFrom = Math.min(judgement.goodFrom ?? how.goodFrom, most)
-    const none = (code: string, message: string, asked = 0, costUsd = '0'): One => ({
-      result: { ...head, result: null, least, most, goodFrom, good: null, reason: message, asked, costUsd },
-      problem: { code, message: `"${how.title}" was not judged: ${message}` },
-      note: null,
-    })
+    const none = (code: string, message: string, asked = 0, costUsd = '0'): One => noResult(head, { ...how, goodFrom }, code, message, asked, costUsd)
     if (!judge) return none('no_judge', 'No model is set up for judgements: the settings name none with the role "judge".')
     if (how.needsKnown && known === null) return none('bad_test', 'It compares with the answer that is known to be right, and the test has none. Write it into "known".')
     const unread = look && this.fileWithoutText(look.shown)
     if (unread) return none('judge_cannot_read', `The answer is the file "${unread}", and nobody can read its text.`)
     const agents = this.evidence.agents.map(({ agent }) => agent)
     const shown = look!.value === undefined ? null : look!.shown
+    const seen = textsOfWork(how.sees, { ...this.work, facts: [...(this.evidence.facts ?? []), ...factsOf(how.sees.includes('input') ? null : this.withTexts(this.facts.shown.input), this.work.calls ?? [])] })
     const rated = await judge.rate(
       {
-        judge: { ...how, goodFrom }, known, writers: this.evidence.models, labels: modelLabelsOf(Object.values(this.pkg.agents)),
+        judge: { ...how, goodFrom }, known, writers: this.evidence.models, labels: modelLabelsOf(Object.values(this.pkg.agents)), ...(seen.length > 0 && { seen }),
         ...(how.bySentences
           ? { answer: this.withTexts(judgement.of === null && shown !== null ? (this.facts.shown.said ?? shown) : shown, 'alone'), input: this.withTexts(this.facts.shown.given ?? this.facts.shown.input), told: toldTo(this.pkg, agents), read: this.sources() }
-          : { answer: this.withTexts(shown), ...(judgement.of === null && this.facts.shown.said !== undefined && { talk: true as const }), input: this.withTexts(this.facts.shown.input), told: how.sees.includes('instructions') ? toldTo(this.pkg, agents) : null, read: how.sees.includes('sources') ? this.read() : null }),
+          : { answer: only ? sayCall(only.call, only.number) : this.withTexts(shown), ...(only && { call: true as const }), ...(judgement.of === null && this.facts.shown.said !== undefined && { talk: true as const }), input: this.withTexts(this.facts.shown.input), told: how.sees.includes('instructions') ? toldTo(this.pkg, agents) : null, read: how.sees.includes('sources') ? this.read() : null }),
       },
       signal,
     )
     if (rated.kind === 'none') return none(rated.code, rated.message, rated.asked, rated.costUsd)
     const { result, asked, costUsd } = rated
-    const reason = look!.value === undefined ? `There is nothing to judge: ${look!.missing}.` : rated.reason
-    return { result: { ...head, result, least, most, goodFrom, good: result >= goodFrom, reason, asked, costUsd }, problem: null, note: null }
+    const at = this.place(only ? { call: only.number } : rated.at, judgement.of)
+    const reason = look!.value === undefined && asked === 0 ? `There is nothing to judge: ${look!.missing}.` : `${sayPlace(at, this.work)}${rated.reason}`
+    return { result: { ...head, result, least, most, goodFrom, good: result >= goodFrom, ...howBad(how, result, goodFrom), reason, asked, costUsd, ...(at && { at }) }, problem: null, note: null }
   }
 
   /** What `of` means in this run. Without it, the whole output, or what the agents have written when the workflow has none. */
-  private async look(of: string | null): Promise<Look> {
+  private async look(of: string | null, by: AnyJudge['kind']): Promise<Look> {
     const { facts, test, evidence } = this
+    const { checked, call } = facts.shown
+    if (of === null && by === 'program' && checked !== undefined) return { value: facts.output, shown: checked, missing: '' }
+    if (of === null && call !== undefined) return { value: facts.output, shown: checked ?? null, missing: '' }
     if (of === null) {
       const hasOutput = test.workflow === undefined || this.pkg.workflows[test.workflow]?.output !== undefined
       const written = Object.fromEntries(evidence.agents.map(({ step, output }) => [step, output]))
@@ -122,10 +188,10 @@ class RunToJudge {
       return { value: hasOutput ? facts.output : await this.room.reveal(this.runId, shown), shown, missing: '' }
     }
     const place = judgedPlace(of, test, this.pkg)
-    const { checked, errors } = place ? checkPlace(place) : { checked: null, errors: [] }
-    if (checked?.form !== 'expression') throw new CannotTest('bad_test', `Nobody can look at ${of} in the test "${test.id}". ${errors[0]?.message ?? ''}`.trim())
+    const { checked: read, errors } = place ? checkPlace(place) : { checked: null, errors: [] }
+    if (read?.form !== 'expression') throw new CannotTest('bad_test', `Nobody can look at ${of} in the test "${test.id}". ${errors[0]?.message ?? ''}`.trim())
     const at = (values: ExprValues): Json | undefined => {
-      const result = evaluate(checked.checked, values)
+      const result = evaluate(read.checked, values)
       if (result.ok) return result.value
       if (result.problem.code === 'missing') return undefined
       throw new CannotTest('bad_test', `${of} cannot be read: ${result.problem.message}`)
@@ -198,6 +264,13 @@ export function toldTo(pkg: AgentPackage, agents: readonly string[]): string {
   return parts.join('\n\n')
 }
 
+/** `code`: why there is no result. A judge that a test names has to say something, so the test could not run. */
+function noResult(head: Pick<JudgeResult, 'judge' | 'title' | 'version'>, how: Pick<Extract<AnyJudge, { kind: 'model' }>, 'scale' | 'goodFrom' | 'severity'> | Pick<Extract<AnyJudge, { kind: 'program' }>, 'kind' | 'severity'>, code: string, message: string, asked = 0, costUsd = '0'): One {
+  const range = 'scale' in how ? { ...rangeOfScale(how.scale), goodFrom: how.goodFrom } : { least: 0, most: 1, goodFrom: 1 }
+  return { result: { ...head, result: null, ...range, good: null, ...howBad(how, null, range.goodFrom), reason: message, asked, costUsd }, problem: { code, message: `"${head.title}" was not judged: ${message}` }, note: null }
+}
+/** Nothing for a judge that does not say how bad its results are: then all is as it was before. */
+const howBad = ({ severity }: Pick<AnyJudge, 'severity'>, result: number | null, goodFrom: number): Pick<JudgeResult, 'severity'> => (severity ? { severity: severityOf(severity, result, goodFrom) } : {})
 const note = (text: string): One => ({ result: null, problem: null, note: text })
 const textIn = (value: Json): string => (typeof value === 'string' ? value : JSON.stringify(value, null, 2))
 const short = (text: string): string => (text.length > 200 ? `${text.slice(0, 199).toWellFormed()}…` : text)

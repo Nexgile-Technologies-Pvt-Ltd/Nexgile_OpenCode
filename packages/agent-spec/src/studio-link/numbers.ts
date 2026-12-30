@@ -1,15 +1,16 @@
 /**
  * What a Runtime tells of its areas beside the counts of each day (OBS-5, docs/agents/all-runtimes.md): the work that waits for people, the
  * budget, and which numbers its administrator keeps back. Numbers, days and times only, and the address of its Console when the settings say so. No
- * text of a case, and nobody's name, has a place here.
+ * text of a case has a place here, and a name only where an administrator of the area has said so (`StudioLinkFact`).
  */
 import { z } from 'zod'
+import { StudioLinkFacts } from './proofs.ts'
 
 /**
  * The numbers that the settings of a Runtime can keep back (`studio.keepsBack`). `runs`: how many runs began and ended. `failed`: how many of them
  * failed. `cost`: what the models cost. `waiting`: the runs that wait for a person, and since when. `quality`: what judges said of the samples.
  * `budget`: what an area may spend and has spent. `agents`: what each agent did, when it worked last and whether it answers. `proofs`: how many events of
- * each kind the record holds that prove a rule of a ready set (SAF-8).
+ * each kind the record holds that prove a rule of a ready set (SAF-8), and how the settings stand that such a rule asks for (`proofs.ts`).
  */
 export const STUDIO_LINK_NUMBERS = ['runs', 'failed', 'cost', 'waiting', 'quality', 'budget', 'agents', 'proofs'] as const
 export type StudioLinkNumber = (typeof STUDIO_LINK_NUMBERS)[number]
@@ -65,6 +66,8 @@ export const StudioLinkAreaNow = z.object({
   budget: StudioLinkAreaBudget.nullable(),
   /** Left out: no version with a ready set for a law holds there, the Runtime keeps it back, or its program is older than this. */
   proofs: StudioLinkProofs.optional(),
+  /** How the settings, the people and the keys of the area stand. Left out as `proofs`. */
+  facts: StudioLinkFacts.optional(),
 })
 export type StudioLinkAreaNow = z.infer<typeof StudioLinkAreaNow>
 /** Where people open the Console of a Runtime. It becomes a link in Studio, so it is a page of the web, and there is nothing in it but a place. */

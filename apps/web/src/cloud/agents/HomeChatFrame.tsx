@@ -78,7 +78,7 @@ export function HomeChatFrame({ chat, embedded, editing, children }: FrameProps)
               {request.files.map((file, index) => <li key={index} className="flex min-w-0 items-center gap-1"><FileText className="size-4 shrink-0" aria-hidden="true" /><span className="truncate">{file.name}</span></li>)}
             </ul>
           )}
-          {!problem && (chat.reply ? (
+          {!problem && !chat.line && (chat.reply ? (
             <p role="status" dir="auto" className="whitespace-pre-wrap [overflow-wrap:anywhere]" data-home-reply="">{chat.reply}</p>
           ) : (
             <p role="status" className="flex items-center gap-2 text-label text-secondary">

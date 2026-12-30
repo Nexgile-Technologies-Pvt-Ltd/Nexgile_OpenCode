@@ -66,14 +66,14 @@ export async function planSteps(env: Pick<OldSystemEnv, 'db' | 'flagEnabled'>, t
   }
   // a project has one run at a time: with another one at work this system's is planned when somebody asks for it
   if (env.flagEnabled(RECOVERY_FLAG) && (await newestRunId(tx, projectId, ids)) === null && !(await readActiveRun(tx, projectId))) {
-    await createRun(env.db, tx, ctx, actor, { enabled: true, mayCheck: true, mayPlan: true, maySetBudget: false }, projectId, { repositoryIds: [...ids] })
+    await createRun(env.db, tx, ctx, actor, { enabled: true, mayCheck: true, mayPlan: true, treeOn: false, maySetBudget: false }, projectId, { repositoryIds: [...ids] })
   }
 }
 
 /** OLD-3: a run that checks the rules that are there; a project has one run at a time, so while another one goes on it is planned later. */
 export async function planChecks(env: OldSystemEnv, tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string): Promise<void> {
   if (await readActiveRun(tx, projectId)) return
-  await createRun(env.db, tx, ctx, actor, { enabled: true, mayCheck: true, mayPlan: true, maySetBudget: false }, projectId, { kind: 'check' })
+  await createRun(env.db, tx, ctx, actor, { enabled: true, mayCheck: true, mayPlan: true, treeOn: false, maySetBudget: false }, projectId, { kind: 'check' })
 }
 
 async function withoutSort(tx: OrgTx, ids: readonly string[]): Promise<string[]> {
@@ -162,7 +162,7 @@ async function moneyOf(env: OldSystemEnv, tx: OrgTx, facts: SystemFacts, viewer:
     const at = new Date(env.now())
     const run = step === 'write' ? facts.run : facts.checkRun
     if (!run) return null
-    const { budgetUsd, spentUsd, estimate } = await runJson(tx, run, { enabled: true, mayCheck: true, mayPlan: true, maySetBudget: true }, at, () => env.dayLimit(tx, run, at))
+    const { budgetUsd, spentUsd, estimate } = await runJson(tx, run, { enabled: true, mayCheck: true, mayPlan: true, treeOn: false, maySetBudget: true }, at, () => env.dayLimit(tx, run, at))
     return { budgetUsd, spentUsd, estimate: estimate && { lowUsd: Math.max(0, estimate.lowUsd - spentUsd), highUsd: Math.max(0, estimate.highUsd - spentUsd), measured: estimate.basis === 'measured' } }
   }
   if (!plan) return null

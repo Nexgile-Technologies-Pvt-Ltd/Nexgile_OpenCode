@@ -24,4 +24,4 @@ test('a list in a query is unpacked once', async () => {
   }
   expect(read).toBeGreaterThan(1000)
   expect(found).toEqual([])
-})
+}, 60_000) // it reads thousands of files: one second alone, more than five beside other work

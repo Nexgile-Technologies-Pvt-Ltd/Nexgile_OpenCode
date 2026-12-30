@@ -34,6 +34,14 @@ export interface PieceFacts {
   /** `all`: the numbers of the whole call. `input`: only those of the input, the answer is still being written. */
   usage: 'none' | 'input' | 'all'
   version: string | null
+  /**
+   * Tokens as the vendor counts them so far: those for thinking, and those that came from its cache. Missing: this piece says nothing about them. Pi
+   * writes 0 for most vendors that say nothing, so they are read here.
+   */
+  thinking?: number
+  cached?: number
+  /** Some servers count the thinking beside the answer and not as a part of it. The invoice has both. */
+  isThinkingApart?: boolean
 }
 
 export interface VendorCall {
@@ -409,32 +417,67 @@ type Loose = { [key: string]: Loose | undefined } | undefined
 const loose = (piece: unknown): Loose => (typeof piece === 'object' && piece !== null ? (piece as Loose) : undefined)
 const textOr = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value.slice(0, 200) : null)
 
+/** What is no number of tokens is as if nobody had said it. */
+const told = <Name extends 'thinking' | 'cached'>(name: Name, ...values: unknown[]): { [N in Name]?: number } => {
+  const said = values.find(value => Number.isSafeInteger(value) && (value as number) >= 0)
+  return (said === undefined ? {} : { [name]: said }) as { [N in Name]?: number }
+}
+
 function chatFacts(piece: unknown): PieceFacts {
   const chunk = loose(piece)
   const choice = Array.isArray(chunk?.choices) ? loose(chunk.choices[0]) : undefined
-  return { usage: loose(chunk?.usage) || loose(choice?.usage) ? 'all' : 'none', version: textOr(chunk?.model) }
+  const usage = loose(chunk?.usage) ?? loose(choice?.usage)
+  const version = textOr(chunk?.model)
+  if (!usage) return { usage: 'none', version }
+  const { thinking } = told('thinking', loose(usage.completion_tokens_details)?.reasoning_tokens, usage.reasoning_tokens)
+  const [read, wrote, all] = [usage.prompt_tokens, usage.completion_tokens, usage.total_tokens].map(Number)
+  return {
+    usage: 'all',
+    version,
+    ...(thinking !== undefined && { thinking }),
+    // the places in which the servers of this form say it
+    ...told('cached', loose(usage.prompt_tokens_details)?.cached_tokens, usage.prompt_cache_hit_tokens, usage.cached_tokens),
+    // only the sum of the vendor says it: with the thinking in the answer, it is the input and the answer alone
+    ...(thinking !== undefined && thinking > 0 && all === read! + wrote! + thinking && { isThinkingApart: true }),
+  }
 }
 
 function responsesFacts(piece: unknown): PieceFacts {
   const response = loose(loose(piece)?.response)
-  return { usage: loose(response?.usage) ? 'all' : 'none', version: textOr(response?.model) }
+  const usage = loose(response?.usage)
+  return {
+    usage: usage ? 'all' : 'none',
+    version: textOr(response?.model),
+    ...told('thinking', loose(usage?.output_tokens_details)?.reasoning_tokens),
+    ...told('cached', loose(usage?.input_tokens_details)?.cached_tokens),
+  }
 }
 
+/** Anthropic counts the thinking since 2026, in the last piece alone: https://claude.com/changelog/thinking-tokens-in-usage */
 function anthropicFacts(piece: unknown): PieceFacts {
   const event = loose(piece)
   const message = loose(event?.message)
-  if (message) return { usage: loose(message.usage) ? 'input' : 'none', version: textOr(message.model) }
-  return { usage: typeof loose(event?.usage)?.output_tokens === 'number' ? 'all' : 'none', version: null }
+  const usage = loose(message?.usage) ?? loose(event?.usage)
+  const counted = { ...told('thinking', loose(usage?.output_tokens_details)?.thinking_tokens), ...told('cached', usage?.cache_read_input_tokens) }
+  if (message) return { usage: usage ? 'input' : 'none', version: textOr(message.model), ...counted }
+  return { usage: typeof usage?.output_tokens === 'number' ? 'all' : 'none', version: null, ...counted }
 }
 
+/** Bedrock has no number for the thinking: https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_TokenUsage.html */
 function bedrockFacts(piece: unknown): PieceFacts {
-  return { usage: loose(loose(loose(piece)?.metadata)?.usage) ? 'all' : 'none', version: null }
+  const usage = loose(loose(loose(piece)?.metadata)?.usage)
+  return { usage: usage ? 'all' : 'none', version: null, ...told('cached', usage?.cacheReadInputTokens) }
 }
 
 function vertexFacts(piece: unknown): PieceFacts {
   const chunk = loose(piece)
   const candidate = Array.isArray(chunk?.candidates) ? loose(chunk.candidates[0]) : undefined
   const usage = loose(chunk?.usageMetadata)
-  // Every piece has the numbers so far. Only those beside the reason for the end are the last ones
-  return { usage: !usage ? 'none' : candidate?.finishReason ? 'all' : 'input', version: textOr(chunk?.modelVersion) }
+  return {
+    // Every piece has the numbers so far. Only those beside the reason for the end are the last ones
+    usage: !usage ? 'none' : candidate?.finishReason ? 'all' : 'input',
+    version: textOr(chunk?.modelVersion),
+    ...told('thinking', usage?.thoughtsTokenCount),
+    ...told('cached', usage?.cachedContentTokenCount),
+  }
 }

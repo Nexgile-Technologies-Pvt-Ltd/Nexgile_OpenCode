@@ -1,6 +1,6 @@
 /** A model as a judge with a scale: what it is asked, what counts as a result, and that nothing else ever becomes one. */
 import { describe, expect, test } from 'bun:test'
-import { type ModelJudge, READY, readyJudge } from '@nexgile/agent-spec/judges'
+import { judgeOf, type ModelJudge, readyJudge, type ReadyJudge, readyModelJudges, seenText } from '@nexgile/agent-spec/judges'
 import type { JudgeScale } from '@nexgile/agent-spec/schema'
 import type { Json, ModelClient, ModelRequest } from '../../contracts/index.ts'
 import { sum } from '../../models/decimal.ts'
@@ -195,12 +195,13 @@ describe('who judges', () => {
 describe('the ready judges', () => {
   const formOf = (scale: JudgeScale, result: number): object => (scale === 'yes_no' ? { yes: result === 1 } : scale === 'percent' ? { percent: result } : 'levels' in scale ? { level: result } : { points: scale.points.map((_, index) => index < result) })
   // the one that holds each sentence against its sources has questions of its own (by-sentences.test.ts); its first version is asked like every other one
-  for (const ready of [...READY.filter(({ bySentences }) => !bySentences), readyJudge('rests-on-sources', 1)!]) {
+  for (const ready of [...readyModelJudges().filter(({ bySentences }) => !bySentences), readyJudge('rests-on-sources', 1) as ReadyJudge]) {
     test(`${ready.id}: its text is whole, and each of its examples comes back as its own result`, async () => {
       for (const example of ready.examples) {
         const model = inTurn({ reason: example.because ?? 'So it is.', ...formOf(ready.scale, example.result) })
-        const { id, version, title, question, scale, goodFrom, sees, examples, empty } = ready
-        const rated = await ask(model, { judge: { ...judge(), id, version, title, question, scale, goodFrom, sees, examples, empty, needsKnown: ready.needsKnown === true }, answer: example.answer, known: ready.needsKnown ? 'It is so.' : null })
+        const { id, version, title, question, scale } = ready
+        const seen = ready.group === 'talks' ? [seenText('talk', 'Message 1, the person: What is it?')] : []
+        const rated = await ask(model, { judge: judgeOf({ id, title, ready: id, version }) as ModelJudge, answer: example.answer, known: ready.needsKnown ? 'It is so.' : null, seen })
         expect([example.answer, rated.kind === 'rated' && rated.result]).toEqual([example.answer, example.result])
         const text = textIn(model.requests[0]!)
         expect(text).toContain(question)

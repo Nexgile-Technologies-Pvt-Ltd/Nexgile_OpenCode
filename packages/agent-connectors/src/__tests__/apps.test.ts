@@ -16,6 +16,10 @@ import { asSent, attemptOf, difference, withRun } from '../testing/index.ts'
 
 const RUN = { key: 'key-1', uuid4: '5f0c5a4e-6c0b-4d3c-8a55-3f3f0a3f1c11', uuid: '0b7e51a4-0f3c-4b7e-9a55-3f3f0a3f1c11', attempt: attemptOf(1, '2027-03-30T10:00:00.123Z'), version: null, since: '2027-03-30T10:00:00Z', until: '2027-03-30T11:00:00Z' }
 
+/** The Runtime writes a number that a package wants to be exact as a text. */
+const withDecimals = (properties: ObjectData['properties'], entry: JsonObject): JsonObject =>
+  Object.fromEntries(Object.entries(entry).map(([name, value]) => [name, typeof value === 'number' && (properties[name] as { sent_as?: string } | undefined)?.sent_as === 'number' ? String(value) : value]))
+
 /** What the Runtime does with a good answer, without its network. */
 export function outputOf(action: ActionDescription, answer: Json, { settings = {}, own }: { settings?: Readonly<Record<string, string>>; own?: ActionExample['own'] } = {}): Json {
   const { output, codes } = action
@@ -23,18 +27,19 @@ export function outputOf(action: ActionDescription, answer: Json, { settings = {
   const names = Object.keys(entryOf(output))
   const about = action.own_fields
   const day = ([name, value]: [string, Json]): [string, Json] => { const schema = own?.[name]; return [name, schema?.type === 'string' && schema.format === 'date' ? dayFrom(value) : value] }
-  const entry = (one: Json): JsonObject => ({ ...(entryFrom(one, { fields: how.fields, codes }, names, RUN) as JsonObject), ...(about?.output !== undefined && { [about.output]: Object.fromEntries(Object.entries(ownFieldsIn(one, about, Object.keys(own ?? {}), RUN)).map(day)) }) })
+  const entry = (one: Json): JsonObject => ({ ...withDecimals(entryOf(output), entryFrom(one, { fields: how.fields, codes }, names, RUN) as JsonObject), ...(about?.output !== undefined && { [about.output]: Object.fromEntries(Object.entries(ownFieldsIn(one, about, Object.keys(own ?? {}), RUN)).map(day)) }) })
   if (isList(action)) return (listIn(answer, how, RUN) ?? []).map(entry)
   return entry(how.value === undefined ? answer : (valueAt(answer, how.value, RUN) ?? null))
 }
 
-/** The Runtime writes a number that a package wants to be exact as a text. */
-const withDecimals = ({ properties }: ObjectData, entry: JsonObject): JsonObject =>
-  Object.fromEntries(Object.entries(entry).map(([name, value]) => [name, typeof value === 'number' && (properties[name] as { sent_as?: string } | undefined)?.sent_as === 'number' ? String(value) : value]))
+/** Each description is read once: the reading of all of them takes seconds, and no test gets more than five. */
+const READ = new Map(appIds().map((id) => [id, readApp(id)]))
+const appOf = (id: string) => READ.get(id)!
+const EXAMPLES = new Map(appIds().map((id) => [id, readExamples(id)]))
 
 describe.each(appIds())('%s', (id) => {
-  const app = readApp(id)
-  const examples = readExamples(id)
+  const app = appOf(id)
+  const examples = EXAMPLES.get(id)!
   const actions = Object.entries(app.actions)
 
   test('has an example for every action and every start, and for nothing else', () => {
@@ -98,8 +103,9 @@ describe.each(appIds())('%s', (id) => {
         const settings = examples.settings ?? {}
         // what a function sends is seen by the common list too
         if (request && prepare === undefined) expect(difference(requestOf(app, request, { input: withCodes(start.codes, example.input as JsonObject), run: RUN, settings }, answer.size ? ask(answer.size.as, answer.size.most, answer.size.in) : {}), example.ask.request)).toBeNull()
-        if (request) expect(withDecimals(start.output, entryFrom(listIn(example.ask.answer, answer)![0]!, { ...start, fields: withMade(start.fields, example.made ?? {}) }, names) as JsonObject)).toEqual(example.output as never)
+        if (request) expect(withDecimals(start.output.properties, entryFrom(listIn(example.ask.answer, answer)![0]!, { ...start, fields: withMade(start.fields, example.made ?? {}) }, names) as JsonObject)).toEqual(example.output as never)
         else expect(example.ask.nothing).toBeDefined()
+        expect([example.remembered !== undefined, example.remember !== undefined]).toEqual(Array(2).fill(start.ask.remembers === true))
         const output = example.output as JsonObject
         expect(isChosen(start, example.input as JsonObject, output)).toBeTrue()
         expect([nameOfEntry(start, output), timeOfEntry(start, output)]).toEqual([expect.any(String), expect.any(Date)])
@@ -143,25 +149,30 @@ describe.each(appIds())('%s', (id) => {
   })
 })
 
+// it writes all of them once more, with every example of every system: that takes a second or two, and longer when other tests run beside it
 test('the files that the programs read are those of today', () => {
-  const apps = appIds().map((id) => readApp(id))
-  for (const [name, text] of modulesOf(apps)) expect(readFileSync(join(import.meta.dir, '..', 'catalogue', 'files', name), 'utf8') === text ? name : `${name} is old: run "bun run catalogue" in packages/agent-connectors`).toBe(name)
+  const apps = appIds().map(appOf)
+  for (const [name, text] of modulesOf(apps, (id) => EXAMPLES.get(id)!)) expect(readFileSync(join(import.meta.dir, '..', 'catalogue', 'files', name), 'utf8') === text ? name : `${name} is old: run "bun run catalogue" in packages/agent-connectors`).toBe(name)
   expect(readFileSync(join(APPS, 'app.schema.json'), 'utf8')).toBe(schemaFile())
   expect(versionProblems(JSON.parse(readFileSync(join(APPS, 'versions.json'), 'utf8')) as Record<string, string>, Object.assign({}, ...apps.map(versionsOf)) as Record<string, string>)).toEqual([])
-})
+}, 30_000)
 
 test('the guide of a system has the table of its rights, and it is of today', () => {
-  const guide = guideOf(readApp('microsoft-365'))!
+  const guide = guideOf(appOf('microsoft-365'))!
   expect(guide).not.toBeNull()
   for (const id of appIds()) {
-    const one = guideOf(readApp(id))
+    const one = guideOf(appOf(id))
     if (one) expect(readFileSync(one.path, 'utf8')).toBe(one.text)
   }
-  expect(guideOf({ ...readApp('microsoft-365'), id: 'no-such-guide' })).toBeNull()
+  expect(guideOf({ ...appOf('microsoft-365'), id: 'no-such-guide' })).toBeNull()
+  // in a page about several systems, the table stands in the part of its own
+  const text = guideOf(appOf('linkedin'))!.text
+  expect(text.slice(text.indexOf('\n## LinkedIn\n'))).toContain('| `w_organization_social` |')
+  expect(guideOf(appOf('google-maps'))).toBeNull()
 })
 
 test('the page about ready connections counts the systems, their actions and their starts, and it is of today', () => {
-  const apps = appIds().map((id) => readApp(id))
+  const apps = appIds().map(appOf)
   const list = listOfSystems(apps)
   expect(readFileSync(list.path, 'utf8') === list.text ? 'of today' : 'old: run "bun run catalogue" in packages/agent-connectors').toBe('of today')
   // counted once more in another way: from the names of all versions that a release may use
@@ -182,10 +193,11 @@ test('the list of systems says it when a system was tried with a real account, a
   app.name = 'Zebra | Sign'
   app.id = 'zebra'
   app.tried_with = 'real_account'
+  app.tried = { on: '2027-01-04' }
   const [first] = Object.keys(app.actions)
   app.actions = { [first!]: app.actions[first!]! }
   app.starts = {}
-  expect(systemsTable([app]).split('\n').at(-1)).toBe(`| Zebra \\| Sign | ${app.actions[first!]!.changes ? '0 | 1' : '1 | 0'} | 0 | A real account |`)
+  expect(systemsTable([app]).split('\n').at(-1)).toBe(`| Zebra \\| Sign | ${app.actions[first!]!.changes ? '0 | 1' : '1 | 0'} | 0 | A real account, 4 January 2027 |`)
 })
 
 test('the table of rights says what a program needs, what only a person can have, and which field asks for more', () => {
@@ -198,7 +210,7 @@ test('the table of rights says what a program needs, what only a person can have
   const rows = Object.fromEntries(rightsTable(app).split('\n').slice(2).map((line) => line.split(/(?<!\\)\|/).slice(1, -1).map((one) => one.trim())).map(([right, ...more]) => [right, more]))
   expect(rows['`Mail.Send`']).toEqual(['Send mails in the own name', 'None: it has no mailbox of its own', 'Send a mail, Answer a mail'])
   expect(rows['`Mail.Send.Shared`']).toEqual(['Send mails from shared mailboxes', '`Mail.Send`', 'With `mailbox`: Send a mail, Answer a mail'])
-  expect(rows['`Chat.Create`']).toEqual(['Begin a chat \\| or two', 'None: only for a person', 'Read a mail. With `mailbox`: List the folders of a mailbox. With `person`: Write into a chat of Teams'])
+  expect(rows['`Chat.Create`']).toEqual(['Begin a chat \\| or two', 'None: only for a person', 'Read a mail, Begin a chat with people. With `mailbox`: List the folders of a mailbox. With `person`: Write into a chat of Teams'])
   expect(rows['`User.ReadBasic.All`']![2]).not.toContain('With')
   // a program can have the right, and yet cannot do this one thing with it
   expect(rows['`Tasks.Read`']).toEqual(['Read plans in Planner, and the own to-dos', '`Tasks.Read.All`', expect.stringMatching(/^List plans in Planner, .*, Find to-dos \(only a person\)$/)])

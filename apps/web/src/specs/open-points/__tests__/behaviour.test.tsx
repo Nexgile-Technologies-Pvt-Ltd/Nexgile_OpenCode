@@ -318,8 +318,8 @@ describe('asking whether a rule is wrong', () => {
 
   test('each refusal has its sentence, and a page that is out of date is read again', () => {
     const refusal = (code: string, status: number, details: Record<string, unknown> = {}) => Object.assign(new Error(code), { name: 'ApiRequestError', code, status, details })
-    const said = ['reworded', 'not_in_text', 'bug_open', 'code_unchanged', 'overlap'].map((reason) => pointProblem(refusal('conflict', 409, { reason })))
-    expect(new Set(said.map((p) => en(p.key))).size).toBe(5)
+    const said = ['reworded', 'not_in_text', 'bug_open', 'code_unchanged', 'overlap', 'has_criteria'].map((reason) => pointProblem(refusal('conflict', 409, { reason })))
+    expect(new Set(said.map((p) => en(p.key))).size).toBe(6)
     for (const p of said) expect([p.stale, en(p.key)]).toEqual([true, expect.not.stringMatching(/^specs\./)])
     expect(en(pointProblem(refusal('feature_disabled', 403, { flag: 'specs.rule_decisions' })).key)).toBe('Decisions about rules are turned off right now.')
     expect(en(pointProblem(refusal('feature_disabled', 403, { flag: 'specs.tests' })).key)).toBe('Bugs are turned off right now.')

@@ -29,7 +29,7 @@ describe('while a switch is off, the code does not offer what came with it', () 
     expect(labels('workflows/w.yaml', kind)).toEqual(expect.arrayContaining(['agent', 'rank', 'script']))
     const off = labels('workflows/w.yaml', kind, [])
     expect(off).toContain('agent')
-    for (const name of ['rank', 'script', 'computer', 'remember', 'write-file']) expect(off).not.toContain(name)
+    for (const name of ['rank', 'script', 'computer', 'remember', 'keep-in-knowledge', 'write-file']) expect(off).not.toContain(name)
     const step = 'id: w\ntitle: W\nsteps:\n  - id: one\n    |\n'
     expect(labels('workflows/w.yaml', step, ['sbx'])).toContain('script')
     expect(labels('workflows/w.yaml', step, [])).not.toContain('script')

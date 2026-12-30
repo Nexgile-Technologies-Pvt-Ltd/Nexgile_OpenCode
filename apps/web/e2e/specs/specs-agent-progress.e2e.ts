@@ -18,7 +18,7 @@ import type { SpecAgentChatStep } from '@nexgile/shared/specs/agent-chat-steps'
 import { offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { StartScriptedModel } from '../support/fixtures.ts'
-import type { ConsoleGuard } from '../support/guards.ts'
+import { OFFLINE_ERRORS, type ConsoleGuard } from '../support/guards.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
@@ -190,7 +190,7 @@ test('LIV-2: the connection breaks for 20 seconds: "Connecting again", then ever
   const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
   const target = await setUp(team, scriptedModel, consoleGuard, 'LVB')
   const { page: ana, context, consoleGuard: guard } = team.people[ANA]!
-  guard.allow('net::ERR_INTERNET_DISCONNECTED')
+  guard.allow(OFFLINE_ERRORS)
   // Chromium's offline mode refuses new requests only: the stream that is open is cut here
   await ana.addInitScript(() => {
     const cut = new AbortController()

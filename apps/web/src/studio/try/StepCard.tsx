@@ -24,6 +24,8 @@ import { keepUnsent, unsentOf } from '../unsent'
 import { Ask } from './Asks'
 import { CodeRuns } from './CodeRuns'
 import { ComputerBox, computerLine } from './Computer'
+import { WorkbenchBox, workbenchLine } from './Workbench'
+import { FitOfStep } from './FitOfStep'
 import { Held } from './Held'
 import { draftOf, isKeptInput, isToKeep, readInput, type FilesHere, type InputDraft, type ReadInput } from './input'
 import { InputForm } from './InputForm'
@@ -74,6 +76,7 @@ function lineOfStep(t: TFunction, { step, name, model }: Pick<StepCardProps, 'st
   if (rule) return lineOf(t, rule.output, wordsOfRule(model, rule.rule).output)
   if (step.plan) return planLine(t, step.plan)
   if (step.computer) return computerLine(t, step.computer)
+  if (step.workbench) return workbenchLine(t, step.workbench)
   const scored = step.state === 'skipped' ? null : scoreLine(t, step, name.step)
   if (scored !== null) return scored
   return step.output && step.state !== 'skipped' ? lineOf(t, 'value' in step.output ? { value: withNames(step.output.value, step.files) } : step.output, fieldsOfStep(model, name).output) : null
@@ -130,7 +133,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, start, onMo
   const isInputInAsk = step.kind === 'action' && step.asks.some(({ about }) => about.kind === 'approval')
   const memory = step.memory ?? []
   const answers = step.answers ?? []
-  const nothing = !step.problem && step.input === null && step.output === null && step.tools.length + step.models.length + step.rules.length + step.asks.length + memory.length + answers.length === 0 && !step.proposed && step.waits === null
+  const nothing = !step.problem && step.input === null && step.output === null && step.tools.length + step.models.length + step.rules.length + step.asks.length + memory.length + answers.length === 0 && !step.proposed && !step.fit && step.waits === null
   return (
     <div id={id} className="flex min-w-0 flex-col gap-3 border-t border-border p-3" data-step-details="">
       {step.state === 'taken_over' && <p className="text-secondary">{t('studio.try.step.takenOverAbout')}</p>}
@@ -139,6 +142,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, start, onMo
       {open.map((ask) => <Ask key={ask.id} ask={ask} model={model} said={said} onSay={onSay} isAtComputer={step.computer !== undefined} />)}
       {step.waits && <Wait unsent={`try.event.${tryId}.${step.key}`} step={step} waits={step.waits} said={said} onSay={onSay} />}
       {!isInputInAsk && <Shown label={t('studio.try.step.input')} value={step.input} fields={fields.input} name="input" files={step.files} />}
+      {step.fit && <FitOfStep fit={step.fit} />}
       {step.rules.map((rule, index) => {
         const words = wordsOfRule(model, rule.rule)
         return (
@@ -165,6 +169,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, start, onMo
       <CodeRuns runs={step.code ?? []} />
       <PlanBox step={step} />
       <ComputerBox step={step} title={t('studio.canvas.kind.computer')} />
+      <WorkbenchBox step={step} title={t('studio.workbench.title')} />
       <Answers answers={answers} fields={fields.output} />
       {hasScores(step)
         ? <ScoredOutput step={step} inPackage={name.step} fields={fields.output} />

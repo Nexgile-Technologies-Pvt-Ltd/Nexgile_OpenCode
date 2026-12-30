@@ -62,7 +62,7 @@ async function placeOf(tx: OrgTx, deps: ConnectionDeps, connectionId: string): P
 const oauthOf = (deps: ConnectionDeps): OAuthRules => ({ ...(deps.fetchRules ? { rules: deps.fetchRules } : {}), development: deps.signIn?.development })
 const signInOf = (deps: ConnectionDeps, { kind, config }: Pick<ConnectionRow, 'kind' | 'config'>): SystemSignIn | null => (isMeetingKind(kind) ? meetingSignIn(kind, config, deps.signIn?.development) : kind === 'mcp' ? (config.signIn ?? null) : null)
 /** Whether nobody can sign in there now, by the switch of what it is for. */
-const isOff = (deps: ConnectionDeps, orgId: string, kind: KnowledgeConnectionKind) => !deps.enabled(orgId) || !deps.signIn || (isMeetingKind(kind) ? deps.meetings?.(orgId) !== true : deps.systems?.(orgId) === false)
+const isOff = (deps: ConnectionDeps, orgId: string, kind: KnowledgeConnectionKind) => !deps.enabled(orgId) || !deps.signIn || (isMeetingKind(kind) ? deps.meetings?.(orgId, kind) !== true : deps.systems?.(orgId) === false)
 
 type Verb = 'specs.systems.signed_in' | 'specs.systems.signed_out'
 async function record<V extends Verb>(deps: Pick<ConnectionDeps, 'auditSink'>, tx: OrgTx, caller: ConnectionCaller, action: V, connectionId: string, details: AuditDetailsOf<V>): Promise<void> {

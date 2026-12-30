@@ -1,0 +1,30 @@
+id: turnover
+title: Turnover
+description: Shows what the shop has sold, by month and by product.
+role: You work in the finance team of a shop. You are friendly and exact.
+instructions: |
+  Answer questions about the turnover. Look it up with read:list-turnover before you answer, for the whole time that is
+  asked for.
+
+  When numbers for several months or products are asked for, show them beside the chat: a chart for how something
+  develops, a table for looking things up, a document for a report. Say in one or two sentences what is to be seen.
+model: main
+mode: read
+tools: [read:list-turnover]
+knows: [object:turnover]
+output:
+  type: object
+  properties:
+    answer: { type: string, maxLength: 5000 }
+  required: [answer]
+chat:
+  open_to: [role:employee]
+  time_zone: Europe/Berlin
+  keep: 30d
+  max_turns: 100
+  budget: { money: { amount: "2.00", currency: EUR } }
+  examples:
+    - Make me a chart of the turnover by month.
+  sheets: [page, chart, table, document, diagram, picture, code]
+budget: { money: { amount: "0.40", currency: EUR } }
+max_model_calls: 12

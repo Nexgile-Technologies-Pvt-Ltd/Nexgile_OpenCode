@@ -58,6 +58,8 @@ export interface SafeFetchOptions {
   stream?: boolean
   /** Redirects followed, each checked like the first URL: 0 (the default) refuses every redirect; at most 5. */
   maxRedirects?: number
+  /** true: a redirect is the answer itself, with its `Location`, and nothing is followed (BLD-7: whether a repository has another name now). */
+  answerRedirect?: boolean
   /** A further check of the host name (lower case, no port). */
   allowHost?: (host: string) => boolean
   /** The addresses of a host name (tests); `dns.promises.lookup` with `all: true` by default. */
@@ -267,7 +269,7 @@ export async function safeFetch(input: string | URL, opts: SafeFetchOptions = {}
       if (err instanceof SafeFetchError) throw err
       throw new SafeFetchError('network', 'the host could not be reached')
     }
-    if (res.status < 300 || res.status >= 400) break
+    if (res.status < 300 || res.status >= 400 || opts.answerRedirect) break
     await res.body?.cancel().catch(() => {})
     const location = res.headers.get('location')
     if (hop >= maxRedirects || !location || via) {

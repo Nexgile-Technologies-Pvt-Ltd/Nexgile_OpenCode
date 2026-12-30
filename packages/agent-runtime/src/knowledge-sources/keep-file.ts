@@ -7,7 +7,7 @@ import { GivenUp } from './ending.ts'
 export async function keepFile(files: Pick<Files, 'begin' | 'receive' | 'drop'>, areaId: string, by: FileGiver, { name, type, bytes }: { name: string; type: string; bytes: Uint8Array }): Promise<string | { why: string }> {
   const begun = await files.begin({ areaId, by, name, type, size: bytes.length, forBase: 'source' })
   if (begun.kind === 'refused') {
-    if (begun.reason === 'too_many_files' || begun.reason === 'area_full') throw new GivenUp('no_room', null)
+    if (begun.reason === 'too_many_files' || begun.reason === 'area_full' || begun.reason === 'runtime_full') throw new GivenUp('no_room', null)
     return { why: begun.reason === 'file_empty' ? 'empty' : begun.reason === 'file_too_large' ? 'too_large' : 'unreadable' }
   }
   try {

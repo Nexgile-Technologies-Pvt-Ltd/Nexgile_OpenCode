@@ -75,6 +75,11 @@ function missingYes(words: readonly ApprovalWord[]): string | null {
   if (forged !== undefined) return `the person ${forged} said yes, whom it names`
   const needed = asked?.peopleNeeded ?? 1
   if (said.size < needed) return `${needed} people said yes, as many as it needs`
+  // all those outside are one of them, and only when so many of them have said yes
+  if (asked?.outsideNeeded && decided.people.some((person) => outsideIdOf(person) !== null)) {
+    const outside = new Set(words.filter(({ type, answer, number }) => type === 'outside.answered' && answer === 'yes' && number < decided.number).map(({ person }) => person))
+    if (outside.size < asked.outsideNeeded) return `${asked.outsideNeeded} people outside the company said yes, as many as it needs`
+  }
   // where two people are needed, one of them is of the area
   return needed > 1 && [...said].every((person) => person !== null && outsideIdOf(person) !== null) ? 'somebody of the area said yes, as it needs' : null
 }

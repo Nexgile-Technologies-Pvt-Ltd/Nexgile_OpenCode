@@ -20,12 +20,15 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { RECOVERY_LIMITS, SPECS_RECOVERY_ROUTES, type RecoveryArea, type RecoveryAreaPage, type RecoveryDocuments, type RecoveryRun } from '@nexgile/platform-client'
+import { RECOVERY_LIMITS, SPECS_RECOVERY_ROUTES, SPECS_RECOVERY_TREE_ROUTES, type ApproveRecoveryTreeBody, type RecoveryArea, type RecoveryAreaPage, type RecoveryDocuments, type RecoveryRun, type RecoveryTree } from '@nexgile/platform-client'
 import { checkSpecAgentChatRequest, SPEC_AGENT_CHAT_CODE_MISSING, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatUsage } from '@nexgile/shared/specs/agent-chat-runner'
+import { treeOfDraft, type DraftFeature } from '@nexgile/spec-model/product-tree'
+import type { OrgTx } from '@nexgile/db'
 import { setDefaultAiConnection, shareAiConnection, type SharedAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import type { SpecsAgentConfig, SpecsRecoveryConfig } from '../../config.ts'
+import { changeFlag } from '../../flags/store.ts'
 import { HOSTED_RUNNER_SLUG } from '../../modules/ai-settings/hosted-model.ts'
 import { ApiError } from '../../http/errors.ts'
 import { RunnerCallError } from '../../modules/runners/call-runner.ts'
@@ -35,8 +38,10 @@ import type { AgentChatEnv, AgentChatTurnStart } from '../agent-chat/service.ts'
 import { agentChatTurns, agentChatTurnsIdle, resetAgentChatTurnsForTests, stopAgentChatTurns, type AgentChatTurnsDeps } from '../agent-chat/turns.ts'
 import { agentSpendToday } from '../agent-jobs/limits.ts'
 import { AREA_WITHOUT_TOOLS } from '../recovery/prompt.ts'
-import { insertAreas, insertRun, readRun, writePlanned, writeRun } from '../recovery/store.ts'
+import { insertAreas, insertRun, readAreas, readRun, writePlanned, writeRun } from '../recovery/store.ts'
 import { recoveryWorkEnv } from '../recovery/routes.ts'
+import { TREE_LIMITS } from '../recovery/tree-service.ts'
+import { writeTree } from '../recovery/tree-store.ts'
 import { createProjectDoc } from '../project-docs.ts'
 import { startRun } from '../recovery/service.ts'
 import { LEASE_MS, recoverySpendToday, RECOVERY_WORK_JOB } from '../recovery/work-store.ts'
@@ -66,7 +71,7 @@ const git: ByName = { alpha: '', beta: '' }
 const names: ByName = { alpha: '', beta: '' }
 const P = {} as Record<Who, Person>
 const off = new Set<string>()
-const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
+const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatRequestTimeoutMs: 3_600_000, chatRequestMaxCostUsd: 10, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const limits: SpecsRecoveryConfig = { orgDailyCostUsd: 1000, areaMaxCostUsd: 5 }
 
 // ---- the scripted agent ----
@@ -292,6 +297,8 @@ beforeEach(async () => {
   turns.length = 0
   problems.length = 0
   off.clear()
+  // DPH-2: off by default (its own test turns it on)
+  off.add('specs.full_depth')
   script = usual
   dead = false
   runnerGone = false
@@ -313,10 +320,11 @@ async function agentWorkspace(projectId: string): Promise<string> {
   return id
 }
 
-type RouteName = keyof typeof SPECS_RECOVERY_ROUTES
+const ROUTES = { ...SPECS_RECOVERY_ROUTES, ...SPECS_RECOVERY_TREE_ROUTES }
+type RouteName = keyof typeof ROUTES
 type Ids = { projectId: string; runId: string }
 async function call(who: Person | null, name: RouteName, params: Ids & { areaId?: string }, body?: unknown, query = ''): Promise<Answer> {
-  const r = SPECS_RECOVERY_ROUTES[name]
+  const r = ROUTES[name]
   const path = r.path.replace(/:(\w+)/g, (_, k: string) => (k === 'orgId' ? A : (params as unknown as Record<string, string>)[k]!))
   const a = await w.call(who, r.method, path + query, body)
   if (a.status < 300) r.response.parse(a.body)
@@ -423,6 +431,121 @@ const isOver = (ids: Ids) => async () => (await run(ids)).state !== 'running'
 const sum = (list: readonly number[]) => Math.round(list.reduce((a, b) => a + b, 0) * 1e6) / 1e6
 
 // ---- tests ----
+
+describe('the branches of a tree (WHL-1)', () => {
+  const change = async (on: boolean) => {
+    await changeFlag(w.t.db, 'specs.full_depth', () => ({ enabled: true, allowOrgs: on ? [A] : [] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'WHL-1 test' })
+    await w.deps.flags.refresh()
+  }
+  beforeAll(() => change(true))
+  afterAll(() => change(false))
+  beforeEach(() => void off.delete('specs.full_depth'))
+
+  type Feature = Omit<Partial<DraftFeature>, 'places' | 'parts'> & { code: string; repo?: 'alpha' | 'beta'; at?: Array<[path: string, files: number]>; also?: string; hasPage?: true; parts?: Feature[] }
+  /** A run whose tree is there and waits for a person. */
+  async function withTree(features: Feature[], budgetUsd: number | null = 100): Promise<Ids & { connections: ByName }> {
+    const ids = await planned([])
+    const at = new Date(w.clock.now)
+    const pages = new Map<string, string>()
+    for (const f of features.flatMap((x) => [x, ...(x.parts ?? [])])) if (f.hasPage) pages.set(f.code, (await inOrg((tx) => createProjectDoc(tx, sctx, { userId: P.owner.userId, source: 'person' }, ids.projectId, { kind: 'feature', name: `doing-${f.code.toLowerCase()}`, title: `Doing ${f.code}` }))).id)
+    const draft = ({ repo = 'alpha', at: places, also, hasPage: _, parts, ...f }: Feature): DraftFeature => {
+      const where = { repositoryId: ids.connections[repo], repository: names[repo] }
+      const own = places ?? [[`src/${f.code.toLowerCase()}/`, 20]]
+      return { name: `Doing ${f.code}`, sentence: `People do ${f.code}.`, places: [...own.map(([path, files]) => ({ ...where, path, files })), ...(also ? [{ ...where, path: also, files: 0, alsoRead: true as const }] : [])], files: own.reduce((sum, p) => sum + p[1], 0), documentId: pages.get(f.code) ?? null, ...f, ...(parts ? { parts: parts.map(draft) } : {}) }
+    }
+    await inOrg(async (tx) => {
+      await writePlanned(tx, ids.runId, (['alpha', 'beta'] as const).map((key) => ({ id: ids.connections[key], fullName: names[key], commitSha: 'a'.repeat(40), files: 1, planned: 1, leftOut: [], truncated: false, error: null })), at)
+      await writeTree(tx, { id: ids.runId, projectId: ids.projectId }, { features: treeOfDraft(features.map(draft), { newId: () => Bun.randomUUIDv7(), limits: TREE_LIMITS }), read: [], leftOut: [], shared: [] }, at)
+    })
+    await w.t.admin`update recovery_runs set way = 'tree', with_sources = true, read_at = ${at}, budget_usd = ${budgetUsd} where id = ${ids.runId}`
+    return ids
+  }
+  const treeOf = async (ids: Ids) => ok<RecoveryTree>(await call(P.editor, 'specs.recovery.tree.get', ids))
+  const approve = (ids: Ids, body: Partial<ApproveRecoveryTreeBody> = {}) => call(P.editor, 'specs.recovery.tree.approve', ids, { version: 1, ...body })
+
+  test('each branch is one answer that is told its features and the ones beside them, may read the whole repository, and the run ends without looking for doubles', async () => {
+    const ids = await withTree([
+      { code: 'CAT', at: [['src/catalogue/', 60]], parts: [{ code: 'CAT-REV', at: [['src/reviews/', 30]] }] },
+      { code: 'ORD', at: [['src/orders/', 70]], also: 'src/mail.ts' },
+      { code: 'OLD', state: 'left_out', parts: [{ code: 'OLD-NEW', repo: 'beta', at: [['app/', 55]] }] },
+    ])
+    ok(await approve(ids))
+    // whoever approves twice cuts it once
+    ok(await approve(ids))
+    expect((await areas(ids)).map((a) => [a.position, a.name, a.repository.fullName, a.files, a.paths])).toEqual([
+      [1, 'Doing CAT', names.alpha, 90, [{ path: 'src/catalogue/', files: 60 }, { path: 'src/reviews/', files: 30 }]],
+      [2, 'Doing ORD', names.alpha, 70, [{ path: 'src/orders/', files: 70 }]],
+      [3, 'Doing OLD-NEW', names.beta, 55, [{ path: 'app/', files: 55 }]],
+    ])
+    script = (t) => {
+      const own = [...t.req.prompt.matchAll(/^\d+\. (Doing [A-Z-]+)$/gm)].map((m) => m[1]!)
+      return { docs: own.flatMap((title): Doc[] => [{ title }, { title: `Design of ${title}`, type: 'system_design' }]) }
+    }
+    await pass(ids, 60, isOver(ids))
+    expect(problems).toEqual([])
+    expect(await run(ids)).toMatchObject({ state: 'done', way: 'tree', areas: { done: 3, failed: 0 }, merges: [] })
+    expect((await jobs(ids)).map((j) => j.kind)).toEqual(['area', 'area', 'area'])
+    expect((await documents(ids)).filter((d) => d.kind === 'feature').map((d) => d.title).sort()).toEqual(['Doing CAT', 'Doing CAT-REV', 'Doing OLD-NEW', 'Doing ORD'])
+
+    const [first] = turns.filter((t) => t.req.prompt.includes('1. Doing CAT\n'))
+    expect(first!.req.reads).toEqual({ repository: names.alpha, places: ['/'] })
+    expect(first!.req.prompt).toContain('2. Doing CAT-REV\n   What a person does with it: People do CAT-REV.\n   Under: Doing CAT\n   Its code: src/reviews/ (30 files)')
+    expect(/<untrusted_neighbours>([\s\S]*?)<\/untrusted_neighbours>/.exec(first!.req.prompt)![1]!.trim().split('\n')).toEqual(['- Doing ORD | People do ORD.', '- Doing OLD-NEW | People do OLD-NEW.'])
+    expect(turns.find((t) => t.req.prompt.includes('1. Doing ORD\n'))!.req.prompt).toContain('src/mail.ts (another feature describes it: read it only)')
+    // what a person left out is nowhere
+    for (const t of turns) expect(t.req.prompt).not.toMatch(/Doing OLD\b(?!-)/)
+  })
+
+  test('a branch over two repositories, and one whose features are only planned', async () => {
+    const ids = await withTree([{ code: 'RET', at: [['src/returns/', 5]], parts: [{ code: 'RET-APP', repo: 'beta', at: [['app/returns/', 90]] }] }, { code: 'GIFT', at: [] }])
+    ok(await approve(ids))
+    ok(await call(P.editor, 'specs.recovery.pause', ids))
+    const rows = await inOrg((tx) => readAreas(tx, ids.runId))
+    expect(rows.map((a) => [a.name, a.repositoryName, a.files, a.paths])).toEqual([['Doing RET', names.beta, 95, [{ path: 'app/returns/', files: 90 }]], ['Doing GIFT', names.beta, 0, []]])
+    expect(rows[0]!.branch!.others).toEqual([{ repositoryId: ids.connections.alpha, repositoryName: names.alpha, commitSha: 'a'.repeat(40), paths: [{ path: 'src/returns/', files: 5 }] }])
+    // what people wrote is searched with the words of its features and of its places (SOU-1)
+    expect(rows.map((a) => a.words)).toEqual([['doing', 'returns', 'ret'], ['doing', 'gift']])
+    // a branch is not divided or put together with another one, but may be left out
+    const [a, b] = await areas(ids)
+    const at = (areaId: string) => ({ ...ids, areaId })
+    for (const refused of [await call(P.editor, 'specs.recovery.splitArea', at(a!.id), { version: 1, paths: ['app/returns/'] }), await call(P.editor, 'specs.recovery.mergeAreas', at(a!.id), { version: 1, areaId: b!.id, areaVersion: 1 })])
+      expect([refused.status, refused.body.error.details.reason]).toEqual([409, 'recovery_tree'])
+    expect(ok<RecoveryArea>(await call(P.editor, 'specs.recovery.updateArea', at(b!.id), { version: 1, leftOut: true, reason: 'Later' })).state).toBe('left_out')
+  })
+
+  test('a part first, then the rest: the later branches come after the ones that are there, and nothing is cut twice', async () => {
+    const ids = await withTree([{ code: 'CAT', at: [['src/catalogue/', 60]], parts: [{ code: 'CAT-A' }, { code: 'CAT-B' }] }, { code: 'ORD', at: [['src/orders/', 70]] }])
+    const tree = await treeOf(ids)
+    ok(await approve(ids, { only: [tree.features.find((f) => f.code === 'CAT-B')!.id] }))
+    // the one above it has a page too, and what is not approved is only its neighbour
+    const [first] = await inOrg((tx) => readAreas(tx, ids.runId))
+    const codes = (list: readonly string[]) => list.map((id) => tree.features.find((f) => f.id === id)!.code)
+    expect([first!.name, codes(first!.branch!.features), codes(first!.branch!.neighbours)]).toEqual(['Doing CAT', ['CAT', 'CAT-B'], ['CAT-A', 'ORD']])
+    script = (t) => ({ docs: [...t.req.prompt.matchAll(/^\d+\. (Doing [A-Z-]+)$/gm)].map((m) => ({ title: m[1]! })) })
+    await pass(ids, 30, isOver(ids))
+    expect(await run(ids)).toMatchObject({ state: 'paused', pause: 'part', areas: { done: 1 } })
+    ok(await approve(ids))
+    expect((await areas(ids)).map((a) => [a.position, a.name, a.state])).toEqual([[1, 'Doing CAT', 'done'], [2, 'Doing CAT-A', 'waiting'], [3, 'Doing ORD', 'waiting']])
+    await pass(ids, 60, isOver(ids))
+    expect(await run(ids)).toMatchObject({ state: 'done', areas: { done: 3 } })
+    expect((await documents(ids)).filter((d) => d.kind === 'feature').map((d) => d.title).sort()).toEqual(['Doing CAT', 'Doing CAT-A', 'Doing CAT-B', 'Doing ORD'])
+  })
+
+  test('a page that is there is written by nobody and is named to the others; with only such pages there is nothing to approve', async () => {
+    const all = await withTree([{ code: 'CAT', hasPage: true }])
+    const refused = await approve(all)
+    expect([refused.status, refused.body.error.details.reason]).toEqual([409, 'recovery_no_areas'])
+    expect([await areas(all), (await treeOf(all)).features.map((f) => f.approvedAt)]).toEqual([[], [null]])
+
+    const ids = await withTree([{ code: 'CAT', hasPage: true, parts: [{ code: 'CAT-REV' }] }])
+    ok(await approve(ids))
+    script = (t) => ({ docs: [...t.req.prompt.matchAll(/^\d+\. (Doing [A-Z-]+)$/gm)].map((m) => ({ title: m[1]! })) })
+    await pass(ids, 30, isOver(ids))
+    const [turn] = turns.filter((t) => t.req.prompt.includes('1. Doing CAT-REV\n'))
+    expect(turn!.req.prompt).toContain('- Doing CAT | its page is there: doing-cat | People do CAT.')
+    expect((await documents(ids)).filter((d) => d.kind === 'feature').map((d) => d.title)).toEqual(['Doing CAT-REV'])
+  })
+})
 
 describe('a run without a person (RPO-7.2)', () => {
   test('40 areas of two repositories are finished without a "continue", with a deployment and a crash in the middle', async () => {
@@ -843,6 +966,43 @@ const listIn = (prompt: string): string => /<untrusted_feature_list>\n([\s\S]*?)
 async function until(good: () => Promise<boolean>): Promise<void> {
   for (let i = 0; i < 400 && !(await good()); i++) await Bun.sleep(10)
 }
+
+describe('the page of a feature (DPH-2)', () => {
+  test("an area is told the project's template, and what it proposes has its headings in their order; nothing of it while the switch is off", async () => {
+    const words = '## What the page of a new feature starts with'
+    const template = '# {{title}}\n\n## Owner\n\n_Who answers questions._\n\n## Overview\n\n_What it is for._\n\n## Rules\n\n_Limits._\n'
+    const change = (on: boolean) => changeFlag(w.t.db, 'specs.full_depth', () => ({ enabled: true, allowOrgs: on ? [A] : [] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'DPH-2 test' })
+    const texts = async (ids: Ids) => ((await w.t.admin`
+      select p.value ->> 'markdown' as markdown from spec_agent_chat_messages m join spec_agent_chats c on c.id = m.chat_id cross join lateral jsonb_array_elements(m.proposals) p(value)
+      where c.project_id = ${ids.projectId} and p.value ->> 'documentType' = 'feature'`) as Array<{ markdown: string }>).map((r) => r.markdown)
+    const before = await started([{ place: 'src/area-01/' }])
+    await work(before)
+    expect(turns[0]!.req.prompt).not.toContain(words)
+    expect(await texts(before)).toEqual(['## Overview\n\nWhat it does.\n'])
+
+    turns.length = 0
+    await change(true)
+    await w.deps.flags.refresh()
+    off.delete('specs.full_depth')
+    try {
+      const ids = await started([{ place: 'src/area-02/' }])
+      expect((await w.call(P.owner, 'PUT', `/api/v1/orgs/${A}/spec-projects/${ids.projectId}/templates/feature`, { markdown: template })).status).toBe(200)
+      await work(ids)
+      const { prompt, promptWithoutTools } = turns[0]!.req
+      expect(prompt).toContain(`<untrusted_feature_template>\n${template.trim()}\n</untrusted_feature_template>`)
+      // behind the skill, whose headings it takes the place of
+      expect(prompt.indexOf(words)).toBeGreaterThan(prompt.indexOf('## This answer works on one area of a long run'))
+      expect(promptWithoutTools).toBe(AREA_WITHOUT_TOOLS)
+      expect(await texts(ids)).toEqual([`## Owner\n\n_Who answers questions._\n\n## Overview\n\nWhat it does.\n\n## Rules\n\n_Limits._\n`])
+      // the answer that compares the features writes none
+      for (const t of turns) if (t.place === 'merge') expect(t.req.prompt).not.toContain(words)
+      expect(problems).toEqual([])
+    } finally {
+      await change(false)
+      await w.deps.flags.refresh()
+    }
+  })
+})
 
 describe('the common list (RPO-7.2)', () => {
   test('"Invoice" in two areas gives one feature: the second is told, and says what it adds to it', async () => {

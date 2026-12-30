@@ -22,7 +22,7 @@ import { Section, SendingNotice, type InboxPlace } from './parts.tsx'
 import type { TogetherProps } from './Together.tsx'
 
 /** Only where a package lets people say yes to several at once. */
-const TOGETHER = { path: 'inbox/together', load: async () => (await withLateTexts(import('./Together.tsx'), 'content.kind', 'inbox.data', 'inbox.problem', 'inbox.together')).Together }
+const TOGETHER = { path: 'inbox/together', load: async () => (await withLateTexts(import('./Together.tsx'), 'content.kind', 'inbox.data', 'inbox.done', 'inbox.problem', 'inbox.together')).Together }
 
 type Outcome = Answer<'approvals.decide'>
 type Panel = 'no' | 'ask' | 'hand'

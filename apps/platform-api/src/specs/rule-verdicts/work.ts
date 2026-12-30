@@ -61,7 +61,7 @@ const usd = (n: number) => Math.round(n * 1e6) / 1e6
 export interface RunRules {
   pause: (tx: OrgTx, run: RunRow, why: RecoveryPause, at: Date) => Promise<void>
   /** What the organisation's long runs may still cost today, and how much of that is held by what works now. */
-  day: (tx: OrgTx, run: RunRow, at: Date) => Promise<{ leftUsd: number; reservedUsd: number }>
+  day: (tx: OrgTx, run: RunRow, at: Date) => Promise<{ leftUsd: number; reservedUsd: number; areaUsd: number }>
 }
 
 /** Whether rules are checked for this person now. */
@@ -78,7 +78,7 @@ export async function checksLeft(env: RuleVerdictsEnv, tx: OrgTx, run: RunRow, a
 }
 
 /** Whether one more agent job may start today: a run that waits for the next day goes on only then. */
-export async function jobsHaveRoom(env: RuleVerdictsEnv, tx: OrgTx): Promise<boolean> {
+export async function jobsHaveRoom(env: Pick<RuleVerdictsEnv, 'jobs'>, tx: OrgTx): Promise<boolean> {
   return (await env.jobs().quotas?.check(tx, 'specs.agent_jobs.daily', { adding: 1 }))?.allowed ?? true
 }
 

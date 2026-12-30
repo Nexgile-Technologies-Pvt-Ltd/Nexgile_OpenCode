@@ -56,6 +56,8 @@ export const PACKAGE_LIMITS = {
   /** Documents that agents search, and the characters of one of them: about 300 pages. */
   documents: 500,
   documentBody: 900_000,
+  /** Documents that one step `keep-in-knowledge` brings, looks for or takes out: they are one change of the base. */
+  keptDocuments: 200,
   /** Facts of all documents together, and those of one of them. Its things are as many at the most. */
   facts: 10_000,
   factsOfDocument: 2_000,
@@ -142,6 +144,23 @@ export const PACKAGE_LIMITS = {
   withoutAsking: 20,
   /** Files that its folder leaves in the case. */
   filesOfComputer: 20,
+  /** What one workbench may reach, and the packages of one kind that may be installed on it, with the characters of one name. */
+  sitesOfWorkbench: 50,
+  packagesOfWorkbench: 200,
+  nameOfPackage: 250,
+  /** Its commands in one step, and the seconds of one. The server of the boxes can allow less of what it is made of. */
+  commandsOfWorkbench: 1_000,
+  commandSeconds: 7_200,
+  workbenchProcessors: 16,
+  workbenchLeastMb: 128,
+  workbenchMemoryMb: 32_768,
+  workbenchDiskMb: 32_768,
+  /** Files that an agent hands out from it. */
+  filesOfWorkbench: 50,
+  /** Places in which one names repositories, all repositories that lie on it, and how often red checks may be repaired. */
+  repositoriesOfWorkbench: 20,
+  repositoriesAtOnce: 30,
+  triesOfChecks: 10,
   /** Named results of one `data` step, and the fields that one of them writes into each item. */
   results: 50,
   resultFields: 100,
@@ -163,7 +182,9 @@ export const PACKAGE_LIMITS = {
   tokens: 100_000_000,
 
   /** People outside the company whom one approval or one question asks, and the files that they may open. */
-  outsidePeople: 5,
+  outsidePeople: 20,
+  /** Lines of an email that say what the question is about. */
+  mailFacts: 10,
   outsideFiles: 20,
 
   /** Fields of one object, one input or one output. */
@@ -211,6 +232,11 @@ export const PACKAGE_LIMITS = {
   contentRuleWords: 500,
   contentRuleWord: 200,
   contentRulePattern: 500,
+  /** Topics that an agent speaks about, what people write about one of them, and what everybody else reads. */
+  onlyTopics: 20,
+  onlyTopicExamples: 10,
+  onlyTopicExample: 300,
+  fitWords: 2_000,
   /** Messages of a person in a test of a conversation. */
   talk: 50,
   /** Simulated users of one package, its wishes, and what one of them has: the characters of a text and of a line, and how many lines. */

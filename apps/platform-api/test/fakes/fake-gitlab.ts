@@ -41,7 +41,9 @@
  * - SCP-9: `GET /groups/:id` (`:id` the number or the URL-encoded path), and the page a person makes a project on,
  *   `/projects/new?namespace_id=<group>`: `GET` shows its form and `POST` makes the project in the group, empty or with
  *   the files of `template` (a project's path); 422 for a name that is taken and for a person who may not
- *   (`refuseCreation`), with the sentence GitLab's page shows. No token can make one: the API has no `POST /projects`.
+ *   (`refuseCreation`), with the sentence GitLab's page shows.
+ * - BLD-8: `POST /projects` with the token of a group (scope `api`): a private or public project without a file. 400 for a
+ *   name that is taken, a group that refuses it (`refuseCreation`) and a public one in a private group (`makePrivate`).
  */
 import { randomBytes, randomUUID } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
@@ -206,6 +208,8 @@ export interface FakeGitLab {
   readonly groups: ReadonlyMap<number, { id: number; fullPath: string; parentId: number | null }>
   /** SCP-9: whether people may make projects in a group on the page `/projects/new` (they may, unless a test refuses it). */
   refuseCreation(groupId: number, refused: boolean): void
+  /** BLD-8: the group is private, so no public project can be in it. */
+  makePrivate(groupId: number): void
   /** `count` projects `<group path>/p-0001`… in a group, newest activity first by id. */
   addProjects(groupId: number, count: number, firstId: number): void
   /** `treeKeyset: false`: `/repository/tree` ignores `pagination=keyset` and answers numbered pages, as a GitLab before 17.1. */
@@ -226,6 +230,8 @@ export interface FakeGitLab {
    * has none); Git smart HTTP on its clone URL then clones, fetches and pushes for real.
    */
   seedRepository(projectId: number, files?: Record<string, string>): void
+  /** BLD-8: the project gets a repository without a commit, as one that somebody just made. */
+  emptyRepository(projectId: number): void
   /** RUN-19: the bare repository's folder of a seeded project (tests read what was pushed). */
   repositoryPath(projectId: number): string
   /** RUN-19: the project's path with its namespace (`acme/platform/api`). */
@@ -333,6 +339,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
   const statusesOf = new Map<number, FakeGitLabCommitStatus[]>()
   /** SCP-9: groups whose members may not make projects. */
   const creationRefused = new Set<number>()
+  const privateGroups = new Set<number>()
   let nextStatusId = 1
   /** The user `GET /user` names for a token (the author of what it writes). */
   const tokenUser = (tok: FakeGitLabToken) => {
@@ -361,6 +368,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     path: p.path,
     path_with_namespace: fullPathOf(p),
     default_branch: p.defaultBranch,
+    empty_repo: Object.keys(p.branches).length === 0,
     visibility: p.visibility,
     archived: p.archived,
     web_url: `${baseUrl}/${fullPathOf(p)}`,
@@ -472,6 +480,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       const g = groupOf(groupPart[1]!)
       return g ? json({ id: g.id, full_path: g.fullPath, path: g.fullPath.split('/').pop() }) : notFound('Group')
     }
+    if (api === '/projects' && req.method === 'POST') return createProjectRoute(req, tok)
     if (api === '/projects') return page(reached(tok).filter((p) => !p.archived).map(projectJson), url)
     let m = /^\/projects\/([^/]+)$/.exec(api)
     if (m) {
@@ -675,6 +684,26 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     })
   }
 
+  /** `POST /projects` (https://docs.gitlab.com/api/projects/#create-a-project): an empty one, for a token whose role may make projects in the group. */
+  async function createProjectRoute(req: Request, tok: FakeGitLabToken): Promise<Response> {
+    if (!tok.scopes.includes('api')) return insufficientScope()
+    const b = await readBody(req)
+    const [name, path] = [b.name ?? b.path, b.path ?? b.name]
+    if (typeof name !== 'string' || typeof path !== 'string' || !path) return json({ error: 'name, path are missing, at least one parameter must be provided' }, { status: 400 })
+    const group = groups.get(Number(b.namespace_id))
+    if (!group || tok.kind !== 'group' || !subtree(tok.targetId).includes(group.id) || creationRefused.has(group.id)) return json({ message: { namespace: ['is not valid'] } }, { status: 400 })
+    if (!/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(path) || /\.(?:git|atom)$/i.test(path) || /[._-]$/.test(path)) {
+      return json({ message: { path: ["can only include non-accented letters, digits, '_', '-' and '.'. It must not start with '-', '_', or '.', nor end with '-', '_', '.', '.git', or '.atom'."] } }, { status: 400 })
+    }
+    const visibility = b.visibility ?? 'private'
+    if (visibility === 'public' && privateGroups.has(group.id)) return json({ message: { visibility_level: ['public is not allowed in a private group.'] } }, { status: 400 })
+    if ([...projects.values()].some((p) => p.groupId === group.id && p.path.toLowerCase() === path.toLowerCase())) return json({ message: { name: ['has already been taken'], path: ['has already been taken'] } }, { status: 400 })
+    const project = fake.addProject({ id: Math.max(5000, ...projects.keys()) + 1, path, groupId: group.id, defaultBranch: null, visibility: visibility as FakeGitLabProject['visibility'], branches: {}, lastActivityAt: new Date().toISOString() })
+    fake.emptyRepository(project.id)
+    writes.push(`project ${path}`)
+    return json(projectJson(project), { status: 201 })
+  }
+
   async function createBranchRoute(req: Request, tok: FakeGitLabToken, p: FakeGitLabProject): Promise<Response> {
     if (!tok.scopes.includes('api')) return insufficientScope()
     const b = await readBody(req)
@@ -820,16 +849,18 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     // GitLab's commits service: a new branch only; an existing one is not overwritten without `force`
     if (start !== null && current && !asBool(b.force)) return json({ message: `A branch called '${branch}' already exists. Switch to that branch in order to make changes` }, { status: 400 })
     const parent = start !== null ? commitOf(p, start) : current
-    if (!parent) return json({ message: start !== null ? 'Cannot find the start commit' : 'You can only create or edit files when you are on a branch' }, { status: 400 })
+    // an empty repository takes a commit on any branch, which is the default one then
+    const isFirst = !parent && start === null && Object.keys(p.branches).length === 0
+    if (!parent && !isFirst) return json({ message: start !== null ? 'Cannot find the start commit' : 'You can only create or edit files when you are on a branch' }, { status: 400 })
     const work = mkdtempSync(join(tmpdir(), 'fake-gitlab-index-'))
     const env = gitEnv({ GIT_INDEX_FILE: join(work, 'index'), GIT_AUTHOR_NAME: 'nexgile', GIT_AUTHOR_EMAIL: 'bot@gitlab.test', GIT_COMMITTER_NAME: 'nexgile', GIT_COMMITTER_EMAIL: 'bot@gitlab.test' })
     try {
-      if (gitBytes(dir, ['read-tree', parent], { env }).code !== 0) return json({ message: 'Could not read the start commit' }, { status: 500 })
+      if (gitBytes(dir, ['read-tree', parent ?? '--empty'], { env }).code !== 0) return json({ message: 'Could not read the start commit' }, { status: 500 })
       for (const a of actions) {
         const filePath = typeof a.file_path === 'string' ? a.file_path : ''
         if (!filePath || filePath.startsWith('/') || filePath.split('/').some((s) => s === '' || s === '.' || s === '..')) return json({ message: 'Your changes could not be committed, because the file path is invalid' }, { status: 400 })
         if (a.action !== 'create' && a.action !== 'update' && a.action !== 'delete') return json({ error: 'actions[action] does not have a valid value' }, { status: 400 })
-        const exists = git(['cat-file', '-t', `${parent}:${filePath}`], { cwd: dir }).stdout.trim() === 'blob'
+        const exists = parent !== null && git(['cat-file', '-t', `${parent}:${filePath}`], { cwd: dir }).stdout.trim() === 'blob'
         if (a.action === 'create' && exists) return json({ message: 'A file with this name already exists' }, { status: 400 })
         if (a.action !== 'create' && !exists) return json({ message: "A file with this name doesn't exist" }, { status: 400 })
         if (a.action === 'delete') {
@@ -843,11 +874,12 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
         if (gitBytes(dir, ['update-index', '--add', '--cacheinfo', `100644,${blobSha},${filePath}`], { env }).code !== 0) return json({ message: 'Your changes could not be committed' }, { status: 400 })
       }
       const tree = gitBytes(dir, ['write-tree'], { env }).stdout.toString('utf8').trim()
-      const made = git(['commit-tree', tree, '-p', parent, '-F', '-'], { cwd: dir, env, input: message })
+      const made = git(['commit-tree', tree, ...(parent ? ['-p', parent] : []), '-F', '-'], { cwd: dir, env, input: message })
       if (made.code !== 0) return json({ message: 'Your changes could not be committed' }, { status: 500 })
       const sha = made.stdout.trim()
       // the branch moves from what it was when the commit started (a new one from nothing), or the commit is refused
       if (git(['update-ref', `refs/heads/${branch}`, sha, current ?? ''], { cwd: dir }).code !== 0) return json({ message: 'Could not update the branch: it changed meanwhile' }, { status: 400 })
+      if (isFirst) p.defaultBranch = branch
       syncBranches(p)
       writes.push(`commit ${branch}`)
       return json(commitJson(p, sha), { status: 201 })
@@ -1287,6 +1319,16 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     writes,
     projects,
     groups,
+    emptyRepository(projectId) {
+      const project = projects.get(projectId)
+      if (!project) throw new Error(`fake GitLab: no project ${projectId}`)
+      Object.assign(project, { defaultBranch: null, branches: {} })
+      gitRoot ??= mkdtempSync(join(tmpdir(), 'fake-gitlab-git-'))
+      mkdirSync(dirname(repoDir(project)), { recursive: true })
+      if (git(['init', '-q', '--bare', '-b', 'main', repoDir(project)], { env: gitEnv() }).code !== 0) throw new Error('fake GitLab: git init failed')
+      for (const [key, value] of [['http.receivepack', 'true'], ['uploadpack.allowFilter', 'true'], ['uploadpack.allowAnySHA1InWant', 'true']] as const) git(['config', key, value], { cwd: repoDir(project) })
+      seeded.add(project.id)
+    },
     seedRepository(projectId, files = { 'README.md': '# A fake GitLab project\n' }) {
       const p = projects.get(projectId)
       if (!p) throw new Error(`fake GitLab: no project ${projectId}`)
@@ -1507,6 +1549,9 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       }
       projects.set(project.id, project)
       return project
+    },
+    makePrivate(groupId) {
+      privateGroups.add(groupId)
     },
     refuseCreation(groupId, refused) {
       if (refused) creationRefused.add(groupId)

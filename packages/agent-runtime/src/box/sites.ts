@@ -11,6 +11,8 @@ import { connect, isIP, type Socket } from 'node:net'
 import { connect as connectSafely } from 'node:tls'
 import { isOfSites } from '@nexgile/agent-spec/schema'
 import { judge } from '../http/addresses.ts'
+import { MOST_BODY } from './frames.ts'
+import { helloOf } from './hello.ts'
 
 const PORTS = [80, 443]
 const CONNECT_MS = 10_000
@@ -30,7 +32,18 @@ export interface SitesOptions {
   /** For tests. */
   resolve?: (host: string) => Promise<string[]>
   ports?: readonly number[]
+  /** Which sites are open now, in place of those of the call: for a box that stays open while an administrator changes them. */
+  now?: () => { sites: readonly string[]; never: readonly string[] }
+  /** The first words of each line have to name the host for which it was opened. */
+  readsNames?: true
+  /** Hosts that are none: the service itself answers what the box asks there. Port 80, and without encryption, because it never leaves the service. */
+  ownHosts?: Readonly<Record<string, OwnHost>>
+  /** Hears of each host that the box wants, when it is known what became of it. */
+  asked?: (asked: SiteAsk & { why: string | null }) => void
 }
+
+/** One line of a box to the service itself. */
+export type OwnHost = (say: (bytes: Uint8Array) => Promise<void>, end: () => void) => { take(bytes: Uint8Array): void; end(): void }
 
 export interface SiteAsk {
   host: string
@@ -40,6 +53,9 @@ export interface SiteAsk {
 
 export class SiteLines {
   private readonly lines = new Map<number, Socket | null>()
+  private readonly own = new Map<number, ReturnType<OwnHost>>()
+  /** Lines whose first words nobody has read yet. */
+  private readonly unread = new Map<number, { host: string; port: number; kept: Buffer }>()
   /** Every host that was asked for, also those that were refused. */
   readonly asked: SiteAsk[] = []
 
@@ -54,18 +70,26 @@ export class SiteLines {
   async open(line: number, name: string, port: number): Promise<void> {
     if (this.lines.has(line)) return
     const host = name.toLowerCase().replace(/\.$/, '')
-    const { ports = PORTS } = this.options
-    const why = this.lines.size >= MOST_LINES ? 'There are too many lines at the same time.' : !isOf(host, this.sites) || isOf(host, this.never) || isIP(host) !== 0 ? 'This site is not on the list.' : !ports.includes(port) ? `Only the port${ports.length === 1 ? '' : 's'} ${ports.join(' and ')} can be reached.` : null
+    const { ports = PORTS, ownHosts, now } = this.options
+    const { sites, never } = now?.() ?? { sites: this.sites, never: this.never }
+    if (port === 80 && ownHosts && Object.hasOwn(ownHosts, host) && this.lines.size < MOST_LINES) return this.openOwn(line, ownHosts[host]!)
+    const why = this.lines.size >= MOST_LINES ? 'There are too many lines at the same time.' : !isOf(host, sites) || isOf(host, never) || isIP(host) !== 0 ? 'This site is not on the list.' : !ports.includes(port) ? `Only the port${ports.length === 1 ? '' : 's'} ${ports.join(' and ')} can be reached.` : null
     if (this.asked.length < 1000) this.asked.push({ host, port, allowed: why === null })
-    if (why !== null) return this.say({ do: 'site', line, open: false, why })
+    if (why !== null) {
+      this.options.asked?.({ host, port, allowed: false, why })
+      return this.say({ do: 'site', line, open: false, why })
+    }
     this.lines.set(line, null)
     const socket = await this.connect(host, port).catch((error: unknown) => (error instanceof NotThere ? error.message : 'The site does not answer.'))
     if (typeof socket === 'string' || !this.lines.has(line)) {
       if (typeof socket !== 'string') return void socket.destroy()
       this.lines.delete(line)
+      this.options.asked?.({ host, port, allowed: socket !== LEADS_INSIDE, why: socket })
       return this.say({ do: 'site', line, open: false, why: socket })
     }
     this.lines.set(line, socket)
+    if (this.options.readsNames) this.unread.set(line, { host, port, kept: Buffer.alloc(0) })
+    else this.options.asked?.({ host, port, allowed: true, why: null })
     await this.say({ do: 'site', line, open: true })
     socket.on('data', (piece: Buffer) => {
       // the site waits until the box has taken it
@@ -79,19 +103,53 @@ export class SiteLines {
     socket.resume()
   }
 
+  private async openOwn(line: number, host: OwnHost): Promise<void> {
+    this.lines.set(line, null)
+    await this.say({ do: 'site', line, open: true })
+    // the box takes no more than this at a time
+    const say = async (bytes: Uint8Array): Promise<void> => {
+      for (let at = 0; at < bytes.byteLength; at += MOST_BODY) await this.say({ do: 'site_data', line }, bytes.subarray(at, at + MOST_BODY))
+    }
+    this.own.set(line, host(say, () => {
+      this.own.delete(line)
+      if (this.lines.delete(line)) void this.say({ do: 'site_end', line })
+    }))
+  }
+
   data(line: number, body: Uint8Array): void {
-    this.lines.get(line)?.write(body)
+    const own = this.own.get(line)
+    if (own) return own.take(body)
+    const unread = this.unread.get(line)
+    if (!unread) return void this.lines.get(line)?.write(body)
+    unread.kept = Buffer.concat([unread.kept, body])
+    const hello = helloOf(unread.kept)
+    if (hello.is === 'more') return
+    this.unread.delete(line)
+    const { host, port, kept } = unread
+    const isMeant = hello.is === 'named' && hello.host === host
+    this.options.asked?.({ host: hello.is === 'named' ? hello.host : host, port, allowed: isMeant, why: isMeant ? null : JUMPS[hello.is] })
+    if (isMeant) return void this.lines.get(line)?.write(kept)
+    const socket = this.lines.get(line)
+    this.lines.delete(line)
+    socket?.destroy()
+    void this.say({ do: 'site_end', line })
   }
 
   end(line: number): void {
     const socket = this.lines.get(line)
     this.lines.delete(line)
+    this.unread.delete(line)
     socket?.end()
+    this.own.get(line)?.end()
+    this.own.delete(line)
   }
 
   close(): void {
     for (const socket of this.lines.values()) socket?.destroy()
+    for (const own of this.own.values()) own.end()
     this.lines.clear()
+    this.own.clear()
+    this.unread.clear()
   }
 
   private async connect(host: string, port: number): Promise<Socket> {
@@ -111,6 +169,8 @@ export class SiteLines {
 class NotThere extends Error {}
 const LEADS_INSIDE = 'The name of this site leads into the network of the company.'
 const NO_ANSWER = 'The site does not answer.'
+/** Why a line that was opened for one host is not let through, by its first words. */
+const JUMPS = { named: 'The line was opened for another host.', none: 'The line does not say for which host it is.', hidden: 'The line hides for which host it is.', other: 'Only encrypted lines (https) are let through.' } as const
 
 async function opened(socket: Socket, when: 'connect' | 'secureConnect'): Promise<void> {
   socket.setTimeout(CONNECT_MS, () => socket.destroy())

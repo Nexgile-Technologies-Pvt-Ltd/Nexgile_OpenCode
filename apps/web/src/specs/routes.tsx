@@ -119,6 +119,7 @@ const WorkItemsPage = lazyPage(() => import('./views/WorkItemsPage'))
 const ParityPage = lazyPage(() => import('./parity/ParityPage'))
 const CutoverPage = lazyPage(() => import('./cutover/CutoverPage'))
 const MergePage = lazyPage(() => import('./merge/MergePage'))
+const TakeOverPage = lazyPage(() => import('./take-over/TakeOverPage'))
 const RecoveryPage = lazyPage(() => import('./recovery/RecoveryPage'))
 const OldSystemPage = lazyPage(() => import('./old-system/OldSystemPage'))
 const WordChangesPage = lazyPage(() => import('./word-changes/WordChangesPage'))
@@ -384,6 +385,8 @@ function PageOfRoute({ route }: { route: SpecsRoute }) {
       return <MergePage key={`${route.key}/merge`} projectKey={route.key} />
     case 'cutover':
       return <CutoverPage key={`${route.key}/switch-over`} projectKey={route.key} />
+    case 'takeOver':
+      return <TakeOverPage key={`${route.key}/take-over`} projectKey={route.key} />
     case 'recovery':
       return <RecoveryPage key={`${route.key}/recovery`} projectKey={route.key} />
     case 'oldSystem':

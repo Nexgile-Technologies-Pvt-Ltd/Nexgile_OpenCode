@@ -63,7 +63,9 @@ describe('the events of a run', () => {
       case 'memory.used':
       case 'memory.proposed':
       case 'sentences.checked':
+      case 'fit.checked':
       case 'kept.found':
+      case 'knowledge.kept':
       case 'run.repeated':
       case 'steps.taken':
       case 'answers.pinned':
@@ -71,6 +73,7 @@ describe('the events of a run', () => {
       case 'code.asked':
       case 'code.ended':
       case 'model.called':
+      case 'model.thought':
       case 'model.level':
       case 'action.asked':
       case 'action.done':
@@ -100,14 +103,23 @@ describe('the events of a run', () => {
       case 'file.placed':
       case 'file.taken_away':
       case 'file.deleted':
+      case 'results.left':
       case 'file.made':
       case 'file.written':
+      case 'sheet.made':
       case 'code.kept':
       case 'computer.opened':
       case 'computer.acted':
       case 'computer.taken':
       case 'computer.given_back':
       case 'computer.ended':
+      case 'workbench.opened':
+      case 'workbench.did':
+      case 'workbench.loaded':
+      case 'workbench.taken':
+      case 'workbench.given_back':
+      case 'workbench.ended':
+      case 'workbench.folder_deleted':
       case 'file.read':
       case 'file.rows':
       case 'file.corrected':
@@ -119,6 +131,7 @@ describe('the events of a run', () => {
       case 'job.stopped':
       case 'plan.told':
       case 'plan.ended':
+      case 'run.tried_again':
       case 'run.stopped':
       case 'run.continued':
       case 'run.finished':
@@ -146,7 +159,7 @@ describe('the events of a run', () => {
   })
 
   test('each has a version', () => {
-    expect(Object.keys(RUN_EVENTS)).toHaveLength(69)
+    expect(Object.keys(RUN_EVENTS)).toHaveLength(82)
     for (const versions of Object.values(RUN_EVENTS)) expect(versions.at(-1)).toBe(versions.length as 1)
   })
 })

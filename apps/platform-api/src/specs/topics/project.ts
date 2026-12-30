@@ -38,8 +38,8 @@ import { finder, judgeTopics, TOPIC_DOCUMENT_KINDS, topicsLeft, topicsWithPassag
 import { knownTopics, type KnownTopic } from './own.ts'
 
 /** One check reads this much: the documents that changed last come first. */
-const DOCUMENTS_MAX = 300
-const BYTES_MAX = 4 * 1024 * 1024
+const DOCUMENTS_MAX = 2_500
+const BYTES_MAX = 16 * 1024 * 1024
 
 interface TopicRow {
   topic: string

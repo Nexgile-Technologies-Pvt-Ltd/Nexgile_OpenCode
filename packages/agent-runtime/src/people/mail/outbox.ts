@@ -7,7 +7,7 @@
  */
 import type { ApprovalRequest } from '../../contracts/index.ts'
 import {
-  addTrouble, delayNotices, endNotices, getApproval, getArea, getBase, getBaseOfMessage, getMeasurementOfMessage, getSourceOfMessage, getPersonInArea, getQuestion, getStop, hurryNotices, hurryOutsideMails, listApprovedPages, listDecisions, listFindings, listNotRight, listInChat, listSourceLooks, takeNotices,
+  addTrouble, delayNotices, endNotices, getApproval, getArea, getBase, getBaseOfMessage, getMeasurementOfMessage, getSourceOfMessage, getPersonInArea, getQuestion, getRound, getStop, hurryNotices, hurryOutsideMails, listApprovedPages, listDecisions, listFindings, listNotRight, listInChat, listSourceLooks, takeNotices,
   type ApprovalRow, type AreaRow, type AreaTx, type Kept, type NoticeKind, type NoticeAbout, type NoticeRow, type PersonInArea, type QuestionRow,
 } from '../../store/index.ts'
 import { needOf } from '../../knowledge/holds.ts'
@@ -58,8 +58,11 @@ type LineOf = Line & { request?: Kept }
 /** Where the owner of a knowledge base looks at its new version. */
 export const baseLink = (address: string, areaId: string, base: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/knowledge-bases/${encodeURIComponent(base)}`
 
+/** What came of a round of judging. */
+export const roundLink = (address: string, areaId: string, round: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/quality/rounds/${encodeURIComponent(round)}`
+
 /** What does not wait in the inbox. */
-const LINKS: Partial<Record<NoticeAbout, (address: string, areaId: string, aboutId: string) => string>> = { stop: stopsLink, map: sourcesLink, page: pagesLink, harm: harmLink }
+const LINKS: Partial<Record<NoticeAbout, (address: string, areaId: string, aboutId: string) => string>> = { stop: stopsLink, map: sourcesLink, page: pagesLink, harm: harmLink, round: roundLink }
 
 type Taken = { person: PersonInArea; area: AreaRow; lines: LineOf[]; hasMore: boolean; notices: NoticeRow[] }
 /** `dropped`: nobody needed this email. */
@@ -215,6 +218,10 @@ async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea, n
     const source = await getSourceOfMessage(tx, notice.aboutId)
     const owner = source && (await getBase(tx, source.base))?.owner
     return owner && source.pausedAt === null && namesOf(person).includes(owner) ? { until: null, base: 'away', baseId: source.base, below: '/sources' } : null
+  }
+  if (notice.about === 'round') {
+    const round = await getRound(tx, notice.aboutId)
+    return round !== null && round.endedAt !== null && person.roles.length > 0 ? { until: null } : null
   }
   if (notice.about === 'stop') {
     const stop = await getStop(tx, notice.aboutId)

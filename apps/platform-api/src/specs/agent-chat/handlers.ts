@@ -50,6 +50,7 @@ import { applyProposal, cancelTurn, deleteChat, sendMessage, startChat, takeBack
 import { chatShares, itemShare, itemShares, shareChat, shareTarget, unshareChat } from './shares.ts'
 import { exportChat, markChatRead, updateChat } from './history.ts'
 import { modelsToChoose } from './models.ts'
+import { changeWaiting } from './in-line.ts'
 import { removeQueued } from './queue.ts'
 import { answerForGuest, helperForGuest } from './guest-limit.ts'
 import { helperOf, stopHelper } from './helpers.ts'
@@ -212,6 +213,17 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
       },
     },
 
+    'specs.agentChats.changeWaiting': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: agentChatResource, transaction: 'authz-only' },
+      rateLimit: AGENT_CHAT_CHANGES,
+      audit: { none: CHAT_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { projectId, message } = await changeWaiting(envOf(), params.orgId, actorOf(ctx).userId, params.chatId, params.messageId, body)
+        traceProject(ctx, projectId)
+        return { message: messageJson(message) }
+      },
+    },
+
     'specs.agentChats.events': {
       // an SSE route: the decision has its own transaction, the stream reads in its own (bind-routes)
       authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: agentChatResource, transaction: 'authz-only' },
@@ -334,6 +346,7 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
           acceptRestricted: body.acceptRestricted,
           leaveOutRestricted: body.leaveOutRestricted,
           ...(body.change ? { change: body.change } : {}),
+          ...(body.text !== undefined ? { text: body.text } : {}),
           actor: chatActor(actorOf(ctx)),
           workItems: workItemsContext(deps, ctx),
           specs: specsContext(deps, ctx),

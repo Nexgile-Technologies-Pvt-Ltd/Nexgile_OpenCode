@@ -3,9 +3,13 @@
 Start runs of a Nexgile Agent Runtime, wait for them and follow them. It needs Python 3.10 or later, and nothing else.
 
 ```sh
-pip install ~/nexgile/sdks/clients/python          # where your checkout is
+pip install nexgile-runtime
 export NEXGILE_RUNTIME=https://agents.acme.example NEXGILE_ACCESS_KEY=nxr_…
 ```
+
+<!-- in the repository -->
+It is not on PyPI yet. Until then, take it from a checkout of this repository: `pip install ~/nexgile/sdks/clients/python`.
+<!-- end -->
 
 ```python
 from nexgile_runtime import Runtime
@@ -17,7 +21,7 @@ for event in run.events():
 print(run.result().output)
 ```
 
-[The guide](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/program-libraries.md) says what the key is for, what the library does by itself when a line breaks, what can go wrong, and how to try it on your machine. The three programs of the folder `examples` run there:
+[The guide](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/program-libraries.md) says what the key is for, what the library does by itself when a line breaks, what can go wrong, and how to try it on your machine. The three programs of [the folder `examples`](examples) run there:
 
 ```sh
 python examples/refund.py          # a letter goes in, and what was done about it comes out

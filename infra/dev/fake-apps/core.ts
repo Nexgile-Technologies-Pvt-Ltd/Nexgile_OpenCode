@@ -18,7 +18,7 @@ import { isRecord } from '../fake-business/core.ts'
 export { basicOf, bearerOf, isRecord, jsonOf, WRONG_SHAPES, wrongShape, type WrongShape } from '../fake-business/core.ts'
 import type { WrongShape } from '../fake-business/core.ts'
 
-export const SERVICE_NAMES = ['sign_in', 'slack', 'telegram', 'discord', 'teams', 'microsoft', 'google', 'a2a', 'todoist', 'zendesk', 'hubspot', 'freshdesk', 'intercom', 'salesforce', 'dynamics', 'sap', 'stripe', 'shopify', 'workday', 'successfactors', 'jira', 'jira_data_center', 'confluence', 'confluence_data_center', 'github', 'linear', 'asana', 'trello', 'clickup', 'notion', 'calendly', 'box', 'dropbox', 'docusign'] as const
+export const SERVICE_NAMES = ['sign_in', 'slack', 'telegram', 'discord', 'teams', 'microsoft', 'google', 'a2a', 'todoist', 'zendesk', 'hubspot', 'freshdesk', 'intercom', 'salesforce', 'dynamics', 'sap', 'stripe', 'shopify', 'workday', 'successfactors', 'jira', 'jira_data_center', 'confluence', 'confluence_data_center', 'github', 'github_enterprise_server', 'linear', 'asana', 'trello', 'clickup', 'notion', 'calendly', 'box', 'dropbox', 'docusign', 'google_maps', 'linkedin', 'apollo'] as const
 export type ServiceName = (typeof SERVICE_NAMES)[number]
 
 export interface AppCall {
@@ -30,6 +30,8 @@ export interface AppCall {
   /** The path below the host, with the leading slash, as it was sent (not decoded). */
   path: string
   query: URLSearchParams
+  /** What stands behind "?", as it was sent: some systems give brackets and commas there a meaning of their own. */
+  search: string
   /** Names in lower case. */
   headers: Record<string, string>
   body: Uint8Array

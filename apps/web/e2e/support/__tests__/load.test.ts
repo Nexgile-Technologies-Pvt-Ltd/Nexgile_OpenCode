@@ -63,6 +63,45 @@ describe('gotoReady', () => {
     expect(emitter.listenerCount('requestfailed')).toBe(0)
   })
 
+  it("loads again when Safari's engine has no answer for the page; one that was answered may take longer, and another browser waits", async () => {
+    const never = () => new Promise<null>(() => {})
+    const answer = { request: () => ({ isNavigationRequest: () => true }), frame: () => 'main' }
+    for (const [name, first, visits] of [
+      ['webkit', () => never(), 2],
+      ['webkit', (p: EventEmitter) => { p.emit('response', answer); return Bun.sleep(60).then(() => null) }, 1],
+      ['firefox', () => Bun.sleep(60).then(() => null), 1],
+    ] as const) {
+      const { page, emitter, visited } = standIn([])
+      const original = page.goto.bind(page)
+      Object.assign(page, {
+        context: () => ({ browser: () => ({ browserType: () => ({ name: () => name }) }) }),
+        mainFrame: () => 'main',
+        goto: async (url: string) => {
+          await original(url)
+          return visited.length === 1 ? first(emitter) : null
+        },
+      })
+      lines.length = 0
+      await gotoReady(page, '/account', async () => {}, { log, unansweredMs: 20 })
+      expect(visited).toHaveLength(visits)
+      expect(lines).toEqual(visits === 1 ? [] : ['[web-e2e] /account had no answer after 0.02 s, so it loads again'])
+      expect(emitter.listenerCount('response')).toBe(0)
+    }
+  })
+
+  it('a page that never has an answer fails after the last load', async () => {
+    const { page, visited } = standIn([])
+    Object.assign(page, {
+      context: () => ({ browser: () => ({ browserType: () => ({ name: () => 'webkit' }) }) }),
+      goto: (url: string) => {
+        visited.push(url)
+        return new Promise(() => {})
+      },
+    })
+    await expect(gotoReady(page, '/account', async () => {}, { log, unansweredMs: 5 })).rejects.toThrow('had no answer')
+    expect(visited).toHaveLength(3)
+  })
+
   it('loads again when the page itself was cut short', async () => {
     let first = true
     const { page, visited } = standIn([])
@@ -251,6 +290,19 @@ describe('loadUntilShown', () => {
     const { page: p, state, ready } = page([(_, s) => { s.shown = true }])
     await loadUntilShown(p, async () => { throw new Error(`page.goto: ${NETWORK_CHANGED} at http://localhost:5180/w`) }, ready, fast)
     expect(state.reloads).toBe(1)
+  })
+
+  it('after a cut load, a reload that the browser\'s own load ends is not the end: the page shows, or loads once more', async () => {
+    const ended = () => { throw new Error('page.reload: net::ERR_ABORTED; maybe frame was detached?') }
+    const cut = async () => { throw new Error(`page.goto: ${NETWORK_CHANGED} at http://localhost:5180/w`) }
+    const shown = page([(_, s) => { s.shown = true; ended() }])
+    await loadUntilShown(shown.page, cut, shown.ready, fast)
+    expect(shown.state.reloads).toBe(1)
+    const blank = page([ended, (_, s) => { s.shown = true }])
+    await loadUntilShown(blank.page, cut, blank.ready, fast)
+    expect(blank.state.reloads).toBe(2)
+    // the first load has no such excuse
+    await expect(loadUntilShown(page().page, async () => ended(), page().ready, fast)).rejects.toThrow('net::ERR_ABORTED')
   })
 
   it('gives up after four reloads, naming the page, the check and the last cut', async () => {

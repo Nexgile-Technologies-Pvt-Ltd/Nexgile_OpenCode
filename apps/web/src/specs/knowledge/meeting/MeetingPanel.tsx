@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import type { MeetingPoint, MeetingPoints, MeetingReading } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
+import { useJobInLine } from '../../../cloud/line/JobInLine'
 import { useFlag } from '../../../shell/flags'
 import { LoadingStatus } from '../../../shell/LoadingState'
 import { sessionStore } from '../../../shell/session'
@@ -291,12 +292,15 @@ function Progress({ open, meeting, reading, client, at, address }: FoundProps) {
   const mayRead = meeting.notReadable === null
   const isBusy = state.busy !== null
   const far = reading.untilSecond !== null && reading.ofSecond !== null ? t('specs.knowledge.meeting.farTime', { until: clockOf(reading.untilSecond), of: clockOf(reading.ofSecond) }) : t('specs.knowledge.meeting.farParts', { read: reading.partsRead, parts: reading.parts })
+  const waits = useJobInLine({ client, projectId: at.projectId, jobId: reading.state === 'reading' && mayRead ? reading.jobId : null, onChanged: () => void store.load() })
   if (reading.state === 'reading') {
     return (
       <div className="flex min-w-0 flex-col items-start gap-2" data-meeting-progress={`${reading.partsRead}/${reading.parts}`}>
-        <LoadingStatus>{t(reading.parts > 1 ? 'specs.knowledge.meeting.readingPart' : 'specs.knowledge.meeting.reading', { part: reading.partsRead + 1, parts: reading.parts })}</LoadingStatus>
+        {waits.card}
+        {waits.live}
+        {!waits.card && <LoadingStatus>{t(reading.parts > 1 ? 'specs.knowledge.meeting.readingPart' : 'specs.knowledge.meeting.reading', { part: reading.partsRead + 1, parts: reading.parts })}</LoadingStatus>}
         <p className={QUIET}>{t(meeting.points.length > 0 ? 'specs.knowledge.meeting.soFar' : 'specs.knowledge.meeting.mayLeave')}</p>
-        {reading.jobId !== null && mayRead && <SecondaryButton onClick={() => void store.stop(reading.jobId!)} disabled={isBusy} data-meeting-stop="">{t('specs.knowledge.meeting.stop')}</SecondaryButton>}
+        {reading.jobId !== null && mayRead && !waits.card && <SecondaryButton onClick={() => void store.stop(reading.jobId!)} disabled={isBusy} data-meeting-stop="">{t('specs.knowledge.meeting.stop')}</SecondaryButton>}
       </div>
     )
   }

@@ -48,7 +48,7 @@ export function openLargeDiagram({ svg, source }: { svg: string; source: string 
   dialog.setAttribute('aria-label', t('specs.designDocs.mermaid.preview'))
   dialog.setAttribute('data-mermaid-large', '')
 
-  const button = (action: string, words: string, press: () => void, sign?: string) => {
+  const button = (action: string, words: string, press: (event: MouseEvent) => void, sign?: string) => {
     const it = document.createElement('button')
     it.type = 'button'
     it.className = 'spec-diagram-button'
@@ -93,11 +93,11 @@ export function openLargeDiagram({ svg, source }: { svg: string; source: string 
   const said = document.createElement('span')
   said.className = 'spec-diagram-large-said'
   said.setAttribute('role', 'status')
-  /** Once for each press, however often somebody presses while it works. */
+  /** Once for each press, however often somebody presses while it works; a double press is one, also when the work was quicker than the second half. */
   const work = (action: string, words: string, run: () => Promise<void>, done: string, failed: string) => {
     let isBusy = false
-    return button(action, words, () => {
-      if (isBusy) return
+    return button(action, words, (event) => {
+      if (isBusy || event.detail > 1) return
       isBusy = true
       said.textContent = ''
       run().then(() => t(done), () => t(failed)).then((text) => {

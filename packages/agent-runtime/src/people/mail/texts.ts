@@ -32,7 +32,7 @@ export interface Line {
 /** An email with hundreds of links is read by nobody. */
 export const MOST_LINES = 20
 
-const THING: Record<NoticeAbout, string> = { approval: 'an approval', question: 'a question', stop: 'a stop', map: 'the business map', page: 'approved documents', harm: 'a text', base: 'a knowledge base' }
+const THING: Record<NoticeAbout, string> = { approval: 'an approval', question: 'a question', stop: 'a stop', map: 'the business map', page: 'approved documents', harm: 'a text', base: 'a knowledge base', round: 'the judging that you started' }
 const upper = (text: string): string => text[0]!.toUpperCase() + text.slice(1)
 
 const CHANGED = 'The sources of these entries of the business map are not as they were when the entries were approved. Say whether each one is still right, or have it changed.'
@@ -63,6 +63,7 @@ const WORDS: Record<NoticeKind, (thing: string) => string> = {
   changed: () => CHANGED,
   no_look: () => 'Nobody could look at a source of the business map for days, so nobody notices when an entry that rests on it is not right any more.',
   not_right: () => 'Somebody said that an answer with these entries of the business map was not right. Look at what was wrong about it, and have the meaning of the entry changed if it is not what people mean.',
+  over: thing => `${upper(thing)} is over. Its page shows what came of it.`,
 }
 
 /** What the subject says about one thing that does not wait for an answer. */
@@ -72,6 +73,7 @@ const SUBJECTS: Partial<Record<NoticeKind, (thing: string) => string>> = {
   changed: thing => (thing === THING.page ? 'approved documents need you' : thing === THING.base ? 'a knowledge base needs you' : 'entries of the business map need you'),
   no_look: () => 'nobody can look at a source of the business map',
   not_right: () => 'an answer was not right',
+  over: thing => `${thing} is over`,
 }
 const SOURCES: Record<SourceLookRow['kind'], string> = { database: 'the database', service: 'the service', document: 'the document' }
 

@@ -71,6 +71,7 @@ import { skillsLibraryRunnerHandlers } from './skills-library/runner-routes.ts'
 import { coworkRunnerHandlers } from './cowork/routes.ts'
 import { filmRunnerHandlers } from './handoff/films/routes.ts'
 import { automationNoteHandlers } from './automations/notes-routes.ts'
+import { automationOfferHandlers, compareElsewhere } from './automations/offers/routes.ts'
 import { automationOverviewHandlers } from './automations/overview-routes.ts'
 import { skillProposalHandlers } from './specs/skill-learning/routes.ts'
 import { automationHandlers } from './automations/routes.ts'
@@ -89,6 +90,7 @@ import { legalHandlers } from './legal/handlers.ts'
 import { subprocessorListHandlers } from './legal/subprocessor-handlers.ts'
 import { mcpHandlers } from './mcp/route.ts'
 import { studioAccessHandlers } from './studio/access/routes.ts'
+import { studioBranchHandlers } from './studio/branches/routes.ts'
 import { studioLockHandlers } from './studio/locks/routes.ts'
 import { studioUnitHandlers } from './studio/units/routes.ts'
 import { studioNoteHandlers } from './studio/notes/routes.ts'
@@ -103,14 +105,20 @@ import { studioJudgeHandlers } from './studio/judges/routes.ts'
 import { givenCheckerHandlers } from './studio/given/checkers.ts'
 import { studioGivenHandlers } from './studio/given/routes.ts'
 import { trialOperatorHandlers } from './studio/hosted/operators.ts'
+import { connectionTryHandlers } from './specs/connection-tries/routes.ts'
+import { hostedOperatorHandlers } from './studio/hosted/watch/operators.ts'
+import { hostedWatchHandlers } from './studio/hosted/watch/routes.ts'
+import { studioHostedHandlers } from './studio/hosted/real/routes.ts'
 import { studioTrialHandlers } from './studio/hosted/routes.ts'
 import { studioImproveHandlers } from './studio/improve/routes.ts'
 import { studioRoundHandlers } from './studio/rounds/routes.ts'
 import { studioPackagesHandlers } from './studio/packages/routes.ts'
 import { studioSystemsHandlers } from './studio/systems/routes.ts'
 import { studioAnswersHandlers } from './studio/answers/routes.ts'
+import { studioMailDesignHandlers } from './studio/mail-designs/routes.ts'
 import { studioDecisionTableHandlers } from './studio/decision-tables/routes.ts'
 import { studioTablesHandlers } from './studio/tables/routes.ts'
+import { studioPartHandlers } from './studio/parts/routes.ts'
 import { studioTourHandlers } from './studio/tours/routes.ts'
 import { studioAllRuntimesHandlers } from './studio/all-runtimes/routes.ts'
 import { studioRegistryHandlers } from './studio/registry/routes.ts'
@@ -188,9 +196,10 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...skillsLibraryRunnerHandlers(deps),
     ...coworkRunnerHandlers(deps),
     ...filmRunnerHandlers(deps),
-    ...automationHandlers(deps),
+    ...automationHandlers(deps, compareElsewhere(deps)),
     ...automationNoteHandlers(deps),
     ...automationOverviewHandlers(deps),
+    ...automationOfferHandlers(deps),
     ...skillProposalHandlers(deps),
     ...handoverHandlers(deps),
     ...handoffHandlers(deps),
@@ -220,6 +229,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...withPlaces(deps.packagePlaces, {
       ...studioHandlers(deps),
       ...studioAccessHandlers(deps),
+      ...studioBranchHandlers(deps),
       ...studioLockHandlers(deps),
       ...studioUnitHandlers(deps),
       ...studioPipelineHandlers(deps),
@@ -236,16 +246,22 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
       ...studioImproveHandlers(deps),
       ...studioClassHandlers(deps),
       ...studioTrialHandlers(deps),
+      ...studioHostedHandlers(deps),
+      ...hostedWatchHandlers(deps),
       ...trialOperatorHandlers(deps),
+      ...connectionTryHandlers(deps),
+      ...hostedOperatorHandlers(deps),
       ...studioContentRulesHandlers(deps),
       ...studioPackagesHandlers(deps),
       ...studioSystemsHandlers(deps),
       ...studioTablesHandlers(deps),
       ...studioAnswersHandlers(deps),
       ...studioDecisionTableHandlers(deps),
+      ...studioMailDesignHandlers(deps),
       ...studioTextHandlers(deps),
       ...studioSkillHandlers(deps),
       ...studioRegistryHandlers(deps),
+      ...studioPartHandlers(deps),
       ...studioTourHandlers(),
       ...studioAllRuntimesHandlers(deps),
       ...studioAgentHandlers(deps),

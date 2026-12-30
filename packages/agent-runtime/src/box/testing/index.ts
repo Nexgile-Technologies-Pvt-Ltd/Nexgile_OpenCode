@@ -42,6 +42,8 @@ export class MadeUpMaker implements BoxMaker {
   /** What it tries, and finds refused. */
   tried = PLACES
   kernel = 'Linux version 4.19.0-gvisor'
+  /** What each box says of its network. Null: nothing, as in Docker, where it has none. */
+  network: 'closed' | 'open' | null = null
   /** Why no box can be made. */
   broken: string | null = null
   startMs = 0
@@ -117,7 +119,7 @@ export class MadeUpMaker implements BoxMaker {
     let authorities: string | null = null
     const write = (bytes: Uint8Array) => {
       for (const { head, body } of reader.push(bytes)) {
-        if (head.do === 'hello') box.say({ is: 'ready' })
+        if (head.do === 'hello') box.say({ is: 'ready', ...(this.network && { network: this.network }) })
         else if (head.do === 'file') files.set(String(head.name), Buffer.concat([files.get(String(head.name)) ?? Buffer.alloc(0), body]))
         else if (head.do === 'input') {
           kept += Buffer.from(body).toString()
@@ -145,3 +147,5 @@ export async function until(what: () => boolean, ms = 3000): Promise<void> {
 
 export { MadeUpBoxes, ProcessBoxes } from './without-box.ts'
 export { ownBrowser, ownComputers, type OwnComputers } from './own-computers.ts'
+export { hasOwnBenches, type OwnBenches, ownBenches, type OwnBenchesOptions } from './own-benches.ts'
+export { ownReaders, type OwnReaders } from './own-readers.ts'

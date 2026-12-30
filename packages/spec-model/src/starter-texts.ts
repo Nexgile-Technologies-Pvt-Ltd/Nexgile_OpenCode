@@ -7,10 +7,25 @@
  * What a program reads stays as it is in every language: the keys of `tasks.md` (`_Requirements:_`, `_Depends:_`), the
  * file names, and the column names of a data migration's tables (`data-migration.ts`).
  */
-import { EARS_LANGUAGES, type SpecLanguage } from './ears-languages.ts';
+import { EARS_LANGUAGES, type EarsPart, type SpecLanguage } from './ears-languages.ts';
 
 /** A heading with the hint under it. */
 export type StarterSection = readonly [heading: string, hint: string];
+
+/** The sections of a feature's page, in the order of our template (DPH-2). */
+export const FEATURE_PAGE_SECTIONS = ['overview', 'words', 'requirements', 'rules', 'outside'] as const;
+export type FeaturePageSection = (typeof FEATURE_PAGE_SECTIONS)[number];
+
+/** A feature nobody has, to show what a template looks like once somebody wrote it. */
+export interface MadeUpFeature {
+  title: string;
+  /** What stands in the place of the guidance of each section that is not made of requirements. */
+  texts: Readonly<Record<Exclude<FeaturePageSection, 'requirements'>, string>>;
+  requirement: string;
+  /** The parts of the user story, in the order they are written. */
+  story: readonly [role: string, capability: string, benefit: string];
+  parts: Readonly<Record<EarsPart, string>>;
+}
 
 export interface StarterTexts {
   requirements: {
@@ -32,6 +47,11 @@ export interface StarterTexts {
   tasks: { title: string; note: string };
   /** A feature document: its five sections with the line of guidance under each, and the name of one without a title. */
   feature: { untitled: string; sections: readonly StarterSection[] };
+  /**
+   * DPH-2: the page of a feature as its template has it (`feature-template.ts`): what stands under each of its five
+   * sections in this order, {@link FEATURE_PAGE_SECTIONS}, and a made-up feature that the settings show it with.
+   */
+  featurePage: { sections: Readonly<Record<FeaturePageSection, StarterSection>>; madeUp: MadeUpFeature };
   bugfix: {
     summary: StarterSection;
     steps: string;
@@ -118,6 +138,34 @@ export const STARTER_TEXTS: Readonly<Record<SpecLanguage, StarterTexts>> = {
         ['Behaviour and rules', '_How it behaves in each case: limits, errors, who may do what, and what happens at the edges._'],
         ['Out of scope', '_What the feature deliberately does not do._'],
       ],
+    },
+    featurePage: {
+      sections: {
+        overview: ['Overview', '_Who uses it, what for, and where it starts._'],
+        words: ['Words', '_Terms that a reader could take another way._'],
+        requirements: ['Requirements', '_One part like the one below for each thing that somebody can do here. Its number never changes._'],
+        rules: ['Rules', '_Limits, amounts, times and rights that hold for all of them._'],
+        outside: ['Not part of this', '_What a reader might expect and will not find._'],
+      },
+      madeUp: {
+        title: 'Return an order',
+        texts: {
+          overview: 'A customer who does not want to keep something sends it back. It starts on the page of the order, with **Return something**.',
+          words: '- **Return time**: the days after the delivery in which a customer can send something back.',
+          rules: '- The return time is 30 days.\n- A return that weighs up to 5 kg costs the customer nothing.',
+          outside: '- Another size or colour instead: that is a new order.',
+        },
+        requirement: 'Ask for a return',
+        story: ['customer', 'to send back one item of my order', 'I pay only for what I keep'],
+        parts: {
+          trigger: 'a customer asks for a return 30 days or less after the delivery',
+          state: 'a return is on its way',
+          condition: 'the return time is over',
+          feature: 'the order was a gift',
+          system: 'shop',
+          response: 'show a label with the address of the warehouse',
+        },
+      },
     },
     bugfix: {
       summary: ['Summary', '<Describe the bug in one or two sentences.>'],
@@ -239,6 +287,34 @@ export const STARTER_TEXTS: Readonly<Record<SpecLanguage, StarterTexts>> = {
         ['Nicht im Umfang', '_Was die Funktion bewusst nicht tut._'],
       ],
     },
+    featurePage: {
+      sections: {
+        overview: ['Überblick', '_Wer sie benutzt, wofür, und wo sie beginnt._'],
+        words: ['Begriffe', '_Wörter, die jemand anders verstehen könnte._'],
+        requirements: ['Anforderungen', '_Für jede Sache, die jemand hier tun kann, ein Teil wie der folgende. Seine Nummer ändert sich nie._'],
+        rules: ['Regeln', '_Grenzen, Beträge, Zeiten und Rechte, die für alle gelten._'],
+        outside: ['Gehört nicht dazu', '_Was jemand erwarten könnte und hier nicht findet._'],
+      },
+      madeUp: {
+        title: 'Bestellung zurückgeben',
+        texts: {
+          overview: 'Eine Kundin, die etwas nicht behalten will, schickt es zurück. Das beginnt auf der Seite der Bestellung mit **Etwas zurückgeben**.',
+          words: '- **Rückgabefrist**: die Tage nach der Lieferung, in denen eine Kundin etwas zurückgeben kann.',
+          rules: '- Die Rückgabefrist beträgt 30 Tage.\n- Eine Rückgabe bis 5 kg kostet die Kundin nichts.',
+          outside: '- Eine andere Größe oder Farbe stattdessen: Das ist eine neue Bestellung.',
+        },
+        requirement: 'Rückgabe anmelden',
+        story: ['Kundin', 'einen Artikel meiner Bestellung zurückgeben', 'ich nur bezahle, was ich behalte'],
+        parts: {
+          trigger: 'eine Kundin höchstens 30 Tage nach der Lieferung eine Rückgabe anmeldet',
+          state: 'eine Rückgabe unterwegs ist',
+          condition: 'die Rückgabefrist vorbei ist',
+          feature: 'die Bestellung ein Geschenk war',
+          system: 'der Shop',
+          response: 'einen Aufkleber mit der Adresse des Lagers anzeigen',
+        },
+      },
+    },
     bugfix: {
       summary: ['Zusammenfassung', '<Den Fehler in ein oder zwei Sätzen beschreiben.>'],
       steps: 'Schritte zum Nachstellen',
@@ -358,6 +434,34 @@ export const STARTER_TEXTS: Readonly<Record<SpecLanguage, StarterTexts>> = {
         ['Comportement et règles', '_Comment elle se comporte dans chaque cas : limites, erreurs, qui peut faire quoi, et ce qui se passe aux limites._'],
         ['Hors périmètre', '_Ce que la fonctionnalité ne fait volontairement pas._'],
       ],
+    },
+    featurePage: {
+      sections: {
+        overview: ["Vue d'ensemble", "_Qui l'utilise, pour quoi faire, et où elle commence._"],
+        words: ['Termes', "_Les mots qu'un lecteur pourrait comprendre autrement._"],
+        requirements: ['Exigences', "_Une partie comme celle ci-dessous pour chaque chose que quelqu'un peut faire ici. Son numéro ne change jamais._"],
+        rules: ['Règles', '_Les limites, les montants, les délais et les droits qui valent pour toutes._'],
+        outside: ["Ce qui n'en fait pas partie", "_Ce qu'un lecteur pourrait attendre et ne trouvera pas ici._"],
+      },
+      madeUp: {
+        title: 'Retourner une commande',
+        texts: {
+          overview: 'Une cliente qui ne veut pas garder un article le renvoie. Cela commence sur la page de la commande, avec **Retourner un article**.',
+          words: '- **Délai de retour** : les jours après la livraison pendant lesquels une cliente peut renvoyer un article.',
+          rules: '- Le délai de retour est de 30 jours.\n- Un retour de 5 kg au plus ne coûte rien à la cliente.',
+          outside: "- Une autre taille ou une autre couleur à la place : c'est une nouvelle commande.",
+        },
+        requirement: 'Demander un retour',
+        story: ['cliente', 'renvoyer un article de ma commande', 'ne payer que ce que je garde'],
+        parts: {
+          trigger: 'une cliente demande un retour 30 jours au plus après la livraison',
+          state: 'un retour est en route',
+          condition: 'le délai de retour est passé',
+          feature: 'la commande était un cadeau',
+          system: 'la boutique',
+          response: "afficher une étiquette avec l'adresse de l'entrepôt",
+        },
+      },
     },
     bugfix: {
       summary: ['Résumé', '<Décrire le bug en une ou deux phrases.>'],

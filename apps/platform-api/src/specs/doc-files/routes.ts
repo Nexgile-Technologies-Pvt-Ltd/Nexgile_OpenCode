@@ -24,6 +24,7 @@ import type { DocumentFileRequest } from './collect.ts'
 import { DOCUMENT_FILES_FLAG, documentProject, fileToDownload, MAKE_ATTEMPTS, MAKE_JOB, makeFile, readFile, requestFile, SWEEP_EVERY_SECONDS, SWEEP_JOB, sweepFiles, type DocumentFilesEnv } from './files.ts'
 import { putWordTemplate, readWordTemplate, removeWordTemplate, type TemplateEnv } from './template.ts'
 import { combinedParts } from '../repo-sync/combined.ts'
+import { reportScope } from './report.ts'
 import { askBeforeSending, askEnv } from '../restricted/ways-out.ts'
 
 const FILES: readonly RateLimitRule[] = [WRITES, { key: 'user', limit: DOCUMENT_FILE_LIMITS.perHour, windowSeconds: 3600 }]
@@ -75,7 +76,7 @@ export function documentFileHandlers(deps: AppDeps): Handlers<typeof SPECS_DOCUM
         const { acceptRestricted, ...wanted } = body
         const { of } = wanted
         const documentIds = 'module' in of ? (await combinedParts(tx, params.projectId, of.module, of)).flatMap((part) => part.documents.map((d) => d.id)) : []
-        const leaving = 'specId' in of ? { specIds: [of.specId], projectDocuments: false } : { documentIds }
+        const leaving = 'specId' in of ? { specIds: [of.specId], projectDocuments: false } : { documentIds, fileIds: 'recoveryRunId' in of ? (await reportScope(tx, env, actorOf(ctx).userId, params.projectId, of)).files : [] }
         await askBeforeSending(tx, askEnv(deps), actorOf(ctx), 'download', params.projectId, leaving, acceptRestricted)
         return requestFile(tx, env, actorOf(ctx).userId, params.projectId, wanted as DocumentFileRequest)
       },

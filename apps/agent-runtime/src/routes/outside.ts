@@ -16,7 +16,7 @@ import { Id, reason, Time } from '../http/fields.ts'
 import { isOwnPage } from '../http/handler.ts'
 import { route, type RouteContext } from '../http/routes.ts'
 import { approvalView } from '../inbox/approval-view.ts'
-import type { OutsideView } from '../inbox/outside-view.ts'
+import type { OutsideRuleView, OutsideView } from '../inbox/outside-view.ts'
 import { FormDetails, QuestionFileView, questionView } from '../inbox/question-view.ts'
 import type { Runtime } from '../runtime.ts'
 import { cookieName, readCookie } from '../sign-in/session.ts'
@@ -49,6 +49,14 @@ const Page = z.object({
   /** The title of the package that asks. */
   from: z.string(),
   text: z.string(),
+  /** What it is about, a line for each. */
+  facts: z.array(z.object({ label: z.string(), value: z.string() })),
+  /** The answer of the form that is a yes. Null: the package names none, or it is an approval. */
+  yes: z.object({ field: z.string(), is: z.string() }).nullable(),
+  /** They can say that they do not answer the question, without the form: `outside_page.answer` with `no`. */
+  mayDecline: z.boolean(),
+  /** What stood on the button of the email, and on the link below it. */
+  words: z.object({ yes: z.string().nullable(), no: z.string().nullable() }),
   /** Of a question: an object of a package, as in `questions.get`, and what its fields are called in the language of the person. */
   form: z.object({
     form: z.record(z.string(), z.unknown()),
@@ -139,6 +147,14 @@ async function invitationOf({ runtime, area, caller }: InArea, id: string): Prom
   if (!found?.mayAct) throw notYours()
   return found
 }
+type Asked = { about: 'approval' | 'question'; id: string }
+/** All those outside who were asked about one thing, for whoever may do something about it. */
+async function ruleOf({ runtime, area, caller }: InArea, { about, id }: Asked): Promise<z.input<typeof OutsideRuleView>> {
+  const view = await (about === 'approval' ? approvalView : questionView)(runtime, area, personOf(caller).id, id)
+  if (!view?.outsideRule || !view.outside[0]?.mayAct) throw notYours()
+  return view.outsideRule
+}
+const AskedPath = z.object({ area: z.string(), about: z.enum(['approval', 'question']), id: Id })
 const notYours = () => new HttpError('not_found', 'This does not exist here, or it is not for you.')
 
 export const outsideRoutes = [
@@ -217,7 +233,7 @@ export const outsideRoutes = [
     method: 'POST',
     path: `${PAGE}/answer`,
     who: STRANGER,
-    summary: 'Answers a question with its form, or an approval with yes, or no with a reason. It counts once. `late`: somebody was first, or it is over.',
+    summary: 'Answers a question with its form, or an approval with yes, or no with a reason. A `no` to a question says that this person does not answer it, where `mayDecline` allows that. It counts once. `late`: somebody was first, or it is over.',
     params: PagePath,
     body: z.union([z.strictObject({ form: z.record(z.string(), z.unknown()) }), z.strictObject({ answer: z.enum(['yes', 'no']), reason: z.string().nullable().default(null) })]),
     anyText: 'what the person wrote is refused with words for the page, and stays in its field',
@@ -357,6 +373,46 @@ export const outsideRoutes = [
       if (result.kind === 'unknown') throw notYours()
       if (result.kind === 'done') runtime.log.info('outside_link_ended', { area, outside: invitation, by: person })
       return { outcome: result.kind }
+    },
+  }),
+  route({
+    id: 'outside_people.add',
+    method: 'POST',
+    path: `${AREA}/asked/:about/:id/people`,
+    who: { kind: 'any_role', people: true },
+    feature: 'flows',
+    summary: 'Asks one more person outside about a question or an approval, or another address in the place of somebody who was not reached. They read the words of the package in their language. For who decides there; whoever does it for an approval cannot decide it themselves any more. `not_asked`: `why` says what speaks against it. `many`: no more can be asked. `late`: it is over, or somebody was faster.',
+    params: AskedPath,
+    body: z.strictObject({ email: z.string().max(320), name: z.string().max(200).nullable().default(null), language: z.enum(MAIL_LANGUAGES), group: z.string().max(200).nullable().default(null), insteadOf: Id.nullable().default(null) }),
+    anyText: 'the name and the address are checked before anything is kept, and are refused with words for the page',
+    answer: z.object({ outcome: z.enum(['done', 'late', 'many', 'not_asked', 'refused']), why: z.enum(NOT_ASKED).nullable(), problem: Problem.nullable() }),
+    async handle(ctx) {
+      const { runtime, area, caller, params: { about, id }, body } = ctx
+      const { mayAdd } = await ruleOf(ctx, { about, id })
+      const replaced = body.insteadOf === null ? null : await invitationOf(ctx, body.insteadOf)
+      const person = personOf(caller).id
+      const result = mayAdd || replaced?.mayReplace ? await runtime.outside.desk.add({ areaId: area, about, id, person, asks: body }) : ({ kind: 'late' } as const)
+      if (result.kind === 'unknown') throw notYours()
+      if (result.kind === 'done') runtime.log.info('outside_person_added', { area, about, id, outside: result.id, by: person })
+      return { outcome: result.kind, why: result.kind === 'not_asked' ? result.why : null, problem: result.kind === 'refused' ? problemOf(result) : null }
+    },
+  }),
+  route({
+    id: 'outside_people.remind',
+    method: 'POST',
+    path: `${AREA}/asked/:about/:id/remind`,
+    who: { kind: 'any_role', people: true },
+    feature: 'flows',
+    summary: 'Sends the reminder now to everybody outside who has not answered and has had none. It is the only one that they get. For who decides there, and for an operator. `people`: to how many.',
+    params: AskedPath,
+    answer: z.object({ outcome: z.enum(['done', 'late']), people: z.int() }),
+    async handle(ctx) {
+      const { runtime, area, caller, params: { about, id } } = ctx
+      const { mayRemind } = await ruleOf(ctx, { about, id })
+      const result = mayRemind ? await runtime.outside.desk.remindNow({ areaId: area, about, id }) : ({ kind: 'late' } as const)
+      if (result.kind === 'unknown') throw notYours()
+      if (result.kind === 'done') runtime.log.info('outside_reminded', { area, about, id, people: result.people, by: personOf(caller).id })
+      return { outcome: result.kind, people: result.kind === 'done' ? result.people : 0 }
     },
   }),
 ]

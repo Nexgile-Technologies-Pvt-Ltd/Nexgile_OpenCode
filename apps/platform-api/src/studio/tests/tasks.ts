@@ -8,7 +8,7 @@ import { checkPackage } from '@nexgile/agent-spec/check'
 import { idFrom } from '@nexgile/agent-spec/edit'
 import { applyEdits, type ChangedFile, type ProposedEdit } from '@nexgile/agent-spec/improve'
 import { bytesOfDraft, bytesOfWords, type OpenPackage, type PackageModel, readPackage, valueOfFile, wordsOf as wordsOfFile, writePackage } from '@nexgile/agent-spec/files'
-import { costOfEach, plannedJudges } from '@nexgile/agent-spec/judges'
+import { costOfEach, type JudgeProposal, newSince, plannedJudges, proposeJudges, seesPeople } from '@nexgile/agent-spec/judges'
 import {
   checkReading, dayOfTest, fieldPlaces, guessWriting, isChangedByHand, oldTests, PastReadingSchema, proposeReading, readPastCases, readPastFile, remakeTests, ruleRunner, testedOf, testOfPastCase, untouched, withRemade,
   type CharacterSet, type PastCase, type PastFile, type PastReading, type PersonalFinder, type RuleRun, type Separator, type Unusable,
@@ -44,7 +44,7 @@ export type TestsTask =
   /** The tests of the rules and limits, made again. */
   | { task: 'make'; files: Texts }
   /** The judges of a project, and what they are going to judge when its tests run for a release (QUA-1). `report`: the last one of the project. */
-  | { task: 'judging'; files: Texts; locked: Fields[]; report: Uint8Array | null; hasActive: boolean }
+  | { task: 'judging'; files: Texts; locked: Fields[]; report: Uint8Array | null; hasActive: boolean; /** What the agents had in the last release (EVA-2). */ before?: Texts | null }
   /** Whether this is a test that a package can have: one that a Runtime made out of a real case (QUA-3). */
   | { task: 'read_case'; test: string }
   /** The same test as a file of this package, and what the check says about it there. */
@@ -102,6 +102,16 @@ export interface Judging {
   runs: number
   /** Of each judge that asks a model: the answers of one run of all tests, and what one of them cost in the last report. */
   planned: Array<{ judge: string; answers: number; each: number | null }>
+  /** What one answer cost in the last report, also with a judge that has nothing to judge now. */
+  last: Record<string, number>
+  /** Which judges fit its agents, and those that do so only since `before` (EVA-2). */
+  proposal: JudgeProposal[]
+  isNew: string[]
+  /** The judges that said how bad a finding is in `before`, by the names of their files. */
+  said: string[]
+  /** The agents by their ids. */
+  titles: Record<string, string>
+  seesPeople: string | null
 }
 
 export type TestsResult<T extends TestsTask> = T extends { task: 'overview' }
@@ -182,13 +192,14 @@ function problemOf(pkg: AgentPackage, tests: StudioTested, decision: Fields): st
 
 // ── judges ───────────────────────────────────────────────────────────────────
 
-function judging({ files, locked, report: bytes, hasActive }: Extract<TestsTask, { task: 'judging' }>): Judging {
+function judging({ files, locked, report: bytes, hasActive, before = null }: Extract<TestsTask, { task: 'judging' }>): Judging {
   const { pkg } = open(files)
   const tests = [...Object.values(pkg.tests), ...(locked as unknown as PackageTest[])]
   const planned = plannedJudges(pkg, tests)
   const read = bytes && readReport(bytes)
   const report = read?.ok ? read.report : null
   const last = costOfEach((report?.parts ?? []).flatMap(({ cases }) => cases.flatMap(({ runs }) => runs.flatMap(({ judges = [] }) => judges.map(({ judge, asked, cost_usd: costUsd }) => ({ judge, asked, costUsd }))))))
+  const [proposal, then] = [proposeJudges(pkg), before && open(before).pkg]
   // as `test --release` runs them: all cases with each model, in the active version too, and once more with one agent in the place of a team
   const rounds = (report?.parts.length ?? 1) * (hasActive ? 2 : 1) + (teamsOf(pkg).length > 0 ? 1 : 0)
   return {
@@ -198,6 +209,8 @@ function judging({ files, locked, report: bytes, hasActive }: Extract<TestsTask,
     tests: new Set(planned.flatMap(({ tests: ids }) => ids)).size,
     runs: START_RULES.runs * rounds,
     planned: planned.map(({ judge: { id }, tests: ids }) => ({ judge: id, answers: ids.length, each: Object.hasOwn(last, id) ? last[id]! : null })),
+    last, proposal, isNew: then ? [...newSince(proposal, then)] : [], said: Object.values(then?.judges ?? {}).flatMap(({ id, severity }) => (severity ? [id] : [])), seesPeople: seesPeople(pkg),
+    titles: Object.fromEntries(Object.values(pkg.agents).map(({ id, title }) => [id, title])),
   }
 }
 

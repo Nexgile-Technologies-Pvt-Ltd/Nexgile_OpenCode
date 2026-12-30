@@ -42,6 +42,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
+import { GUEST_ORGS_ROUTES } from './guest-orgs.ts'
 import { TokenBody } from './invitations.ts'
 import { EvidenceCheck, EvidenceCheckQuery } from './specs-evidence.ts'
 import { APPROVAL_LIMITS, ApprovalStepId, ApproveContract, EARLIER_APPROVALS, SpecPhaseSchema } from './specs-approvals.ts'
@@ -53,10 +54,6 @@ import { AcceptRestricted } from './specs-restricted.ts'
 export const GUEST_ROLES = ['approver', 'commenter', 'viewer'] as const
 export type GuestRole = (typeof GUEST_ROLES)[number]
 export const GuestRoleSchema = z.enum(GUEST_ROLES)
-
-/** What a guest may do in a whole project (SGN-10), highest first. Its Owners and Admins are members, always. */
-export const GUEST_PROJECT_ROLES = ['editor', 'commenter', 'viewer'] as const
-export type GuestProjectRole = (typeof GUEST_PROJECT_ROLES)[number]
 
 /** Every role an access of a guest can have: an Editor of a whole project, an Approver of a document or spec. */
 export const GUEST_GRANT_ROLES = ['editor', ...GUEST_ROLES] as const
@@ -302,9 +299,6 @@ export type GuestInvitationLookup = z.infer<typeof GuestInvitationLookup>
 export const GuestInvitationAccepted = z.strictObject({ orgId: Id, orgSlug: z.string().max(100), documentId: Id.nullable(), /** SGN-10: the project they have a role on. */ projectKey: z.string().max(20).optional(), questionSetId: Id.nullable() })
 export type GuestInvitationAccepted = z.infer<typeof GuestInvitationAccepted>
 
-export const GuestOrgs = z.strictObject({ items: z.array(z.strictObject({ orgId: Id, slug: z.string().max(100), name: z.string().max(200), /** SGN-10: the projects they have a role on, by name. */ projects: z.array(z.strictObject({ id: Id, key: z.string().max(20), name: z.string().max(200), role: z.enum(GUEST_PROJECT_ROLES), endsOn: Day })).max(100).optional() })).max(100) })
-export type GuestOrgs = z.infer<typeof GuestOrgs>
-
 /**
  * Where the approval of a guest's document stands for them, for an Approver of a document that is the text of a phase:
  * `turn`: it waits for them; `waiting`: others come first (`waitingFor`, step names); `given`: they approved it;
@@ -441,7 +435,7 @@ export const GUEST_ROUTES = {
   'guests.updateSettings': defineRoute({ id: 'guests.updateSettings', method: 'PUT', path: '/api/v1/orgs/:orgId/guest-settings', params: OrgParams, body: UpdateGuestSettingsBody, response: GuestSettings, ...session }),
   'guest.invitations.lookup': defineRoute({ id: 'guest.invitations.lookup', method: 'POST', path: '/api/v1/guest-invitations/lookup', body: TokenBody, response: GuestInvitationLookup, auth: 'session', scope: 'user' }),
   'guest.invitations.accept': defineRoute({ id: 'guest.invitations.accept', method: 'POST', path: '/api/v1/guest-invitations/accept', body: TokenBody, response: GuestInvitationAccepted, auth: 'session', scope: 'user' }),
-  'guest.orgs': defineRoute({ id: 'guest.orgs', method: 'GET', path: '/api/v1/me/guest-orgs', response: GuestOrgs, auth: 'session', scope: 'user' }),
+  ...GUEST_ORGS_ROUTES,
   'guest.documents.list': defineRoute({ id: 'guest.documents.list', method: 'GET', path: '/api/v1/orgs/:orgId/guest/documents', params: OrgParams, response: GuestDocuments, ...session }),
   'guest.documents.get': defineRoute({ id: 'guest.documents.get', method: 'GET', path: DOCUMENT, params: DocumentParams, response: GuestDocumentDetail, ...session }),
   'guest.documents.approve': defineRoute({ id: 'guest.documents.approve', method: 'POST', path: `${DOCUMENT}/approve`, params: DocumentParams, body: GuestApproveBody, response: GuestDocumentDetail, ...session }),

@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
 import { textsOf } from '../../i18n/all.ts'
 import type { Filter } from '../filter.ts'
-import { type Choices, edgeIn, filterWords, isUnchanged, linesOfCount, linesOfTime, spanIn, timeWords } from '../find-words.ts'
+import { type Choices, edgeIn, filterWords, isUnchanged, linesOfCount, linesOfTime, timeWords } from '../find-words.ts'
+import { spanIn } from '../times.ts'
 import { amountIn, lengthIn } from '../lengths.ts'
 
 const [en, de] = [textsOf('en'), textsOf('de')]
@@ -10,7 +11,7 @@ const plain = (text: string): string => text.replace(/[\u00A0\u2009\u202F]/g, ' 
 
 const CHOICES: Choices = {
   packages: [{ id: 'bookings', title: 'Bookings', workflows: [{ id: 'pay', title: 'Pay once' }], agents: [], tools: [{ id: 'get-invoice', title: 'Read an invoice' }], releases: [{ id: 'r1', version: '1.2.0' }] }],
-  who: [{ id: 'p1', kind: 'person', name: 'Ada Example' }], startedBy: ['person'], models: ['own/made-up'], errors: ['unavailable'], costCentres: [{ id: '4711', title: 'Service' }, { id: '99', title: null }, { id: '-', title: null }], tags: ['x'],
+  who: [{ id: 'p1', kind: 'person', name: 'Ada Example' }], startedBy: ['person'], models: ['own/made-up'], errors: ['unavailable'], costCentres: [{ id: '4711', title: 'Service' }, { id: '99', title: null }, { id: '-', title: null }], channels: [], languages: [], tags: ['x'],
 }
 
 test('a length has the two largest parts, and no more than a person reads', () => {
@@ -60,7 +61,7 @@ test('a filter is one line with the names of what has an id, and what nobody kno
   expect([said({ proof: 'texts' }), said({ proof: 'faults' }, de)]).toEqual(['At any time · A text in which something was found', 'Jederzeit · Eine Störung, und was danach kam'])
   // a field that was taken away
   expect(said({ last: '7d', search: undefined } as Filter)).toBe('Last 7 days')
-  expect(said({ state: 'done,canceled', tag: 'a\u202Eb' })).toBe('At any time · Done, Broken off · a[U+202E]b')
+  expect(said({ state: 'done,canceled', tag: 'a\u202Eb' })).toBe('At any time · Done or Broken off · a[U+202E]b')
 })
 
 test('a view is unchanged while the filter asks for the same, whatever somebody searches for', () => {

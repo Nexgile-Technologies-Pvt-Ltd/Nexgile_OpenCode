@@ -1,20 +1,22 @@
 /** Starts with the real store, releases and content checks on a PostgreSQL of this machine. The engine only notes what it gets, and the test moves the clock. */
 import { SQL } from 'bun'
 import { BudgetDesk, type Budgets } from '../../budgets/index.ts'
-import { createContentChecks, DEFAULT_CONTENT_POLICY, hidesInNames, StoredPolicies, storedHiddenValues, type ContentPolicy } from '../../content-checks/index.ts'
+import { createContentChecks, DEFAULT_CONTENT_POLICY, hidesInNames, holdsNotKept, StoredPolicies, storedHiddenValues, type ContentPolicy } from '../../content-checks/index.ts'
 import type { AskedForStart, AskForStart, DurableEngine, EventFound } from '../../contracts/index.ts'
 import { AddressDesk, AddressDoor, type EventAddress, placeOfAddress } from '../../event-addresses/index.ts'
 import { BroughtFiles, type FetchFile, Files, type FileRules, USUAL_FILE_RULES } from '../../files/index.ts'
 import type { RunStart } from '../../interpreter/index.ts'
-import type { RuntimeKeys } from '../../record/index.ts'
+import { type RuntimeKeys, StoredRunRecord } from '../../record/index.ts'
 import { StoredReleases } from '../../releases/index.ts'
 import { type TestKey, testKey, testRelease } from '../../releases/testing/index.ts'
+import { Repeats } from '../../repeats/index.ts'
 import { type AreaSchedule, placeOfSchedule } from '../../schedules/index.ts'
+import { RunSeries } from '../../series/index.ts'
 import { StoredStops } from '../../stops/index.ts'
-import { addAccessKey, type AreaTx, getRun, listRuns, listTroubles, moveRun, type RunRow, type RunState } from '../../store/index.ts'
+import { addAccessKey, type AreaTx, getRun, listRuns, listTroubles, moveRun, type RunError, type RunRow, type RunState } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { ManualClock } from '../../testing/manual-clock.ts'
-import { AppAsker, AppEventDoor, EventDoor, type EventFromSender, type EventResult, followArea, followAreaAddress, keyOfSecret, ScheduleDesk, Schedules, signatureOf, StartKeeper, Starts, type StartRequest, type StartResult, type StartsOptions } from '../index.ts'
+import { AppAsker, AppEventDoor, EventDoor, type EventFromSender, type EventResult, followArea, followAreaAddress, keyOfSecret, type RunPlaces, ScheduleDesk, Schedules, signatureOf, StartKeeper, Starts, type StartRequest, type StartResult, type StartsOptions } from '../index.ts'
 import { packageOf, workflow } from '../testing/index.ts'
 
 export { workflow } from '../testing/index.ts'
@@ -45,6 +47,9 @@ export interface TestProgram {
   budgets: BudgetDesk
   /** What the page of the schedules asks. */
   schedules: ScheduleDesk
+  /** The runs that failed and are tried again as a whole, and what a person does about them. */
+  series: RunSeries
+  repeats: Repeats
   /** Where events come in when the area has the part `event_addresses`, and what its page asks. */
   door: AddressDoor
   addresses: AddressDesk
@@ -90,10 +95,16 @@ export class TestArea {
   passesOn: string[] = []
   /** The area has the part `schedules`. */
   looksAfterSchedules = false
+  /** The storage of the whole Runtime has room. */
+  hasRoom = true
   /** Where an address names no limit of its own. */
   mostOfAnEvent = 1024 * 1024
   /** Null: the area has the part not at all. */
   budgets: Budgets | null = null
+  /** The areas of its Runtime, over which a limit of a unit in Studio counts. */
+  readonly together: string[] = []
+  /** When Studio should have heard that a share is not enough. */
+  readonly shorts: Date[] = []
   /** Dollars for a million tokens of its dearest model. */
   dearest = { input: '10', output: '50' }
   /** Null: runs of this area begin without files, as before there were any. */
@@ -119,6 +130,7 @@ export class TestArea {
     private readonly key: TestKey,
   ) {
     this.files = new Files({ store: world.t.store, keys: KEYS, clock, rulesOf: () => this.fileRules ?? USUAL_FILE_RULES, onError: (error) => void this.program.warnings.push(String(error)) })
+    this.together.push(id)
     this.releases = this.newReleases()
     this.program = this.newProgram()
   }
@@ -128,7 +140,7 @@ export class TestArea {
   }
 
   /** `isNewProcess`: it has read no release yet. `isTest`: it is that of a developer. */
-  newProgram({ isNewProcess = false, isTest = false, onNew, keys = KEYS }: { isNewProcess?: boolean; isTest?: boolean; onNew?: StartsOptions['onNew']; keys?: RuntimeKeys } = {}): TestProgram {
+  newProgram({ isNewProcess = false, isTest = false, onNew, keys = KEYS, places }: { isNewProcess?: boolean; isTest?: boolean; onNew?: StartsOptions['onNew']; keys?: RuntimeKeys; places?: RunPlaces } = {}): TestProgram {
     const { store } = this.world.t
     const { clock } = this
     const releases = isNewProcess ? this.newReleases() : this.releases
@@ -149,31 +161,36 @@ export class TestArea {
     }
     const log = { warn: (event: string, details: object) => void warnings.push(`${event} ${JSON.stringify(details)}`) }
     const budgets = new BudgetDesk({
-      store, clock, releases, budgetsOf: (areaId) => (areaId === this.id ? this.budgets : null), dearestOf: () => this.dearest, onMore: () => keeper.wake(),
+      store, clock, releases, budgetsOf: (areaId) => (this.together.includes(areaId) ? this.budgets : null), areas: this.together, onShort: () => void this.shorts.push(clock.now()), dearestOf: () => this.dearest, onMore: () => keeper.wake(),
       limitsOf: () => ({ budgetOf: ({ money, tokens }) => ({ costUsd: money.amount, tokens: tokens ?? null }), mostTokens: () => 1_000_000 }),
     })
     const keeper: StartKeeper = new StartKeeper({
       store, engine, clock, log, isTest, budgets,
       cancel: ({ runId, reason }) => this.inArea((tx) => moveRun(tx, runId, { from: ['queued'], to: 'canceled', at: clock.now(), error: { code: 'canceled', message: reason } })),
       startSchedules: (areaId) => schedules.startDue(areaId),
+      tryAgain: (areaId) => series.round(areaId),
       openAnswers: () => program.openAnswers,
+      places,
     })
     const policies = new StoredPolicies({ store, ofArea: () => this.policy, load: (...args) => releases.load(...args) })
     const policyOf = (...args: Parameters<StoredPolicies['of']>) => policies.of(...args)
     // a service that knows no name by itself: an area that hides names needs one
     const meanings = { find: async (texts: readonly string[]) => texts.map(() => []), harms: async (texts: readonly string[]) => texts.map(() => []), whyNot: async () => null, close: async () => {} }
     const content = createContentChecks({ values: storedHiddenValues({ store, keys }), policyOf, meanings })
-    const starts = new Starts({ store, releases, content, hidesInName: hidesInNames(policyOf, meanings), keys, clock, passesOn: () => this.passesOn, files: { isOn: () => this.fileRules !== null, whenAllLookedAt: this.files.whenAllLookedAt.bind(this.files), broughtBy: (areaId, by) => new BroughtFiles(this.files, (...args) => this.fetchFile(...args), areaId, by) }, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), budgets, isTest, onNew })
+    const starts = new Starts({ store, releases, content, hidesInName: hidesInNames(policyOf, meanings), keys, clock, passesOn: () => this.passesOn, files: { isOn: () => this.fileRules !== null, whenAllLookedAt: this.files.whenAllLookedAt.bind(this.files), broughtBy: (areaId, by) => new BroughtFiles(this.files, (...args) => this.fetchFile(...args), areaId, by) }, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), budgets, isTest, onNew, triesAgain: () => this.looksAfterSchedules })
     const stops = new StoredStops({ store, clock, record: { appendIn: () => Promise.reject(new Error('Nothing is written down here')) } })
+    const record = new StoredRunRecord({ store, keys, clock })
+    const repeats: Repeats = new Repeats({ store, record, releases, content, clock, budgets, room: { hasRoom: () => this.hasRoom }, isTest, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), onRepeated: (tx, runs) => series.repeated(tx, runs) })
+    const series = new RunSeries({ store, clock, repeats, releases, stops, isOn: () => this.looksAfterSchedules, log: { ...log, info: () => {} } })
     const schedules = new Schedules({ store, clock, starts, stops, keepsHistory: () => this.looksAfterSchedules, log })
     const asker = new AppAsker({ store, clock, starts, stops, // a program looks after all areas, also after those of the tests before
       happened: (ask, signal) => (ask.areaId === this.id ? this.happened(ask, signal) : Promise.resolve({ ok: false, code: 'elsewhere', message: 'Another test has this area.' })), lookAtAccount: async (_area, connection) => this.lookedAt.push(connection), whyNotApp: (name, app) => this.whyNotApp(name, app), log })
     const appDoor = new AppEventDoor({ store, clock, starts, asker, read: (_area, _connection, _sent, waiting) => this.proven(waiting), answerTo: async (_area, _connection, { question = null }) => question })
-    const eventDoor = new EventDoor({ store, clock, starts, secretsOf: (_, trigger) => this.secrets.get(trigger) ?? [] })
-    const secretsOf = (_: string, trigger: string) => this.secrets.get(trigger) ?? []
-    const door = new AddressDoor({ store, clock, starts, keys, hidesInName: hidesInNames(policyOf, meanings), secretsOf, mostOf: () => this.mostOfAnEvent })
+    const eventDoor = new EventDoor({ store, clock, starts, secretsOf: (_, trigger) => (this.secrets.get(trigger) ?? []).map((read) => async () => [await read()]) })
+    const secretsOf = (_: string, trigger: string) => (this.secrets.get(trigger) ?? []).map((read) => async () => [await read()])
+    const door = new AddressDoor({ store, clock, starts, keys, hidesInName: hidesInNames(policyOf, meanings), holdsNotKept: holdsNotKept(policyOf, meanings), secretsOf, mostOf: () => this.mostOfAnEvent })
     const addresses = new AddressDesk({ store, clock, releases, door, content, keys, hasSecretInFile: (_, trigger) => secretsOf(_, trigger).length > 0 })
-    return Object.assign(program, { keeper, starts, eventDoor, asker, appDoor, budgets, schedules: new ScheduleDesk({ store, clock, releases, starts, stops }), door, addresses })
+    return Object.assign(program, { keeper, starts, eventDoor, asker, appDoor, budgets, schedules: new ScheduleDesk({ store, clock, releases, starts, stops, series }), series, repeats, door, addresses })
   }
 
   /** Installs and activates a package of these files. Without a workflow of its own, it has `returns`. `head`: more of `agent-package.yaml`. */
@@ -236,8 +253,8 @@ export class TestArea {
   }
 
   /** The run is over, as the interpreter would write it. */
-  async end(runId: string, to: RunState = 'done'): Promise<void> {
-    if (!(await this.inArea((tx) => moveRun(tx, runId, { from: ['queued', 'running', 'waiting'], to, at: this.clock.now() })))) throw new Error('The run was over before')
+  async end(runId: string, to: RunState = 'done', error?: RunError): Promise<void> {
+    if (!(await this.inArea((tx) => moveRun(tx, runId, { from: ['queued', 'running', 'waiting'], to, at: this.clock.now(), ...(error && { error }) })))) throw new Error('The run was over before')
   }
 
   async troubles(): Promise<Array<{ code: string; about: object; message: string; times: number }>> {

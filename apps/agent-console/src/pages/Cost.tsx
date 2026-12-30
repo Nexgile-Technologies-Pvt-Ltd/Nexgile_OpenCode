@@ -1,23 +1,24 @@
 /**
  * `areas/<area>/cost`: what the calls of models cost, day by day and by agent, workflow and model. The days stand in the address (docs/agents/console.md).
- * In an area with budgets they stand below it, and `areas/<area>/cost/budgets` opens the page there. In one with the reports of its use, the page
- * shows a month (`usage/pages/MonthOfCost.tsx`), and the days when the address asks for them.
+ * In an area with limits, those that are nearest to their end stand beside it, and `areas/<area>/cost/budgets`, where they all stood before, leads to
+ * the page Limits. In one with the reports of its use, the page shows those (`usage/pages/Use.tsx`), and the days when the address asks for them.
  */
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { CHOICES, daysOf, MOST_DAYS, periodOf, type Cost as Sum, type Costs, type Period } from '../agents/cost.ts'
 import { DayChart } from '../agents/pages/DayChart.tsx'
 import { StopButton } from '../agents/pages/StopButton.tsx'
 import { maySetStops, useStops } from '../agents/pages/StopsThatHold.tsx'
 import { dollarsIn } from '../agents/words.ts'
-import { AroundBudgets, BUDGETS_ID } from '../budgets/pages/AroundBudgets.tsx'
 import { Beside } from '../budgets/pages/Beside.tsx'
+import { LimitsCard } from '../budgets/pages/LimitsCard.tsx'
+import { stoppedParts } from '../budgets/words.ts'
 import { Section } from '../inbox/pages/parts.tsx'
 import { areaPath } from '../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../state/console.tsx'
 import { ANY_MODEL, type Filter } from '../runs/filter.ts'
-import { MonthOfCost } from '../usage/pages/MonthOfCost.tsx'
+import { asksForDays } from '../usage/asked.ts'
 import { RunsOf } from '../usage/pages/RunsOf.tsx'
-import { asksForDays } from '../usage/report.ts'
+import { Use } from '../usage/pages/Use.tsx'
 import { runsPath } from '../usage/runs.ts'
 import { Button } from '../ui/Button.tsx'
 import { FIELD } from '../ui/field.ts'
@@ -37,22 +38,35 @@ const FIRST_ROWS = 20
 export function Cost(props: ConsolePageProps) {
   const { address } = useConsole()
   const { area, me, rest: [part] } = props
+  const isMoved = part === 'budgets' && (area.features?.includes('budgets') ?? false)
+  useEffect(() => {
+    if (isMoved) address.go(areaPath(area.id, 'limits'), { replace: true, isByPerson: true })
+  }, [isMoved])
+  if (isMoved) return null
   if (!area.features?.includes('usage') || asksForDays(address.query())) return <DaysOfCost {...props} />
+  return <Use area={area} me={me} around={({ report, cards }) => <AroundUse area={area} report={report} cards={cards} />} />
+}
+
+function AroundUse({ area, report, cards }: { area: AreaOfMe; report: ReactNode; cards: ReactNode }) {
+  const hasLimits = area.features?.includes('budgets') ?? false
+  const known = useAnswer('budgets.list', { params: { area: area.id } }, { waits: !hasLimits })
+  const isStopped = known.data?.budgets.some((budget) => stoppedParts(budget).length > 0) ?? false
+  const card = hasLimits && <LimitsCard area={area} known={known} />
   return (
-    <MonthOfCost
-      area={area}
-      me={me}
-      around={({ month, beside, end }) => (
-        <WithBudgets area={area} me={me} isWanted={part === 'budgets'} beside={beside} end={end}>
-          <NearLimits area={area.id} />
-          <div>{month}</div>
-        </WithBudgets>
-      )}
-    />
+    <div className="space-y-6">
+      {/* what holds something back has to be known before the numbers */}
+      {hasLimits && isStopped && <div className="max-w-xl">{card}</div>}
+      <NearLimits area={area.id} />
+      <div>{report}</div>
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        {cards}
+        {!isStopped && card}
+      </div>
+    </div>
   )
 }
 
-function DaysOfCost({ area, me, rest: [part] }: ConsolePageProps) {
+function DaysOfCost({ area, me }: ConsolePageProps) {
   const { t } = useTexts()
   const { address } = useConsole()
   usePlace()
@@ -68,7 +82,7 @@ function DaysOfCost({ area, me, rest: [part] }: ConsolePageProps) {
       known={now}
       actions={
         <div className="flex flex-wrap gap-2 empty:hidden">
-          {area.features?.includes('budgets') && <LinkButton to={`${areaPath(area.id, 'cost', 'budgets')}${asked.size > 0 ? `?${asked.toString()}` : ''}`} onClick={() => document.getElementById(BUDGETS_ID)?.focus()}>{t('problems.to.cost')}</LinkButton>}
+          {area.features?.includes('budgets') && <LinkButton to={areaPath(area.id, 'limits')}>{t('problems.to.cost')}</LinkButton>}
           {maySetStops(area.roles) && (
             <span data-tour-at="stop" className="inline-flex">
               <StopButton area={area.id} me={me} targets={[{ covers: 'area', id: null, name: t('agents.stop.covers.area', { name: area.name }), openRuns: null }]} stops={stops} onStopped={() => void stops.refresh()} />
@@ -78,10 +92,8 @@ function DaysOfCost({ area, me, rest: [part] }: ConsolePageProps) {
       }
     >
       {period !== null && now.data && (
-        <WithBudgets
+        <WithLimits
           area={area}
-          me={me}
-          isWanted={part === 'budgets'}
           end={
             <p className="text-label text-secondary">
               {t('agents.cost.zone', { zone: now.data.timeZone })} {t('agents.cost.what')}{area.features?.includes('runs') && <> {t('usage.runs.more')}</>}
@@ -101,22 +113,35 @@ function DaysOfCost({ area, me, rest: [part] }: ConsolePageProps) {
             <WhichDays key={asked.toString()} area={area.id} today={now.data.today} period={period} asked={asked} />
             {period === 'order' || period === 'long' ? <Notice kind="bad">{t(`agents.cost.${period}`, { most: MOST_DAYS })}</Notice> : <OfPeriod area={area} period={period} today={now.data.today} />}
           </div>
-        </WithBudgets>
+        </WithLimits>
       )}
     </Page>
   )
 }
 
-function WithBudgets({ children, end, ...rest }: Parameters<typeof AroundBudgets>[0]) {
-  if (rest.area.features?.includes('budgets')) return <AroundBudgets end={end} children={children} {...rest} />
-  if (rest.beside) {
-    return (
-      <Beside after={rest.beside}>
-        {children}
-        {end}
-      </Beside>
-    )
-  }
+interface AroundCost {
+  area: AreaOfMe
+  children: ReactNode
+  /** Below the cost. */
+  end: ReactNode
+}
+
+const WithLimits = (props: AroundCost) => (props.area.features?.includes('budgets') ? <BesideLimits {...props} /> : <AroundTheCost {...props} />)
+
+/** What holds something back has to be known first, so on a narrow page it stands above the cost. */
+function BesideLimits({ area, children, end }: AroundCost) {
+  const known = useAnswer('budgets.list', { params: { area: area.id } })
+  const isStopped = known.data?.budgets.some((budget) => stoppedParts(budget).length > 0) ?? false
+  const card = <LimitsCard area={area} known={known} />
+  return (
+    <Beside first={isStopped && card} hasFirst={isStopped} after={!isStopped && card}>
+      {children}
+      {end}
+    </Beside>
+  )
+}
+
+function AroundTheCost({ children, end }: AroundCost) {
   return (
     <div className="max-w-3xl space-y-8">
       {children}
@@ -125,7 +150,6 @@ function WithBudgets({ children, end, ...rest }: Parameters<typeof AroundBudgets
   )
 }
 
-/** The agents of which at least 80 % of a limit is used. Their pages say of which one. */
 function NearLimits({ area }: { area: string }) {
   const { t } = useTexts()
   const { data } = useAnswer('agents.list', { params: { area }, query: { only: 'limits' } })

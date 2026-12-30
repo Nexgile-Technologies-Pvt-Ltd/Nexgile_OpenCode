@@ -18,8 +18,10 @@ import { OUTSIDE_PLACES } from '../kinds.ts'
 import { type MeaningFinder, MeaningsAway } from '../meaning/finder.ts'
 import type { OutsideCheck } from '../outside-checks.ts'
 import { personOf } from '../persons.ts'
+import type { SaidBefore } from '../fit/talk.ts'
 import type { ContentPolicy } from '../policy.ts'
 import { signsIn, withoutForeignSigns } from '../signs.ts'
+import { type SaysTopics, tryFit } from './try-fit.ts'
 
 export interface TryTextOptions {
   /** What holds for the text (`rulesForText`). */
@@ -29,6 +31,10 @@ export interface TryTextOptions {
   outside?: readonly OutsideCheck[]
   /** What the rules ask for and nobody looks for here, as the caller knows it. */
   gaps?: readonly TriedGap[]
+  /** What was said before the text, the oldest first (GRD-5). */
+  before?: readonly SaidBefore[]
+  /** Says to which topics of an agent the text belongs. Left out: nobody can here. */
+  topics?: SaysTopics
   /** For the servers, which can have rules of their own for an area. */
   areaId?: string
   signal?: AbortSignal
@@ -92,6 +98,9 @@ export async function tryText({ text, place }: { text: string; place: ContentPla
   const last = looked.at(-1)!
   const verdicts = looked.map(({ answer }) => answer.verdict)
   const { found, more } = finds.list(text)
+  // an agent hears nothing of what was stopped before it
+  const goesOn = place === 'input' && !verdicts.includes('refuse') && looked.every(({ waitsFor }) => waitsFor.length === 0)
+  const fit = goesOn ? await tryFit({ text: first.answer.value, reads: last.answer.value, before: options.before ?? [], policy: options.policy, topics: options.topics, signal }) : undefined
   return {
     verdict: verdicts.includes('refuse') ? 'refuse' : looked.some(({ waitsFor }) => waitsFor.length > 0) ? 'wait' : verdicts.includes('ask') ? 'ask' : 'pass',
     raises: looked.some(({ answer }) => answer.raisesApproval),
@@ -100,6 +109,7 @@ export async function tryText({ text, place }: { text: string; place: ContentPla
     more,
     gaps: [...[...away].map(([gap, why]): TriedGap => ({ gap, why })), ...gapsOf(looked, options.policy), ...gaps].slice(0, MOST_GAPS),
     tookMs: Math.round((performance.now() - began) * 10) / 10,
+    ...(fit && { fit }),
   }
 }
 

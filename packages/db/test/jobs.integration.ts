@@ -205,6 +205,23 @@ describe('claiming', () => {
     expect((await jobRow(id)).status).toBe('done')
   })
 
+  test('a claim whose answer was lost: its jobs are put back at once, without an attempt, and no others are', async () => {
+    const queue = createJobQueue(t.db)
+    const ids: string[] = []
+    for (let i = 0; i < 4; i++) ids.push(await queue.enqueue({ kind: 'test.lost', payload: { i }, maxAttempts: 1 }))
+    const [known] = await queue.claim('worker', ['test.lost'], 1, 300)
+    const lost = await queue.claim('worker', ['test.lost'], 2, 300)
+    const [others] = await queue.claim('other', ['test.lost'], 1, 300)
+    expect(await queue.giveBack('worker', [known!.id])).toBe(2)
+    expect(await queue.giveBack('worker', [known!.id])).toBe(0)
+    const again = await queue.claim('worker', ['test.lost'], 4, 300)
+    expect(again.map((j) => [j.id, j.attempt]).sort()).toEqual(lost.map((j) => [j.id, 1] as [string, number]).sort())
+    for (const j of again) expect(await queue.complete(j.id, 'worker')).toBe(true)
+    expect(await queue.complete(known!.id, 'worker')).toBe(true)
+    expect(await queue.complete(others!.id, 'other')).toBe(true)
+    expect(await queue.giveBack('worker', [])).toBe(0)
+  })
+
   test('a heartbeat keeps the lock; only the holder can extend it', async () => {
     const queue = createJobQueue(t.db)
     const id = await queue.enqueue({ kind: 'test.heartbeat', payload: {} })

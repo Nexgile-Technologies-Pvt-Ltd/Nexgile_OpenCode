@@ -1,0 +1,40 @@
+{
+"lines": {
+  "GET /supervisoryOrganizations": {"200":{"data":[{"code":"text","descriptor":"text","href":"text","id":"text","manager?":{"descriptor":"text","id":"text"},"name":"text","workers":"text"}],"total":"number"}},
+  "GET /supervisoryOrganizations/{unit}": {"200":{"code":"text","descriptor":"text","href":"text","id":"text","manager":{"descriptor":"text","id":"text"},"name":"text","workers":"text"}},
+  "GET /workers": {"200":{"data":[{"businessTitle":"text","descriptor":"text","href":"text","id":"text","isManager":"yes_no","primarySupervisoryOrganization":{"descriptor":"text","href":"text","id":"text"},"primaryWorkEmail":"text","primaryWorkPhone":"text"}],"total":"number"}},
+  "GET /workers/me": {"200":{"businessTitle":"text","dateOfBirth":"text","descriptor":"text","href":"text","id":"text","isManager":"yes_no","location":{"descriptor":"text","id":"text"},"primarySupervisoryOrganization":{"descriptor":"text","href":"text","id":"text"},"primaryWorkAddressText":"text","primaryWorkEmail":"text","primaryWorkPhone":"text","yearsOfService":"number"}},
+  "GET /workers/{person}": {"200":{"businessTitle":"text","dateOfBirth":"text","descriptor":"text","href":"text","id":"text","isManager":"yes_no","location":{"descriptor":"text","id":"text"},"primarySupervisoryOrganization":{"descriptor":"text","href":"text","id":"text"},"primaryWorkAddressText":"text","primaryWorkEmail":"text","primaryWorkPhone":"text","yearsOfService":"number"}},
+  "GET /workers/{person}/directReports": {"200":{"data":[{"businessTitle":"text","descriptor":"text","href":"text","id":"text","isManager":"yes_no","primarySupervisoryOrganization":{"descriptor":"text","href":"text","id":"text"},"primaryWorkEmail":"text","primaryWorkPhone":"text"}],"total":"number"}},
+  "GET @absences /balances": {"200":{"data":[{"absencePlan?":{"descriptor":"text","id":"text"},"category":{"descriptor":"text","id":"text"},"effectiveDate":"text","quantity":"number","unit":{"descriptor":"text","id":"text"},"worker":{"descriptor":"text","id":"text"}}],"total":"number"}},
+  "GET @absences /workers/{person}/eligibleAbsenceTypes": {"200":{"data":[{"absenceReasons":[{"descriptor":"text","id":"text"}],"additionalFields":[],"category":{"descriptor":"text","id":"text"},"dailyDefaultQuantity":"number","descriptor":"text","displayStartAndEndTime":"yes_no","id":"text","position":[{"descriptor":"text","id":"text"}],"positionBased":"yes_no","reasonRequired":"yes_no","startAndEndTimeRequired":"yes_no","unitOfTime":{"descriptor":"text","id":"text"}}],"total":"number"}},
+  "GET @absences /workers/{person}/leavesOfAbsence": {"200":{"data":[],"total":"number"}},
+  "GET @absences /workers/{person}/timeOffDetails": {"200":{"data":[{"comment":"text","date":"text","quantity":"number","status":{"descriptor":"text","id":"text"},"timeOffType":{"descriptor":"text","id":"text"},"unit":{"descriptor":"text","id":"text"},"worker":{"descriptor":"text","id":"text"}}],"total":"number"}},
+  "GET @absences /workers/{person}/validTimeOffDates": {"200":{"data":[{"dailyDefaultQuantity":"number","date":"text","unit":{"descriptor":"text","id":"text"}}],"total":"number"}},
+  "GET @processes /events": {"200":{"data":[{"completedDate?":"text","creationDate":"text","descriptor":"text","effectiveDate":"text","for":{"descriptor":"text","id":"text"},"id":"text","initiator":{"descriptor":"text","id":"text"},"overallBusinessProcess":{"descriptor":"text","id":"text"},"status":{"descriptor":"text","id":"text"},"subBusinessProcesses":[]}],"total":"number"}},
+  "GET @processes /events/{request}": {"200":{"completedDate?":"text","creationDate":"text","descriptor":"text","effectiveDate":"text","for":{"descriptor":"text","id":"text"},"id":"text","initiator":{"descriptor":"text","id":"text"},"overallBusinessProcess":{"descriptor":"text","id":"text"},"status":{"descriptor":"text","id":"text"},"subBusinessProcesses":[]}},
+  "GET @processes /events/{request}/comments": {"200":{"data":[{"comment":"text","commentDate":"text","person":{"descriptor":"text","id":"text"}}],"total":"number"}},
+  "GET @processes /events/{request}/inProgressSteps": {"200":{"data":[{"awaitingPersons":[{"descriptor":"text","id":"text"}],"businessProcessStep":{"descriptor":"text","id":"text"},"creationDate":"text","descriptor":"text","id":"text"}],"total":"number"}},
+  "GET @processes /types": {"200":{"data":[{"descriptor":"text","id":"text"}],"total":"number"}},
+  "GET @reports /{owner}/{report}": {"200":null},
+  "POST @absences /workers/{person}/requestTimeOff": {"201":{"businessProcessParameters":{"action":{"id":"text"},"comment":"text","for":{"descriptor":"text","id":"text"},"overallBusinessProcess":{"descriptor":"text","id":"text"},"overallStatus":"text"},"days":[{"dailyQuantity":"number","date":"text","id":"text","timeOffType":{"descriptor":"text","id":"text"}}]}},
+  "POST @processes /events/{request}/cancel": {"201":{"comment":"text","descriptor":"text","id":"text","status":"text"}}
+},
+"ends": {
+  "ask-absence": ["done"],
+  "find-absence-types": ["done"],
+  "find-absences": ["done"],
+  "find-balances": ["done"],
+  "find-people": ["done"],
+  "find-team": ["done"],
+  "find-units": ["done"],
+  "process": ["done"],
+  "read-person": ["done"],
+  "read-report": ["done"],
+  "read-request": ["done"],
+  "read-unit": ["done"],
+  "request-finished": ["done"],
+  "request-started": ["done"],
+  "withdraw-absence": ["done"]
+}
+}

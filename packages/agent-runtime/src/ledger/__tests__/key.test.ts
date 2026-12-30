@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { Turns } from '../../clock/index.ts'
-import type { Json } from '../../contracts/index.ts'
+import type { Json, JsonObject } from '../../contracts/index.ts'
 import { randomFrom } from '../../testing/random.ts'
 import { longestStop } from '../../testing/standstill.ts'
-import { canonicalInTurns, canonicalJson, inputDigest, isUsableKey, keyDigest, largeDigest, sentKey } from '../key.ts'
+import { canonicalInTurns, canonicalJson, inputDigest, isUsableKey, keyDigest, keyPart, largeDigest, sentKey } from '../key.ts'
 
 describe('the key of an attempt', () => {
   test('area, action and each field count, and where one ends', () => {
@@ -20,6 +20,27 @@ describe('the key of an attempt', () => {
     ]
     expect(new Set(keys).size).toBe(keys.length)
     expect(keyDigest('finance', 'book-refund', ['case-1', 'inv-1'])).toBe(keys[0]!)
+  })
+
+  test('a list or a group is the same part when the same values stand in it in the same order, however they are spelled', () => {
+    const cells: JsonObject[] = [{ cell: 'B2', number: '5' }, { cell: 'B3', text: 'Rent' }]
+    const same: Json[] = [[{ number: '5', cell: 'B2' }, { text: ' Rent\u200b', cell: 'Ｂ3' }], [{ cell: 'B2', number: '5', formula: null }, { cell: 'B3', text: 'Rent', was: null }]]
+    for (const other of same) expect(keyPart(other)).toBe(keyPart(cells))
+    const others: Json[] = [cells, cells.toReversed(), cells.slice(0, 1), [...cells, ...cells], [cells], { cells }, [{ cell: 'B2', number: '6' }, cells[1]!], [{ cell: 'B2', text: '5' }, cells[1]!], [{ cell: 'B2', number: 5 }, cells[1]!], ['B2', '5'], ['B2,5'], ['B', '2,5']]
+    expect(new Set(others.map(keyPart)).size).toBe(others.length)
+    // a single value is as it was
+    expect(['a', 5, true, null].map((one) => keyPart(one))).toEqual(['a', '5', 'true', 'null'])
+  })
+
+  test('a list in which nothing stands is no key, and a long one is short beside the attempt', () => {
+    for (const nothing of [[], {}, [null], [[], {}], { cells: [] }, [{ cell: null }]] as Json[]) expect([keyPart(nothing), isUsableKey([keyPart(nothing)])]).toEqual(['', false])
+    // an empty text is a value: "make this cell empty"
+    expect(keyPart([{ cell: 'A1', text: '' }])).toBe('[{"cell":"A1","text":""}]')
+    const long = Array.from({ length: 10_000 }, (_, n) => ({ cell: `A${n}`, text: `secret ${n}` }))
+    const begun = performance.now()
+    expect(keyPart(long)).toMatch(/^sha256:[0-9a-f]{64}$/)
+    expect(performance.now() - begun).toBeLessThan(1_000)
+    expect(keyPart(long)).not.toBe(keyPart(long.with(9_999, { cell: 'A9999', text: 'another' })))
   })
 
   test('another spelling of the same number is the same key, and what a system can tell apart is not', () => {

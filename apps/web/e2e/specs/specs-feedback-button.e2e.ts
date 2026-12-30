@@ -640,10 +640,17 @@ test('BTN-2: pages with components, frames, 20,000 elements, dark, right to left
 
     await open('/large')
     expect(await page.locator('main *').count()).toBeGreaterThan(20_000)
-    const began = Date.now()
-    await takePicture(page)
-    console.log(`[btn-2] a picture of a page with 20,000 elements: ${Date.now() - began} ms`)
-    expect(Date.now() - began).toBeLessThan(5_000)
+    // measured in the page: the trace of a run on GitHub writes such a page down before and after each press, which takes longer than the picture
+    const took = await windowOf(page).locator('#picture').evaluate(async (press: HTMLButtonElement) => {
+      const root = press.getRootNode() as ShadowRoot
+      const began = performance.now()
+      press.click()
+      while (!root.querySelector('#cover')) await new Promise((next) => setTimeout(next, 10))
+      return performance.now() - began
+    })
+    await expect(windowOf(page).locator('#cover')).toBeVisible()
+    console.log(`[btn-2] a picture of a page with 20,000 elements: ${Math.round(took)} ms`)
+    expect(took).toBeLessThan(5_000)
 
     await open('/dark')
     expect(await windowOf(page).locator('.panel').evaluate((one) => getComputedStyle(one).backgroundColor)).toBe('rgb(28, 34, 33)')
@@ -830,7 +837,8 @@ test('BTN-2: the keyboard, axe in light and dark, six languages, own words and a
           const found = document.documentElement.scrollWidth > innerWidth ? ['the page'] : []
           if (panel.scrollWidth > panel.clientWidth) found.push('the window')
           const box = panel.getBoundingClientRect()
-          if (box.x < 0 || box.y < 0 || box.right > innerWidth || box.bottom > innerHeight) found.push(`stands out: ${JSON.stringify(box)}`)
+          // Firefox puts it a hundred-thousandth of a pixel below the edge
+          if (box.x < -.1 || box.y < -.1 || box.right > innerWidth + .1 || box.bottom > innerHeight + .1) found.push(`stands out: ${JSON.stringify(box)}`)
           for (const one of root.querySelectorAll('button, input, a')) if (one.getBoundingClientRect().height < (one.matches('.link') ? 24 : 44)) found.push(`${one.id || one.className} is ${one.getBoundingClientRect().height} high`)
           const pen = document.createElement('canvas').getContext('2d')!
           for (const one of root.querySelectorAll('input')) {

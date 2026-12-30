@@ -53,9 +53,10 @@ const stepsOf = (value: unknown): Step[] => listOf(value).map((step, index) => s
 /** The email and the people outside, with the texts that are there. A question and an approval have the same. */
 export function askingOf({ mail, outside }: Fields): { mail: unknown; outside: unknown } {
   const { people, files } = fieldsOf(outside)
+  const factsIn = (value: unknown) => (Array.isArray(value) ? { facts: value.map((one) => ({ label: '', value: textOf(fieldsOf(one).value) })) } : {})
   const textsIn = (value: unknown) => Object.fromEntries(Object.entries(fieldsOf(value)).filter(([, text]) => typeof text === 'string'))
   return {
-    mail: isFields(mail) ? { texts: Object.fromEntries(Object.entries(fieldsOf(mail.texts)).map(([language, words]) => [language, textsIn(words)])) } : undefined,
+    mail: isFields(mail) ? { texts: Object.fromEntries(Object.entries(fieldsOf(mail.texts)).map(([language, words]) => [language, { ...textsIn(words), ...factsIn(fieldsOf(words).facts) }])) } : undefined,
     // each keeps its place, as a step does
     outside: isFields(outside) ? { people: listOf(people).map(textsIn), files: listOf(files).map(textOf) } : undefined,
   }
@@ -100,6 +101,11 @@ function stepOf(value: Fields, name: string): Step {
     case 'remember':
       step.name = textOf(value.name)
       break
+    case 'keep-in-knowledge':
+      step.key = textOf(value.key)
+      for (const name of ['items', 'name', 'file', 'text']) if (typeof step[name] !== 'string') delete step[name]
+      if (!isFields(value.fields)) delete step.fields
+      break
     case 'classify': {
       step.classes = listOf(value.classes).map(fieldsOf).map((one) => ({ ...one, id: textOf(one.id), title: textOf(one.title), description: textOf(one.description), examples: texts(one.examples) }))
       if (!isFields(value.set_right)) delete step.set_right
@@ -119,6 +125,9 @@ function stepOf(value: Fields, name: string): Step {
       break
     case 'computer':
       step.browser = { ...fieldsOf(value.browser), start: textOf(fieldsOf(value.browser).start), sites: texts(fieldsOf(value.browser).sites) }
+      break
+    case 'workbench':
+      step.workbench = fieldsOf(value.workbench)
       break
     case 'workflow': {
       // one of another package: its shapes stand in the step itself

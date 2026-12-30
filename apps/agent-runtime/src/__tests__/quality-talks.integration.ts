@@ -91,7 +91,7 @@ test('the person who asked marks the answer, sees their own mark and nothing tha
   await talker.answer(asked)
   const path = `/runs/${asked.run}`
   await until('the run is over', async () => (await get(jonas, `${path}/quality`)).mayMark)
-  expect(await get(jonas, `${path}/quality`)).toEqual({ judged: [], marks: [], mayMark: true, ofTables: false, caseTest: null, mayMakeTest: false })
+  expect(await get(jonas, `${path}/quality`)).toEqual({ judged: [], calls: [], talk: [], marks: [], mayMark: true, ofTables: false, caseTest: null, mayMakeTest: false })
   expect((await call(program, jonas, 'PUT', `/api/v1/areas/finance${path}/mark`, { good: false, why: 'I asked for the day' })).status).toBe(204)
   expect(await get(jonas, `${path}/quality`)).toMatchObject({ judged: [], marks: [{ good: false, why: 'I asked for the day', isMine: true }] })
   // an operator hears that somebody was not content, and not in which words

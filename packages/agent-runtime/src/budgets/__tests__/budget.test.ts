@@ -1,8 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 import { dayAfter } from '../../ledger/window.ts'
-import { type Budget, type Budgets, budgetSchema, type BudgetStop, limitOfBudget, packagesOf, sentenceOf, subjectOf, toldOf, whatOf, windowOfBudget } from '../budget.ts'
+import { asksCalls, type Budget, type Budgets, budgetSchema, type BudgetStop, isForEach, limitOfBudget, packagesOf, sentenceOf, subjectOf, toldOf, whatOf, windowOfBudget } from '../budget.ts'
 
 const ZONES = ['Europe/Berlin', 'UTC', 'America/New_York', 'Asia/Kolkata', 'Pacific/Auckland', 'America/St_Johns'] as const
+
+const problemsOf = (value: unknown): string[] => {
+  const read = budgetSchema.safeParse(value)
+  return read.success ? [] : read.error.issues.map(({ path, message }) => `${path.join('.')}: ${message}`)
+}
 
 describe('the time of a budget', () => {
   test('a day, a week and a month at one moment in six time zones', () => {
@@ -54,10 +59,6 @@ describe('the time of a budget', () => {
 })
 
 describe('what stands in the settings', () => {
-  const problemsOf = (value: unknown): string[] => {
-    const read = budgetSchema.safeParse(value)
-    return read.success ? [] : read.error.issues.map(({ path, message }) => `${path.join('.')}: ${message}`)
-  }
   test('a budget has one limit, and names a package or an agent when it is for one', () => {
     expect([{ for: 'area', per: 'day', money: '20', atEnd: 'wait' }, { for: 'agent', package: 'help-desk', agent: 'triage', per: 'month', tokens: 5_000_000, atEnd: 'warn' }, { for: 'person', per: 'week', runs: 20, atEnd: 'refuse' }].map(problemsOf)).toEqual([[], [], []])
     expect(problemsOf({ for: 'area', per: 'day', atEnd: 'wait' })).toEqual([': says no limit: write one of "money", "tokens" and "runs"'])
@@ -67,11 +68,36 @@ describe('what stands in the settings', () => {
     expect(problemsOf({ for: 'person', package: 'help-desk', per: 'day', runs: 5, atEnd: 'wait' })).toEqual(['package: belongs only to a budget for a package or an agent'])
   })
 
-  test('an amount is more than nothing and written as an amount', () => {
-    for (const money of ['0', '0.00', '-1', '1e3', '1,5', '', ' 20', '20 USD', '1000000', '0.0000001', 'NaN', 20, null]) expect([money, problemsOf({ for: 'area', per: 'day', money, atEnd: 'wait' }).length]).toEqual([money, 1])
+  test('an amount is written as an amount', () => {
+    for (const money of ['-1', '1e3', '1,5', '', ' 20', '20 USD', '1000000', '0.0000001', 'NaN', 20, null]) expect([money, problemsOf({ for: 'area', per: 'day', money, atEnd: 'wait' }).length]).toEqual([money, 1])
     for (const money of ['0.000001', '20', '20.5', '999999.99']) expect([money, problemsOf({ for: 'area', per: 'day', money, atEnd: 'wait' })]).toEqual([money, []])
-    for (const runs of [0, -1, 1.5, '5', Number.NaN, 1e12]) expect([runs, problemsOf({ for: 'area', per: 'day', runs, atEnd: 'wait' }).length]).toEqual([runs, 1])
-    expect(problemsOf({ for: 'area', per: 'hour', runs: 1, atEnd: 'stop', colour: 'red' }).length).toBe(3)
+    for (const runs of [-1, 1.5, '5', Number.NaN, 1e12]) expect([runs, problemsOf({ for: 'area', per: 'day', runs, atEnd: 'wait' }).length]).toEqual([runs, 1])
+    expect(problemsOf({ for: 'area', per: 'year', runs: 1, atEnd: 'stop', colour: 'red' }).length).toBe(3)
+  })
+
+  test('zero closes, and only with a reason that people read', () => {
+    for (const none of [{ money: '0' }, { money: '0.00' }, { tokens: 0 }, { runs: 0 }]) {
+      expect(problemsOf({ for: 'area', per: 'day', ...none, atEnd: 'refuse', says: 'Closed until the audit is over.' })).toEqual([])
+      expect(problemsOf({ for: 'area', per: 'day', ...none, atEnd: 'refuse' })).toEqual(['says: is missing: a budget of zero closes, and people read here why'])
+      for (const atEnd of ['warn', 'slow', 'wait']) expect(problemsOf({ for: 'area', per: 'day', ...none, atEnd, says: 'Closed.' })).toEqual(['atEnd: has to be "refuse": a budget of zero closes'])
+    }
+  })
+
+  test('an hour and windows that roll, one at a time, and a sentence of its own', () => {
+    for (const per of ['hour', 'any_60_minutes', 'any_24_hours', 'any_7_days']) for (const atEnd of ['warn', 'slow', 'wait', 'refuse']) for (const asks of [undefined, 'starts', 'calls']) expect(problemsOf({ for: 'area', per, tokens: 5, atEnd, asks })).toEqual([])
+    expect(problemsOf({ for: 'area', per: 'any_30_minutes', tokens: 5, atEnd: 'wait' }).length).toBe(1)
+    expect(problemsOf({ for: 'area', per: 'day', tokens: 5, atEnd: 'wait', says: 'x'.repeat(200) })).toEqual([])
+    expect(problemsOf({ for: 'area', per: 'day', tokens: 5, atEnd: 'wait', says: 'x'.repeat(201) })).toEqual(['says: has more than 200 characters'])
+    expect(problemsOf({ for: 'area', per: 'day', tokens: 5, atEnd: 'wait', says: '  ' })).toEqual(['says: says nothing'])
+  })
+
+  test('when it is asked: one of before only at starts, the new ones before each call too', () => {
+    for (const per of ['day', 'week', 'month'] as const) {
+      expect([per, asksCalls({ per, atEnd: 'wait' }), asksCalls({ per, atEnd: 'refuse' }), asksCalls({ per, atEnd: 'slow' }), asksCalls({ per, atEnd: 'wait', asks: 'calls' })]).toEqual([per, false, false, true, true])
+    }
+    for (const per of ['hour', 'any_60_minutes', 'any_24_hours', 'any_7_days'] as const) {
+      expect([per, asksCalls({ per, atEnd: 'wait' }), asksCalls({ per, atEnd: 'wait', asks: 'starts' }), asksCalls({ per, atEnd: 'warn' }), asksCalls({ per, atEnd: 'warn', asks: 'calls' }), asksCalls({ per, atEnd: 'wait', runs: 5 })]).toEqual([per, true, false, false, false, false])
+    }
   })
 
   test('what it counts and how much', () => {
@@ -95,6 +121,19 @@ test('for whom a run counts', () => {
   expect(subjects({ package: 'refund', agents: ['triage'], personId: null, accessKey: 'key-1' })).toEqual({ all: '', 'refund-month': 'refund', rest: '', 'each-key': 'key-1' })
   expect(subjects({ package: 'help-desk-2', agents: ['triage'], personId: null, accessKey: null })).toEqual({ all: '', rest: '' })
   expect([packagesOf(budgets, 'day'), packagesOf(budgets, 'month'), packagesOf(budgets, 'week')]).toEqual([['help-desk'], ['refund'], []])
+})
+
+test('one person or one key with a budget of their own is not held by the one for each of them of the same length and unit', () => {
+  const [day, own] = [{ per: 'day', runs: 1, atEnd: 'wait' }, { per: 'day', runs: 50, atEnd: 'wait' }] as const
+  const budgets: Budgets = { each: { for: 'person', ...day }, 'each-hour': { for: 'person', ...day, per: 'hour' }, 'each-money': { for: 'person', per: 'day', money: '5', atEnd: 'wait' }, mia: { for: 'person', person: 'mia', ...own }, keys: { for: 'access_key', ...day }, shop: { for: 'access_key', key: 'shop', ...own } }
+  const of = (personId: string | null, accessKey: string | null) => Object.entries(budgets).flatMap(([id, budget]) => (subjectOf(budget, budgets, { package: 'orders', agents: [], personId, accessKey }) === null ? [] : [id]))
+  expect(of('mia', null)).toEqual(['each-hour', 'each-money', 'mia'])
+  expect(of('tom', null)).toEqual(['each', 'each-hour', 'each-money'])
+  expect([of(null, 'shop'), of(null, 'other'), of(null, null)]).toEqual([['shop'], ['keys'], []])
+  expect(Object.values(budgets).map((one) => isForEach(one))).toEqual([true, true, true, false, true, false])
+  expect(problemsOf({ for: 'area', person: 'mia', ...day })).toEqual(['person: belongs only to a budget with "for: person"'])
+  expect(problemsOf({ for: 'person', key: 'shop', ...day })).toEqual(['key: belongs only to a budget with "for: access_key"'])
+  expect([problemsOf({ for: 'person', person: 'mia', ...day }), problemsOf({ for: 'access_key', key: 'shop', ...day })]).toEqual([[], []])
 })
 
 describe('the sentence', () => {

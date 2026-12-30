@@ -221,6 +221,9 @@ async function fill(projects: number, agents: number, content: (project: number,
   const rows = Array.from({ length: projects }, (_, p) => ({ id: Bun.randomUUIDv7(), title: `Project ${p}`, files: Array.from({ length: agents }, (_, a) => ({ path: `agents/agent-${a}.yaml`, content: content(p, a) })) }))
   await w.t.admin`
     insert into studio_projects (id, org_id, title, version, file_count, size_bytes, stored_bytes) select id, ${A}, title, 1, ${agents}, 1000, 1000 from jsonb_to_recordset((${{ rows }}::jsonb)->'rows') as r(id uuid, title text)`
+  // Each file asks whether its project is there. While PostgreSQL believes that the table is empty, it reads all projects of the organisation for that,
+  // and the rows that it read come up in the numbers of a test up to ten seconds later
+  await w.t.admin.unsafe('analyze studio_projects')
   await w.t.admin`
     insert into studio_files (org_id, project_id, path, from_version, content, sha256, size_bytes)
     select ${A}, r.id, f.path, 1, f.content, encode(sha256(convert_to(f.content, 'UTF8')), 'hex'), octet_length(f.content) from jsonb_to_recordset((${{ rows }}::jsonb)->'rows') as r(id uuid, files jsonb), jsonb_to_recordset(r.files) as f(path text, content text)`

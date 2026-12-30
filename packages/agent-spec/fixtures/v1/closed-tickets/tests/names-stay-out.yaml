@@ -1,0 +1,15 @@
+id: names-stay-out
+title: The address of the customer does not come into the base
+workflow: close-ticket
+at: 2027-02-01T09:00:00Z
+input:
+  number: 2092
+  product: Mail
+  subject: The signature is missing
+  problem: The customer sees no signature below new letters. Please answer to jo.vale@example.test today.
+  solution: Choose the signature again in the settings.
+expect:
+  result: closed
+  output:
+    - not is_missing(${output.found}) and contains(join(pick(${output.found}, "text"), " "), "sees no signature")
+    - not is_missing(${output.found}) and not contains(join(pick(${output.found}, "text"), " "), "jo.vale@example.test")

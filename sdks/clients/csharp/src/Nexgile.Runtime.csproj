@@ -16,6 +16,11 @@
     <Description>Start runs of a Nexgile Agent Runtime, wait for them and follow them. It needs nothing but .NET 8 or later.</Description>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>nexgile;agents;ai-agents;workflow;client;sdk</PackageTags>
+    <PackageProjectUrl>https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/program-libraries.md</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <Copyright>Copyright 2026 Nexgile Technologies Pvt Ltd.</Copyright>
     <Deterministic>true</Deterministic>
   </PropertyGroup>
   <ItemGroup>

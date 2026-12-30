@@ -51,6 +51,8 @@ test.skipIf(!uv).each([
   ['everything', 'tests/packages/everything.py'],
   // an agent that asks helpers, and a budget for a whole case
   ['credit', 'tests/packages/credit.py'],
+  // documents that a workflow puts into a knowledge base, and takes out again
+  ['closed-tickets', 'tests/packages/closed_tickets.py'],
   // a flow and an agent that another package may use, and the package that uses them
   ['credit-check', 'tests/packages/credit_check.py'],
   ['new-offer', 'tests/packages/new_offer.py'],
@@ -58,6 +60,9 @@ test.skipIf(!uv).each([
   ['helpdesk', 'tests/packages/helpdesk.py'],
   // judges of every kind, and every check by a program
   ['judges', 'tests/packages/judges.py'],
+  ['judged-desk', 'tests/packages/judged_desk.py'],
+  // how bad each result of a judge is
+  ['severe-desk', 'tests/packages/severe_desk.py'],
   // simulated users, what they want, and a test with several messages
   ['talks', 'tests/packages/talks.py'],
   // a test that compares groups of people
@@ -82,6 +87,8 @@ test.skipIf(!uv).each([
   ['tasks', 'tests/packages/tasks.py'],
   // people outside the company who answer, and emails in the words of the package
   ['offer', 'tests/packages/offer.py'],
+  // many of them, how many have to say yes, and the design of the email
+  ['price-check', 'tests/packages/price_check.py'],
   // a step that puts lists together and reshapes them
   ['orders', 'tests/packages/orders.py'],
   ['bulk-order', 'tests/packages/bulk_order.py'],
@@ -101,6 +108,10 @@ test.skipIf(!uv).each([
   ['delays', 'tests/packages/delays.py'],
   // an agent on a computer of its own
   ['supplier-portal', 'tests/packages/supplier_portal.py'],
+  // an agent at a shell, and one that has a shell in every step
+  ['data-delivery', 'tests/packages/data_delivery.py'],
+  // Git repositories on a workbench, with a pull request after a yes
+  ['small-repair', 'tests/packages/small_repair.py'],
   // what tables mean, whose rows a role sees, and numbers that have one meaning
   ['sales', 'tests/packages/sales.py'],
 ])('the package %s in Python says the same as the one in YAML, with the bytes that TypeScript writes', async (name, source) => {

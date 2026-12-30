@@ -15,6 +15,7 @@ import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { useEditVersion } from '../edit-version'
 import { allMembers, everyPage, pageAt } from '../every-page'
+import { holding } from '../feature-rules/model'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useVersionTimes } from '../versions/parts'
 import { entityLabel, nodesInside, parityProblem, refOf, type ParityProblem } from './model'
@@ -291,7 +292,7 @@ export function PairDialog({ orgId, projectId, client, plan, item, onClose, onDo
     rule && side.value
       ? async () => {
           const lists = await Promise.all(from.map(async (f) => ({ f, rules: (await client.call('specs.featureRules.list', { params: { orgId, documentId: f.id } })).items })))
-          return lists.flatMap(({ f, rules }) => rules.filter((r) => r.inText).map((r) => ({ id: r.id, name: r.ref ? `${f.title}: ${r.ref}` : f.title, text: r.text, indent: 0 })))
+          return lists.flatMap(({ f, rules }) => holding(rules).filter((r) => r.inText).map((r) => ({ id: r.id, name: r.ref ? `${f.title}: ${r.ref}` : f.title, text: r.text, indent: 0 })))
         }
       : null,
     `rules:${item.id}:${from.map((f) => f.id).join(',')}:${side.value ? 1 : 0}`,

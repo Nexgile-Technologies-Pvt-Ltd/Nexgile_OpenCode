@@ -1,6 +1,6 @@
 /**
  * Who may call a route of Studio (OPN-1, docs/agents/studio-for-programs.md): a program with an API token that has the right for it, or people
- * only. Each route takes exactly one of the four lines below. A guard test, and the server when it starts, refuse a route that takes none.
+ * only. Each route takes exactly one of the five lines below. A guard test, and the server when it starts, refuse a route that takes none.
  *
  * A right never gives more than the person has to whom the token belongs: their role, their right on the project and the four eyes of a
  * release count as if they had pressed the button.
@@ -38,4 +38,7 @@ export const studioRead = token('studio:read')
 export const studioWrite = token('studio:write')
 /** Ask for a release, and follow it to a Runtime. */
 export const studioRelease = token('studio:release')
+/** What an auditor reads: the right of the audit log, which only Owners, Admins and auditors have (GRD-1). */
+export const STUDIO_AUDIT_SCOPE = 'audit:read'
+export const studioAudit = { auth: 'session_or_token', scope: 'org', scopes: [STUDIO_AUDIT_SCOPE] } as const
 export const studioPeople = <const W extends StudioPeopleOnly>(why: W) => ({ auth: 'session', scope: 'org', peopleOnly: why }) as const

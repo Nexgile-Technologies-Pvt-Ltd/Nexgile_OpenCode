@@ -16,11 +16,11 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
-import { PROGRAM_LIBRARIES, PROGRAM_LIBRARIES_GUIDE, PROGRAM_LIBRARY_NAMES, programExample, type ProgramLibrary } from '@nexgile/agent-spec/program-libraries'
+import { INSTALL_LINES, librariesFor, PROGRAM_LIBRARIES, PROGRAM_LIBRARIES_FILES, PROGRAM_LIBRARIES_GUIDE, PROGRAM_LIBRARY_NAMES, programExample, type ProgramLibrary } from '@nexgile/agent-spec/program-libraries'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { freshOwner } from '../support/notifications.ts'
-import { STAGING_DIR } from '../support/people.ts'
+import { atProvider, STAGING_DIR } from '../support/people.ts'
 import { budgetCounts, percentile } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { browserStorageText, en } from '../support/session-checks.ts'
@@ -300,6 +300,8 @@ test('the ticked rights and the open example are still there after a sign-in aga
   await dialog(page).locator('[data-create-token-submit]').click()
   const back = new URL((await signIn).url()).searchParams.get('returnTo')!
   await page.unroute(/\/me\/api-tokens$/)
+  // a tab that is still on its way there cannot go elsewhere in Firefox
+  await atProvider(page)
 
   const second = await context.newPage()
   for (const one of [page, second]) {
@@ -511,7 +513,7 @@ test('the libraries for programs that start runs: a run in each language, to cop
   await expectNoSeriousViolations(page)
 
   // the one card says nothing about the other
-  await card.locator('[data-programs-copy]').click()
+  await card.locator('[data-programs-copy="library"]').click()
   await expect(said).toHaveText(en('studio.programs.build.wasCopied'))
   await expect(page.locator('[data-programs-build] [data-programs-copied]')).toHaveText('')
   if (browserName === 'chromium') expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(programExample('java'))
@@ -526,6 +528,14 @@ test('the libraries for programs that start runs: a run in each language, to cop
   await page.goto(`${programsPath(org)}?library=ruby%22%3E%3Cb%3E`)
   await expect(library('python')).toHaveAttribute('aria-selected', 'true')
 
+  // the way to get one: the one line as soon as a registry has it, and always the way with a file
+  const { version, lines } = librariesFor(null)
+  await expect(card.locator('[data-programs-library-line]')).toHaveText(version === null ? [] : [INSTALL_LINES.python(version)])
+  await expect(card.locator('[data-programs-libraries-none]')).toHaveCount(version === null ? 1 : 0)
+  await expect(page.locator('[data-programs-library-versions] tbody tr')).toHaveCount(lines.length)
+  const file = card.locator('[data-programs-libraries-file]')
+  await expect(file).toHaveAttribute('href', PROGRAM_LIBRARIES_FILES)
+  await expect(file).toHaveAttribute('rel', /noopener/)
   const guide = card.locator('[data-programs-libraries-guide]')
   await expect(guide).toHaveAttribute('href', PROGRAM_LIBRARIES_GUIDE)
   await expect(guide).toHaveAttribute('rel', /noopener/)

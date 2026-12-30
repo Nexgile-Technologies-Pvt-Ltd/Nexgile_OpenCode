@@ -19,7 +19,7 @@ Core business logic package for Craft Agent:
 ## Commands
 From repo root:
 ```bash
-cd packages/shared && bun run tsc --noEmit
+bun run typecheck:shared   # TypeScript 7, 20 seconds; with 5 it needs more than the 4 GB that Node takes by itself
 ```
 
 ## Hard rules

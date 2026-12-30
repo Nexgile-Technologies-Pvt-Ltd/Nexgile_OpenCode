@@ -21,6 +21,7 @@ const READERS: { [K in DesignBlock['kind']]: (block: Extract<DesignBlock, { kind
       ...named(w.title, b.title ?? null),
       ...named(w.part, b.part ? w.parts[b.part] : null),
       ...named(w.partOf, b.partOf ?? null),
+      ...named(w.concludedFrom, b.concludedFrom ?? null),
       ...named(w.responsibility, b.responsibility),
       ...named(w.interfaces, b.interfaces),
       ...named(w.dependsOn, b.dependsOn.map((on) => [on, b.dependsFor?.find((d) => d.on === on)?.word].filter((v) => v !== undefined).join(': '))),

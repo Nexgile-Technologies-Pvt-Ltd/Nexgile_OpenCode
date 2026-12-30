@@ -1,7 +1,7 @@
 /** Steps that work with scores (docs/agents/scores.md): what would make every run of them fail, or a score mean nothing, said before one starts. */
-import { JUDGE_ROLE, judgeNeedsKnown, judgeOf, type AnyJudge } from '../judges/index.ts'
+import { JUDGE_ROLE, judgeNeedsKnown, judgeOf, needsAnswer, type AnyJudge } from '../judges/index.ts'
 import { checkPlace, judgedPlace } from '../places/index.ts'
-import { type Agent, compareDecimals, type DataSchema, filePath, type ImproveStep, type PackageJudge, type ProblemPath, type Rule } from '../schema/index.ts'
+import { type Agent, compareDecimals, type DataSchema, filePath, type ImproveStep, type JudgeSees, type PackageJudge, type ProblemPath, type Rule } from '../schema/index.ts'
 import { digestOfClasses, scaleOfJudges, type ScoreScale } from '../scores/index.ts'
 import { type Add, HERE, listed } from './finding.ts'
 import type { Known } from './known.ts'
@@ -82,10 +82,13 @@ function scaleOfStep(known: Known, step: ImproveStep, names: readonly string[], 
   return isUsable && judges.length === names.length ? numbers(scaleOfJudges(judges)) : null
 }
 
+const OF_THE_WORK: ReadonlySet<JudgeSees> = new Set(['calls', 'searches', 'talk'])
 function whyNotHere(judge: PackageJudge, agent: Agent | undefined, known: Known): { message: string; fix: string } | null {
   const other = `Name another judge ${HERE}.`
   if (judgeNeedsKnown(judge)) return { message: 'It compares with an answer that is known to be right, and only a test has one.', fix: other }
   if (judge.check?.kind === 'tool' || judge.check?.kind === 'order') return { message: 'It looks at the tools that were used and not at the answer.', fix: other }
+  const how = judgeOf(judge)
+  if (how?.kind === 'program' ? !needsAnswer(how.check) : how?.sees.some((one) => OF_THE_WORK.has(one))) return { message: 'It looks at how the work went, and here one answer is held against another.', fix: other }
   if (judge.of === undefined || !agent) return null
   const place = judgedPlace(judge.of, { id: 'answer', title: 'Answer', agent: agent.id, input: {}, expect: {} }, known.pkg)
   const problem = place && checkPlace(place).errors[0]

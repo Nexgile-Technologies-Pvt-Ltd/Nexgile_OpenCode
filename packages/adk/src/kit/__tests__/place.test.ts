@@ -1,6 +1,6 @@
 /** The place in the code that a stack names, in the words of each engine and system. */
 import { expect, test } from 'bun:test'
-import { framesOf } from '../place.ts'
+import { folderOfKit, framesOf } from '../place.ts'
 
 const lines: Array<[line: string, place: string | null]> = [
   ['    at refund (/home/mia/agents/src/index.ts:12:3)', '/home/mia/agents/src/index.ts 12 3'],
@@ -30,4 +30,15 @@ const lines: Array<[line: string, place: string | null]> = [
 
 test.each(lines)('%s', (line, place) => {
   expect(framesOf(line).map(({ file, line, column }) => `${file} ${line} ${column}`)).toEqual(place === null ? [] : [place])
+})
+
+test.each([
+  ['/home/mia/nexgile/packages/adk/src/kit/place.ts', '/home/mia/nexgile/packages/adk/src/kit/'],
+  // the package of npm, with npm and with pnpm: the code of the kit is spread over files
+  ['/home/mia/kit/node_modules/@nexgile/adk/dist/parts/index-1a2b.js', '/home/mia/kit/node_modules/@nexgile/adk/dist/'],
+  ['C:\\Mia Smith\\node_modules\\.pnpm\\@nexgile+adk@1.8.0\\node_modules\\@nexgile\\adk\\dist\\index.js', 'C:\\Mia Smith\\node_modules\\.pnpm\\@nexgile+adk@1.8.0\\node_modules\\@nexgile\\adk\\dist\\'],
+  // bundled into one file of somebody else
+  ['/home/mia/shop/dist/server.js', '/home/mia/shop/dist/server.js'],
+])('the kit is at home in %s', (here, home) => {
+  expect(folderOfKit(here)).toBe(home)
 })

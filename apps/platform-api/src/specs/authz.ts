@@ -486,6 +486,12 @@ export async function findLiveProject(tx: OrgTx, projectId: string): Promise<Spe
   return project && project.kind !== 'org_knowledge' && project.kind !== 'private' ? project : null
 }
 
+/** Whether a project was deleted, and is kept for a while: no work begins in it. */
+export async function isArchived(tx: OrgTx, projectId: string): Promise<boolean> {
+  const rows = await tx.named('specs.authz.archived')`select 1 from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is not null`
+  return rows.length > 0
+}
+
 /** KNW-3: a live project, or a private area that this transaction sees: where knowledge files, notes and folders of a project are. */
 export async function findLiveKnowledgePlace(tx: OrgTx, projectId: string): Promise<SpecsProjectRef | null> {
   const project = await findLiveDocumentProject(tx, projectId)

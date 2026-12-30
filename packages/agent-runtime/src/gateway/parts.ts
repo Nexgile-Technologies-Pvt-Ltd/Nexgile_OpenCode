@@ -5,6 +5,7 @@
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { ActionRequest, AnsweredBack, Approvals, AskedBack, CameAlong, Clock, ContentChecks, JsonObject, Observations, PolicyDecider, RunRecord, SeenPage, SeenThrough, SentFile, Stops, TakeFile, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef } from '../contracts/index.ts'
 import type { RulesForFiles } from '../content-checks/index.ts'
+import type { Connectors } from '../connectors/index.ts'
 import type { ApprovedPages } from '../knowledge/index.ts'
 import type { PostgresLedger } from '../ledger/index.ts'
 import type { Eyes } from '../observations/index.ts'
@@ -104,6 +105,8 @@ export interface PackageSource extends ActivePackages {
 export interface ConnectorSource {
   /** The connector that is set up in the area for this connection. Null: there is none. */
   of(areaId: string, connection: string): Promise<ToolConnector | null>
+  /** `Connectors.ofCheck`. Without it, no ready connection is checked. */
+  ofCheck?: Connectors['ofCheck']
 }
 
 /**

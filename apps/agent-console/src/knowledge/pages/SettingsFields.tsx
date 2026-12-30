@@ -147,7 +147,6 @@ export function RolesField({ field, label, hint, chosen, without, choices: { rol
 export function AccessFields({ written, choices, onChange }: SettingsFieldsProps) {
   const { t } = useTexts()
   const { owner, editors, searchers, isForAll, packages } = written
-  const all = [...choices.packages, ...packages.filter((name) => !choices.packages.some((one) => one.name === name)).map((name) => ({ name, title: name }))]
   return (
     <>
       <RolesField field="editors" label={t('bases.form.editors')} hint={t('bases.form.editors.more')} chosen={editors} without={owner} choices={choices} onChoose={(roles) => onChange({ editors: roles })} />
@@ -161,23 +160,40 @@ export function AccessFields({ written, choices, onChange }: SettingsFieldsProps
             </label>
           ))}
         </div>
-        {!isForAll && (
-          <ul aria-label={t('bases.form.agents.some')} className={`mt-1 ${all.length > 0 ? BOX : ''}`}>
-            {all.map(({ name, title }) => (
-              <li key={name}>
-                <label className={LINE}>
-                  <input type="checkbox" checked={packages.includes(name)} onChange={({ target: { checked } }) => onChange({ packages: checked ? [...packages, name] : packages.filter((one) => one !== name) })} className="size-4 shrink-0" />
-                  <span className="min-w-0 wrap-anywhere">
-                    {visible(title)} {title !== name && <span className="text-secondary">{name}</span>}
-                  </span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        )}
-        {!isForAll && all.length === 0 && <p className="text-label text-secondary">{t('bases.form.agents.none')}</p>}
+        {!isForAll && <Packages label={t('bases.form.agents.some')} chosen={packages} choices={choices} onChoose={(names) => onChange({ packages: names })} />}
       </Choices>
     </>
+  )
+}
+
+/** Whose workflows bring documents. Each package is named: there is no word for all of them, and one that searches does not bring by that. */
+export function WritersField({ written: { writers }, choices, onChange }: SettingsFieldsProps) {
+  const { t } = useTexts()
+  return (
+    <Choices field="writers" label={t('bases.form.writers')} hint={t('bases.form.writers.more')} error={null}>
+      <Packages label={t('bases.form.writers')} chosen={writers} choices={choices} onChoose={(names) => onChange({ writers: names })} />
+    </Choices>
+  )
+}
+
+function Packages({ label, chosen, choices, onChoose }: { label: string; chosen: readonly string[]; choices: Choice; onChoose(names: string[]): void }) {
+  const { t } = useTexts()
+  // one that is not active here any more stays on the list until somebody takes it off
+  const all = [...choices.packages, ...chosen.filter((name) => !choices.packages.some((one) => one.name === name)).map((name) => ({ name, title: name }))]
+  if (all.length === 0) return <p className="text-label text-secondary">{t('bases.form.agents.none')}</p>
+  return (
+    <ul aria-label={label} className={`mt-1 ${BOX}`}>
+      {all.map(({ name, title }) => (
+        <li key={name}>
+          <label className={LINE}>
+            <input type="checkbox" checked={chosen.includes(name)} onChange={({ target: { checked } }) => onChoose(checked ? [...chosen, name] : chosen.filter((one) => one !== name))} className="size-4 shrink-0" />
+            <span className="min-w-0 wrap-anywhere">
+              {visible(title)} {title !== name && <span className="text-secondary">{name}</span>}
+            </span>
+          </label>
+        </li>
+      ))}
+    </ul>
   )
 }
 

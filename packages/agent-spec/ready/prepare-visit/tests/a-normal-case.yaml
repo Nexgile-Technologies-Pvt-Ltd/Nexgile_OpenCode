@@ -1,0 +1,17 @@
+id: a-normal-case
+title: A visit at a company that is saved in Apollo
+workflow: visit
+input:
+  visitId: v-1
+  company: Northwind Lamps
+  domain: northwind.test
+  address: Industriestraße 12, 53721 Siegburg
+  begins: 2030-04-04T07:00:00.000Z
+  from: Hafenstraße 4, 50676 Köln
+  by: car
+  page: northwind-lamps
+expect:
+  result: ready
+  output: ["not is_missing(${output.address}) and starts_with(${output.address}, 'Industriestraße 12, 53721 Siegburg')", "not is_missing(${output.page})", "not is_missing(${output.map})", "not is_missing(${output.points}) and len(${output.points}) > 0"]
+  # Nothing that is saved costs a credit
+  actions: [{ action: learn-about-company, times: 0 }]

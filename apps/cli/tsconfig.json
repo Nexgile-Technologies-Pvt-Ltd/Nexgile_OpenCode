@@ -17,7 +17,6 @@
     "noFallthroughCasesInSwitch": true,
     "noUnusedLocals": false,
     "noUnusedParameters": false,
-    "baseUrl": ".",
     "paths": {
       "@nexgile/shared": ["../../packages/shared/src/index.ts"],
       "@nexgile/shared/*": ["../../packages/shared/src/*"],

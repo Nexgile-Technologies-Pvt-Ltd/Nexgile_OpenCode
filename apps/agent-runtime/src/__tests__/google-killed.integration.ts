@@ -13,7 +13,8 @@ import { activate } from './orders.ts'
 import { killAll } from './own-process.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
-setDefaultTimeout(360_000)
+/** With 60 reads a minute for both programs this takes three minutes, and on a machine that has other work more than six. */
+setDefaultTimeout(720_000)
 
 const AREA = '/api/v1/areas/finance'
 const [NAME, FILE] = [{ type: 'string', maxLength: 100 }, { file: { type: 'string', maxLength: 100 } }]
@@ -82,7 +83,7 @@ test('two programs are killed more than 50 times while they send 25 mails, add 1
     ...mails.map((order) => start('mail', order)), ...rows.map((order) => start('row', order, { file: table })),
     ...meetings.map((order) => start('meeting', order)), ...papers.map((order) => start('paper', order, { file: template })),
   ], 52)
-  for (const [workflow, orders] of [['mail', mails], ['row', rows], ['meeting', meetings], ['paper', papers]] as const) await untilSame(`the runs of ${workflow}`, () => runsOf(t, workflow, orders[0]!.slice(0, 2)), allDone(orders), 240_000)
+  for (const [workflow, orders] of [['mail', mails], ['row', rows], ['meeting', meetings], ['paper', papers]] as const) await untilSame(`the runs of ${workflow}`, () => runsOf(t, workflow, orders[0]!.slice(0, 2)), allDone(orders), 420_000)
 
   const { mailboxes, events, files, documents, spreadsheets } = there()
   expect(sorted(mailboxes.eddie.messages.map(({ subject }: any) => subject), 'M-')).toEqual(mails)

@@ -52,7 +52,7 @@ const wordsOf = (rule: Rule, at: readonly Place[], all: number) => {
   return rule === 'hide' && at.length === 1 && at[0] === 'to_model' ? 'content.hiddenFromModels' : (`content.rule.${rule}` as const)
 }
 
-export function PersonalData({ places, namesNotPossible, shownToPeople, organization }: Content) {
+export function PersonalData({ places, namesNotPossible, shownToPeople, notKept, organization }: Content) {
   const texts = useTexts()
   const { t, language } = texts
   const placesOf = (at: readonly Place[]) => new Intl.ListFormat(language, { type: 'unit', style: 'long' }).format(at.map((place) => t(`content.at.${place}`)))
@@ -60,7 +60,9 @@ export function PersonalData({ places, namesNotPossible, shownToPeople, organiza
   const count = keysOf<Place>(places).length
   const isInPart = lines.some(({ rules }) => rules.reduce((sum, { at }) => sum + at.length, 0) < count)
   const missing = namesNotPossible === null ? [] : BY_MEANING.filter((kind) => keysOf<Place>(places).some((place) => places[place][kind] !== 'let_through'))
-  const hides = shownToPeople.filter((kind) => keysOf<Place>(places).some((place) => places[place][kind] === 'hide'))
+  const isHidden = (kind: Kind) => keysOf<Place>(places).some((place) => places[place][kind] === 'hide')
+  const hides = shownToPeople.filter((kind) => isHidden(kind) && !notKept.includes(kind))
+  const gone = notKept.filter(isHidden)
   return (
     <>
       {namesNotPossible !== null && (
@@ -115,6 +117,11 @@ export function PersonalData({ places, namesNotPossible, shownToPeople, organiza
         </table>
       </div>
       {isInPart && <p className="mt-3 text-secondary">{t('content.elsewhere')}</p>}
+      {gone.length > 0 && (
+        <p className="mt-3 text-secondary" data-not-kept={gone.join(' ')}>
+          {t('content.readable.notKept', { kinds: kindsInWords(texts, gone) })} {gone.some((kind) => organization?.from.includes(`notKept.${kind}`)) && <OfOrganization />}
+        </p>
+      )}
       {hides.length > 0 && <p className="mt-3 text-secondary">{t('content.shownToPeople', { kinds: kindsInWords(texts, hides) })}</p>}
     </>
   )

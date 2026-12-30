@@ -26,6 +26,8 @@ export type PersonOf = (typeof PEOPLE)[number]
 export interface ClientsWorld {
   /** Where the Runtime listens. */
   address: string
+  /** Where its files are, also the key with which releases are signed. */
+  folder: string
   /** Access keys: two programs that start runs in the area `finance`, one that asks agents over A2A, and one of the area `support`, which has none of the new parts. */
   keys: Record<'caller' | 'other' | 'platform' | 'support', string>
   /** A token of the sign-in service for a program that comes in the name of this person. */
@@ -95,6 +97,7 @@ function worldOf({ ports, cookies, keys }: Kept): ClientsWorld {
   }
   return {
     address: runtime,
+    folder: WORLD_FOLDER,
     keys,
     as,
     async tokenOf(person) {

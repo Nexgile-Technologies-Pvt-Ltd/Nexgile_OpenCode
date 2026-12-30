@@ -8,7 +8,6 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname, isAbsolute, resolve } from 'node:path'
-import type { MemoryPeople } from '@nexgile/agent-runtime/agent-memory'
 import { ALERT_ID, type AlertRules, alertSchema, MOST_ALERTS } from '@nexgile/agent-runtime/alerts'
 import { type AreaSchedules, problemsOfKey, SCHEDULE_KEY, scheduleSchema } from '@nexgile/agent-runtime/schedules'
 import { ADDRESS_KEY, addressSchema, type EventAddresses, isOwnAddress, problemsOfAddress } from '@nexgile/agent-runtime/event-addresses'
@@ -17,11 +16,11 @@ import { parseContentPolicy, type ContentPolicy } from '@nexgile/agent-runtime/c
 import { type AreaCheck, type AreaChecks, AWAY_RULES, type CheckServer, FOUND_RULES, isCloudKind, NO_CHECKS, USUAL_PLACES } from '@nexgile/agent-runtime/company-checks'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
 import { networkSettings, type NetworkSettings, plainHost } from '@nexgile/agent-runtime/http'
-import { connectionsIn, FACTS_ID, type FactsOfArea, labelProblems, labelsOfModels, modelFacts, modelSettings, type ModelSettings, MOST_FACTS, partOfRole, twiceInFacts } from '@nexgile/agent-runtime/models'
+import { connectionsIn, EMBEDDING_ROLE, FACTS_ID, type FactsOfArea, labelProblems, labelsOfModels, modelFacts, modelSettings, type ModelSettings, MOST_FACTS, partOfRole, twiceInFacts } from '@nexgile/agent-runtime/models'
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
-import { QUALITY_ID, type QualityOfArea, qualitySchema, twiceIn } from '@nexgile/agent-runtime/quality'
+import { QUALITY_ID, type QualityOfArea, type QualityRounds, qualityRoundsSchema, qualitySchema, twiceIn, USUAL_QUALITY_ROUNDS } from '@nexgile/agent-runtime/quality'
 import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record'
-import { azureAccess, azureSignIn, secretServicesSettings, type AzureAccess, type SecretServicesSettings } from '@nexgile/agent-runtime/secrets'
+import { azureAccess, azureSignIn, KEY_SERVICES, MOST_SECRETS, SECRET_NAME, secretServicesSettings, secretSetting, type AzureAccess, type SecretServicesSettings, type SecretSettings } from '@nexgile/agent-runtime/secrets'
 import { keyOfSecret } from '@nexgile/agent-runtime/triggers'
 import { assertAreaId, type Role, ROLES } from '@nexgile/agent-runtime/store'
 import { type RunQuestionsSetting, runQuestionsSchema, USUAL_RUN_QUESTIONS } from '@nexgile/agent-runtime/run-questions'
@@ -32,7 +31,7 @@ import { ContentSchema, OwnName } from '@nexgile/agent-spec/content-rules'
 import { STUDIO_LINK_NUMBERS, STUDIO_LINK_TAKES, type StudioLinkNumber, type StudioLinkTakes } from '@nexgile/agent-spec/studio-link'
 import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml'
 import { z } from 'zod'
-import { alertProblems } from './alert-problems.ts'
+import { alertProblems, tellProblems } from './alert-problems.ts'
 import { isSettingName, SETTINGS_OF_PAGES } from './area-settings/names.ts'
 import { channelProblems, type ChannelSettings, channelsSchema, programOf } from './channel-programs.ts'
 import { cloudChecks, cloudServer, nemoCheck } from './cloud-check-settings.ts'
@@ -40,10 +39,11 @@ import { checkSwitches, CONNECTION_NAME, connectionsSchema, type ConnectionSetti
 import { DOOR_REQUESTS_PER_MINUTE } from './door-limit.ts'
 import { eventsSchema, type EventSecrets } from './event-secrets.ts'
 import { hashKeysSchema, type HashKeySetting } from './hash-keys.ts'
+import { type SecretPlaces, secretPlacesSchema } from './secrets/places.ts'
 import { isFeature, notAFeature, type AreaFeature } from './features.ts'
 import { filesSchema, type FilesSettings, fromProblems } from './files-settings.ts'
 import { type WorkLook, workSchema } from './work-look.ts'
-import { memorySchema } from './memory-part.ts'
+import { type MemoryOfArea, memorySchema } from './memory-part.ts'
 
 export const DEFAULT_PORT = 4150
 /** Two weeks: longer than most holidays of an owner, and short enough that a wrong limit is not used for a quarter. */
@@ -94,6 +94,10 @@ export interface AreaSettings {
   events: EventSecrets[]
   /** With which keys its workflows make a hash that nobody else can make, by the names that packages use. */
   hashKeys: HashKeySetting[]
+  /** The named secrets of the file, which a page shows and does not change (docs/agents/named-secrets.md). */
+  secrets: SecretSettings
+  /** Where a page may let such a secret lie, beside the Runtime itself. */
+  secretPlaces: SecretPlaces
   /** A folder whose releases are installed by themselves. Null: they come through the API alone. */
   releasesFolder: string | null
   /** Where the texts of the documents lie that rules quote. Null: nobody notices when a quoted sentence is not there any more. */
@@ -118,8 +122,12 @@ export interface AreaSettings {
   budgets: OwnBudgets
   /** Whose work is judged after it is done, by whom and for how much money. It happens where the feature `quality` is on. */
   quality: QualityOfArea
+  /** What the runs that people have judged at once may cost on a day (EVA-4). It counts where the feature `quality` is on. */
+  qualityRounds: QualityRounds
   /** Whether people may make a test out of a real case and give it to Studio, once two of them agree. It happens where the feature `quality` is on and `studio` is there. */
   testsFromCases: boolean
+  /** Whether Studio may know the name of whoever changed a setting that a rule of a ready set asks for (GRD-1). It happens where `studio` is there. */
+  tellsWhoChanged: boolean
   /** The area for tests in which a change of an agent is tried with what went wrong here (QUA-5). False: what went wrong here is for nobody else. It works where the feature `quality` is on and `studio` is there. */
   improvesIn: string | false
   /**
@@ -131,8 +139,8 @@ export interface AreaSettings {
   conversations: { textsFor: Role[]; releaseDays: number; messageDays: number | null; summaryDays: number | null }
   /** How the pages for employees look. They are there where the feature `chat` is on. */
   work: WorkLook
-  /** Which fields of an input name a person who signs in here, and by what. It counts where the feature `memory` is on. */
-  memory: { people: MemoryPeople }
+  /** Which fields of an input name a person who signs in here, and by what, and which memory services of other companies the area may use. It counts where the feature `memory` is on. */
+  memory: MemoryOfArea
   /** How long the sums of what agents cost stay, whether they name people, and the cost centres. It counts where the feature `usage` is on. */
   usage: UsageRules
   /** Which model answers questions about runs, and what the answers of a day may cost. It counts where the feature `run_questions` is on. */
@@ -163,6 +171,8 @@ export interface SignInSettings {
   groupsClaim: string
   trustAddresses: boolean
   sessionHours: number
+  /** Whoever did nothing for so many minutes signs in again. Null: only after `sessionHours`. */
+  idleMinutes: number | null
   /** More parameters for the page of the sign-in service, such as `prompt`. */
   parameters: Record<string, string>
   /** Programs that ask our agents (OPN-4) can come with a token of this service, made for `audience`. Null: only with an access key. */
@@ -429,9 +439,11 @@ export const AREA_VALUES = {
   confirmWithinDays: z.int().min(1).max(365),
   doorRequestsPerMinute: z.int().min(1).max(100_000),
   testsFromCases: z.boolean(),
+  tellsWhoChanged: z.boolean(),
   improvesIn: z.union([z.literal(false), z.string().regex(/^[a-z][a-z0-9-]{0,62}$/, 'is not the id of an area')], { error: 'is not the id of an area, and not false' }),
   usage: usageSchema,
   runQuestions: runQuestionsSchema,
+  qualityRounds: qualityRoundsSchema,
   alerts: z.record(z.string().regex(ALERT_ID, 'is not a name: small letters, digits and "-", at most 64'), alertSchema).refine((all) => Object.keys(all).length <= MOST_ALERTS, `has more than ${MOST_ALERTS}`),
   schedules: z.record(z.string().regex(SCHEDULE_KEY, 'is no name of a schedule: "refunds_refund_nightly" is the package, the workflow and the start in its file, and one of the area ends in "__" and 8 letters and digits'), scheduleSchema).superRefine((all, ctx) => {
     for (const [key, schedule] of Object.entries(all)) for (const { path, message } of problemsOfKey(key, schedule)) ctx.addIssue({ code: 'custom', path: [key, ...path], message })
@@ -627,6 +639,8 @@ function schemas({ folder, env }: SettingsSource) {
     channels: channelsSchema,
     events: eventsSchema,
     hashKeys: hashKeysSchema,
+    secrets: z.record(z.string().regex(SECRET_NAME, 'is not the name of a secret: small letters, digits and "-", at most 63'), secretSetting).refine((all) => Object.keys(all).length <= MOST_SECRETS, `has more than ${MOST_SECRETS} secrets`).nullish().transform((v): SecretSettings => v ?? {}),
+    secretPlaces: secretPlacesSchema,
     releasesFolder: text(1000).transform(at).nullish().transform((v) => v ?? null),
     documentsFolder: text(1000).transform(at).nullish().transform((v) => v ?? null),
     modelLabels: labelsOfModels.nullish().transform((v) => v ?? []),
@@ -639,7 +653,9 @@ function schemas({ folder, env }: SettingsSource) {
     eventAddresses: AREA_VALUES.eventAddresses.nullish().transform((v): EventAddresses => v ?? {}),
     budgets: AREA_VALUES.budgets.nullish().transform((v) => v ?? {}),
     quality: AREA_VALUES.quality.nullish().transform((v) => v ?? {}),
+    qualityRounds: AREA_VALUES.qualityRounds.nullish().transform((v): QualityRounds => v ?? USUAL_QUALITY_ROUNDS),
     testsFromCases: AREA_VALUES.testsFromCases.nullish().transform((v) => v ?? true),
+    tellsWhoChanged: AREA_VALUES.tellsWhoChanged.nullish().transform((v) => v ?? false),
     improvesIn: AREA_VALUES.improvesIn.nullish().transform((v): string | false => v ?? false),
     work: AREA_VALUES.work.nullish().transform((v) => v ?? {}),
     memory: memorySchema,
@@ -671,7 +687,8 @@ function schemas({ folder, env }: SettingsSource) {
     locked: settingNames,
     twoPeople: settingNames,
     roles: z.record(z.string(), holders),
-  }).superRefine(checkSwitches).superRefine(({ forTests, connections, connectionsLeftOut }, ctx) => {
+  }).superRefine(checkSwitches).superRefine(({ features, forTests, connections, connectionsLeftOut, secrets, secretPlaces }, ctx) => {
+    for (const [field, value] of Object.entries({ secrets, secretPlaces })) if (Object.keys(value).length > 0 && !features.includes('connections')) ctx.addIssue({ code: 'custom', path: [field], message: `is about secrets with a name of their own, which are off in this area. Write "features: [connections]" beside "${field}" to switch them on` })
     if (connectionsLeftOut.length > 0 && !forTests) ctx.addIssue({ code: 'custom', path: ['connectionsLeftOut'], message: 'is only for an area with "forTests: true": in real work, a step without its system is a mistake' })
     for (const [i, name] of connectionsLeftOut.entries()) if (connections.some((one) => one.name === name)) ctx.addIssue({ code: 'custom', path: ['connectionsLeftOut', i], message: 'is also under "connections"' })
   })
@@ -726,6 +743,8 @@ function schemas({ folder, env }: SettingsSource) {
         groupsClaim: text(200).default('groups'),
         trustAddresses: z.boolean().default(false),
         sessionHours: z.int().min(1).max(168).default(12),
+        /** Five at least: the time when somebody was last here is written once a minute. */
+        idleMinutes: z.int().min(5).max(10_080).nullish(),
         parameters: z.record(z.string().regex(/^(?!(?:response_type|client_id|redirect_uri|scope|state|nonce|code_challenge|code_challenge_method)$)[a-z_]{1,100}$/), z.string().max(500)).default({}),
         programs: z
           .strictObject({
@@ -735,7 +754,7 @@ function schemas({ folder, env }: SettingsSource) {
           })
           .nullish(),
       })
-      .transform((v): SignInSettings => ({ ...v, clientSecret: v.clientSecret ?? null, programs: v.programs ?? null })),
+      .transform((v): SignInSettings => ({ ...v, clientSecret: v.clientSecret ?? null, idleMinutes: v.idleMinutes ?? null, programs: v.programs ?? null })),
     mail: z
       .strictObject({
         smtp: z.strictObject({ url: mailUrl, from: text().regex(SENDER, 'is not a sender such as agents@example.com or "Agents <agents@example.com>"'), requireTls: z.boolean().default(true) }).optional(),
@@ -849,7 +868,7 @@ function checkNames(given: Record<string, unknown>, problem: (path: string[], me
   if (isGroup(record) && isGroup(record.copies) && !isOnePlace(record.copies)) problem(['record', 'copies'], ONE_PLACE)
   if (isGroup(mail) && 'folder' in mail === 'smtp' in mail) problem(['mail'], 'needs "smtp" or "folder", and not both')
   const needsKeyService = (path: string[], place: unknown) => {
-    for (const service of ['vault', 'aws', 'azure']) if (isGroup(place) && service in place && !(isGroup(secrets) && service in secrets)) problem([...path, service], `needs "secrets.${service}" beside "areas": where this key service is, and how the Runtime gets in`)
+    for (const service of KEY_SERVICES) if (isGroup(place) && service in place && !(isGroup(secrets) && service in secrets)) problem([...path, service], `needs "secrets.${service}" beside "areas": where this key service is, and how the Runtime gets in`)
   }
   for (const [id, check] of Object.entries(isGroup(checks) ? checks : {})) {
     const access = isGroup(check) && isCloudKind(String(check.kind)) && isGroup(check.access) ? check.access : {}
@@ -871,12 +890,16 @@ function checkNames(given: Record<string, unknown>, problem: (path: string[], me
       }),
       ...Object.entries(isGroup(area.events) ? area.events : {}).flatMap(([trigger, event]) => ['secret', 'oldSecret'].map((field) => ({ path: ['events', trigger, field], place: isGroup(event) ? event[field] : null }))),
       ...Object.entries(isGroup(area.hashKeys) ? area.hashKeys : {}).map(([name, place]) => ({ path: ['hashKeys', name], place })),
+      ...Object.entries(isGroup(area.secrets) ? area.secrets : {}).map(([name, secret]) => ({ path: ['secrets', name, 'place'], place: isGroup(secret) ? secret.place : null })),
+      { path: ['secretPlaces'], place: area.secretPlaces },
       ...Object.entries(isGroup(area.channels) ? area.channels : {}).flatMap(([kind, channel]) => Object.keys(programOf(kind)?.secrets ?? {}).map((name) => ({ path: ['channels', kind, name], place: isGroup(channel) ? channel[name] : null }))),
     ]
     for (const { path, place } of places) needsKeyService(['areas', id, ...path], place)
     const topics = isGroup(area.content) ? area.content.topics : undefined
     const roles = isGroup(models) && isGroup(models.areas) ? models.areas[id] : undefined
     if (Array.isArray(topics) && topics.length > 0 && !(isGroup(roles) && 'judge' in roles)) problem(['areas', id, 'content', 'topics'], `needs a model that says whether a text is about them: "models.areas.${id}.judge"`)
+    const only = isGroup(area.content) ? area.content.onlyTopics : undefined
+    if ((isGroup(only) || (Array.isArray(only) && only.length > 0)) && !(isGroup(roles) && ('judge' in roles || EMBEDDING_ROLE in roles))) problem(['areas', id, 'content', 'onlyTopics'], NEEDS_TOPICS_SORTED)
     const kindOf = (check: string) => (isGroup(checks) && isGroup(checks[check]) ? String(checks[check].kind) : null)
     for (const { path, message } of [...problemsOfChecks(isGroup(area.checks) ? area.checks : {}, kindOf), ...withoutPlaces(area.checks, kindOf)]) problem(['areas', id, 'checks', ...path], message)
     if (!isGroup(area.roles)) continue
@@ -926,9 +949,16 @@ function checkModels({ models, areas = [] }: Partial<Settings>, problem: (path: 
 }
 
 export const NEEDS_ANSWER_SOURCES = 'needs "answer_sources" under "features" of the area: this part holds the sentences of an answer against what was read'
+export const NEEDS_ORGANIZATION_RULES = 'needs "organization_rules" under "features" of the area: this part looks at a text before an agent is asked'
+export const NEEDS_TOPICS_SORTED = 'needs a model that says what a text is about: "models.judge", or "models.embedding", which is less exact'
+/** Which rules of an area about its texts wait for the part `organization_rules`. */
+export const fitRulesOf = ({ onlyTopics, sense }: Pick<ContentPolicy, 'onlyTopics' | 'sense'>): Array<'onlyTopics' | 'sense'> => [...(onlyTopics.length > 0 ? ['onlyTopics' as const] : []), ...(sense ? ['sense' as const] : [])]
 /** A rule that nobody holds would be a promise. */
-function checkSources({ areas = [] }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
-  for (const { id, features, content } of areas) if (content.sources && !features.includes('answer_sources')) problem(['areas', id, 'content', 'sources'], NEEDS_ANSWER_SOURCES)
+function checkParts({ areas = [] }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
+  for (const { id, features, content } of areas) {
+    if (content.sources && !features.includes('answer_sources')) problem(['areas', id, 'content', 'sources'], NEEDS_ANSWER_SOURCES)
+    if (!features.includes('organization_rules')) for (const rule of fitRulesOf(content)) problem(['areas', id, 'content', rule], NEEDS_ORGANIZATION_RULES)
+  }
 }
 
 /** Whoever names the people waits for their page. */
@@ -965,7 +995,8 @@ function checkImproving({ areas = [], studio }: Partial<Settings>, problem: (pat
 
 /** An alert that asks about a part which is off would never come, and nobody would know why. */
 function checkAlerts({ areas = [], development }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
-  for (const { id, features, alerts } of areas) {
+  for (const { id, features, alerts, budgets } of areas) {
+    for (const [name, budget] of Object.entries(budgets)) for (const { path, message } of tellProblems(budget, features)) problem(['areas', id, 'budgets', name, ...path.map(String)], message)
     for (const [name, rule] of Object.entries(alerts)) {
       if (!features.includes('alerts')) problem(['areas', id, 'alerts', name], 'needs "alerts" under "features" of the area')
       for (const { path, message } of alertProblems(rule, features, { plain: Boolean(development) })) problem(['areas', id, 'alerts', name, ...path.map(String)], message)
@@ -1062,7 +1093,7 @@ export function parseSettings(text: string, source: SettingsSource): Settings {
   checkStudio(settings, problem)
   checkModels(settings, problem)
   checkMemory(settings, problem)
-  checkSources(settings, problem)
+  checkParts(settings, problem)
   checkChannels(settings, problem)
   checkAlerts(settings, problem)
   checkImproving(settings, problem)

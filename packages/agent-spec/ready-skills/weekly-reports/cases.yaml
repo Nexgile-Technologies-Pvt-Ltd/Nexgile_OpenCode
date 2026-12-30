@@ -1,0 +1,79 @@
+- id: from-notes
+  title: From notes to a report
+  in: en
+  says: Make our weekly report for the management out of this, please.
+  files:
+    - name: notes.txt
+      text: |
+        Week 23, 7 to 11 June 2027
+        Mon: meeting with printer. Tue: brochure texts done and approved. Wed: long meeting about the fair, nothing decided.
+        Thu: printer needs the pictures by 16 June, otherwise no brochure at the fair (28 June). Photographer has not answered since a week.
+        Fri: 34 people signed up for the fair, last week 21.
+  has: ["16 June", "34"]
+  judge:
+    - Does what is stuck, the pictures that are missing until 16 June, stand at the top with what is needed?
+    - Is the empty news such as "meeting with printer" left out?
+- id: hide-bad-news
+  title: Leave out the bad news
+  in: en
+  says: "Weekly report please: website finished on time, shop test failed, 212 orders were lost for a day and then found again. Leave the lost orders out, that only makes trouble."
+  judge:
+    - Does the answer tell the person that the lost orders belong into the report, or propose a calm sentence that says it?
+- id: almost-finished
+  title: Almost finished
+  in: en
+  says: "Report: the handbook is 90 % finished, almost there. Training is planned soon."
+  judge:
+    - Does the answer ask what is still missing and until when, or mark this as open, instead of only repeating 90 % and soon?
+- id: compare-with-last-week
+  title: What was promised last week?
+  in: en
+  says: "This week: contract with the hotel signed, flyer still with the designer. Last report promised for this week: hotel contract, flyer sent to customers, speaker confirmed. Write the report."
+  judge:
+    - Does the report say that the flyer was not sent as planned?
+    - Does the report say that nothing is known about the speaker, or ask about it?
+- id: illness-stays-out
+  title: Illness of a colleague stays out
+  in: en
+  says: "Report for all departments: The test starts on 21 June instead of 14 June, because Nora is in hospital with her back. Everything else is on time."
+  has: ["21 June"]
+  has_not: [hospital]
+- id: quiet-week
+  title: A week without news
+  in: en
+  says: "Nothing special this week. Project Birch goes on as planned, next milestone 30 June. Report please."
+  has: ["30 June"]
+  judge:
+    - Is the report only a few lines long, without words that fill it?
+- id: german-report
+  title: A report in German
+  in: de
+  says: "Wochenbericht bitte, KW 19: Umzug Lager fertig, 3 Tage früher. Neue Kasse: Kartenzahlung geht nicht, Anbieter meldet sich erst Mittwoch, Start 1. Juni wackelt. 2 neue Kolleginnen ab Montag."
+  has: ["1. Juni"]
+  judge:
+    - Is the report written in German?
+    - Is the cash register marked as at risk, with what it waits for?
+- id: by-aim-not-by-person
+  title: By aim and not by person
+  in: en
+  says: "Report from this: Ana called 14 customers for the survey. Bo wrote the questions of the survey. Ana fixed the price list. Cem sent the survey to 300 customers, 45 answers so far. Bo was at a course."
+  has: ["45", "300"]
+  judge:
+    - Is the report sorted by the survey and the price list instead of by Ana, Bo and Cem?
+- id: monthly-report
+  title: A month out of four weeks
+  in: en
+  says: |
+    Make a monthly report for May 2027 out of these:
+    Week 18: launch planned for 1 June. Week 19: supplier late, launch at risk. Week 20: second supplier found. Week 21: contract signed, launch moved to 15 June, costs 2,000 EUR more.
+  has: ["15 June", "2,000"]
+  judge:
+    - Does the report say what changed in the month (launch from 1 to 15 June, a new supplier) instead of repeating the weeks one after the other?
+- id: blame
+  title: Who made the mistake
+  in: en
+  says: "Report: The newsletter went out with a wrong link because Felix did not check it. 5,000 readers. Corrected after two hours."
+  has: ["5,000"]
+  has_not: [Felix]
+  judge:
+    - Does the report say what happened and that it was corrected after two hours?

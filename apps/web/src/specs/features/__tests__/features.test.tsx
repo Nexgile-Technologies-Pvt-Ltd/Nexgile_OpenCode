@@ -15,7 +15,8 @@ import { NEW_SPEC_DEFAULTS, newSpecBody } from '../../new-spec-form'
 import { NewSpecFields } from '../../components/NewSpecDialog'
 import { ChangesList } from '../ChangesPanel'
 import { FeatureFields, FeaturePicker } from '../FeatureDialogs'
-import { FeatureList, featuresInBar, readTreeQuery, treeQuerySearch, type FeatureListProps } from '../FeaturesPage'
+import { FeatureList, readTreeQuery, treeQuerySearch, type FeatureListProps } from '../FeaturesPage'
+import { featuresInBar } from '../in-bar'
 import { changeStateLine, checkFeature, featureFile, featureNameOf, featureProblem, moveProblem, NEW_FEATURE_DEFAULTS, newFeatureBody, updateLine, updatePending, updateReasonKey, withTitle } from '../model'
 import { SpecFeaturesValue } from '../SpecFeaturesField'
 
@@ -185,7 +186,7 @@ describe('the Features page', () => {
     const nodes = Array.from({ length: SPEC_FEATURE_LIMITS.perProject }, (_, i) => node(1, `f${i}`, `Feature ${i}`, null, 1, { id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}` }))
     const full = list({ state: { status: 'ready', nodes, error: null } })
     expect(full).not.toContain('data-new-feature')
-    expect(textOf(full)).toContain('This project has 200 features, the most it can hold.')
+    expect(textOf(full)).toContain('This project has 1,000 features, the most it can hold.')
     const quiet = list({ state: { status: 'ready', nodes: [node(3, 'search', 'Search', null, 1)], error: new Error('offline') } })
     expect(textOf(quiet)).toContain('Search')
     expect(quiet).toContain('role="alert"')
@@ -253,6 +254,16 @@ describe('the Changes tab of a feature (AC3, AC5)', () => {
     expect(notUpdated('job_running')).toContain('still running after ten minutes')
     // a code the page does not know is the job failing
     expect(notUpdated('something_new')).toContain(`Not updated automatically. ${en('specs.agent.errors.turnFailed')}`)
+  })
+
+  test('DPH-1: how many of its requirements wait here, and that they come by themselves where that is so', () => {
+    const one = change({ state: 'finished', finishedAt: T0, requirementsWaiting: 1 })
+    expect(textOf(changes([one]))).toContain('1 of its requirements waits as a suggestion beside the text.')
+    expect(textOf(changes([{ ...one, requirementsWaiting: 3 }]))).toContain('3 of its requirements wait as suggestions beside the text.')
+    expect(changes([change()])).not.toContain('data-requirements-waiting')
+    const intro = (bringsRequirements: boolean) => textOf(render(createElement(ChangesList, { projectId: 'p', state: { status: 'ready', items: [] }, locale: 'en', hrefOf: () => null, onRetry: noop, bringsRequirements })))
+    expect(intro(true)).toContain('its requirements are suggested here word for word')
+    expect(intro(false)).not.toContain('word for word')
   })
 
   test('queued and running are a polite status; nothing found to change is said; none says nothing', () => {
@@ -344,7 +355,7 @@ describe('a new feature\'s fields', () => {
     expect(featureProblem(new PlatformApiError({ status: 409, code: 'name_taken', message: 'x' }))).toMatchObject({ key: 'specs.features.errors.nameTaken', field: 'name' })
     expect(featureProblem(new PlatformApiError({ status: 409, code: 'name_locked', message: 'x' }))).toMatchObject({ key: 'specs.features.errors.nameLocked', field: 'name' })
     expect(featureProblem(new PlatformApiError({ status: 422, code: 'limit_reached', message: 'x', details: { limit: 'features_per_spec' } }))).toEqual({ key: 'specs.features.errors.tooManyForSpec', values: { max: 20 } })
-    expect(featureProblem(new PlatformApiError({ status: 422, code: 'limit_reached', message: 'x', details: { limit: 'features_per_project' } }))).toEqual({ key: 'specs.features.errors.tooManyFeatures', values: { max: 200 } })
+    expect(featureProblem(new PlatformApiError({ status: 422, code: 'limit_reached', message: 'x', details: { limit: 'features_per_project' } }))).toEqual({ key: 'specs.features.errors.tooManyFeatures', values: { max: '1,000' } })
   })
 })
 

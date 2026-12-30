@@ -50,6 +50,7 @@ import type { ServiceFileRules } from '../studio/ontology/service-file.ts'
 import { createPackagePlaces, type PackagePlaces } from '../studio/reading/places.ts'
 import { RELEASES } from '../studio/releases/list.ts'
 import { classesKeeper } from '../studio/classes/measure.ts'
+import { hostedHeard } from '../studio/hosted/real/heard.ts'
 import { measurementKeeper } from '../studio/judges/measure.ts'
 import { groupsKeeper, improveKeeper } from '../studio/improve/told.ts'
 import { roundKeeper } from '../studio/rounds/told.ts'
@@ -60,7 +61,9 @@ import { reportKeeper, runTestsFor } from '../studio/releases/test-runs.ts'
 import { STUDIO_FLAG, StudioLinkService } from '../studio/runtimes/link-service.ts'
 import { createStudioLinkMetrics } from '../studio/runtimes/metrics.ts'
 import { contentRulesForRuntimes } from '../studio/content-rules/for-runtimes.ts'
+import { mailDesignsForRuntimes } from '../studio/mail-designs/for-runtimes.ts'
 import { rulesForRuntimes } from '../studio/units/for-runtimes.ts'
+import { limitDesk } from '../studio/units/limit-desk.ts'
 import type { ConnectorRegistry } from '../knowledge/connectors/connector.ts'
 import { connectorsFor } from '../knowledge/connectors/registry.ts'
 import type { MeaningFinder } from '@nexgile/agent-runtime/content-checks/alone'
@@ -82,6 +85,7 @@ import { useOwnersSwitch } from '../knowledge/owners/switch.ts'
 import { useCompanyReadersSwitch } from '../knowledge/readers/switch.ts'
 import { useValiditySwitch } from '../knowledge/validity/switch.ts'
 import { useWithdrawalsSwitch } from '../knowledge/withdrawals/switch.ts'
+import { FULL_DEPTH_FLAG, useFullDepthSwitch } from '../specs/full-depth.ts'
 import { useShownSourcesSwitch, useSourceChangesSwitch } from '../specs/source-changes/switch.ts'
 import { commentsOnOf } from '../trackers/comments.ts'
 import { useTicketSourcesSwitch } from '../trackers/quotes.ts'
@@ -293,6 +297,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   useRemovalsSwitch((orgId) => flags.isEnabled('specs.knowledge_removals', { orgId }))
   useStatesSwitch((orgId) => flags.isEnabled('specs.knowledge_states', { orgId }))
   useTrustSwitch((orgId) => flags.isEnabled('specs.knowledge_trust', { orgId }))
+  useFullDepthSwitch((orgId) => flags.isEnabled(FULL_DEPTH_FLAG, { orgId }))
   useLabelsSwitch((orgId) => flags.isEnabled('specs.knowledge_labels', { orgId }))
   useLeftOutSwitch((orgId) => flags.isEnabled('specs.knowledge_left_out', { orgId }))
   useOutlineSwitch({ outlines: (orgId) => flags.isEnabled('specs.knowledge_outline', { orgId }), chapters: (orgId) => flags.isEnabled('specs.knowledge_chapters', { orgId }) })
@@ -369,6 +374,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       metrics: createRelayMetrics(metrics.registry),
     })
   const packagePlaces = overrides.packagePlaces ?? createPackagePlaces({ connections: config.database.poolMax })
+  const rulesOfUnits = rulesForRuntimes(orgRulesHold(flags))
   const studioLink =
     overrides.studioLink ??
     new StudioLinkService({
@@ -385,8 +391,10 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
           : null,
       takesCases: (orgId) => flags.isEnabled('studio.gaps.qua', { orgId }),
       releases: RELEASES,
-      rules: rulesForRuntimes(orgRulesHold(flags)),
+      rules: rulesOfUnits, limits: limitDesk(rulesOfUnits),
+      ...(config.hosted && { hosted: hostedHeard(createJobQueue(db)) }),
       contentRules: contentRulesForRuntimes({ decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value), isOn: (orgId) => flags.isEnabled('studio.gaps.saf', { orgId }) }),
+      mailDesigns: mailDesignsForRuntimes({ isOn: (orgId) => flags.isEnabled('studio.gaps.flw', { orgId }) }),
       places: packagePlaces,
       objects: () => objects,
       keepers: {
@@ -421,7 +429,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     now,
     enabled: (orgId) => flags.isEnabled('specs.knowledge_connections', { orgId }),
     systems: (orgId) => flags.isEnabled('specs.connected_systems', { orgId }),
-    meetings: (orgId) => flags.isEnabled('specs.arriving_meetings', { orgId }),
+    meetings: (orgId, kind) => (kind ? flags.isPlaceOn('specs.arriving_meetings', kind, { orgId }) : flags.isEnabled('specs.arriving_meetings', { orgId })),
     signIn: { redirect: `${config.publicUrl}${SYSTEM_CALLBACK_PATH}`, development: config.knowledge.connectionsFakeUrl ?? undefined },
     ...(config.knowledge.connectionsFakeUrl ? { fetchRules: developmentRules(config.knowledge.connectionsFakeUrl) } : {}),
     ...(config.gitHosts.azureDevOpsFakeUrl ? { azureFetchRules: developmentRules([{ url: config.gitHosts.azureDevOpsFakeUrl, hosts: AZURE_HOSTS }]) } : {}),

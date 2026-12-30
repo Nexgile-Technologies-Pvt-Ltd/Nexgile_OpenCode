@@ -23,6 +23,7 @@ export function localSecrets(env: Record<string, string | undefined> = process.e
   return {
     async read(place) {
       if ('kept' in place) throw new SecretMissing(`The key of the connection "${place.kept}" is kept in the database, and nothing here can read it.`)
+      if ('named' in place) throw new SecretMissing(`The key of the connection "${place.by}" is the secret "${place.named}" of the area, and nothing here can read it.`)
       if ('env' in place) {
         const value = env[place.env]?.trim()
         if (!value) throw new SecretMissing(`The variable ${place.env} is empty or not set.`)

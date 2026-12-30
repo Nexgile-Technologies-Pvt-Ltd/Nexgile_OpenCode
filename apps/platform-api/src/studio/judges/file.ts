@@ -1,6 +1,6 @@
 /** The file of a judge: what may stand in the library, and how it counts (QUA-1). */
 import { bytesOfDraft, bytesOfWords, valueOfFile, wordsOf } from '@nexgile/agent-spec/files'
-import { judgeOf, patternProblem, READY, readyJudge, type AnyJudge } from '@nexgile/agent-spec/judges'
+import { judgeOf, looksAt, patternProblem, READY, readyJudge, severityScale, uselessIn, type AnyJudge } from '@nexgile/agent-spec/judges'
 import { JudgeSchema, rangeOfScale, type PackageJudge, type ReadyJudgeId } from '@nexgile/agent-spec/schema'
 import { secretsInWords } from '@nexgile/agent-spec/secrets'
 import type { StudioJudgeCounts } from '@nexgile/platform-client'
@@ -57,7 +57,7 @@ function* textsIn(value: unknown, path: string): Generator<[path: string, text: 
 }
 
 /** The judge that a person wrote, as a version of the library. Refuses what the format does not take, and what must not go into every project. */
-export function newVersionOf(name: string, version: number, sent: Fields): { judge: PackageJudge; file: string; title: string; about: string } & { counts: StudioJudgeCounts } {
+export function newVersionOf(name: string, version: number, sent: Fields): { judge: PackageJudge; file: string; title: string; about: string; looksAt: string[] } & { counts: StudioJudgeCounts } {
   const { id: _, version: __, for: ___, of: ____, ...said } = sent
   if (said.ready !== undefined) throw wrong('file.ready', 'A judge that comes with the program is in the library already. Write a question of your own, or what a program looks at.')
   const { data: judge, error } = JudgeSchema.safeParse({ id: name, version, ...said })
@@ -71,11 +71,15 @@ export function newVersionOf(name: string, version: number, sent: Fields): { jud
   for (const [path, text] of textsIn(judge, 'file')) {
     if (secretsInWords(text).length > 0) throw new ApiError('validation_failed', 'A password or a key stands in this judge. Every project would get it.', { details: { reason: 'secret', field: path } })
   }
-  return { judge, file: writeJudge(name, judge), title: judge.title, about: judge.description ?? '', counts: countsOf(judgeOf(judge)!) }
+  const read = judgeOf(judge)!
+  const scale = severityScale(read)
+  const [useless] = judge.severity ? uselessIn(judge.severity, scale) : []
+  if (useless) throw wrong(`file.severity.${useless}`, `This judge never gives a result that would be "${useless}" here: a finding is ${scale.goodFrom - 1 === scale.least ? scale.least : `from ${scale.least} to ${scale.goodFrom - 1}`}.`)
+  return { judge, file: writeJudge(name, judge), title: judge.title, about: judge.description ?? '', looksAt: looksAt(read), counts: countsOf(read) }
 }
 
-/** What both files ask, without what belongs to the project. */
+/** What both files ask, without what belongs to the project and without how bad a finding is. */
 export function asksTheSame(a: PackageJudge, b: PackageJudge): boolean {
-  const plain = (judge: PackageJudge) => Object.fromEntries(Object.entries(judge).filter(([key]) => !(OF_PROJECT as readonly string[]).includes(key)))
+  const plain = (judge: PackageJudge) => Object.fromEntries(Object.entries(judge).filter(([key]) => key !== 'severity' && !(OF_PROJECT as readonly string[]).includes(key)))
   return Bun.deepEquals(plain(a), plain(b), true)
 }

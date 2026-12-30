@@ -2,14 +2,18 @@
  * The library of skills in the database (LIB-2; migration 0512_studio_skills.sql says what the rows mean). Its versions are written by
  * `../texts/store.ts`, because a skill is a shared text with files. Every function runs in the caller's organisation transaction.
  */
+import { copyFrom } from '@nexgile/agent-spec/skills/ready'
 import { forNobody, type OrgTx } from '@nexgile/db'
 import type { StudioSkillInfo, StudioSkillNotice, StudioSkillOwner, StudioSkillSource, StudioSkillVersion, StudioTextRead } from '@nexgile/platform-client'
 import { uuidList } from '../lists.ts'
 import { person } from '../projects/store.ts'
 import { inUse, newestOf, type VersionState } from '../texts/store.ts'
+import { newerThan } from './ready/shelf.ts'
+import { saidIn } from './ready/store.ts'
+import { followColumns, followJoin, followJson, type FollowColumns } from './from/store.ts'
 import { unitColumns, unitJoin, unitOfThing, type InUnit } from '../units/store.ts'
 
-export interface SkillRow extends InUnit {
+export interface SkillRow extends InUnit, FollowColumns {
   id: string
   name: string
   title: string
@@ -21,7 +25,7 @@ export interface SkillRow extends InUnit {
   files: number
   programs: number
   sizeBytes: number
-  source: 'hand' | 'zip' | 'git'
+  source: 'hand' | 'zip' | 'git' | 'ready'
   ownerId: string | null
   ownerName: string | null
   ownerRole: string | null
@@ -32,6 +36,8 @@ export interface SkillRow extends InUnit {
   oldest: number | null
   /** For new projects (LIB-3), with how their agents read it. */
   proposed: StudioTextRead | null
+  /** What the head of its newest version says about the ready skill of which it is a copy (BLD-6). */
+  copyOf: string | null
 }
 
 const ownerOf = ({ ownerId, ownerName, ownerRole }: Pick<SkillRow, 'ownerId' | 'ownerName' | 'ownerRole'>): StudioSkillOwner | null => {
@@ -39,18 +45,25 @@ const ownerOf = ({ ownerId, ownerName, ownerRole }: Pick<SkillRow, 'ownerId' | '
   return ownerRole !== null ? { role: ownerRole } : who && { person: who }
 }
 
+/** One that follows a repository gets its newer versions from there, and no other one is offered. */
+function readyOf({ copyOf, follow }: SkillRow): Pick<StudioSkillInfo, 'ready'> {
+  const copy = copyFrom(copyOf)
+  return copy ? { ready: { ...copy, newer: follow === null ? newerThan(copy) : null } } : {}
+}
+
 export const skillJson = (s: SkillRow): StudioSkillInfo => ({
   id: s.id, name: s.name, title: s.title, description: s.description, version: s.state === 'open' ? s.version : null, waiting: s.waiting,
   files: s.files, programs: s.programs, sizeBytes: Number(s.sizeBytes), source: s.source, owner: ownerOf(s), audience: s.audience, writtenAt: s.writtenAt.toISOString(),
-  projects: s.projects, older: s.older, oldest: s.oldest, ...unitOfThing(s), ...(s.proposed !== null && { proposed: s.proposed }),
+  projects: s.projects, older: s.older, oldest: s.oldest, ...unitOfThing(s), ...(s.proposed !== null && { proposed: s.proposed }), ...(s.follow !== null && { follows: followJson(s)! }), ...readyOf(s),
 })
 
 const skillsWith = (tx: OrgTx) => tx.fragment`
   t.id, t.name, v.title, v.description, t.version, v.state, ${newestOf(tx)} as waiting, v.files, v.programs, coalesce(v.size_bytes, octet_length(v.file)) as "sizeBytes",
   coalesce(v.source->>'kind', 'hand') as source, t.owner_id as "ownerId", o.display_name as "ownerName", t.owner_role as "ownerRole", t.audience, v.written_at as "writtenAt",
-  coalesce(n.projects, 0) as projects, coalesce(n.older, 0) as older, n.oldest, t.proposed, ${unitColumns(tx)}
+  coalesce(n.projects, 0) as projects, coalesce(n.older, 0) as older, n.oldest, t.proposed,
+  (select ${saidIn(tx, tx.fragment`e.file`)} from studio_text_versions e where e.org_id = t.org_id and e.text_id = t.id order by (e.state <> 'refused') desc, e.version desc limit 1) as "copyOf", ${unitColumns(tx)}, ${followColumns(tx)}
   from studio_texts t join studio_text_versions v on v.org_id = t.org_id and v.text_id = t.id and v.version = t.version left join users o on o.id = t.owner_id
-    ${unitJoin(tx, tx.fragment`t.unit_id`)} left join ${inUse(tx)} on n.text_id = t.id`
+    ${unitJoin(tx, tx.fragment`t.unit_id`)} left join ${inUse(tx)} on n.text_id = t.id ${followJoin(tx)}`
 
 export const listSkills = (tx: OrgTx): Promise<SkillRow[]> => tx.named('studio.skills.list')<SkillRow>`select ${skillsWith(tx)} where t.org_id = ${tx.orgId} order by lower(v.title), t.id`
 
@@ -59,9 +72,13 @@ export async function findSkill(tx: OrgTx, id: string): Promise<SkillRow | null>
   return row ?? null
 }
 
+/** Those of these skills that the person sees. */
+export const skillsAmong = (tx: OrgTx, ids: readonly string[]): Promise<SkillRow[]> =>
+  tx.named('studio.skills.among')<SkillRow>`select ${skillsWith(tx)} where t.org_id = ${tx.orgId} and t.id = any(${uuidList(tx, ids)}) order by lower(v.title), t.id`
+
 /** The projects of the organisation that the person sees. */
 export async function countProjects(tx: OrgTx): Promise<number> {
-  const [row] = await tx.named('studio.skills.projects')<{ n: number }>`select count(*)::int as n from studio_projects where org_id = ${tx.orgId} and deleted_at is null`
+  const [row] = await tx.named('studio.skills.projects')<{ n: number }>`select count(*)::int as n from studio_projects where org_id = ${tx.orgId} and branch_of is null and deleted_at is null`
   return row!.n
 }
 
@@ -87,12 +104,29 @@ export const versionJson = (v: VersionRow): StudioSkillVersion => ({
   writtenAt: v.writtenAt.toISOString(), decidedBy: person(v.decidedBy, v.decidedByName), decidedAt: v.decidedAt?.toISOString() ?? null, reason: v.reason,
 })
 
-export const versionsOf = (tx: OrgTx, id: string): Promise<VersionRow[]> =>
-  tx.named('studio.skills.versions')<VersionRow>`
-    select v.version, v.state, v.title, v.description, v.note, v.files, coalesce(v.size_bytes, octet_length(v.file)) as "sizeBytes", v.source, v.written_by as "writtenBy", w.display_name as "writtenByName",
+const versionColumns = (tx: OrgTx) => tx.fragment`v.version, v.state, v.title, v.description, v.note, v.files, coalesce(v.size_bytes, octet_length(v.file)) as "sizeBytes", v.source, v.written_by as "writtenBy", w.display_name as "writtenByName",
       v.written_at as "writtenAt", v.decided_by as "decidedBy", d.display_name as "decidedByName", v.decided_at as "decidedAt", v.reason
-    from studio_text_versions v left join users w on w.id = v.written_by left join users d on d.id = v.decided_by
-    where v.org_id = ${tx.orgId} and v.text_id = ${id} order by v.version desc`
+    from studio_text_versions v left join users w on w.id = v.written_by left join users d on d.id = v.decided_by`
+
+export const versionsOf = (tx: OrgTx, id: string): Promise<VersionRow[]> =>
+  tx.named('studio.skills.versions')<VersionRow>`select ${versionColumns(tx)} where v.org_id = ${tx.orgId} and v.text_id = ${id} order by v.version desc`
+
+/** What the same person took from the same commit at the same moment, and what still waits as the newest version of its skill. */
+export async function waitingWith(tx: OrgTx, { id, version }: { id: string; version: number }, most: number): Promise<Array<{ row: SkillRow; version: VersionRow }>> {
+  const rows = await tx.named('studio.skills.waiting_with')<VersionRow & { textId: string }>`
+    select v.text_id as "textId", ${versionColumns(tx)}
+      join studio_text_versions own on own.org_id = v.org_id and own.text_id = ${id} and own.version = ${version}
+    where v.org_id = ${tx.orgId} and v.text_id <> own.text_id and v.written_at = own.written_at and v.written_by is not distinct from own.written_by and v.state = 'waits'
+      and v.source->>'repository' = own.source->>'repository' and v.source->>'commit' = own.source->>'commit'
+      and not exists (select 1 from studio_text_versions later where later.org_id = v.org_id and later.text_id = v.text_id and later.version > v.version)
+    order by lower(v.title), v.text_id limit ${most}`
+  const skills = new Map((await skillsAmong(tx, rows.map(({ textId }) => textId))).map((row) => [row.id, row]))
+  return rows.flatMap(({ textId, ...one }) => (skills.has(textId) ? [{ row: skills.get(textId)!, version: one }] : []))
+}
+export async function programsAt(tx: OrgTx, id: string, version: number): Promise<number> {
+  const [row] = await tx.named('studio.skills.programs')<{ programs: number }>`select programs from studio_text_versions where org_id = ${tx.orgId} and text_id = ${id} and version = ${version}`
+  return row!.programs
+}
 
 /** The text of a version, and what the look at it has found. */
 export async function textAt(tx: OrgTx, id: string, version: number): Promise<{ file: string; sha256: string; notices: StudioSkillNotice[] } | null> {
@@ -191,7 +225,7 @@ export const sharesOf = (tx: OrgTx, id: string): Promise<Array<{ id: string; tit
 
 /** Those of the wanted projects that the person sees. */
 export const projectsAmong = async (tx: OrgTx, ids: readonly string[]): Promise<Set<string>> =>
-  new Set((await tx.named('studio.skills.projects_among')<{ id: string }>`select id from studio_projects where org_id = ${tx.orgId} and deleted_at is null and id = any(${uuidList(tx, ids)})`).map(({ id }) => id))
+  new Set((await tx.named('studio.skills.projects_among')<{ id: string }>`select id from studio_projects where org_id = ${tx.orgId} and branch_of is null and deleted_at is null and id = any(${uuidList(tx, ids)})`).map(({ id }) => id))
 
 /** From now on these projects may take it, beside those that the person does not see. */
 export async function setShares(tx: OrgTx, id: string, projects: readonly string[], userId: string, at: Date): Promise<void> {

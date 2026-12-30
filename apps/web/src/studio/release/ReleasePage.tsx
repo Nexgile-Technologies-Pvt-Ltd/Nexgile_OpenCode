@@ -50,8 +50,10 @@ function Different({ client, params, orgSlug, details: { release, before, needs 
   const { t } = useTranslation()
   const { orgId, projectId } = params
   const [from, to] = [before?.projectVersion ?? null, release.projectVersion]
-  const pathOf = useCallback((place: object) => comparisonPath(orgSlug, projectId, { from, to, ...place }), [orgSlug, projectId, from, to])
-  const read = useCallback((signal: AbortSignal) => client.call('studio.versions.compare', { params: { orgId, projectId }, query: { to, ...(from !== null && { from }) } }, { signal }), [client, orgId, projectId, from, to])
+  // the last release can come from another branch (BLD-8)
+  const of = before?.branch && before.branch.id !== projectId ? before.branch.id : null
+  const pathOf = useCallback((place: object) => comparisonPath(orgSlug, projectId, { of, from, to, ...place }), [orgSlug, projectId, of, from, to])
+  const read = useCallback((signal: AbortSignal) => client.call('studio.versions.compare', { params: { orgId, projectId }, query: { to, ...(from !== null && { from }), ...(of !== null && { of }) } }, { signal }), [client, orgId, projectId, of, from, to])
   const { value: comparison, error, again } = useKept(read)
   const isRead = comparison !== null || error !== null
   useEffect(() => {
@@ -63,7 +65,7 @@ function Different({ client, params, orgSlug, details: { release, before, needs 
   return (
     <Part title={t('studio.releases.different.title')} name="different">
       {release.againOf !== undefined && <p data-same-files="">{t('studio.releases.again.sameFiles')}</p>}
-      {(before || release.againOf === undefined) && <p>{before ? t('studio.releases.different.since', { version: before.version }) : t('studio.releases.different.first')}</p>}
+      {(before || release.againOf === undefined) && <p>{before ? of === null ? t('studio.releases.different.since', { version: before.version }) : t('studio.branches.release.since', { version: before.version, branch: before.branch!.name }) : t('studio.releases.different.first')}</p>}
       {elsewhere !== null && <Notice tone="info"><span dir="auto" className="wrap-anywhere" data-elsewhere="">{elsewhere}</span></Notice>}
       <ShellLink href={pathOf({})} className={`${LINK} w-fit`} data-open-comparison="">{t('studio.releases.different.link')}</ShellLink>
       {error !== null && <Problem error={error} onRetry={again} />}
@@ -315,7 +317,7 @@ export function OneRelease({ client, params, orgSlug, isPersonal, isOfSome, head
       <Different client={client} params={params} orgSlug={orgSlug} details={details} newest={newest} onRead={onCompared} />
       {!forTests && (
         <Part title={t('studio.releases.report.title')} name="report">
-          {report ? <Report orgId={params.orgId} report={report} onAllow={allow} /> : <p data-no-report="">{t('studio.releases.report.none')}</p>}
+          {report ? <Report orgId={params.orgId} report={report} version={release.version} onAllow={allow} /> : <p data-no-report="">{t('studio.releases.report.none')}</p>}
         </Part>
       )}
       {isLive && !forTests && <NotTested client={client} params={params} report={report} onRead={onTestsRead} />}

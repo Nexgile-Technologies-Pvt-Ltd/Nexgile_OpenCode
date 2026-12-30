@@ -144,13 +144,15 @@ export const READS_PACKAGES: ReadonlySet<string> = new Set([
   'studio.answers.mark', 'studio.examples.list',
   'studio.allRuntimes.csv', 'studio.allRuntimes.get',
   'studio.assistant.accept', 'studio.assistant.draft',
+  'studio.branches.make', 'studio.branches.takeIn',
   'studio.caseTests.get', 'studio.caseTests.take',
   'studio.decisionTables.create', 'studio.decisionTables.effect', 'studio.decisionTables.ofProject', 'studio.decisionTables.take', 'studio.decisionTables.write',
   'studio.improve.get', 'studio.improve.look', 'studio.improve.start', 'studio.improve.take',
-  'studio.judges.ofProject', 'studio.judges.use',
+  'studio.judges.ofProject', 'studio.judges.use', 'studio.judges.takeAll', 'studio.judges.setSeverity',
   'studio.map.approve', 'studio.map.checks', 'studio.map.compare', 'studio.map.decide', 'studio.map.drafts', 'studio.map.get', 'studio.map.list', 'studio.map.settings', 'studio.map.source',
   'studio.pipeline.check', 'studio.pipeline.send',
   'studio.projects.create',
+  'studio.readySkills.readers', 'studio.readySkills.takeInto', 'studio.readySkills.try',
   'studio.registry.agent', 'studio.registry.csv', 'studio.registry.list',
   'studio.releases.addReport', 'studio.releases.allow', 'studio.releases.approve', 'studio.releases.ask', 'studio.releases.get', 'studio.releases.page', 'studio.releases.runTests',
   'studio.releases.sign', 'studio.releases.signAgain',
@@ -169,8 +171,10 @@ export const READS_PACKAGES: ReadonlySet<string> = new Set([
 export function withPlaces<T extends Record<string, HandlerDef<any>>>(places: PackagePlaces, handlers: T): T {
   const around = ([id, handler]: [string, HandlerDef<any>]): [string, HandlerDef<any>] => [id, {
     ...handler,
-    aroundTransaction: (ctx, { params }, transaction) =>
-      READS_PACKAGES.has(id) ? places.hold({ orgId: (params as { orgId: string }).orgId, userId: memberIdOf(ctx.principal), signal: ctx.signal }, transaction) : HERE.run('none', transaction),
+    aroundTransaction: (ctx, input, transaction) => {
+      const own = handler.aroundTransaction ? () => handler.aroundTransaction!(ctx, input, transaction) : transaction
+      return READS_PACKAGES.has(id) ? places.hold({ orgId: (input.params as { orgId: string }).orgId, userId: memberIdOf(ctx.principal), signal: ctx.signal }, own) : HERE.run('none', own)
+    },
   }]
   return Object.fromEntries(Object.entries(handlers).map(around)) as T
 }

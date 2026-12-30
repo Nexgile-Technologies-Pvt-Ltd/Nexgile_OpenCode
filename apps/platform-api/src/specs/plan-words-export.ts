@@ -31,6 +31,9 @@ const wordsOf = async (tx: OrgTx, userId: string) => {
     scope: await tx.named('specs.plan_words.scope')`
       select t.anchor, t.importance, t.value, t.cut_from as "cutFrom", t.decided_at as "decidedAt" from requirement_scope t ${ofProject}
       where t.org_id = ${tx.orgId} and t.decided_by = ${userId} order by t.decided_at, t.id`,
+    cases: await tx.named('specs.plan_words.cases')`
+      select t.anchor, t.case_id as "case", t.state, t.reason, t.decided_at as "decidedAt" from requirement_case_states t ${ofProject}
+      where t.org_id = ${tx.orgId} and t.decided_by = ${userId} and t.source = 'person' order by t.decided_at, t.id`,
     merges: await tx.named('specs.plan_words.merges')`
       select t.name, t.choice, t.side, t.reason, t.decided_at as "decidedAt" from product_merge_rows t ${ofProject}
       where t.org_id = ${tx.orgId} and t.decided_by = ${userId} order by t.decided_at, t.id`,

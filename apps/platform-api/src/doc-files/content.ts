@@ -30,6 +30,8 @@ export interface DocFileWords {
   /** MAP-1: what a component is on the map of the system. */
   title: string
   partOf: string
+  /** DGN-1: the lines of code from which an agent concluded that there is such a part. */
+  concludedFrom: string
   code: string
   part: string
   parts: Record<PartKind, string>

@@ -5,10 +5,10 @@
  * to those of `VALUES_FOR` (`src/runs/may-see.ts`): for all others the server empties them before they leave, so no page has to hide anything.
  * Somebody whose roles only a package names reads the runs in their own name. Of every other one they hear that it is not there (`runsOf`).
  */
-import { type BudgetStop as BudgetStopOfRun, toldOf as toldOfBudget } from '@nexgile/agent-runtime/budgets'
+import { type BudgetStop as BudgetStopOfRun, isOwnOf, toldOf as toldOfBudget } from '@nexgile/agent-runtime/budgets'
 import { personIn } from '@nexgile/agent-runtime/people'
 import { exportRecords, type IsLeftOut, verifyRecord } from '@nexgile/agent-runtime/record'
-import { budgetWaitOf, factsOfRuns, findRuns, getArea, getOthersOfRun, getRunFacts, listDoorOfRuns, listRepeatsOf, listRuns, listWaitsFor, namesOfIds, pageOf, searchRuns, type AreaTx, type KnownOfRun, type RunSummary, type RunWaitsFor } from '@nexgile/agent-runtime/store'
+import { budgetRestOf, budgetWaitOf, factsOfRuns, findRuns, findSeriesOf, getArea, getOthersOfRun, getRunFacts, listDoorOfRuns, listRepeatsOf, listRuns, listWaitsFor, namesOfIds, pageOf, searchRuns, type AreaTx, type KnownOfRun, type RunSummary, type RunWaitsFor } from '@nexgile/agent-runtime/store'
 import { whoAskedWhom } from '@nexgile/agent-runtime/teams'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
@@ -25,6 +25,7 @@ import { maySeeValues, readerOf, runsOf, seesAllRuns } from '../runs/may-see.ts'
 import { othersDataOf, ownDataOf, talkOf } from '../runs/others-data.ts'
 import { namesOfPackage, NO_NAMES, PackageNames } from '../runs/package-names.ts'
 import { OthersOfRun, othersOfRun } from '../runs/others-of-run.ts'
+import { KeptInBase, keptByRun } from '../runs/kept-in-bases.ts'
 import { searchesFor } from '../runs/search-of-run.ts'
 import { packageOf } from '../runs/packages.ts'
 import { EVENTS_PAGE, Told, toldOf, WHOLE_EVENT } from '../runs/told.ts'
@@ -33,7 +34,7 @@ import { hasDecisionRecord } from './decision.ts'
 
 const State = z.enum(STATES)
 
-const Run = z.object({
+export const Run = z.object({
   id: Id,
   ...RunNames,
   package: z.string(),
@@ -96,7 +97,7 @@ const shownFacts = ({ version, workedMs, isWorking, uses, tags }: KnownOfRun, { 
 })
 
 /** Runs with the names of those who started them and of those they wait for. */
-async function described(tx: AreaTx, runs: readonly RunSummary[], seesValues: boolean): Promise<Array<z.input<typeof Run>>> {
+export async function described(tx: AreaTx, runs: readonly RunSummary[], seesValues: boolean): Promise<Array<z.input<typeof Run>>> {
   const waits = await listWaitsFor(tx, runs.map(({ id }) => id))
   const starters = (kind: string): string[] => runs.filter(({ startedBy }) => startedBy.kind === kind).map(({ startedBy }) => startedBy.id)
   const names = await namesOfIds(tx, { people: [...new Set([...starters('person'), ...waits.flatMap(({ people, role, standIn }) => [...people, ...[role, standIn].flatMap((one) => personIn(one) ?? [])])])], keys: [...new Set(starters('api'))] })
@@ -263,6 +264,8 @@ export const runRoutes = [
       repeats: z.object({ run: Id, from: z.array(z.string()).nullable() }).nullable(),
       /** The runs that repeat this one, the newest first. Such a run does its work now, so `goesOnFrom` is null. */
       repeatedBy: z.array(z.object({ id: Id, state: State, createdAt: Time, by: z.string().nullable() })),
+      /** Only in an area with the part `schedules`: it is one of the tries of a run that is tried again as a whole when it fails. `runs.tries` says which ones there are. */
+      hasTries: z.boolean().optional(),
       /** False for a moment after the run has failed, and after its step was let run again: ask again soon. */
       isSettled: z.boolean(),
       /** How many were written, also when the record is deleted. */
@@ -282,9 +285,11 @@ export const runRoutes = [
       names: PackageNames,
       /** Only in an area with the part `knowledge`: the reads of its release that search a knowledge base in which the caller can test a search, with the id of the base. `knowledge_bases.search_of_run` says what one of them has asked. */
       searches: z.record(z.string(), z.string()).optional(),
+      /** Only in an area with the part `knowledge`: what its steps have put into knowledge bases and taken out of them, the first one first. */
+      knowledge: z.array(KeptInBase).optional(),
       /** Only in an area with the part `runs`. Null for a run from before an update that is not counted yet. */
       facts: Facts.nullable().optional(),
-      /** Only in an area with the part `budgets`, or with budgets from Studio: the budget for which the run waits before it begins. Null: for none. */
+      /** Only in an area with the part `budgets`, or with budgets from Studio: the budget for which the run waits, before it begins or, with `isCall`, before the next question to a model. Null: for none. */
       budget: BudgetStop.nullable().optional(),
     }),
     handle: async ({ runtime, area, caller, params }) => {
@@ -295,15 +300,17 @@ export const runRoutes = [
         const facts = run && (await getRunFacts(tx, run.id))
         if (!facts) return null
         const known = isFound ? (await factsOfRuns(tx, [run.id])).get(run.id) : undefined
-        const waits = runtime.budgets.isOn(area) && run.state === 'queued' ? await budgetWaitOf(tx, run.id) : null
+        const waits = !runtime.budgets.isOn(area) || run.endedAt !== null ? null : run.state === 'queued' ? await budgetWaitOf(tx, run.id) : await budgetRestOf(tx, run.id)
         const repeatedBy = await described(tx, await listRuns(tx, { ids: await listRepeatsOf(tx, run.id), limit: 100, ...runsOf(caller, area) }), false)
-        return { run, facts, repeatedBy, others: await getOthersOfRun(tx, run.id), stop: waits?.budget == null ? null : (waits.said as unknown as BudgetStopOfRun), more: isFound ? { facts: known ? shownFacts(known, run, titlesIn(packages), seesAllRuns(caller, area)) : null } : {}, described: (await described(tx, [run], maySeeValues(caller, area)))[0]! }
+        const hasTries = hasFeature(runtime.settings, area, 'schedules') ? (await findSeriesOf(tx, run.id)) !== null : undefined
+        return { run, facts, repeatedBy, hasTries, others: await getOthersOfRun(tx, run.id), stop: !waits || ('budget' in waits && waits.budget === null) ? null : (waits.said as unknown as BudgetStopOfRun), more: isFound ? { facts: known ? shownFacts(known, run, titlesIn(packages), seesAllRuns(caller, area)) : null } : {}, described: (await described(tx, [run], maySeeValues(caller, area)))[0]! }
       }, 'runs.get')
       if (!found) throw noSuchRun()
-      const { run, facts, repeatedBy, stop } = found
+      const { run, facts, repeatedBy, hasTries, stop } = found
       const pack = await packageOf(runtime, area, facts.release.digest)
       const { names: othersNames, ...others } = await othersOfRun(runtime, area, pack, found.others)
       const talk = await talkOf(runtime, area, run.id)
+      const values = facts.valuesDeleted ? ('deleted' as const) : await valuesFor(runtime, area, run.id, talk?.personId ?? null, caller)
       return {
         ...found.described,
         ...found.more,
@@ -314,16 +321,17 @@ export const runRoutes = [
         ...(await goingOn(runtime, area, run)),
         repeats: run.repeats && { run: run.repeats.runId, from: run.repeats.from },
         repeatedBy: repeatedBy.map(({ id, state, createdAt, startedBy }) => ({ id, state, createdAt, by: startedBy.name })),
+        ...(hasTries !== undefined && { hasTries }),
         events: facts.events,
         lastEventAt: facts.lastEventAt,
-        values: facts.valuesDeleted ? ('deleted' as const) : await valuesFor(runtime, area, run.id, talk?.personId ?? null, caller),
+        values,
         conversation: talk !== null && talk.personId === readerOf(caller, area).person ? talk.id : null,
         recordDeleted: facts.recordDeleted,
         hasDecisionRecord: await hasDecisionRecord(runtime, pack, run, facts, caller, area),
-        ...(runtime.budgets.isOn(area) && { budget: stop && toldOfBudget(stop, { timeZone: (await runtime.budgets.ready(area))!.timeZone, does: 'waits', isTheirs: caller.kind === 'person' && stop.subject === caller.id }) }),
+        ...(runtime.budgets.isOn(area) && { budget: stop && toldOfBudget(stop, { timeZone: (await runtime.budgets.ready(area))!.timeZone, does: 'waits', isTheirs: isOwnOf(stop, caller.kind === 'person' ? { personId: caller.id } : null) }) }),
         ...others,
         names: { ...(pack ? namesOfPackage(pack, run.workflow) : NO_NAMES), ...othersNames },
-        ...(hasFeature(runtime.settings, area, 'knowledge') && { searches: await searchesFor(runtime, area, caller, pack) }),
+        ...(hasFeature(runtime.settings, area, 'knowledge') && { searches: await searchesFor(runtime, area, caller, pack), knowledge: await keptByRun(runtime, area, caller, run.id, values === 'shown') }),
       }
     },
   }),
@@ -349,7 +357,7 @@ export const runRoutes = [
         const [run] = await runtime.store.inArea(area, (tx) => listRuns(tx, { ids: [id], limit: 1, ...runsOf(caller, area) }), 'runs.events')
         if (!run) throw noSuchRun()
         if (isOver(run.state) && (await runtime.record.page({ areaId: area, runId: id, after: from, limit: 1, size: EVENTS_PAGE })).events.length === 0) return new Response(null, { status: 204 })
-        const stream = await runtime.streams.answer(request, caller, (out) => followRun(runtime, { area, run: id, after: from }, caller, out))
+        const stream = await runtime.streams.answer(request, caller, (out) => followRun(runtime, { area, run: id, after: from }, caller, out), { isOn: () => hasFeature(runtime.settings, area, 'programs') })
         if (!stream) throw noSuchRun()
         return stream
       }

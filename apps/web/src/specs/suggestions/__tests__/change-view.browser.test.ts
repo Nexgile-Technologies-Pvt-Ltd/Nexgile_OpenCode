@@ -50,4 +50,26 @@ describe.skipIf(fixture.isMissing)('the change that is decided', () => {
     // from the end to the first, as fast as somebody can press
     for (const apart of [0, 40, 90, 150]) expect((await show(page, [2, 1, 0], apart, 1200)).isSeen, `three presses, ${apart} ms apart`).toBe(true)
   }), 60_000)
+
+  test('comes into view when the slide to it is stopped on its way, and not when the person goes elsewhere', () => fixture.open(async (page) => {
+    await page.setViewportSize({ width: 800, height: 600 })
+    await page.setContent(TEXT)
+    /** Slides from the top to the third change; after `ms` milliseconds the text is put back to its beginning. */
+    const putBack = (ms: number, byPerson: boolean) => page.evaluate(async ([wait, isPerson]) => {
+      const text = document.querySelector('#text')!
+      const card = document.querySelectorAll('.card')[2]!
+      card.previousElementSibling!.classList.add('spec-change-framed')
+      text.scrollTop = 0
+      ;(window as unknown as { bringIntoView(card: Element, bar: null): void }).bringIntoView(card, null)
+      await new Promise((done) => setTimeout(done, wait))
+      if (isPerson) text.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true }))
+      text.scrollTo({ top: 0, behavior: 'instant' })
+      await new Promise((done) => setTimeout(done, 900))
+      const { top } = card.getBoundingClientRect()
+      return { isSeen: top >= 0 && top + 100 <= 400 }
+    }, [ms, byPerson] as const)
+    // the editor does that in Safari, when something above the text changes its height
+    for (const ms of [0, 30, 100, 300]) expect((await putBack(ms, false)).isSeen, `stopped after ${ms} ms`).toBe(true)
+    for (const ms of [30, 100]) expect((await putBack(ms, true)).isSeen, `the person scrolls after ${ms} ms`).toBe(false)
+  }), 60_000)
 })

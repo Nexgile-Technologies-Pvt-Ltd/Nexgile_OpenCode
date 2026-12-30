@@ -17,7 +17,7 @@ export { rolesAtWork, testSetDigest, toolDigests, type SetCase } from './digests
 export { checkLevels, comparedLevels, levelsPartOf, type LevelsAnswer, type LevelsCompared, type LevelsHere, type LevelsRefusal } from './levels.ts'
 export { explainReport } from './explain.ts'
 export { comparedGroupsOf, type ComparedInTest, fairnessOf } from './groups.ts'
-export { judgesOf, type JudgeSum } from './judges.ts'
+export { type JudgeBeside, judgesBeside, judgesOf, type JudgeSum, worstOfRun } from './judges.ts'
 export { changesOf, numbersOf, outcomesOf, type OutcomeChanges, type ReportNumbers, type TestName, type TestOutcomes } from './numbers.ts'
 export { makeReport, withException, type LevelsInput, type PartInput, type ReportInput, type TestedRun } from './make.ts'
 export {

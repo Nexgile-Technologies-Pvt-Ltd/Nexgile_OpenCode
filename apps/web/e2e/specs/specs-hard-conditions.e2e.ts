@@ -46,12 +46,40 @@ const problem = (page: Page, which: 'notLoaded' | 'broken') => page.locator(`[da
 const cannotReach = (page: Page) => page.locator('[data-specs-problem="specs.project.errors.offline"]')
 const notFound = (page: Page) => page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })
 const dialog = (page: Page) => page.locator('[role="dialog"], dialog[open]').filter({ visible: true }).last()
+/** Writes into each empty field of the dialog that opened. "Set up folders" may change its fields once: what the project has is read only when it opens. */
+async function fillEmpty(page: Page, words: string): Promise<Locator> {
+  const fields = dialog(page).locator('input[type="text"], input:not([type]), textarea').filter({ visible: true })
+  await expect(dialog(page)).toBeVisible()
+  await expect(async () => {
+    for (const field of await fields.all()) if ((await field.inputValue({ timeout: 2_000 })) === '') await field.fill(words, { timeout: 2_000 })
+  }).toPass({ timeout: 30_000 })
+  return fields
+}
 /** The page of the place has its own words, and waits for nothing. */
 const isThere = async (page: Page, id: string) => {
   await expect(place(page, id)).toHaveAttribute('aria-current', 'page')
   await expect(page.locator('[data-specs-page] :is(h1, h2)').filter({ visible: true }).first()).toBeVisible({ timeout: 30_000 })
   await expect(page.locator('[data-specs-page] [data-specs-skeleton]')).toHaveCount(0, { timeout: 30_000 })
   await expect(page.locator('[data-page-problem], [data-specs-problem]').filter({ visible: true })).toHaveCount(0)
+}
+
+/**
+ * Whether the browser keeps that a file of the app got lost although it could be read since. Chromium did so until the HTML standard changed
+ * (whatwg/html#10327, 2026), and nobody has the newest browser on the day it comes: only a new load of the page helps there, and the app makes
+ * it by itself, once (`shell/new-build.ts`).
+ */
+async function keepsLost(page: Page): Promise<boolean> {
+  const file = '/assets/lost-once.js'
+  let isLost = true
+  await page.route(`**${file}`, (route) => (isLost ? route.abort('failed') : route.fulfill({ contentType: 'text/javascript', body: 'export {}' })))
+  // in quotes: the test's own compiler would turn an import into something else
+  const arrives = () => page.evaluate<boolean>(`import('${file}').then(() => true, () => false)`)
+  expect(await arrives()).toBe(false)
+  isLost = false
+  await page.evaluate(`fetch('${file}').then((answer) => answer.text())`)
+  const isKept = !(await arrives())
+  await page.unroute(`**${file}`)
+  return isKept
 }
 
 /** From now on every answer to this page takes its time while `isSlow` says so. One route for all: a request that arrives while a route is taken away is never answered. */
@@ -146,25 +174,32 @@ test('the network changes while a page opens: it comes without a word; a menu or
   })
   let isSlow = false
   await slowly(page, () => isSlow)
+  let loads = 0
+  page.on('request', (request) => { if (request.isNavigationRequest() && request.frame() === page.mainFrame()) loads += 1 })
+  /** What the pages said of a problem, also one that is loaded again meanwhile. */
+  const said = new Set<string>()
+  await context.exposeBinding('saysOfProblem', (_source, words: string) => { said.add(words) })
+  await context.addInitScript(() => {
+    new MutationObserver(() => {
+      const words = document.querySelector<HTMLElement>('[data-page-problem], [data-specs-problem]')?.innerText.trim()
+      if (words) (window as unknown as { saysOfProblem(words: string): void }).saysOfProblem(words)
+    }).observe(document, { childList: true, subtree: true })
+  })
+  await openStill(page, base)
+  const isKept = await keepsLost(page)
 
   await test.step('each place of the menu', async () => {
-    await openStill(page, base)
-    await page.evaluate(() => {
-      const own = window as unknown as { said: string[] }
-      own.said = []
-      new MutationObserver(() => {
-        const words = document.querySelector<HTMLElement>('[data-page-problem], [data-specs-problem]')?.innerText
-        if (words) own.said.push(words)
-      }).observe(document.body, { childList: true, subtree: true })
-    })
     for (const id of PLACES) {
-      const before = lost
+      const before = { lost, loads }
       changesUntil = Infinity
       await place(page, id).click()
+      if (isKept) await expect.poll(() => loads, { message: `${id} is loaded again`, timeout: 30_000 }).toBe(before.loads + 1)
       await isThere(page, id)
-      expect(lost, `files of ${id} that got lost`).toBeGreaterThan(before)
+      expect(lost, `files of ${id} that got lost`).toBeGreaterThan(before.lost)
+      expect(loads, `loads of ${id}`).toBe(before.loads + (isKept ? 1 : 0))
     }
-    expect(await page.evaluate(() => (window as unknown as { said: string[] }).said)).toEqual([])
+    // that it is still on the way is no message
+    expect([...said].filter((words) => words !== en('web.shell.loading'))).toEqual([])
   })
 
   await test.step('the agent, opened before the page has its heading, with its own code still on the way', async () => {
@@ -477,7 +512,7 @@ test('every answer takes three seconds: each place says at once where one is and
   for (const id of PLACES) {
     await place(page, id).click()
     await expect(place(page, id)).toHaveAttribute('aria-current', 'page', { timeout: 1_000 })
-    await expect(page.locator('[data-specs-page] :is([data-specs-skeleton], [aria-busy="true"])').first(), `${id} waits`).toBeVisible({ timeout: 1_500 })
+    await expect(page.locator('[data-specs-page] :is([data-specs-skeleton], [aria-busy="true"])').filter({ visible: true }).first(), `${id} waits`).toBeVisible({ timeout: 1_500 })
     await expect(page.locator('[data-place-empty]').filter({ visible: true }), `${id} is not called empty`).toHaveCount(0)
     await isThere(page, id)
   }
@@ -501,7 +536,7 @@ test('every answer takes three seconds: what is pressed twice, and Enter after i
     await slowly(page, () => isSlow)
     await openStill(page, base + path)
     await (await tool(page, marker)).first().click()
-    for (const field of await dialog(page).locator('input[type="text"], input:not([type]), textarea').filter({ visible: true }).all()) if ((await field.inputValue()) === '') await field.fill('Made only once')
+    await fillEmpty(page, 'Made only once')
     const sent: string[] = []
     page.on('request', (request) => { if (request.method() === 'POST') sent.push(request.url()) })
     isSlow = true
@@ -538,8 +573,7 @@ test('a project that is full says of what, how many there can be and what to do;
     const { context, page, base } = await ownTab(shop)
     await openStill(page, base + path)
     await (await tool(page, marker)).first().click()
-    const fields = dialog(page).locator('input[type="text"], input:not([type]), textarea').filter({ visible: true })
-    for (const field of await fields.all()) if ((await field.inputValue()) === '') await field.fill(NAME)
+    const fields = await fillEmpty(page, NAME)
     const typed = await fields.evaluateAll((all) => all.map((one) => (one as HTMLInputElement).value))
     await page.route(API, (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 422, json: { error: { code: 'limit_reached', message: 'Too many', requestId: 'req_full', details: { limit, max } } } }) : route.fallback()))
     const submit = dialog(page).locator('button[type="submit"]')

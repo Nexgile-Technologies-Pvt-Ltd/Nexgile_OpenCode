@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 
 /**
- * What scrolls sideways: the document, or one of the shell's own boxes (each `<what> <scrollWidth>><width>`, with the
+ * What scrolls sideways: the document, one of the shell's own boxes, or the box in which a project's page or a document scrolls (each `<what> <scrollWidth>><width>`, with the
  * outermost elements that reach past its edge, for the failure's message).
  */
 export function sideways(page: Page): Promise<string[]> {
@@ -20,15 +20,16 @@ export function sideways(page: Page): Promise<string[]> {
     // name the innermost element that is wider inside than out, and its children
     const pastEdge = (box: Element) => {
       const edge = box.getBoundingClientRect().left + box.clientWidth + 1
-      const past = [...box.querySelectorAll('*')].filter(el => el.getBoundingClientRect().right > edge && !scrolledIn(el, box))
+      // (what a closed <details> holds is not drawn, and keeps the width of its last layout)
+      const past = [...box.querySelectorAll('*')].filter(el => el.getBoundingClientRect().right > edge && el.checkVisibility() && !scrolledIn(el, box))
       if (past.length > 0) return past.slice(0, 3).map(describe).join(' ')
       const wider = [...box.querySelectorAll('*')].filter(el => el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1 && !scrolledIn(el, box)).at(-1)
       return wider ? `inside ${describe(wider)} ${wider.scrollWidth}>${wider.clientWidth}: ${[...wider.children].map(describe).join(' ')}` : ''
     }
     const root = document.documentElement
     if (root.scrollWidth > window.innerWidth) wide.push(`html ${root.scrollWidth}>${window.innerWidth}`)
-    for (const box of [document.getElementById('root'), document.querySelector('[data-shell-frame] > header'), document.getElementById('main')]) {
-      if (box && box.scrollWidth > box.clientWidth + 1) wide.push(`${box.id || box.tagName.toLowerCase()} ${box.scrollWidth}>${box.clientWidth}: ${pastEdge(box)}`)
+    for (const box of [document.getElementById('root'), document.querySelector('[data-shell-frame] > header'), document.getElementById('main'), document.querySelector('[data-page-scroll]'), document.querySelector('[data-frame-scroll]')]) {
+      if (box && box.scrollWidth > box.clientWidth + 1) wide.push(`${box.id || describe(box)} ${box.scrollWidth}>${box.clientWidth}: ${pastEdge(box)}`)
     }
     return wide
   })

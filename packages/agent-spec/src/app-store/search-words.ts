@@ -10,6 +10,7 @@ const SEARCH_WORDS: Readonly<Record<ReadyId, string>> = {
   handover: 'front desk reception mail inbox forward finance customer message transfer hand on',
   enquiries: 'lead leads request interested prospect buy sales inbox new customers',
   offer: 'quote quotation price discount proposal sell order estimate',
+  'prepare-visit': 'meeting appointment customer trip travel route drive car train map directions address who will be there company research sales call google maps linkedin apollo crm',
   'leave-request': 'holiday vacation absence days off sick sickness ill illness parental time away employee staff approve',
   'fixed-flow': 'refund money back return pay back letter customer invoice',
   'side-by-side': 'refund claims many batch daily list at the same time money back',

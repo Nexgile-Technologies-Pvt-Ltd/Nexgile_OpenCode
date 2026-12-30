@@ -1,6 +1,7 @@
 /** What an area says about its schedules, and what became of each of their starts (FLW-1, #2062). docs/agents/schedules.md */
 import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
 import { FINAL_RUN_STATES, type RunError, type RunState } from './runs.ts'
+import { seriesBetweenTries } from './series.ts'
 import { type RawTrigger, toTrigger, triggerColumns, type TriggerRow } from './triggers.ts'
 
 /** Every start of a workflow that the clock makes, also those that no active release has any more, as long as the area says something about them. Held until the transaction ends. */
@@ -79,12 +80,12 @@ export async function getScheduleStart(tx: AreaTx, triggerId: string, plannedAt:
     select outcome, run_id as "runId" from schedule_starts where area_id = ${tx.area} and trigger_id = ${triggerId} and planned_at = ${plannedAt} and by is null`)
 }
 
-/** What a schedule has at work: whether one of its last runs is not over, and how many wait in its line. Those that people started by its button count too. */
+/** What a schedule has at work: whether one of its last runs is not over or will be tried again, and how many wait in its line. Those that people started by its button count too. */
 export async function workOfSchedule(tx: AreaTx, triggerId: string): Promise<{ isRunning: boolean; waiting: number }> {
   const [row] = await sqlOf(tx)<{ isRunning: boolean; waiting: number }>`
     select exists (
         select 1 from (select run_id from starts where area_id = ${tx.area} and trigger_id = ${triggerId} and begun_at is not null order by begun_at desc limit 100) s
-        join runs r on r.area_id = ${tx.area} and r.id = s.run_id where r.state <> all(array(select jsonb_array_elements_text(${JSON.stringify(FINAL_RUN_STATES)}::text::jsonb)))) as "isRunning",
+        join runs r on r.area_id = ${tx.area} and r.id = s.run_id where r.state <> all(array(select jsonb_array_elements_text(${JSON.stringify(FINAL_RUN_STATES)}::text::jsonb)))) or ${seriesBetweenTries(tx, triggerId)} > 0 as "isRunning",
       (select count(*)::int from starts where area_id = ${tx.area} and trigger_id = ${triggerId} and begun_at is null and given_at is null) as waiting`
   return row!
 }

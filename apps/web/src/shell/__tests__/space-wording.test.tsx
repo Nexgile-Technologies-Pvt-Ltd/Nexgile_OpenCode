@@ -130,6 +130,7 @@ describe('the words of a cloud workspace', () => {
       'cloud.agents.group.other': 'the list of the organisation\'s workspaces',
       'cloud.agents.switcher.all': 'the link to that list',
       'cloud.agents.title': 'the title of that list',
+      'cloud.line.why.all': 'why a request waits in line: the workspaces that the organisation may run at once',
       'cloud.newWorkspace.back': 'the link back to that list',
       'cloud.workspace.startup.allWorkspaces': 'the link to that list',
       'dialog.reset.workspaces': 'the reset of the desktop app',
@@ -213,8 +214,9 @@ describe('SpaceWording', () => {
     )
     expect(pages).toBe(personalSpaceI18n(base))
     expect(pages!.t('web.x.intro')).toBe('What your personal space uses.')
-    // The hook's `i18n` is react-i18next's copy of the instance, which has lost the wording: not the one to hand on
-    expect(hooks!.t('web.x.intro')).toBe('What this organisation uses.')
+    // The hook's `i18n` says the same, but is an object of react-i18next's own: not the one to hand on
+    expect(hooks!.t('web.x.intro')).toBe('What your personal space uses.')
+    expect(hooks).not.toBe(pages)
     // The other root has no provider of the page's around it: by itself it reads the organisation's wording
     expect(lines(renderToStaticMarkup(<Probe />))[0]).toBe('What this organisation uses.')
     expect(lines(renderToStaticMarkup(wordingOf(pages!)(<Probe />))).slice(0, 4)).toEqual([

@@ -17,6 +17,7 @@ import { commentStoreFor } from '../comments/store'
 import type { RevealedBy } from './document-frame'
 import { InFrame, useDocumentFrame, useFrameTabs } from './DocumentFrame'
 import { useSpecSidePanelRequest, useSpecSidePanels, type SpecDocumentContext, type SpecSidePanel } from './registries'
+import { ValueChangesHere } from '../value-changes/ValueChangesHere'
 import { PanelBoundary, shownPanels } from './SidePanel'
 import { SideCounters } from './SideCounters'
 import { panelsOfTab, placeOfPanel } from './side-panel-places'
@@ -132,6 +133,7 @@ export function SideSections({ ctx }: { ctx: SpecDocumentContext }) {
   return (
     <>
       <PageAlerts ctx={ctx} />
+      <ValueChangesHere ctx={ctx} />
       <SideCounters ctx={ctx} hasHistory={panels.some(({ id }) => id === 'history')} />
       <InFrame part="agent">{agent}</InFrame>
       {/* the comments are read from the start: the text shows where they are, and the tab how many are open */}

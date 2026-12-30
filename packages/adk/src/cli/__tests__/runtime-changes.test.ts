@@ -144,6 +144,10 @@ describe('install', () => {
     expect(one).not.toContain('Before it can be activated')
     expect(one).toContain('So that they do: nexgile-agents activate refund@1.2.0')
     expect((await said([])).error).not.toContain('knowledge base')
+    // these stop nothing either: the release is activated, and a part of it does not work yet
+    const partly = (await said([{ base: 'closed-tickets', connections: ['answers'], why: 'takes_nothing' }, { base: 'handbook', connections: ['handbook'], why: 'not_for_them', roles: ['clerk', 'visitor'] }])).error
+    expect(partly).toContain('Not everything of it works with these knowledge bases of Finance yet:\n  "closed-tickets" takes no documents from workflows of the package "refund", so the steps that bring one end with a problem. Whoever owns the base allows it on the page of the knowledge base in the Console, under "Who may", at "Packages whose workflows bring documents".\n  People with the role clerk or visitor may use "refund" and may not search in "handbook", so it finds nothing there for them.')
+    expect(partly).not.toContain('Before it can be activated')
   })
 
   test('prints the id alone on the standard output, so that activate can take it', async () => {

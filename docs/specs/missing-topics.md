@@ -61,7 +61,7 @@ hour or two. For this topic the server also wants words that speak of the case i
 time" or "once"; without them the topic is partly covered at most.
 
 It reads the project's product and steering documents (the constraints among them), its designs and feature documents,
-and the requirements and design of every spec: at most 300 documents or 4 MB, the ones changed last first. The agent says
+and the requirements and design of every spec: at most 2,500 documents or 16 MB, the ones changed last first. The agent says
 when some were left out. Plans and tasks do not count, and neither does what stands under Knowledge: a tender that asks for
 something is not a decision to do it ([demands](demands.md) are the page for those).
 

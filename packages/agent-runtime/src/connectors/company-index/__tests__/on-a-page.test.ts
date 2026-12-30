@@ -4,10 +4,10 @@ import { join } from 'node:path'
 import type { ConnectionTest } from '../../../contracts/index.ts'
 import { IndexAway, type IndexLook, StoreProblem } from '../../../search/stores/index.ts'
 import type { FormField } from '../../form-fields.ts'
-import { CompanyIndexSchema, connectionOfBase, indexForms, STORE_NAMES, testOfIndex } from '../index.ts'
+import { CompanyIndexSchema, connectionOfBase, indexForms, STORE_NAMES, testOfIndex, type WhatItDoes } from '../index.ts'
 
 /** Something that this field takes. */
-const TYPED: Record<string, string> = { url: 'https://store.example.com', token_url: 'https://store.example.com/token', host: 'db.example.com', region: 'eu-central-1' }
+const TYPED: Record<string, string> = { url: 'https://store.example.com', token_url: 'https://store.example.com/token', host: 'db.example.com', region: 'eu-central-1', project: 'example-knowledge' }
 const typed = ({ name, type, choices, least }: FormField): unknown => choices?.[0] ?? TYPED[name] ?? (type === 'number' ? (least ?? 5) : type === 'yes' ? true : 'made-up')
 
 describe('what a page asks', () => {
@@ -34,6 +34,19 @@ describe('what a page asks', () => {
   test('a store that was never tried with the program itself says so', async () => {
     const tried = await Bun.file(join(import.meta.dir, 'programs.integration.ts')).text()
     for (const { store, isOnlyMadeUp } of indexForms()) expect([store, isOnlyMadeUp]).toEqual([store, !tried.includes(`store: '${store}'`)])
+  })
+  test('what each store does itself is said for an index that is there, and for one that the Runtime makes', () => {
+    const [here, there] = [indexForms().find(({ store }) => store === 'neo4j')!, indexForms().find(({ store }) => store === 'rag-engine')!]
+    expect(here.does).toEqual({ read: { words: 'there', meaning: 'there', filter: 'there', rights: 'there' }, write: { words: 'here', meaning: 'there', filter: 'here', rights: 'there' } })
+    expect(there.does).toEqual({ read: { words: 'no', meaning: 'there', filter: 'there', rights: 'there' }, write: { words: 'here', meaning: 'there', filter: 'here', rights: 'here' } })
+    for (const { store, writes, does } of indexForms()) expect([store, does.write !== null]).toEqual([store, writes])
+  })
+  test('and the guide has the same for every store', async () => {
+    const guide = await Bun.file(join(import.meta.dir, '../../../../../../docs/agents/company-index.md')).text()
+    const section = guide.split('### What each store does itself')[1]!.split('\n#')[0]!
+    const rows = section.split('\n').filter((line) => line.startsWith('| `')).map((line) => line.split('|').slice(1, -1).map((cell) => cell.trim()))
+    const cells = ({ words, meaning, filter, rights }: WhatItDoes) => [words, meaning, filter, rights]
+    expect(rows).toEqual(indexForms().map(({ store, does: { read, write } }) => [`\`${store}\``, ...cells(read), ...(write ? [...cells(write), 'no gap'] : Array(5).fill('–'))]))
   })
   test('only what somebody in the machine room knows is left out', () => {
     for (const { store, fields, signIn } of indexForms()) for (const { name } of [...fields, ...signIn.flatMap(({ fields: own }) => own)]) expect([store, name === 'access']).toEqual([store, false])

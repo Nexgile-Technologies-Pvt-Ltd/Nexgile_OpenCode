@@ -466,8 +466,11 @@ describe('the sheets of outside systems (DSI-3)', () => {
     expect(page({ title: 'Clearing job', part: 'job', partOf: 'Checkout service', code: ['services/checkout/src/clearing.ts'], dependsFor: [{ on: 'Mail', word: 'tells the customer' }] })).toContain(
       '|Called|Clearing job|Kind|Job in the background|Part of|Checkout service|Responsibility|Removes baskets|Depends on|Orders|Mail|: tells the customer|Code|services/checkout/src/clearing.ts|',
     )
+    expect(page({ part: 'job', concludedFrom: ['jobs/night.sql:3', 'acme/bank//run.ts:8'] })).toContain(
+      '|Kind|Job in the background|Concluded from|jobs/night.sql:3, acme/bank//run.ts:8|Responsibility|',
+    )
     const plain = page({})
-    for (const word of ['Called', 'Kind', 'Part of', 'Code']) expect(plain).not.toContain(`|${word}|`)
+    for (const word of ['Called', 'Kind', 'Part of', 'Concluded from', 'Code']) expect(plain).not.toContain(`|${word}|`)
     for (const kind of PART_KINDS) expect(en(PART_KIND_KEYS[kind])).not.toBe(PART_KIND_KEYS[kind])
   })
 })

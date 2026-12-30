@@ -702,6 +702,9 @@
   "org_slugs": {
     "optional": true
   },
+  "org_studio_parts": {
+    "optional": true
+  },
   "org_unit_people": {
     "optional": true
   },
@@ -766,6 +769,24 @@
     "optional": true
   },
   "parity_targets": {
+    "optional": true
+  },
+  "past_work": {
+    "optional": true
+  },
+  "past_work_items": {
+    "optional": true
+  },
+  "past_work_jobs": {
+    "optional": true
+  },
+  "past_work_phases": {
+    "optional": true
+  },
+  "past_work_repositories": {
+    "optional": true
+  },
+  "past_work_sources": {
     "optional": true
   },
   "person_deputies": {
@@ -866,10 +887,28 @@
   "recovery_documents": {
     "optional": true
   },
+  "recovery_features": {
+    "optional": true
+  },
   "recovery_jobs": {
     "optional": true
   },
+  "recovery_promises": {
+    "optional": true
+  },
+  "recovery_readings": {
+    "optional": true
+  },
+  "recovery_reads": {
+    "optional": true
+  },
+  "recovery_report_lines": {
+    "optional": true
+  },
   "recovery_runs": {
+    "optional": true
+  },
+  "recovery_tree_changes": {
     "optional": true
   },
   "release_branches": {
@@ -900,6 +939,12 @@
     "optional": true
   },
   "repository_trees": {
+    "optional": true
+  },
+  "requirement_case_lists": {
+    "optional": true
+  },
+  "requirement_case_states": {
     "optional": true
   },
   "requirement_goals": {
@@ -972,6 +1017,15 @@
     "optional": true
   },
   "word_changes": {
+    "optional": true
+  },
+  "value_changes": {
+    "optional": true
+  },
+  "value_change_places": {
+    "optional": true
+  },
+  "value_change_looks": {
     "optional": true
   },
   "word_change_jobs": {
@@ -1241,6 +1295,15 @@
   "spec_publications": {
     "optional": true
   },
+  "automation_chances": {
+    "optional": true
+  },
+  "automation_offer_views": {
+    "optional": true
+  },
+  "automation_offers": {
+    "optional": true
+  },
   "spec_put_offs": {
     "optional": true
   },
@@ -1383,6 +1446,9 @@
   "studio_given_reports": {
     "optional": true
   },
+  "studio_branches": {
+    "optional": true
+  },
   "studio_project_origins": {
     "optional": true
   },
@@ -1425,10 +1491,16 @@
   "studio_runtime_areas": {
     "optional": true
   },
+  "studio_proof_days": {
+    "optional": true
+  },
   "studio_runtime_nonces": {
     "optional": true
   },
   "studio_runtime_numbers": {
+    "optional": true
+  },
+  "studio_limit_shares": {
     "optional": true
   },
   "studio_round_talks": {
@@ -1444,6 +1516,15 @@
     "optional": true
   },
   "studio_signing_keys": {
+    "optional": true
+  },
+  "studio_skill_addresses": {
+    "optional": true
+  },
+  "studio_skill_follows": {
+    "optional": true
+  },
+  "studio_skill_sources": {
     "optional": true
   },
   "studio_store_entries": {
@@ -1747,6 +1828,9 @@
   "workspace_keys": {
     "optional": true
   },
+  "workspace_line": {
+    "optional": true
+  },
   "workspace_repositories": {
     "optional": true
   },
@@ -1807,6 +1891,39 @@
   "studio_class_measurements": {
     "optional": true
   },
+  "studio_hosted": {
+    "optional": true
+  },
+  "studio_hosted_addresses": {
+    "optional": true
+  },
+  "studio_hosted_breaks": {
+    "optional": true
+  },
+  "studio_hosted_challenges": {
+    "optional": true
+  },
+  "studio_hosted_days": {
+    "optional": true
+  },
+  "studio_hosted_domains": {
+    "optional": true
+  },
+  "studio_hosted_doors": {
+    "optional": true
+  },
+  "studio_hosted_looks": {
+    "optional": true
+  },
+  "studio_hosted_messages": {
+    "optional": true
+  },
+  "studio_hosted_watch": {
+    "optional": true
+  },
+  "studio_hosted_windows": {
+    "optional": true
+  },
   "studio_improve_decisions": {
     "optional": true
   },
@@ -1822,6 +1939,9 @@
   "studio_judge_measurements": {
     "optional": true
   },
+  "studio_judge_severities": {
+    "optional": true
+  },
   "studio_content_rules": {
     "optional": true
   },
@@ -1832,6 +1952,27 @@
     "optional": true
   },
   "studio_decision_table_versions": {
+    "optional": true
+  },
+  "connection_tries": {
+    "optional": true
+  },
+  "connection_try_steps": {
+    "optional": true
+  },
+  "connection_refusals": {
+    "optional": true
+  },
+  "connection_proofs": {
+    "optional": true
+  },
+  "studio_mail_designs": {
+    "optional": true
+  },
+  "studio_mail_design_versions": {
+    "optional": true
+  },
+  "studio_mail_fronts": {
     "optional": true
   }
 }

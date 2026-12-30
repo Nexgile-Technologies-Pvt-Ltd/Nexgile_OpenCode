@@ -6,6 +6,9 @@ import { z } from 'zod'
 import { JOB_STATES } from '../plans/index.ts'
 import { PACKAGE_LIMITS } from '../schema/limits.ts'
 import { EmailSchema, ID_PATTERN } from '../schema/text.ts'
+import { SheetChangeSchema, SheetContentSchema, SheetViewSchema } from '../sheets/schema.ts'
+import { PACKAGES_FROM } from '../schema/workbench.ts'
+import { ShownBeforeView } from '../shown-before/index.ts'
 
 /** So many rows of a table are named that decided together. */
 export const MOST_ROWS_SAID = 20
@@ -30,6 +33,10 @@ export const TRY_LIMITS = {
   fileBytes: 20 * 1024 * 1024,
   /** What a model was given in a chat, as JSON. */
   toldBytes: 512 * 1024,
+  /** One version of a sheet beside a chat, as JSON, with the picture that it shows. */
+  sheetBytes: 3.5 * 1024 * 1024,
+  /** What a person may change by hand in the sheets of a chat between two messages. */
+  sheetChanges: 50,
   /** Characters of an answer in a chat. */
   answer: 400_000,
   /** Roles of the person who is played. */
@@ -55,6 +62,8 @@ export const StudioLinkFile = z.object({
   path: z.array(z.union([z.string().max(200), z.int().min(0).max(1_000)])).min(1).max(20),
   name: z.string().min(1).max(300),
   text: z.string().max(PACKAGE_LIMITS.documentText).optional(),
+  /** What lies in a made-up archive, as in the file of a test. A Runtime from before #2153 does not know it, and gives the agent a file that nobody can read. */
+  files: z.array(z.object({ name: z.string().min(1).max(PACKAGE_LIMITS.title), text: z.string().max(PACKAGE_LIMITS.documentText).optional() })).min(1).max(100).optional(),
   kept: z.object({ id: z.uuid(), bytes: z.int().min(1).max(L.fileBytes), digest: z.string().regex(/^[0-9a-f]{64}$/) }).optional(),
 })
 export type StudioLinkFile = z.infer<typeof StudioLinkFile>
@@ -85,6 +94,8 @@ const tool = z.object({
   pinned: z.literal(true).optional(),
   /** How long it worked, without the time for which it waited for a person. Only in a chat, and only when it is over. */
   ms: Milliseconds.optional(),
+  /** The number of its answer in the record, as `receipt` of a source of a sheet names it. Only in a chat. */
+  receipt: z.string().max(100).optional(),
   /** Of a question about tables: how the database was asked. Not there: it was not, or the Runtime is from before #2007. */
   query: z.object({
     system: z.string().max(40),
@@ -115,10 +126,16 @@ const tool = z.object({
   }).optional(),
 })
 
-/** What the agent of the step "fetch" wants to press on its computer is asked about as `computer:fetch`. No action of a package has a colon in its name. */
+/**
+ * What the agent of the step "fetch" wants to press on its computer is asked about as `computer:fetch`, and a package that it wants to load on its workbench
+ * as `workbench:fetch`. No action of a package has a colon in its name.
+ */
 const COMPUTER = 'computer:'
+const WORKBENCH = 'workbench:'
 const isPress = (action: string): boolean => action.startsWith(COMPUTER)
-const Deed = z.string().max(COMPUTER.length + 100).refine((action) => Id.safeParse(isPress(action) ? action.slice(COMPUTER.length) : action).success, 'is no action')
+const isLoad = (action: string): boolean => action.startsWith(WORKBENCH)
+const stepOrAction = (action: string): string => (isPress(action) ? action.slice(COMPUTER.length) : isLoad(action) ? action.slice(WORKBENCH.length) : action)
+const Deed = z.string().max(WORKBENCH.length + 100).refine((action) => Id.safeParse(stepOrAction(action)).success, 'is no action')
 
 /** `input` of such an approval, when it was not cut: what would be pressed, and what stands in the form that would be sent. */
 const TryPress = z.object({
@@ -135,6 +152,10 @@ const TryPress = z.object({
 })
 export type TryPress = z.infer<typeof TryPress>
 
+/** `input` of an approval for a package. */
+const TryLoad = z.object({ from: z.enum(PACKAGES_FROM), name: z.string(), why: z.string() })
+export type TryLoad = z.infer<typeof TryLoad>
+
 /** What a person is asked: whether an action may be done, or a question of the package. */
 const asked = z.object({
   id: z.string().max(100),
@@ -148,10 +169,12 @@ const asked = z.object({
   about: z.discriminatedUnion('kind', [
     z.object({
       kind: z.literal('approval'),
-      /** An action of the package, or `computer:<step>`. */
+      /** An action of the package, `computer:<step>` or `workbench:<step>`. */
       action: Deed,
       /** What would happen, exactly as the action would get it. */
       input: TryValue,
+      /** What would come of a yes, as its system says: the finished text, who gets it, who is left out. A Runtime from before #2140 does not say it. */
+      shows: ShownBeforeView.optional(),
       amount: z.object({ value: z.string().max(100), currency: z.string().max(10) }).nullable(),
       effect: z.enum(['reversible', 'compensated', 'final']),
       /** The rule or the policy that asks for it, and its condition. */
@@ -168,6 +191,15 @@ const asked = z.object({
 
 const list = <T extends z.ZodType>(entry: T) => z.array(entry).max(L.perStep)
 
+const SheetNumber = z.int().min(1).max(1_000)
+export type TrySheetChange = z.infer<typeof SheetChangeSchema>
+
+export const TrySheetsOfPerson = z.object({
+  open: z.object({ sheet: SheetNumber, version: SheetNumber, view: SheetViewSchema.optional() }).optional(),
+  changes: z.array(z.object({ sheet: SheetNumber, change: SheetChangeSchema })).max(L.sheetChanges).optional(),
+})
+export type TrySheetsOfPerson = z.infer<typeof TrySheetsOfPerson>
+
 /** A message of a chat with an agent of the draft (#1988). One order for each message and each model that answers it. */
 export const TryChat = z.object({
   text: z.string().max(PACKAGE_LIMITS.chatMessage),
@@ -179,6 +211,11 @@ export const TryChat = z.object({
    * are for a package that says something of the person. Left out: the Runtime makes them up.
    */
   as: z.object({ roles: z.array(Id).min(1).max(L.roles), name: Name.optional(), email: EmailSchema.optional() }),
+  /**
+   * What the person has done with the sheets of this chat (docs/agents/sheets.md#in-studio). `open`: the one that they look at, and which lines of it. `changes`: what they
+   * have changed by hand since the last message, in their order: each becomes the next version, and then the message is answered. A Runtime from before #2176 has no sheets.
+   */
+  sheets: TrySheetsOfPerson.optional(),
 })
 export type TryChat = z.infer<typeof TryChat>
 
@@ -194,16 +231,31 @@ const source = z.object({
   document: z.object({ address: z.string().max(2_000), version: Name, places: z.array(Name).max(10) }).nullable(),
 })
 
+/** A version of a sheet that this answer has made, or the person by hand just before it, without what stands in it. */
+const sheetAbout = z.object({
+  sheet: SheetNumber,
+  version: SheetNumber,
+  /** One of `SHEET_KINDS`, or one that only a newer Runtime knows. */
+  kind: z.string().max(40),
+  title: Name.nullable(),
+  by: z.enum(['agent', 'person']),
+  basedOn: SheetNumber.nullable(),
+  at: At,
+})
+export type TrySheetAbout = z.infer<typeof sheetAbout>
+
 /** The answer of a chat, as far as it is written. */
 const talk = z.object({
   text: z.string().max(L.answer),
-  /** `area`: no model wrote it, because the message can hurt somebody (SAF-4). */
+  /** `area`: no model wrote it, because the message can hurt somebody (SAF-4), or because it is nothing for the agent (GRD-5): then `fit` of a step says why. */
   by: z.enum(['agent', 'area']),
   sources: list(source),
   /** From the moment the Runtime had the message until the person could have read the first word, without `waitedMs`. Null: there is none yet. */
   firstWordMs: Milliseconds.nullable(),
   /** How long it waited for what somebody was asked. That time says nothing about the model. */
   waitedMs: Milliseconds,
+  /** What stands beside the chat because of it, the newest versions when they are many. Not there: nothing. */
+  sheets: list(sheetAbout).optional(),
 })
 export type TryTalk = z.infer<typeof talk>
 export type TrySource = TryTalk['sources'][number]
@@ -245,6 +297,15 @@ export const TryStep = z.object({
     without: z.string().max(40).nullable(),
     /** `sentence`: of the case, which says it. `as`: what would become of it, such as `try` or `left_out` with `why`. */
     facts: z.array(z.object({ kind: Name, text: Text, sentence: Text, as: z.string().max(40), why: z.string().max(40).nullable() })).max(10),
+  }).optional(),
+  /** Whether what came in was something for the agent (GRD-5). Never a word of it: the topics are named as the rules name them. A Runtime from before #2183 does not say it. */
+  fit: z.object({
+    /** `goes_on`, `part`: the agent worked on what belongs to its topics alone, `held`: it was not asked. */
+    became: z.string().max(40),
+    /** Null: nothing that looks like a text without sense. `why`: `random`, `repeated`, `broken`, `signs`, `pictures` */
+    sense: z.object({ why: z.string().max(40), sure: z.string().max(10) }).nullable(),
+    /** Null: no rule names topics. `is`: `talk`, `all`, `part`, `none`, `unknown`. `by`: `program`, `model`, `meaning`. `without`: why the model that judges has not said it. */
+    topics: z.object({ is: z.string().max(40), names: z.array(Name).max(40), by: z.string().max(40).nullable(), sure: z.string().max(10).nullable(), without: z.string().max(100).nullable() }).nullable(),
   }).optional(),
   /** Whether a source says each sentence of the newest answer of an agent. A Runtime from before #2037 does not say it. */
   sentences: z.object({
@@ -330,6 +391,20 @@ export const TryStep = z.object({
     /** Those that it has written, loaded or got. */
     files: list(z.object({ name: Name })),
   }).optional(),
+  /** What the agent of a step does on its workbench. A Runtime from before #2153 does not say it. */
+  workbench: z.object({
+    /** As of `computer`. */
+    state: z.enum(['works', 'waits', 'asks', 'taken', 'over']),
+    workedMs: Milliseconds,
+    since: At.nullable(),
+    /** So many commands have begun, and so many may. */
+    commands: z.int().min(0),
+    most: z.int().min(0),
+    /** The newest acts, the last one at the end: a command or a path, how it ended, and the last lines that it printed. */
+    acts: list(z.object({ does: z.string().max(40), on: Name.nullable(), end: z.string().max(40), code: z.int().nullable(), lines: z.array(Name).max(3) })),
+    /** Those that it has handed out. */
+    files: list(z.object({ name: Name })),
+  }).optional(),
   /** The names of the files whose numbers stand in the input or the output, by their number. A Runtime from before #2022 does not say it. */
   files: z.record(z.string().max(100), Name).optional(),
   /** Of the step that answers in a chat. */
@@ -363,6 +438,17 @@ export const TryToldInput = z.object({
   tools: z.array(z.object({ name: z.string(), description: z.string(), input: z.unknown() })),
 })
 export type TryToldInput = z.infer<typeof TryToldInput>
+/**
+ * The key of another entry that is no step: `output` is one version of a sheet (`TrySheet`). It comes once. What stands in a sheet can be long, so whoever shows a chat
+ * leaves these entries out, and asks for one when somebody opens it.
+ */
+const TRY_SHEET = 'answer@sheet/'
+export const trySheetKey = ({ sheet, version }: Pick<TrySheetAbout, 'sheet' | 'version'>): string => `${TRY_SHEET}${sheet}/${version}`
+/** Whether it says what a model was told or what stands in a sheet, and nothing of what the agent did. */
+export const isBesideSteps = (key: string): boolean => key === TRY_TOLD || key.startsWith(TRY_SHEET)
+/** What `output` of that entry is, when it was not cut. `picture`: the bytes of the file that a sheet of the kind `picture` shows, as Base64. */
+export const TrySheet = z.object({ content: SheetContentSchema, picture: z.string().optional() })
+export type TrySheet = z.infer<typeof TrySheet>
 export type TryAsk = TryStep['asks'][number]
 /** Whether it is about something that an agent wants to press on its computer. */
 export const asksToPress = ({ about }: Pick<TryAsk, 'about'>): boolean => about.kind === 'approval' && isPress(about.action)
@@ -371,10 +457,17 @@ export function pressOf(ask: Pick<TryAsk, 'about'>): TryPress | null {
   if (ask.about.kind !== 'approval' || !asksToPress(ask) || 'cut' in ask.about.input) return null
   return TryPress.safeParse(ask.about.input.value).data ?? null
 }
+/** The package that the agent wants to load. Null: it is no such question, or it is so long that only its beginning was told. */
+export function loadOf({ about }: Pick<TryAsk, 'about'>): TryLoad | null {
+  if (about.kind !== 'approval' || !isLoad(about.action) || 'cut' in about.input) return null
+  return TryLoad.safeParse(about.input.value).data ?? null
+}
 export type TryMemory = NonNullable<TryStep['memory']>[number]
 export type TryProposed = NonNullable<TryStep['proposed']>
+export type TryFit = NonNullable<TryStep['fit']>
 export type TrySentences = NonNullable<TryStep['sentences']>
 export type TryComputer = NonNullable<TryStep['computer']>
+export type TryWorkbench = NonNullable<TryStep['workbench']>
 export type TryPlan = NonNullable<TryStep['plan']>
 export type TryTool = TryStep['tools'][number]
 export type TryCode = NonNullable<TryStep['code']>[number]

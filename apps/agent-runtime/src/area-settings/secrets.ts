@@ -1,0 +1,80 @@
+/**
+ * The secrets of an area with a name of their own, as settings `secrets.<name>` (TOL-1, docs/agents/named-secrets.md): what one is for, which role looks after it,
+ * where it lies and until when it should be renewed. Never its value: that one lies encrypted beside the other secrets, or where the setting says.
+ *
+ * - A name of the settings file stays with the file, and a page shows it as fixed.
+ * - A page lets one lie in a key service, a variable or a file only where the file has opened it to the area (`secretPlaces`).
+ * - One that something uses is not deleted, and it does not move to a place that has another value.
+ */
+import { actorOfChange, type KeyedKind, keyedKind } from '@nexgile/agent-runtime/area-settings'
+import type { Clock } from '@nexgile/agent-runtime/contracts'
+import { addAreaEvent } from '@nexgile/agent-runtime/record'
+import { forgetNamedSecret, MOST_SECRETS, type PlaceOfNamed, rowOfNamed, SECRET_NAME, secretSetting, type SecretSetting, type SecretSettings, writeSecret } from '@nexgile/agent-runtime/secrets'
+import { listNewestSettings } from '@nexgile/agent-runtime/store'
+import { howToTurnOn } from '@nexgile/agent-spec/parts'
+import { keepPlace } from '../connectors-part.ts'
+import { isOpenPlace, outsideOf, PLACES_OUTSIDE } from '../secrets/places.ts'
+import { readValue, type Settings } from '../settings.ts'
+import { inWords, type SecretUses } from './secret-uses.ts'
+
+export interface AroundSecrets {
+  /** Why the Runtime cannot read what lies there, or why a secret that is used cannot move there. Null: it can. */
+  look?(areaId: string, name: string, place: Exclude<PlaceOfNamed, 'stored'>): Promise<string | null>
+}
+
+const isSame = (one: PlaceOfNamed, other: PlaceOfNamed): boolean => Bun.deepEquals(one, other)
+
+export function secretsKind({ areas, folder }: Pick<Settings, 'areas' | 'folder'>, clock: Pick<Clock, 'now'>, uses: SecretUses, { look }: AroundSecrets = {}): KeyedKind<SecretSetting> {
+  const byId = new Map(areas.map((area) => [area.id, area]))
+  const NONE: SecretSettings = {}
+  return keyedKind<SecretSetting>({
+    key: SECRET_NAME,
+    console: { how: 'beside' },
+    second: 'never',
+    forRuns: 'at_once',
+    ofFile: (id) => byId.get(id)?.secrets ?? NONE,
+    read(id, value) {
+      const reading = readValue<SecretSetting>(secretSetting, value)
+      if (!reading.ok) return reading
+      const { secretPlaces = {} } = byId.get(id) ?? {}
+      const { place } = reading.value
+      if (isOpenPlace(secretPlaces, place, folder)) return reading
+      const { service, reference } = outsideOf(place as Exclude<PlaceOfNamed, 'stored'>)
+      const open = PLACES_OUTSIDE.filter((one) => secretPlaces[one])
+      return { ok: false, problems: [{ path: ['place'], message: `names "${reference}", which the settings file has not opened to this area. Whoever runs the Runtime does that there, with "secretPlaces.${service}"${open.length > 0 ? ` (open are places in ${open.join(', ')})` : ''}. Or let the Runtime keep it: "stored"` }] }
+    },
+    write: writeSecret,
+    // the words that people write about a secret: a value in them is found by its shape
+    isNoSecret: (path) => path[0] === 'place',
+    needs: (id, would) => [
+      // whatever a secret is used for, the page and this setting come with the part
+      ...(byId.get(id)?.features.includes('connections') ? [] : [{ path: [], message: `needs the part "connections", which is off in this area. ${howToTurnOn(['connections'])}` }]),
+      ...(Object.keys(would).length > MOST_SECRETS ? [{ path: [], message: `would be more than ${MOST_SECRETS} secrets in this area` }] : []),
+    ],
+    async look(id, { place }, key) {
+      const problem = place === 'stored' ? null : ((await look?.(id, key!, place)) ?? null)
+      return problem === null ? [] : [{ path: ['place'], message: problem }]
+    },
+    users: async (id) => ({
+      hold: async () => {},
+      async problems(tx, { key, before, after }) {
+        if (before === undefined || (after !== undefined && (isSame(before.place, after.place) || after.place !== 'stored'))) return []
+        const using = uses.of(id, await listNewestSettings(tx)).filter(({ secret }) => secret === key)
+        if (using.length === 0) return []
+        const by = inWords(using)
+        return [{ path: [], message: after === undefined ? `The secret is used by ${by}. Give ${using.length === 1 ? 'it' : 'them'} another one first.` : `The secret is used by ${by}, and the Runtime would have no value for ${using.length === 1 ? 'it' : 'them'}. Make a new secret that the Runtime keeps, and let ${using.length === 1 ? 'it' : 'them'} use that one.` }]
+      },
+    }),
+    async apply(tx, { key: name, before, after, by, at }) {
+      if (after === undefined) {
+        await forgetNamedSecret(tx, name)
+        if (before !== undefined) await addAreaEvent(tx, clock, { type: 'secret.deleted', v: 1, actor: actorOfChange(by), details: { named: name } })
+        return
+      }
+      if (before !== undefined && isSame(before.place, after.place)) return
+      // what somebody left behind under this name does not come back, and a value that moves is not kept in two places
+      await forgetNamedSecret(tx, name)
+      if (after.place !== 'stored') await keepPlace(tx, rowOfNamed(name), after.place, folder, at)
+    },
+  })
+}

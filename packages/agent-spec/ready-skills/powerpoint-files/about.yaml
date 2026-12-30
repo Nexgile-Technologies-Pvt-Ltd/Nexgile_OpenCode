@@ -1,0 +1,8 @@
+version: "1.0"
+areas: [files]
+needs: { writes: [pptx] }
+en: { title: PowerPoint files, line: "One message on each slide", when: "Slides are needed for a talk or a decision" }
+de: { title: PowerPoint-Dateien, line: "Eine Aussage auf jeder Folie", when: "Für einen Vortrag oder eine Entscheidung werden Folien gebraucht" }
+words: powerpoint slides deck presentation talk pitch pptx story folien präsentation vortrag foliensatz
+changes:
+  - { version: "1.0", what: The first version }

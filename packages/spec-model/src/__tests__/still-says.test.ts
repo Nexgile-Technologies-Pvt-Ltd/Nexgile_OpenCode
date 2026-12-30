@@ -25,7 +25,7 @@ describe('which of them another sentence still says', () => {
     ['after 21 days', 0],
     ['14 people are asked within 3 days', 0],
     ['14–28 days', 1],
-    ['at 14 bis 28 Tagen', 0],
+    ['at 14 bis 28 Tagen', 1],
     ['14, 28 or 60 months', 0],
     ['14 people are asked', 0],
     ['It ends after 14 months.', 0],

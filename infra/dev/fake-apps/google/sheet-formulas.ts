@@ -6,6 +6,7 @@
  */
 import type { Plain, Grid, Locale, Format } from './sheet-cells.ts'
 import { cornersOf, dateOf, serialOf, splitRange } from './sheet-cells.ts'
+import { functionNamed } from './sheet-functions.ts'
 
 export type ErrorCode = '#DIV/0!' | '#VALUE!' | '#REF!' | '#NAME?' | '#N/A' | '#ERROR!'
 export class CellError {
@@ -87,10 +88,12 @@ function parsed(text: string, locale: Locale): Node {
   return node
 }
 
-/** The values of a spreadsheet at one moment. What was calculated once is kept. */
-export function calculator(grids: readonly Grid[], locale: Locale, now: () => number): (grid: Grid, row: number, column: number) => { value: Result; format: Format | null } {
+/** The values of a spreadsheet at one moment. What was calculated once is kept. `circle`: what a cell gives that needs itself. */
+export function calculator(grids: readonly Grid[], locale: Locale, now: () => number, { circle = new CellError('#REF!') }: { circle?: Result } = {}): (grid: Grid, row: number, column: number) => { value: Result; format: Format | null } {
   const known = new Map<string, { value: Result; format: Format | null }>()
   const running = new Set<string>()
+  /** The cells that lie in a circle themselves, not those that only need one of them. */
+  const round = new Set<string>()
   const guard = <T>(run: () => T): T | CellError => {
     try {
       return run()
@@ -110,10 +113,14 @@ export function calculator(grids: readonly Grid[], locale: Locale, now: () => nu
     const before = known.get(key)
     if (before) return before
     // A cell that needs itself
-    if (running.has(key)) return { value: new CellError('#REF!'), format: null }
+    if (running.has(key)) {
+      const all = [...running]
+      for (const one of all.slice(all.indexOf(key))) round.add(one)
+      return { value: circle, format: null }
+    }
     running.add(key)
     let format = cell.format
-    const value = guard(() => {
+    const calculated = guard(() => {
       const node = parsed(cell.formula!, locale)
       if (format === null && node.kind === 'call' && ['TODAY', 'DATE'].includes(node.name)) format = { type: 'DATE', pattern: locale.date }
       if (format === null && node.kind === 'call' && node.name === 'NOW') format = { type: 'DATE_TIME', pattern: `${locale.date} ${locale.time}` }
@@ -124,7 +131,7 @@ export function calculator(grids: readonly Grid[], locale: Locale, now: () => nu
       return single(run(node, grid)) ?? 0
     })
     running.delete(key)
-    const out = { value, format }
+    const out = { value: round.has(key) ? circle : calculated, format }
     known.set(key, out)
     return out
   }
@@ -269,7 +276,16 @@ export function calculator(grids: readonly Grid[], locale: Locale, now: () => nu
       // Nothing is fetched here
       case 'IMPORTXML': case 'IMPORTDATA': case 'IMPORTHTML': case 'IMPORTFEED': case 'IMPORTRANGE': throw new CellError('#REF!')
       case 'IMAGE': return null
-      default: throw new CellError('#NAME?')
+      default: {
+        const work = functionNamed(name)
+        if (!work) throw new CellError('#NAME?')
+        /** The values of the arguments from this one on. A filter hides rows from `SUBTOTAL`. */
+        const from = (first: number, seen = false): Result[] => args.slice(first).flatMap(arg => {
+          const area = seen && arg.kind === 'range' ? areaOf(arg.text, home) : null
+          return flat(area?.grid.filtered ? (run(arg, home) as Many).filter((_row, i) => !area.grid.filtered!.has(area.top + i)) : run(arg, home))
+        })
+        return work({ count: args.length, value, many, every: from, numbers: (first = 0, seen) => from(first, seen).map(checked).filter((held): held is number => typeof held === 'number'), number, text, compare, meets })
+      }
     }
   }
   return look

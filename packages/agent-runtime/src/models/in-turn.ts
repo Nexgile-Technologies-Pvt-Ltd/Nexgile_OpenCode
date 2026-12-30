@@ -100,11 +100,14 @@ export async function askInTurn(parts: InTurnParts, request: ModelRequest, first
     if (nextTryAt === null || state.nextTryAt < nextTryAt) nextTryAt = state.nextTryAt
   }
   const isReady = (one: NextChosen): boolean => no.get(one) === null && !((known.away.get(nameOfPlace(placeOf(one)))?.nextTryAt ?? new Date(0)) > clock.now())
+  const withBefore = (answer: ModelAnswer): ModelAnswer => ({ ...withLeft(answer, left), ...(passedOver.length > 0 && { passedOver }) })
   /** Nobody steps in after this one, or all have been asked. */
   const end = async (answer: ModelAnswer, chosen: Chosen | null): Promise<ModelAnswer> => {
     await parts.tellAway(away, chosen)
-    return { ...withLeft(answer, left), ...(passedOver.length > 0 && { passedOver }) }
+    return withBefore(answer)
   }
+  /** Nobody waits for the answer any more, and that says nothing about the models. */
+  const isCut = () => signal?.aborted === true && request.tellsWhenCut === true
 
   for (const [index, chosen] of [first, ...next].entries()) {
     const place = placeOf(chosen)
@@ -148,10 +151,12 @@ export async function askInTurn(parts: InTurnParts, request: ModelRequest, first
 
     let isSecondLook = false
     for (;;) {
+      if (isCut()) return withBefore(parts.failed('canceled', chosen, '', tries))
       if (enough?.aborted) return end(parts.endedEarly(chosen, tries), null)
       const about = aboutCall()
       const begun = clock.now()
       const answer = await parts.ask(chosen, tries, about, longest < chosen.connection.firstAnswerWithin ? longest : undefined)
+      if (answer.kind === 'failed' && answer.code === 'canceled') return withBefore(answer)
       const reason = answer.kind === 'failed' ? reasonOf(answer.code, about) : null
       if (answer.kind === 'answer' || reason === null) {
         // it was asked to find this out, so all others hear of it at once
@@ -170,16 +175,16 @@ export async function askInTurn(parts: InTurnParts, request: ModelRequest, first
           isAway(chosen, known.state)
           return end(answer, null)
         }
-        left = { model: answer.model!, failure: answer.code, usage, costUsd: answer.costUsd }
+        left = { model: answer.model!, failure: answer.code, usage, costUsd: answer.costUsd, ...(answer.measured && { measured: answer.measured }) }
       }
       // most troubles are over in a second. Whoever saw this one first looks once more, and nobody else waits
       const wait = known.state.nextTryAt.getTime() - clock.now().getTime()
       if (known.isNew && usage === null && !isSecondLook && wait <= LONGEST_SECOND_LOOK_MS) {
         isSecondLook = true
         await pause(clock, wait, enough ? AbortSignal.any([enough, ...(signal ? [signal] : [])]) : signal).catch((error: unknown) => {
-          if (signal?.aborted || !enough?.aborted) throw error
+          if (!isCut() && (signal?.aborted || !enough?.aborted)) throw error
         })
-        if (enough?.aborted || (isTry = await claim())) continue
+        if (isCut() || enough?.aborted || (isTry = await claim())) continue
       }
       failures.push(answer)
       isAway(chosen, known.state)

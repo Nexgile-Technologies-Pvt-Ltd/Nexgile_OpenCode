@@ -11,6 +11,7 @@ triggers:
     version: "1"
     with: { project: 6X2AZS7YUDKENV63 }
     input: { name: "${output.title}" }
+    try_again: { times: 3 }
     # a task that is opened again and finished again is a case of its own
     case_key: ${run.id}
     limit: { at_once: 5, per_hour: 200 }

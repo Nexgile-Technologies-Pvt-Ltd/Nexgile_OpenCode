@@ -78,8 +78,10 @@ export interface BaseNeed {
    * activated. `not_approved`: the package decides by it, and nobody has approved what stands there now, or the base asks for no approval. Its
    * searches for a decision find nothing that they may use. `not_for_them`: people with `roles` may write to an agent of it, or start a workflow,
    * that searches there with their rights, and they may not search in the base. It works, and answers them from none of its documents.
+   * `takes_nothing`: a workflow of the package brings documents there, and the base does not name the package as one whose workflows may.
+   * Those steps end with a problem until it does.
    */
-  why: 'not_there' | 'not_open' | 'not_approved' | 'not_for_them'
+  why: 'not_there' | 'not_open' | 'not_approved' | 'not_for_them' | 'takes_nothing'
   /** With `not_for_them` those people. With `not_there` everybody who will need the right to search in it. */
   roles?: string[]
 }

@@ -19,6 +19,14 @@ An approval is for one action with one input. It is bound to a digest (SHA-256) 
 
 When an agent has [calculated with code](calculate.md#what-it-says-about-a-decision) and asks for an action with an amount of money that nobody else has said, a person is asked, also where the package asks for no approval. The page of the approval says so, and shows the program beside the values on which the action rests. The people who approve this action otherwise decide. Where the package names nobody, those who answer for the action (`owner`) are asked.
 
+## What a system asks for by itself
+
+Some changes wait for a person, also where the package asks for no approval: a post that everybody can see, a mail to many people, something that is gone for good. The [description of the ready connection](ready-connections.md#a-person-says-yes-first) says which ones and why, and the page of the approval tells the reason. The people who approve this action otherwise decide. Where the package names nobody, those who answer for the action (`owner`) are asked. An administrator can write actions that need no yes in this area into the settings of the connection (`asks_nobody`). Whoever takes something back has decided it themselves, so nobody else is asked for that reason.
+
+## What would come of it
+
+For some actions the input does not say what a yes does: a letter from a template, a change of 200 records, a lead that becomes a customer. A ready connection then [asks its system first](ready-connections.md#what-the-person-sees-before-the-yes), and the page shows the finished text, who gets it, who is left out and why, what is there already and what it costs. The yes is for exactly this. The system is asked once more when the yes is there. When it says something else by then, because somebody changed the template or a receiver no longer wants mail, nothing is sent, and the people are asked again with what has changed. The record keeps what was shown with the decision.
+
 ## Who may decide
 
 The package names a role or a person (`approval.by`), and somebody who stands in (`stand_in`). Who may decide is looked up **when the person decides**, not when they were asked: who lost the role an hour ago cannot decide any more.

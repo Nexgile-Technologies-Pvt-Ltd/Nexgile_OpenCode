@@ -10,6 +10,7 @@ import { type Client, wrongOfReady } from '../../token-service.ts'
 import { ifUsable, WhichFirst } from '../../which-first.ts'
 import type { HttpRequest } from '../request.ts'
 import type { HttpSettings } from '../settings.ts'
+import { withSession } from '../soap.ts'
 import { digestOf, Tokens } from '../tokens.ts'
 import { AwsIdentities, signedByAws } from './aws.ts'
 import { keyOf, signedBody } from './body.ts'
@@ -84,6 +85,23 @@ function inAddress(address: string, before: string, key: string, system: string)
     },
     secrets: [key],
   })
+}
+
+/** Below some addresses the key stands behind the "?", and nowhere else. A call that names it there itself gets ours all the same. */
+function behindAddress({ name, below }: NonNullable<KeyInHeader['in_address']>, key: string, system: string, elsewhere: SignIn): SignIn {
+  if (!/^[\w:.~-]+$/.test(key)) throw new CallFailure('not_sent', 'bad_secret', `The secret of the connection to ${system} has a sign in it that cannot stand in an address.`)
+  return async () => {
+    const access = (await elsewhere())!
+    return {
+      ...access,
+      signed(request, ...rest) {
+        if (!below.some((one) => request.url.startsWith(`${one}/`))) return access.signed(request, ...rest)
+        const url = new URL(request.url)
+        url.searchParams.set(name, key)
+        return { ...request, url: url.href }
+      },
+    }
+  }
 }
 
 export class SignIns {
@@ -161,7 +179,7 @@ export class SignIns {
     const fixed = (name: string, secret: string, before = '', after = ''): SignIn => async () => ({ signed: (request) => withHeaders(request, { [name]: before + secret + after }), secrets: [secret] })
     /** One that stands in a header. */
     const word = (part: string | undefined) => usableSecret(part ?? null, system)
-    const asBearer = (token: string): Pick<Access, 'signed' | 'secrets'> => ({ signed: (request) => withHeaders(request, { authorization: `Bearer ${token}` }), secrets: [token] })
+    const asBearer = (token: string): Pick<Access, 'signed' | 'secrets'> => ({ signed: (request) => (request.soap?.session ? { ...request, body: withSession(request.soap, token) } : withHeaders(request, { authorization: `Bearer ${token}` })), secrets: [token] })
 
     if (sign_in === 'none') return async () => null
     if (sign_in === 'bearer') return fixed('authorization', word(parts.token), 'Bearer ')
@@ -174,7 +192,8 @@ export class SignIns {
       const [key, [before, after]] = [word(parts.key), 'around' in sign_in ? sign_in.around : ['', '']]
       // it would end the text around it, and what follows would be read as something else
       if (before.endsWith('"') && key.includes('"')) throw new CallFailure('not_sent', 'bad_secret', `The secret of the connection to ${system} has a quotation mark in it, which cannot stand in its header.`)
-      return fixed(sign_in.header, key, before, after)
+      const inHeader = fixed(sign_in.header, key, before, after)
+      return 'in_address' in sign_in && sign_in.in_address ? behindAddress(sign_in.in_address, key, system, inHeader) : inHeader
     }
     if ('path' in sign_in) return inAddress(settings.url, sign_in.path, word(parts.key), system)
     if ('basic' in sign_in) return fixed('authorization', Buffer.from(`${sign_in.basic.user}:${word(parts.password)}`, 'utf8').toString('base64'), 'Basic ')
@@ -197,7 +216,12 @@ export class SignIns {
     }
     if ('oauth' in sign_in) {
       const { signed, ...service } = sign_in.oauth
-      const asToken: typeof asBearer = (token) => ('in_header' in service ? { signed: (request) => withHeaders(request, { [service.in_header]: token }), secrets: [token] } : asBearer(token))
+      const asToken: typeof asBearer = (token) => {
+        if ('in_header' in service) return { signed: (request) => withHeaders(request, { [service.in_header]: token }), secrets: [token] }
+        if (!('as_user' in service) || service.as_user === undefined) return asBearer(token)
+        const pair = Buffer.from(`${service.as_user}:${token}`, 'utf8').toString('base64')
+        return { signed: (request) => withHeaders(request, { authorization: `Basic ${pair}` }), secrets: [token, pair] }
+      }
       const make = signed && (signed.as === 'saml' ? this.statementMaker(signed, service.token_url, parts, system) : this.tokenMaker(signed, parts, { issuer: service.client_id, ...(signed.as === 'client' && { subject: service.client_id }), ...(signed.as !== 'bearer' && { audience: service.token_url }) }, system))
       const hasSecret = signed ? service.client_in === 'header' || service.client_in === 'body' : service.client_in !== 'certificate'
       const client: Client = { settings: service, secret: hasSecret ? word(parts.secret) : null, system, ...(make && { proof: signed.as === 'bearer' ? { as: 'bearer', make, answer: { token: (answer) => valueAt(answer as Json, signed.answer.token), endsAt: (answer) => valueAt(answer as Json, signed.answer.ends_at) } } : signed.as === 'saml' ? { as: 'saml', make, beside: signed.beside } : { as: signed.as, make } }), ...('app' in settings && { isWrong: wrongOfReady(signed?.subject !== undefined) }) }

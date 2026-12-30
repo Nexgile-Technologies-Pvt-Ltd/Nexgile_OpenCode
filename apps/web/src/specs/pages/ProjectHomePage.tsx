@@ -68,7 +68,7 @@ import { useMayAsk } from '../agent/may-ask'
 import { GET_STARTED_SOURCE, runUnderWay, startGetStarted } from '../agent/chat/get-started'
 import { GetStartedBlock, useWorkflowView } from '../agent/chat/GetStarted'
 import { chatStoreFor } from '../agent/chat/store'
-import { NewChecksOffer } from '../differences/ChecksOffer'
+import { HomeOffers } from '../automations/OfferCards'
 import { WaitingLine } from '../differences/WaitingLinks'
 import { peopleAsKnown } from '../areas/model'
 import { GUEST_PAGES, LIVE_TEXT_PAGES, OpenPagesContext, PART_PAGES, SpecsPageContext } from '../areas/places'
@@ -180,7 +180,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
     <ProjectFrame orgSlug={org.slug} project={project} current="home">
       {project.description && <p className="max-w-3xl text-label wrap-anywhere whitespace-pre-line text-muted-foreground" data-project-description="">{project.description}</p>}
       <StagesRow stages={stages} place={place} retrying={recounting} onRetry={recount} hasResults={project.kind !== 'programme' && !seesLess(project)} />
-      <NewChecksOffer client={client} org={org} project={project} at="home" />
+      <HomeOffers client={client} org={org} project={project} />
       <div className="@container">
         <div className="grid min-w-0 items-start gap-4 @4xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
           <WaitsForYou

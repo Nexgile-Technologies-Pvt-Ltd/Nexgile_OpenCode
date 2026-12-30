@@ -6,7 +6,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { ForkCellDetail, ForkSuggestRefusal, SuggestionStatus } from '@nexgile/platform-client'
-import { featureRuleSectionOf, parseFeatureRules, plainRuleText, ruleKey, splitRuleRef } from '@nexgile/spec-model/feature-rules'
+import { featureRuleSectionOf, parseFeatureRules, plainRuleText, ruleKey, splitRuleRef, type FeatureRule } from '@nexgile/spec-model/feature-rules'
 import { isValueName } from '@nexgile/spec-model/variant-copies'
 import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
 import { variantUnits, wordsFor } from '@nexgile/spec-model/variant-view'
@@ -105,10 +105,16 @@ export function forkText(now: string, finding: Said): { text: string } | 'said' 
   const words = f.fork.says === null ? null : own === null ? rightWords(f.fork.says, f.ref) : withOpenMarks(f.rule!, rightWords(own, f.ref))
   if (f.rule === null) {
     if (words === null || rules.some((r) => ruleKey(r.text) === ruleKey(words))) return 'said'
-    // the last rule that is not inside another one
-    const listed = new Set(rules.flatMap((r) => (r.section === 'requirements' ? [r.line] : [])))
+    // the last rule that is not inside another one, and no criterion of a requirement: what only the fork does would become one more
+    const deep = rules.filter((r) => r.section === 'requirements' && r.kind === 'requirement')
+    const isInside = (r: FeatureRule) => deep.some((d) => r.line >= d.line && r.line < (d.blockEnd ?? d.endLine))
+    const listed = new Set(rules.flatMap((r) => (r.section === 'requirements' && !isInside(r) ? [r.line] : [])))
     const last = units.findLast((u) => u.kind === 'item' && listed.has(u.line) && (u.parent === null || units[u.parent]!.kind !== 'item'))
     const item = `${last ? LIST_ITEM.exec(lines[last.line]!)![0] : '- '}${words}`
+    if (!last && deep[0]) {
+      lines.splice(deep[0].line, 0, item, '')
+      return { text: lines.join('\n') }
+    }
     if (!last) {
       // the section is there and holds no rule yet: a new feature has it from the start
       const section = units.find((u) => u.kind === 'heading' && featureRuleSectionOf(lines[u.line]!) === 'requirements')

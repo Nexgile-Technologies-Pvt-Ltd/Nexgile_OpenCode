@@ -28,6 +28,7 @@ import { unreachableGitHubConfig } from './helpers/github.ts'
 import { crossOrgPass, missingFixtures, mixedIdsPass, roleMatrixPass, signedOutPass, snapshotA, tokenPass, type PassInput, type PassResult } from './helpers/isolation.ts'
 import { createProject, DEFAULT_SPECS_LIMITS } from '../src/specs/store.ts'
 import { trialsConfig } from '../src/studio/hosted/__tests__/trials-world.ts'
+import { hostedConfig } from '../src/studio/hosted/real/__tests__/hosted-world.ts'
 import { API_TOKEN_SCOPE_NAMES } from '@nexgile/platform-client'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
 import { orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext } from './helpers/two-orgs.ts'
@@ -38,7 +39,7 @@ let handlers: Record<string, unknown>
 beforeAll(async () => {
   // The GitHub routes need the App to be configured; none of them reaches GitHub for a member of B. Operator routes are
   // bound only with an operator token, so the signed-out pass reaches them.
-  w = await orgsWorld({ config: { github: unreachableGitHubConfig(), operatorToken: 'isolation-operator-token', trials: trialsConfig(), givenCheckers: ['check@nexgile.test'] } })
+  w = await orgsWorld({ config: { github: unreachableGitHubConfig(), operatorToken: 'isolation-operator-token', trials: trialsConfig(), hosted: hostedConfig(), givenCheckers: ['check@nexgile.test'] } })
   // A route behind a rollout flag is reached, not refused for the flag. The closed beta stays off: it would let none of these people in.
   for (const flag of FLAGS.filter((f) => !f.killSwitch && f.key !== 'cloud.beta_allowlist')) await w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${flag.key}, ${{ enabled: true, percent: 100 }}::jsonb, now(), 'test')`
   await w.deps.flags.refresh()

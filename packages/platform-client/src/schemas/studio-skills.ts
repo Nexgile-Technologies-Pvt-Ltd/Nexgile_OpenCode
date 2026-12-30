@@ -22,6 +22,7 @@ import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { STUDIO_TEXT_READ, StudioMessage, StudioPerson, StudioProjectTitle, StudioUnitForNew, StudioUnitOfThing } from './studio-projects.ts'
 import { studioPeople, studioRead, studioWrite } from './studio-rights.ts'
+import { STUDIO_GIT_HOSTS, STUDIO_READY_LANGUAGES, STUDIO_SKILL_SOURCE_LIMITS, StudioSkillFollows, StudioSkillLicence, StudioSkillRef } from './studio-skill-sources.ts'
 import { STUDIO_TEXT_LIMITS, StudioTextUse } from './studio-texts.ts'
 
 export const STUDIO_SKILL_LIMITS = {
@@ -52,16 +53,21 @@ export const STUDIO_SKILL_LIMITS = {
 const L = STUDIO_SKILL_LIMITS
 
 /** What a person has to have seen before a version can be approved: `MARKED_NOTICES` of `@nexgile/agent-spec/skills`, which has a sentence for each. */
-export const STUDIO_SKILL_MARKED = ['secret', 'address', 'unseen_sign', 'unseen_text', 'coded', 'wrong_order', 'wants_all', 'program_elsewhere', 'other_kind', 'macro'] as const
+export const STUDIO_SKILL_MARKED = ['secret', 'address', 'unseen_sign', 'unseen_text', 'coded', 'wrong_order', 'wants_all', 'program_elsewhere', 'other_kind', 'macro', 'no_licence', 'licence_forbids', 'commit_elsewhere'] as const
 /** And what is good to know: `OTHER_NOTICES`. */
-export const STUDIO_SKILL_NOTICES = [...STUDIO_SKILL_MARKED, 'not_for_the_box', 'not_in_the_box', 'needs_network', 'unreadable_program', 'gives_no_tools', 'file_missing'] as const
+export const STUDIO_SKILL_NOTICES = [...STUDIO_SKILL_MARKED, 'not_for_the_box', 'not_in_the_box', 'needs_network', 'unreadable_program', 'gives_no_tools', 'file_missing', 'licence_unknown'] as const
 
 const Count = z.number().int().min(0)
-const Version = z.number().int().min(1).max(STUDIO_TEXT_LIMITS.versionNumber)
+export const StudioSkillVersionNumber = z.number().int().min(1).max(STUDIO_TEXT_LIMITS.versionNumber)
+const Version = StudioSkillVersionNumber
 const line = (max: number) => z.string().trim().min(1).max(max).refine(noBidiControls, BIDI_CONTROLS_MESSAGE).refine((text) => !/\p{Cc}/u.test(text), 'must not contain control characters')
 const Path = z.string().min(1).max(L.path)
-const Commit = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/, 'must be the whole id of a commit')
-const Folder = z.string().max(L.folder).regex(/^(?!\/)(?!.*\/$)(?!.*(?:^|\/)\.\.?(?:\/|$))[^\\\u0000-\u001f]*$/, 'must be a folder of the repository, such as "skills/letters", or empty for all of it')
+export const StudioSkillCommit = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/, 'must be the whole id of a commit')
+const Commit = StudioSkillCommit
+export const StudioSkillFolder = z.string().max(L.folder).regex(/^(?!\/)(?!.*\/$)(?!.*(?:^|\/)\.\.?(?:\/|$))[^\\\u0000-\u001f]*$/, 'must be a folder of the repository, such as "skills/letters", or empty for all of it')
+const Folder = StudioSkillFolder
+/** A link to a repository, or to a folder, a branch, a tag, a commit or a file of it, as it stands in the browser. */
+export const StudioSkillAddress = line(STUDIO_SKILL_SOURCE_LIMITS.address)
 
 /** One place in one file. It never holds what was found there. */
 export const StudioSkillNotice = z.strictObject({ code: z.enum(STUDIO_SKILL_NOTICES), file: z.string(), /** From 1. */ line: Count.optional(), what: z.string().optional() })
@@ -75,7 +81,13 @@ export type StudioSkillOwner = z.infer<typeof StudioSkillOwner>
 export const StudioSkillSource = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('hand') }),
   z.strictObject({ kind: z.literal('zip'), name: z.string() }),
-  z.strictObject({ kind: z.literal('git'), /** `owner/name`, as it was called then. */ repository: z.string(), commit: z.string(), folder: z.string(), /** The page of the commit, when the host has one. */ url: z.string().nullable() }),
+  z.strictObject({ kind: z.literal('git'), /** `owner/name`, as it was called then. */ repository: z.string(), commit: z.string(), folder: z.string(), /** The page of the commit, when the host has one. */ url: z.string().nullable(),
+    /** What the person chose there (BLD-7). Without it: nobody kept it. */
+    ref: StudioSkillRef.optional(),
+    /** The page of a repository that is not connected: it was read as everybody can read it. With the licence that was found. */
+    address: z.string().optional(), licence: StudioSkillLicence.optional() }),
+  /** One of the ready skills that come with the service (BLD-6), in one of its languages. */
+  z.strictObject({ kind: z.literal('ready'), id: z.string(), version: z.string(), language: z.enum(STUDIO_READY_LANGUAGES) }),
 ])
 export type StudioSkillSource = z.infer<typeof StudioSkillSource>
 
@@ -96,7 +108,7 @@ export const StudioSkillInfo = z.strictObject({
   files: Count,
   programs: Count,
   sizeBytes: Count,
-  source: z.enum(['hand', 'zip', 'git']),
+  source: z.enum(['hand', 'zip', 'git', 'ready']),
   owner: StudioSkillOwner.nullable(),
   /** `projects`: only some projects may take it. */
   audience: z.enum(STUDIO_SKILL_AUDIENCES),
@@ -108,10 +120,14 @@ export const StudioSkillInfo = z.strictObject({
   unit: StudioUnitOfThing.optional(),
   /** It is proposed for new projects, whose agents read it like this (LIB-3). */
   proposed: z.enum(STUDIO_TEXT_READ).optional(),
+  /** The place in a repository where somebody looks once a day for a newer version (BLD-7). */
+  follows: StudioSkillFollows.optional(),
+  /** Its newest version is a copy of this ready skill (BLD-6). `newer`: the version that a person can take now. */
+  ready: z.strictObject({ id: z.string(), version: z.string(), language: z.enum(STUDIO_READY_LANGUAGES), newer: z.string().nullable() }).optional(),
 })
 export type StudioSkillInfo = z.infer<typeof StudioSkillInfo>
 
-export const StudioSkillList = z.strictObject({ skills: z.array(StudioSkillInfo), limit: Count, /** Projects that the person sees: a skill that all of them have says so. */ projects: Count })
+export const StudioSkillList = z.strictObject({ skills: z.array(StudioSkillInfo), limit: Count, /** Projects that the person sees: a skill that all of them have says so. */ projects: Count, /** The ready skills that come with the service (BLD-6). Left out by one from before them. */ ready: Count.optional() })
 export type StudioSkillList = z.infer<typeof StudioSkillList>
 
 export const StudioSkillFile = z.strictObject({
@@ -190,13 +206,15 @@ export const StudioSkillGiven = z.discriminatedUnion('kind', [
   /** The whole folder of a skill, from a zip or as one file. `name`: how the file is called. */
   z.strictObject({ kind: z.literal('zip'), name: line(L.zipName), files: Files.min(1) }),
   /** A folder of a connected repository, as it is at this commit. */
-  z.strictObject({ kind: z.literal('git'), repositoryId: Id, commit: Commit, folder: Folder }),
+  z.strictObject({ kind: z.literal('git'), repositoryId: Id, commit: Commit, folder: Folder, /** What the look was for (BLD-7): a newer version is looked for there. Without it, on the default branch. */ ref: StudioSkillRef.optional() }),
 ])
 export type StudioSkillGiven = z.input<typeof StudioSkillGiven>
 
-const OwnerSaid = z.union([z.strictObject({ personId: Id }), z.strictObject({ role: line(L.role) })])
+export const StudioSkillOwnerSaid = z.union([z.strictObject({ personId: Id }), z.strictObject({ role: line(L.role) })])
+const OwnerSaid = StudioSkillOwnerSaid
 /** The name of the folder: small letters, digits and "-". */
-const Name = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/, 'must be small letters, digits and "-", and begin with a letter')
+export const StudioSkillName = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/, 'must be small letters, digits and "-", and begin with a letter')
+const Name = StudioSkillName
 
 export const StudioSkillNew = z.strictObject({
   title: StudioProjectTitle,
@@ -222,12 +240,13 @@ export const StudioSkillWrite = z.strictObject({
 })
 export type StudioSkillWrite = z.input<typeof StudioSkillWrite>
 
+/** A refusal says why. */
+export const StudioSkillReason = z.string().trim().max(L.reason).refine(noBidiControls, BIDI_CONTROLS_MESSAGE).default('')
 export const StudioSkillDecide = z.strictObject({
   decision: z.enum(['approve', 'refuse']),
   /** The kinds of notices that the person has seen. 409 `not_seen` when a marked one is missing. */
   seen: z.array(z.enum(STUDIO_SKILL_NOTICES)).max(STUDIO_SKILL_NOTICES.length).default([]),
-  /** A refusal says why. */
-  reason: z.string().trim().max(L.reason).refine(noBidiControls, BIDI_CONTROLS_MESSAGE).default(''),
+  reason: StudioSkillReason,
 }).refine(({ decision, reason }) => decision === 'approve' || reason !== '', { path: ['reason'], message: 'Say why, so that whoever wrote it can repair it.' })
 export type StudioSkillDecide = z.input<typeof StudioSkillDecide>
 
@@ -240,14 +259,25 @@ export const StudioSkillChange = z.strictObject({
   projects: z.array(Id).max(L.projects).optional(),
   /** Proposes it for new projects, and says how their agents read it (LIB-3). Null: no more. Only one that is for everybody can be proposed: 409 `not_for_everybody`. At most `STUDIO_SKILL_LIMITS.proposed`. */
   proposed: z.enum(STUDIO_TEXT_READ).nullable().optional(),
+  /**
+   * About the repository that it came from (BLD-7). `leave`: this newer version is not for us, and the next one is said again. `stop`: nobody looks
+   * there any more. `move`: the repository has another name now, and it is the right one.
+   */
+  source: z.discriminatedUnion('do', [z.strictObject({ do: z.literal('leave'), commit: Commit }), z.strictObject({ do: z.literal('stop') }), z.strictObject({ do: z.literal('move') })]).optional(),
 }).refine((said) => Object.values(said).some((one) => one !== undefined), 'Say what changes.')
 export type StudioSkillChange = z.input<typeof StudioSkillChange>
 
+/** Either a connected repository, or an address (BLD-7), which says the branch and the folder itself. */
 export const StudioSkillLookFor = z.strictObject({
-  repositoryId: Id,
+  repositoryId: Id.optional(),
   /** A branch, a tag or the whole id of a commit. Without one, the default branch. */
   ref: line(L.ref).optional(),
   folder: Folder.default(''),
+  address: StudioSkillAddress.optional(),
+}).superRefine(({ repositoryId, address, ref, folder }, ctx) => {
+  if ((repositoryId === undefined) === (address === undefined)) ctx.addIssue({ code: 'custom', path: ['address'], message: 'Name either a connected repository or an address.' })
+  else if (address !== undefined && ref !== undefined) ctx.addIssue({ code: 'custom', path: ['ref'], message: 'The address says the branch, the tag or the commit itself.' })
+  else if (address !== undefined && folder !== '') ctx.addIssue({ code: 'custom', path: ['folder'], message: 'The address says the folder itself.' })
 })
 export type StudioSkillLookFor = z.input<typeof StudioSkillLookFor>
 
@@ -273,12 +303,21 @@ export const StudioSkillFound = z.strictObject({
   mistakes: z.array(z.strictObject({ file: z.string(), message: z.string(), line: Count.optional() })),
   /** The library has a skill with this name already. `same`: with the same bytes. `newest`: the number that a new version of it is based on. */
   has: z.strictObject({ id: Id, title: z.string(), newest: Version, same: z.boolean() }).nullable(),
+  /** Null: a connected repository, whose licence the organisation knows itself. */
+  licence: StudioSkillLicence.nullable(),
+  /** When something in its folder changed last. `isOlder`: before this moment, and nobody read further back. Null: the host does not say it. */
+  changed: z.strictObject({ at: Timestamp, isOlder: z.boolean() }).nullable(),
 })
 export type StudioSkillFound = z.infer<typeof StudioSkillFound>
 export const StudioSkillsFound = z.strictObject({
   /** The commit that was looked at. What comes in is taken from this one. */
   commit: z.string(),
   url: z.string().nullable(),
+  /** Where they stand. `id`: it is connected, also when somebody gave its address. */
+  repository: z.strictObject({ id: Id.nullable(), name: z.string(), url: z.string().nullable(), host: z.enum(STUDIO_GIT_HOSTS).nullable(), /** How it was called when the link was made, when it has another name now. */ before: z.string().nullable() }),
+  ref: StudioSkillRef,
+  /** The folder that was looked through. Of a link to a file it is the one with the skill. */
+  folder: z.string(),
   skills: z.array(StudioSkillFound),
   /** There are more, and only the first ones are shown. */
   isMore: z.boolean(),

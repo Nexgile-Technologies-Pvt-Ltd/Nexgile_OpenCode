@@ -12,22 +12,25 @@ import { createInstallation, type TestInstallation } from './test-program.ts'
 
 const AREA = '/api/v1/areas/finance'
 
-/** The way to the systems. Half of the calls take a while to get there, and half of the answers a while to come back, so that a kill meets both. */
-export function slowLine(to: string) {
+/**
+ * The way to the systems. Half of the calls take a while to get there, and half of the answers a while to come back, so that a kill meets both.
+ * `isChange`: which calls are worth a kill; all others go through at once then, so that an action of many calls is not killed three times in a row.
+ */
+export function slowLine(to: string, isChange?: (method: string, path: string) => boolean) {
   const cut = { before: 0, after: 0 }
   let open = 0
   const server = Bun.serve({
     port: 0, hostname: '127.0.0.1', idleTimeout: 0,
     async fetch(request) {
       const { pathname, search } = new URL(request.url)
-      const [body, isWrite, isFirst] = [await request.arrayBuffer(), request.method !== 'GET', Math.random() < 0.5]
-      const wait = Math.random() * 400
+      const [body, isWrite, isFirst] = [await request.arrayBuffer(), isChange?.(request.method, pathname) ?? request.method !== 'GET', Math.random() < 0.5]
+      const wait = isChange === undefined || isWrite ? Math.random() * 400 : 0
       if (isWrite) open++
       try {
         if (isFirst) await Bun.sleep(wait)
         // the program is dead, and what it has not sent yet never arrives
         if (request.signal.aborted) return (isWrite && cut.before++, new Response())
-        const answer = await fetch(`${to}${pathname}${search}`, { method: request.method, headers: request.headers, redirect: 'manual', ...(isWrite && { body }) })
+        const answer = await fetch(`${to}${pathname}${search}`, { method: request.method, headers: request.headers, redirect: 'manual', ...(request.method !== 'GET' && { body }) })
         const [text, headers] = [await answer.arrayBuffer(), new Headers(answer.headers)]
         if (!isFirst) await Bun.sleep(wait)
         if (request.signal.aborted && isWrite) cut.after++
@@ -73,7 +76,7 @@ async function agree(program: Program, admin: TestCaller, name: string, account:
 
 export class ProgramsWithSystems extends FallingPrograms {
   private readonly ways: Array<Awaited<ReturnType<typeof cable>>> = []
-  private constructor(readonly t: TestInstallation, settings: string, private readonly line: SlowLine, private readonly keys: readonly string[], private readonly otto: TestCaller) {
+  private constructor(readonly t: TestInstallation, settings: string, private readonly line: SlowLine, private readonly keys: readonly string[], private readonly otto: TestCaller, private readonly lea: TestCaller) {
     super(() => t, () => settings)
   }
 
@@ -95,9 +98,9 @@ export class ProgramsWithSystems extends FallingPrograms {
       const { status, body } = await call(program, ada, 'PUT', `${AREA}/identities/workflow/orders/${workflow}`, { sponsor: ada.id, until, connections: { [name]: name } })
       if (status !== 200) throw new Error(`${workflow}: ${status} ${JSON.stringify(body)}`)
     }
-    const otto = await addPerson(program, 'Otto', { finance: ['operator'] })
+    const [otto, lea] = [await addPerson(program, 'Otto', { finance: ['operator'] }), await addPerson(program, 'Lea', { finance: ['shop-lead'] })]
     await program.stop()
-    return new ProgramsWithSystems(t, text, line, all.flatMap(({ key, events = key }) => [key, events]), otto)
+    return new ProgramsWithSystems(t, text, line, all.flatMap(({ key, events = key }) => [key, events]), otto, lea)
   }
 
   async stopAll(): Promise<void> {
@@ -110,11 +113,16 @@ export class ProgramsWithSystems extends FallingPrograms {
   }
 
   /** What an operator does. */
-  async post(path: string, input: object): Promise<any> {
+  post = (path: string, input: object): Promise<any> => this.asks(this.otto, path, input)
+  /** Somebody else says yes to all that waits for a person. */
+  async approve(): Promise<void> {
+    for (const { id } of (await this.t.owner`select id from approvals where state = 'open' order by created_at`) as Array<{ id: string }>) await this.asks(this.lea, `/approvals/${id}/decide`, { answer: 'yes' })
+  }
+  private async asks(who: TestCaller, path: string, input: object): Promise<any> {
     const key = crypto.randomUUID()
     let said: unknown
     await this.again(path, async (url) => {
-      const answer = await call({ url } as Program, this.otto, 'POST', `${AREA}${path}`, input, { 'idempotency-key': key })
+      const answer = await call({ url } as Program, who, 'POST', `${AREA}${path}`, input, { 'idempotency-key': key })
       said = answer.body
       return answer
     })
@@ -122,18 +130,22 @@ export class ProgramsWithSystems extends FallingPrograms {
   }
   order = (workflow: string, input: { title: string } & Record<string, string>): Promise<unknown> => this.post(`/workflows/${workflow}/runs`, { input })
 
-  /** Two programs do the work, and fall at least `kills` times while it goes on. How often they fell. */
-  async fallWhile(kills: number, work: () => Promise<unknown>): Promise<number> {
+  /**
+   * Programs do the work, and fall at least `kills` times while it goes on. How often they fell. `patienceMs`: so long each waits for something on its way before it falls. `lifeMs`: so long
+   * it lives before that, at most. `mostMs`: on a slow machine they stop to fall after this time, once all the work was begun. `copies`: so many programs at once.
+   */
+  async fallWhile(kills: number, work: () => Promise<unknown>, { patienceMs = 1_500, lifeMs = 300, mostMs = Infinity, copies = 2 } = {}): Promise<number> {
     let falls = 0
     let working = true
-    const loops = [0, 400].map(async (wait) => {
-      await Bun.sleep(wait)
+    const began = Date.now()
+    const loops = Array.from({ length: copies }, async (_, copy) => {
+      await Bun.sleep(copy * 400)
       for (let program = await this.start(); ; program = await this.start()) {
-        await Bun.sleep(200 + Math.random() * 300)
+        await Bun.sleep(200 + Math.random() * lifeMs)
         // most of them fall while something is on its way
-        for (const last = Date.now() + 1_500; !this.line.isBusy() && Date.now() < last; ) await Bun.sleep(5)
+        for (const last = Date.now() + patienceMs; !this.line.isBusy() && Date.now() < last; ) await Bun.sleep(5)
         await Bun.sleep(Math.random() * 100)
-        if (!working && falls >= kills) return
+        if (!working && (falls >= kills || Date.now() - began > mostMs)) return
         await this.end(program, falls++ % 4 === 3 ? 'SIGTERM' : 'SIGKILL')
       }
     })
@@ -160,10 +172,10 @@ export class ProgramsWithSystems extends FallingPrograms {
     return program
   }
 
-  /** `done`, or what is wrong, of the run with each title: after all of them are over, or 90 seconds later. */
-  async whenOver(titles: readonly string[]): Promise<Record<string, string>> {
+  /** `done`, or what is wrong, of the run with each title: after all of them are over, or so much later. */
+  async whenOver(titles: readonly string[], withinMs = 90_000): Promise<Record<string, string>> {
     const isOver = (state: string | undefined) => state !== undefined && !['queued', 'running', 'waiting'].includes(state)
-    for (const last = Date.now() + 90_000; ; await Bun.sleep(300)) {
+    for (const last = Date.now() + withinMs; ; await Bun.sleep(300)) {
       const rows = (await this.t.owner`select c.key, r.state, r.error ->> 'message' as wrong from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id`) as Array<{ key: string; state: string; wrong: string | null }>
       const states = Object.fromEntries(rows.map(({ key, state, wrong }) => [key, wrong ?? state]))
       if (titles.every((title) => isOver(states[title])) || Date.now() > last) return states

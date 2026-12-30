@@ -35,7 +35,8 @@ const studio = new MadeUpStudio(systemClock)
 let server: ReturnType<MadeUpStudio['serve']>
 beforeAll(async () => {
   server = studio.serve()
-  t = await createInstallation((text) => withFeatures(...AREA_FEATURES)(text).replace('https://studio.example.com', server.url) + MODELS)
+  // `connectionHosts` names the made-up host: no test asks the internet whether a name is there
+  t = await createInstallation((text) => withFeatures(...AREA_FEATURES)(text).replace('https://studio.example.com', server.url).replace(/^( {2}sales:\n)/m, '$1    connectionHosts: [models.example.org]\n') + MODELS)
   Object.assign(t.env, { MODEL_KEY: 'made-up', CHECK_SECRET: Buffer.alloc(32, 9).toString('base64') })
   settings = t.settings()
   await (await t.start({ parts: () => [] }, settings)).stop()
@@ -86,7 +87,7 @@ describe('on the page', () => {
     expect({ status, body }).toEqual({
       status: 200,
       body: {
-        version: { number: 8, organization: 'Acme', approvedAt: '2027-01-01T00:00:00.000Z', reason: 'why 8', writtenBy: ['person:adam@acme.test'], approvedBy: 'person:olivia@acme.test', digest: expect.stringMatching(/^[0-9a-f]{64}$/), takenAt: expect.any(String), through: { kind: 'person', name: 'admin' }, models: null },
+        version: { number: 8, organization: 'Acme', approvedAt: '2027-01-01T00:00:00.000Z', reason: 'why 8', writtenBy: ['person:adam@acme.test'], approvedBy: 'person:olivia@acme.test', digest: expect.stringMatching(/^[0-9a-f]{64}$/), takenAt: expect.any(String), through: { kind: 'person', name: 'admin' }, models: null, memory: null },
         notHeld: [], takes: null, isLocked: false, choice: null, studio: null, offered: null, mayDecide: true,
       },
     })
@@ -101,13 +102,28 @@ describe('on the page', () => {
     expect(JSON.stringify([content, body])).not.toContain('Bluebird')
   })
 
+  test('what agents may speak about, and texts without sense, stand there whose they are and who can say it (GRD-5)', async () => {
+    const program = await start()
+    const admin = await everywhere(program)
+    const onlyTopics = { topics: [{ name: 'Parcels', about: 'Where a parcel is.', examples: ['Where is it?'] }], says: 'I help with parcels.' }
+    const pageOf = async (area: string) => (await call(program, admin, 'GET', `/api/v1/areas/${area}`)).body.content
+    expect(await pageOf('sales')).toMatchObject({ onlyTopics: [], sense: null })
+    expect((await upload(program, admin, 8, { content: { onlyTopics, sense: {} } })).status).toBe(200)
+    const { organization, ...content } = await pageOf('sales')
+    expect(content).toMatchObject({
+      onlyTopics: [{ topics: onlyTopics.topics, sure: 'usual', several: 'allowed_part', then: 'say', says: { any: 'I help with parcels.' }, away: 'go_on' }], sense: { least: '0.8', then: 'ask_again', says: null }, topicsBy: null,
+    })
+    expect(organization.from.toSorted()).toEqual(['onlyTopics.0', 'sense'])
+  })
+
   test('and the next page says so, also when another copy of the Runtime answers that has not looked since', async () => {
     const program = await start()
     const second = await t.start({ parts: () => [] }, settings)
     programs.push(second)
     const admin = await everywhere(program)
-    expect((await upload(program, admin, 8, { ...HIDES, models: { names: ['made-up-large'] } })).status).toBe(200)
-    expect((await call(second, admin, 'GET', RULES)).body.version).toMatchObject({ number: 8 })
+    expect((await upload(program, admin, 8, { ...HIDES, models: { names: ['made-up-large'] }, memory: { services: ['vertex', 'house'] } })).status).toBe(200)
+    // a service that this program does not know has its id, and nothing is offered under it
+    expect((await call(second, admin, 'GET', RULES)).body.version).toMatchObject({ number: 8, memory: { services: [{ id: 'vertex', title: 'Vertex AI Memory Bank' }, { id: 'house', title: 'house' }] } })
     expect((await upload(program, admin, 9, { ...HIDES, models: { names: ['made-up-large'] } })).status).toBe(200)
     expect((await call(second, admin, 'GET', '/api/v1/areas/sales')).body.content.organization).toMatchObject({ number: 9 })
     expect((await call(program, admin, 'PUT', `${RULES}/from-studio`, { takes: false, reason: 'We take each one by hand' })).status).toBe(200)

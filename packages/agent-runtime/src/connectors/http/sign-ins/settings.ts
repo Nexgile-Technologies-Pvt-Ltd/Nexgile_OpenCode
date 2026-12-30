@@ -47,10 +47,10 @@ const ProofSchema = SignedTokenSchema.extend({
 })
 export type ProofSettings = z.infer<typeof ProofSchema>
 /**
- * Only a description of the catalogue has it: the token goes in the header of the question, for an app that somebody has installed over there. The
+ * Only a description of the catalogue and a Git server have it: the token goes in the header of the question, for an app that somebody has installed over there. The
  * places say where the access and its end stand in the answer.
  */
-export type OfInstalledApp = Omit<HttpTokenServiceSettings, 'signed'> & { signed: SignedTokenSettings & { as: 'bearer'; answer: { token: Place; ends_at: Place } } }
+export type OfInstalledApp = Omit<HttpTokenServiceSettings, 'signed'> & { signed: SignedTokenSettings & { as: 'bearer'; answer: { token: Place; ends_at: Place } }; /** A Git server takes the access as the password of this name, and in no other form. */ as_user?: string }
 /** What stands in a statement in SAML 2.0. `says`: the names and values that the system wants to read beside the account. */
 export interface StatementSettings {
   as: 'saml'
@@ -68,7 +68,12 @@ export type InOwnHeader = HttpTokenServiceSettings & { in_header: string }
 /** And what a program says beside its name when it asks for a token (`extra` of the description). */
 export type OfProgram = HttpTokenServiceSettings & { asksBeside: Readonly<Record<string, string>> }
 /** Only a description of the catalogue has it: a key in a header with something around it. */
-export interface KeyInHeader { header: string; around: readonly [before: string, after: string] }
+export interface KeyInHeader {
+  header: string
+  around: readonly [before: string, after: string]
+  /** Below these addresses the system takes no header: the key stands behind the "?" there, under this name. */
+  in_address?: { name: string; below: readonly string[] }
+}
 /** And one that is a part of the address, right behind this. */
 export interface KeyInAddress { path: string }
 

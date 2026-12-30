@@ -9,7 +9,7 @@
  */
 import { partsOfResult } from '@nexgile/agent-spec/data-step'
 import { checkExpression, checkValue, type Json, type Reference } from '@nexgile/agent-spec/expr'
-import { type Agent, type AgentPackage, agentOfStep, type DataSchema, type DataStep, listsInside, ownWorkflowOf, promptReadsOf, type Step, toolOf } from '@nexgile/agent-spec/schema'
+import { type Agent, type AgentPackage, agentOfStep, type DataSchema, type DataStep, type KeepStep, listsInside, ownWorkflowOf, promptReadsOf, type Step, toolOf } from '@nexgile/agent-spec/schema'
 
 /** The personal fields of one business object. */
 export interface PersonalData {
@@ -152,9 +152,15 @@ class Flow {
       return started ? started.behind(referencesAt(started.workflow.output, reference.path), null, known) : []
     }
     if (step.kind === 'remember') return this.keptAs(step.name, known)
+    if (step.kind === 'keep-in-knowledge') return this.behind(ofItems(step, [step.key]), around, known).concat(step.look ? this.titlesIn(step.connection, known) : [])
     if (step.kind === 'script' || step.kind === 'code') return this.behind(referencesIn(step.with), around, known)
     if (step.kind === 'write-file') return this.behind(referencesIn([step.with ?? {}, step.rows ?? null]), around, known)
     return []
+  }
+
+  /** What the documents are called that the steps of this package put into the base behind this connection. */
+  private titlesIn(connection: string, seen: ReadonlySet<string>): Hit[] {
+    return [...this.all.values()].flatMap((flow) => [...flow.steps.values()].flatMap(({ step, each }) => (step.kind === 'keep-in-knowledge' && step.connection === connection && step.name !== undefined ? flow.behind(ofItems(step, [step.name]), each, seen) : [])))
   }
 
   /** What the steps of this workflow remember under a name, in whichever run it was. */
@@ -162,6 +168,10 @@ class Flow {
     return [...this.steps.values()].flatMap(({ step, each }) => (step.kind === 'remember' && step.name === name ? this.behind(referencesIn([step.set ?? null, step.add ?? null, step.put ?? null]), each, seen) : []))
   }
 }
+
+/** The references in texts of a step that is done for each entry of its own list: `item` is one of those. */
+const ofItems = ({ items }: KeepStep, texts: string[]): Reference[] =>
+  referencesIn(texts).flatMap((one) => (one.root === 'item' && items !== undefined ? referencesIn(items).map((list) => withRest(list, one.path)) : [one]))
 
 const inExpression = (text: string): Reference[] => checkExpression(text, { steps: {} }).references.map(({ reference }) => reference)
 

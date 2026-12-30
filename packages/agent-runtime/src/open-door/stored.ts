@@ -12,7 +12,7 @@ import type { ActionGateway, Approvals, Clock, RunScope } from '../contracts/ind
 import { CannotRun, checkedWorkflow, type Journal } from '../interpreter/index.ts'
 import { dayOf, keyedDigests } from '../ledger/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
-import { doorRun, doorRunById, doorRequest, doorRunOfCase, type DoorRunRow, findReleaseByDigest, getArea, letGoOfDoorCase, listOverdueDoorRuns, listSeenByRun, openDoorRun, releaseForNewRun, type Store } from '../store/index.ts'
+import { doorRun, doorRunById, doorRequest, doorRunOfCase, type DoorRunRow, findReleaseByDigest, getArea, letGoOfDoorCase, listOverdueDoorRuns, listSeenByRun, openDoorRun, releaseForNewRun, type Store, type WholeRoom } from '../store/index.ts'
 import { OpenDoor, type DoorRelease, type DoorRun, type DoorRuns, type OutsideAgent, type WaitingRequest } from './door.ts'
 
 /** An action rests on the last answers to so many different questions of its run. What was asked before these is not compared (docs/agents/open-door.md). */
@@ -33,7 +33,12 @@ export interface StoredDoorOptions {
   clock: Pick<Clock, 'now'>
   /** The budgets of the areas (ORG-2). Left out: no area has one. */
   budgets?: BudgetDesk
+  /** The storage of the whole Runtime, where it has a limit. */
+  room?: WholeRoom | undefined
 }
+
+/** Nothing of the case is written. */
+class NoRoom extends Error {}
 
 export interface StoredDoor {
   door: OpenDoor
@@ -93,8 +98,8 @@ export function createStoredDoor(options: StoredDoorOptions): StoredDoor {
 class StoredDoorRuns implements DoorRuns {
   constructor(private readonly options: StoredDoorOptions) {}
 
-  async open(agent: OutsideAgent, release: DoorRelease, caseId: string | null): Promise<DoorRun | { overBudget: string } | null> {
-    const { store, clock, journal, budgets } = this.options
+  async open(agent: OutsideAgent, release: DoorRelease, caseId: string | null): Promise<DoorRun | { overBudget: string } | 'runtime_full' | null> {
+    const { store, clock, journal, budgets, room } = this.options
     const grant = { package: agent.package, agent: agent.agentId, workflow: agent.workflowId }
     // it can be read: without that the agent had no release, and so no door
     const { deadlineMs } = checkedWorkflow(release.pkg, agent.workflowId)
@@ -105,6 +110,7 @@ class StoredDoorRuns implements DoorRuns {
       const there = await budgets?.ready(agent.areaId)
       const opened = await store.inArea(agent.areaId, async (tx) => {
         const found = await openDoorRun(tx, { ...grant, key: caseId, runId: Bun.randomUUIDv7(), caseId: Bun.randomUUIDv7(), releaseId: release.id, accessKey: agent.keyId, at, deadlineAt: until })
+        if (found !== 'taken' && found.isNew && room?.hasRoom() === false) throw new NoRoom()
         if (there && found !== 'taken' && found.isNew) {
           // nobody can wait in a call: the agent hears it, and asks again later
           const may = await budgets!.enter(tx, { runId: found.run.runId, pkg: release.pkg, workflow: agent.workflowId, personId: null, accessKey: agent.keyId, at, until, isOutside: true }, { mayWait: false })
@@ -113,9 +119,11 @@ class StoredDoorRuns implements DoorRuns {
         return found
       }, 'door.open').catch((error: unknown) => {
         if (error instanceof OverBudget) return error
+        if (error instanceof NoRoom) return 'runtime_full' as const
         throw error
       })
       if (opened === 'taken') return null
+      if (opened === 'runtime_full') return opened
       if (opened instanceof OverBudget) {
         await budgets!.noteRefused(agent.areaId, opened.stop)
         return { overBudget: toldOf(opened.stop, { timeZone: there!.timeZone, does: 'refused' }).message }

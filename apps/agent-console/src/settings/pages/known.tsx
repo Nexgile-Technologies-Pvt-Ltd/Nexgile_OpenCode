@@ -7,7 +7,7 @@ import type { Failure } from '../../ui/ReasonDialog.tsx'
 import { visible } from '../../ui/outside.ts'
 
 /** What the Runtime calls it, in `fields` of the answer: `knows.no_tools`. One of a newer Runtime stands there with its own sentence alone. */
-const TITLES: Readonly<Record<string, TextKey>> = { no_tools: 'changes.doubt.noTools' }
+const TITLES: Readonly<Record<string, TextKey>> = { no_tools: 'changes.doubt.noTools', has_moved: 'changes.doubt.hasMoved' }
 
 export interface Known {
   /** A dialog that opens again begins with nothing that anybody knows. */

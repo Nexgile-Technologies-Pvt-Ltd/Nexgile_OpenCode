@@ -73,6 +73,7 @@ import { lastMessageRole, lastUserText, offeredToolName, toolResultTexts } from 
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import type { ConsoleGuard } from '../support/guards.ts'
+import { pageScroller } from '../support/page-scroller.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
@@ -1535,7 +1536,7 @@ test.describe('AGT-9: queue and steer while the agent answers, with runner conta
     if (await drawer.count() === 0) await ana.keyboard.press('Alt+j')
     await drawer.locator(`[data-chat-row="${mine!.id}"]`).getByRole('button').first().click()
     await expect(drawer.locator('[data-chat-message="agent"]').filter({ hasText: queuedAnswer(2) })).toBeVisible({ timeout: 30_000 })
-    const beyond = () => ana.locator('main').first().evaluate((main) => {
+    const beyond = () => pageScroller(ana).evaluate((main) => {
       main.scrollTop = main.scrollHeight
       const own = [...main.querySelectorAll('section, article, h2, li')].filter((one) => !one.closest('[data-agent-drawer]') && getComputedStyle(one).position !== 'absolute')
       return Math.round(main.getBoundingClientRect().bottom - Math.max(...own.map((one) => one.getBoundingClientRect().bottom)))

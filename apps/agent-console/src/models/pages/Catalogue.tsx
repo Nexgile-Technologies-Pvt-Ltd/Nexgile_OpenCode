@@ -9,8 +9,8 @@ import type { ModelsOfArea } from '../draft.ts'
 import type { FactsSettings } from './FactsDialogs.tsx'
 
 const LIST = { path: 'models/choose/list', load: async () => (await withLateTexts(import('./AllModels.tsx'), 'changes', 'models', 'models.choose', 'models.facts', 'setting')).AllModels }
-const COMPARE = { path: 'models/choose/compare', load: async () => (await withLateTexts(import('./ComparedModels.tsx'), 'changes', 'inbox.problem', 'models', 'models.choose', 'models.try')).ComparedModels }
-const ONE = { path: 'models/choose/one', load: async () => (await withLateTexts(import('./OneOfCatalogue.tsx'), 'changes', 'inbox.problem', 'models', 'models.choose', 'models.facts', 'models.try', 'setting')).OneOfCatalogue }
+const COMPARE = { path: 'models/choose/compare', load: async () => (await withLateTexts(import('./ComparedModels.tsx'), 'agents.stop', 'changes', 'inbox.problem', 'models', 'models.choose', 'models.try')).ComparedModels }
+const ONE = { path: 'models/choose/one', load: async () => (await withLateTexts(import('./OneOfCatalogue.tsx'), 'agents.stop', 'changes', 'inbox.problem', 'models', 'models.choose', 'models.facts', 'models.try', 'setting')).OneOfCatalogue }
 
 export interface PartOfCatalogue extends Pick<ConsolePageProps, 'area' | 'me'> {
   known: Shown<Known>

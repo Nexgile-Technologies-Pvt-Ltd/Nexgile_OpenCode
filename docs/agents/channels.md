@@ -4,7 +4,7 @@ People ask an agent where they are anyway: in the chat program of the company. A
 
 > **As of today** the part that all chat programs share is there: who is who, what may be said where, what may be answered there, and that nothing is said or done twice. [Microsoft Teams](teams-channel.md), [Slack](slack-channel.md) and [Telegram](telegram-channel.md) work. Everything here was tried with made-up copies of them, and not yet with the real ones ([#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960)).
 
-Channels are off until the settings name `channels` in [`features`](runtime.md#new-parts-of-an-area) of an area. Where they are off, the Console has no such page, each of their routes answers 404, and an event of a chat program is refused.
+Channels are off until an administrator [turns them on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or the settings name `channels` in [`features`](runtime.md#new-parts-of-an-area) of the area. Where they are off, the Console has no such page and each of their routes answers 404. Somebody who writes to a bot that was there before reads that it is switched off here, and everything it had is there again with the part.
 
 ## For the people who ask
 
@@ -36,6 +36,7 @@ Before others, a search in the [documents of your company](knowledge-bases.md) f
 | Take your question back | Delete your message while the agent still works: what it wrote so far goes too |
 | Give it a file | Send it with your question. A file that cannot be opened is named, and nothing is asked without it |
 | Get a file | A file that the agent has made comes after its words. Where the chat program takes no file from a bot, a sentence leads to it in the Console |
+| See a chart, a table or a page | What the agent puts [beside the chat](sheets.md) comes as a link: it opens in the Console, where you can also change it |
 
 When a person has to approve something first, the bot says so once, with a button that leads to it in the Console: it can be you who may decide. The answer comes when they have decided. Until then you can go on asking.
 

@@ -6,7 +6,7 @@
 import type { TFunction } from 'i18next'
 import { CONTENT_HARMS, CONTENT_PLACES } from '@nexgile/agent-spec/content'
 import type { Json } from '@nexgile/agent-spec/expr'
-import { isScriptLanguage, USUAL_BELOW, USUAL_LEAST, USUAL_SCRIPT_LIMITS, type Action, type Limit } from '@nexgile/agent-spec/schema'
+import { isScriptLanguage, PACKAGES_FROM, USUAL_BELOW, USUAL_LEAST, USUAL_SCRIPT_LIMITS, type Action, type Limit } from '@nexgile/agent-spec/schema'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
 import { activeLanguage, dateTimeFormat, formatBytes, formatDateTime, formatLanguageName, formatList, numberFormat } from '../../format'
 import { amountWords, approvalWords, COLUMNS, conditionWords, dayWords, expressionWords, durationWords, fixedCondition, limitWords, numberWords, templateWords, type StepTitles } from '../words'
@@ -38,6 +38,8 @@ export const bound: Phrase = (value) => {
   if (/^\d{4}-\d\d-\d\d$/.test(text)) return dayWords(text)
   return /^\d{4}-\d\d-\d\dT/.test(text) ? formatDateTime(text) || text : numberWords(text)
 }
+/** Until when: a time of the day as it is written, or how long after the time for which it was planned. */
+export const until: Phrase = (value, say) => (typeof value === 'string' && !value.includes(':') ? say.t('studio.changes.value.afterPlanned', { time: durationWords(say.t, value) }) : raw(value))
 export const duration: Phrase = (value, say) => (typeof value === 'string' ? durationWords(say.t, value) : raw(value))
 /** Two sizes never read the same: a rounded one names its bytes too. */
 export const bytes: Phrase = (value) => {
@@ -99,6 +101,15 @@ export const textRule: Phrase = (value, say) => {
     then: word('textRule')(then, say),
   })
 }
+/** A topic that an agent speaks about: "Computers": Laptops, screens and printers. */
+export const topic: Phrase = (value, say) => {
+  const { name, about } = fieldsOf(value)
+  return say.t('studio.changes.value.topic', { name: raw(name), about: raw(about) })
+}
+export const topicNames: Phrase = (value) => formatList(itemsOf(fieldsOf(value).topics).map((one) => `“${raw(fieldsOf(one).name)}”`))
+/** What a person reads, one text for all or one for each language. */
+export const saidByLanguage = (value: Json | undefined, say: Speaker): string | null =>
+  value === undefined ? null : typeof value === 'string' ? value : Object.entries(fieldsOf(value)).map(([language, text]) => say.t('studio.changes.value.inLanguage', { language, text: raw(text) })).join('\n')
 const isHarm = (value: Json): value is string => typeof value === 'string' && (CONTENT_HARMS as readonly string[]).includes(value)
 
 /** Whatever stands there: a text with values in it, a number, a list, or fields with their values. */
@@ -118,6 +129,10 @@ const fieldList = (value: Json | undefined, say: Speaker): string => {
 }
 
 /** `role:finance-lead` is "the role finance-lead", and a person has their name. */
+/** Several of them, or one. */
+export const whoAll: Phrase = (value, say) => formatList(itemsOf(value).map((one) => who(one, say)))
+/** "Names of people and Phone numbers": what a step hides. */
+export const contentKinds: Phrase = (value, say) => formatList(itemsOf(value).map((one) => say.t(`studio.unit.contentKind.${raw(one)}`)))
 export const who: Phrase = (value, say) => {
   if (!has(value)) return say.t('studio.changes.value.nobody')
   const text = raw(value)
@@ -131,6 +146,18 @@ export const outsidePerson: Phrase = (value, say) => {
   return has(name) ? say.t('studio.changes.value.outsidePerson', { name: any(name, say), email: any(email, say) }) : any(email, say)
 }
 export const outside: Phrase = (value, say) => formatList(itemsOf(fieldsOf(value).people).map((one) => outsidePerson(one, say))) || MISSING
+/** How many of those outside have to say yes: "3 of them", "one of each group". */
+export const enough: Phrase = (value, say) => (typeof value === 'number' ? say.t('studio.changes.value.enough', { number: numberWords(value) }) : wordOf('enough', raw(value), say))
+/** Which answer of a form is a yes. */
+export const yesAnswer: Phrase = (value, say) => {
+  const { field, is } = fieldsOf(value)
+  return say.t('studio.changes.value.yesAnswer', { field: any(field, say), answer: any(is, say) })
+}
+/** One line of an email that says what the question is about. */
+export const mailFact: Phrase = (value, say) => {
+  const { label, value: own } = fieldsOf(value)
+  return `${any(label, say)}: ${any(own, say)}`
+}
 /** The subject of an email in the first of its languages. */
 export const mail: Phrase = (value, say) => {
   const texts = fieldsOf(fieldsOf(value).texts)
@@ -397,8 +424,9 @@ export const row: Phrase = (value, say) => {
 export const step: Phrase = (value, say) => {
   const one = fieldsOf(value)
   if (typeof one.kind !== 'string') return any(value, say)
+  if (one.kind === 'keep-in-knowledge') return wordOf('step', one.look !== undefined ? 'keep-in-knowledgeLook' : one.take_out !== undefined ? 'keep-in-knowledgeTakeOut' : one.kind, say, { name: raw(one.connection) })
   if (one.kind === 'write-file') return wordOf('step', one.kind, say, { name: any(one.name, say) })
-  const name = { agent: one.agent, read: one.read, rule: one.rule, action: one.action, script: one.script, code: one.function, improve: one.agent, plan: one.agent, computer: one.agent, remember: one.name, workflow: one.workflow, end: one.result }[one.kind]
+  const name = { agent: one.agent, read: one.read, rule: one.rule, action: one.action, script: one.script, code: one.function, improve: one.agent, plan: one.agent, computer: one.agent, workbench: one.agent, remember: one.name, workflow: one.workflow, end: one.result }[one.kind]
   return wordOf('step', one.kind, say, { name: one.kind === 'ask' ? who(one.to ?? MISSING, say) : raw(name) })
 }
 /** How many steps, also inside others. */
@@ -428,6 +456,35 @@ export const retry: Phrase = (value, say) => {
 }
 export const seconds: Phrase = (value, say) => (typeof value === 'number' ? duration(`${value}s`, say) : raw(value))
 export const megabytes: Phrase = (value) => (typeof value === 'number' ? numberFormat(activeLanguage(), { style: 'unit', unit: 'megabyte' }).format(value) : raw(value))
+/** A package that may be installed on a workbench. `*` is every one that the area allows. */
+export const packageOf: Phrase = (value, say) => (value === '*' ? say.t('studio.changes.value.packagesAll') : raw(value))
+/** By where they come from: "pandas from PyPI; prettier from npm". */
+export const packagesOf: Phrase = (value, say) => {
+  const given = fieldsOf(value)
+  return PACKAGES_FROM.filter((from) => itemsOf(given[from]).length > 0)
+    .map((from) => say.t('studio.changes.value.packagesFrom', { names: formatList(itemsOf(given[from]).map((one) => packageOf(one, say))), from: wordOf('packages', from, say) })).join('; ')
+}
+/** What the commands of a workbench reach outside. */
+export const reachedOf: Phrase = (value, say) => {
+  const { sites, packages } = fieldsOf(value)
+  const said = [...(itemsOf(sites).length > 0 ? [names(sites, say)] : []), ...(has(packages) ? [packagesOf(packages, say)] : [])]
+  return said.length > 0 ? said.join('; ') : say.t('studio.changes.value.reachesNothing')
+}
+/** Which repository an agent works in, where that is, and with which branches. */
+export const repositoryOf: Phrase = (value, say) => {
+  const { connection, repository, from, branch } = fieldsOf(value)
+  return [
+    say.t('studio.changes.value.repository', { name: any(repository, say), connection: raw(connection) }),
+    ...(has(from) ? [say.t('studio.changes.value.repositoryFrom', { branch: any(from, say) })] : []),
+    ...(has(branch) ? [say.t('studio.changes.value.repositoryBranch', { branch: any(branch, say) })] : []),
+  ].join(', ')
+}
+/** What a workbench is like: what is installed on it, and what it reaches. */
+export const workbenchOf: Phrase = (value, say) => {
+  const { image, network, repositories } = fieldsOf(value)
+  const said = say.t('studio.changes.value.workbench', { image: word('image')(image, say), reaches: reachedOf(network, say) })
+  return itemsOf(repositories).length === 0 ? said : say.t('studio.changes.value.workbenchIn', { said, repositories: itemsOf(repositories).map((one) => repositoryOf(one, say)).join('; ') })
+}
 /** Of a script: what is not written is the usual one. */
 export const scriptLimits: Phrase = (value, say) => {
   const limits = { ...USUAL_SCRIPT_LIMITS, ...fieldsOf(value) }
@@ -608,6 +665,12 @@ export const judgeCheck: Phrase = (value, say) => {
     case 'number': return said('number', { count: between(min, max, say) })
     case 'tool': return max === 0 ? said('tool.never', { tool: raw(check.tool) }) : said('tool.used', { tool: raw(check.tool), count: between(has(min) ? min : 1, max, say) })
     case 'order': return said('order', { tools: itemsOf(check.tools).map(raw).join(' → ') || MISSING })
+    case 'failures': case 'repeats': return max === undefined || max === 0 ? said(`${kind}.none`) : said(kind, { count: between(undefined, max, say) })
+    case 'steps': return said('steps', { count: between(undefined, max, say) })
+    case 'personal_data': return has(check.only) ? said('personalData.only', { kinds: formatList(itemsOf(check.only).map((one) => say.t(`studio.unit.contentKind.${raw(one)}`, { defaultValue: raw(one) }))) }) : said('personalData')
+    case 'time': return said('time', { time: duration(max, say) })
+    case 'cost': return said('cost', { money: money({ amount: raw(max), currency: 'USD' }, say) })
+    case 'json': return said('json')
     default: return raw(value)
   }
 }
@@ -620,6 +683,13 @@ export const judgeScale: Phrase = (value, say) => {
   if (Array.isArray(points)) return say.t('studio.judges.scale.points', { count: points.length, texts: points.map(raw).join(' ') })
   if (Array.isArray(levels)) return say.t('studio.judges.scale.levels', { count: levels.length, texts: levels.map((level, index) => `${numberWords(index + 1)}: ${raw(level)}`).join(' ') })
   return raw(value)
+}
+
+const SEVERITY_WORDS = { critical: 'studio.judges.severity.critical', high: 'studio.judges.severity.high', medium: 'studio.judges.severity.medium', low: 'studio.judges.severity.low' } as const
+/** "critical up to 2, high up to 3" */
+export const judgeSeverity: Phrase = (value, say) => {
+  const upTo = fieldsOf(value)
+  return formatList(Object.entries(SEVERITY_WORDS).flatMap(([word, key]) => (has(upTo[word]) ? [say.t('studio.judges.severity.upTo', { severity: say.t(key), number: number(upTo[word], say) })] : [])))
 }
 
 /** A made-up answer with what the judge says to it, and why. */

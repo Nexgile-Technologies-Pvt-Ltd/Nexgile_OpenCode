@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { ROUTES, STUDIO_MAP_LIMITS, STUDIO_PACKAGE_WORK, STUDIO_PIPELINE_LIMITS, STUDIO_RULE_SETS_LIMITS, STUDIO_RULE_TRY_LIMITS, type AnyRouteDef } from '@nexgile/platform-client'
+import { ROUTES, STUDIO_MAP_LIMITS, STUDIO_PACKAGE_WORK, STUDIO_PIPELINE_LIMITS, STUDIO_RULE_SETS_LIMITS, STUDIO_RULE_TRY_LIMITS, STUDIO_RULES_PERIOD_LIMITS, type AnyRouteDef } from '@nexgile/platform-client'
 import type { HandlerDef } from '../../../http/bind-routes.ts'
 import { ApiError } from '../../../http/errors.ts'
 import { createPackagePlaces, needPlace, READS_PACKAGES, WAIT_MS, withPlaces, type PackagePlaces, type PlaceOf } from '../places.ts'
@@ -118,6 +118,25 @@ describe('places for requests that read whole packages', () => {
     expect(places.taken).toBe(0)
   })
 
+  test('what a route does around its transaction itself is done too, inside of its place (RDY-1)', async () => {
+    const places = createPackagePlaces({ connections: 1 })
+    const seen: unknown[] = []
+    const route: HandlerDef<any> = {
+      authz: { public: 'a test' }, rateLimit: { exempt: 'a test' }, audit: null, handle: async () => null,
+      async aroundTransaction(_ctx, input, transaction) {
+        seen.push(['before', places.taken, (input as { params: unknown }).params])
+        const answer = await transaction()
+        seen.push(['after', places.taken])
+        return answer
+      },
+    }
+    const handlers = withPlaces<Record<string, HandlerDef<any>>>(places, { 'studio.releases.page': route, 'studio.parts.turn': route })
+    for (const id of ['studio.releases.page', 'studio.parts.turn']) {
+      expect(await handlers[id]!.aroundTransaction!({ principal: { kind: 'anonymous' }, signal: new AbortController().signal } as never, { params: { orgId: 'a' } } as never, async () => id)).toBe(id as never)
+    }
+    expect(seen).toEqual([['before', 1, { orgId: 'a' }], ['after', 1], ['before', 0, { orgId: 'a' }], ['after', 0]])
+  })
+
   test('the browser waits for the longest wait and the longest work of each of these routes, and gives up after 15 seconds on every other one (#1673)', () => {
     const studio = Object.entries(ROUTES as Record<string, AnyRouteDef>).filter(([id]) => id.startsWith('studio.'))
     // these wait for a server outside (CNX-12), for the program that reads a file (FIL-1), for tests and people when somebody asks for that (OPN-1), or for the checks of a text (SAF-2), and have limits of their own
@@ -126,6 +145,7 @@ describe('places for requests that read whole packages', () => {
       'studio.pipeline.tests': STUDIO_PIPELINE_LIMITS.waitSeconds + 10, 'studio.pipeline.release': STUDIO_PIPELINE_LIMITS.waitSeconds + 10,
       'studio.contentRules.try': 60, 'studio.contentRules.runExamples': 60, 'studio.contentRules.approve': 100, 'studio.contentRules.tryInRuntime': STUDIO_RULE_TRY_LIMITS.runtimeSeconds + 15,
       'studio.contentRules.setReport': STUDIO_RULE_SETS_LIMITS.reportSeconds,
+      'studio.contentRules.timeReport': STUDIO_RULES_PERIOD_LIMITS.reportSeconds, 'studio.contentRules.timeFile': STUDIO_RULES_PERIOD_LIMITS.reportSeconds,
     }
     // these take their place themselves, for a transaction of their own after the one of the request
     const inTheirOwn = ['studio.testReports.file']

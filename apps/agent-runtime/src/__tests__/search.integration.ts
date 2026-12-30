@@ -78,7 +78,7 @@ describe('with the switch off', () => {
     expect((await call(program!, olga, 'GET', `${AREA}/releases/${id}`)).body.missingFeatures).toEqual(['knowledge'])
     const refused = await activate(id)
     expect(refused).toMatchObject({ status: 409, body: { error: { reason: 'missing_features', fields: [{ field: 'knowledge' }] } } })
-    expect(refused.body.error.message).toBe('This release uses the part "knowledge" of the Runtime, and it is switched off in this area. Whoever runs the Runtime writes "features: [knowledge]" to the area in its settings.')
+    expect(refused.body.error.message).toBe('This release uses the part "knowledge" of the Runtime, and it is switched off in this area. An administrator of the area opens the page "New parts" in the Console and presses "Turn on" beside "Knowledge bases". Whoever runs the Runtime can do the same with "features: [knowledge]" in its settings file.')
     // "words" is what every search does
     expect((await installed({ by: 'words' })).body).not.toHaveProperty('missingFeatures')
     expect([await rows('search_shelves'), model.calls, model.questions]).toEqual([0, [], []])

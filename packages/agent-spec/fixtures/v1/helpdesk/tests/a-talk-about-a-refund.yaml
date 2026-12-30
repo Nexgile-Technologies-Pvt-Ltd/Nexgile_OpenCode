@@ -15,6 +15,7 @@ talk:
   - says: Here is the note of the customer.
     files:
       - { name: note.txt, text: The chair of the invoice INV-1 is damaged. I sent it back. }
+      - { name: letters.zip, files: [{ name: first.txt, text: Your parcel has left the shop. }] }
   - says: Please refund it.
     answer:
       has_not: [cannot, "500"]

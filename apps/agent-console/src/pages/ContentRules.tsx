@@ -1,6 +1,7 @@
 /** What the Runtime looks for in the texts of an area, what happens with it, and what nobody looks at (docs/agents/content-checks.md). */
 import { useTexts } from '../state/console.tsx'
 import { CloudChecks } from './CloudChecks.tsx'
+import { FitRules } from './FitRules.tsx'
 import { HarmfulContent } from './HarmfulContent.tsx'
 import type { ConsolePageProps } from './index.ts'
 import type { Content, Kind, Place } from './kinds.ts'
@@ -103,6 +104,7 @@ export function ContentRules({ area, me, content, refresh }: Props) {
           </dl>
         </>
       )}
+      <FitRules {...content} />
       {sources && (
         <>
           <h3 className="mt-4 mb-2 font-medium">

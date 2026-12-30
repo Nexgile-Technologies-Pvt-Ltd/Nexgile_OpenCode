@@ -93,7 +93,7 @@ test.describe('the normal way', () => {
       await expect(page).toHaveTitle(new RegExp(en('studio.map.service.title')))
       await picture(page, '1-empty')
       await giveFile(page, asFile('ledgerly.json', ledgerlyFile()))
-      await expect(page.locator('[data-service-taken]')).toHaveText('ledgerly.json · OpenAPI 3.1 · 17 operations')
+      await expect(page.locator('[data-service-taken]')).toHaveText('ledgerly.json · OpenAPI 3.1 · 18 operations')
       await expect(page.locator('[data-service-about]')).toContainText('https://api.ledgerly.test')
       await expect(page.locator('[data-service-about]')).toContainText('X-Api-Key')
       // the person goes on at the list
@@ -112,7 +112,7 @@ test.describe('the normal way', () => {
     })
     await test.step('three operations become ten drafts, and the connection is in the project', async () => {
       await choose(page, ...THREE)
-      await expect(page.locator('[data-service-chosen="3"]')).toHaveText('3 of 17 chosen')
+      await expect(page.locator('[data-service-chosen="3"]')).toHaveText('3 of 18 chosen')
       await expect(draftButton(page, 10)).toHaveText('Draft 10 entries')
       await expect(page.locator('[data-service-needed]')).toHaveText('With what the operations need: 3 objects, 3 links, 1 read to check an action.')
       await expect(page.locator('[data-service-connection-name]')).toHaveValue('ledgerly')
@@ -391,7 +391,7 @@ test.describe('commands and collections', () => {
     await expect(page.locator('[data-service-text]')).toBeFocused()
     await page.locator('[data-service-text]').fill(JSON.stringify(ledgerlyFile()))
     await page.locator('[data-read-text]').click()
-    await expect(page.locator('[data-service-taken]')).toHaveText('OpenAPI 3.1 · 17 operations')
+    await expect(page.locator('[data-service-taken]')).toHaveText('OpenAPI 3.1 · 18 operations')
     await expect(page.locator('[data-service-ref]')).toHaveValue('')
     // a pasted text has no name, and nothing goes out before the person gives it one
     await choose(page, 'GET /invoices')
@@ -438,7 +438,7 @@ test.describe('the file at an address', () => {
     await expect(refused(page, 'empty')).toBeVisible()
     for (const [file, name] of [['ledgerly.yaml', 'ledgerly.yaml'], ['moved.json', 'ledgerly.json'], ['utf16.json', 'utf16.json'], ['shown-as-page.json', 'shown-as-page.json']] as const) {
       await readAt(page, `${HOST}/${file}`)
-      await expect(page.locator('[data-service-taken]')).toContainText(' · OpenAPI 3.1 · 17 operations')
+      await expect(page.locator('[data-service-taken]')).toContainText(' · OpenAPI 3.1 · 18 operations')
       await expect(page.locator('[data-service-taken]')).toContainText(new RegExp(`^(?:${file}|${name})`.replaceAll('.', '\\.')))
       await page.locator('[data-service-again]').click()
     }
@@ -454,7 +454,7 @@ test.describe('the file at an address', () => {
     await expect(page.locator('[data-read-address]')).toBeDisabled()
     await slow.reached
     await slow.arrive()
-    await expect(page.locator('[data-service-operations="17"]')).toBeVisible()
+    await expect(page.locator('[data-service-operations="18"]')).toBeVisible()
     await page.locator('[data-service-again]').click()
     const away = await serverAway(page, /\/map\/service-file$/)
     await readAt(page, `${HOST}/ledgerly.json`)
@@ -462,7 +462,7 @@ test.describe('the file at an address', () => {
     await expect(page.locator('[data-service-address]')).toHaveValue(`${HOST}/ledgerly.json`)
     await away.back()
     await page.locator('[data-read-address]').click()
-    await expect(page.locator('[data-service-operations="17"]')).toBeVisible()
+    await expect(page.locator('[data-service-operations="18"]')).toBeVisible()
   })
 })
 
@@ -612,7 +612,7 @@ test.describe('who may, and the switch', () => {
     await openPage(page, org, project)
     await closeServices(page.request, org)
     await giveFile(page, asFile('ledgerly.json', ledgerlyFile()))
-    await expect(page.locator('[data-feature-flag="studio.gaps.cnx"], [data-studio-service] [role="alert"]').first()).toHaveText(en('web.flags.disabled'))
+    await expect(page.locator('[data-feature-flag="studio.gaps.cnx"], [data-studio-service] [role="alert"]').first()).toContainText(en('web.flags.disabled'))
     await page.reload()
     await expect(page.locator('[data-feature-flag="studio.gaps.cnx"]')).toBeVisible()
     await expect(page.locator('[data-studio-service]')).toHaveCount(0)

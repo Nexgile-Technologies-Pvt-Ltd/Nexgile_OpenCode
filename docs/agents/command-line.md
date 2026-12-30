@@ -2,7 +2,7 @@
 
 One command for a laptop and for a build server: it makes, checks, packs and signs [agent packages](package-format.md). It is one file that needs Node.js 22 or later, and nothing else.
 
-The kit is not on npm yet. Build the file from this repository, with [Bun](https://bun.sh) 1.4.4 or later:
+It comes with the kit for TypeScript. From [the first release](publish-libraries.md) on, `npm install --global @nexgile/adk` brings it. The kit is not on npm yet, so build the file from this repository, with [Bun](https://bun.sh) 1.4.4 or later:
 
 ```sh
 bun install

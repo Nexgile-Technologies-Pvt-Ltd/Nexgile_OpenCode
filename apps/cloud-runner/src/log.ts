@@ -63,6 +63,8 @@ export type RunnerLogEvent =
   | 'egress.decision'
   | 'egress.closed'
   | 'egress.relay'
+  | 'egress.list'
+  | 'egress.list_away'
   | 'egress.stopping'
   | 'github.token_refresh'
   | 'github.token_refused'
@@ -88,6 +90,8 @@ export type RunnerLogEvent =
   | 'code_graph.reader'
   // The history of lines (code-history.ts): how it ended, seconds, commits and kilobytes, never a name or a text
   | 'code_history.answer'
+  // What was merged (PAS-1): how it ended, seconds and how many, never a name or a text
+  | 'code_history.merged'
   // Repository trust (trust/service.ts, RUN-05): never a file's content, only names and counts
   | 'trust.changed'
   | 'trust.files_changed'

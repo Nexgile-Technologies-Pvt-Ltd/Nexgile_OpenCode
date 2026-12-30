@@ -5,7 +5,7 @@
  */
 import type { AgentChatMessage, AgentChatTodo, AgentChatTodoLine } from '@nexgile/platform-client'
 import { ChevronRight, Circle, CircleCheck, CircleMinus, CirclePause, LoaderCircle, type LucideIcon } from 'lucide-react'
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useOpenPart } from './open-parts'
 import { todoCount, todoFolded } from './progress'
@@ -39,7 +39,7 @@ const STATE_WORDS: Record<Look, string> = {
   stopped: 'specs.agent.chat.progress.state.stopped',
 }
 
-function Line({ line, status }: { line: AgentChatTodoLine; status: AgentChatMessage['status'] }) {
+function Line({ line, status, count }: { line: AgentChatTodoLine; status: AgentChatMessage['status']; /** TIM-1: how far it is with it: "9 of 14". */ count?: string | undefined }) {
   const { t } = useTranslation()
   // what was being done when the answer ended is not being done any more
   const look: Look = line.state !== 'doing' || status === 'streaming' ? line.state : status === 'done' ? 'open' : 'stopped'
@@ -50,25 +50,42 @@ function Line({ line, status }: { line: AgentChatTodoLine; status: AgentChatMess
       <span className={`min-w-0 wrap-anywhere leading-normal ${words}`} dir="auto">
         <span className="sr-only">{t(STATE_WORDS[look])} </span>
         {line.words}
+        {count && <span className="tabular-nums" data-todo-line-count="">, {count}</span>}
         {look === 'stopped' && <span className="font-normal text-foreground/70"> {t('specs.agent.chat.progress.stoppedHere')}</span>}
       </span>
     </li>
   )
 }
 
-export function TodoCard({ message, todo }: { message: Pick<AgentChatMessage, 'id' | 'status'>; todo: AgentChatTodo }) {
+export interface TodoCardProps {
+  message: Pick<AgentChatMessage, 'id' | 'status'>
+  todo: AgentChatTodo
+}
+
+export function TodoCard({ message, todo }: TodoCardProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [isOpen, toggle] = useOpenPart(message.id, 'done')
   const { done, total } = todoCount(todo)
-  const { folded, shown } = todoFolded(todo)
-  const lines = (of: readonly AgentChatTodoLine[]) => of.map((line) => <Line key={line.id} line={line} status={message.status} />)
   return (
     <section aria-labelledby={`${id}-title`} className="min-w-0 rounded-lg border border-border bg-raised px-3 py-2 text-label-sm" data-answer-todo="">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 pb-0.5">
         <h3 id={`${id}-title`} className="font-semibold">{t('specs.agent.chat.progress.todo')}</h3>
         <span className="tabular-nums text-foreground/80" data-todo-count="">{t('specs.agent.chat.progress.todoDone', { done, total })}</span>
       </div>
+      <TodoLines message={message} todo={todo} />
+    </section>
+  )
+}
+
+/** The lines of the list. `count`: what stands behind one of them (TIM-1). */
+export function TodoLines({ message, todo, count }: TodoCardProps & { count?: { id: string; words: string } | null }): ReactNode {
+  const { t } = useTranslation()
+  const id = useId()
+  const [isOpen, toggle] = useOpenPart(message.id, 'done')
+  const { folded, shown } = todoFolded(todo)
+  const lines = (of: readonly AgentChatTodoLine[]) => of.map((line) => <Line key={line.id} line={line} status={message.status} count={count?.id === line.id ? count.words : undefined} />)
+  return (
+    <>
       {folded.length > 0 && (
         <button
           type="button"
@@ -85,6 +102,6 @@ export function TodoCard({ message, todo }: { message: Pick<AgentChatMessage, 'i
       <ul id={`${id}-done`} hidden={folded.length === 0 || !isOpen} className="min-w-0">{folded.length > 0 && isOpen && lines(folded)}</ul>
       <ul className="min-w-0">{lines(shown)}</ul>
       {todo.more > 0 && <p className="ps-6 text-foreground/70" data-todo-more="">{t('specs.agent.chat.progress.more', { count: todo.more })}</p>}
-    </section>
+    </>
   )
 }

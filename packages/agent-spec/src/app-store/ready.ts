@@ -13,7 +13,7 @@ import type { NewPartsGroup } from '../new-parts/index.ts'
 import type { ToChange } from './what-to-change.ts'
 
 /** Those that are no templates. The folder of each is `packages/agent-spec/ready/<id>`. */
-export const OWN_READY_IDS = ['help-answers', 'enquiries', 'offer', 'leave-request', 'expenses', 'help-desk', 'it-tickets', 'late-delivery', 'contract-check', 'data-request', ...INDUSTRY_READY_IDS] as const
+export const OWN_READY_IDS = ['help-answers', 'enquiries', 'offer', 'prepare-visit', 'leave-request', 'expenses', 'help-desk', 'it-tickets', 'late-delivery', 'contract-check', 'data-request', ...INDUSTRY_READY_IDS] as const
 export type ReadyId = TemplateId | (typeof OWN_READY_IDS)[number]
 
 export interface Ready {
@@ -59,6 +59,13 @@ export const READY: readonly Ready[] = [
     area: 'sales',
     title: 'Offer from a request',
     description: 'A customer writes what they need. An agent finds the goods and how many of each. Code looks up the prices, adds them up and takes off the discount, and a person agrees to large offers. A second agent writes the words of the letter, and every number in it comes from code.',
+  },
+  {
+    id: 'prepare-visit',
+    area: 'sales',
+    title: 'Prepare a visit',
+    needs: ['cnx', 'fil', 'flw', 'qua'],
+    description: 'Somebody goes to see a customer. Three systems say who the company is, who works there and how to get there with the traffic of that hour, and an agent writes down what to talk about. The result is one page and a map. When a street is in several towns, a person says which one is meant.',
   },
   {
     id: 'leave-request',
@@ -129,6 +136,7 @@ const FILES: Readonly<Record<Exclude<(typeof OWN_READY_IDS)[number], IndustryRea
   'help-answers': () => import('./files/help-answers.ts'),
   enquiries: () => import('./files/enquiries.ts'),
   offer: () => import('./files/offer.ts'),
+  'prepare-visit': () => import('./files/prepare-visit.ts'),
   'leave-request': () => import('./files/leave-request.ts'),
   expenses: () => import('./files/expenses.ts'),
   'help-desk': () => import('./files/help-desk.ts'),

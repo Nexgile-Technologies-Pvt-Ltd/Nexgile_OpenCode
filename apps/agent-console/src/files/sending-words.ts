@@ -28,7 +28,7 @@ export function limitsText(texts: Texts, { types, most }: FileLimits, count: num
 
 const PROBLEMS: Record<Exclude<FileProblem, 'kind' | 'too_large'>, TextKey> = {
   empty: 'sending.problem.empty', two_kinds: 'sending.problem.twoKinds', unreadable: 'sending.problem.unreadable', name: 'sending.problem.name', virus: 'sending.problem.virus', changed: 'sending.problem.changed',
-  not_looked_at: 'sending.problem.notLookedAt', not_taken: 'sending.problem.notTaken', lost: 'sending.problem.lost', used: 'sending.problem.used', gone: 'sending.problem.gone', too_many: 'sending.problem.tooMany', full: 'sending.problem.full',
+  not_looked_at: 'sending.problem.notLookedAt', not_taken: 'sending.problem.notTaken', lost: 'sending.problem.lost', used: 'sending.problem.used', gone: 'sending.problem.gone', too_many: 'sending.problem.tooMany', full: 'sending.problem.full', runtime_full: 'sending.problem.runtimeFull',
   may_not: 'sending.problem.mayNot', way: 'sending.problem.way', other: 'sending.problem.other',
 }
 

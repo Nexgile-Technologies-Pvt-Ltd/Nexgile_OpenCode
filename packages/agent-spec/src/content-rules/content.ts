@@ -1,5 +1,6 @@
 /** What an area says about texts, as people write it: in the settings file, on a page, and in the rules of an organisation. */
 import { z } from 'zod'
+import { OnlyTopicsSchema, SenseSchema } from './fit.ts'
 import { whyNoPattern } from './pattern.ts'
 import { SourcesRuleSchema } from './sources.ts'
 import {
@@ -63,13 +64,23 @@ const contentFields = {
   topics: z.array(TopicSchema).max(TOPICS_MOST).refine(...eachNameOnce).optional(),
   readable: z.array(z.string().trim().min(2, 'has fewer than 2 characters').max(LONGEST_READABLE, `has more than ${LONGEST_READABLE} characters`)).max(READABLE_MOST).optional(),
   shownToPeople: z.array(z.enum(SHAPES_FOR_PEOPLE)).refine((kinds) => new Set(kinds).size === kinds.length, 'names a kind twice').optional(),
+  /** What a rule hides of these kinds is kept nowhere, not encrypted either: its sign stays, and nobody can put the value back (GRD-1). */
+  notKept: z.array(z.enum(CONTENT_SHAPES)).refine((kinds) => new Set(kinds).size === kinds.length, 'names a kind twice').optional(),
   outsideCheckFails: z.enum(OUTSIDE_FAILS).optional(),
   harm: HarmSchema.nullable().optional(),
   /** Every sentence of an answer rests on a source (SAF-5). An empty one asks for 80 % and a person. */
   sources: SourcesRuleSchema.optional(),
+  /** The topics that an agent speaks about, and what it says about everything else (GRD-5). */
+  onlyTopics: OnlyTopicsSchema.optional(),
+  /** What becomes of a text by which nobody means anything (GRD-5). An empty one asks again in a friendly way. */
+  sense: SenseSchema.optional(),
 }
 /** What happens with personal data, keys and hidden orders in texts, and with texts that can hurt people. */
-export const ContentSchema = z.strictObject(contentFields)
+export const ContentSchema = z.strictObject({
+  ...contentFields,
+  /** Several, when a page of the Runtime was written on top of the settings file: a text has to belong to a topic of each list. */
+  onlyTopics: z.union([OnlyTopicsSchema, z.array(OnlyTopicsSchema).min(1).max(5)]).optional(),
+})
 export type Content = z.input<typeof ContentSchema>
 /** The same, for the rules of an organisation. */
 export const OrganizationContentSchema = z.strictObject({ ...contentFields, own: z.array(OrganizationOwnRuleSchema).max(OWN_MOST).refine(...eachNameOnce).optional() })

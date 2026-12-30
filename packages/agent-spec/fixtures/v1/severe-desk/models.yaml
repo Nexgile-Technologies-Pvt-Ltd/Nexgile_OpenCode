@@ -1,0 +1,5 @@
+models:
+  main:
+    description: Writes the letters.
+  judge:
+    description: Judges them. Another model than the one that writes.

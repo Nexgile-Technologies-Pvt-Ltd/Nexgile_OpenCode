@@ -68,7 +68,7 @@ export const entryJson = (e: EntryRow, newest: VersionRow | null, open: VersionR
 
 const entriesWith = (tx: OrgTx) => tx.fragment`
   e.id, p.id as "projectId", e.last_number as "lastNumber", e.created_at as "createdAt", e.withdrawn_at as "withdrawnAt", e.withdrawn_by as "withdrawnBy", w.display_name as "withdrawnByName",
-  (select count(*)::int from studio_project_origins o join studio_projects made on made.org_id = o.org_id and made.id = o.project_id and made.deleted_at is null
+  (select count(*)::int from studio_project_origins o join studio_projects made on made.org_id = o.org_id and made.id = o.project_id and made.branch_of is null and made.deleted_at is null
     where o.org_id = e.org_id and o.entry_id = e.id) as uses, ${unitColumns(tx)}
   from studio_store_entries e left join users w on w.id = e.withdrawn_by
     left join studio_projects p on p.org_id = e.org_id and p.id = e.project_id and p.deleted_at is null ${unitJoin(tx, tx.fragment`e.unit_id`)}`

@@ -556,7 +556,10 @@ export function withCodeNames(query: string, terms: readonly Term[], maxChars: n
  */
 export const TERMINOLOGY_HEADING_NAMES: readonly string[] = ['terminology', 'glossary', 'terms', 'begriffe', 'begrifflichkeiten', 'glossar', 'terminologie', 'glossaire', 'termes', '术语表', '术语', '词汇表', '词汇', '名词解释', '術語表', '術語', '用語集', '用語'];
 
-const TERMINOLOGY_HEADING = new RegExp(`^(?:${TERMINOLOGY_HEADING_NAMES.join('|')})(?![\\p{L}\\p{N}])`, 'iu');
+/** Those that are the whole heading: **Words** of a feature's page (DPH-2). "Words to avoid" defines none. Letters only too. */
+export const TERMINOLOGY_WHOLE_HEADINGS: readonly string[] = ['words'];
+
+const TERMINOLOGY_HEADING = new RegExp(`^(?:(?:${TERMINOLOGY_HEADING_NAMES.join('|')})(?![\\p{L}\\p{N}])|(?:${TERMINOLOGY_WHOLE_HEADINGS.join('|')})$)`, 'iu');
 
 /** A word a document defines itself. */
 export interface TerminologyEntry {

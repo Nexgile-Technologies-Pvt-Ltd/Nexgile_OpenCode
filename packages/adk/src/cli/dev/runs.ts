@@ -15,6 +15,8 @@ const PAGE = 50
 /** A value in a line. All of it is in the Console and in `--json` of `runs`. */
 const MOST_OF_A_VALUE = 300
 const MOST_OF_A_CASE = 40
+/** The names of documents in a line. */
+const MOST_DOCUMENTS = 5
 
 /** What of a run waits for a person. */
 export interface Waiting {
@@ -38,6 +40,11 @@ interface Listed {
   endedAt: string | null
 }
 /** Which sentences of an answer have a source. */
+interface CheckedFit {
+  sense: { sure: string; why: string } | null
+  topics: { is: string; sure: string | null; names: string[]; by: string | null; without: string | null } | null
+  became: string
+}
 interface CheckedAnswer {
   claims: number
   held: number
@@ -308,6 +315,14 @@ export class Runs {
         const { found, values } = event as unknown as { found: string[]; values: Record<string, unknown> }
         return found.length === 0 ? 'nothing is kept from earlier runs yet' : `earlier runs have kept ${found.map((name) => `${name}: ${valueText(values[name])}`).join(', ')}`
       }
+      case 'knowledge.kept': {
+        const { base, what, change, documents, isTry } = event as unknown as { base: string; what: 'put' | 'remove'; change: number | null; documents: Array<{ key: string; title: string | null; wasThere: boolean }>; isTry?: true }
+        const more = documents.length - MOST_DOCUMENTS
+        const names = documents.slice(0, MOST_DOCUMENTS).map(({ key, title }) => JSON.stringify(title ?? key)).join(', ') + (more > 0 ? ` and ${more} more` : '')
+        if (isTry) return `would ${what === 'put' ? 'put' : 'take'} ${names} ${what === 'put' ? 'into' : 'out of'} the knowledge base ${base}. This is a try, so the base stays as it is`
+        if (what === 'remove') return change === null ? `the knowledge base ${base} has none of ${names}` : `takes ${names} out of the knowledge base ${base}`
+        return change === null ? `the knowledge base ${base} has ${names} as it is already` : `brings ${names} into the knowledge base ${base}${documents.length === 1 && documents[0]!.wasThere ? ', as the next version' : ''}`
+      }
       case 'database.asked': {
         const { connection, sql, values } = event as unknown as { connection: string; sql: string; values: string[] }
         return `asks the database ${connection}: ${sql}${values.length === 0 ? '' : `, with ${values.join(', ')}`}`
@@ -331,6 +346,14 @@ export class Runs {
         const missing = linesOf(output).filter(({ is }) => is === 'none' || is === 'unknown').map(({ text }) => JSON.stringify(text))
         return `${held} of ${claims} sentences have a source (${percent} %): ${next}${without === null ? '' : `. The model that compares the meaning was not there (${without})`}${missing.length === 0 ? '' : `. No source says ${missing.join(', ')}`}`
       }
+      case 'fit.checked': {
+        const { sense, topics, became } = event as unknown as CheckedFit
+        const next = became === 'held' ? 'the agent does not begin' : became === 'part' ? 'the agent answers this part alone' : 'the agent works on it'
+        if (sense && !topics) return `what came in says nothing (${sense.why}, ${sense.sure}): ${next}`
+        if (!topics) return next
+        const about = { talk: 'is about the talk itself', all: `is about ${topics.names.join(', ')}`, part: `is only in part about ${topics.names.join(', ')}`, none: 'is about none of its topics', unknown: topics.without === 'only_in_file' ? 'is only in a file that nobody could read here' : `could not be looked at (${topics.without})` }[topics.is] ?? topics.is
+        return `what came in ${about}${topics.sure === null ? '' : ` (${topics.sure}, by ${topics.by})`}: ${next}`
+      }
       case 'code.asked':
         return `runs a program in ${event.language === 'python' ? 'Python' : 'JavaScript'} in a sealed box${event.writtenBy === 'agent' ? `, which it wrote itself: ${valueText(event.program)}` : ''}`
       case 'code.ended': {
@@ -346,6 +369,8 @@ export class Runs {
       case 'file.written':
         if (event.drawn) return `a model made the picture ${event.name}, version ${event.version} (${event.drawn.width} × ${event.drawn.height} dots, ${Math.ceil(Number(event.size) / 1000).toLocaleString('en-US')} kB)`
         return event.isNew === true ? `wrote the file ${event.name}, version ${event.version} (${Math.ceil(Number(event.size) / 1000).toLocaleString('en-US')} kB)` : `the file ${event.name} is as it was, version ${event.version}`
+      case 'sheet.made':
+        return `${event.basedOn === null ? 'put' : 'changed'} ${event.kind === 'code' ? 'code' : `a ${event.kind}`} beside the chat (sheet ${event.sheet}, version ${event.version})`
       case 'action.asked':
         return `${event.tool.kind} ${event.tool.id} with ${valueText(event.input)}`
       case 'action.done': {
@@ -385,6 +410,10 @@ export class Runs {
       case 'run.repeated': {
         const [who, step, isNew] = [people[event.person as string] ?? event.person, (event.from as string[]).join(' › '), event.as === run.id]
         return isNew ? `repeats the run ${event.run} from the step ${step}, as ${who} wants it` : `${who} repeats this run from the step ${step}, as the run ${event.as}`
+      }
+      case 'run.tried_again': {
+        const from = (event.from as string[]).join(' › ')
+        return event.as === run.id ? `is try ${event.number} of the run ${event.run}${from && `, from the step ${from}`}` : `is tried again${from && ` from the step ${from}`}, as the run ${event.as}`
       }
       case 'steps.taken': {
         const { length } = event.steps as unknown[]

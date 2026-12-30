@@ -1,0 +1,17 @@
+id: three-say-yes
+title: The third yes ends the question, and the price is put in once
+workflow: price-check
+start:
+  purchasing:
+    orders:
+      - { number: PO-2291, part: Pump housing, price: "4200.00", state: open }
+input: { number: PO-2291 }
+answers:
+  - { step: ask-suppliers, by: outside, value: { answer: "yes" } }
+  - { step: ask-suppliers, by: outside, value: { answer: "no", note: The price is from last year. } }
+  - { step: ask-suppliers, by: outside, value: { answer: "yes" } }
+  - { step: ask-suppliers, by: outside, value: { answer: "yes", note: Until June. } }
+expect:
+  result: priced
+  actions:
+    - { action: set-price, times: 1, with: { number: PO-2291, price: "4200.00" } }

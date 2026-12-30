@@ -4,11 +4,11 @@
  */
 import type { ShownExamples } from '../catalogue/example.ts'
 import { APP_FILES, EXAMPLE_FILES } from '../catalogue/files/index.ts'
-import type { AppSummary } from '../catalogue/summary.ts'
+import type { AppSummary, SystemSummary } from '../catalogue/summary.ts'
 import type { AppDescription } from '../schema/index.ts'
 
 export type { ShownExample, ShownExamples } from '../catalogue/example.ts'
-export { type ActionSummary, type AppSummary, type StartSummary, summaryOf } from '../catalogue/summary.ts'
+export { type ActionSummary, type AppSummary, type StartSummary, summaryOf, type SystemSummary } from '../catalogue/summary.ts'
 
 export const hasApp = (id: string): boolean => Object.hasOwn(APP_FILES, id)
 
@@ -22,5 +22,8 @@ export async function loadExamples(id: string): Promise<ShownExamples | null> {
   return Object.hasOwn(EXAMPLE_FILES, id) ? (await EXAMPLE_FILES[id]!()).default : null
 }
 
-/** All systems, each with what a list and the search need of it. */
+/** All systems, each with what a list shows of it. Its actions are many times as much: `loadSummaries` has them. */
+export const loadSystems = async (): Promise<readonly SystemSummary[]> => (await import('../catalogue/files/systems.ts')).default
+
+/** All systems with all that they can do, for the search by a task. */
 export const loadSummaries = async (): Promise<readonly AppSummary[]> => (await import('../catalogue/files/summaries.ts')).default

@@ -16,6 +16,8 @@ export interface ChatChange {
 
 export interface ChatTabs {
   tell(change: ChatChange): void
+  /** The same from somewhere else than the chat, such as the page **Take over**: the chat that stands open beside it in this tab hears it too. */
+  tellAll(change: ChatChange): void
   subscribe(listener: (change: ChatChange) => void): () => void
 }
 
@@ -36,13 +38,18 @@ export function createChatTabs(channel: TabChannel | null): ChatTabs {
     const change: unknown = (event as MessageEvent).data
     if (isChange(change)) for (const listener of [...listeners]) listener(change)
   })
+  const tell = (change: ChatChange) => {
+    try {
+      channel?.postMessage(change)
+    } catch {
+      // a closed channel: the other tabs read it when somebody looks at them
+    }
+  }
   return {
-    tell(change) {
-      try {
-        channel?.postMessage(change)
-      } catch {
-        // a closed channel: the other tabs read it when somebody looks at them
-      }
+    tell,
+    tellAll(change) {
+      for (const listener of [...listeners]) listener(change)
+      tell(change)
     },
     subscribe(listener) {
       listeners.add(listener)

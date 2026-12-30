@@ -9,7 +9,7 @@ import { filePath, listsInside, type PartName, type Step, type StepPath } from '
 
 type Fields = Record<string, unknown>
 /** What an agent can do besides its tools has a switch of its own, by its field in the file. So have the sources of its answer, also at a step. */
-const SWITCHES: Readonly<Record<string, string>> = { calculate: 'data-calculate', write_files: 'data-writes', sources: 'data-sources' }
+const SWITCHES: Readonly<Record<string, string>> = { calculate: 'data-calculate', workbench: 'data-own-workbench', write_files: 'data-writes', sources: 'data-sources' }
 const IS_REFERENCE = /^\$\{[^{}]+\}$/
 
 export class ByHand {

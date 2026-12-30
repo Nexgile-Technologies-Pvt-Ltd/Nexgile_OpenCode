@@ -28,6 +28,7 @@ import { ApiError } from '../../http/errors.ts'
 import { helperId, helperPosition, helpersSince, TurnHelpers, writeHelpers, type HelperChange, type HelperRow } from './helpers.ts'
 import { lookUpTargets, targetReader, type StepReader, type StoredTarget } from './step-targets.ts'
 import { notifyAnswer, ownChat, readMessage } from './store.ts'
+import { ofPart } from './work.ts'
 
 /** A step as it is stored. */
 export interface StepRow {
@@ -70,12 +71,20 @@ export interface StepChanges {
 /** The steps of one turn, as its runner tells them. Its places are given here, so a write that is tried again writes the same. */
 export class TurnSteps {
   private readonly places = new Map<string, number>()
-  private count = 0
-  private counted = 0
+  private count: number
+  private counted: number
   private waiting: Change[] = []
-  private readonly helpers = new TurnHelpers()
+  private readonly helpers: TurnHelpers
 
-  constructor(private readonly now: () => number) {}
+  /** `before`: the steps and the helpers of the answer's earlier parts (TIM-1). */
+  constructor(
+    private readonly now: () => number,
+    private readonly before: { steps: number; helpers: number } = { steps: 0, helpers: 0 },
+  ) {
+    this.count = before.steps
+    this.counted = before.steps
+    this.helpers = new TurnHelpers(before.helpers)
+  }
 
   get pending(): boolean {
     return this.waiting.length > 0 || this.count > this.counted
@@ -93,7 +102,7 @@ export class TurnSteps {
       const position = ++this.count
       this.places.set(step.id, position)
       if (position > AGENT_CHAT_STEP_LIMITS.steps) return
-      const helper = step.helper === undefined ? null : helperPosition(step.helper)
+      const helper = step.helper === undefined ? null : helperPosition(step.helper, this.before.helpers)
       this.waiting.push({ is: 'start', position, tool: step.tool, ...(step.target ? { target: step.target } : {}), ...(helper === null ? {} : { helper }), at })
       return
     }
@@ -142,9 +151,9 @@ export interface Progress extends StepChanges {
 
 /**
  * Writes text, steps and the list into the streaming answer, in one transaction, and tells the streams; null when the answer is
- * not streaming any more (then nothing was written).
+ * not streaming any more, or another part of it runs (then nothing was written).
  */
-export async function writeProgress(tx: OrgTx, turn: { chatId: string; messageId: string; projectId: string; userId: string }, { text, from, changes, count }: Progress): Promise<number | null> {
+export async function writeProgress(tx: OrgTx, turn: { chatId: string; messageId: string; projectId: string; userId: string; work?: { part: number } | undefined }, { text, from, changes, count }: Progress): Promise<number | null> {
   const starts = changes.flatMap((c) => (c.is === 'start' ? [c] : []))
   const targets = await lookUpTargets(tx, turn, starts.map((s) => s.target))
   const writesText = text !== '' || from !== null
@@ -164,7 +173,7 @@ export async function writeProgress(tx: OrgTx, turn: { chatId: string; messageId
       todo = case when ${list !== null} then ${list ? JSON.stringify(list) : null}::text::jsonb else todo end,
       todo_seq = case when ${list !== null} then seq + ${place(listAt)} else todo_seq end,
       step_count = greatest(step_count, ${count})
-    where id = ${turn.messageId} and org_id = ${tx.orgId} and status = 'streaming' returning seq`
+    where id = ${turn.messageId} and org_id = ${tx.orgId} and status = 'streaming' and ${ofPart(tx, turn.work?.part)} returning seq`
   if (!row) return null
   const before = row.seq - added
   const rows = new Map<number, Record<string, unknown>>()

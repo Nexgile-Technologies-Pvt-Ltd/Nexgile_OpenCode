@@ -26,6 +26,10 @@
     <developerConnection>scm:git:https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode.git</developerConnection>
     <url>https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode</url>
   </scm>
+  <issueManagement>
+    <system>GitHub</system>
+    <url>https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues</url>
+  </issueManagement>
   <properties>
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -66,6 +70,7 @@
             <groupId>org.apache.maven.plugins</groupId>
             <artifactId>maven-source-plugin</artifactId>
             <version>3.3.1</version>
+            <configuration><archive><addMavenDescriptor>false</addMavenDescriptor></archive></configuration>
             <executions><execution><goals><goal>jar-no-fork</goal></goals></execution></executions>
           </plugin>
           <plugin>

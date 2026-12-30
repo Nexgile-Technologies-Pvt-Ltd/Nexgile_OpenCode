@@ -43,7 +43,8 @@ export const PLATFORM_SERVICES = {
    * `specs:agentChatLimits` (more time and cost for a turn whose agent took a skill that needs them), and LIV-3
    * `specs:agentChatHelperStop` (one helper of a turn ends). RPO-5.1 opens the
    * project's repositories that are read on demand (`codeReading:*`), RPO-10 the code of its releases (`codeRelease:*`).
-   * DBR-3.2 asks which commits changed the lines a rule rests on (`codeHistory:lines`).
+   * DBR-3.2 asks which commits changed the lines a rule rests on (`codeHistory:lines`). PAS-1 asks what was merged into the
+   * default branch of a repository (`codeHistory:merged`).
    */
   'specs-agent': {
     channels: [
@@ -71,6 +72,7 @@ export const PLATFORM_SERVICES = {
       'codeRelease:search',
       'codeRelease:compare',
       'codeHistory:lines',
+      'codeHistory:merged',
     ],
     pushes: ['specs:agentJobFinished', 'specs:agentChatEvent', 'specs:testExecutionFinished'],
   },

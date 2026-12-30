@@ -21,7 +21,7 @@ export const GROUP_OF_PART = {
 
 /** The same for the kinds of steps. */
 const GROUP_OF_STEP: Partial<Record<StepKind, NewPartsGroup>> = {
-  data: 'flw', classify: 'flw', rank: 'flw', improve: 'flw', plan: 'flw', script: 'sbx', computer: 'sbx', remember: 'mem', 'write-file': 'fil',
+  data: 'flw', classify: 'flw', rank: 'flw', improve: 'flw', plan: 'flw', script: 'sbx', computer: 'sbx', workbench: 'sbx', remember: 'mem', 'keep-in-knowledge': 'kbs', 'write-file': 'fil',
 }
 
 /** The groups of new parts that are on for the person. */
@@ -36,10 +36,10 @@ type Groups = NewPartsGroup | readonly NewPartsGroup[]
 const FIELDS: Partial<Record<PartName, Readonly<Record<string, Groups>>>> = {
   manifest: { content_rules: 'saf', keep_files: 'fil' },
   agents: {
-    always_read: 'lib', calculate: 'sbx', chat: 'cht', 'memory.propose': 'mem', model_labels: 'mdl', open_to: 'flw', prompts: 'cnx', sign_of_life: 'lib', sources: 'saf', temperature: 'mdl', top_p: 'mdl', write_files: 'fil',
+    always_read: 'lib', calculate: 'sbx', chat: 'cht', 'memory.propose': 'mem', model_labels: 'mdl', open_to: 'flw', prompts: 'cnx', sign_of_life: 'lib', sources: 'saf', temperature: 'mdl', top_p: 'mdl', workbench: 'sbx', write_files: 'fil',
     'team.helpers.*.expects': 'flw', 'team.helpers.*.package': 'flw', 'team.helpers.*.release': 'flw',
   },
-  workflows: { kept: 'mem', open_to: 'flw', 'steps.*.expects': 'flw', 'steps.*.mail': 'flw', 'steps.*.outside': 'flw', 'steps.*.package': 'flw', 'steps.*.release': 'flw', 'steps.*.sources': 'saf' },
+  workflows: { kept: 'mem', open_to: 'flw', safe_again: 'flw', 'triggers.*.try_again': 'flw', 'steps.*.expects': 'flw', 'steps.*.mail': 'flw', 'steps.*.outside': 'flw', 'steps.*.package': 'flw', 'steps.*.release': 'flw', 'steps.*.sources': 'saf' },
   objects: { questions: 'dat', 'fields.*.agents_may': 'dat', 'fields.*.also': 'dat', 'fields.*.examples': 'dat', 'fields.*.value_words': 'dat' },
   reads: { needs_all: 'dat', 'call[method].answer': ['cnx', 'fil'], 'call[method].as': 'fil', 'call[method].soap': 'cnx', 'call[method].xml': 'cnx', 'call[search].by': 'kbs', 'call[search].where': 'kbs', 'call[table].whole_table': 'dat' },
   actions: { 'approval.mail': 'flw', 'approval.outside': 'flw', 'approval.own.only': 'cht', 'call[method].answer': ['cnx', 'fil'], 'call[method].as': 'fil', 'call[method].soap': 'cnx', 'call[method].xml': 'cnx' },
@@ -92,6 +92,8 @@ const KINDS: Readonly<Record<string, { group: NewPartsGroup; fields: readonly st
   knowledge: { group: 'kbs', fields: ['base', 'test_documents'] },
   web: { group: 'cnx', fields: ['sites'] },
   sftp: { group: 'fil', fields: [] },
+  // repositories in which an agent works (TOL-5)
+  git: { group: 'cnx', fields: [] },
   // the tables of a project that came as files (DAT-6)
   tables: { group: 'dat', fields: [] },
   a2a: { group: 'opn', fields: [] },
@@ -125,12 +127,14 @@ export const groupsOfStep = (kind: StepKind): readonly NewPartsGroup[] | undefin
 /** By the first of the forms that a place can have, and where that is not enough by the name of the field. */
 const WAYS_GROUP: Readonly<Record<string, string>> = { judges: 'score', step: 'note', manual: 'start', stop: 'failure', kind: 'source', method: 'call', row_rules: 'person', none: 'key', sum_of: 'limit', never: 'approval', contains: 'check', yes_no: 'scale', json: 'answer', map: 'columns', origin: 'groups', all: 'cases' }
 /** The word that stands for all forms of a place, by which a page has words for them. */
-export const waysGroup = (ids: readonly string[], path: StepPath): string => (path.at(-1) === 'agents_may' ? 'agents_may' : WAYS_GROUP[ids[0] ?? '']) ?? (ids.includes('one') && ids.includes('table') ? 'place' : ids.includes('one') && ids.includes('test') ? 'case' : ids.includes('says') ? 'talk' : ids.includes('expr') ? 'cell' : ids.includes('one') && ids.includes('list') ? 'values' : ids.includes('each') ? 'result' : path.at(-1) === 'undo' ? 'undo' : 'until')
+export const waysGroup = (ids: readonly string[], path: StepPath): string => (path.at(-1) === 'agents_may' ? 'agents_may' : path.at(-1) === 'says' ? 'said' : WAYS_GROUP[ids[0] ?? '']) ?? (ids.includes('one') && ids.includes('table') ? 'place' : ids.includes('one') && ids.includes('test') ? 'case' : ids.includes('says') ? 'talk' : ids.includes('expr') ? 'cell' : ids.includes('one') && ids.includes('list') ? 'values' : ids.includes('each') ? 'result' : path.at(-1) === 'undo' ? 'undo' : 'until')
 
 /** By the word that stands for all forms of a place (`waysGroup`) and the form. */
 const WAYS: Readonly<Record<string, NewPartsGroup>> = {
   'call.action': 'cnx', 'call.browse': 'cnx', 'call.page': 'cnx', 'call.prompt': 'cnx', 'call.resource': 'cnx', 'call.question': 'dat', 'call.ask_facts': 'kbs', 'call.skill': 'opn',
   'call.files_in': 'fil', 'call.fetch': 'fil', 'call.put': 'fil', 'call.make_folder': 'fil', 'call.remove_file': 'fil',
+  // what an agent does in a repository (TOL-5)
+  'call.git': 'cnx',
   'answer.file': 'fil', 'answer.xml': 'cnx', 'answer.text': 'cnx', 'answer.csv': 'cnx', 'key.connection': 'cnx', 'start.app': 'cnx', 'result.rows_of': 'fil',
 }
 /** The same for one of several forms, such as "An action of a ready connection". */

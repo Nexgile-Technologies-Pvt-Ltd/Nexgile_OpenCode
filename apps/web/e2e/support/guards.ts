@@ -408,6 +408,13 @@ export const CSP_LISTENER_SCRIPT = `(() => {
   }, true)
 })()`
 
+/**
+ * Playwright's own recorder: with a trace on (as in CI) it asks once more for a picture that the page shows from bytes it has
+ * (`blob:`, allowed by img-src), and connect-src refuses that (`DEFAULT_CONSOLE_ALLOW` has the same report in the console's words).
+ * Chromium names no script for it. It names the one of a request of the app's own, so that stays caught.
+ */
+const isOfTheRecorder = ({ directive, blocked, source }: CspViolation): boolean => directive === 'connect-src' && blocked === 'blob' && !source
+
 export interface CspSource {
   exposeBinding(name: string, callback: (source: unknown, violation: CspViolation) => void): Promise<unknown>
   addInitScript(script: string): Promise<unknown>
@@ -440,6 +447,7 @@ export class CspGuard {
   /** The app's own violations that no allowed pattern covers. */
   problems(): CspViolation[] {
     return this.seen.filter(v => {
+      if (isOfTheRecorder(v)) return false
       let origin: string
       try {
         origin = new URL(v.page).origin

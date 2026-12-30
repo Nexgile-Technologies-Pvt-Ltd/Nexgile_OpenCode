@@ -16,15 +16,15 @@ const OF_CLOUDFLARE = '/cdn-cgi/'
 
 /**
  * How an address is written here, or null when it leads to no page: a mail, a script, a file on a disk, a way of Cloudflare. What stands behind `#` is a place in the page. `on`: the page on which it
- * stands.
+ * stands. `withRoutes`: a source whose pages are opened in a browser has pages behind `#/` too, because some websites show another page for each of these addresses.
  */
-export function pageAddress(written: string, on?: string | URL): URL | null {
+export function pageAddress(written: string, on?: string | URL, withRoutes = false): URL | null {
   const url = URL.parse(written.trim(), on === undefined ? undefined : String(on))
   if (!url || (url.protocol !== 'https:' && url.protocol !== 'http:') || url.hostname === '') return null
   // whoever writes a name and a password into an address has given them to everybody who reads the page
   url.username = ''
   url.password = ''
-  url.hash = ''
+  url.hash = withRoutes && isRoute(url.hash) ? asWritten(url.hash) : ''
   url.hostname = url.hostname.replace(/\.$/, '')
   url.pathname = asWritten(url.pathname.replace(/;jsessionid=[^/;]*/gi, '')).replace(/\/{2,}/g, '/')
   const all = [...url.searchParams]
@@ -35,6 +35,11 @@ export function pageAddress(written: string, on?: string | URL): URL | null {
   if (url.search === '') url.search = ''
   return url.href.length > LONGEST_ADDRESS || url.pathname.startsWith(OF_CLOUDFLARE) ? null : url
 }
+
+/** `#/lamp-7` and `#!/lamp-7`. With nothing behind it, it is the page itself. */
+const isRoute = (hash: string): boolean => /^#!?\/./.test(hash)
+export const hasRoute = (address: string): boolean => isRoute(URL.parse(address)?.hash ?? '')
+export const withoutRoute = (address: string): string => address.replace(/#.*$/s, '')
 
 /** The same address is written in one way: letters outside of ASCII as octets, and what needs no such writing as itself. */
 export const comparable = (path: string): string => asWritten(path).replace(/[^\x21-\x7E]+/gu, (signs) => encodeURIComponent(signs.toWellFormed()))
@@ -62,7 +67,10 @@ export function withStars(pattern: string, isWhole: boolean): (text: string) => 
   }
 }
 
-/** Which pages of a site a source takes. Each entry is a path, `/guides/*`, or a whole address, and `*` stands for anything. */
+/**
+ * Which pages of a site a source takes. Each entry is a path, `/guides/*`, or a whole address, and `*` stands for anything. An entry without `#` says
+ * nothing about what stands behind it.
+ */
 export interface Taken {
   /** Empty: all of them. */
   take: readonly string[]
@@ -73,7 +81,7 @@ export interface Taken {
 export const isPattern = (text: string): boolean => /^(?:\/|\*|https?:\/\/[^/\s]+\/)\S*$/.test(text)
 
 function fits(pattern: string, url: URL): boolean {
-  const text = (/^https?:/.test(pattern) ? url.origin : '') + url.pathname + url.search
+  const text = (/^https?:/.test(pattern) ? url.origin : '') + url.pathname + url.search + (pattern.includes('#') ? url.hash : '')
   const written = comparable(pattern)
   // "/guides/*" is the page "/guides" too, from which the others go out
   return withStars(written, true)(text) || (written.endsWith('/*') && withStars(written.slice(0, -2), true)(text))

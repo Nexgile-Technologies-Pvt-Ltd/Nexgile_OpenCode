@@ -17,6 +17,7 @@ import * as Menu from '@radix-ui/react-dropdown-menu'
 import { ArrowRight, Box, Component, FilePlus2, Plus, X, type LucideIcon } from 'lucide-react'
 import type { DesignMapBox, DesignMapChanged, DesignMapFact, DesignMapShow, SpecProjectDetail } from '@nexgile/platform-client'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { useSetFlag } from '../../shell/flags'
 import { useScrollableMenu } from '../../shell/menu-scroll'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useLateHeadingFocus } from '../../shell/page-heading'
@@ -34,8 +35,9 @@ import { useMedia } from '../hooks/use-media'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { PlaceTip } from '../help/PlaceTip'
 import { useAskAgent } from '../help/useAskAgent'
-import { designDocPath, releasesPath, suggestionHref, workItemPath } from '../paths'
+import { designDocPath, recoveryPath, releasesPath, suggestionHref, workItemPath } from '../paths'
 import { projectAllows, seesLess } from '../permissions'
+import { RoomNotice } from '../room/RoomNotice'
 import '../components/print-sheet.css'
 import { BoxSheet, BoxText } from './BoxSheet'
 import { EmptyMap } from './EmptyMap'
@@ -43,6 +45,7 @@ import { CodeReadingCard, useCodeReading, Waiting } from './FromCode'
 import { BOX_TABS, boxSheet, readBoxSheet, readMapPlace, withMapPlace, type BoxTab, type MapPlace, type MapViewName } from './map-address'
 import { savePicture } from './map-file'
 import { INSIDE, groupId, inOrder, shownMap, viewShowing } from './map-model'
+import { madeByRun, missingLines } from './map-run'
 import { sceneOfMap } from './map-scene'
 import { workBeside, workWords } from './map-states'
 import { measurer, type Measure } from './map-text'
@@ -106,7 +109,9 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
 
   // a link to something that this project does not have, such as its tests while that module is off
   const about = system.map && !system.map.shows.includes(place.show) ? 'state' : place.show
-  const shown = useMemo(() => system.map && shownMap(system.map, part.map, place, about), [system.map, part.map, place, about])
+  // DGN-1: the names that people say, and below them what the code says
+  const withCalled = useSetFlag('specs.full_depth', org.orgId)
+  const shown = useMemo(() => system.map && shownMap(system.map, part.map, place, about, withCalled), [system.map, part.map, place, about, withCalled])
   const measure = useMeasure()
   const scene = useMemo(() => shown && sceneOfMap(shown, (item) => boxWords(t, item, shown.about), measure), [shown, t, measure])
   const open = shown?.part ?? null
@@ -223,15 +228,21 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   const failed = system.map?.failed ?? []
   const isStale = place.part !== null && system.map !== null && open === null && !system.isReading
   const waiting = (open && part.map ? part.map : system.map)?.waiting ?? []
+  // about the whole project: on the map of one part it would be in the way
+  const roomNotice = !open && <RoomNotice of="designs" room={system.map?.room} org={org} project={project} client={client} onChanged={reload} />
+  // of the whole system, not of a part that is there
+  const missing = !open && system.map?.run ? missingLines(system.map.run) : []
+  const made = !open && system.map ? madeByRun(system.map) : null
   const notes = (
     <>
+      {roomNotice}
       {waiting.length > 0 && <Notice tone="info"><Waiting waiting={waiting} at={at} /></Notice>}
       {isStale && <Notice tone="info"><span data-map-stale="">{t('specs.designMap.stale')}</span></Notice>}
       {failed.length > 0 && <Notice><span data-map-failed={failed.join(' ')}>{failed.map((fact) => t(FAILED_KEYS[fact])).join(' ')}</span> <SecondaryButton className="map-legend-button" onClick={reload} disabled={system.isReading} data-map-again="">{t('specs.project.retry')}</SecondaryButton></Notice>}
       {system.map?.truncated && <Notice tone="info"><span data-map-truncated="">{t('specs.designMap.truncated')}</span></Notice>}
+      {missing.length > 0 && <Notice tone="info"><div data-map-may-miss={missing.length}>{missing.map(({ key, values }) => <p key={key} className="wrap-anywhere">{t(key, values)}</p>)}</div></Notice>}
     </>
   )
-  const hasNotes = waiting.length > 0 || isStale || failed.length > 0 || system.map?.truncated === true
   const level = open && part.map ? part.map : system.map
   const onShow = (show: DesignMapShow) => go({ show }, { isStep: false })
   // on a phone the list begins at the top of the page
@@ -239,7 +250,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   const legend = system.map && shown && <MapLegend map={shown} shows={system.map.shows} onShow={onShow} isBare={isListOnPhone} release={system.map.release} waits={!system.isOther ? null : system.problem ? 'failed' : 'reading'} onRetry={reload} releases={releasesPath(org.slug, project.key)} />
   const first = level && <MapFirstLine orgId={org.orgId} at={at} project={project} client={client} level={level} />
   let content: ReactNode
-  if (view === 'text') content = open && system.map ? <div className="map-text"><BoxText org={org} at={at} system={system.map} documents={open.documents} /></div> : <><PlaceTip />{documents}</>
+  if (view === 'text') content = open && system.map ? <div className="map-text"><BoxText org={org} at={at} system={system.map} documents={open.documents} /></div> : <><PlaceTip />{roomNotice}{documents}</>
   else if (!system.map || !shown || !scene) content = system.problem ? <SpecsProblemNotice problem={system.problem} onRetry={() => void system.reload()} retrying={system.isReading} /> : <SkeletonRows rows={6} label={t('specs.designMap.loading')} />
   else if (isEmpty) content = <EmptyMap at={at} waiting={system.map.waiting} org={org} project={project} client={client} onDraft={mayChange && ask ? () => ask('design') : null} onFromCode={onUpdate} isReading={reading.isRunning} onNewPart={mayChange ? () => setForm({ what: 'part' }) : null} hasAgent={hasAgent} onText={system.map.documents.length + system.map.others.length + system.map.decisions.length > 0 ? () => go({ view: 'text' }) : null} />
   else if (view === 'list') content = (
@@ -257,7 +268,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
     <div className="map-room" data-map-room="">
       <div className="map-stage">
         <div className="map-over" data-print-hide="">
-          <div className="map-notes empty:hidden"><PlaceTip />{hasNotes && notes}</div>
+          <div className="map-notes empty:hidden"><PlaceTip />{notes}</div>
           <div className="map-hint" data-map-hint={open ? 'part' : 'whole'}>
             {open ? <><strong dir="auto" title={open.name}>{open.name}</strong>{ways(open)}</> : <p>{t('specs.designMap.hint')}</p>}
           </div>
@@ -302,6 +313,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
               onView={(next) => next !== view && go({ view: next }, { isStep: false })}
               onUpdate={onUpdate}
               isUpdating={reading.isRunning}
+              made={made && { words: t(made.key, made.values), href: recoveryPath(org.slug, project.key, made.runId) }}
               onPicture={isDrawn ? () => { const drawing = paper.current?.querySelector('svg'); if (drawing) void savePicture(drawing, `${project.key}-${name}`) } : null}
             />
             {said ? <Said said={said} at={at} onClose={() => setSaid(null)} /> : <CodeReadingCard reading={reading} at={at} system={system.map} mayConnect={projectAllows(project, 'repositories.manage')} />}
@@ -334,6 +346,9 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
           mayDecide={projectAllows(project, 'document.edit') && !isPartly}
           onChangeWords={mayChange ? (box) => setForm({ what: 'words', box }) : null}
           onNewArrow={mayChange && system.map.boxes.length > 1 ? (box) => setForm({ what: 'arrow', from: box.id }) : null}
+          onConfirmed={mayChange ? onDone : null}
+          onStale={reload}
+          withCalled={withCalled}
         />
       )}
       {form && system.map && <MapForm of={form} orgId={org.orgId} projectId={project.id} client={client} system={system.map} onClose={() => setForm(null)} onDone={onDone} />}

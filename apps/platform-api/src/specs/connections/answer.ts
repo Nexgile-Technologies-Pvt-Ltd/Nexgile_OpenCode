@@ -104,8 +104,8 @@ function placeProof(walk: Walk, texts: Texts, documentId: string, anchor: string
   const drafts = new Set(linked.flatMap((p) => (p.isDraft ? [p.testId] : []))).size
   const byTest = new Map(mine.map((p) => [p.testId, p]))
   const tests = { total: byTest.size, done: [...byTest.values()].filter((p) => p.last?.result === 'pass').length }
-  // a requirement of a spec holds when all its criteria do; a rule of a feature has its tests itself
-  const criteria = document?.specId && children !== null ? (texts.of(documentId) ?? []).filter((a) => a.kind === 'criterion' && a.id.startsWith(children)) : []
+  // a requirement holds when all its criteria do; a rule of one line has its tests itself
+  const criteria = children !== null ? (texts.of(documentId) ?? []).filter((a) => a.kind === 'criterion' && a.id.startsWith(children)) : []
   if (criteria.length === 0) return { state: proofOf(ofCriterion(mine)), tests, drafts }
   return { state: weakestProof([...new Set(criteria.map((a) => writtenAnchorId(a.id).id))].map((id) => proofOf(ofCriterion(mine.filter((p) => p.id === id || p.id === written))))), tests, drafts }
 }

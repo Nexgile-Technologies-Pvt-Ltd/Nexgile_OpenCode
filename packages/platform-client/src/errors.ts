@@ -380,7 +380,7 @@ export const ERROR_CODES = {
   path_not_allowed: { status: 422, i18nKey: 'specs.repo.errors.pathNotAllowed' },
   /** An import's apply left a conflicting file without a usable resolution (`details.paths`, `details.reason`: missing, markers, regions, changed). */
   unresolved_conflicts: { status: 422, i18nKey: 'specs.repo.errors.unresolvedConflicts' },
-  /** An import would read more than 2,000 files, 200 specs or 50 MB of text (`details.limit`, `details.max`). */
+  /** An import would read more than 5,000 files, 200 specs or 50 MB of text (`details.limit`, `details.max`). */
   import_too_large: { status: 422, i18nKey: 'specs.repo.errors.importTooLarge' },
   // SPC-17: attachments of spec documents, comments and work items (their files are deleted).
   /** The bytes are not of the declared type, or of no type attachments take (HTML declared as PNG, a ZIP declared as PDF, an empty file). */

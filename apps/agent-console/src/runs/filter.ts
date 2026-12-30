@@ -9,8 +9,16 @@ type Asked = NonNullable<CallInput<'runs.list'>['query']>
 /** Of a package, so another package has none of them. */
 export const IN_PACKAGE = ['package', 'workflow', 'agent', 'tool'] as const
 const TIMES = ['last', 'from', 'to'] as const
-const TEXTS = ['search', 'state', 'release', 'who', 'startedBy', 'model', 'longerThanMs', 'dearerThanUsd', 'error', 'proof', 'costCentre', 'tag'] as const
-export const FIELDS = [...TIMES, ...IN_PACKAGE, ...TEXTS, 'endedWithinHours'] as const
+/** These go to the route as numbers. */
+const NUMBERS = ['longerThanMs', 'endedWithinHours', 'moreTokensThan', 'fewerTokensThan', 'moreThinkingThan', 'firstWordOverMs', 'scoreFrom', 'scoreTo'] as const
+const TEXTS = [
+  'search', 'state', 'release', 'who', 'startedBy', 'model', 'longerThanMs', 'dearerThanUsd', 'error', 'proof', 'has', 'costCentre', 'tag', 'moreTokensThan', 'fewerTokensThan', 'moreThinkingThan', 'firstWordOverMs',
+  'scoreFrom', 'scoreTo', 'mark', 'channel', 'language', 'conversation', 'case',
+] as const
+/** What can be asked the other way round, by its name in `not`: all runs but these. Each of them can have several values, and `has` has a sign of its own for that. */
+export const NEGATABLE = ['package', 'workflow', 'agent', 'release', 'state', 'who', 'startedBy', 'model', 'tool', 'error', 'tag', 'costCentre', 'proof', 'conversation', 'case', 'mark', 'channel', 'language'] as const
+export type Negatable = (typeof NEGATABLE)[number]
+export const FIELDS = [...TIMES, ...IN_PACKAGE, ...TEXTS, 'endedWithinHours', 'not'] as const
 export type Field = (typeof FIELDS)[number]
 export type Filter = Readonly<Partial<Record<Field, string>>>
 
@@ -21,20 +29,38 @@ export const BAD = 'failed,overdue'
 export const ANY_MODEL = '*'
 /** In place of a cost centre: the run has none. */
 export const NO_CENTRE = '-'
+/** In place of a chat program or a language: there is none, or nobody could tell it. */
+export const NONE = '-'
+/** So many values one field can have. */
+export const MOST_VALUES = 50
 /** What stands in the record of a run. */
 export const PROOFS = ['texts', 'approvals', 'answers', 'decisions', 'stops', 'faults'] as const satisfies ReadonlyArray<Asked['proof']>
+/** What a run has when one of the numbers above the list is counted from it. */
+export const HAS = ['time', 'first_word', 'tokens', 'cost', 'talk', 'person', 'score', 'wait', 'tool', 'cache', 'file'] as const satisfies ReadonlyArray<Asked['has']>
+/** The time beside which the numbers stand: the one right before, or the same days a year ago. */
+export type Against = NonNullable<NonNullable<CallInput<'runs.numbers'>['query']>['against']>
 export const ENDED = ['24', '168'] as const
 /** What somebody sees who has not asked for anything yet. */
 const USUAL: Filter = { last: '7d' }
 const ALL = 'all'
 
+export const MARKS = ['good', 'bad'] as const satisfies ReadonlyArray<Asked['mark']>
+
 const isOne = (choices: readonly string[], value: string): boolean => choices.includes(value)
+const isEach = (choices: readonly string[]) => (value: string): boolean => value.split(',').every((one) => isOne(choices, one))
+const isWhole = (value: string): boolean => /^\d{1,12}$/.test(value)
+const isScore = (value: string): boolean => /^[1-5](?:\.\d{1,3})?$/.test(value) && Number(value) <= 5
 /** What an address can have since long, or by hand: what nobody can choose is as if it were not there. */
 const isRead: Partial<Record<Field, (value: string) => boolean>> = {
   last: (value) => isOne(LAST, value),
-  state: (value) => value.split(',').every((one) => isOne(STATES, one)),
+  state: isEach(STATES),
   endedWithinHours: (value) => isOne(ENDED, value),
-  proof: (value) => isOne(PROOFS, value),
+  proof: isEach(PROOFS),
+  has: (value) => value.split(',').every((one) => isOne(HAS, one.replace(/^-/, ''))),
+  mark: isEach(MARKS),
+  language: (value) => /^(?:[a-z]{2}|-)(?:,(?:[a-z]{2}|-))*$/.test(value),
+  moreTokensThan: isWhole, fewerTokensThan: isWhole, moreThinkingThan: isWhole, firstWordOverMs: isWhole, scoreFrom: isScore, scoreTo: isScore,
+  not: isEach(NEGATABLE),
 }
 
 /**
@@ -48,7 +74,8 @@ export function filterOf(asked: URLSearchParams): Filter {
     if (value !== '' && (isRead[field]?.(value) ?? true)) found[field] = value
   }
   if (found.from !== undefined || found.to !== undefined) delete found.last
-  return Object.keys(found).length > 0 || asked.has('before') || asked.get('time') === ALL ? found : USUAL
+  const filter = withFields(found, {})
+  return Object.keys(filter).length > 0 || asked.has('before') || asked.get('time') === ALL ? filter : USUAL
 }
 
 /** What else stands in the address of the page. */
@@ -59,10 +86,16 @@ export interface Beside {
   view: string
   /** Where in the list the page begins. */
   before: string
+  /** The time beside which the numbers stand. */
+  against: Against
+  /** The charts show that time too, as a pale line. */
+  isPale: boolean
+  /** How the table is arranged, and what stands beside it, as other words of the address. */
+  more: Readonly<Record<string, string>>
 }
 
 /** What stands behind the "?" of the address, or nothing. */
-export function addressOf(filter: Filter, { isList, view, before }: Partial<Beside> = {}): string {
+export function addressOf(filter: Filter, { isList, view, before, against, isPale, more = {} }: Partial<Beside> = {}): string {
   const words = new URLSearchParams()
   const isUsual = isSame(filter, USUAL)
   if (Object.keys(filter).length === 0) words.set('time', ALL)
@@ -70,6 +103,9 @@ export function addressOf(filter: Filter, { isList, view, before }: Partial<Besi
   if (!isUsual || before || view) for (const field of FIELDS) if (filter[field] !== undefined) words.set(field === 'endedWithinHours' ? 'ended' : field, filter[field]!)
   if (view) words.set('view', view)
   if (isList) words.set('show', 'list')
+  if (against === 'year_ago') words.set('against', against)
+  if (isPale) words.set('lines', 'both')
+  for (const [name, value] of Object.entries(more)) words.set(name, value)
   if (before) words.set('before', before)
   const text = words.toString()
   return text && `?${text}`
@@ -77,9 +113,12 @@ export function addressOf(filter: Filter, { isList, view, before }: Partial<Besi
 
 export const isSame = (one: Filter, other: Filter): boolean => FIELDS.every((field) => one[field] === other[field])
 
+/** What the address says beside the filter of the numbers above the list. */
+export const besideOf = (asked: URLSearchParams): Pick<Beside, 'against' | 'isPale'> => ({ against: asked.get('against') === 'year_ago' ? 'year_ago' : 'before', isPale: asked.get('lines') === 'both' })
+
 /** The filter as the route takes it. */
-export function queryOf({ longerThanMs, endedWithinHours, ...filter }: Filter): Asked {
-  return { ...(filter as Asked), ...(longerThanMs !== undefined && { longerThanMs: Number(longerThanMs) }), ...(endedWithinHours !== undefined && { endedWithinHours: Number(endedWithinHours) }) }
+export function queryOf(filter: Filter): Asked {
+  return { ...(filter as Asked), ...Object.fromEntries(NUMBERS.flatMap((field) => (filter[field] === undefined ? [] : [[field, Number(filter[field])]]))) }
 }
 
 /** The same runs with something else asked for. An empty text, or nothing: no matter what. */
@@ -89,7 +128,31 @@ export function withFields(filter: Filter, change: Partial<Record<Field, string 
     if (value) next[field] = value
     else delete next[field]
   }
+  // nothing is left to be asked the other way round
+  const not = next.not?.split(',').filter((field) => next[field as Field] !== undefined)
+  if (not?.length) next.not = not.join()
+  else delete next.not
   return next
+}
+
+/** The name of a tag, a model or a cost centre can have a comma in it, so there each value has a line of its own. */
+const separatorOf = (field: Field): string => (field === 'tag' || field === 'model' || field === 'costCentre' ? '\n' : ',')
+export const valuesOf = (filter: Filter, field: Field): string[] => filter[field]?.split(separatorOf(field)) ?? []
+/** All runs but those with one of these values. */
+export const isNot = (filter: Filter, field: Field): boolean => valuesOf(filter, 'not').includes(field)
+
+/** One of several values, or with `not` all runs but these. Of a workflow, an agent and a tool, each value has its package in front of it: `refunds/clerk`. */
+export function withValues(filter: Filter, field: Negatable, values: readonly string[], not: boolean): Filter {
+  const nots = valuesOf(filter, 'not').filter((one) => one !== field)
+  const next = withFields(filter, { [field]: values.join(separatorOf(field)) })
+  const other = withFields(next, { not: [...nots, ...(not && values.length > 0 ? [field] : [])].join() })
+  if (field === 'package' || !isOne(IN_PACKAGE, field) || filter.package === undefined) return other
+  // the filter was about one package, and these can be of others: each thing of it says itself of which one it is
+  const [name, ...more] = valuesOf(filter, 'package')
+  const parts = IN_PACKAGE.filter((one) => one !== 'package' && filter[one] !== undefined)
+  if (more.length > 0 || isNot(filter, 'package') || (parts.length === 0 && values.every((value) => value.startsWith(`${name}/`)))) return other
+  const named = parts.filter((one) => one !== field).map((one) => [one, valuesOf(filter, one).map((value) => (value.includes('/') ? value : `${name}/${value}`)).join()])
+  return withFields(other, { ...Object.fromEntries(named), package: undefined })
 }
 
 /** With another time, in place of the one before. `time`: only its time counts, so it can be a whole filter. */
@@ -104,15 +167,19 @@ export function withPart(filter: Filter, field: Exclude<(typeof IN_PACKAGE)[numb
     const rest = withFields(filter, { [field]: undefined })
     return IN_PACKAGE.some((one) => one !== 'package' && rest[one] !== undefined) ? rest : withFields(rest, { package: undefined })
   }
+  // beside several of different packages, each says itself of which one it is
+  if (IN_PACKAGE.some((one) => one !== field && filter[one]?.includes('/'))) return withValues(filter, field, [`${value.package}/${value.id}`], false)
   const isOther = filter.package !== undefined && filter.package !== value.package
-  return withFields(filter, { ...(isOther && Object.fromEntries(IN_PACKAGE.map((one) => [one, undefined]))), package: value.package, [field]: value.id })
+  // this one alone, and not all but this one
+  const not = valuesOf(filter, 'not').filter((one) => one !== field && one !== 'package').join()
+  return withFields(filter, { not, ...(isOther && Object.fromEntries(IN_PACKAGE.map((one) => [one, undefined]))), package: value.package, [field]: value.id })
 }
 
 /** What a view keeps: everything but the words that somebody looks for, which can be the name of a customer. */
 export const keptOf = (filter: Filter): Record<string, string> => Object.fromEntries(Object.entries(filter).filter(([field]) => field !== 'search')) as Record<string, string>
 
 /** How much is asked for, beside the time. */
-export const isMore = (filter: Filter): boolean => FIELDS.some((field) => !isOne(TIMES, field) && filter[field] !== undefined)
+export const isMore = (filter: Filter): boolean => FIELDS.some((field) => !isOne(TIMES, field) && field !== 'not' && filter[field] !== undefined)
 
 // --- Times ----------------------------------------------------------------------------------------------------------------------------------
 
@@ -126,6 +193,9 @@ const isMidnight = (timeZone: string, at: number): boolean => {
   const { hour, minute, second } = partsIn(timeZone, at)
   return `${hour}${minute}${second}` === '000000' && at % 1000 === 0
 }
+
+/** There is a time before the one that is asked for: it has a beginning, and has begun. */
+export const hasBefore = ({ last, from }: Filter, timeZone: string, now: number): boolean => last !== undefined || (from !== undefined && (from.length === 10 ? from <= dayAt(timeZone, now) : Date.parse(from) < now))
 
 /** The time of a bar for the filter: whole days as days, such as `2026-12-24`, and everything else to the moment. */
 export function timeOfBar({ from, to }: { from: string; to: string }, timeZone: string): { from: string; to: string } {

@@ -10,6 +10,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import { HOLDS } from '../rule-certainty.ts'
 import { checkProposals, featuresOfPage, folderPage, nextOf, type FolderPage, type FolderQuery, type NewFeature, type NumbersDiffer, type OldDetail, type PlanRule, type ProposedFeature, type ProposeIssue } from './compare.ts'
 import { readProposals, writeProposals } from './proposals.ts'
 import { looksOf, targetsOf } from './reads.ts'
@@ -39,7 +40,7 @@ async function newSide(tx: OrgTx, planId: string): Promise<NewFeature[]> {
     .map(({ id, name }) => ({ id, name }))
   const ids = features.map((f) => f.id)
   const rules = await tx.named('specs.parity.new_side_rules')<PlanRule & { documentId: string }>`
-    select id, document_id as "documentId", ref, text from feature_rules where org_id = ${tx.orgId} and document_id = any(${uuidArray(ids)}::uuid[]) and gone_at is null order by document_id, position, id`
+    select id, document_id as "documentId", ref, text from feature_rules where org_id = ${tx.orgId} and document_id = any(${uuidArray(ids)}::uuid[]) and gone_at is null and ${HOLDS(tx, tx.fragment`feature_rules`)} order by document_id, position, id`
   const by = Map.groupBy(rules, (r) => r.documentId)
   const code = await codeOf(tx, ids)
   return features.map((f) => ({ ...f, rules: (by.get(f.id) ?? []).map(({ documentId: _d, ...r }) => r), code: code.get(f.id) ?? [] }))

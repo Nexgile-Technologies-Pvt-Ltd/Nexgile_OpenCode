@@ -9,13 +9,12 @@ import { readFile, stat } from 'node:fs/promises'
 import type { Clock } from '../contracts/index.ts'
 import { momentOf } from '../ledger/window.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
-import { addTrouble, getArea, getSecret, type SecretRow, type Store } from '../store/index.ts'
-import { isReference, type OuterSource } from './places.ts'
+import { addTrouble, getArea, getSecret, noteSecretUse, readAsSet, type SecretRow, type Store } from '../store/index.ts'
+import { rowOfNamed } from './named-keys.ts'
+import { isReference, type OuterSource, type PlaceSource, type ServiceName } from './places.ts'
 import { codeOf, type KeyService } from './service.ts'
 import { openSecret } from './stored.ts'
 import { MOST_BYTES, SecretUnreadable, textOfSecret } from './unreadable.ts'
-
-export type ServiceName = 'vault' | 'aws' | 'azure'
 
 export interface AreaSecretsDeps {
   store: Pick<Store, 'inArea'>
@@ -36,6 +35,8 @@ export interface ReadSecret {
 export interface SecretsToTry {
   value: string
   old: OldSecret | null
+  /** Another copy of the program has changed the settings a moment ago: what was read of them before this secret may not hold any more. */
+  isNewer?: boolean
 }
 export interface OldSecret {
   value: string
@@ -55,6 +56,8 @@ const AWAY_MS = 5_000
 export const NEW_REFUSED_TROUBLE = 'secret.new_refused'
 /** Operators hear of the same thing once in this time. */
 const TELL_AGAIN_MS = 10 * 60_000
+/** A program notes at most so often that a named secret was used. */
+const NOTE_AGAIN_MS = 60_000
 
 interface Kept {
   value: string
@@ -63,56 +66,98 @@ interface Kept {
 }
 
 const NOT_SENT = 'calls that need it do not leave'
-const SERVICES: Record<ServiceName, string> = { vault: 'HashiCorp Vault', aws: 'AWS Secrets Manager', azure: 'Azure Key Vault' }
+const SERVICES: Record<ServiceName, string> = { vault: 'HashiCorp Vault', aws: 'AWS Secrets Manager', azure: 'Azure Key Vault', google: 'Google Secret Manager' }
+
+/** One that is read. `named`: the secret of the area behind it, which other places can use too. */
+interface Looked {
+  secret: ReadSecret
+  before: OldSecret | null
+  named: string | null
+  /** `SecretsToTry` */
+  isNewer: boolean
+}
+export interface PlaceToRead {
+  source: PlaceSource
+  reference: string
+}
 
 export class AreaSecrets {
   private readonly kept = new Map<string, Kept>()
   private readonly asked = new Map<string, Promise<string>>()
   private readonly told = new Map<string, number>()
+  private readonly noted = new Map<string, number>()
+  /** Of `trying`. */
+  private instead: { areaId: string; secret: string; value: string; row: string | null } | null = null
 
   constructor(private readonly deps: AreaSecretsDeps) {}
 
+  /**
+   * The same secrets, only that this named one has another value: for a test of each place that uses it, before that value holds. Nobody is told what
+   * goes wrong with it, because whoever tests sees it, and the one before never steps in. `row`: of a connection that does not use it yet, and signs in
+   * with this value for the test, too.
+   */
+  trying(areaId: string, secret: string, value: string, row: string | null = null): AreaSecrets {
+    const other = new AreaSecrets(this.deps)
+    other.instead = { areaId, secret, value, row }
+    return other
+  }
+
   /** The value of a secret of the area. Rejects with `SecretUnreadable`, and tells the operators of the area why. */
   read(areaId: string, name: string): Promise<string> {
-    return this.orTell(areaId, name, NOT_SENT, () => this.look(areaId, name))
+    return this.orTell(areaId, name, NOT_SENT, () => this.lookAtBoth(areaId, name))
   }
 
   /** The same with the one before, as long as that one may be used. */
   async toTry(areaId: string, name: string): Promise<SecretsToTry> {
-    let old: OldSecret | null = null
+    let more: Pick<SecretsToTry, 'old' | 'isNewer'> = { old: null }
     const value = await this.orTell(areaId, name, NOT_SENT, async () => {
-      const { secret, before } = await this.lookAtBoth(areaId, name)
-      old = before
-      return secret
+      const looked = await this.lookAtBoth(areaId, name)
+      more = { old: looked.before, ...(looked.isNewer && { isNewer: true }) }
+      return looked
     })
-    return { value, old }
+    return { value, ...more }
   }
 
   /** One that an administrator gives, with the one before as long as that one may be used. Null: nobody has given it yet, which is no news. */
   async given(areaId: string, name: string, effect: string): Promise<string[] | null> {
-    if (!(await this.deps.store.inArea(areaId, (tx) => getSecret(tx, name), 'secrets.given'))) return null
+    if (!(await readAsSet(this.deps.store, areaId, (tx) => getSecret(tx, name), 'secrets.given')).read) return null
+    return this.withOld(areaId, name, effect, () => this.lookAtBoth(areaId, name))
+  }
+
+  /** The same for a secret that is no row of the area, because the settings themselves say where it lies. `effect`: what does not work without it. */
+  readPlace(areaId: string, name: string, place: PlaceToRead, effect: string): Promise<string> {
+    return this.orTell(areaId, name, effect, () => this.atPlace(areaId, name, place))
+  }
+
+  /** The same with the one before, as long as that one may be used: whoever checks a signature takes both. */
+  readBoth(areaId: string, name: string, place: PlaceToRead, effect: string): Promise<string[]> {
+    return this.withOld(areaId, name, effect, () => this.atPlace(areaId, name, place))
+  }
+
+  /** The same for somebody who waits for the answer: nobody else is told. */
+  async lookAtPlace(areaId: string, name: string, place: PlaceToRead): Promise<ReadSecret> {
+    return (await this.atPlace(areaId, name, place)).secret
+  }
+
+  private async atPlace(areaId: string, name: string, { source, reference }: PlaceToRead): Promise<Looked> {
+    if (source === 'named') return this.lookAtNamed(areaId, reference, name)
+    return { secret: clean(await this.outside(areaId, name, source, reference, 1)), before: null, named: null, isNewer: false }
+  }
+
+  private async withOld(areaId: string, name: string, effect: string, read: () => Promise<Looked>): Promise<string[]> {
     let old: OldSecret | null = null
     const value = await this.orTell(areaId, name, effect, async () => {
-      const { secret, before } = await this.lookAtBoth(areaId, name)
-      old = before
-      return secret
+      const looked = await read()
+      old = looked.before
+      return looked
     })
     return [value, ...(old ? [(old as OldSecret).value] : [])]
   }
 
-  /** The same for a secret that is no row of the area, because the settings themselves say where it lies. `effect`: what does not work without it. */
-  readPlace(areaId: string, name: string, { source, reference }: { source: OuterSource; reference: string }, effect: string): Promise<string> {
-    return this.orTell(areaId, name, effect, async () => clean(await this.outside(areaId, name, source, reference, 1)))
-  }
-
-  /** The same for somebody who waits for the answer: nobody else is told. */
-  async lookAtPlace(areaId: string, name: string, { source, reference }: { source: OuterSource; reference: string }): Promise<ReadSecret> {
-    return clean(await this.outside(areaId, name, source, reference, 1))
-  }
-
-  private async orTell(areaId: string, name: string, effect: string, read: () => Promise<ReadSecret>): Promise<string> {
+  private async orTell(areaId: string, name: string, effect: string, read: () => Promise<Looked>): Promise<string> {
     try {
-      const { value, wasCut } = await read()
+      const { secret: { value, wasCut }, named } = await read()
+      if (named !== null) await this.noteUse(areaId, named)
       if (wasCut) await this.tell(areaId, 'secret.line_break', name, `The value of the secret "${name}" ends with a line break. It is cut for each call. Take it out where the secret lies.`)
       return value
     } catch (error) {
@@ -126,21 +171,49 @@ export class AreaSecrets {
     return (await this.lookAtBoth(areaId, name)).secret
   }
 
-  private async lookAtBoth(areaId: string, name: string): Promise<{ secret: ReadSecret; before: OldSecret | null }> {
-    const row = await this.deps.store.inArea(areaId, (tx) => getSecret(tx, name), 'secrets.read')
-    if (!row) throw new SecretUnreadable('not_there', `The area has no secret "${name}".`)
-    const { source, reference, version } = row
-    let text: string
-    if (source === 'stored') text = openSecret(this.deps.keys, ['secret', areaId, name], { ciphertext: row.ciphertext!, keyId: row.keyId! })
-    else text = await this.outside(areaId, name, source, reference!, version)
-    return { secret: clean(text), before: this.before(areaId, row) }
+  /** Of a named secret itself, for whoever looks after it: nobody is told, and it is no use of it. */
+  async lookAtNamedOne(areaId: string, secret: string): Promise<{ value: string; old: string | null }> {
+    const { secret: { value }, before } = await this.lookAtNamed(areaId, secret, secret)
+    return { value, old: before?.value ?? null }
   }
 
-  private before(areaId: string, { name, version, old, oldUntil }: SecretRow): OldSecret | null {
+  private async lookAtBoth(areaId: string, name: string): Promise<Looked> {
+    const { instead } = this
+    if (instead?.areaId === areaId && instead.row === name) return { secret: clean(instead.value), before: null, named: null, isNewer: false }
+    const { read: { row, shared }, isNewer } = await readAsSet(this.deps.store, areaId, async (tx) => {
+      const row = await getSecret(tx, name)
+      return { row, shared: row?.source === 'named' ? await getSecret(tx, rowOfNamed(row.reference!)) : null }
+    }, 'secrets.read')
+    if (!row) throw new SecretUnreadable('not_there', `The area has no secret "${name}".`)
+    return row.source === 'named' ? this.ofNamed(areaId, row.reference!, shared, name, isNewer) : { ...(await this.valueOf(areaId, row, name)), named: null, isNewer }
+  }
+
+  /** `user`: what uses it, as its row or its setting is called. */
+  private async lookAtNamed(areaId: string, secret: string, user: string): Promise<Looked> {
+    const { read, isNewer } = await readAsSet(this.deps.store, areaId, (tx) => getSecret(tx, rowOfNamed(secret)), 'secrets.read')
+    return this.ofNamed(areaId, secret, read, user, isNewer)
+  }
+
+  private async ofNamed(areaId: string, secret: string, row: SecretRow | null, user: string, isNewer: boolean): Promise<Looked> {
+    const { instead } = this
+    if (instead?.areaId === areaId && instead.secret === secret) return { secret: clean(instead.value), before: null, named: null, isNewer }
+    if (!row) throw new SecretUnreadable('not_there', `The area has no secret with the name "${secret}", or nobody has given its value yet.`)
+    return { ...(await this.valueOf(areaId, row, user)), named: secret, isNewer }
+  }
+
+  private async valueOf(areaId: string, row: SecretRow, user: string): Promise<Pick<Looked, 'secret' | 'before'>> {
+    const { name, source, reference, version } = row
+    let text: string
+    if (source === 'stored') text = openSecret(this.deps.keys, ['secret', areaId, name], { ciphertext: row.ciphertext!, keyId: row.keyId! })
+    else text = await this.outside(areaId, name, source as OuterSource, reference!, version)
+    return { secret: clean(text), before: this.before(areaId, row, user) }
+  }
+
+  private before(areaId: string, { name, version, old, oldUntil }: SecretRow, user: string): OldSecret | null {
     if (!old || !oldUntil || oldUntil <= this.deps.clock.now()) return null
     try {
       const value = openSecret(this.deps.keys, ['secret', areaId, name], old)
-      const used = () => void this.tell(areaId, NEW_REFUSED_TROUBLE, name, (timeZone) => `The system behind the connection "${name}" does not take its new secret, so calls sign in with the one before. That one goes on until ${momentOf(oldUntil, timeZone)}. After that, the calls fail. An administrator tests the new one on the page of the connection.`, version)
+      const used = () => void this.tell(areaId, NEW_REFUSED_TROUBLE, user, (timeZone) => `The system behind the connection "${user}" does not take its new secret, so calls sign in with the one before. That one goes on until ${momentOf(oldUntil, timeZone)}. After that, the calls fail. An administrator tests the new one on the page of the connection.`, { row: name, version })
       return { value, until: oldUntil, used }
     } catch (error) {
       // the new one is there, and it is the one that counts
@@ -191,18 +264,28 @@ export class AreaSecrets {
     }
   }
 
-  /** `ofVersion`: it is said of this value of the secret, so once there is another one it is no news any more. */
-  private async tell(areaId: string, code: string, name: string, message: string | ((timeZone: string) => string), ofVersion: number | null = null): Promise<void> {
+  /** A program that uses it all the time notes it once a minute. That nobody can note it stops no call. */
+  private async noteUse(areaId: string, secret: string): Promise<void> {
+    const at = this.deps.clock.now()
+    const key = JSON.stringify([areaId, secret])
+    if (at.getTime() - (this.noted.get(key) ?? -Infinity) < NOTE_AGAIN_MS) return
+    this.noted.set(key, at.getTime())
+    await this.deps.store.inArea(areaId, (tx) => noteSecretUse(tx, secret, at), 'secrets.used').catch(() => this.noted.delete(key))
+  }
+
+  /** `of`: it is said of this version of a secret, so once there is another one it is no news any more. */
+  private async tell(areaId: string, code: string, name: string, message: string | ((timeZone: string) => string), of: { row: string; version: number } | null = null): Promise<void> {
+    if (this.instead) return
     const { store, clock, log } = this.deps
     const at = clock.now()
-    const key = JSON.stringify([areaId, code, name, typeof message === 'string' ? message : null, ofVersion])
+    const key = JSON.stringify([areaId, code, name, typeof message === 'string' ? message : null, of])
     const last = this.told.get(key)
     if (last !== undefined && at.getTime() - last < TELL_AGAIN_MS) return
     for (const [other, time] of this.told) if (at.getTime() - time >= TELL_AGAIN_MS) this.told.delete(other)
     this.told.set(key, at.getTime())
     try {
       await store.inArea(areaId, async (tx) => {
-        if (ofVersion !== null && (await getSecret(tx, name))?.version !== ofVersion) return
+        if (of !== null && (await getSecret(tx, of.row))?.version !== of.version) return
         await addTrouble(tx, { code, about: { secret: name }, message: typeof message === 'string' ? message : message((await getArea(tx))!.timeZone), at })
       }, 'secrets.tell')
     } catch (error) {

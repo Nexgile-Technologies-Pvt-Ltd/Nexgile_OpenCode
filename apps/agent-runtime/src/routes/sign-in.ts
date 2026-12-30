@@ -33,29 +33,36 @@ function pageForError(err: unknown, ctx: Context, to: string, cookies: string[] 
   return page(kind, ctx, to, cookies)
 }
 
-/** Makes the person, their roles and their session, and gives its cookie. `issuer` is who knows them. Null: the person was turned off here. */
-export async function beginSession({ runtime, request }: Context, issuer: string, person: Identity, lasts: number): Promise<string | null> {
-  const { settings, store, clock, log } = runtime
+/** Makes the person, their roles and their session, and gives its cookie. `issuer` is who knows them. `off`: the person was turned off here. `full`: the whole Runtime has no place for another person. */
+export async function beginSession({ runtime, request }: Context, issuer: string, person: Identity, lasts: number): Promise<{ cookie: string } | { not: 'off' | 'full' }> {
+  const { settings, store, clock, log, whole } = runtime
   const at = clock.now()
   const id = Bun.randomUUIDv7()
   const token = newSessionToken()
   const before = readCookie(request, cookieName(settings.address))
+  const roles = rolesFromSettings(settings.areas, person)
   const found = await store.asAdministrator(async (tx) => {
+    // whoever looks after the Runtime comes in at any time: they put it right
+    if (whole && !(await whole.hasPlaceFor(tx, { issuer, subject: person.subject })) && !roles.some(({ role }) => role === 'administrator')) return 'full'
     const row = await putPerson(tx, { id: Bun.randomUUIDv7(), issuer, subject: person.subject, email: person.email, name: person.name, ...(person.directoryId !== undefined && { directoryId: person.directoryId }), at })
-    if (row.deactivatedAt) return null
+    if (row.deactivatedAt) return 'off'
     // the browser forgets its old session now, so that one ends
     const old = before === null ? null : await findSignIn(tx, sha256(before), at)
     if (old) await endSignIn(tx, old.id, at)
-    await giveSettingsRoles(tx, clock, row.id, rolesFromSettings(settings.areas, person), at)
+    await giveSettingsRoles(tx, clock, row.id, roles, at)
     const refreshToken = person.refreshToken === null ? null : seal(settings.encryptionKeys, refreshPlace(id), person.refreshToken)
     await addSignIn(tx, { id, personId: row.id, tokenHash: sha256(token), groups: person.groups, refreshToken, at, endsAt: new Date(at.getTime() + lasts) })
     return row
   }, 'sign_in')
-  if (!found) return null
+  if (typeof found === 'string') {
+    // no name: the page has the number of the request, and whoever asks for help says it
+    if (found === 'full') log.warn('whole_no_place_for_person')
+    return { not: found }
+  }
   if (person.groupsLeftOut) log.warn('groups_left_out', { person: found.id })
   // how many, and not which: null is for a service that does not name them, which nobody sees otherwise
   log.info('signed_in', { person: found.id, signIn: id, groups: person.namesGroups ? person.groups.length : null, canBeAskedAgain: person.refreshToken !== null })
-  return cookie(settings.address, cookieName(settings.address), token, Math.floor(lasts / 1000))
+  return { cookie: cookie(settings.address, cookieName(settings.address), token, Math.floor(lasts / 1000)) }
 }
 
 export const signInRoutes = [
@@ -103,7 +110,7 @@ export const signInRoutes = [
         }
         const person = await signIn.service.complete({ code, verifier: attempt.verifier, nonce: attempt.nonce })
         const session = await beginSession(ctx, settings.signIn.issuer, person, person.refreshToken === null ? SHORT_SESSION_MS : settings.signIn.sessionHours * 3_600_000)
-        return session === null ? page('off', ctx, attempt.to, over) : redirect(attempt.to, [session, ...over])
+        return 'not' in session ? page(session.not, ctx, attempt.to, over) : redirect(attempt.to, [session.cookie, ...over])
       } catch (err) {
         return pageForError(err, ctx, attempt.to, over)
       }

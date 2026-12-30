@@ -23,6 +23,7 @@ import { codeOf, detailsOf, reasonOf, retryAfterOf } from '../../shell/errors'
 import { applyProblem } from '../agent/chat/model'
 import { leftOutPhrase } from '../code/left-out'
 import { isOwnedBy } from '../code-owners/model'
+import { missingLines, type RunLine } from '../design-map/map-run'
 import { limitWords } from '../refusal-words'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -70,6 +71,7 @@ export function recoverySearch(q: Partial<RecoveryQuery>, search = ''): string {
 
 export const RUN_STATE_KEYS = {
   planning: 'specs.recovery.state.planning',
+  reading: 'specs.recovery.state.reading',
   planned: 'specs.recovery.state.planned',
   running: 'specs.recovery.state.running',
   paused: 'specs.recovery.state.paused',
@@ -84,6 +86,9 @@ export const wasDiscarded = (run: Pick<RecoveryRun, 'state' | 'startedAt'>): boo
 /** OLD-3: it writes nothing, and checks rules that are there. */
 export const isCheckRun = (run: Pick<RecoveryRun, 'kind'>): boolean => run.kind === 'check'
 
+/** WHL-1: it has no areas and no tree yet: it is planned, or it reads, or it was paused while it did. */
+export const isBeforePlan = (run: Pick<RecoveryRun, 'state' | 'reading'>): boolean => run.state === 'planning' || run.reading !== undefined
+
 /** The run the page opens with, of the newest first: the one that goes on, if one does; a discarded plan hides no run that did something. */
 export const openedRun = (runs: ReadonlyArray<Pick<RecoveryRun, 'id' | 'state' | 'startedAt'>>): string | null => (runs.find((r) => !wasDiscarded(r)) ?? runs[0])?.id ?? null
 
@@ -93,6 +98,7 @@ export const PAUSE_KEYS = {
   daily_limit: 'specs.recovery.pause.dailyLimit',
   failures: 'specs.recovery.pause.failures',
   agent_unavailable: 'specs.recovery.pause.agentUnavailable',
+  part: 'specs.recovery.pause.part',
 } as const satisfies Record<RecoveryPause, string>
 
 export const AREA_STATE_KEYS = {
@@ -173,6 +179,7 @@ export const REPOSITORY_ERROR_KEYS = {
   missing_scope: 'specs.recovery.repository.connection',
   repository_removed: 'specs.recovery.repository.gone',
   reading_files: 'specs.recovery.repository.readingFiles',
+  no_code: 'specs.recovery.repository.noCode',
   internal: 'specs.recovery.repository.internal',
 } as const satisfies Record<RecoveryError, string>
 
@@ -214,6 +221,26 @@ export const isOver = (run: Pick<RecoveryRun, 'state'>): boolean => RECOVERY_END
 export const isCheckingRules = ({ state, areas, rules }: Pick<RecoveryRun, 'state' | 'areas' | 'rules'>): boolean => state === 'running' && areas.waiting === 0 && areas.running === 0 && (rules?.open ?? 0) > 0
 /** Every area has ended, and the run looks for features that describe the same thing. */
 export const isComparing = (run: Pick<RecoveryRun, 'kind' | 'state' | 'areas' | 'rules'>): boolean => !isCheckRun(run) && run.state === 'running' && run.areas.waiting === 0 && run.areas.running === 0 && !isCheckingRules(run)
+/** DGN-1: nothing is worked on yet but the map of the system. */
+export const isDrawingMap = ({ state, map, areas }: Pick<RecoveryRun, 'state' | 'map' | 'areas'>): boolean => state === 'running' && areas.running === 0 && (map?.state === 'found' || map?.state === 'drawing')
+/** What the run says of the map of the system, a sentence each: where it is, what the agent concluded, what waits, and what may be missing. */
+export function mapLines(run: Pick<RecoveryRun, 'state' | 'startedAt'>, map: NonNullable<RecoveryRun['map']>): RunLine[] {
+  const missing = missingLines(map)
+  if (map.state === 'failed') return [{ key: 'specs.recovery.map.failed' }, ...missing]
+  if (map.state !== 'drawn') {
+    if (isOver(run)) return [{ key: 'specs.recovery.map.notDrawn' }]
+    if (map.state === 'drawing') return [{ key: 'specs.recovery.map.drawing' }]
+    if (run.startedAt !== null) return [{ key: 'specs.recovery.map.looking' }]
+    return [map.parts > 0 ? { key: 'specs.recovery.map.found', values: { count: map.parts } } : { key: 'specs.recovery.map.foundNothing' }, ...missing]
+  }
+  const lines: Array<RunLine | false> = [
+    map.parts > 0 ? { key: 'specs.recovery.map.drawn', values: { count: map.parts } } : { key: 'specs.recovery.map.nothing' },
+    map.concluded > 0 && { key: 'specs.recovery.map.concluded', values: { count: map.concluded } },
+    map.suggested > 0 && { key: 'specs.recovery.map.suggested', values: { count: map.suggested } },
+    ...missing,
+  ]
+  return lines.filter((line) => line !== false)
+}
 /** The areas that the run is about: those that are left out are not. */
 export const areasOf = ({ areas }: Pick<RecoveryRun, 'areas'>): number => areas.waiting + areas.running + areas.done + areas.failed
 /** The agent worked, and nobody says what that cost: a model without a known price. */
@@ -333,16 +360,17 @@ const REFUSAL_KEYS = {
   recovery_other_repository: 'specs.recovery.errors.otherRepository',
   recovery_area_too_large: 'specs.recovery.errors.tooLarge',
   recovery_no_rules: 'specs.recovery.errors.noRules',
+  recovery_tree: 'specs.recovery.errors.tree',
 } as const satisfies Record<RecoveryRefusal, string>
 /** Refusals about what the person sees; every other one means that somebody else was faster. */
-const NOT_STALE: ReadonlySet<string> = new Set(['recovery_no_repository', 'recovery_no_budget', 'recovery_no_areas', 'recovery_other_repository', 'recovery_area_too_large', 'recovery_no_rules'])
+const NOT_STALE: ReadonlySet<string> = new Set(['recovery_no_repository', 'recovery_no_budget', 'recovery_no_areas', 'recovery_other_repository', 'recovery_area_too_large', 'recovery_no_rules', 'recovery_tree'])
 
 /** Why a document could not be created, and so the ones after it. */
 export function createProblem(error: unknown): SpecsProblem {
   const limit = codeOf(error) === 'limit_reached' ? (detailsOf(error) as { limit?: unknown; max?: unknown } | null) : null
   if (typeof limit?.max === 'number') {
-    if (limit.limit === 'features_per_project') return { key: 'specs.recovery.errors.tooManyFeatures', values: { max: limit.max } }
-    if (limit.limit === 'design_documents_per_project') return { key: 'specs.recovery.errors.tooManyDesigns', values: { max: limit.max } }
+    if (limit.limit === 'features_per_project') return { key: 'specs.recovery.errors.tooManyFeatures', values: { max: formatNumber(limit.max) } }
+    if (limit.limit === 'design_documents_per_project') return { key: 'specs.recovery.errors.tooManyDesigns', values: { max: formatNumber(limit.max) } }
   }
   return applyProblem(error)
 }

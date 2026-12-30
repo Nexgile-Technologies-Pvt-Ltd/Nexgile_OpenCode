@@ -18,7 +18,7 @@ import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg 
 import type { StudioActor } from '../projects/service.ts'
 import { knownVersion, openProject, tokenIdOf } from '../projects/service.ts'
 import { isUnder } from '../units/store.ts'
-import { LINK_OF_CHAT, LINK_OF_PINS, LINK_OF_TEXTS, standIn, stateOf, usableRuntime } from './store.ts'
+import { LINK_OF_CHAT, LINK_OF_PINS, LINK_OF_SEEN, LINK_OF_TEXTS, standIn, stateOf, usableRuntime } from './store.ts'
 
 /** Payload: the id of a Runtime. There is something new for it. */
 export const STUDIO_LINK_CHANNEL = 'studio_link'
@@ -63,7 +63,7 @@ export type NewOrder = Work & { runtimeId: string; projectId: string; version: n
 
 /** The first number of the messages that has what an order of this kind needs. One that needs more says so in `linkOf`. */
 export const LINK_OF: Record<StudioLinkOrderKind, number> = { try: 1, tests: 1, judge: 2, tables: 3, fields: 10, text: LINK_OF_TEXTS, simulate: 8, classify: 9, groups: 11, improve: 11 }
-const linkOf = (work: Work): number => (work.do !== 'try' ? LINK_OF[work.do] : work.chat ? LINK_OF_CHAT : work.pins ? LINK_OF_PINS : 'step' in work.start ? 4 : LINK_OF.try)
+const linkOf = (work: Work): number => (work.do === 'judge' && work.answers.some(({ seen }) => seen) ? LINK_OF_SEEN : work.do !== 'try' ? LINK_OF[work.do] : work.chat ? LINK_OF_CHAT : work.pins ? LINK_OF_PINS : 'step' in work.start ? 4 : LINK_OF.try)
 
 const TOO_LARGE: Record<StudioLinkOrderKind, string> = {
   try: 'The input is too large: a try',

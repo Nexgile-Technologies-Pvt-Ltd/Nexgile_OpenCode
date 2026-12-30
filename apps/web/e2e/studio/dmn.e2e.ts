@@ -144,6 +144,8 @@ test('with the switch, each hit policy of the standard opens as this way, and go
       await expect(page.locator('[data-table-saved]')).toBeVisible()
     }
   } finally {
+    // The page still reads its list again after the last save, and would be refused once the switch is off
+    await page.goto('about:blank').catch(() => {})
     await setGaps(page.request, org, 'flw', false)
   }
 })

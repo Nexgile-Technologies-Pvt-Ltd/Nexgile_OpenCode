@@ -85,6 +85,32 @@ describe('an agent', () => {
     expect(await filesOf(runId)).toHaveLength(1)
   })
 
+  test('whose run is canceled while the provider draws: the call stands in the record with what it can have cost, and nothing is kept', async () => {
+    vendors.always = { afterMs: 5_000 }
+    c.says([draws({ number: 2 }), over('two proposals')])
+    const runId = await c.start(DRAWS)
+    await c.w.until(() => vendors.asked.length === 1, 'the provider')
+    const began = performance.now()
+    expect(await c.w.cancel(runId)).toBe(true)
+    expect(performance.now() - began).toBeLessThan(1_000)
+    const [calls, events] = [await c.w.events(runId, 'model.called'), await c.w.events(runId)]
+    expect(calls.map(({ role, failure }) => [role, failure])).toEqual([['main', null], ['picture', 'canceled']])
+    // two pictures at five cents
+    expect(calls[1]).toMatchObject({ step: 'figures', model: { connection: 'drawing', model: 'made-up-image-1' }, costUsd: '0.10', usage: { estimated: true } })
+    expect(events.at(-1)).toMatchObject({ type: 'run.finished', result: 'canceled' })
+    expect(await filesOf(runId)).toEqual([])
+    expect([vendors.asked.length, ((await c.w.sql`select count(*)::int as n from calls_at_work`) as [{ n: number }])[0].n]).toEqual([1, 0])
+  })
+
+  test('whose time is over while the provider draws: that call has its line too', async () => {
+    vendors.always = { afterMs: 5_000 }
+    c.says([draws({}), over('one')])
+    const { runId, end } = await c.run(analystPackage({ calculate: null, more: 'write_files: { kinds: [picture] }\n', timeout: '1s' }))
+    expect(end).toMatchObject({ result: 'failed', problem: { code: 'too_slow' } })
+    expect((await c.w.events(runId, 'model.called')).filter(({ role }) => role === 'picture')).toMatchObject([{ failure: 'canceled', costUsd: '0.05' }])
+    expect(((await c.w.sql`select count(*)::int as n from calls_at_work`) as [{ n: number }])[0].n).toBe(0)
+  })
+
   test('finds it in the folder of its programs', async () => {
     c.says([draws({}), code('import os\nprint([name for name in os.listdir(".") if name.endswith(".png")], open("Way of a parcel.png", "rb").read(4))'), over('done')])
     await c.run(analystPackage({ calculate: '{ seconds: 20 }', more: 'write_files: { kinds: [picture] }\n' }))

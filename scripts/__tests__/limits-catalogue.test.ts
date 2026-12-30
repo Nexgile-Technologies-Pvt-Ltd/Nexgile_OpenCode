@@ -47,8 +47,8 @@ describe('docs/cloud/limits.md', () => {
     ])
     const config = testConfig()
     expect(driftLines(committed, renderLimits(limitAreas(routes, HAND_COUNTED_LIMITS, { ...config, runners: { ...config.runners, maxRunning: 4 } })))).toEqual([
-      'missing: | Workspaces running (`runners.running.max`) | organisation | 4 (`PLATFORM_DEFAULT_MAX_RUNNING`) | at once | 402 `quota_exceeded` (`details.limitKey`: `runners.running.max`); a scheduled wake is tried again 5 min later | PLT-07, PLT-11 |',
-      'stale: | Workspaces running (`runners.running.max`) | organisation | 3 (`PLATFORM_DEFAULT_MAX_RUNNING`) | at once | 402 `quota_exceeded` (`details.limitKey`: `runners.running.max`); a scheduled wake is tried again 5 min later | PLT-07, PLT-11 |',
+      'missing: | Workspaces running (`runners.running.max`) | organisation | 4 (`PLATFORM_DEFAULT_MAX_RUNNING`) | at once | 402 `quota_exceeded` (`details.limitKey`: `runners.running.max`); a scheduled wake is tried again 5 min later; with `specs.full_depth` on it waits in [the line](workspaces-and-runners.md#the-line) instead | PLT-07, PLT-11 |',
+      'stale: | Workspaces running (`runners.running.max`) | organisation | 3 (`PLATFORM_DEFAULT_MAX_RUNNING`) | at once | 402 `quota_exceeded` (`details.limitKey`: `runners.running.max`); a scheduled wake is tried again 5 min later; with `specs.full_depth` on it waits in [the line](workspaces-and-runners.md#the-line) instead | PLT-07, PLT-11 |',
     ])
     // Rows in another order are a difference too.
     expect(driftLines('a\nb\n', 'b\na\n')).toEqual(['the same lines in another order or count'])

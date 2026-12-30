@@ -2,12 +2,14 @@ import type { BoxLanguage, BoxLimit, BoxLimits, BoxTimes, BoxWay, CodeRefusal } 
 import type { ApprovalDecision } from './approvals.ts'
 import type { CheckFinding, ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding } from './content.ts'
 import type { LeftOut, SourceDocument } from './documents.ts'
+import type { TextFits } from './fit.ts'
+import type { BenchImage, PackageKind } from './benches.ts'
 import type { ComputerReason } from './computers.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
-import type { ModelName, ModelUsage, RequestLevel } from './model.ts'
+import type { ModelMeasured, ModelName, ModelUsage, RequestLevel } from './model.ts'
 import type { Problem, ToolRef } from './scope.ts'
 import type { BelowLeast, CheckedSentences, SentenceShare } from './sentences.ts'
-import type { ExchangeMark, ReadUse } from './tools.ts'
+import type { ExchangeMark, LeavesRecord, ReadUse } from './tools.ts'
 
 /**
  * What can happen in a run. The run record (RTM-8) keeps these events, the Console shows them, and the tests of a package read them.
@@ -27,6 +29,7 @@ export type RunEvent =
   | FileDeleted
   | FileMade
   | FileWritten
+  | SheetMade
   | FileRead
   | FileReadWhole
   | FileRows
@@ -36,6 +39,7 @@ export type RunEvent =
   | StepFinished
   | StepRetried
   | RunRepeated
+  | RunTriedAgain
   | StepsTaken
   | AnswersPinned
   | HelperAsked
@@ -50,8 +54,10 @@ export type RunEvent =
   | MemoryUsed
   | MemoryProposed
   | KeptFound
+  | KnowledgeKept
   | SourcesCompared
   | SentencesChecked
+  | FitChecked
   | CodeAsked
   | CodeEnded
   | CodeKept
@@ -60,10 +66,19 @@ export type RunEvent =
   | ComputerTaken
   | ComputerGivenBack
   | ComputerEnded
+  | WorkbenchOpened
+  | WorkbenchDid
+  | WorkbenchLoaded
+  | WorkbenchTaken
+  | WorkbenchGivenBack
+  | WorkbenchEnded
+  | WorkbenchFolderDeleted
   | ModelCalled
+  | ModelThought
   | ModelLevelSaid
   | ActionAsked
   | ActionDone
+  | ResultsLeft
   | ActionRefused
   | ActionFailed
   | ActionUnknown
@@ -296,6 +311,23 @@ interface FileWritten2 extends Omit<FileWritten1, 'v'> {
 
 type FileWritten = FileWritten1 | FileWritten2
 
+/** An agent has put something beside a chat, or made its next version (TLK-1). What stands in it lies with the conversation, and the record names it alone. */
+interface SheetMade {
+  type: 'sheet.made'
+  v: 1
+  step: string
+  /** Which sheet of the conversation, and which version of it. Both are counted from 1. */
+  sheet: number
+  version: number
+  kind: 'page' | 'chart' | 'table' | 'document' | 'diagram' | 'picture' | 'code'
+  /** The version that it was made from. Null: it is the first one. */
+  basedOn: number | null
+  /** Bytes of its content. */
+  size: number
+  /** SHA-256 of the encrypted content. */
+  digest: string
+}
+
 /** The text of the pictures in a file was recognised, so that an agent can read it (FIL-2), once for each file. The words themselves lie with the file. */
 interface FileRead {
   type: 'file.read'
@@ -422,6 +454,22 @@ interface RunRepeated {
   changed: string[]
   /** What this step gets in place of what the package says. Null: what the package says, and in the record of the run before. */
   input: JsonObject | null
+}
+
+/**
+ * A run that failed is tried again as a whole, because its start says so (STP-5): by itself, or because a person did not want to wait (the actor). It
+ * stands in the record of both, as `run.repeated`.
+ */
+interface RunTriedAgain {
+  type: 'run.tried_again'
+  v: 1
+  /** The run before, and the new one. */
+  run: string
+  as: string
+  /** The keys of the step with which it goes on, as in `run.repeated`. Empty: it begins at the beginning. */
+  from: string[]
+  /** Which one it is: 2 for the first one after the first run. */
+  number: number
 }
 
 /** A run that repeats another one has the results of these steps from it, and has not done them itself. */
@@ -589,6 +637,23 @@ interface KeptFound {
   values: JsonObject
 }
 
+/** A step has put documents into a knowledge base, or taken its own out (KNW-10). When people find them there stands in the output of the step. */
+interface KnowledgeKept {
+  type: 'knowledge.kept'
+  v: 1
+  step: string
+  base: string
+  what: 'put' | 'remove'
+  /** How many documents that are. */
+  count: number
+  /** The number of the change of the base. Null: nothing was to change there. */
+  change: number | null
+  /** With the signs of what the area hides, as everywhere in the record. `wasThere`: the base had one with this key. */
+  documents: Array<{ key: string; title: string | null; wasThere: boolean }>
+  /** Somebody tried a draft, and the base has nothing of it. */
+  isTry?: true
+}
+
 /** An agent looked into its memory, or kept something in it for a later case (#1773). */
 interface MemoryUsed {
   type: 'memory.used'
@@ -651,6 +716,18 @@ interface SentencesChecked extends SentenceShare {
   /** Why no model has said what the sentences mean, such as `unavailable`. Null: one has, or a program was enough. */
   without: string | null
   output: CheckedSentences
+}
+
+/**
+ * The text of a person was held against the topics of an agent, or says nothing at all (GRD-5). It is written each time when somebody had to look at the
+ * topics, and otherwise when something was found.
+ */
+interface FitChecked extends TextFits {
+  type: 'fit.checked'
+  v: 1
+  step: string
+  /** `goes_on`: the agent works on it. `part`: only on what belongs to its topics. `held`: the text does not go on, and the agent never hears of it. */
+  became: 'goes_on' | 'part' | 'held'
 }
 
 /**
@@ -841,7 +918,118 @@ interface ComputerEnded {
   times: number
 }
 
-type ModelCalled = ModelCalled1 | ModelCalled2 | ModelCalled3
+/** A box with a shell began for a workbench (TOL-4). `times`: 1 is the first one, and each later one has the folder as it was after the last command. */
+interface WorkbenchOpened {
+  type: 'workbench.opened'
+  v: 1
+  step: string
+  times: number
+  image: BenchImage
+  sites: string[]
+  /** Out of `sites`, these are left alone. */
+  never: string[]
+  /** From where packages come, and which ones by name. `only`: null is every one that the area allows. */
+  packages: Array<{ from: PackageKind; host: string; only: string[] | null }>
+  /** So many files and folders of before were put into it. */
+  entries: number
+  /** Until it was ready. */
+  ms: number
+}
+
+export const WORKBENCH_DOES = ['run', 'start', 'look_at', 'stop', 'read', 'write', 'change', 'list', 'find', 'bring_in', 'hand_out', 'ask_for_package'] as const
+export type WorkbenchDoes = (typeof WORKBENCH_DOES)[number]
+/**
+ * `failed`: a command that ended with another code than 0 or was ended by a limit, or something that could not be done. `runs`: it goes on in the background. `stopped`: somebody ended it.
+ * `refused`: a rule, a limit of the step or a person did not let it be done. `gone`: the box ended in the middle of it. `asks`: a person has to say yes first.
+ */
+export const WORKBENCH_ENDS = ['done', 'failed', 'runs', 'stopped', 'refused', 'gone', 'asks'] as const
+export type WorkbenchEnd = (typeof WORKBENCH_ENDS)[number]
+
+/** One act on a workbench, by the agent or by a person who has taken over (`actor`). */
+interface WorkbenchDid {
+  type: 'workbench.did'
+  v: 1
+  step: string
+  /** Counts the acts of the step from 1 on. */
+  number: number
+  act: WorkbenchDoes
+  /** The command, a path, what is looked for, or the name of a package. Words that the area hides have their sign. */
+  on: string | null
+  /** The text that was written, or the new text of a change. */
+  with: string | null
+  /** Where the command began. */
+  folder: string | null
+  end: WorkbenchEnd
+  /** With which code the command ended. */
+  code: number | null
+  /** What ended it, why it was not done, or what is left to know about it. */
+  says: string | null
+  /** What it printed or found, as the agent read it: its beginning and its end. Null: the rules of the area do not let it in. */
+  output: string | null
+  /** So many bytes there were in all. */
+  outputBytes: number
+  /** Under which observation the output is kept, because what a later action takes from it is the work of a program. */
+  receipt: string | null
+  /** Hosts that it reached, and what it wanted and did not get. */
+  reached: string[]
+  refused: Array<{ what: string; why: string }>
+  /** How many packages came. `workbench.loaded` names them. */
+  loaded: number
+  /** The numbers of the files of the case that it made or took. */
+  files: string[]
+  approvalId: string | null
+  /** The folder afterwards. */
+  entries: number
+  bytes: number
+  ms: number
+}
+
+/** Packages that a command brought in, from the place that the area names. `because`: it stands on the list, another one needs it, or there is no list. */
+interface WorkbenchLoaded {
+  type: 'workbench.loaded'
+  v: 1
+  step: string
+  /** The act that brought them. */
+  number: number
+  packages: Array<{ from: PackageKind; name: string; version: string; digest: string; bytes: number; because: 'listed' | 'needed' | 'open' }>
+}
+
+/** A person works on it in place of the agent, who waits. */
+interface WorkbenchTaken {
+  type: 'workbench.taken'
+  v: 1
+  step: string
+  person: string
+}
+
+/** `quiet`: the person did nothing for a while, so the agent goes on. */
+interface WorkbenchGivenBack {
+  type: 'workbench.given_back'
+  v: 1
+  step: string
+  person: string
+  because: 'person' | 'quiet' | 'over'
+}
+
+/** The step is over, and its box is gone. `keptUntil`: so long its folder stays with the case. Null: nothing was in it. */
+interface WorkbenchEnded {
+  type: 'workbench.ended'
+  v: 1
+  step: string
+  acts: number
+  times: number
+  entries: number
+  bytes: number
+  keptUntil: Time | null
+}
+/** The time of its folder is over, and nobody can open it any more. */
+interface WorkbenchFolderDeleted {
+  type: 'workbench.folder_deleted'
+  v: 1
+  step: string
+}
+
+type ModelCalled = ModelCalled1 | ModelCalled2 | ModelCalled3 | ModelCalled4 | ModelCalled5
 
 interface ModelCalled1 {
   type: 'model.called'
@@ -869,6 +1057,34 @@ interface ModelCalled3 extends Omit<ModelCalled1, 'v'> {
   level: 'easy' | 'hard' | 'decides'
   /** What the same tokens cost with the model of the role. `"0"`: without levels nobody would have asked. Null: nobody set a price. */
   normalUsd: Decimal | null
+}
+
+/** With how long it took and what the model thought (SEE-1), in an area with the part `models`. The rest as in the versions before, where there is something to say. */
+interface ModelCalled4 extends Omit<ModelCalled1, 'v'> {
+  v: 4
+  measured: Omit<ModelMeasured, 'tries' | 'savedUsd'> & { tries: Array<{ connection: string; model: string; failure: string | null }> }
+  passedOver?: ModelCalled2['passedOver']
+  level?: ModelCalled3['level']
+  /** Only beside a level. */
+  normalUsd?: Decimal | null
+}
+
+/** As version 4, with what the cache of the vendor has saved (SEE-3). */
+interface ModelCalled5 extends Omit<ModelCalled4, 'v' | 'measured'> {
+  v: 5
+  measured: ModelCalled4['measured'] & Pick<ModelMeasured, 'savedUsd'>
+}
+
+/** What a model thought before it answered: only where the area keeps it (SEE-1). It is a text of the case, and goes with it. */
+interface ModelThought {
+  type: 'model.thought'
+  v: 1
+  step: string
+  role: string
+  /** Null: the rules of the area do not let it out. */
+  text: string | null
+  /** It was longer than what is kept of it. */
+  isCut: boolean
 }
 
 /** How hard the request of an agent step is, so which model works on it (MDL-3). A step can move up in the middle, and never down. */
@@ -904,7 +1120,7 @@ interface ActionAsked {
   undoes: string | null
 }
 
-type ActionDone = ActionDone1 | ActionDone2 | ActionDone3 | ActionDone4 | ActionDone5
+type ActionDone = ActionDone1 | ActionDone2 | ActionDone3 | ActionDone4 | ActionDone5 | ActionDone6
 
 interface ActionDone1 {
   type: 'action.done'
@@ -940,6 +1156,33 @@ interface ActionDone5 extends Omit<ActionDone4, 'v'> {
   v: 5
   /** This request did not do it: another one had done it with the same key before, as the run that this one repeats. It was not done a second time. */
   before: boolean
+}
+
+interface ActionDone6 extends Omit<ActionDone5, 'v'> {
+  v: 6
+  /** The terms of its system do not allow to keep the answer, so it leaves the record after the run (`results.left`). Null: it stays with the run. */
+  leaves: LeavesRecord | null
+}
+
+/**
+ * What the terms of a system did not allow to keep has left the record of this run, after its end: the answers, and what its steps had copied from
+ * them. The events stay, and the chain holds. What the run was asked for, what people decided and what it changed outside stays too.
+ */
+interface ResultsLeft {
+  type: 'results.left'
+  v: 1
+  /** Whose terms say so, and where they say it. */
+  systems: Array<{ name: string; docs: string }>
+  /** Of so many answers. The answers can be those of a run that belongs together with this one. */
+  answers: number
+  /** The numbers of the events of this run whose values are gone. */
+  events: number[]
+  /** The steps whose result is gone, or a part of it. */
+  steps: string[]
+  /** Files that had come with the answers. */
+  files: string[]
+  /** What may be kept of them, such as the numbers of places, by the receipt of the answer. */
+  stays: Array<{ receipt: string; values: string[] }>
 }
 
 interface ActionRefused1 {
@@ -1034,7 +1277,13 @@ interface ApprovalAsked3 extends Omit<ApprovalAsked2, 'v'> {
   peopleNeeded: number
 }
 
-type ApprovalAsked = ApprovalAsked1 | ApprovalAsked2 | ApprovalAsked3
+/** So many people outside the company have to say yes before all of them together count as one (STP-3). Each of them has an `outside.answered`. */
+interface ApprovalAsked4 extends Omit<ApprovalAsked3, 'v'> {
+  v: 4
+  outsideNeeded: number
+}
+
+type ApprovalAsked = ApprovalAsked1 | ApprovalAsked2 | ApprovalAsked3 | ApprovalAsked4
 
 /**
  * One person said yes or no, written at that moment. Of two people the first one ends nothing, so without this event nothing but a row of
@@ -1120,7 +1369,7 @@ export const NOT_ASKED = ['address', 'twice', 'domain', 'account', 'no_mail', 'c
 export type NotAsked = (typeof NOT_ASKED)[number]
 
 /** Somebody outside the company is asked (FLW-9), or gets a new link. `question.answered` and `approval.said` name them as `outside:<outsideId>`. */
-interface OutsideAsked {
+interface OutsideAsked1 {
   type: 'outside.asked'
   v: 1
   outsideId: string
@@ -1139,11 +1388,21 @@ interface OutsideAsked {
   refused: NotAsked | null
 }
 
+/** Of several, of whom so many have to say yes, or of somebody whom a person of the area has added (STP-3): `by` with the first link says who it was. */
+interface OutsideAsked2 extends Omit<OutsideAsked1, 'v'> {
+  v: 2
+  group: string | null
+  /** The one whose place they take. */
+  insteadOf: string | null
+}
+
+type OutsideAsked = OutsideAsked1 | OutsideAsked2
+
 /**
  * An email to them went out. The text is word for word what they got, without the link. `unsure`: a program ended while it sent it, and then
  * nobody needed it any more, so nobody knows whether it arrived.
  */
-interface OutsideSent {
+interface OutsideSent1 {
   type: 'outside.sent'
   v: 1
   outsideId: string
@@ -1155,6 +1414,15 @@ interface OutsideSent {
   unsure?: true
 }
 
+/** `design`: of the organization, in which it was sent (STP-3). `settled`: so many have answered that nobody waits for this one. */
+interface OutsideSent2 extends Omit<OutsideSent1, 'v' | 'kind'> {
+  v: 2
+  kind: OutsideSent1['kind'] | 'settled'
+  design: { name: string; number: number } | null
+}
+
+type OutsideSent = OutsideSent1 | OutsideSent2
+
 /** The code from the email was right, and the page opened. */
 interface OutsideOpened {
   type: 'outside.opened'
@@ -1164,7 +1432,7 @@ interface OutsideOpened {
 }
 
 /** They answered. What they said is in `question.answered` or in `approval.said`. */
-interface OutsideAnswered {
+interface OutsideAnswered1 {
   type: 'outside.answered'
   v: 1
   outsideId: string
@@ -1174,6 +1442,22 @@ interface OutsideAnswered {
   /** What stood on the page, word for word. */
   saw: string
 }
+
+/**
+ * One of several has said this, or somebody does not answer the question (STP-3). `question.answered` and `approval.said` have only the word that
+ * settled it.
+ */
+interface OutsideAnswered2 extends Omit<OutsideAnswered1, 'v'> {
+  v: 2
+  about: 'approval' | 'question'
+  askedId: string
+  said: 'yes' | 'no'
+  /** The form. Null: there was none, or they said no without it. */
+  answer: Json
+  reason: string | null
+}
+
+type OutsideAnswered = OutsideAnswered1 | OutsideAnswered2
 
 /** They can answer no more, and have not. */
 interface OutsideEnded {
@@ -1384,6 +1668,7 @@ export const RUN_EVENTS = {
   'file.deleted': [1],
   'file.made': [1],
   'file.written': [1, 2],
+  'sheet.made': [1],
   'file.read': [1, 2],
   'file.rows': [1],
   'file.corrected': [1],
@@ -1392,6 +1677,7 @@ export const RUN_EVENTS = {
   'step.finished': [1, 2],
   'step.retried': [1],
   'run.repeated': [1],
+  'run.tried_again': [1],
   'steps.taken': [1],
   'answers.pinned': [1],
   'helper.asked': [1],
@@ -1405,8 +1691,10 @@ export const RUN_EVENTS = {
   'memory.used': [1],
   'memory.proposed': [1],
   'kept.found': [1],
+  'knowledge.kept': [1],
   'sources.compared': [1],
   'sentences.checked': [1],
+  'fit.checked': [1],
   'code.asked': [1],
   'code.ended': [1],
   'code.kept': [1],
@@ -1415,23 +1703,32 @@ export const RUN_EVENTS = {
   'computer.taken': [1],
   'computer.given_back': [1],
   'computer.ended': [1],
-  'model.called': [1, 2, 3],
+  'workbench.opened': [1],
+  'workbench.did': [1],
+  'workbench.loaded': [1],
+  'workbench.taken': [1],
+  'workbench.given_back': [1],
+  'workbench.ended': [1],
+  'workbench.folder_deleted': [1],
+  'model.called': [1, 2, 3, 4, 5],
+  'model.thought': [1],
   'model.level': [1],
   'action.asked': [1],
-  'action.done': [1, 2, 3, 4, 5],
+  'action.done': [1, 2, 3, 4, 5, 6],
+  'results.left': [1],
   'action.refused': [1, 2],
   'action.failed': [1, 2],
   'action.unknown': [1, 2],
   'action.looked_for': [1],
-  'approval.asked': [1, 2, 3],
+  'approval.asked': [1, 2, 3, 4],
   'approval.said': [1, 2],
   'approval.decided': [1, 2],
   'question.asked': [1],
   'question.answered': [1, 2],
-  'outside.asked': [1],
-  'outside.sent': [1],
+  'outside.asked': [1, 2],
+  'outside.sent': [1, 2],
   'outside.opened': [1],
-  'outside.answered': [1],
+  'outside.answered': [1, 2],
   'outside.ended': [1],
   'content.checked': [1],
   'database.asked': [1],

@@ -21,6 +21,7 @@ const REASONS: Readonly<Record<string, string>> = {
   too_large: 'studio.releases.refused.tooLarge', too_long: 'studio.releases.refused.tooLong',
   private_key: 'studio.releases.refused.privateKey', not_a_key: 'studio.releases.refused.notAKey', known_key: 'studio.releases.refused.knownKey',
   other_unit: 'studio.releases.review.not.otherUnit', edited_by_you: 'studio.releases.review.not.editedByYou', asked_by_you: 'studio.releases.review.not.askedByYou',
+  needs_rules_role: 'studio.releases.review.not.needsRulesRole',
   cannot_approve: 'studio.releases.refused.cannotApprove',
 }
 

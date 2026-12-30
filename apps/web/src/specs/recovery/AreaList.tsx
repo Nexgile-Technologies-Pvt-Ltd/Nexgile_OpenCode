@@ -35,6 +35,8 @@ interface RowProps {
   mayCreate: boolean
   /** The address of the area's chat, for the person whose it is. */
   chatHref: string | null
+  /** WHL-1: it is a branch of the tree of its run: it is not divided or put together with another one. */
+  isBranch?: boolean
   onAsk(area: RecoveryArea, what: AreaAsk): void
 }
 
@@ -54,7 +56,7 @@ function useSummary() {
 /** The row of an area, which takes the caret when a button of it is gone with what it did. */
 export const areaRowId = (areaId: string): string => `recovery-area-${areaId}`
 
-export const AreaRow = memo(function AreaRow({ area, runState, withRepository, peopleOf, mayPlan, mayCreate, chatHref, onAsk }: RowProps) {
+export const AreaRow = memo(function AreaRow({ area, runState, withRepository, peopleOf, mayPlan, mayCreate, chatHref, isBranch = false, onAsk }: RowProps) {
   const { t } = useTranslation()
   const id = useId()
   const person = usePersonName()
@@ -101,8 +103,8 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, p
               <div className="flex min-w-0 flex-wrap gap-2">
                 {area.state !== 'waiting' && button('take_back', t(area.state === 'failed' ? 'specs.recovery.area.tryAgain' : 'specs.recovery.area.takeBack'))}
                 {button('change', t('specs.recovery.change.button'))}
-                {area.paths.length > 1 && button('split', t('specs.recovery.split.button'))}
-                {button('join', t('specs.recovery.join.button'))}
+                {!isBranch && area.paths.length > 1 && button('split', t('specs.recovery.split.button'))}
+                {!isBranch && button('join', t('specs.recovery.join.button'))}
                 {area.state !== 'left_out' && button('leave_out', t('specs.recovery.leave.button'))}
               </div>
             )}
@@ -164,7 +166,7 @@ export function AreaList({ run, areas, owners, peopleOf, query, userId, mayCreat
       ) : (
         <ol className="flex min-w-0 flex-col divide-y divide-border border-t border-border">
           {shown.slice(0, limit).map((a) => (
-            <AreaRow key={a.id} area={a} runState={run.state} withRepository={several} peopleOf={owners.size > 0 ? peopleOf : null} mayPlan={mayPlan} mayCreate={mayCreate && a.chatOf?.id === userId && canReview(run, a)} chatHref={a.chatId && a.chatOf?.id === userId ? chatHref(a.chatId) : null} onAsk={onAsk} />
+            <AreaRow key={a.id} area={a} runState={run.state} withRepository={several} peopleOf={owners.size > 0 ? peopleOf : null} mayPlan={mayPlan} mayCreate={mayCreate && a.chatOf?.id === userId && canReview(run, a)} chatHref={a.chatId && a.chatOf?.id === userId ? chatHref(a.chatId) : null} isBranch={run.way === 'tree'} onAsk={onAsk} />
           ))}
         </ol>
       )}

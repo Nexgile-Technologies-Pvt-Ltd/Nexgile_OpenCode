@@ -438,10 +438,15 @@ test.describe('the page of a document', () => {
     const { team, url, next } = await shop(await specsTeam(browser, TEAM))
     await page.setViewportSize({ width: 2560, height: 1200 })
     await openShown(page, team, url(), ready(page))
-    const column = () => page.locator('[data-spec-page]').evaluate((element) => Math.round(element.getBoundingClientRect().width))
     const isThere = async () => [await tree(page).isVisible(), await panel(page).isVisible()]
-    // Lines that can be read, however wide the window is
-    expect(await column()).toBe(720)
+    // The document fills its pane, including on wide screens with both side panels open.
+    const pane = page.locator('[data-frame-scroll]')
+    await expect.poll(() => pane.evaluate((element) => {
+      const column = element.querySelector('.frame-column')!
+      const style = getComputedStyle(column)
+      const available = element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+      return Math.abs(available - element.querySelector('[data-spec-page]')!.getBoundingClientRect().width)
+    })).toBeLessThanOrEqual(1)
     for (const [size, there] of [[1440, [true, true]], [1180, [true, true]], [1179, [false, true]], [900, [false, true]], [860, [false, true]], [859, [false, false]], [641, [false, false]], [390, [false, false]], [320, [false, false]]] as const) {
       await setFrameWidth(page, size)
       await expect.poll(isThere, { message: `tree and panel at ${size}` }).toEqual(there)

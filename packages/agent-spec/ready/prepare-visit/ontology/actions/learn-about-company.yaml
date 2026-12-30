@@ -1,0 +1,40 @@
+id: learn-about-company
+title: Ask Apollo about a company
+description: It costs one credit when Apollo knows the company, and nothing when it does not. A person says yes to it first.
+object: company
+connection: apollo
+call: { action: enrich-company, version: "1" }
+input:
+  type: object
+  properties:
+    domain: { type: string, title: "Domain such as northwind.test, or the address of its website", maxLength: 500 }
+  required: [domain]
+output:
+  type: object
+  properties:
+    isFound: { type: boolean, title: Apollo knows this company }
+    about: { type: string, title: What it does, nullable: true }
+    industry: { type: string, title: Industry, nullable: true }
+    employees: { type: integer, title: How many people work there, nullable: true }
+  required: [isFound]
+effect: final
+undo: null
+key_sent_as: connection
+key:
+  - ${run.caseId}
+  - ${input.domain}
+check:
+  read: credits
+  expect: len(${output.credits}) > 0
+limit: { count_of: actions, max: 20, per: day, for: workflow }
+approval:
+  when: always
+  by: role:sales-lead
+  stand_in: role:sales-team
+  deadline: 4h
+  own:
+    reason: Whoever prepares a visit may spend one credit. The yes shows them that it costs one.
+state: approved
+source: { kind: service, ref: apollo, place: enrich-company }
+owner: role:sales-lead
+valid: { from: 2026-01-01, until: null }

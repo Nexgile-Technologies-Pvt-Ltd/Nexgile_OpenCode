@@ -277,7 +277,7 @@ export class DecisionReader {
   private wroteIn(step: Step, fields: JsonObject): string[] {
     const agent = agentOfStep(step)
     if (agent === null) return Object.keys(fields).filter((field) => field !== 'scores' && field !== 'said').map((field) => inWords(field))
-    const written = step.kind === 'improve' ? fields.best : step.kind === 'plan' || step.kind === 'computer' ? fields.result : fields
+    const written = step.kind === 'improve' ? fields.best : step.kind === 'plan' || step.kind === 'computer' || step.kind === 'workbench' ? fields.result : fields
     const answer = written !== null && typeof written === 'object' && !Array.isArray(written) ? written : {}
     return Object.keys(answer).map((field) => nameOf(field, own(this.pkg.agents, agent)?.output))
   }
@@ -301,7 +301,7 @@ export class DecisionReader {
       if (isThere(this.decidedAt)) this.decision = null
     }
     // It asks for everything anew
-    if (['agent', 'improve', 'plan', 'computer'].includes(this.steps.get(idOf(name))?.kind ?? '')) {
+    if (['agent', 'improve', 'plan', 'computer', 'workbench'].includes(this.steps.get(idOf(name))?.kind ?? '')) {
       this.drop(({ place, reason }) => place === placeOf(name) && ((reason.kind === 'action' && reason.result !== 'unknown') || (reason.kind === 'approval' && reason.result !== 'given')))
     }
   }
@@ -375,6 +375,11 @@ export class DecisionReader {
       if (step?.kind === 'remember' && !seen.has(step.id)) {
         seen.add(step.id)
         return [one, ...this.behind(checkValue(step.set ?? step.put ?? step.add ?? null, { steps: {} }).references, seen)]
+      }
+      // the key of a document is made of what this step has taken from others. The rest says the base
+      if (step?.kind === 'keep-in-knowledge' && !seen.has(step.id)) {
+        seen.add(step.id)
+        return [one, ...this.behind(checkValue([step.items ?? null, step.key] as Json, { steps: {} }).references.filter(({ reference: { root } }) => root === 'steps' || root === 'input'), seen)]
       }
       if (step?.kind !== 'data' || reference.root !== 'steps') return [one]
       const all = Object.keys(step.results)

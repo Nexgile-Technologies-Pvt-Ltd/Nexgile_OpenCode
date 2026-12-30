@@ -73,7 +73,7 @@ fields:
 A name starts with a letter and has only letters (of any script), digits, `_`, `.` and `-`, at most 64 characters,
 such as `BillingService` or `Größe_2.v1`. A component's keys are `name` (required), `responsibility`, `interfaces`,
 `depends_on` and `owner`, and those that place it on [the map of the system](#the-map-of-the-system): `title`, `kind`,
-`part_of` and `code`; a model's are `name` and `fields`, each field with a `name`, a `type` and an optional `note`.
+`part_of`, `code` and `concluded_from`; a model's are `name` and `fields`, each field with a `name`, a `type` and an optional `note`.
 A list may also be written on one line (`[a, b]`), and one value alone is a list of one. Any other key, a value of the
 wrong kind, a field without a type, a field name given twice, a YAML alias or a text over the limits is an error.
 
@@ -151,6 +151,8 @@ depends_on:
 - **`code`** is a folder or a file, or a list of them; in another repository of the project `owner/name//path`.
   Each is opened with one press in the box's tab **Code**: on its Git host, on the default branch (`url`), but for one that the
   last look did not find.
+- **`concluded_from`** names the places in the code, each `path:line`, that made an agent conclude that there is such a part, although no
+  build or start file says so (DGN-1). It stands there until somebody confirms the part, which takes the key away.
 - **An arrow** is an entry of `depends_on`, which may say in a word or two what for (`PaymentGateway: takes the money`, at
   most 80 characters), or a link in the document's own section Depends on or Used by.
 
@@ -235,6 +237,34 @@ model is asked: it goes by rules, and the same code gives the same parts.
 - It takes the right to suggest (`document.suggest`). At most 40 suggestions a request, then `more` is true; 6 requests a
   minute per person.
 
+#### In full depth
+
+With the switch `specs.full_depth` (DGN-1, off by default) the same press finds more, and still by rules alone:
+
+- **Names as people say them.** A service that its files call `ordering-api` is "Ordering": the words that only say what it is for a machine
+  (`api`, `service`, `svc`, `server`, `backend`) go, while the shorter name is still the name of one part alone. The block keeps the name of the files
+  as its own (`name: OrderingApi`, `title: Ordering`), which stands below on the map.
+- **What goes over an arrow,** when the code shows it: the first word of the paths that a part asks another one for ("orders, refunds"), the names of what it
+  publishes and reads ("order placed"), the tables of its statements ("orders, order lines"), the beginnings of its keys in memory. At most three
+  things. It reads at most 40 files of code for a part and 400 for a system, of at most 128 KB each, those first whose names say that they speak to others.
+  Only words made of letters leave a file: no address, no user, no password, no value. An arrow that the code says nothing of has no words.
+- **One system over several repositories.** A setting of one that holds the host of a service which another one starts is an arrow between the two.
+  An address on the internet is none.
+- **One block of settings that every service has** makes no arrow by itself. Where several parts have the same address, the one whose code names the setting has
+  the arrow, also through what a file that they share makes of it (`queue: connect(setting('QUEUE_URL'))`). A part whose code names none of its settings
+  keeps all arrows, since a framework may read them.
+- **A setting whose address no file has,** because it is entered where the system runs, says by its name whom the code asks: a part that names `STOCK_URL` or
+  `STOCK_SERVICE_HOST` has an arrow to the one service that is called "stock". When a file has the address, that counts, and when two are called so, there is no arrow.
+- **What a container starts counts,** when all are made from one image: the folder of the program in its command is the part, pages in it make it an
+  application, and a line for that folder in the README at the root is its line. A Redis that is called a queue is one.
+- **A program that only plays a system of others** while one develops (`tools/fake-bank.ts`) is that system, when a part reaches it, and else nothing.
+- **What may be missing is said:** `hidden` counts the connected repositories that the person may not open at the Git host (while
+  "Agents read only repositories the person can open" is on), without their names; `broken` names build and start files that do not read as what they are.
+- **A long run draws the same map by itself** before it writes, and its agent adds what no build file shows: [the map of the system](recovery-runs.md#the-map-of-the-system). The
+  answer of the map has `run` then: which one drew it last, and what may be missing.
+- **What an agent concluded says so.** The block of such a part has `concluded_from` with the files and lines, and its box `concludedFrom`. Once you know that there is such a part,
+  confirm it on the map; the line leaves the block.
+
 ### What is written on the map
 
 `POST …/design-map/changes` (MAP-2) writes one thing that a person says of the map into the document it belongs to, so the
@@ -248,6 +278,7 @@ map stays what the documents say:
 | another name of another box | the `title` of its block |
 | another line | the `responsibility` of its block, else the first sentence of its document |
 | a new arrow | an entry of `depends_on` in the block of the box it starts at |
+| there is such a part (`confirm`) | its block without `concluded_from`: an agent concluded it, and now a person says it |
 
 - **An edit or a suggestion.** Whoever may edit the document changes it at once (`result: changed`). Of somebody who may only
   suggest, and in an approved document, it waits as a suggestion (`suggested`) and is not on the map before somebody accepts it.
@@ -787,7 +818,8 @@ parts the code already builds with their files and proposes work items only for 
 
 ## Limits
 
-- 200 system design documents a project (not counting deleted ones).
+- 1,000 system design documents a project, without the deleted ones. From 900 on the design map says how much room is left
+  ([features.md](features.md#how-much-room-a-project-has)).
 - 256 KB of Markdown each, like product and steering documents.
 - 1,000 links a document; a link over 2,048 characters is not kept.
 - 500 code links checked a document; the rest stay `unchecked`.

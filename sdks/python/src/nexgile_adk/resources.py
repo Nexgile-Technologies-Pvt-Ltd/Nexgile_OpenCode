@@ -22,7 +22,7 @@ class Connection(Part):
 def connection(
     id: str,
     kind: Literal[
-        "http", "mcp", "a2a", "sql", "sharepoint", "servicenow", "worker", "documents", "app", "knowledge", "web", "sftp", "tables"
+        "http", "mcp", "a2a", "sql", "sharepoint", "servicenow", "worker", "documents", "app", "knowledge", "web", "sftp", "tables", "git"
     ],
     *,
     access: Literal["person", "itself"],
@@ -40,7 +40,7 @@ def connection(
     ``app`` says which one: ``connection("to-do", "app", app="todoist", access="itself")``. The kind ``knowledge`` is a knowledge base of the area, which many
     agents share: ``connection("rules", "knowledge", base="refund-rules", access="itself")``. ``test_documents`` are documents of this package
     that stand in for it when somebody tries a draft, and in tests. The kind ``web`` are the sites that the area allows, and ``sites`` names fewer of
-    them: ``connection("the-web", "web", sites=["customs.example.com"], access="itself")``. Where another system is, and with which account it is called, stands in the
+    them: ``connection("the-web", "web", sites=["customs.example.com"], access="itself")``. The kind ``git`` is a server of Git repositories. Where another system is, and with which account it is called, stands in the
     settings of the area.
     """
     used = Used()

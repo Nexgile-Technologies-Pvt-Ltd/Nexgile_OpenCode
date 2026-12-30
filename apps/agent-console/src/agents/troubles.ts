@@ -84,6 +84,7 @@ export const TROUBLES = [
   'search.no_pgvector',
   'secret.line_break',
   'secret.new_refused',
+  'secret.renew_soon',
   'secret.unreadable',
   'start.not_asked',
   'start.not_told',
@@ -93,6 +94,8 @@ export const TROUBLES = [
   'telemetry.away',
   'tools.changed',
   'tools.no_look',
+  'tries.asks',
+  'tries.over',
   'webhook.off',
   'worker.missing',
 ] as const
@@ -114,11 +117,12 @@ interface Repair {
 /** The page on which somebody repairs it, as its parts below the area. Null: that is done in the settings, or at another system. */
 export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): Repair | null {
   const [group] = code.split('.')
-  if ((code === 'record.wrong' || code === 'content.harm') && about.run) return { parts: ['runs', about.run], text: 'problems.to.run' }
+  if ((code === 'record.wrong' || code === 'content.harm' || group === 'tries') && about.run) return { parts: ['runs', about.run], text: 'problems.to.run' }
   if (group === 'release') return about.release ? { parts: ['releases', about.release], text: 'problems.to.release' } : { parts: ['releases'], text: 'problems.to.releases' }
-  if (group === 'budget') return { parts: ['cost', 'budgets'], text: 'problems.to.cost' }
+  if (group === 'budget') return { parts: ['limits'], text: 'problems.to.cost', feature: 'budgets' }
   if (group === 'alert') return { parts: ['alerts'], text: 'problems.to.alerts', feature: 'alerts' }
   if (group === 'channel') return { parts: ['channels'], text: 'problems.to.channels' }
+  if (code === 'secret.renew_soon' && about.named) return { parts: ['secrets', about.named], text: 'problems.to.secret', feature: 'connections' }
   // a new secret is one that somebody gave on a page, and there it has the name of its connection
   const connection = group === 'connection' || group === 'worker' ? about.connection : code === 'secret.new_refused' ? about.secret : undefined
   if (connection !== undefined) return { parts: ['connections', 'all', connection], text: 'problems.to.connection', feature: 'connections' }

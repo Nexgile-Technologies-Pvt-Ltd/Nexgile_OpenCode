@@ -74,6 +74,7 @@ describe('the request of the example package', () => {
         description: 'Read an invoice. It only reads.',
         input: { type: 'object', properties: { invoiceId: { type: 'string', minLength: 1, maxLength: 40 } }, required: ['invoiceId'], additionalProperties: false },
         title: 'Read an invoice',
+        place: 'Ledgerly, the finance system',
       },
     ])
     expect(agent.limits).toEqual({ costUsd: '0.22', tokens: null, modelCalls: 8, toolCalls: 5, activeMs: 300_000 })

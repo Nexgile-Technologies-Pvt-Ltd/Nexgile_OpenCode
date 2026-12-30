@@ -129,23 +129,29 @@ export function countLine(message: Pick<AgentChatMessage, 'stepCount' | 'failedS
   return t('specs.agent.chat.progress.sum.someFailed', { steps: t('specs.agent.chat.progress.sum.steps', { count }), count: failed })
 }
 
-/** How long the answer took, or takes so far: "2 min 10 s". */
-export function answerTime(message: Pick<AgentChatMessage, 'createdAt' | 'finishedAt'>, now: number, t: Words): string {
+/** When the work on an answer began: with the question, or when its workspace was free (TIM-4). */
+export function begunAt(message: Pick<AgentChatMessage, 'createdAt' | 'codeRead'>): string {
+  const wait = message.codeRead?.wait
+  return wait?.for === 'line' && wait.state === 'over' ? wait.at : message.createdAt
+}
+
+/** How long the answer took, or takes so far: "2 min 10 s". Its time in line for a workspace is not work. */
+export function answerTime(message: Pick<AgentChatMessage, 'createdAt' | 'finishedAt' | 'codeRead'>, now: number, t: Words): string {
   return durationWords(answerSeconds(message, now), t)
 }
-export function answerSeconds(message: Pick<AgentChatMessage, 'createdAt' | 'finishedAt'>, now: number): number {
-  return elapsedSeconds({ createdAt: message.createdAt, startedAt: null, finishedAt: message.finishedAt }, now)
+export function answerSeconds(message: Pick<AgentChatMessage, 'createdAt' | 'finishedAt' | 'codeRead'>, now: number): number {
+  return elapsedSeconds({ createdAt: begunAt(message), startedAt: null, finishedAt: message.finishedAt }, now)
 }
 
 /** When a step started, counted from the start of the answer: "0:07", "12:40", "1:02:03". */
-export function stepTime(message: Pick<AgentChatMessage, 'createdAt'>, step: Pick<AgentChatStep, 'startedAt'>): string {
+export function stepTime(message: Pick<AgentChatMessage, 'createdAt' | 'codeRead'>, step: Pick<AgentChatStep, 'startedAt'>): string {
   const s = stepSeconds(message, step)
   const two = (n: number) => String(n).padStart(2, '0')
   const minutes = Math.floor(s / 60)
   return minutes < 60 ? `${minutes}:${two(s % 60)}` : `${Math.floor(minutes / 60)}:${two(minutes % 60)}:${two(s % 60)}`
 }
-export function stepSeconds(message: Pick<AgentChatMessage, 'createdAt'>, step: Pick<AgentChatStep, 'startedAt'>): number {
-  return elapsedSeconds({ createdAt: message.createdAt, startedAt: null, finishedAt: step.startedAt }, 0)
+export function stepSeconds(message: Pick<AgentChatMessage, 'createdAt' | 'codeRead'>, step: Pick<AgentChatStep, 'startedAt'>): number {
+  return elapsedSeconds({ createdAt: begunAt(message), startedAt: null, finishedAt: step.startedAt }, 0)
 }
 
 // ── the to-do list ─────────────────────────────────────────────────────────

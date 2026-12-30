@@ -1,0 +1,236 @@
+/** GRD-1: the sets for SOC 2, ISO 27001 and PCI DSS: every point is in a list, and how it stands with settings, people and answers that get old. */
+import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import {
+  ABILITIES, answerOfPoint, AREA_FACT_IDS, type AreaFactId, type AreaSeen, askedTogether, bringsOf, changesOfWritten, findLawSet, howItStands, isWithin, LAW_SETS, type LawSetId, mayNotApply, nothingSeen, pointKey, pointsOfSet, proofIn, PROOFS, SIGN_IN,
+  type SetAnswer, stateOfRule, switchedOn, wantedOf, withSets, wordsAsked, wordsOfPoint, wordsOfRule, type WrittenRules, WrittenRulesSchema,
+} from '../index.ts'
+
+const NOW = '2026-12-30T10:00:00.000Z'
+type Standard = 'soc2' | 'iso-27001' | 'pci-dss'
+const STANDARDS: Standard[] = ['soc2', 'iso-27001', 'pci-dss']
+const TEXTS = JSON.parse(readFileSync(join(import.meta.dir, '../../../../shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
+const on = (...ids: LawSetId[]): WrittenRules => ids.reduce<WrittenRules>((rules, id) => switchedOn(rules, findLawSet(id)), {})
+const ruleOf = (set: LawSetId, id: string) => findLawSet(set).rules.find((rule) => rule.id === id)!
+const said = (id: string, answer: SetAnswer) => ({ [id]: answer })
+const upTo = (from: string, last: number): string[] => Array.from({ length: last }, (_, i) => `${from}.${i + 1}`)
+
+/**
+ * The tables of contents once more, counted by hand and not taken from the sets: how many points stand under each heading. SOC 2 is the document of the
+ * AICPA, ISO 27001 the list of its clauses and of its Annex A, and PCI DSS the standard and its appendices.
+ */
+const CONTENTS: Record<Standard, { count: number; headings: Record<string, number> }> = {
+  soc2: { count: 61, headings: { CC1: 5, CC2: 3, CC3: 4, CC4: 2, CC5: 3, CC6: 8, CC7: 5, CC8: 1, CC9: 2, A1: 3, C1: 2, PI1: 5, P1: 1, P2: 1, P3: 2, P4: 3, P5: 2, P6: 7, P7: 1, P8: 1 } },
+  'iso-27001': { count: 30 + 93, headings: { 4: 4, 5: 3, 6: 3, 7: 5, 8: 3, 9: 3, 10: 2, 'A.5': 37, 'A.6': 8, 'A.7': 14, 'A.8': 34 } },
+  'pci-dss': {
+    count: 279, headings: {
+      1.1: 2, 1.2: 8, 1.3: 3, 1.4: 5, 1.5: 1, 2.1: 2, 2.2: 7, 2.3: 2, 3.1: 2, 3.2: 1, 3.3: 3, 3.4: 2, 3.5: 1, 3.6: 1, 3.7: 9, 4.1: 2, 4.2: 2, 5.1: 2, 5.2: 3, 5.3: 5, 5.4: 1, 6.1: 2, 6.2: 4, 6.3: 3, 6.4: 3, 6.5: 6,
+      7.1: 2, 7.2: 6, 7.3: 3, 8.1: 2, 8.2: 8, 8.3: 11, 8.4: 3, 8.5: 1, 8.6: 3, 9.1: 2, 9.2: 4, 9.3: 4, 9.4: 7, 9.5: 1, '10.1': 2, 10.2: 2, 10.3: 4, 10.4: 3, 10.5: 1, 10.6: 3, 10.7: 3, 11.1: 2, 11.2: 2, 11.3: 2, 11.4: 7, 11.5: 2,
+      11.6: 1, 12.1: 4, 12.2: 1, 12.3: 4, 12.4: 2, 12.5: 3, 12.6: 3, 12.7: 1, 12.8: 5, 12.9: 2, '12.10': 7, 'A1.1': 4, 'A1.2': 3, 'A2.1': 3, 'A3.1': 4, 'A3.2': 6, 'A3.3': 3, 'A3.4': 1, 'A3.5': 1,
+    },
+  },
+}
+
+describe('each standard', () => {
+  test.each(STANDARDS)('%s: every point of its table of contents is there once, in one of the four lists, with our own words', (id) => {
+    const set = findLawSet(id)
+    const points = pointsOfSet(set)
+    const { count, headings } = CONTENTS[id]
+    expect(points.length).toBe(count)
+    expect(new Set(points.map((point) => point.id)).size).toBe(count)
+    for (const [heading, last] of Object.entries(headings)) for (const point of upTo(heading, last)) expect(set.points!.all.some((one) => one === point || one.startsWith(`${point}.`)), point).toBeTrue()
+    // nothing stands there that belongs under none of the headings, and no number is too high
+    for (const { id: point } of points) {
+      const heading = Object.keys(headings).filter((one) => point.startsWith(`${one}.`)).toSorted((a, b) => b.length - a.length)[0]
+      expect(heading, point).toBeDefined()
+      expect(Number(point.slice(heading!.length + 1).split('.')[0])).toBeLessThanOrEqual(headings[heading!]!)
+    }
+    for (const { id: point } of points) expect(TEXTS[wordsOfPoint(id, point)] ?? `no words for ${point}`).toMatch(/^[A-Z].{8,140}$/)
+    expect(Object.keys(TEXTS).filter((key) => key.startsWith(`studio.contentRules.sets.points.${id}.`)).length).toBe(count)
+  })
+
+  test.each(STANDARDS)('%s: a point is where its rules put it, and one without a rule is yours or has nothing to do with agents', (id) => {
+    const set = findLawSet(id)
+    for (const { id: point, list, rules } of pointsOfSet(set)) {
+      const by = new Set(rules.map((rule) => ruleOf(id, rule).held.by))
+      expect({ point, rules: rules.length > 0 }).toEqual({ point, rules: list === 'product' || list === 'to_set' || by.has('person') })
+      expect({ point, isSet: by.has('fact') || by.has('days') }).toEqual({ point, isSet: list === 'to_set' })
+      // a point that a rule meets is never one that nobody touches
+      if (rules.length > 0) expect(set.points!.notTouched.has(point), point).toBeFalse()
+      expect(answerOfPoint(point)).toMatch(/^p-[a-z0-9-]+$/)
+      expect(set.rules.some((rule) => rule.id === answerOfPoint(point))).toBeFalse()
+    }
+    // a rule names no point that the standard does not have, and none twice
+    for (const { id: rule, points = [], place } of set.rules) {
+      expect({ rule, unknown: points.filter((point) => !set.points!.all.includes(point)) }).toEqual({ rule, unknown: [] })
+      expect(points.length).toBeGreaterThan(0)
+      expect(new Set(points).size).toBe(points.length)
+      expect(place).toBe(points.join(', '))
+    }
+    expect([...set.points!.notTouched].filter((point) => !set.points!.all.includes(point))).toEqual([])
+    expect(new Set(set.points!.all.map(pointKey)).size).toBe(set.points!.all.length)
+  })
+
+  test.each(STANDARDS)('%s: at least 80 of 100 rules have a proof in the record, and the rest ask a person', (id) => {
+    const { rules } = findLawSet(id)
+    const proven = rules.filter(({ held, proof }) => held.by !== 'person' && proof.length > 0)
+    expect(proven.length / rules.length).toBeGreaterThanOrEqual(0.8)
+    expect(rules.filter((rule) => !proven.includes(rule)).map(({ held }) => held.by).filter((by) => by !== 'person')).toEqual([])
+  })
+
+  test.each([...LAW_SETS])('$id: every rule and what it asks for has words', (set) => {
+    for (const rule of set.rules) {
+      const keys = [wordsOfRule(set.id, rule, 'title'), wordsOfRule(set.id, rule, 'here'), ...wordsAsked(set.id, rule), ...(rule.held.by === 'person' || rule.held.by === 'groups' ? [wordsOfRule(set.id, rule, 'ask')] : []), ...('own' in rule.held ? [wordsOfRule(set.id, rule, 'own')] : [])]
+      expect({ rule: rule.id, without: keys.filter((key) => !TEXTS[key]) }).toEqual({ rule: rule.id, without: [] })
+    }
+  })
+
+  test('no ability stands there that no standard needs, and each number that a Runtime tells is asked for', () => {
+    const used = new Set(LAW_SETS.flatMap(({ rules }) => rules.filter(({ isShared }) => isShared).map(({ id }) => id)))
+    expect(Object.keys(ABILITIES).filter((id) => !used.has(id))).toEqual([])
+    const asked = new Set(LAW_SETS.flatMap(({ rules }) => rules.flatMap((rule) => wantedOf(rule, undefined)?.fact ?? [])))
+    expect(AREA_FACT_IDS.filter((id) => !asked.has(id))).toEqual([])
+    for (const id of AREA_FACT_IDS) expect(TEXTS[`studio.contentRules.sets.facts.${id}.repair`] ?? `no words for ${id}`).toMatch(/^[A-Z]/)
+  })
+})
+
+/** What an area says when everything is as the rules want it. */
+const RIGHT: Record<AreaFactId, number | null> = {
+  record_days: 365, session_hours: 8, idle_minutes: 15, plain_lines: 0, key_age_days: 40, secret_age_days: 12, access_key_days: 90, unused_keys: 0, unused_people: 0, administrators: 2, mixed_duties: 0, record_copies: 1, record_stream: 1,
+  alerts_on: 3, budgets_on: 1, files_unscanned: 0, network_limited: 1, clock_off_seconds: 0,
+}
+/** And a value for each of them that breaks a rule. */
+const WRONG: Record<AreaFactId, number | null> = {
+  record_days: 364, session_hours: 13, idle_minutes: null, plain_lines: 1, key_age_days: 366, secret_age_days: 366, access_key_days: null, unused_keys: 1, unused_people: 3, administrators: 1, mixed_duties: 1, record_copies: 0, record_stream: 0,
+  alerts_on: 0, budgets_on: 0, files_unscanned: 1, network_limited: 0, clock_off_seconds: 3,
+}
+const area = (name: string, over: Partial<AreaSeen['facts'] & object> = {}, more: Partial<AreaSeen> = {}): AreaSeen => {
+  const { record_days: keepsDays, ...facts } = { ...RIGHT, ...over }
+  return { name, keepsDays, facts, ...more }
+}
+const seen = (...areas: AreaSeen[]) => ({ ...nothingSeen(NOW), areas })
+
+describe('a rule about a setting, about people or about keys', () => {
+  const rules = STANDARDS.flatMap((set) => findLawSet(set).rules.filter(({ held }) => held.by === 'fact' || (held.by === 'days' && 'least' in held)).map((rule) => ({ set, rule, name: `${set}/${rule.id}` })))
+
+  test.each(rules)('$name: kept, not kept with the area that breaks it, and not known while one is silent', ({ rule }) => {
+    const { fact } = wantedOf(rule, undefined)!
+    const stands = (...areas: AreaSeen[]) => howItStands(rule, {}, undefined, seen(...areas))
+    expect(stands(area('Kiel, claims'))).toEqual({ state: 'kept', why: null, where: [] })
+    expect(stands(area('Kiel, claims'), area('Ulm, claims', { [fact]: WRONG[fact] }))).toEqual({ state: 'not_kept', why: rule.held.by === 'days' ? 'too_short' : 'not_so', where: ['Ulm, claims'] })
+    expect(stands(area('Kiel, claims'), { name: 'Ulm, claims', keepsDays: undefined })).toEqual({ state: 'not_known', why: 'area_not_told', where: ['Ulm, claims'] })
+    // one that is wrong counts more than one that is silent
+    expect(stands(area('Kiel, claims', { [fact]: WRONG[fact] }), { name: 'Ulm, claims', keepsDays: undefined }).state).toBe('not_kept')
+    expect(stands()).toEqual({ state: 'not_known', why: 'no_area', where: [] })
+  })
+
+  test('a number that is not as the rule wants it names its areas, and one of the organisation holds in its place', () => {
+    const rule = ruleOf('soc2', 'log-stays')
+    const half = area('Kiel, claims', { record_days: 180 })
+    expect(howItStands(rule, {}, undefined, seen(half))).toEqual({ state: 'not_kept', why: 'too_short', where: ['Kiel, claims'] })
+    expect(howItStands(rule, {}, said('log-stays', { says: 'yes', value: 180, words: 'Our own rule says six months.' }), seen(half)).state).toBe('kept')
+    expect(howItStands(rule, {}, said('log-stays', { says: 'yes', value: 181 }), seen(half)).state).toBe('not_kept')
+    expect(wantedOf(rule, said('log-stays', { says: 'yes', value: 180 }))).toEqual({ fact: 'record_days', bound: { least: 180 }, isOwn: true })
+    // PCI DSS names the number itself: nobody writes another one
+    expect(wantedOf(ruleOf('pci-dss', 'log-stays'), said('log-stays', { says: 'yes', value: 30 }))).toEqual({ fact: 'record_days', bound: { least: 365 }, isOwn: false })
+    expect(wantedOf(ruleOf('pci-dss', 'idle-minutes'), said('idle-minutes', { says: 'yes', value: 600 }))).toEqual({ fact: 'idle_minutes', bound: { most: 15 }, isOwn: false })
+    expect(wantedOf(ruleOf('soc2', 'records'.slice(0, -1)), undefined)).toBeNull()
+  })
+
+  test('without end is long enough for everything, and never short enough', () => {
+    expect([isWithin({ least: 365 }, null), isWithin({ most: 15 }, null), isWithin({ least: 1 }, 1), isWithin({ most: 0 }, 0), isWithin({ most: 0 }, 1)]).toEqual([true, false, true, true, false])
+  })
+
+  test('one that does not apply here, with a reason: also of a setting, never of the program or of a text', () => {
+    const answers = (id: string) => said(id, { says: 'not_ours', words: 'We have no files.' })
+    expect(howItStands(ruleOf('pci-dss', 'virus'), {}, answers('virus'), seen(area('Kiel, claims', { files_unscanned: 1 }))).state).toBe('not_ours')
+    expect(howItStands(ruleOf('pci-dss', 'log-ends'), {}, answers('log-ends'), seen(area('Kiel, claims', { record_days: null }))).state).toBe('not_ours')
+    expect(howItStands(ruleOf('pci-dss', 'cards'), {}, answers('cards'), seen()).state).toBe('not_kept')
+    expect(mayNotApply(ruleOf('pci-dss', 'cards'))).toBeFalse()
+    expect(mayNotApply(ruleOf('soc2', 'record'))).toBeFalse()
+  })
+})
+
+describe('a rule for texts', () => {
+  test('an area that does not take the rules of the organisation is named', () => {
+    const rules = on('pci-dss')
+    const stands = (...areas: AreaSeen[]) => howItStands(ruleOf('pci-dss', 'cards'), withSets(rules), rules.sets!['pci-dss']!.answers, seen(...areas))
+    expect(stands(area('Kiel, claims', {}, { takesRules: true }))).toEqual({ state: 'kept', why: null, where: [] })
+    expect(stands(area('Kiel, claims', {}, { takesRules: true }), area('Ulm, claims', {}, { takesRules: false }))).toEqual({ state: 'not_kept', why: 'rules_not_taken', where: ['Ulm, claims'] })
+  })
+
+  test('PCI DSS: the number of a card is hidden wherever it comes in, goes nowhere, and is kept nowhere', () => {
+    const { content } = withSets(on('pci-dss'))
+    expect([content?.places?.input?.card, content?.places?.from_outside?.card, content?.places?.to_model?.card, content?.places?.to_system?.card]).toEqual(['hide', 'hide', 'hide', 'refuse'])
+    expect(content?.notKept).toEqual(['card'])
+    // the own rules of the organisation cannot take it back, and a page says that it is different
+    expect(withSets({ ...on('pci-dss'), content: { notKept: ['iban'] } }).content?.notKept).toEqual(['card', 'iban'])
+    expect(changesOfWritten({}, on('pci-dss')).filter(({ part }) => part === 'not_kept')).toEqual([{ part: 'not_kept', what: 'card', before: null, after: 'yes' }])
+  })
+})
+
+describe('an answer that gets old', () => {
+  const rule = ruleOf('soc2', 'restore-tried')
+  const stands = (answer: SetAnswer, now = NOW) => howItStands(rule, {}, said('restore-tried', answer), nothingSeen(now)).state
+
+  test('counts for its time from the day on which it was done, or from the day of the answer', () => {
+    expect(rule.held).toEqual({ by: 'person', again: 92 })
+    expect(stands({ says: 'yes', on: '2026-12-01', at: NOW })).toBe('kept')
+    expect(stands({ says: 'yes', on: '2026-09-02', at: NOW })).toBe('old')
+    expect(stands({ says: 'yes', at: '2026-09-02T08:00:00.000Z' })).toBe('old')
+    // the day itself, to the moment
+    expect(stands({ says: 'yes', on: '2026-10-01' }, '2026-12-31T23:59:59.999Z')).toBe('kept')
+    expect(stands({ says: 'yes', on: '2026-10-01' }, '2027-01-01T00:00:00.000Z')).toBe('old')
+  })
+  test('a no stays a no, and one that is not our case does not get old', () => {
+    expect(stands({ says: 'no', on: '2020-01-01' })).toBe('not_kept')
+    expect(stands({ says: 'not_ours', on: '2020-01-01', words: 'We keep nothing.' })).toBe('not_ours')
+  })
+  test('a question of a law without such a time never gets old', () => {
+    expect(stateOfRule(ruleOf('gdpr', 'special'), {}, said('special', { says: 'yes', at: '2001-01-01T00:00:00.000Z' }), nothingSeen(NOW))).toBe('kept')
+  })
+})
+
+describe('several sets at once', () => {
+  test('two that want another number of the same: the strictest holds, and it is said who asks for what', () => {
+    const rules = on('soc2', 'pci-dss')
+    const own: WrittenRules = { sets: { ...rules.sets, soc2: { ...rules.sets!.soc2!, answers: said('log-stays', { says: 'yes', value: 180, words: 'Six months.' }) } } }
+    expect(askedTogether(rules).map(({ fact, holds }) => [fact, holds])).toEqual([['idle_minutes', { most: 15 }]])
+    expect(askedTogether(own).find(({ fact }) => fact === 'record_days')).toEqual({
+      fact: 'record_days', holds: { least: 365 }, asks: [{ set: 'pci-dss', rule: 'log-stays', bound: { least: 365 }, isOwn: false }, { set: 'soc2', rule: 'log-stays', bound: { least: 180 }, isOwn: true }],
+    })
+    expect(askedTogether(own).find(({ fact }) => fact === 'idle_minutes')?.asks.map(({ set }) => set)).toEqual(['pci-dss', 'soc2'])
+    // one that says that this is not its case asks for nothing
+    const not: WrittenRules = { sets: { ...rules.sets, soc2: { ...rules.sets!.soc2!, answers: said('idle-minutes', { says: 'not_ours', words: 'Nobody signs in.' }) } } }
+    expect(askedTogether(not)).toEqual([])
+    expect(askedTogether(on('soc2'))).toEqual([])
+  })
+  test('the laws ask along: six years for HIPAA', () => {
+    expect(askedTogether(on('pci-dss', 'hipaa', 'eu-ai-act')).find(({ fact }) => fact === 'record_days')?.asks.map(({ set, bound }) => [set, bound])).toEqual([['hipaa', { least: 2_192 }], ['pci-dss', { least: 365 }], ['eu-ai-act', { least: 183 }]])
+  })
+  test('what stands on a rule in all sets that are on is what its repair brings', () => {
+    const rule = ruleOf('soc2', 'alerts')
+    expect(bringsOf({}, 'soc2', rule)).toBe(2)
+    expect(bringsOf(on('soc2'), 'soc2', rule)).toBe(2)
+    expect(bringsOf(on('soc2', 'iso-27001', 'pci-dss'), 'soc2', rule)).toBe(2 + 1 + 2)
+    expect(bringsOf(on('gdpr'), 'gdpr', ruleOf('gdpr', 'ends'))).toBe(1)
+  })
+})
+
+test('what can be written for a point that has no rule fits into the rules of an organisation', () => {
+  const rules = on('soc2')
+  const answers = Object.fromEntries(pointsOfSet(findLawSet('soc2')).filter(({ list }) => list === 'yours').map(({ id }): [string, SetAnswer] => [answerOfPoint(id), { says: 'yes', words: 'In our handbook, chapter 4.', on: '2026-12-01' }]))
+  expect(Object.keys(answers).length).toBeGreaterThan(10)
+  expect(WrittenRulesSchema.safeParse({ sets: { soc2: { ...rules.sets!.soc2!, answers } } }).error?.issues ?? []).toEqual([])
+  const wrong = (answer: unknown) => WrittenRulesSchema.safeParse({ sets: { soc2: { ...rules.sets!.soc2!, answers: { 'log-stays': answer } } } }).error?.issues[0]?.path.at(-1)
+  expect([wrong({ says: 'yes', value: 0 }), wrong({ says: 'yes', value: 1.5 }), wrong({ says: 'yes', value: 36_501 }), wrong({ says: 'yes', on: '30.12.2026' }), wrong({ says: 'yes', value: 36_500, on: '2026-12-30' })]).toEqual(['value', 'value', 'value', 'on', undefined])
+})
+
+test('a proof is an event of the record, or stands in a table of its own', () => {
+  expect(Object.entries(PROOFS).filter(([, types]) => types.length === 0).map(([id]) => id)).toEqual(['lists', 'sign_ins'])
+  // a Runtime counts the sign-ins beside the record, under a word of their own
+  const at = '2026-12-01T08:00:00.000Z'
+  expect(proofIn('sign_ins', { events: [{ type: SIGN_IN, count: 412, first: at, last: at }], deletedRuns: 3, list: null })).toEqual({ state: 'there', count: 412, first: at, last: at })
+  expect(Object.values(PROOFS).flat()).not.toContain(SIGN_IN as never)
+})

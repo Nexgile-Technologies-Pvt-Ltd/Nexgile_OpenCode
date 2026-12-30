@@ -45,7 +45,7 @@ export type CaseData = {
   events?: Array<{ brings?: JsonObject }>
   memory: Array<{ about?: string; text: string }>
   kept: KeptData[]
-  start: Array<Array<{ address?: string; title: string; text: string; changed_at?: string; until?: string; for?: Json }>>
+  start: Array<Array<{ address?: string; key?: string; title: string; text: string; changed_at?: string; until?: string; for?: Json }>>
   expect: { actions: Array<{ with?: JsonObject }>; kept: Array<KeptData & { has_not?: Named<Json[]> }> }
 }
 
@@ -57,8 +57,10 @@ type Named<Value extends Json> = { [name: string]: Value }
 type KeptData = { key?: string; is?: Named<Json>; has?: Named<Json[]> }
 
 /** What a test cannot hold. A person reads a sentence about each. */
-export const NOT_IN_TEST = ['waited_for_event', 'no_known_end', 'file_without_text', 'long_file'] as const
+export const NOT_IN_TEST = ['waited_for_event', 'no_known_end', 'file_without_text', 'long_file', 'not_kept'] as const
 export type NotInTest = (typeof NOT_IN_TEST)[number]
+/** Why the knowledge base did not take a document of a step `keep-in-knowledge`. In a test it does, because each test has a base of its own whose owner says yes. */
+const NOT_KEPT: ReadonlySet<string> = new Set(['refused_by_owner', 'not_in_time', 'taken_out', 'base_deleted', 'base_not_open', 'person_not_allowed', 'kept_of_a_person', 'not_its_document', 'stands_outside', 'no_knowledge'])
 /** Why there can be no test of a run at all. */
 export const NO_TEST_OF = ['not_over', 'canceled', 'conversation', 'asked', 'no_workflow', 'too_much'] as const
 export type NoTestOf = (typeof NO_TEST_OF)[number]
@@ -99,6 +101,11 @@ export function buildCase(pkg: AgentPackage, seen: SeenCase, options: BuildOptio
 export function buildTalk(pkg: AgentPackage, seen: SeenCase, messages: readonly string[], options: BuildOptions): BuiltCase | { problem: NoTestOf } {
   const built = new Builder(pkg, seen, options).build()
   return 'problem' in built ? built : { ...built, data: { ...built.data, input: { messages: [...messages] } } }
+}
+
+interface FoundDocument {
+  shape: CaseShape['start'][number]['documents'][number]
+  data: CaseData['start'][number][number]
 }
 
 interface Both<Part extends 'kept' | 'memory' | 'answers' | 'events' | 'recorded' | 'others'> {
@@ -306,12 +313,12 @@ class Builder {
 
   /** The documents that were found, each with the parts of it that somebody has read. */
   private documents(calls: readonly Call[]): Array<{ shape: CaseShape['start'][number]; data: CaseData['start'][number] }> {
-    const byConnection = new Map<string, Map<string, { shape: CaseShape['start'][number]['documents'][number]; data: CaseData['start'][number][number] }>>()
+    const byConnection = new Map<string, Map<string, FoundDocument>>()
     for (const { event, end } of calls) {
       const read = event.tool.kind === 'read' ? this.pkg.reads[event.tool.id] : undefined
       const kind = read && this.pkg.connections?.connections[read.connection]?.kind
       if (!read || !kind || kind === 'documents' || !DOCUMENT_KINDS.has(kind) || !end || !('gave' in end)) continue
-      const found = byConnection.get(read.connection) ?? new Map<string, { shape: CaseShape['start'][number]['documents'][number]; data: CaseData['start'][number][number] }>()
+      const found = byConnection.get(read.connection) ?? new Map<string, FoundDocument>()
       byConnection.set(read.connection, found)
       // a browser gives one page, and everything else a list
       for (const one of Array.isArray(end.gave) ? end.gave : [end.gave]) {
@@ -334,7 +341,52 @@ class Builder {
         })
       }
     }
+    this.broughtBefore(byConnection)
     return [...byConnection].flatMap(([connection, found]) => (found.size === 0 ? [] : [{ shape: { connection, documents: [...found.values()].map(({ shape }) => shape) }, data: [...found.values()].map(({ data }) => data) }]))
+  }
+
+  /**
+   * Documents that steps `keep-in-knowledge` of this case met in a base because an earlier case had brought them: a test begins with them, under their
+   * keys. What this case has brought itself is not there at the beginning. Of one that nobody has read, the title is all that is known.
+   */
+  private broughtBefore(byConnection: Map<string, Map<string, FoundDocument>>): void {
+    const met: Array<{ at: number; connection: string; key: string; wasThere: boolean; title: string | null }> = []
+    for (const run of this.seen.runs) {
+      const connectionOf = (key: string): string | null => {
+        const step = this.stepOf(run, key)
+        return step?.kind === 'keep-in-knowledge' ? step.connection : null
+      }
+      for (const { key, state, output, problem, startedAt } of run.steps) {
+        const connection = connectionOf(key)
+        if (connection === null) continue
+        if (state === 'failed' && problem && NOT_KEPT.has(problem.code)) this.notes.add('not_kept')
+        if (state !== 'done' || typeof output !== 'object' || output === null || Array.isArray(output)) continue
+        const all = Array.isArray(output.documents) ? (output.documents as JsonObject[]) : [output]
+        // only a look says this
+        for (const one of all) if (typeof one.isThere === 'boolean') met.push({ at: startedAt.getTime(), connection, key: String(one.key), wasThere: one.isThere, title: typeof one.title === 'string' ? one.title : null })
+      }
+      for (const { at, event } of run.events) {
+        const connection = event.type === 'knowledge.kept' ? connectionOf(event.step) : null
+        if (event.type !== 'knowledge.kept' || connection === null) continue
+        for (const { key, title, wasThere } of event.documents) met.push({ at: at.getTime(), connection, key, wasThere, title })
+      }
+    }
+    const first = new Set<string>()
+    for (const { connection, key, wasThere, title } of met.sort((a, b) => a.at - b.at)) {
+      if (first.has(canonicalJson([connection, key]))) continue
+      first.add(canonicalJson([connection, key]))
+      const found = byConnection.get(connection) ?? new Map<string, FoundDocument>()
+      byConnection.set(connection, found)
+      const called = [title, ...met.filter((other) => other.connection === connection && other.key === key).map((other) => other.title)].filter((one) => one !== null)
+      // two documents may have one title, and only their keys tell them apart
+      const read = called.find((one) => found.has(one) && found.get(one)!.data.key === undefined)
+      if (!wasThere) {
+        if (read !== undefined) found.delete(read)
+        continue
+      }
+      const known = read === undefined ? { shape: {}, data: { title: called[0] ?? key, text: called[0] ?? key } } : found.get(read)!
+      found.set(read ?? canonicalJson([key]), { ...known, data: { key, ...known.data } })
+    }
   }
 
   // ── other packages ────────────────────────────────────────────────────────

@@ -12,7 +12,7 @@ import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { IDS } from '../../../shell/__tests__/fake-fetch'
 import { allCheckedOut, allReady, isTrustSummary, isWorkspaceStatus, needsTrust, openedAsItIs, platformPhaseOf, rememberOpened, runnerProblem, STARTUP_POLL_MS, STARTUP_SETTLED_POLL_MS, STARTUP_SLOW_MS, WorkspaceStartup, type StartupRunner } from '../startup-phases'
 import type { AgentsClient } from '../workspaces-store'
-import { workspace } from './fixtures'
+import { inLine, workspace } from './fixtures'
 
 const CH = RPC_CHANNELS.cloudWorkspace
 const words = en as Record<string, string>
@@ -150,6 +150,40 @@ describe('platform phase', () => {
     expect(model.getSnapshot().platform).toBe('running')
     expect(p.calls).toEqual([])
     expect(timers.planned()).toEqual([])
+  })
+
+  test('TIM-4: in line it is read as often, and its time and the word about a slow start begin when its turn has come', async () => {
+    const waits = { ...inState('stopped'), line: inLine().line }
+    const states = Array.from({ length: 200 }, () => waits as Workspace)
+    const { model, timers, crumbs } = startup([...states, inState('starting')])
+    await model.start()
+    expect([model.getSnapshot().platform, timers.planned()]).toEqual(['waits', [STARTUP_POLL_MS]])
+    await timers.advance(STARTUP_POLL_MS * 199)
+    expect([model.getSnapshot().platform, model.getSnapshot().openedAt]).toEqual(['waits', 0])
+    await timers.advance(STARTUP_POLL_MS)
+    expect([model.getSnapshot().platform, model.getSnapshot().openedAt]).toEqual(['starting', STARTUP_POLL_MS * 200])
+    expect(STARTUP_POLL_MS * 200).toBeGreaterThan(STARTUP_SLOW_MS)
+    expect(crumbs).toEqual([])
+    await timers.advance(STARTUP_SLOW_MS)
+    expect(crumbs).toHaveLength(1)
+  })
+
+  test('TIM-4: taken out of the line it is stopped, with Start; a refusal is thrown for the card', async () => {
+    const waits = { ...inState('stopped'), line: inLine().line } as Workspace
+    const calls: string[] = []
+    let refuse = false
+    const model = new WorkspaceStartup({ client: { call: (async (id: string) => {
+      calls.push(id)
+      if (refuse) throw new PlatformApiError({ status: 409, code: 'conflict' as never, message: 'x', routeId: id })
+      return { workspace: id === 'workspaces.stop' ? inState('stopped') : waits }
+    }) as AgentsClient['call'] }, orgId: IDS.acme, workspaceId: WS.id, setTimer: () => 0, clearTimer: () => {} })
+    await model.start()
+    refuse = true
+    await expect(model.leaveLine()).rejects.toThrow()
+    expect(model.getSnapshot().platform).toBe('waits')
+    refuse = false
+    await model.leaveLine()
+    expect([model.getSnapshot().platform, calls]).toEqual(['stopped', ['workspaces.get', 'workspaces.stop', 'workspaces.stop']])
   })
 
   test('polls workspaces.get every 2 s through pending, provisioning and starting, and stops once running', async () => {

@@ -1,0 +1,7 @@
+version: "1.0"
+areas: [letters]
+en: { title: Answering complaints, line: "Calm, clear, with a next step", when: "A customer is unhappy and waits for an answer" }
+de: { title: Beschwerden beantworten, line: "Ruhig, klar, mit nächstem Schritt", when: "Ein Kunde ist unzufrieden und wartet auf eine Antwort" }
+words: complaint complain unhappy angry sorry apology refund problem customer service beschwerde reklamation unzufrieden ärger entschuldigung kulanz
+changes:
+  - { version: "1.0", what: The first version }

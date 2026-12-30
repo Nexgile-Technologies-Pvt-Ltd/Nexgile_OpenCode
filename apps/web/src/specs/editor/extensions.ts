@@ -125,6 +125,8 @@ export interface SpecEditorSetup {
   onInvalidContent?: (error: Error) => void
   /** The document's id, for Insert EARS criterion's `/` entry (SPC-08); without it there is none. */
   documentId?: string
+  /** Whether `specs.full_depth` is on: requirements of a feature are written in full depth (DPH-1). */
+  fullDepth?: () => boolean
   /** SPC-17: images are uploaded to the document and attachment images checked before they load. */
   attachments?: SpecEditorAttachments
   /** SGN-2.2: a guest of this organisation reads it: links they could not open are drawn as text (`guest-links.ts`). */
@@ -474,7 +476,7 @@ function openRule(documentId: string, ruleId: string): void {
   showSpecSidePanel('feature-rules')
 }
 
-const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefused' | 'onLink' | 'documentId' | 'attachments'>) =>
+const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefused' | 'onLink' | 'documentId' | 'attachments' | 'fullDepth'>) =>
   Extension.create({
     name: 'specPageBehaviour',
     addProseMirrorPlugins() {
@@ -488,8 +490,11 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         // redraws the whole document.
         checkDecorationsPlugin(),
         ...(setup.kind === 'requirements' && setup.documentId ? [insertEarsSlashPlugin(setup.documentId)] : []),
+        ...(setup.kind === 'feature' && setup.documentId ? [insertEarsSlashPlugin(setup.documentId, undefined, () => setup.fullDepth?.() === true)] : []),
         // the criteria's numbers as the document has them, kept by every edit
         ...(setup.kind === 'requirements' ? [criterionNumbersPlugin()] : []),
+        // DPH-1: and those of the page of a feature
+        ...(setup.kind === 'feature' ? [criterionNumbersPlugin(() => setup.fullDepth?.() === true)] : []),
         // TST-1.3: each acceptance criterion's test count (empty until the checks place them and the counts are read)
         ...(COUNTED_KINDS.has(setup.kind) ? [criterionTestsPlugin(path => navigateShell(path))] : []),
         // DSI-4: the project's terms, underlined thinly in the reading view (empty until they are read)

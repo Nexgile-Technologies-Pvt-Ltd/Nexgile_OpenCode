@@ -20,6 +20,7 @@ import type { Browser, Page } from '@playwright/test'
 import type { Difference } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { FakeGithubHelpers, StartScriptedModel } from '../support/fixtures.ts'
+import { pageScroller } from '../support/page-scroller.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { startThreadsWithoutAsking } from '../support/scripted.ts'
 import { createReadyWorkspace, deleteWorkspaces } from '../support/workspace.ts'
@@ -187,7 +188,7 @@ const sheet = (page: Page) => page.locator('[data-side-sheet]')
 const next = (page: Page) => page.locator('[data-difference-next="after"]')
 const states = async (shop: BasketShop, ...numbers: number[]) => Promise.all(numbers.map(async (n) => (await differenceOf(shop, n)).state))
 /** How much of the page's own scroller stands below its fold. */
-const belowTheFold = (page: Page) => page.locator('main').evaluate((main) => main.scrollHeight - main.clientHeight)
+const belowTheFold = (page: Page) => pageScroller(page).evaluate((scroller) => scroller.scrollHeight - scroller.clientHeight)
 
 /** The shop and its differences, each found by the check of pull request 214 or by the nightly one. */
 async function shopWith(browser: Browser, build: SpecsTeamBuilder, fakeGithub: FakeGithubHelpers, what: (shop: BasketShop) => readonly NewDifference[]) {

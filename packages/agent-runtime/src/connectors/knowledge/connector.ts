@@ -26,7 +26,7 @@ import { dayOf } from '../../ledger/index.ts'
 import type { DocumentSearch, OutsideIndex, OutsideOfBases } from '../../search/index.ts'
 import { IndexAway, StoreProblem } from '../../search/stores/index.ts'
 import { personIn } from '../../people/testers.ts'
-import { type BaseRow, type FoundDocumentRow, getArea, getBase, getBaseDocument, readDocumentParts, type SearchSettings, startOfWork, type Store, versionAt, type VersionRow } from '../../store/index.ts'
+import { type AreaTx, type BaseRow, type FoundDocumentRow, getArea, getBase, getBaseDocument, getVersion, ownVersionOf, readDocumentParts, type SearchSettings, startOfWork, type StartOfWork, type Store, versionAt, type VersionRow } from '../../store/index.ts'
 import { CallFailure, outcomeOf, SIGN_IN_NEEDED } from '../failure.ts'
 import { foundOf, type ReadDocument } from '../found-documents.ts'
 import { type AboutRow, fromIndex, notesOf } from '../from-index.ts'
@@ -68,6 +68,12 @@ interface Open {
 }
 type Asking = { areaId: string; connection: string; forPerson: string | null; from?: { runId: string } }
 
+/** All of a work searches in the version that answered when it began, or in the one that has what the work itself has put into the base (KNW-10). */
+async function versionOf(tx: AreaTx, base: string, work: StartOfWork): Promise<VersionRow | null> {
+  const [began, own] = [await versionAt(tx, base, work.startedAt), await ownVersionOf(tx, base, work.id)]
+  return own !== null && own > (began?.number ?? 0) ? await getVersion(tx, base, own) : began
+}
+
 /** So much sooner ends the time of an index of the company than that of the whole read: what says then which system gave no answer is still heard. */
 const TO_SAY_IT_MS = 100
 
@@ -84,7 +90,7 @@ export function createKnowledgeConnector({ store, clock, search, outside, there 
         throw new CallFailure('refused', 'no_base', `There is no knowledge base "${id ?? connection}" in this area in which this work may search.`)
       }
       const index = outside?.of(areaId, base.id) ?? null
-      const version = index ? null : await versionAt(tx, base.id, work.startedAt)
+      const version = index ? null : await versionOf(tx, base.id, work)
       return { base, index, version, settings: index ? await settingsOutside(tx, base) : (version?.settings ?? null), reader: asker ? readerOf(asker) : NO_READER, day: dayOf(clock.now(), (await getArea(tx))!.timeZone) }
     }, 'bases.open')
 

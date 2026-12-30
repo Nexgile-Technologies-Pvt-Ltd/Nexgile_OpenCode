@@ -12,7 +12,7 @@
  * - A text stays a text until its small pen is pressed. A change shows at once and is stored behind it; one that was refused is named
  *   above the item, with what can be done about it, and the field shows what is stored.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Ban, Bot, FileText, GitPullRequest, Globe, Library, ListChecks, Paperclip, Pencil, Sparkles, Ticket, Zap } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ProjectModelWords, WorkItemComment, WorkItemDetail, WorkItemLine } from '@nexgile/platform-client'
@@ -152,17 +152,23 @@ function useEdited(text: EditedText) {
   const now = useTextEdit(text)
   const { open, setEdit } = now
   const back = () => focusSoon(() => (isFocusLost() ? document.querySelector<HTMLElement>(`[data-item-edit="${text.id}"], [data-item-say="${text.id}"], [data-item-add-field]`) : null))
+  // The box takes the focus as it is drawn, not a moment later: in Safari what had the focus before **Add a field** has it back by then
+  const isOpen = now.edit !== null
+  const isAsked = useRef(false)
+  useLayoutEffect(() => {
+    if (!isOpen || !isAsked.current) return
+    isAsked.current = false
+    const input = inputOf(text.id)
+    input?.setSelectionRange(input.value.length, input.value.length)
+    input?.focus()
+  }, [isOpen, text.id])
   return {
     text: { ...text, onSave: (next: string, version: number, saved: () => void) => text.onSave(next, version, () => { saved(); back() }) },
     now: { ...now, setEdit: (next: Parameters<typeof setEdit>[0]) => { setEdit(next); if (next === null) back() } },
-    isOpen: now.edit !== null,
+    isOpen,
     open: () => {
+      isAsked.current = true
       open()
-      focusSoon(() => {
-        const input = inputOf(text.id)
-        input?.setSelectionRange(input.value.length, input.value.length)
-        return input
-      })
     },
   }
 }

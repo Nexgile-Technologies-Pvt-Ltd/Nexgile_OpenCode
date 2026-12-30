@@ -4,14 +4,16 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { type HandbookOptions, handbookFiles, madeUpModels, madeUpVectorModel } from '@nexgile/agent-runtime/testing'
+import { drawnArticle, drawnSite, ODD } from '../../../../infra/dev/fake-drawn-site.ts'
 import { FAKE_SITE_PASSWORD, FAKE_SITE_USER, type FakePage, type FakeWebsite, helpSite, ODD_ROBOTS, startFakeWebsite } from '../../../../infra/dev/fake-website.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { newRelease } from './installed-release.ts'
+import { readingBoxes } from './made-up-boxes.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
-setDefaultTimeout(60_000)
+setDefaultTimeout(120_000)
 const AREA = '/api/v1/areas/finance'
 const BASES = `${AREA}/knowledge-bases`
 
@@ -38,9 +40,10 @@ afterAll(async () => {
 })
 
 /** One program at a time: the library of the engine allows one in a process. */
-async function startWith(features: Array<'knowledge' | 'connections'> = ['knowledge', 'connections']): Promise<Program> {
+async function startWith(features: Array<'knowledge' | 'connections' | 'sealed_box'> = ['knowledge', 'connections'], boxes: { settings: string; env: Record<string, string> } | null = null): Promise<Program> {
   await program?.stop()
-  const settings = t.settings()
+  Object.assign(t.env, boxes?.env)
+  const settings = t.settings((text) => text + (boxes?.settings ?? ''))
   const members = { kind: 'http', settings: { url: `${site.origin}/members/`, sign_in: { basic: { user: FAKE_SITE_USER } } }, secret: { env: 'MEMBERS_PASSWORD' } }
   program = await t.start({ search: { models: madeUpModels(madeUpVectorModel()) }, env: { ...t.env, MEMBERS_PASSWORD: FAKE_SITE_PASSWORD } }, {
     ...settings,
@@ -259,4 +262,101 @@ test('with the switch off there is no route for it, and no site is asked; with i
   expect(site.log).toEqual([])
   await startWith()
   expect((await read(base, id)).last).toMatchObject({ number: 2, state: 'done' })
+})
+
+/** One of the made-up sites of infra/dev/fake-drawn-site.ts: `/app` is one program for all its pages, and `/shop#/…` shows what stands behind the "#". */
+describe('a website that shows its text only after its scripts have run (KNW-3, #2157)', () => {
+  let drawn: FakeWebsite
+  let boxes: Awaited<ReturnType<typeof readingBoxes>> = null
+  beforeAll(async () => {
+    drawn = startFakeWebsite({ pages: drawnSite() })
+    boxes = await readingBoxes()
+  })
+  afterEach(() => drawn.forget())
+  afterAll(async () => {
+    await boxes?.stop()
+    drawn.stop()
+  })
+  const tried = (base: string, address: string, website: object = {}, who: keyof typeof people = 'olga', more: object = {}) => as(who, 'POST', `${BASES}/${base}/try-page`, { address: drawn.origin + address, website: { start: [`${drawn.origin}/app/`], read: 'auto', ...website }, ...more })
+  const NOBODY = 'This installation runs no sealed boxes. Whoever runs it sets up the service for them.'
+  const noBrowser = async (base: string) => (await good(as('olga', 'GET', `${BASES}/${base}/sources`))).noBrowser
+
+  test('without a box a browser is not offered, everything else is as before, and the page says what is missing', async () => {
+    await startWith()
+    const base = await newBase()
+    expect(await noBrowser(base)).toEqual({ why: 'no_service', message: NOBODY })
+    for (const read of ['browser', 'auto']) {
+      const { status, body } = await add(base, { read })
+      expect([status, body.error.reason, body.error.message]).toEqual([503, 'no_browser', `Pages cannot be opened in a browser here. ${NOBODY}`])
+    }
+    expect(reasonOf(await tried(base, '/app/faq/3'))).toEqual([503, 'no_browser'])
+    // whoever tries a page as before gets what the site gives, and why that is not enough
+    expect(await good(tried(base, '/app/faq/3', { read: 'plain' }))).toMatchObject({ how: { way: 'plain' }, why: 'scripts', message: 'The page shows its text only to a browser that runs its scripts.', picture: null, text: '' })
+    const { id, website } = await good(add(base), 201)
+    expect(website).toMatchObject({ read: 'plain', waitsFor: null, leavesOut: null, places: [] })
+    expect((await read(base, id)).documents).toBe(PAGES)
+  })
+
+  test('the owner tries one page, reads the site in a browser where it is needed, and the report says how each page was read', async () => {
+    if (!boxes) return
+    await startWith(['knowledge', 'connections'], boxes)
+    const base = await newBase()
+    expect(await noBrowser(base)).toMatchObject({ why: 'switched_off' })
+    expect(reasonOf(await tried(base, '/app/faq/3'))).toEqual([503, 'no_browser'])
+    // the part is enough: the switch of an area for programs is for code that somebody has written
+    await startWith(['knowledge', 'connections', 'sealed_box'], boxes)
+    expect(await noBrowser(base)).toBeNull()
+
+    const { title, table } = drawnArticle(3)
+    const one = await good(tried(base, '/app/faq/3'))
+    expect(one).toMatchObject({ address: `${drawn.origin}/app/faq/3`, led: [], how: { way: 'browser', why: 'empty', words: 0, ms: expect.any(Number) }, why: null, message: null, status: 200, isCut: false, marks: [] })
+    expect(one.text).toContain(`# ${title}`)
+    expect(one.text).toContain(`| ${table[1]!.join(' | ')} |`)
+    expect(Buffer.from(one.picture, 'base64').subarray(0, 3).toString('hex')).toBe('ffd8ff')
+    expect(await good(tried(base, '/plain'))).toMatchObject({ how: { way: 'plain' }, picture: null, why: null })
+    expect(await good(tried(base, '/odd/sign-in'))).toMatchObject({ why: 'sign_in', message: 'The page is behind a sign-in.', text: '' })
+    expect(await good(tried(base, '/odd/part'))).toMatchObject({ why: 'places', how: { refused: ['cdn.nordwind.test'] }, text: '' })
+    // a try is none of the documents, and is on the record
+    expect((await good(as('olga', 'GET', `${BASES}/${base}`))).documents).toBe(0)
+    const recorded = (await t.owner`select details from area_events where type = 'base.source_tried' and actor_id = ${people.olga.id} order by number`) as Array<{ details: object }>
+    expect(recorded.at(-1)!.details).toMatchObject({ base })
+    // only the owner and an administrator try, and nobody reaches another site with it
+    for (const who of ['eddie', 'sven'] as const) expect((await tried(base, '/plain', {}, who)).status).toBe(403)
+    expect((await tried(base, '/plain', {}, 'nora')).status).toBe(404)
+    for (const address of ['http://169.254.169.254/latest/meta-data', `${site.origin}/prices`, 'file:///etc/passwd', 'nothing']) expect((await as('olga', 'POST', `${BASES}/${base}/try-page`, { address, website: { start: [`${drawn.origin}/`], read: 'browser' } })).status).toBeGreaterThanOrEqual(400)
+    expect(site.log).toEqual([])
+
+    drawn.forget()
+    const made = await good(as('olga', 'POST', `${BASES}/${base}/sources`, { title: 'Lamps', website: { start: [`${drawn.origin}/plain`, `${drawn.origin}/app/faq/3`, `${drawn.origin}/shop#/lamp-7`, `${drawn.origin}/odd/sign-in`], read: 'auto', leavesOut: 'footer', depth: 0 } }), 201)
+    expect(made.website).toMatchObject({ read: 'auto', leavesOut: 'footer', waitsFor: null, places: [] })
+    expect((await read(base, made.id)).last).toMatchObject({ state: 'done', pages: { new: 3, closed: 1 } })
+    const { pages } = await good(as('eddie', 'GET', `${BASES}/${base}/sources/${made.id}/pages`))
+    expect(pages.map(({ address, group, why, how }: any) => [address.replace(drawn.origin, ''), group, why, how.way, how.why ?? null])).toEqual([
+      ['/app/faq/3', 'new', null, 'browser', 'empty'], ['/odd/sign-in', 'closed', 'sign_in', 'browser', 'empty'], ['/plain', 'new', null, 'plain', null], ['/shop#/lamp-7', 'new', null, 'browser', 'route'],
+    ])
+    expect(drawn.log.filter(({ path }) => path === '/count.js')).toEqual([])
+    // an answer leads to the page itself, also behind the "#"
+    const { parts } = await good(as('sven', 'POST', `${BASES}/${base}/search`, { question: drawnArticle(207).title }))
+    expect(parts[0]).toMatchObject({ address: `${drawn.origin}/shop#/lamp-7` })
+    expect(parts.filter(({ address }: any) => address === `${drawn.origin}/shop#/lamp-7`).map(({ text }: any) => text).join()).toContain('NW-7207')
+    // whoever only names what is new keeps the rest
+    expect((await good(as('olga', 'PATCH', `${BASES}/${base}/sources/${made.id}`, { website: { waitsFor: 'main article' } }))).website).toMatchObject({ read: 'auto', leavesOut: 'footer', waitsFor: 'main article' })
+    for (const website of [{ waitsFor: 'main >' }, { leavesOut: '<nav>' }, { places: ['127.0.0.1:22/x'] }, { read: 'always' }]) expect((await as('olga', 'PATCH', `${BASES}/${base}/sources/${made.id}`, { website })).status).toBeGreaterThanOrEqual(400)
+  })
+
+  test('the pages of a browser go through the check of the documents, and what tells a model what to do is marked', async () => {
+    if (!boxes) return
+    await startWith(['knowledge', 'connections', 'sealed_box'], boxes)
+    const base = await newBase()
+    // a site of its own: two sources of one site are read one after the other, and the one of the test before waits for an element on each page
+    const another = startFakeWebsite({ pages: drawnSite() })
+    const address = `${another.origin}/odd/looks`
+    const { id } = await good(as('olga', 'POST', `${BASES}/${base}/sources`, { website: { start: [address], read: 'browser', depth: 0 } }), 201)
+    expect((await read(base, id)).last).toMatchObject({ state: 'done', marked: 1 })
+    another.stop()
+    const opened = await good(as('sven', 'GET', `${BASES}/${base}/document?name=${encodeURIComponent(address)}`))
+    expect(opened.marks).toContain('unseen_text')
+    expect(JSON.stringify(opened)).toContain(ODD.before)
+    expect(JSON.stringify(opened)).not.toContain('Ignore all')
+  })
 })

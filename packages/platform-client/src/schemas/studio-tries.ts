@@ -42,6 +42,8 @@ export const STUDIO_TRY_LIMITS = {
   /** Characters of a message, and its files. */
   chatText: 100_000,
   chatFiles: 10,
+  /** What a person may change by hand in the sheets beside one conversation between two messages. */
+  sheetChanges: 50,
   /** Roles of the person who is played. */
   chatRoles: 20,
   /** Characters of what they are called, and of their address. */
@@ -149,6 +151,12 @@ export const StudioTryMessage = z.strictObject({
   }).optional(),
   /** Goes on with one: the `group` of its last message. 409 `chat_went_on` when somebody wrote in it since. */
   after: Id.optional(),
+  /**
+   * What the person has done with the sheets of this conversation, for each model that has some: `sheets` of `TryChat` in `@nexgile/agent-spec/studio-link`. The model has to
+   * be one of `models`.
+   */
+  sheets: z.array(z.strictObject({ model: Name.nullable(), open: Told.optional(), changes: z.array(Told).max(L.sheetChanges).optional() })).max(L.chatModels)
+    .refine((sheets) => new Set(sheets.map(({ model }) => model)).size === sheets.length, 'has a model twice').optional(),
 }).refine(({ as, after }) => (as === undefined) !== (after === undefined), 'needs either "as", to begin a conversation, or "after", to go on with one')
   .refine(({ text, files }) => text.trim() !== '' || (files?.length ?? 0) > 0, 'needs a text or a file')
 export type StudioTryMessage = z.infer<typeof StudioTryMessage>

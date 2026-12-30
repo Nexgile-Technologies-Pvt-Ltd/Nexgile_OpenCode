@@ -7,6 +7,7 @@ import type { StudioTryLook } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
+import { LEFT_OUT, SHOWN_FACTS } from '@nexgile/agent-spec/shown-before'
 import type { TryAsk, TryStep } from '@nexgile/agent-spec/studio-link'
 import { errorAnswer, fakeFetch, IDS } from '../../../shell/__tests__/fake-fetch'
 import { createWebPlatformClient } from '../../../shell/platform'
@@ -239,6 +240,25 @@ describe('a step', () => {
     expect(words(open({ more: 1 }))).toContain('1 more sentence is not shown.')
     expect(words(open({ without: 'provider_down' }))).toContain('could not be asked about every sentence')
   })
+  test('says whether what came in was something for its agent (GRD-5)', () => {
+    const open = (fit: object) => words(card({ key: 'read-letter', kind: 'agent', state: 'running', fit: { became: 'goes_on', sense: null, topics: null, ...fit } as never }))
+    const topics = (is: string, more: object = {}) => ({ topics: { is, names: ['Parcels', 'Invoices'], by: null, sure: null, without: null, ...more } })
+    expect(open(topics('all', { by: 'model' }))).toContain('about a topic of the agent: Parcels and Invoices. Judged by the model of the area.')
+    expect(open(topics('all', { by: 'meaning' }))).toContain('184 of the 200')
+    expect(open(topics('talk', { names: [] }))).toContain('That always goes on.')
+    expect(open({ ...topics('part'), became: 'part' })).toContain('The agent answers this part alone.')
+    expect(open({ ...topics('part'), became: 'held' })).toContain('takes no such text')
+    expect(open(topics('part'))).toContain('works on all of it')
+    expect(open({ ...topics('none'), became: 'held' })).toContain('about none of the topics of the agent, so it was not asked.')
+    expect(open(topics('none'))).toContain('The rule only notes it')
+    expect(open(topics('unknown', { without: 'not_set_up' }))).toContain('lets the agent answer it all the same')
+    expect(open({ ...topics('unknown'), became: 'held' })).toContain('The rule wants to know it')
+    expect(open({ sense: { why: 'broken', sure: '0.96' }, became: 'held' })).toContain('What came in says nothing: broken letters (0.96). So the agent was not asked.')
+    expect(open({ sense: { why: 'something_new', sure: '0.96' } })).toContain('something_new (0.96)')
+    // a newer Runtime knows more words
+    expect(open({ ...topics('something_new'), became: 'held' })).toContain('nothing for the agent, so it was not asked')
+    expect(open(topics('something_new'))).toContain('What came in is something for the agent.')
+  })
   const RULE = { rule: 'refund-allowed', by: 'table', row: 'paid', output: { value: { allowed: true, reason: 'The invoice is paid.' } } } as const
   const TOOL = { key: 't', kind: 'read', id: 'get-invoice', input: { value: { invoiceId: 'INV-7' } }, state: 'done', output: { value: { status: 'paid', amount: '1200.00' } }, problem: null } as const
   test('that is done is one line with what came of it, its time and its cost', () => {
@@ -352,7 +372,22 @@ describe('a question of a try', () => {
     expect(words(show({ ask: approval({ askedBy: 'content-check', because: null }) }))).toContain('The check of what goes in and out asks for it.')
     expect(words(show({ ask: approval({ askedBy: 'documents-check', because: null }) }))).toContain('It rests on documents, and nothing has held it to what approved ones say.')
     expect(words(show({ ask: approval({ askedBy: 'taken-back-check', because: null }) }))).toContain('It was done before, and a person took it back.')
+    expect(words(show({ ask: approval({ askedBy: 'system-check', because: null }) }))).toContain('The system wants a person to say yes first,')
     expect(words(show({ ask: approval({ because: null }) }))).toContain('asks for a yes every time')
+  })
+  test('what would come of a yes, before the input: the finished text, who gets it, who is left out and why', () => {
+    const shows = { as: null, parts: [{ to: 'Kim Example', title: 'Your offer ends <b>soon</b>', text: 'Dear Kim Example,', files: [] }], others: ['Lee Sample'], people: 2, records: null, leftOut: [{ name: 'Mo Muster', why: 'wants_none' }], facts: [{ kind: 'written_down_at', value: 'Opportunity 1182' }, { kind: 'from_template', value: 'Offer, last call' }] }
+    const page = show({ ask: approval({ shows }) })
+    for (const part of ['What goes out', 'To Kim Example', 'Your offer ends <b>soon</b>', 'Dear Kim Example,', 'In the same way to Lee Sample', 'Goes to 2 people', 'Left out: 1 person who does not want mail (Mo Muster)', 'Is written down at Opportunity 1182', 'From the template Offer, last call']) expect(words(page), part).toContain(part)
+    expect(page.indexOf('data-try-comes')).toBeLessThan(page.indexOf('data-try-value="would"'))
+    expect(page).not.toContain('<b>')
+    const changes = words(show({ ask: approval({ shows: { ...shows, parts: Array.from({ length: 200 }, (_, at) => ({ to: `Account ${at + 1}`, title: null, text: null, files: [] })), others: [], people: null, records: 200, leftOut: [], facts: [{ kind: 'goes_to', value: 'Lee Sample' }] } }) }))
+    for (const part of ['What it changes', 'Account 20, and 180 more', 'Changes 200 records', 'Belongs afterwards to Lee Sample']) expect(changes, part).toContain(part)
+    for (const why of LEFT_OUT) for (const count of [1, 2]) show({ ask: approval({ shows: { ...shows, leftOut: Array.from({ length: count }, () => ({ name: 'Mo', why })) } }) })
+    for (const kind of SHOWN_FACTS) show({ ask: approval({ shows: { ...shows, facts: [{ kind, value: '2027-01-21T08:00:00Z' }] } }) })
+    // a post stands under the name of the account
+    expect(words(show({ ask: approval({ shows: { ...shows, as: { name: 'Acme lamps', handle: '@acme-lamps' } } }) }))).toContain('It goes out as @acme-lamps.')
+    expect(show({ ask: approval() })).not.toContain('data-try-comes')
   })
   test('whether an agent may press something on its computer: what, why a person is asked, the form, and where it goes, and nothing of the page is markup', () => {
     const press = { for: 'buy', on: 'Order <b>now</b>', fields: [{ name: 'Pieces', value: '5' }, { name: 'Note', value: '<img src=x>' }], to: 'POST portal.example.test/orders', says: ['Really?'], address: 'https://portal.example.test/order' }

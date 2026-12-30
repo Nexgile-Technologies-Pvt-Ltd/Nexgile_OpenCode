@@ -5,11 +5,12 @@
 import { randomBytes } from 'node:crypto'
 import { type ContentNote, noteEvent, ofAnswer, saysSomething } from '../../content-checks/note.ts'
 import type { ApprovalRequest, AskedMail, AskedOutside, Json, JsonObject, NotAsked, QuestionRequest, RunScope } from '../../contracts/index.ts'
+import { fewestYes, howItStands, type HowItStands, isStillNeeded, type OneAsked } from '@nexgile/agent-spec/mails'
 import { signsIn } from '../../content-checks/signs.ts'
 import { type SealedSecret, sealSecret } from '../../secrets/stored.ts'
 import {
-  addOutside, addOutsideMail, addTrouble, endOutside, getOutsideDomain, getOutsideRules, isOfArea, listOutside, listOutsideMails, outsidePerson, packageBehind,
-  type ApprovalRow, type AreaTx, type InboxKind, type OutsideRow, type OutsideState, type QuestionRow,
+  addOutside, addOutsideMail, addTrouble, endOutside, getOutsideDomain, getOutsideRules, isOfArea, listOutside, listOutsideMails, noteCanSettle, noteOutsideWord, outsidePerson, packageBehind,
+  type ApprovalRow, type AreaTx, type InboxKind, type Kept, type OutsideRow, type OutsideState, type QuestionRow,
 } from '../../store/index.ts'
 import { type OutsideParts, type PeopleDeps, scopeOf } from '../deps.ts'
 import { addressOf, type Address } from './address.ts'
@@ -52,11 +53,11 @@ export async function lookedAt<R extends With>(deps: Pick<PeopleDeps, 'content' 
   if (!mail && !outside) return { request, note: null }
   const without = { request: rest as unknown as R, note: null }
   if (!deps.outside?.isOn(areaId)) return without
-  const words = { mail: mail ? { subject: mail.subject, text: mail.text } : null, people: (outside?.people ?? []).map(({ subject, text, page, fields }) => ({ subject, text, page, fields: fields ?? null })) }
+  const words = { mail: mail ? { subject: mail.subject, text: mail.text } : null, people: (outside?.people ?? []).map(({ subject, text, page, fields, facts }) => ({ subject, text, page, fields: fields ?? null, ...(facts && { facts }) })) }
   const { value, ...note } = await deps.content.check({ areaId, caseId, place: 'to_system', value: words as unknown as JsonObject, about: { run: runId } })
   // nobody can be asked whether it may leave: whoever decides that is in the area, and gets the question itself
   if (note.verdict !== 'pass') return { ...without, note }
-  const checked = withoutSigns(value) as unknown as { mail: Pick<AskedMail, 'subject' | 'text'> | null; people: Array<Pick<AskedOutside['people'][number], 'subject' | 'text' | 'page'> & { fields: AskedOutside['people'][number]['fields'] | null }> }
+  const checked = withoutSigns(value) as unknown as { mail: Pick<AskedMail, 'subject' | 'text'> | null; people: Array<Pick<AskedOutside['people'][number], 'subject' | 'text' | 'page' | 'facts'> & { fields: AskedOutside['people'][number]['fields'] | null }> }
   return {
     note,
     request: {
@@ -68,10 +69,10 @@ export async function lookedAt<R extends With>(deps: Pick<PeopleDeps, 'content' 
 }
 
 /** Writes down what the check has found in the words that leave, or in what somebody outside has written. */
-export async function noteLooked(deps: Pick<PeopleDeps, 'record'>, tx: AreaTx, row: Waiting, note: ContentNote | null, place: 'to_system' | 'input' = 'to_system'): Promise<void> {
+export async function noteLooked(deps: Pick<PeopleDeps, 'record'>, tx: AreaTx, row: Waiting, note: ContentNote | null, place: 'to_system' | 'input' = 'to_system', /** Of one of several. */ outsideId?: string): Promise<void> {
   if (note === null || !saysSomething(note)) return
   const { eventKey, event } = noteEvent(row.requestKey, place, place === 'input' ? ofAnswer(note) : note)
-  await deps.record.appendIn(tx, { scope: scopeOf(tx, row), eventKey: `${eventKey}:${place === 'input' ? 'outside' : 'mail'}`, actor: { kind: 'system' }, event })
+  await deps.record.appendIn(tx, { scope: scopeOf(tx, row), eventKey: `${eventKey}:${place === 'input' ? 'outside' : 'mail'}${outsideId === undefined ? '' : `:${outsideId}`}`, actor: { kind: 'system' }, event })
 }
 
 export interface Known {
@@ -82,6 +83,14 @@ export interface Known {
 
 /** Whom a question or an approval asks outside, with the words for each. The request of both has it at the same place. */
 export const outsideOf = async ({ store }: Pick<PeopleDeps, 'store'>, areaId: string, { request }: Pick<Waiting, 'request'>): Promise<AskedOutside> => ((await store.load(areaId, request)) as unknown as { outside: AskedOutside }).outside
+
+/** Somebody who was asked: as the request has them, or as a person of the area has added them. */
+export function personAt({ people }: AskedOutside, { place, given }: Pick<OutsideRow, 'place' | 'given'>): AskedOutside['people'][number] {
+  if (given === null) return people[place]!
+  const { like, group, ...own } = given
+  const { group: _, ...words } = people[like]!
+  return { ...words, ...own, ...(group !== undefined && { group }) }
+}
 
 /** The true addresses and names: an area can hide both, and then the request has their signs. Ask this outside of a transaction. */
 export async function addressesOf(deps: Pick<PeopleDeps, 'content'>, { areaId, caseId }: Pick<RunScope, 'areaId' | 'caseId'>, people: AskedOutside['people']): Promise<Known[]> {
@@ -123,30 +132,118 @@ export async function askOutside(deps: PeopleDeps, tx: AreaTx, row: Waiting, ask
   const { outside, record } = deps
   if (!outside) return false
   const pkg = await packageBehind(tx, row.runId)
-  const seen = new Set<string>()
-  const scope = scopeOf(tx, row)
+  const { enough } = asked
+  const ids = asked.people.map(() => Bun.randomUUIDv7())
+  const first = firstWithAddress(known)
+  const times = timesFor(asked, now, until)
   for (const [place, person] of asked.people.entries()) {
-    const one = known[place]!
-    const id = Bun.randomUUIDv7()
-    const address = one.to?.address.toLowerCase() ?? ''
-    const why = seen.has(address) && one.to ? 'twice' : await whyNotAsked(deps, tx, one, row, pkg)
-    seen.add(address)
-    await addOutside(tx, { id, about: kindOf(row), aboutId: row.id, place, at: now, endsAt: until, is: why === null ? { link: newLink(outside.keys, tx.area, id), remindAt: middle(now, until) } : { why } })
-    await record.appendIn(tx, {
-      scope, eventKey: `outside.asked:${id}:1`, actor: { kind: 'system' },
-      event: { type: 'outside.asked', v: 1, outsideId: id, about: kindOf(row), askedId: row.id, address: person.email, name: person.name, language: person.language, until: until.toISOString(), link: 1, by: null, refused: why },
+    const [one, id] = [known[place]!, ids[place]!]
+    const isTwice = first[place] !== place
+    const why = isTwice ? 'twice' : await whyNotAsked(deps, tx, one, row, pkg)
+    await addOutside(tx, {
+      id, about: kindOf(row), aboutId: row.id, place, at: now, endsAt: times.endsAt, is: why === null ? { link: newLink(outside.keys, tx.area, id), remindAt: times.remindAt } : { why },
+      ...(enough !== undefined && { enough, group: person.group }), ...(isTwice && { sameAs: ids[first[place]!]! }),
     })
+    await noteAsked({ record }, tx, row, { id, person, until: times.endsAt, link: 1, by: null, refused: why, ...(enough !== undefined && { group: person.group ?? null }) })
     if (why === null) await addOutsideMail(tx, { outsideId: id, kind: 'asked', linkNumber: 1 }, now)
     else await tellNotAsked(tx, pkg, why, one.to?.domain ?? '', now)
   }
-  return (await listOutside(tx, kindOf(row), row.id)).some(({ state }) => state === 'asked')
+  await lookWhetherEnough(tx, row)
+  return await isOpenOutside(tx, row)
+}
+
+export interface AskedNow {
+  id: string
+  person: AskedOutside['people'][number]
+  until: Date
+  link: number
+  by: string | null
+  refused: NotAsked | null
+  /** With one of these two it is one of several, or somebody who was added. */
+  group?: string | null
+  insteadOf?: string | null
+}
+export async function noteAsked({ record }: Pick<PeopleDeps, 'record'>, tx: AreaTx, row: Waiting, { id, person, until, link, by, refused, group, insteadOf }: AskedNow): Promise<void> {
+  const said = { type: 'outside.asked', outsideId: id, about: kindOf(row), askedId: row.id, address: person.email, name: person.name, language: person.language, until: until.toISOString(), link, by, refused } as const
+  await record.appendIn(tx, {
+    scope: scopeOf(tx, row), eventKey: `outside.asked:${id}:${link}`, actor: by === null ? { kind: 'system' } : { kind: 'person', id: by },
+    event: group === undefined && insteadOf === undefined ? { ...said, v: 1 } : { ...said, v: 2, group: group ?? null, insteadOf: insteadOf ?? null },
+  })
+}
+
+/** For each place the first one with the same address. One that is no address is nobody else's. */
+function firstWithAddress(known: readonly Known[]): number[] {
+  const seen = new Map<string, number>()
+  return known.map(({ to }, place) => {
+    const address = to?.address.toLowerCase()
+    if (address === undefined) return place
+    if (!seen.has(address)) seen.set(address, place)
+    return seen.get(address)!
+  })
+}
+
+/** The fewest people outside who have to say yes, for the record. Null: the first answer counts. */
+export function outsideNeeded(asked: AskedOutside | undefined, known: readonly Known[]): number | null {
+  if (asked?.enough === undefined) return null
+  const first = firstWithAddress(known)
+  return fewestYes(asked.enough, asked.people.filter((_, place) => asked.enough === 'each_group' || first[place] === place).map(({ group }) => ({ group: group ?? null })))
 }
 
 export const middle = (from: Date, to: Date): Date => new Date(from.getTime() + Math.floor((to.getTime() - from.getTime()) / 2))
+/** Until when a link is good that goes out now, and when its reader is reminded. `until`: nobody can answer longer than that. */
+export function timesFor({ remindMs, endMs }: Pick<AskedOutside, 'remindMs' | 'endMs'>, now: Date, until: Date): { endsAt: Date; remindAt: Date } {
+  const endsAt = endMs === undefined ? until : new Date(Math.min(until.getTime(), now.getTime() + endMs))
+  const remindAt = remindMs === undefined ? endsAt : new Date(now.getTime() + remindMs)
+  return { endsAt, remindAt: remindAt < endsAt ? remindAt : middle(now, endsAt) }
+}
 
-/** Whether somebody outside can still answer this. */
+// --- Several of them (STP-3) -----------------------------------------------------------------------------------------------------------------
+
+export interface Stands {
+  enough: NonNullable<OutsideRow['enough']>
+  /** Everybody who counts, each address once: whoever took the place of another one stands for both. */
+  all: OneAsked[]
+  how: HowItStands
+  /** Those who can still answer are enough to settle it. */
+  canSettle: boolean
+}
+
+/** How it stands among those outside, from their rows. Null: no rule says how many of them have to say yes, so the first answer counts. */
+export function standsOf(rows: readonly OutsideRow[]): Stands | null {
+  const enough = rows[0]?.enough ?? null
+  if (enough === null) return null
+  const byId = new Map(rows.map((one) => [one.id, one]))
+  const replaced = new Set(rows.flatMap(({ insteadOf }) => insteadOf ?? []))
+  /** The one who took the place of the first one with this address, if somebody did. */
+  const speaks = (one: OutsideRow): OutsideRow => {
+    const same = one.sameAs === null ? one : (byId.get(one.sameAs) ?? one)
+    const next = rows.find(({ insteadOf }) => insteadOf === same.id)
+    return next === undefined ? same : speaks(next)
+  }
+  const all = rows.filter(({ id, sameAs }) => !replaced.has(id) && (sameAs === null || enough === 'each_group')).map((one): OneAsked => {
+    const { said, state } = speaks(one)
+    return { group: one.group, is: said ?? (state === 'asked' ? 'open' : 'gone') }
+  })
+  return { enough, all, how: howItStands(enough, all), canSettle: howItStands(enough, all.map((one) => (one.is === 'open' ? { ...one, is: 'yes' } : one))).kind === 'reached' }
+}
+
+/** Keeps in the rows whether those who can still answer are enough: people of the area are asked while they are not. */
+export async function lookWhetherEnough(tx: AreaTx, row: Waiting): Promise<void> {
+  const stands = standsOf(await listOutside(tx, kindOf(row), row.id))
+  if (stands) await noteCanSettle(tx, kindOf(row), row.id, stands.canSettle)
+}
+
+/** After the word of one of several: with one of each group, the others of a settled group are asked no more. Returns how it stands. Null: the first answer counts. */
+export async function countOutside(deps: Pick<PeopleDeps, 'record'>, tx: AreaTx, row: Waiting, now: Date): Promise<HowItStands | null> {
+  const rows = await listOutside(tx, kindOf(row), row.id, { hold: true })
+  const stands = standsOf(rows)
+  if (stands?.how.kind === 'open') for (const one of rows) if (one.state === 'asked' && !isStillNeeded(stands.enough, one.group, stands.all)) await endOne(deps, tx, row, one, { state: 'not_needed' }, now)
+  return stands?.how ?? null
+}
+
+/** Whether those outside can still settle this. */
 export async function isOpenOutside(tx: AreaTx, row: Waiting): Promise<boolean> {
-  return (await listOutside(tx, kindOf(row), row.id)).some(({ state }) => state === 'asked')
+  return (await listOutside(tx, kindOf(row), row.id)).some(({ state, canSettle }) => state === 'asked' && canSettle)
 }
 
 /** Ends one invitation, with its event. Whoever got an email hears that their answer is not needed when it was taken back. */
@@ -157,15 +254,27 @@ export async function endOne(deps: Pick<PeopleDeps, 'record'>, tx: AreaTx, row: 
     actor: end.by !== undefined ? { kind: 'person', id: end.by } : end.state === 'closed' ? { kind: 'person', id: outsidePerson(one.id) } : { kind: 'system' },
     event: { type: 'outside.ended', v: 1, outsideId: one.id, result: end.state, by: end.by ?? null },
   })
-  if (end.state === 'taken_back' && (await listOutsideMails(tx, [one.id])).some(({ result, begun }) => result === 'sent' || (begun && result === null))) await addOutsideMail(tx, { outsideId: one.id, kind: 'taken_back', linkNumber: one.linkNumber }, now)
+  // one of several hears that it is settled. Where the first answer counts, nobody hears that somebody else was faster, as before
+  const tells = end.state === 'taken_back' ? end.state : end.state === 'not_needed' && one.enough !== null ? 'settled' : null
+  if (tells !== null && (await listOutsideMails(tx, [one.id])).some(({ result, begun }) => result === 'sent' || (begun && result === null))) await addOutsideMail(tx, { outsideId: one.id, kind: tells, linkNumber: one.linkNumber }, now)
+}
+
+/** What one of several has said, or that somebody does not answer the question. `kept`: the form and the reason, as they stand in the row. */
+export interface Word {
+  said: 'yes' | 'no'
+  answer: Json
+  reason: string | null
+  kept: Kept
 }
 
 /** They have answered. `address`: as the request has it, which can be a sign. */
-export async function answeredOutside(deps: Pick<PeopleDeps, 'record'>, tx: AreaTx, row: Waiting, one: OutsideRow, address: string, saw: string, now: Date): Promise<void> {
+export async function answeredOutside(deps: Pick<PeopleDeps, 'record'>, tx: AreaTx, row: Waiting, one: OutsideRow, address: string, saw: string, now: Date, word?: Word): Promise<void> {
   await endOutside(tx, one.id, { state: 'answered', at: now })
+  if (word) await noteOutsideWord(tx, { id: one.id, runId: row.runId }, { said: word.said, answer: word.kept })
+  const said = { type: 'outside.answered', outsideId: one.id, address, openedAt: (one.openedAt ?? now).toISOString(), saw } as const
   await deps.record.appendIn(tx, {
     scope: scopeOf(tx, row), eventKey: `outside.answered:${one.id}`, actor: { kind: 'person', id: outsidePerson(one.id) },
-    event: { type: 'outside.answered', v: 1, outsideId: one.id, address, openedAt: (one.openedAt ?? now).toISOString(), saw },
+    event: word ? { ...said, v: 2, about: kindOf(row), askedId: row.id, said: word.said, answer: word.answer, reason: word.reason } : { ...said, v: 1 },
   })
 }
 

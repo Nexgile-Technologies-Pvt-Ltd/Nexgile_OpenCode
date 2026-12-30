@@ -21,7 +21,7 @@ import { readOpenRuns, type FailedRun, type OpenRun } from './operator.ts'
 import { awayCode, awayCodeIn, NOT_KNOWN, patience, refusedCode, type Patiently } from './outage.ts'
 import { type Place, Room } from './room.ts'
 import { completeSettings, type CompleteSettings, type EngineNotice, type EngineSettings } from './settings.ts'
-import { PROGRAM_ROLE, StoreError } from '../store/index.ts'
+import { PROGRAM_ROLE, StoreError, storeError } from '../store/index.ts'
 import { EngineTables, HOLDERS_INDEX, LIBRARY_SCHEMA, PUT_ASIDE, type Retry } from './tables.ts'
 import { type KeptValue, sizeOf, Values } from './values.ts'
 import { Waits } from './waits.ts'
@@ -46,6 +46,8 @@ export type RunResult =
 
 /** How often the connection with the lock says something. Below every limit for an idle connection that anybody sets. */
 const LOCK_BEAT_MS = 1_000
+/** When the database is away for so long at a stop, the others find the runs of this one by themselves. */
+const AWAY_WHILE_CLOSING_MS = 3_000
 
 /**
  * Makes or changes the library's tables, after `migrateStore` has made ours. For the login of the owner: the program's may not.
@@ -154,7 +156,7 @@ export class PostgresEngine implements DurableEngine {
     this.tables = new EngineTables(this.pool, this.patiently)
     this.room = new Room(this.settings.mostHeldBytes, (runs) => this.tellWaiting(runs))
     this.values = new Values(this.settings.objects, this.settings.inlineBytes, this.patiently)
-    this.waits = new Waits(this.tables, clock, databaseUrl, lookEveryMs, workerId)
+    this.waits = new Waits(this.tables, clock, databaseUrl, lookEveryMs, workerId, (runId) => this.executions.get(runId)?.cancel())
     const onError = (part: string) => (err: unknown) => {
       const code = awayCode(err)
       if (code) onAway(err, code)
@@ -220,7 +222,7 @@ export class PostgresEngine implements DurableEngine {
     if (DBOS.isInitialized()) throw new Error('Another engine is open in this process, and the library allows one')
     this.state = 'open'
     try {
-      await this.launch()
+      await this.whileThere(this.launch(), this.settings.awayWhileOpeningMs)
     } catch (err) {
       await this.close()
       // The library, or our first query, finds that the tables are not there or not those of this version
@@ -266,6 +268,40 @@ export class PostgresEngine implements DurableEngine {
     this.aside.start()
   }
 
+  /**
+   * The library goes on asking a database that is away, without a limit. That is right for a run, which has nowhere else to go. For a start and a stop
+   * somebody waits: they give up when the database has been away for `limitMs`. How long the work itself takes does not count.
+   */
+  private async whileThere<T>(work: Promise<T>, limitMs: number): Promise<T> {
+    const away = Promise.withResolvers<never>()
+    let since: number | null = null
+    let isAsking = false
+    const ask = async (): Promise<void> => {
+      const asked = performance.now()
+      try {
+        await this.pool.query('select 1')
+        since = null
+      } catch (err) {
+        if (awayCode(err) === null) return
+        since ??= asked
+        if (performance.now() - since < limitMs) return
+        const known = storeError(err, 'the engine')
+        away.reject(known instanceof StoreError ? known : new StoreError('unreachable', 'The database does not answer (the engine).', { cause: err }))
+      }
+    }
+    const timer = setInterval(() => {
+      if (isAsking) return
+      isAsking = true
+      void ask().finally(() => { isAsking = false })
+    }, Math.min(1000, limitMs / 4))
+    try {
+      // it listens to both, so what fails later is no unhandled rejection
+      return await Promise.race([work, away.promise])
+    } finally {
+      clearInterval(timer)
+    }
+  }
+
   /** Rejects when the engine is not open, or when it could not reach the database for so long that the others take it for gone. */
   async check(): Promise<void> {
     this.mustBeOpen()
@@ -286,7 +322,7 @@ export class PostgresEngine implements DurableEngine {
     await Promise.all([this.workers.stop(), this.aside.stop()])
     try {
       await DBOS.deactivateEventReceivers()
-      await this.outside(() => DBOS.recoverWorkflows([this.settings.workerId]))
+      await this.whileThere(this.outside(() => DBOS.recoverWorkflows([this.settings.workerId])), AWAY_WHILE_CLOSING_MS)
       await this.tables.leave(this.settings.workerId)
     } catch {
       // The database is away: the others see that this worker is silent
@@ -346,10 +382,18 @@ export class PostgresEngine implements DurableEngine {
     if (status === null || OVER.has(status.status)) return
     await this.tables.keepCancel(runId, reason)
     await this.outside(() => DBOS.cancelWorkflow(runId))
-    this.executions.get(runId)?.cancel()
+    const here = this.executions.get(runId)
+    if (here) here.cancel()
+    else await this.tables.tellCancel(runId).catch(() => {})
     // it waits for room, and has nothing to do any more when there is some
     const place = this.atHome.get(runId)
     if (place?.state === 'waits') this.room.end(place, new LeftTheMemory())
+  }
+
+  /** The program that was at the last step of a run, also of a canceled one. Null: there is none, or it has not shown itself for a while and may be gone. */
+  programAt(runId: string): Promise<string | null> {
+    this.mustBeOpen()
+    return this.tables.programAt(runId, this.settings.deadAfterMs)
   }
 
   async status(runId: string): Promise<RunState | null> {

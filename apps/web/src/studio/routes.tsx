@@ -30,6 +30,9 @@ const ProjectPage = lazy(() => import('./project/ProjectPage'))
 const StudioStartPage = lazy(() => import('./start/StudioStartPage'))
 const RuntimesPage = lazy(() => import('./runtimes/RuntimesPage'))
 const HostedPage = lazy(() => import('./hosted/HostedPage'))
+const RealHostedPage = lazy(() => import('./hosted/real/RealHostedPage'))
+const HostedStatePage = lazy(() => import('./hosted/watch/StatePage'))
+const OperatorsPage = lazy(() => import('./hosted/watch/OperatorsPage'))
 const AllRuntimesPage = lazy(() => import('./all-runtimes/AllRuntimesPage'))
 const AgentsPage = lazy(() => import('./agents/AgentsPage'))
 const AgentPage = lazy(() => import('./agents/register/AgentPage'))
@@ -53,6 +56,12 @@ const NewTextPage = lazy(() => import('./texts/TextPage').then(({ NewTextPage: p
 const SkillsPage = lazy(() => import('./skills/SkillsPage'))
 const SkillFormPage = lazy(() => import('./skills/SkillFormPage'))
 const CompareSkillPage = lazy(() => import('./skills/ComparePage'))
+const SkillsAddressPage = lazy(() => import('./skills/from/AddressPage'))
+const ReadySkillsPage = lazy(() => import('./skills/ready/ReadyPage'))
+const NewerReadySkillPage = lazy(() => import('./skills/ready/ReadyNewerPage'))
+const SkillsTogetherPage = lazy(() => import('./skills/from/TogetherPage'))
+const NewerSkillPage = lazy(() => import('./skills/from/NewerPage'))
+const MailDesignPage = lazy(() => import('./mail-designs/DesignPage'))
 const TableLibraryPage = lazy(() => import('./table-library/LibraryPage'))
 const StudioTours = lazy(() => import('./tours/StudioTours'))
 const TextPage = lazy(() => import('./texts/TextPage').then(({ TextPage: page }) => ({ default: page })))
@@ -61,6 +70,12 @@ const TextPage = lazy(() => import('./texts/TextPage').then(({ TextPage: page })
 export function GivenProjectsPage() {
   const { t } = useTranslation()
   return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.gift.check.loading')} />}><CheckPage /></Suspense>
+}
+
+/** At an address of its own too, for the people at Nexgile who look after the hosted Runtimes of all organisations (RDY-8). */
+export function HostedRuntimesPage() {
+  const { t } = useTranslation()
+  return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.hosted.operators.loading')} />}><OperatorsPage /></Suspense>
 }
 
 /** The shared texts became the library of skills (LIB-2): with its switch, their addresses lead there. */
@@ -109,6 +124,10 @@ function StudioPage({ route }: { route: StudioRoute }) {
     case 'trial':
       // the page looks at its switch itself: operators of Nexgile see their part also where it is off
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.trial.loading')} />}><HostedPage /></Suspense>
+    case 'hosted':
+      return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.hosted.loading')} />}><RealHostedPage /></Suspense>
+    case 'hostedState':
+      return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.hosted.watch.loading')} />}><HostedStatePage /></Suspense>
     case 'allRuntimes':
       return <WithGap group="obs" loading={t('studio.allRuntimes.reading')}><AllRuntimesPage /></WithGap>
     case 'agents':
@@ -157,8 +176,20 @@ function StudioPage({ route }: { route: StudioRoute }) {
       return <WithGap group="lib" loading={t('studio.skills.loadingOne')}><SkillFormPage textId={route.textId} /></WithGap>
     case 'compareSkill':
       return <WithGap group="lib" loading={t('studio.skills.loadingOne')}><CompareSkillPage textId={route.textId} /></WithGap>
+    case 'skillsAddress':
+      return <WithGap group="lib" loading={t('studio.skills.loading')}><SkillsAddressPage /></WithGap>
+    case 'readySkills':
+      return <WithGap group="lib" loading={t('studio.skills.ready.loading')}><ReadySkillsPage readyId={route.readyId} /></WithGap>
+    case 'newerReadySkill':
+      return <WithGap group="lib" loading={t('studio.skills.from.next.loading')}><NewerReadySkillPage at={route.at} /></WithGap>
+    case 'skillsTogether':
+      return <WithGap group="lib" loading={t('studio.skills.from.together.loading')}><SkillsTogetherPage textId={route.textId} /></WithGap>
+    case 'newerSkill':
+      return <WithGap group="lib" loading={t('studio.skills.from.next.loading')}><NewerSkillPage textId={route.textId} /></WithGap>
     case 'tableLibrary':
       return <WithGap group="flw" loading={t('studio.tableLibrary.loading')}><TableLibraryPage tableId={route.tableId} /></WithGap>
+    case 'mailDesign':
+      return <WithGap group="flw" loading={t('studio.mailDesigns.readingOne')}><MailDesignPage key={route.designId} designId={route.designId} /></WithGap>
     case 'project':
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-6" label={t('studio.project.loading')} />}><ProjectPage key={route.projectId} projectId={route.projectId} view={route.view} /></Suspense>
     case 'notFound':

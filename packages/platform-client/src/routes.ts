@@ -60,6 +60,7 @@ import { SPECS_PROJECT_DOCS_ROUTES } from './schemas/specs-project-docs.ts'
 import { SPECS_DESIGN_DOCS_ROUTES } from './schemas/specs-design-docs.ts'
 import { SPECS_TEMPLATE_ROUTES } from './schemas/specs-templates.ts'
 import { SPECS_PARITY_ROUTES } from './schemas/specs-parity.ts'
+import { SPECS_PAST_WORK_ROUTES } from './schemas/specs-past-work.ts'
 import { SPECS_TRANSITION_ROUTES } from './schemas/specs-transition.ts'
 import { SPECS_CLOSING_ROUTES } from './schemas/specs-closing.ts'
 import { SPECS_PRODUCT_MERGE_ROUTES } from './schemas/specs-product-merges.ts'
@@ -71,10 +72,14 @@ import { SPECS_RULE_VERDICT_ROUTES } from './schemas/specs-rule-verdicts.ts'
 import { SPECS_RULE_SAMPLE_ROUTES } from './schemas/specs-rule-samples.ts'
 import { SPECS_OLD_SYSTEM_FILE_ROUTES } from './schemas/specs-old-system-files.ts'
 import { SPECS_WORD_CHANGE_ROUTES } from './schemas/specs-word-changes.ts'
+import { SPECS_VALUE_CHANGE_ROUTES } from './schemas/specs-value-changes.ts'
 import { SPECS_OLD_SYSTEM_ROUTES } from './schemas/specs-old-system.ts'
 import { SPECS_FORK_ROUTES } from './schemas/specs-forks.ts'
 import { SPECS_COMPARISON_ROUTES } from './schemas/specs-comparisons.ts'
 import { SPECS_RECOVERY_ROUTES } from './schemas/specs-recovery.ts'
+import { SPECS_RECOVERY_TREE_ROUTES } from './schemas/specs-recovery-tree.ts'
+import { SPECS_RECOVERY_REPORT_ROUTES } from './schemas/specs-recovery-report.ts'
+import { SPECS_PAGES_TO_TAKE_ROUTES } from './schemas/specs-pages-to-take.ts'
 import { SPECS_CONNECTION_ROUTES } from './schemas/specs-connections.ts'
 import { SPECS_DESIGN_MAP_ROUTES } from './schemas/specs-design-map.ts'
 import { SPECS_CONTENTS_ROUTES } from './schemas/specs-contents.ts'
@@ -91,6 +96,8 @@ import { SPECS_QUALITY_ROUTES } from './schemas/specs-quality.ts'
 import { SPECS_CONTROL_ROUTES } from './schemas/specs-controls.ts'
 import { SPECS_DEMAND_ROUTES } from './schemas/specs-demands.ts'
 import { SPECS_TOPIC_ROUTES } from './schemas/specs-topics.ts'
+import { SPECS_REQUIREMENT_CASE_ROUTES } from './schemas/specs-requirement-cases.ts'
+import { SPECS_PAGE_DEPTH_ROUTES } from './schemas/specs-page-depth.ts'
 import { SPECS_SCOPE_ROUTES } from './schemas/specs-scope.ts'
 import { SPECS_VARIANT_ROUTES } from './schemas/specs-variants.ts'
 import { SPECS_GOALS_ROUTES } from './schemas/specs-goals.ts'
@@ -98,6 +105,7 @@ import { SPECS_QUESTION_SET_ROUTES } from './schemas/specs-question-sets.ts'
 import { SPECS_SKILLS_ROUTES } from './schemas/specs-skills.ts'
 import { SPECS_FEATURE_ROUTES } from './schemas/specs-features.ts'
 import { SPECS_RETIREMENT_ROUTES } from './schemas/specs-retirement.ts'
+import { SPECS_ROOM_ROUTES } from './schemas/specs-room.ts'
 import { SPECS_API_CALLER_ROUTES } from './schemas/specs-api-callers.ts'
 import { SPECS_CONTRACT_ROUTES } from './schemas/specs-contracts.ts'
 import { SPECS_FEATURE_RULE_ROUTES } from './schemas/specs-feature-rules.ts'
@@ -123,6 +131,8 @@ import { SPECS_RELEASE_FIXES_ROUTES } from './schemas/specs-release-fixes.ts'
 import { SPECS_RELEASES_ROUTES } from './schemas/specs-releases.ts'
 import { SPECS_TESTS_ROUTES } from './schemas/specs-tests.ts'
 import { SPECS_AUTOMATION_NOTE_ROUTES } from './schemas/specs-automation-notes.ts'
+import { SPECS_AUTOMATION_OFFER_ROUTES } from './schemas/specs-automation-offers.ts'
+import { CONNECTION_TRY_ROUTES } from './schemas/specs-connection-tries.ts'
 import { SPECS_AUTOMATION_OVERVIEW_ROUTES } from './schemas/specs-automation-overview.ts'
 import { SPECS_SKILL_PROPOSAL_ROUTES } from './schemas/specs-skill-proposals.ts'
 import { SPECS_AUTOMATIONS_ROUTES } from './schemas/specs-automations.ts'
@@ -189,6 +199,7 @@ import { SPECS_THEME_CASES_ROUTES } from './schemas/specs-theme-cases.ts'
 import { SPECS_THEME_VERDICT_ROUTES } from './schemas/specs-theme-verdicts.ts'
 import { SPECS_THEME_ANSWER_ROUTES } from './schemas/specs-theme-answers.ts'
 import { SSO_ROUTES } from './schemas/sso.ts'
+import { WORKSPACE_LINE_ROUTES } from './schemas/workspace-line.ts'
 import { WORKSPACE_ROUTES } from './schemas/workspaces.ts'
 // PLT-15: the runner routes of the internal listener; their schemas stay under the `/internal` subpath.
 import { RUNNER_ROUTES } from './internal/routes.ts'
@@ -218,6 +229,7 @@ export const ROUTES = {
   ...GIT_IDENTITY_ROUTES,
   ...REPOSITORY_ROUTES,
   ...WORKSPACE_ROUTES,
+  ...WORKSPACE_LINE_ROUTES,
   ...CODE_INDEX_ROUTES,
   ...CODE_REPOSITORIES_ROUTES,
   ...SPECS_ROUTES,
@@ -250,12 +262,17 @@ export const ROUTES = {
   ...SPECS_TRANSITION_ROUTES,
   ...SPECS_CUTOVER_ROUTES,
   ...SPECS_RECOVERY_ROUTES,
+  ...SPECS_RECOVERY_TREE_ROUTES,
+  ...SPECS_RECOVERY_REPORT_ROUTES,
+  ...SPECS_PAGES_TO_TAKE_ROUTES,
   ...SPECS_RECHECK_ROUTES,
   ...SPECS_OLD_SPECS_ROUTES,
   ...SPECS_CODE_SORTS_ROUTES,
+  ...SPECS_PAST_WORK_ROUTES,
   ...SPECS_RULE_VERDICT_ROUTES,
   ...SPECS_RULE_SAMPLE_ROUTES,
   ...SPECS_WORD_CHANGE_ROUTES,
+  ...SPECS_VALUE_CHANGE_ROUTES,
   ...SPECS_OLD_SYSTEM_FILE_ROUTES,
   ...SPECS_OLD_SYSTEM_ROUTES,
   ...SPECS_FORK_ROUTES,
@@ -274,6 +291,8 @@ export const ROUTES = {
   ...SPECS_DEMAND_ROUTES,
   ...SPECS_CONTROL_ROUTES,
   ...SPECS_TOPIC_ROUTES,
+  ...SPECS_REQUIREMENT_CASE_ROUTES,
+  ...SPECS_PAGE_DEPTH_ROUTES,
   ...SPECS_SCOPE_ROUTES,
   ...SPECS_GOALS_ROUTES,
   ...SPECS_VARIANT_ROUTES,
@@ -283,6 +302,7 @@ export const ROUTES = {
   ...SPECS_CONNECTION_ROUTES,
   ...SPECS_DESIGN_MAP_ROUTES,
   ...SPECS_RETIREMENT_ROUTES,
+  ...SPECS_ROOM_ROUTES,
   ...SPECS_CONTRACT_ROUTES,
   ...SPECS_API_CALLER_ROUTES,
   ...SPECS_FEATURE_RULE_ROUTES,
@@ -320,6 +340,8 @@ export const ROUTES = {
   ...SPECS_RELEASE_FIXES_ROUTES,
   ...SPECS_AUTOMATIONS_ROUTES,
   ...SPECS_AUTOMATION_NOTE_ROUTES,
+  ...SPECS_AUTOMATION_OFFER_ROUTES,
+  ...CONNECTION_TRY_ROUTES,
   ...SPECS_AUTOMATION_OVERVIEW_ROUTES,
   ...SPECS_SKILL_PROPOSAL_ROUTES,
   ...HANDOVER_ROUTES,

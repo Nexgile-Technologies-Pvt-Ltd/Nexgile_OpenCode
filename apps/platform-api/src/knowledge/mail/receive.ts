@@ -6,7 +6,7 @@
  * In this order: the address → the switch → who sent it (sender.ts) → whether they may add files to the project, by the
  * confirmed address of their account → an email that came before is taken again and nothing happens → 50 a day for each
  * person → the limits of files. An email that is refused leaves nothing here but a count and a reason: whoever sent it hears
- * from their mail server that it was not taken, and not why.
+ * from their mail server that it was not taken, and not why. How often each reason was, whoever tries it with a real mailbox sees (SWI-2, try.ts).
  *
  * The file is the person's who sent it, as if they had uploaded it, and counts as a conversation (SRC-16): what somebody
  * said, on the day of the email.
@@ -20,6 +20,7 @@ import type { ObjectsService, ServerUploadRef } from '../../modules/storage/obje
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter } from '../../observability/metrics.ts'
 import { knowledgeActionsAt, memberByAddress } from '../authz.ts'
+import { noteRefusal } from '../../specs/connection-tries/refusals.ts'
 import { checkLimits, insertVersion, lockKnowledge, nextVersion, recordAdded, usageOf, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
 import { withoutAddresses } from '@nexgile/file-readers/email-addresses'
 import { ownerRefOf } from '../object-ref.ts'
@@ -81,8 +82,10 @@ interface Place {
 }
 
 export async function receiveMail(deps: MailDeps, mail: IncomingMail): Promise<MailResult> {
-  const answer = (result: MailResult, at?: Place): MailResult => {
+  const answer = async (result: MailResult, at?: Place): Promise<MailResult> => {
     deps.mails?.inc({ result })
+    // too many at once come again by themselves
+    if (at && !isTaken(result) && !isForLater(result)) await noteRefusal(deps.db, mail.log, at.orgId, 'mail', result, deps.now())
     mail.log[isTaken(result) ? 'info' : 'warn']('Email to a project', { event: 'knowledge.mail', result, ...(at ? { org_id: at.orgId, project_id: at.projectId } : {}) })
     return result
   }

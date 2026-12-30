@@ -23,6 +23,7 @@ type Run = Answer<'runs.get'>
 export const EFFECTS: Record<string, TextKey> = {
   action_unknown: 'runs.again.action_unknown',
   approval_refused: 'runs.again.approval_refused',
+  budget_over: 'runs.again.budget_over',
   budget_reached: 'runs.again.budget_reached',
   data_changed: 'runs.again.data_changed',
   no_answer: 'runs.again.no_answer',
@@ -87,6 +88,7 @@ export function AgainButton({ area, known, times, onDone }: RunAgainProps) {
         {['agent', 'improve'].includes(kind) && <p>{t('runs.again.agent')}</p>}
         {kind === 'plan' && <p>{t('runs.again.plan')}</p>}
         {kind === 'computer' && <p>{t('runs.again.computer')}</p>}
+        {kind === 'workbench' && <p>{t('runs.again.workbench')}</p>}
         {effect && <p>{t(effect)}</p>}
         {effect === 'runs.again.action_unknown' && (
           <p>

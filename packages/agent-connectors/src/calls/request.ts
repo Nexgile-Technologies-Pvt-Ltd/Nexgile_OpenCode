@@ -2,12 +2,15 @@
  * The request of one call, from the description of the system and the values of the call. It is only made here: who sends it, with which
  * sign-in and within which limits, is the business of the Runtime.
  */
+import { asXml, elementOf, XmlValueError } from '@nexgile/agent-spec/xml'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { type ActionDescription, type AppDescription, type AppRequest, type BodyForm, isFilePart } from '../schema/index.ts'
 import { BadInput, filled, filledLine, type CallValues } from './fill.ts'
 
 /** What is sent when files are in it. They stand here with their numbers: only the Runtime has their bytes, and says their types. */
 export type BodyWithFiles = { file: string } | { form: FormPart[] }
+/** What stands inside of the body of a SOAP message. The Runtime writes the envelope, because the token stands in it. */
+export interface SoapCall { soap: string; space: string; session: readonly [string, string] }
 export type FormPart = { name: string; text: string } | { name: string; file: string }
 
 export interface MadeRequest {
@@ -17,9 +20,11 @@ export interface MadeRequest {
   /** Behind that address, with percent signs where they belong. */
   path: string
   query: Array<[string, string]>
+  /** What stands behind the "?", for a system that has signs of its own there (`address_signs`). Without it, whoever sends the request writes `query` as every address has it. */
+  search?: string
   headers: Record<string, string>
   /** As it goes over the line. Null: nothing is sent. */
-  body: string | BodyWithFiles | null
+  body: string | BodyWithFiles | SoapCall | null
 }
 
 /** The words of ours become the signs of the system. */
@@ -32,20 +37,22 @@ export function withCodes(codes: ActionDescription['codes'], input: JsonObject):
 }
 
 /** Throws `BadInput` when the input does not make a request. `app`: what the system wants in every request. `more`: names behind "?" or in the body that ask for a page. */
-export function requestOf({ headers: always }: Pick<AppDescription, 'headers'>, request: AppRequest, values: CallValues, more: PageAsk = {}): MadeRequest {
+export function requestOf({ headers: always, soap, address_signs: signs }: Pick<AppDescription, 'headers' | 'soap' | 'address_signs'>, request: AppRequest, values: CallValues, more: PageAsk = {}): MadeRequest {
   const { method, at = 'api', path, query = {}, headers_else = {}, body, as = 'json' } = request
   const headers = { ...always, ...request.headers }
-  const asked = { ...(filled(query, values) as JsonObject | undefined), ...more.query }
+  const asked = { ...(filled(query, signs ? inSigns(values) : values) as JsonObject | undefined), ...(signs ? signsOf(more.query ?? {}) : more.query) }
+  const pairs = Object.entries(asked).flatMap(([name, value]) => pairsOf(name, value))
   const made = body === undefined && more.body === undefined ? undefined : withPage(filled(body ?? {}, values), more.body)
-  const written = made === undefined ? null : bodyOf(made, as)
+  const written = made === undefined ? null : as === 'soap' ? soapCall(made as JsonObject, soap) : bodyOf(made, as)
   return {
     method,
     at,
-    path: pathOf(path, values.input),
-    query: Object.entries(asked).flatMap(([name, value]) => pairsOf(name, value)),
+    path: pathOf(path, values.input, signs ? escaped : encodeURIComponent),
+    query: signs ? pairs.map(([name, value]) => [name, decodeURIComponent(value)]) : pairs,
+    ...(signs && pairs.length > 0 && { search: pairs.map(([name, value]) => `${escaped(name)}=${value}`).join('&') }),
     headers: {
-      accept: 'application/json',
-      ...(typeof written === 'string' && as !== 'file' && as !== 'multipart' && { 'content-type': TYPES[as] }),
+      accept: as === 'soap' ? 'text/xml' : 'application/json',
+      ...(typeof written === 'string' && as !== 'file' && as !== 'multipart' && as !== 'soap' && { 'content-type': TYPES[as] }),
       ...Object.fromEntries(Object.entries(headers).flatMap(([name, value]) => {
         const said = filled(value, values) ?? (Object.hasOwn(headers_else, name) ? headers_else[name] : undefined)
         return said === undefined ? [] : [[name.toLowerCase(), String(said)]]
@@ -54,6 +61,13 @@ export function requestOf({ headers: always }: Pick<AppDescription, 'headers'>, 
     body: written,
   }
 }
+
+/** Rest.li 2.0 has brackets, commas and colons for lists and objects in an address. So in a value they are written with percent signs, and the quote too. */
+const escaped = (text: string): string => encodeURIComponent(text.toWellFormed()).replace(/[()'*!]/g, (sign) => `%${sign.charCodeAt(0).toString(16).toUpperCase()}`)
+const signOf = (value: Json): Json => (Array.isArray(value) ? value.map((one) => String(signOf(one))).join(',') : isObject(value) ? signsOf(value) : typeof value === 'string' ? escaped(value) : value)
+/** The values as they stand between the signs of such an address: a list has commas between its entries. */
+const signsOf = (values: Readonly<Record<string, Json>>): JsonObject => Object.fromEntries(Object.entries(values).map(([name, value]) => [name, signOf(value)]))
+const inSigns = ({ input, run = {}, settings = {}, made = {} }: CallValues): CallValues => ({ input: signsOf(input), run: signsOf(run as JsonObject) as CallValues['run'] & object, settings: signsOf(settings) as Record<string, string>, made: signsOf(made) })
 
 /** What a next page asks for beside the first one. */
 export interface PageAsk {
@@ -73,7 +87,18 @@ export function withPage(body: Json | undefined, page: Record<string, Json> = {}
 
 const TYPES = { json: 'application/json', form: 'application/x-www-form-urlencoded', form_with_json: 'application/x-www-form-urlencoded', text: 'text/plain; charset=utf-8' } as const
 
-function bodyOf(value: Json, as: BodyForm): string | BodyWithFiles {
+function soapCall(made: JsonObject, soap: AppDescription['soap']): SoapCall {
+  if (!soap) throw new TypeError('The app does not say in "soap" how its messages look.')
+  const [[call, value]] = Object.entries(made) as [[string, Json]]
+  try {
+    return { soap: elementOf(call, value, ` xmlns="${asXml(soap.space)}"`), space: soap.space, session: soap.session }
+  } catch (error) {
+    if (error instanceof XmlValueError) throw new BadInput(error.message)
+    throw error
+  }
+}
+
+function bodyOf(value: Json, as: Exclude<BodyForm, 'soap'>): string | BodyWithFiles {
   if (as === 'json') return JSON.stringify(value)
   if (as === 'text') return String(value)
   if (as === 'file') return { file: String(value) }
@@ -107,7 +132,7 @@ function pairsOf(name: string, value: Json): Array<[string, string]> {
   })
 }
 
-function pathOf(path: string, input: Readonly<Record<string, Json>>): string {
+function pathOf(path: string, input: Readonly<Record<string, Json>>, write: (text: string) => string): string {
   return path.replace(/\{([^{}]*)\}/g, (_, name: string) => {
     const value = Object.hasOwn(input, name) ? input[name] : undefined
     if (value === undefined || value === null || value === '') throw new BadInput(`"${name}" is empty, and it is a part of the address. Without it the call would mean something else.`)
@@ -116,7 +141,7 @@ function pathOf(path: string, input: Readonly<Record<string, Json>>): string {
     // a server may decode "%2F" before it looks at the way, and then ".." would climb
     if (text.split(/[/\\]/).some((part) => /^\.{1,2}$/.test(part))) throw new BadInput(`"${name}" has "." or ".." as a part, and it stands in the address.`)
     if (!text.isWellFormed()) throw new BadInput(`"${name}" holds half of a sign, and it stands in the address.`)
-    return encodeURIComponent(text)
+    return write(text)
   })
 }
 

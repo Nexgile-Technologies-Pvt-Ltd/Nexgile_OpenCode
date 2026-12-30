@@ -11,6 +11,7 @@ import type { Network } from '@nexgile/agent-runtime/http'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { type OrderRunners, StudioLink, type StudioLinkOptions, StudioRules } from '@nexgile/agent-runtime/studio-link'
+import { createAreaProofs } from './area-proofs.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { ConnectionsNow } from './connectors-part.ts'
 import { errorWords, type Log } from './log.ts'
@@ -30,7 +31,8 @@ const RULES_EVERY_MS = 2_000
 /** What the units in Studio say, for a Runtime that takes their rules (ORG-3, docs/agents/units.md#in-a-runtime). Null: it takes none. */
 export async function createStudioRules({ settings, store, clock, log }: { settings: Pick<Settings, 'studio' | 'areas'>; store: Store; clock: Clock; log: Log }, everyMs = RULES_EVERY_MS): Promise<{ studioRules: StudioRules; part: Part } | null> {
   if (!settings.studio?.orders.includes('rules')) return null
-  const studioRules = new StudioRules({ store, clock, areas: settings.areas.map(({ id }) => id), onUnknown: (content) => log.warn('studio_rule_unknown', { ...content, says: 'A unit in Studio asks for a content check that this version does not know. Update the Runtime.' }) })
+  const studioRules = new StudioRules({ store, clock, areas: settings.areas.map(({ id }) => id), onUnknown: (content) => log.warn('studio_rule_unknown', { ...content, says: 'A unit in Studio asks for a content check that this version does not know. Update the Runtime.' }),
+    onUnknownZone: (limit) => log.warn('studio_limit_unknown_zone', { ...limit, says: 'A limit of a unit in Studio has a time zone that this machine does not know, so its hours and days are those of UTC here.' }) })
   // before anything asks for them: a run that goes on right after the start follows them too
   await studioRules.look()
   let isAway = false
@@ -57,21 +59,23 @@ export async function budgetOfArea(budgets: Pick<BudgetDesk, 'list'>, clock: Clo
   const ofAll = seen?.budgets.filter(({ budget, what, all }) => budget.for === 'area' && what === 'money' && all !== null) ?? []
   const one = PER.flatMap((per) => ofAll.filter(({ budget }) => budget.per === per))[0]
   if (!one) return null
-  const { from, to } = windowOfBudget(one.budget.per, clock.now(), seen!.timeZone)
-  return { per: one.budget.per, from, to, usedUsd: dollars(one.all!.used), mostUsd: dollars(one.all!.limit) }
+  const per = one.budget.per as (typeof PER)[number]
+  const { from, to } = windowOfBudget(per, clock.now(), seen!.timeZone)
+  return { per, from, to, usedUsd: dollars(one.all!.used), mostUsd: dollars(one.all!.limit) }
 }
 
 /** Null: the settings name no Studio, and the program calls none. */
-export function createStudio({ settings, connectionsNow, areaSettings, store, network, releases, runners, budgets, code, contentRules, trust, caseTests, clock, log, health }: { settings: Settings; connectionsNow: Pick<ConnectionsNow, 'of'>; contentRules: StudioLinkOptions['contentRules'] & {}; trust: StudioLinkOptions['trust'] & {}; areaSettings: AreaSettingsNow; store: Store; network: Network; releases: Pick<StoredReleases, 'takeBack' | 'inUse'>; runners: OrderRunners; budgets: Pick<BudgetDesk, 'list'>; code: Pick<CodeDesk, 'whyOff'>; caseTests: Pick<CaseTestDesk, 'sendAll'>; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {
+export function createStudio({ settings, connectionsNow, areaSettings, store, network, releases, runners, budgets, code, contentRules, trust, caseTests, clock, log, health }: { settings: Settings; connectionsNow: Pick<ConnectionsNow, 'of'>; contentRules: StudioLinkOptions['contentRules'] & {}; trust: StudioLinkOptions['trust'] & {}; areaSettings: AreaSettingsNow; store: Store; network: Network; releases: Pick<StoredReleases, 'takeBack' | 'inUse'>; runners: OrderRunners; budgets: Pick<BudgetDesk, 'howMany' | 'limitsNow' | 'list'>; code: Pick<CodeDesk, 'whyOff'>; caseTests: Pick<CaseTestDesk, 'sendAll'>; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {
   if (!settings.studio) return null
   return new StudioLink({
-    store, clock, health, runners, contentRules, trust, keys: settings.encryptionKeys, fetch: network.fetch, address: settings.studio.address, version: VERSION, areas: settings.areas.map((area) => ({ id: area.id, forTests: area.forTests, files: hasFeature(settings, area.id, 'files'), chat: hasFeature(settings, area.id, 'chat'), databases: testDatabases(area), get improves() { return area.forTests ? settings.areas.filter(({ id }) => improvesInOf({ settings, areaSettings }, id) === area.id).map(({ id }) => id) : undefined }, get systems() { return systemsForStudio(connectionsNow, area) }, get models() { return modelsIn(areaSettings, area.id) } })), takes: settings.studio.orders,
+    store, clock, health, runners, contentRules, trust, proofs: createAreaProofs({ settings, areaSettings, budgets, store, clock }), keys: settings.encryptionKeys, fetch: network.fetch, address: settings.studio.address, version: VERSION, areas: settings.areas.map((area) => ({ id: area.id, forTests: area.forTests, get files() { return hasFeature(settings, area.id, 'files') }, get chat() { return hasFeature(settings, area.id, 'chat') }, databases: testDatabases(area), get improves() { return area.forTests ? settings.areas.filter(({ id }) => improvesInOf({ settings, areaSettings }, id) === area.id).map(({ id }) => id) : undefined }, get systems() { return systemsForStudio(connectionsNow, area) }, get models() { return modelsIn(areaSettings, area.id) } })), takes: settings.studio.orders,
     async codeOf(area) {
       const off = await code.whyOff(area)
       return off === null ? 'on' : off.code === 'not_allowed' ? 'off' : 'not_here'
     },
     agentsOf: async (area) => (await releases.inUse(area, { active: true })).flatMap(({ manifest, agents }) => Object.keys(agents).map((agent) => ({ package: manifest.name, agent }))),
     budgetOf: (area) => budgetOfArea(budgets, clock, area),
+    limits: () => budgets.limitsNow(),
     keepsBack: settings.studio.keepsBack,
     console: settings.studio.tellsConsole ? `${settings.address.origin}${settings.address.path}` : null,
     async onTakenBack(digests) {

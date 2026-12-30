@@ -143,7 +143,7 @@ async function hasRepository(tx: OrgTx, projectId: string): Promise<boolean> {
 async function hasItemsWithoutPhase(tx: OrgTx, projectId: string): Promise<boolean> {
   const rows = await tx.named('specs.home.items_without_phase')<{ one: number }>`
     select 1 as one
-    where exists (select 1 from spec_project_phases where org_id = ${tx.orgId} and project_id = ${projectId})
+    where exists (select 1 from spec_project_phases where org_id = ${tx.orgId} and project_id = ${projectId} and not from_past)
       and exists (select 1 from work_items where org_id = ${tx.orgId} and project_id = ${projectId} and phase_id is null and status not in ('done', 'canceled'))`
   return rows.length > 0
 }

@@ -74,6 +74,8 @@ const Address = z.object({
     all: z.array(Secret),
     /** The settings file names one too. */
     inFile: z.boolean(),
+    /** The secret of the area that the address uses in place of one of its own, by its name. */
+    named: z.string().nullable(),
   }),
   /** Of the last 24 hours. `failed`: refused, not proven, or more than it takes. */
   came: z.int(),
@@ -181,6 +183,7 @@ const Look = z.object({
 const OF_SECRET = {
   no_secret_here: ['conflict', 'Events come to this address without a secret of its own.'],
   made_there: ['bad_request', 'The other system makes this secret. Enter the one that it shows.'],
+  named: ['conflict', 'This address uses a secret of the area. Renew that one under "Secrets", or give the address one of its own again.'],
   too_many: ['conflict', 'Ten secrets of this address hold at the same time. End the ones of before first.'],
   too_short: ['bad_request', `The secret could be guessed: it needs at least ${LEAST_SECRET_BYTES} bytes.`],
   too_long: ['bad_request', 'The secret is longer than 1,000 signs.'],

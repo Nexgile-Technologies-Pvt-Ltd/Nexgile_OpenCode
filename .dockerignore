@@ -58,8 +58,11 @@ Thumbs.db
 !/docs/agents/scores.md
 !/docs/agents/plans.md
 !/docs/agents/computer.md
+!/docs/agents/workbench.md
 !/docs/agents/xml.md
 !/docs/agents/other-packages.md
+!/docs/agents/fairness-tests.md
+!/docs/agents/knowledge-bases.md
 README*.md
 CONTRIBUTING*.md
 CHANGELOG*.md
@@ -118,8 +121,13 @@ infra/
 # CNX-10: the sealed box with a browser: what drives it, and the same list of licences (infra/agent-runtime/browser/Dockerfile)
 !infra/agent-runtime/browser/drive.ts
 !infra/agent-runtime/browser/computer.ts
+!infra/agent-runtime/browser/read.ts
+!infra/agent-runtime/browser/in-page.ts
 !infra/agent-runtime/browser/page.ts
 !infra/agent-runtime/browser/words.ts
 !infra/agent-runtime/browser/notices.mjs
+# TOL-4: the box of a workbench: the program that works in it, and the settings of Maven (infra/agent-runtime/workbench/Dockerfile)
+!infra/agent-runtime/workbench/bench.py
+!infra/agent-runtime/workbench/maven.xml
 # What goes out of the packages of the agent Runtime's image (infra/Dockerfile.agent-runtime)
 !infra/agent-runtime/trim-packages.ts

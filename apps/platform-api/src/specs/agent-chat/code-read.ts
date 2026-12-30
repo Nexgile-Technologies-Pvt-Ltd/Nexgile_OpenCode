@@ -95,10 +95,22 @@ export const noteWait = (tx: OrgTx, turn: { chatId: string; messageId: string },
 export const noteNotWhole = (tx: OrgTx, turn: { chatId: string; messageId: string }, main: number, notWhole: readonly AgentChatCodeNotWhole[]): Promise<boolean> =>
   noteCodeRead(tx, turn, ({ notWhole: _before, ...read }) => ({ ...read, main, ...(notWhole.length > 0 ? { notWhole: notWhole.slice(0, CODE_NOT_WHOLE_MAX) } : {}) }))
 
-/** `read` without its wait, which only a streaming answer tells of: null when it says nothing else. */
+/**
+ * `read` without its wait, which only a streaming answer tells of: null when it says nothing else. When an answer that waited in line began (TIM-4)
+ * stays, because its time counts from there.
+ */
 export function withoutWait({ wait, ...read }: AgentChatCodeRead): AgentChatCodeRead | null {
+  if (wait?.for === 'line' && wait.state === 'over') return { ...read, wait: { state: 'over', at: wait.at, for: 'line' } }
   return read.onDemand === 0 && read.opened.length === 0 && !read.search && !read.releases && !read.notWhole ? null : read
 }
+
+/** TIM-4: the answer waits in line for a workspace (`getting`), or has one now. */
+export const noteInLine = (tx: OrgTx, turn: { chatId: string; messageId: string }, main: number, state: 'getting' | 'over', at: Date): Promise<boolean> =>
+  noteCodeRead(tx, turn, (read) => ((read.wait?.for === 'line' && read.wait.state === state) || (state === 'over' && read.wait?.for !== 'line') ? read : { ...read, main, wait: { state, at: at.toISOString(), for: 'line' } }))
+
+/** TIM-4: the question was given other words while its answer waits, so another page that shows the chat reads it again. */
+export const noteChanged = (tx: OrgTx, turn: { chatId: string; messageId: string }, at: Date): Promise<boolean> =>
+  noteCodeRead(tx, turn, (read) => (read.wait?.for === 'line' ? { ...read, wait: { ...read.wait, changed: at.toISOString() } } : read))
 
 /** When the time of an answer that waited for the code counts from, or null for one that did not wait (or whose wait began `startingMs` ago). */
 export function waitedUntil(read: AgentChatCodeRead | null, nowMs: number, startingMs: number): number | null {

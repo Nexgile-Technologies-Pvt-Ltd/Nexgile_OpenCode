@@ -69,6 +69,30 @@ test('whoever made it has a name, also a key, a source, and somebody who is gone
   expect(agentsOf(en, { users: [{ title: 'Refunds' }, { title: 'Goodwill' }, { title: 'Refunds' }] as Base['users'] })).toBe('Refunds, Goodwill')
 })
 
+describe('packages whose workflows bring documents', () => {
+  const settings = { owner: 'hr', editors: [], searchers: ['employee'], agents: ['refunds'], writers: ['closed-tickets'] }
+  test('stand in a line of their own, and one that searches does not bring by that', () => {
+    const named = (more: Partial<typeof settings>) => allowedIn({ ...settings, ...more }).flatMap(({ who, roles }) => (who === 'agents' || who === 'writers' ? [[who, ...roles]] : []))
+    expect(named({})).toEqual([['agents', 'refunds'], ['writers', 'closed-tickets']])
+    expect(named({ writers: [] })).toEqual([['agents', 'refunds']])
+    expect(allowedIn({ ...settings, agents: ['*'], writers: [] }).some(({ who }) => who === 'writers')).toBe(false)
+  })
+  test('are no agents that search, and what they have brought has their name', () => {
+    expect(agentsOf(en, { users: [{ title: 'Refunds' }, { title: 'Closed tickets', brings: true }] as Base['users'] })).toBe('Refunds')
+    expect([en, de].map((texts) => fromText(texts, { from: ['uploads', 'workflows'] }))).toEqual(['Uploads, workflows', 'Hochgeladen, Abläufe'])
+    const maker = (name: string | null) => [en, de].map((texts) => makerName(texts, { kind: 'system', id: 'workflow:closed-tickets/close-ticket', name }))
+    expect(maker('Close a ticket')).toEqual(['the workflow “Close a ticket”', 'der Ablauf „Close a ticket“'])
+    // no release has it any more
+    expect(maker(null)).toEqual(['the workflow “close-ticket”', 'der Ablauf „close-ticket“'])
+  })
+  test('are allowed at the place that the sentences of the Runtime, of the command line and of a release name', async () => {
+    const root = `${import.meta.dir}/../../../../..`
+    const place = `under "${en.t('bases.tab.who')}", at "${en.t('bases.form.writers')}"`
+    for (const file of ['packages/agent-runtime/src/knowledge-bases/from-runs.ts', 'packages/adk/src/cli/releases.ts']) expect({ file, isThere: (await Bun.file(`${root}/${file}`).text()).includes(place) }).toEqual({ file, isThere: true })
+    for (const { t } of [en, de]) for (const word of [t('bases.tab.who'), t('bases.form.writers')]) expect(t('agents.release.bases.takesNothing.who')).toContain(word)
+  })
+})
+
 test('each reason why a file could not be read says what somebody does about it', () => {
   const whys: Record<Unreadable | 'lost' | 'virus' | 'two_kinds' | 'changed' | 'not_looked_at' | 'not_taken', true> = {
     password: true, scan: true, empty: true, damaged: true, old_word: true, old_office: true, other_kind: true, other_file: true, too_much: true, unclear: true, archive_size: true, archive_depth: true, archive_names: true,

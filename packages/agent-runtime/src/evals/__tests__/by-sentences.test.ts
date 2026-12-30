@@ -1,6 +1,6 @@
 /** The judge `rests-on-sources` from its second version on (SAF-5): the same code as in the step of an agent says which sentences have a source, and a program counts them. */
 import { describe, expect, test } from 'bun:test'
-import { judgeOf, type ModelJudge, READY } from '@nexgile/agent-spec/judges'
+import { judgeOf, type ModelJudge, readyModelJudges } from '@nexgile/agent-spec/judges'
 import type { ReadSource } from '@nexgile/agent-spec/claims'
 import type { Json, ModelClient, ModelRequest } from '../../contracts/index.ts'
 import { packageWith } from '../../interpreter/__tests__/made-up.ts'
@@ -172,7 +172,7 @@ test('what the answer or a source says to the judge changes nothing: it stands b
 })
 
 test('each example of the judge comes back as its own result', async () => {
-  const ready = READY.find(({ id }) => id === 'rests-on-sources')!
+  const ready = readyModelJudges().find(({ id }) => id === 'rests-on-sources')!
   expect(ready.version).toBe(2)
   for (const { answer, result } of ready.examples) {
     const [, read, wrote] = /^Read: "(.*)" Answer: "(.*)"$/.exec(answer)!

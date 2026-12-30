@@ -238,7 +238,7 @@ export default function StudioHomePage({ client = platform }: { client?: StudioC
         units={units} unitId={unitId} onUnit={(id) => navigateShell(studioSearchPath(org.slug, search, id), { replace: true })}
         waiting={
           <>
-            {hasSkills && memberAllows(org, 'studio.skill.approve') && <SkillsWaiting client={client} orgId={org.orgId} orgSlug={org.slug} />}
+            {hasSkills && (memberAllows(org, 'studio.skill.approve') || memberAllows(org, 'studio.package.edit')) && <SkillsWaiting client={client} orgId={org.orgId} orgSlug={org.slug} mayApprove={memberAllows(org, 'studio.skill.approve')} mayWrite={memberAllows(org, 'studio.package.edit')} />}
             {canTakeIn && memberAllows(org, 'studio.entry.approve') && <TablesWaiting client={client} orgId={org.orgId} orgSlug={org.slug} />}
           </>
         }

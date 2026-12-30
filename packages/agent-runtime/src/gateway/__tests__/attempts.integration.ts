@@ -111,7 +111,7 @@ describe('what a connector says about an answer', () => {
     const request = book(scope, { invoiceId: 'inv-notes' })
     const first = await act(request)
     expect(first).toMatchObject({ kind: 'done', notes: [LOCKED] })
-    expect(await endsOf(request)).toMatchObject([{ type: 'action.done', v: 5, notes: [LOCKED], documents: [], before: false }])
+    expect(await endsOf(request)).toMatchObject([{ type: 'action.done', v: 6, notes: [LOCKED], documents: [], before: false }])
     w.finance.notesOfWrites = null
     w.restart()
     expect(await act(request)).toEqual(first)
@@ -151,7 +151,7 @@ describe('what a connector says about an answer', () => {
     expect(notes.slice(0, 2)).toEqual(['There is more than this: a limit cut it.', 'The data is a copy.'])
     expect(notes[2]).toBe(`${'x'.repeat(1_000)}…`)
     expect(notes).toHaveLength(50)
-    expect((await w.events(scope.runId)).filter((event) => event.type === 'action.done' && event.requestKey === 'read/noted')).toMatchObject([{ v: 5, notes }])
+    expect((await w.events(scope.runId)).filter((event) => event.type === 'action.done' && event.requestKey === 'read/noted')).toMatchObject([{ v: 6, notes }])
   })
 
   test('says of a read that needs the whole list that there is more: it is refused, and the part is neither given nor kept', async () => {
@@ -371,7 +371,7 @@ describe('a connector that leaves the number of the attempt beside the record', 
     expect(result).toEqual({ kind: 'done', output: { refundId: 'rf-inv-found' }, receipt: expect.any(String), notes: ['It has another "status" than was sent.'] })
     expect(w.finance.writes).toHaveLength(1)
     // it is asked with the very call that was sent, and not longer than a read may take
-    expect(LOOKING).toEqual([{ ...w.finance.writes[0]!, timeoutMs: 30_000, memory: { known: null, write: expect.any(Function) as never } }])
+    expect(LOOKING).toEqual([{ ...w.finance.writes[0]!, timeoutMs: 30_000, memory: { known: null, write: expect.any(Function) as never, turn: expect.any(Function) as never, inRun: expect.any(Function) as never } }])
     expect(LOOKING[0]!.attemptId).toBe((result as { receipt: string }).receipt)
     expect(await endsOf(request)).toMatchObject([{ type: 'action.done', notes: ['It has another "status" than was sent.'] }])
   })

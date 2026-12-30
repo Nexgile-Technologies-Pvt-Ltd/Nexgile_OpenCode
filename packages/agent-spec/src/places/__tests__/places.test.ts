@@ -41,7 +41,7 @@ const say = (id: string, message: string, more = '') => `{ id: ${id}, title: Say
 
 /** Where a test writes a file, a case has its number, and nobody knows which. */
 const withoutFiles = (value: unknown): unknown =>
-  typeof value !== 'object' || value === null || Array.isArray(value) ? value : Object.fromEntries(Object.entries(value).map(([name, inner]) => [name, typeof inner === 'object' && inner !== null && 'text' in inner && 'name' in inner ? '' : inner]))
+  typeof value !== 'object' || value === null || Array.isArray(value) ? value : Object.fromEntries(Object.entries(value).map(([name, inner]) => [name, typeof inner === 'object' && inner !== null && ('text' in inner || 'files' in inner) && 'name' in inner ? '' : inner]))
 
 describe('the example packages', () => {
   test('each of them is valid and has no error in an expression', () => {
@@ -383,9 +383,12 @@ describe('actions and reads', () => {
     expect(times('len(${output.items})')).toEqual(['unknown_field at check.times'])
   })
 
-  test('a list cannot be a part of the key', () => {
-    const list = ActionSchema.parse({ ...book, input: { ...book.input, properties: { ...book.input.properties, tags: { type: 'array', items: { type: 'string' } } } }, key: ['${input.tags}'] })
-    expect(errors(placesOfAction(list, known))).toEqual(['wrong_type at key.0'])
+  test('a whole list or group can be a part of the key of an action, and nothing else that is no value', () => {
+    const more = { tags: { type: 'array', items: { type: 'string' } }, address: { type: 'object', properties: { city: { type: 'string' } } }, urgent: { type: 'boolean' } }
+    const withKey = (key: string) => errors(placesOfAction(ActionSchema.parse({ ...book, input: { ...book.input, properties: { ...book.input.properties, ...more }, required: [...book.input.required!, ...Object.keys(more)] }, key: [key] }), known))
+    expect(['${input.tags}', '${input.address}', '${input.address.city}'].map(withKey)).toEqual([[], [], []])
+    // inside of a longer text nobody could say how it is written
+    expect(['x ${input.tags}', '${input.urgent}', '${input.nothing}'].map((key) => withKey(key).length > 0)).toEqual([true, true, true])
   })
 
   test('the values of a call and of the columns of a read', () => {

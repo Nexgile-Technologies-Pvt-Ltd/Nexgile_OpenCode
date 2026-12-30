@@ -6,7 +6,7 @@ import { addAreaEvent } from '../record/index.ts'
 import {
   addChange, addNotices, type AreaTx, type BaseRow, dropUnusedReaders, endReading, getBase, getOpenReading, getSource, holdReading, type HeldReading, type KnownPage, lastOf, type MadeBy, type NewItem, noteSourceTold, type PageResult, pagesBesideBase, reportPages, rightsFrom, setAddresses, type SourceAbout, type SourceRow, type Store,
 } from '../store/index.ts'
-import { isTaken } from './addresses.ts'
+import { hasRoute, isTaken } from './addresses.ts'
 import { addressesOf, websiteOf } from './settings.ts'
 import { type PageNow, type PageSaid, settle } from './settle.ts'
 import { canBeRead } from './site.ts'
@@ -44,8 +44,8 @@ export function finishReading({ store, clock }: { store: Store; clock: Pick<Cloc
     const isOfSystem = isSystem(source.kind)
     // a document system says itself what it has, so it has no first pages that could be away
     const noStart = isOfSystem ? null : noStartOf(startsOf(all.filter(isAsked)))
-    const why = ended.kind === 'given_up' ? ended.why : noStart === null ? null : 'no_answer'
-    const aboutWhy = ended.kind === 'given_up' ? ended.aboutWhy : noStart
+    const why = ended.kind === 'given_up' ? ended.why : noStart === null ? null : noStart === 'no_browser' ? noStart : 'no_answer'
+    const aboutWhy = ended.kind === 'given_up' ? ended.aboutWhy : noStart === 'no_browser' ? null : noStart
     const isWhole = why === null
     const isNothing = !isWhole && (ended.kind === 'read' || !all.some((page) => isAsked(page) && (page.said === 'page' || page.said === 'same')))
     let finished: Finished
@@ -97,7 +97,7 @@ function startsOf(asked: readonly KnownPage[]): KnownPage[] {
 function pagesOfSite({ settings: given }: SourceRow, number: number, all: readonly KnownPage[]): PageNow[] {
   const settings = websiteOf(given)
   const { hosts } = addressesOf(settings.start)
-  const takes = (address: string) => ((url) => hosts.has(url.host) && canBeRead(url, settings.files) && isTaken(settings, url))(new URL(address))
+  const takes = (address: string) => ((url) => hosts.has(url.host) && (settings.read !== 'plain' || !hasRoute(address)) && canBeRead(url, settings.files) && isTaken(settings, url))(new URL(address))
   return all.map((page) => ({ ...page, ...saidNow(page), isAsked: page.asked === number, isLinked: page.linked === number, isTaken: takes(page.address) }))
 }
 /** The same for the files of a document system: what this reading does not want is not there any more, or it is somewhere else now. */

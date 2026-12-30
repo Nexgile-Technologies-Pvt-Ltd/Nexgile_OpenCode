@@ -67,7 +67,7 @@ describe('the tools', () => {
   });
 
   it('are none that write, ask, start, reach out or follow skills', () => {
-    for (const tool of ['suggest_spec_change', 'comment_on_document', 'propose_work_items', 'ask_questions', 'report_security_finding', 'set_workflow_state', 'get_workflow_state', 'note_for_next_run', 'read_learning_places', 'note_learning_patterns', 'propose_improvement', 'file_bug', 'open_repository', 'open_code_release', 'compare_code_releases', 'read_connected_system', 'search_web', 'read_web_page', 'read_shared_chats', 'read_skill', 'list_skills', 'read_spec_document_and_more']) expect(allowed(tool) ? `${tool} is allowed` : tool).toBe(tool);
+    for (const tool of ['suggest_spec_change', 'comment_on_document', 'propose_work_items', 'ask_questions', 'report_security_finding', 'set_workflow_state', 'get_workflow_state', 'note_for_next_run', 'note_only_on_paper', 'read_learning_places', 'note_learning_patterns', 'propose_improvement', 'file_bug', 'open_repository', 'open_code_release', 'compare_code_releases', 'read_connected_system', 'search_web', 'read_web_page', 'read_shared_chats', 'read_skill', 'list_skills', 'read_spec_document_and_more']) expect(allowed(tool) ? `${tool} is allowed` : tool).toBe(tool);
   });
 
   it('have their own source, one for each chat', () => {

@@ -8,37 +8,38 @@
  */
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { ask, BadInput, nextPage, type PageAsk, recordOf, requestOf, valueAt, withCodes, withMade } from '@nexgile/agent-connectors/calls'
+import { ask, asksFirstOf, BadInput, nextPage, type PageAsk, recordOf, requestOf, valueAt, withCodes, withMade } from '@nexgile/agent-connectors/calls'
 import { missingRights, ofProgram, rightsFor, rightsIn, rightsNeeded } from '@nexgile/agent-connectors/rights'
-import { type AppFunctions, type AppPrepares, type AskHow, ChangedThere, type Choice, CHOICE_READERS, type ChoiceReaders, FIELD_READERS, type FieldReaders, type FunctionParts, FUNCTIONS, type KindName, NotAllowed, type PrepareParts, PREPARES, type RecordKind } from '@nexgile/agent-connectors/run'
-import { type ActionDescription, type AppAnswer, type AppDescription, type AppRequest, isList, type Place, referencesIn, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
+import { type AppFunctions, type AppPrepares, type AppShows, type AskHow, ChangedThere, type Choice, CHOICE_READERS, type ChoiceReaders, FIELD_READERS, type FieldReaders, type FunctionParts, FUNCTIONS, type KindName, MOST_SHOWN, NotAllowed, NotDone, type PrepareParts, PREPARES, type RecordKind, SHOWS } from '@nexgile/agent-connectors/run'
+import { type ActionDescription, type AppAnswer, type AppDescription, type AppRequest, isList, leavesRecord, type Place, referencesIn, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
 import { APPS } from '@nexgile/agent-connectors/all'
 import { isProgram } from '@nexgile/agent-connectors/settings'
 import { ownIn, withOwn } from '@nexgile/agent-spec/apps'
 import { AppActionCallSchema, AppReadCallSchema, type DataSchema, IdSchema, KeySentAsSchema, type ObjectData, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { Turns } from '../../clock/index.ts'
-import { type AppEntry, type AskedForStart, type AskForStart, type CameAlong, type ConnectionTest, DAY_USED_UP, type FoundWrite, isBusy, type Json, type JsonObject, type TestAsked, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
+import { type AppEntry, type AskedForStart, type AskForStart, type CameAlong, type ConnectionTest, DAY_USED_UP, type FoundWrite, isBusy, type Json, type JsonObject, type LeavesRecord, type ShownBefore, type TestAsked, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
 import { filePlaces } from '../../files/in-input.ts'
 import { lengthOf } from '../../interpreter/index.ts'
 import { SecretUnreadable } from '../../secrets/index.ts'
 import { CallFailure } from '../failure.ts'
-import { failureIn, type Meant, type Means, valueIn } from '../http/answer.ts'
+import { failureIn, type Meant, type Means, valueIn, xmlValueIn } from '../http/answer.ts'
 import { nameIn } from '../http/file.ts'
 import { checked, type HttpRequest } from '../http/request.ts'
+import { envelopeOf, soapHeaders, type SoapMessage } from '../http/soap.ts'
 import { HttpWay, type HttpWayOptions, type OpenSystem } from '../http/way.ts'
 import { bytesOf } from '../json.ts'
 import { TokenRefused } from '../token-service.ts'
 import { outputSchemaOf } from '../output.ts'
-import { entriesIn, entryIn, meantBy, outputFrom, personalIn, type Reading, refusedBehind, type Run, versionIn } from './answer.ts'
+import { asRefusal, entriesIn, entryIn, meantBy, outputFrom, personalIn, type Reading, refusedBehind, type Run, versionIn } from './answer.ts'
 import { bodyOf, type FilesOfCall } from './body.ts'
 import { boundProblem } from './bounds.ts'
-import { answerFor, type Answered, beforeChange, byFunction, refusedBefore, WrongFunction } from './by-function.ts'
+import { answerFor, type Answered, appFileOf, beforeChange, byFunction, NoRightHelps, refusedBefore, WrongFunction } from './by-function.ts'
 import { LEAST_OWN_BYTES, MARK_OF_SECRET } from './events.ts'
 import { CompanyFields } from './fields.ts'
 import { choiceProblem, entryFor, isWanted, startOf } from './happened.ts'
 import { actionIn, type Apps, inNameOf, type OpenApp, openAppSchema, placed } from './settings.ts'
 import { testApp } from './test.ts'
-import { uuidOf, valuesOf } from './values.ts'
+import { isGiven, uuidOf, valuesOf } from './values.ts'
 
 /** A list that never ends would keep a run for nothing. */
 const MOST_PAGES = 1_000
@@ -48,6 +49,8 @@ const ACCOUNT_MS = 30_000
 const ACCOUNT_KEPT_MS = 60 * 60_000
 /** The token of a system for its changes lives as long as the session over there, which nobody tells. After this, a new one is asked for. */
 const TOKEN_KEPT_MS = 10 * 60_000
+/** What a start may keep from look to look (`remembers`), as JSON. */
+const MOST_REMEMBERED = 1_000_000
 /** For all pages of what has happened since the last time, and the most of it that is read at once. */
 const HAPPENED_MS = 120_000
 const MOST_HAPPENED = 1_000
@@ -82,12 +85,23 @@ export interface AppConnectorOptions extends HttpWayOptions {
   apps?: Apps
   functions?: AppFunctions
   prepares?: AppPrepares
+  shows?: AppShows
   fieldReaders?: FieldReaders
   choiceReaders?: ChoiceReaders
   /** Hears when a system takes no more calls today, and when it does again. */
   dayLimits?: DayLimitsHeard
   /** For a system that a function tells where its events go: our address for those of a connection, and the secret that is only for them. Null: nobody has given one. */
   eventsOf?(areaId: string, connection: string): Promise<{ address: string; secret: string } | null>
+  /** Hears each answer of a system before anybody makes something of it, for the check that holds a system against what its description expects. */
+  hears?(heard: HeardAnswer): void
+}
+/** One answer of a system, and to which request of the description. */
+export interface HeardAnswer {
+  /** `GET /tasks/{task}`, as the description writes it. With "@upload" behind the method for another address than the one of the interface. */
+  line: string
+  status: number
+  /** Undefined: it was empty, or a file. */
+  value: unknown
 }
 export interface DayLimitsHeard {
   usedUp(areaId: string, connection: string, system: string): Promise<void>
@@ -155,9 +169,11 @@ interface Sending {
   isStore?: boolean
   /** What a bad status means, for whoever has to hear of it too. */
   means?: Means
+  /** See `HeardAnswer`. */
+  line?: string
 }
 
-export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepares = PREPARES, fieldReaders = FIELD_READERS, choiceReaders = CHOICE_READERS, dayLimits, eventsOf, ...options }: AppConnectorOptions): AppConnector {
+export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepares = PREPARES, shows = SHOWS, fieldReaders = FIELD_READERS, choiceReaders = CHOICE_READERS, dayLimits, eventsOf, hears, ...options }: AppConnectorOptions): AppConnector {
   const way = new HttpWay(openAppSchema(apps), options)
   const now = options.now ?? (() => new Date())
   const company = new CompanyFields(fieldReaders, now)
@@ -182,18 +198,19 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   async function asked(system: System, request: AppRequest, given: Given, answer: AppAnswer | undefined, sending: Sending): Promise<Answered> {
     const { page = {}, isRead, files, how = {} } = sending
     const kind = isRead ? 'read' : 'write'
-    const { at, path, query, headers, body, method } = madeOf(() => requestOf(system.settings.app, request, { ...given, settings: system.settings.fields }, page), kind)
+    const { at, path, query, search = new URLSearchParams(query).toString(), headers, body, method } = madeOf(() => requestOf(system.settings.app, request, { ...given, settings: system.settings.fields }, page), kind)
     const base = system.settings.addresses[at]!
     // the link to a file, or to the place for one, holds the right to it, and whoever keeps the files is told nothing of our sign-in
     const isStore = system.settings.app.stores?.includes(at) === true
     if (isStore && (how.link === undefined || !(method === 'GET' || ((method === 'PUT' || method === 'POST') && how.bytes !== undefined)))) throw new WrongFunction(`A function of ${system.name} asks the store "${at}" for something else than the file behind a link, or the place for one.`)
-    const search = new URLSearchParams(query).toString()
     const url = how.link === undefined ? checked(`${base}${path}${search === '' ? '' : `?${search}`}`, base) : linkIn(system, request, how.link, 'what comes next')
-    const ready = how.bytes ? { body: how.bytes.data, type: how.bytes.type } : await bodyOf(body, files, badOf(kind), system.signal)
+    const isSoap = typeof body === 'object' && body !== null && 'soap' in body
+    const soap: SoapMessage | null = isSoap ? { version: '1.1', header: '', body: body.soap, session: { space: body.space, at: body.session } } : null
+    const ready = how.bytes ? { body: how.bytes.data, type: how.bytes.type } : isSoap ? { body: envelopeOf(soap!), type: null } : await bodyOf(body, files, badOf(kind), system.signal)
     // some systems give the bytes of a file only to a request that names their word for it
     const namesType = Object.keys(request.headers ?? {}).some((name) => name.toLowerCase() === 'accept')
-    const all = headersOf({ ...headers, ...(ready.type !== null && { 'content-type': ready.type }), ...(how.asFile !== undefined && !namesType && { accept: '*/*' }), ...(how.ifVersion !== undefined && { 'if-match': how.ifVersion }) })
-    const send = (more: Record<string, string> = {}, means?: Means) => sent(system, { method, url, headers: headersOf({ ...Object.fromEntries(all), ...more }), body: ready.body }, given.run, answer, { ...sending, part: at, isStore, ...(means && { means }) })
+    const all = headersOf({ ...headers, ...(ready.type !== null && { 'content-type': ready.type }), ...(soap && soapHeaders({ version: '1.1' })), ...(how.asFile !== undefined && !namesType && { accept: '*/*' }), ...(how.ifVersion !== undefined && { 'if-match': how.ifVersion }) })
+    const send = (more: Record<string, string> = {}, means?: Means) => sent(system, { method, url, headers: headersOf({ ...Object.fromEntries(all), ...more }), body: ready.body, ...(soap && { soap }) }, given.run, answer, { ...sending, part: at, isStore, line: lineOf(request, given.input), ...(means && { means }) })
     const { change_token: token } = system.settings.app
     return token === undefined || isStore || method === 'GET' || method === 'HEAD' ? send() : withToken(system, base, token, send)
   }
@@ -232,9 +249,10 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     }
   }
 
-  function sent(system: System, request: HttpRequest, run: Run, answer: AppAnswer | undefined, { isRead, hasKey = false, how = {}, isStore = false, means, part }: Sending): Promise<Answered> {
+  function sent(system: System, request: HttpRequest, run: Run, answer: AppAnswer | undefined, { isRead, hasKey = false, how = {}, isStore = false, means, part, line }: Sending): Promise<Answered> {
     const { refusals } = system.settings.app
-    const isChange = !isRead && how.prepares !== true && request.method !== 'GET' && request.method !== 'HEAD'
+    const heard = (status: number, value: unknown) => void (line !== undefined && hears?.({ line, status, value }))
+    const isChange = !isRead && how.prepares !== true && (how.costs === true || (request.method !== 'GET' && request.method !== 'HEAD'))
     const take = async (response: Response, at: Date, secrets: readonly string[]): Promise<Answered> => {
       const { status, headers } = response
       const said = { status, headers, at }
@@ -242,6 +260,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       // where the file lies is all that such an answer says, and a store that took the bytes says it in words of its own, such as "OK - 14"
       if (isMoved(status) || (isStore && isAnswer && how.bytes && !/json/i.test(headers.get('content-type') ?? ''))) {
         await response.body?.cancel()
+        heard(status, undefined)
         return { ...said, value: undefined, notes: [], file: null }
       }
       // a function that takes "there is one already" does not mean "ask again later", which some systems say with the same status and another code
@@ -256,16 +275,23 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         })
         if (failure && (!isWanted || (meant !== status && LATER.includes(meant)))) throw failure
       }
-      if (how.asFile !== undefined && isAnswer) return { ...said, value: undefined, notes: [], file: await fileIn(response, how.asFile, system.name) }
-      const { value, notes } = await valueIn(response, system.name)
+      if (how.asFile !== undefined && isAnswer) {
+        heard(status, undefined)
+        return { ...said, value: undefined, notes: [], file: await fileIn(response, how.asFile, system.name) }
+      }
+      const { value, notes } = request.soap ? await xmlValueIn(response, { schema: null, system: system.name, secrets, namespaces: undefined, isSoap: true }) : await valueIn(response, system.name)
+      heard(status, value)
       const refused = isAnswer ? refusedBehind(value, answer?.says_no ?? refusals?.says_no, run, { system: system.name, headers, at, secrets, refusals, isChange }) : null
       if (refused) throw refused
       return { ...said, value, notes: status === 202 && isChange ? ['The system has taken the order and does the work later.', ...notes] : notes, file: null }
     }
     return system.ask(request, take, {
-      ...(part !== undefined && { part }), hasKey, ...(isRead && { isRead }), ...(how.mayRepeat && { mayRepeat: true }), ...(how.prepares && { prepares: true }), ...(how.takes && { takesStatus: how.takes }),
+      ...(part !== undefined && { part }), hasKey, ...(isRead && { isRead }), ...(how.spaced && { spaced: how.spaced }), ...(how.mayRepeat && { mayRepeat: true }), ...(how.prepares && { prepares: true }), ...(how.takes && { takesStatus: how.takes }),
       ...(isStore && { withoutSignIn: true }), ...(how.takes?.some(isMoved) && { takesRedirects: true as const }),
-      means: means ?? ((body, status, headers, now) => meantBy(body, status, refusals, { isChange, headers, now })),
+      means: (body, status, headers, now) => {
+        heard(status, body)
+        return means ? means(body, status, headers, now) : meantBy(request.soap ? asRefusal(body, refusals) : body, status, refusals, { isChange, headers, now })
+      },
     })
   }
 
@@ -285,7 +311,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     let at: PageAsk | { link: string } = {}
     for (let page = 1; ; page++) {
       const got: Answered = await ('link' in at
-        ? sent(system, { method: 'GET', url: linkIn(system, action.request!, at.link), headers: headersOf({ accept: 'application/json', ...system.settings.app.headers }), body: null }, given.run, answer, { part: action.request!.at ?? 'api', isRead: true })
+        ? sent(system, { method: 'GET', url: linkIn(system, action.request!, at.link), headers: headersOf({ accept: 'application/json', ...system.settings.app.headers }), body: null }, given.run, answer, { part: action.request!.at ?? 'api', isRead: true, line: lineOf(action.request!, given.input) })
         : asked(system, action.request!, given, answer, { page: both(sizeAsk, at), isRead: true }))
       first ??= got.at
       for (const note of got.notes) notes.add(note)
@@ -304,7 +330,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
 
   /** What a function of the catalogue gets beside its way to ask. */
   function partsFor(system: System, call: Asker, { input, run }: Given, own: ObjectData['properties'], notes: Set<string>): Omit<PrepareParts, 'ask'> {
-    return { input, run, settings: system.settings.fields, now, isProgram: isProgram(system.settings.way), own: Object.keys(own), note: (words) => void notes.add(words), fields: (kind, names) => company.of(system.settings.app, call, kind, readsOnly(system, { input: {}, run: {} }), names), me: () => numberOf(system) }
+    return { input, run, settings: system.settings.fields, now, isProgram: isProgram(system.settings.way), own: Object.keys(own), note: (words) => void notes.add(words), fields: (kind, names) => company.of(system.settings.app, call, kind, { ask: readsOnly(system, { input: {}, run: {} }), settings: system.settings.fields }, names), me: () => numberOf(system) }
   }
   /** Whose account it is, for a function that asks again and again what this account has done. */
   async function numberOf(system: System): Promise<string> {
@@ -338,6 +364,22 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     }
   }
 
+  /** What would come of a change, in the words of the function in `shows`. It asks and changes nothing. */
+  async function shownBy(system: System, call: Asker & Pick<ToolCall, 'files' | 'memory'>, name: string, given: Given, own: ObjectData['properties'], kind: 'read' | 'write', notes: Set<string>): Promise<ShownBefore> {
+    const { app } = system.settings
+    const show = Object.hasOwn(shows, app.id) && Object.hasOwn(shows[app.id]!, name) ? shows[app.id]![name]! : null
+    if (!show) throw new CallFailure('not_sent', 'no_action', `This version of the Runtime has no function "${name}" for ${app.name}.`)
+    try {
+      const shown = await show({ ...partsFor(system, call, given, own, notes), ask: readsOnly(system, given), file: (id) => appFileOf(call.files, id, system.signal, badOf(kind)), known: (kind === 'write' && call.memory?.known) || null })
+      if (JSON.stringify(shown).length > MOST_SHOWN) throw new BadInput('That is more than a person can look at before they say yes. Do it in parts.')
+      return shown
+    } catch (error) {
+      if (error instanceof BadInput) throw badOf(kind)(error.message)
+      if (error instanceof ChangedThere || error instanceof NotAllowed) throw refusedBefore(error)
+      throw error instanceof TypeError ? new CallFailure('unusable', 'bad_answer', `The answer of ${system.name} is not what "${name}" of the catalogue expects.`) : error
+    }
+  }
+
   /**
    * The entries with the company's fields that the package wants. One that no entry has may be empty, and some systems leave out what is empty. Or
    * nobody has it here, or the account may not see it. Then it stays missing and a note says so: whoever decides must not take it for empty.
@@ -352,7 +394,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     const kind = 'kind' in about!.of ? about!.of.kind : String(input[about!.of.field])
     let there: Set<string>
     try {
-      there = new Set(seen ?? (await company.of(app, call, kind, readsOnly(system, { input: {}, run: {} }), missing)).fields.map(({ name }) => name))
+      there = new Set(seen ?? (await company.of(app, call, kind, { ask: readsOnly(system, { input: {}, run: {} }), settings: system.settings.fields }, missing)).fields.map(({ name }) => name))
     } catch (error) {
       // the answer is there, and counts without this
       if (!(error instanceof CallFailure || error instanceof BadInput || error instanceof TypeError)) throw error
@@ -367,24 +409,26 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   }
 
   /** What the description has a function for. */
-  async function doneByFunction({ system, app, action }: OfFunction, call: Asker & Pick<ToolCall, 'files' | 'memory'>, given: Given, own: ObjectData['properties'], kind: 'read' | 'write', hasKey: boolean, limit: number, told?: FunctionParts['told']): ReturnType<typeof byFunction> {
+  async function doneByFunction({ system, app, action }: OfFunction, call: Asker & Pick<ToolCall, 'files' | 'memory'>, given: Given, own: ObjectData['properties'], kind: 'read' | 'write', hasKey: boolean, limit: number, more: Pick<FunctionParts, 'told' | 'agreed' | 'remembered'> = {}): ReturnType<typeof byFunction> {
     const named = Object.hasOwn(functions, app.id) && Object.hasOwn(functions[app.id]!, action.code!) ? functions[app.id]![action.code!]! : null
     if (!named) throw new CallFailure('not_sent', 'no_action', `This version of the Runtime has no function "${action.code}" for ${app.name}.`)
     const notes = new Set<string>()
     const done = await byFunction({
-      ...partsFor(system, call, given, own, notes), ...(told && { told }), kind, what: app.name, named, action, limit, call, signal: system.signal,
+      ...partsFor(system, call, given, own, notes), ...more, kind, what: app.name, named, action, limit, call, signal: system.signal,
       ask: (request, values, how, isRead) => asked(system, request, { ...given, input: values }, action.answer, { isRead, hasKey, files: call.files, how }),
     })
     return { ...done, notes: [...notes, ...done.notes] }
   }
 
   /** All its entries at once. One more than is wanted says that there are more. */
-  async function listedByFunction(work: OfFunction, call: Parameters<typeof doneByFunction>[1], given: Given, { own, reading }: Pick<ReturnType<typeof openedFor>, 'own' | 'reading'>, most: number): Promise<{ entries: Json[]; at: Date; notes: string[]; more: boolean; files: CameAlong[]; fields: readonly string[] | null }> {
-    const { value, at, notes, files } = await doneByFunction(work, call, given, own, 'read', false, most)
+  async function listedByFunction(work: OfFunction, call: Parameters<typeof doneByFunction>[1], given: Given, { own, reading }: Pick<ReturnType<typeof openedFor>, 'own' | 'reading'>, most: number, known: Pick<FunctionParts, 'remembered'> = {}): Promise<{ entries: Json[]; at: Date; notes: string[]; more: boolean; files: CameAlong[]; fields: readonly string[] | null; remember?: JsonObject }> {
+    const { value, at, notes, files } = await doneByFunction(work, call, given, own, 'read', false, most, known)
     const { entries } = entriesIn(value, work.action.answer ?? {}, reading, given.run, work.system.name)
     // one whose entries cost a request each can give fewer than were wanted, and says so itself
-    const { more: isCut, fields } = (value ?? {}) as { more?: Json; fields?: Json }
-    return { entries: entries.slice(0, most), at, notes, more: isCut === true || entries.length > most, files, fields: Array.isArray(fields) ? fields.map(String) : null }
+    const { more: isCut, fields, remember } = (value ?? {}) as { more?: Json; fields?: Json; remember?: JsonObject }
+    // what is kept has to go with exactly these entries, or some would never be told
+    if (known.remembered !== undefined && (remember === undefined || entries.length > most || JSON.stringify(remember).length > MOST_REMEMBERED)) throw new CallFailure('unusable', 'bad_answer', `The function "${work.action.code}" does not say what the next look has to know.`)
+    return { entries: entries.slice(0, most), at, notes, more: isCut === true || entries.length > most, files, fields: Array.isArray(fields) ? fields.map(String) : null, ...(known.remembered !== undefined && { remember: remember! }) }
   }
 
   /** What the system says when it is asked for work of ours. */
@@ -422,10 +466,12 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
           const { entries, at, notes, more, files, fields } = action.code === undefined ? { ...(await listed(system, { ...reading, request: action.request, answer: action.answer }, given, most)), files: [], fields: null } : await listedByFunction(work, call, given, how, most)
           const whole = await withOwnFields(system, call, action, input, own, entries, fields)
           const { output, notes: ofNumbers } = outputFrom(shape, whole.entries, system.name)
-          return { kind: 'done', output, at: at.toISOString(), version: null, more, notes: [...early, ...notes, ...whole.notes, ...ofNumbers], ...personalIn(action), ...(files.length > 0 && { files }) }
+          return { kind: 'done', output, at: at.toISOString(), version: null, more, notes: [...early, ...notes, ...whole.notes, ...ofNumbers], ...leavesOf(system, action), ...personalIn(action), ...(files.length > 0 && { files }) }
         }
-        const { value, headers, at, notes, files } = action.code === undefined ? { ...(await asked(system, action.request!, given, action.answer, { isRead: kind === 'read', hasKey, files: call.files })), files: [] } : await doneByFunction(work, call, given, own, kind, hasKey, 1)
-        const said = { kind: 'done', at: at.toISOString(), version: versionIn(value, action.answer ?? {}, headers, values), more: false, ...personalIn(action), ...(files.length > 0 && { files }) } as const
+        // nobody was asked, so nobody has said what it is: it is made here in the same way
+        const agreed = kind === 'write' && action.shows !== undefined && action.code !== undefined ? (call.agreed ?? (await shownBy(system, call, action.shows, given, own, 'write', early).catch((error: unknown) => { throw beforeChange(error) }))) : undefined
+        const { value, headers, at, notes, files } = action.code === undefined ? { ...(await asked(system, action.request!, given, action.answer, { isRead: kind === 'read', hasKey, files: call.files })), files: [] } : await doneByFunction(work, call, given, own, kind, hasKey, 1, agreed && { agreed })
+        const said = { kind: 'done', at: at.toISOString(), version: versionIn(value, action.answer ?? {}, headers, values), more: false, ...leavesOf(system, action), ...personalIn(action), ...(files.length > 0 && { files }) } as const
         // the system has said yes, and nothing about what it made
         if (kind === 'write' && value === undefined && needsAnswer(action.output)) return { ...said, output: null, notes: [...early, ...notes] }
         const whole = await withOwnFields(system, call, action, input, own, [entryIn(value, action.answer ?? {}, reading, values)])
@@ -457,7 +503,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     let why: string | null = null
     try {
       if (renew.request) await asked(system, renew.request, { input: given.input, run: {} }, undefined, { isRead: true })
-      else await doneByFunction({ system, app, action: { code: renew.code } }, asker, { input: given.input, run: {} }, {}, 'write', false, MOST_FOUND, told)
+      else await doneByFunction({ system, app, action: { code: renew.code } }, asker, { input: given.input, run: {} }, {}, 'write', false, MOST_FOUND, told && { told })
     } catch (error) {
       if (!(error instanceof CallFailure)) throw error
       // whatever a system repeats of what it got, the secret of the events is for nobody to read
@@ -631,6 +677,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         } catch (error) {
           if (error instanceof NotAllowed) throw refusedBefore(error)
           if (error instanceof BadInput) throw new CallFailure('refused', 'not_found', error.message)
+          if (error instanceof NotDone) throw new CallFailure('refused', 'server_refused', error.message)
           if (error instanceof TypeError) throw new CallFailure('unusable', 'bad_answer', `The answer of ${system.name} is not what the catalogue expects.`)
           throw error
         }
@@ -680,6 +727,34 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       }
     },
 
+    asksFirst({ operation, input, person }) {
+      const { success, data } = WriteOperationSchema.safeParse(operation)
+      const action = success && Object.hasOwn(apps, data.app) ? actionIn(apps[data.app]!, data) : null
+      if (!success || !action?.asks_first) return []
+      try {
+        return asksFirstOf(action, valuesOf(data, action, { input, person }, badOf('write')))
+      } catch (error) {
+        // an input that cannot be sent is told by the call itself, and nobody says yes to it
+        if (error instanceof CallFailure) return []
+        throw error
+      }
+    },
+
+    shows(call, signal) {
+      const operation = operationOf('write', call.operation) as z.infer<typeof WriteOperationSchema>
+      const name = Object.hasOwn(apps, operation.app) ? actionIn(apps[operation.app]!, operation)?.shows : undefined
+      if (name === undefined) return null
+      return withNewFields(call, () => through('read', call, async (opened) => {
+        const { system, action, input, needs } = await prepared('write', operation, call, opened)
+        return telling(system, { needs }, async () => {
+          const notes = new Set<string>()
+          const { own } = openedFor(action, outputSchemaOf(call.outputSchema))
+          const shown = await shownBy(system, call, name, { input, run: runOf(call) }, own, 'read', notes)
+          return { kind: 'done', output: shown as unknown as JsonObject, at: now().toISOString(), version: null, more: false, notes: [...notes] }
+        })
+      }, signal))
+    },
+
     /** Only when the change carries the version, and both name the same record in the same words. */
     isSameRecord(read, write) {
       const [asks, changes] = [ReadOperationSchema.safeParse(read.operation), WriteOperationSchema.safeParse(write.operation)]
@@ -697,9 +772,11 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       }
     },
 
-    leavesNoTrace(asked) {
+    leavesNoTrace(asked, input) {
       const { success, data } = WriteOperationSchema.safeParse(asked)
-      return success && Object.hasOwn(apps, data.app) && actionIn(apps[data.app]!, data)?.unseen === true
+      const action = success && Object.hasOwn(apps, data.app) ? actionIn(apps[data.app]!, data) : null
+      if (!success || !action?.unseen) return false
+      return action.unseen === true || !action.unseen.without.some((field) => isGiven(data, action, input, field))
     },
 
     async findWrite(call, signal): Promise<FoundWrite | null> {
@@ -738,7 +815,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       return times === 0 ? { kind: 'not_found' } : { kind: 'found', times, output: outcome.output, notes: outcome.notes }
     },
 
-    async happened({ areaId, connection, since, until, chosen, renew = false, ...named }, signal): Promise<AskedForStart> {
+    async happened({ areaId, connection, since, until, chosen, renew = false, remembered = null, ...named }, signal): Promise<AskedForStart> {
       let found: Extract<AskedForStart, { ok: true }> | null = null
       const asker = { areaId, connection, forPerson: null, timeoutMs: HAPPENED_MS }
       const outcome = await withNewFields(asker, () => through('read', asker, async (opened) => {
@@ -754,14 +831,14 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
           const given = await preparedFor(system, asker, prepare, { input: withCodes(start.codes, input), run }, {}, 'read', new Set())
           const listing: Listing = { request, answer: { ...answer, fields: withMade(answer.fields ?? start.fields, given.made ?? {}) }, output: { type: 'array', items: start.output }, codes: start.codes }
           const hasUntil = !isOpen && (prepare !== undefined || code !== undefined || referencesIn(request).some(([root, name]) => root === 'run' && name === 'until'))
-          const { entries, at, more } = code === undefined
+          const { entries, at, more, remember }: Awaited<ReturnType<typeof listed>> & { remember?: JsonObject } = code === undefined
             ? await listed(system, listing, given, hasUntil ? MOST_HAPPENED : MOST_WITHOUT_UNTIL)
-            : await listedByFunction({ system, app, action: { code, answer: listing.answer } }, asker, given, { own: {}, reading: listing }, hasUntil ? MOST_BY_FUNCTION : MOST_WITHOUT_UNTIL)
+            : await listedByFunction({ system, app, action: { code, answer: listing.answer } }, asker, given, { own: {}, reading: listing }, hasUntil ? MOST_BY_FUNCTION : MOST_WITHOUT_UNTIL, start.ask.remembers ? { remembered } : {})
           const read = entries.map((entry) => entryFor(start, entry, system.name))
           const whole = read.filter((one) => one !== null)
           const wanted = whole.filter(({ output }) => isWanted(system.settings, { start, name: named.start, chosen }, output))
           const toldByItself = await renewed({ system, app, start, given, asker }, named.start, renew)
-          found = { ok: true, system: app.name, entries: wanted.sort(inOrder), more, hasUntil, unread: read.length - whole.length, ...(start.ask.whole_minutes && { wholeMinutes: true }), ...(start.ask.behind && { behindMs: lengthOf(start.ask.behind) }), ...(toldByItself !== undefined && { toldByItself }) }
+          found = { ok: true, system: app.name, entries: start.ask.remembers ? wanted : wanted.sort(inOrder), more, hasUntil, unread: read.length - whole.length, ...(start.ask.whole_minutes && { wholeMinutes: true }), ...(start.ask.behind && { behindMs: lengthOf(start.ask.behind) }), ...(toldByItself !== undefined && { toldByItself }), ...(remember !== undefined && { remember }) }
           return { kind: 'done', output: null, at: at.toISOString(), version: null, more, notes: [] }
         })
       }, signal))
@@ -769,8 +846,8 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       return found!
     },
 
-    kinds: (areaId, connection, forPerson, signal) => aboutFields({ areaId, connection, forPerson }, signal, (system, ask) => company.kinds(system.settings.app, ask)),
-    fields: (areaId, connection, forPerson, kind, signal) => aboutFields({ areaId, connection, forPerson }, signal, (system, ask) => company.of(system.settings.app, { areaId, connection, forPerson }, kind, ask, 'anew')),
+    kinds: (areaId, connection, forPerson, signal) => aboutFields({ areaId, connection, forPerson }, signal, (system, ask) => company.kinds(system.settings.app, { ask, settings: system.settings.fields })),
+    fields: (areaId, connection, forPerson, kind, signal) => aboutFields({ areaId, connection, forPerson }, signal, (system, ask) => company.of(system.settings.app, { areaId, connection, forPerson }, kind, { ask, settings: system.settings.fields }, 'anew')),
 
     choices: (areaId, connection, forPerson, asked, signal) => toChoose({ areaId, connection, forPerson }, asked, signal),
 
@@ -844,6 +921,11 @@ function runOf({ key, attemptId, expectVersion }: Pick<ToolCall, 'key' | 'attemp
   return { key: own, uuid: uuidOf(own), uuid4: uuidOf(own, 4), attempt: attemptId ?? own, version: expectVersion }
 }
 
+/** What the terms of the system say about keeping this answer. */
+function leavesOf({ settings: { app } }: OpenSystem<OpenApp>, action: ActionDescription): { leaves?: LeavesRecord } {
+  const leaves = leavesRecord(app, action)
+  return leaves ? { leaves: { system: app.name, ...leaves } } : {}
+}
 const needsAnswer = (output: DataSchema): boolean => output.type === 'object' && (output.required?.length ?? 0) > 0
 
 /** Whether the service that gave the access says what it may do. Of a key, nobody does. */
@@ -856,9 +938,11 @@ function tellsRights({ app, sign_in, way }: OpenApp): boolean {
 
 /** Which right is missing, and where somebody gives it. */
 function rightWords({ app, way }: OpenApp, rights: readonly string[]): string {
-  const titleOf = (name: string) => (app.rights[name] ?? Object.values(app.rights).find(({ of_program }) => of_program === name))?.title.en ?? name
-  const names = rights.map((right) => `"${titleOf(right)}" (${right})`)
-  return `${names.length === 0 ? '' : ` It needs the ${names.length === 1 ? 'right' : 'rights'} ${names.join(' and ')}.`} An administrator of ${app.name} gives it here: ${way === 'service_account' ? app.sign_in.service_account!.page : app.rights_page}`
+  const rightOf = (name: string) => app.rights[name] ?? Object.values(app.rights).find(({ of_program }) => of_program === name)
+  const names = rights.map((right) => `"${rightOf(right)?.title.en ?? right}" (${right})`)
+  const letIn = [...new Set(rights.flatMap((right) => rightOf(right)?.by_vendor ?? []))]
+  const page = way === 'service_account' ? app.sign_in.service_account!.page : app.rights_page
+  return `${names.length === 0 ? '' : ` It needs the ${names.length === 1 ? 'right' : 'rights'} ${names.join(' and ')}.`} An administrator of ${app.name} gives it here: ${page}${letIn.length === 0 ? '' : `. ${app.name} has to let your app in before that: ${letIn.join(' and ')}`}`
 }
 
 /** When the system says that the account may not do this, the person who reads it has to know which right to ask for. */
@@ -867,7 +951,7 @@ async function telling<T>({ settings }: System, { needs, more }: { needs: readon
     return await work()
   } catch (error) {
     if (settings.way === 'service_account' && error instanceof TokenRefused) throw ofServiceAccount(settings, error, needs)
-    if (!(error instanceof CallFailure) || error.code !== 'not_allowed') throw error
+    if (!(error instanceof CallFailure) || error.code !== 'not_allowed' || error instanceof NoRightHelps) throw error
     throw new CallFailure(error.kind, error.code, `${error.message}${more ? ` ${more}` : ''}${rightWords(settings, needs)}`, error.mayPass, error.waitMs)
   }
 }
@@ -885,6 +969,13 @@ const inOrder = (a: AppEntry, b: AppEntry): number => a.at.getTime() - b.at.getT
 
 /** Systems take a time without parts of a second. `more`: to the end of this second. */
 const atSecond = (time: Date, more = 0): string => new Date((Math.floor(time.getTime() / 1000) + more) * 1000).toISOString().replace('.000Z', 'Z')
+
+/** See `HeardAnswer`. Everything of a system with GraphQL goes to one address, so the first thing that is asked for stands behind it. */
+function lineOf({ method, at = 'api', path, body }: AppRequest, input: JsonObject): string {
+  const text = [(body as JsonObject | undefined)?.query, input.query].find((one) => typeof one === 'string' && one.includes('{') && !one.startsWith('${'))
+  const field = typeof text === 'string' ? /\{\s*(?:\w+\s*:\s*)?(\w+)/.exec(text)?.[1] : undefined
+  return `${method}${at === 'api' ? '' : ` @${at}`} ${path.replaceAll('${', '{')}${/graphql/i.test(path) && field !== undefined ? ` ${field}` : ''}`
+}
 
 const both = (a: PageAsk, b: PageAsk): PageAsk => ({ ...((a.query ?? b.query) && { query: { ...a.query, ...b.query } }), ...((a.body ?? b.body) && { body: { ...a.body, ...b.body } }) })
 

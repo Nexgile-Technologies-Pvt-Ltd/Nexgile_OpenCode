@@ -174,6 +174,21 @@ describe('an answer', () => {
     expect(page.store.draftOf(A.id)).toBe('')
   })
 
+  test('Skip or Start fails: it is not said that a change could not be applied, for there is none; an answer that fails says so', async () => {
+    let fails = 'specs.reviewWalk.start'
+    const page = world([A, B, C], three(), ({ route }) => (route === fails ? unavailable() : undefined))
+    await page.store.start()
+    expect(page.store.snapshot().said).toMatchObject({ kind: 'failed', reason: 'specs.comments.walk.failed' })
+    fails = 'specs.reviewWalk.skip'
+    await page.store.start()
+    await page.store.skip(A.id)
+    expect(page.store.snapshot()).toMatchObject({ at: A.id, busy: null, said: { kind: 'failed', reason: 'specs.comments.walk.failed' } })
+    expect(t('specs.comments.walk.failed')).toBe('That did not work. Try again.')
+    fails = 'specs.reviewWalk.answer'
+    await page.store.answer(A.id, { own: { text: 'My words', change: 'insert' } }, false)
+    expect(page.store.snapshot().said?.reason).toBe('specs.suggestions.errors.notApplied')
+  })
+
   test('with the change that the finding offers itself: one press of that button, and the walk is read again', async () => {
     const offering = finding({ offer: { change: 'insert', text: ' x', label: 'Add x' } })
     const first = walk([step(offering.id), step(B.id)])

@@ -262,10 +262,10 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
         order by t.source_id limit ${limit}`,
   },
   spec_project_phases: {
-    columns: ['id', 'org_id', 'project_id', 'name', 'position', 'start_date', 'target_date', 'note', 'created_by', 'created_at', 'updated_at'],
+    columns: ['id', 'org_id', 'project_id', 'name', 'position', 'start_date', 'target_date', 'note', 'from_past', 'created_by', 'created_at', 'updated_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_spec_project_phases')<Row>`
         select t.id, t.org_id, t.project_id, t.name, t.position, to_char(t.start_date, 'YYYY-MM-DD') as start_date,
-          to_char(t.target_date, 'YYYY-MM-DD') as target_date, t.note, t.created_by, t.created_at, t.updated_at
+          to_char(t.target_date, 'YYYY-MM-DD') as target_date, t.note, t.from_past, t.created_by, t.created_at, t.updated_at
         from spec_project_phases t
         where t.org_id = ${tx.orgId}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
@@ -284,13 +284,13 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
     columns: [
       'id', 'org_id', 'project_id', 'spec_id', 'number', 'status', 'priority', 'type', 'parent_id', 'phase_id', 'start_date', 'due_date', 'requirement_ids',
       'blocked_source', 'canceled_from', 'task_ref', 'order_key', 'detached_at', 'pending_link', 'created_at', 'updated_at', 'version', 'title', 'purpose',
-      'acceptance', 'out_of_scope', 'blocked_reason', 'assignee_user_id', 'blocked_by', 'created_by', 'status_id', 'canceled_from_status_id', 'model_word',
+      'acceptance', 'out_of_scope', 'blocked_reason', 'assignee_user_id', 'blocked_by', 'created_by', 'status_id', 'canceled_from_status_id', 'model_word', 'from_past',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_work_items')<Row>`
         select t.id, t.org_id, t.project_id, t.spec_id, t.number, t.status, t.priority, t.type, t.parent_id, t.phase_id,
           to_char(t.start_date, 'YYYY-MM-DD') as start_date, to_char(t.due_date, 'YYYY-MM-DD') as due_date, to_json(t.requirement_ids) as requirement_ids,
           t.blocked_source, t.canceled_from, t.task_ref, t.order_key, t.detached_at, t.pending_link, t.created_at, t.updated_at, t.version, t.title, t.purpose,
-          t.acceptance, t.out_of_scope, t.blocked_reason, t.assignee_user_id, t.blocked_by, t.created_by, t.status_id, t.canceled_from_status_id, t.model_word
+          t.acceptance, t.out_of_scope, t.blocked_reason, t.assignee_user_id, t.blocked_by, t.created_by, t.status_id, t.canceled_from_status_id, t.model_word, t.from_past
         from work_items t
         where t.org_id = ${tx.orgId}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)

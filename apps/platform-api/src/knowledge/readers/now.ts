@@ -4,7 +4,7 @@
  */
 import { ConnectorError } from '../connectors/connector.ts'
 import { keepReaders, openReader, sourcesOfFiles, whoReads, type AskedFiles, type ReadersDeps } from './asking.ts'
-import { CHECK_MIN_MS, type AskReaders } from './fresh.ts'
+import { CHECK_MIN_MS, type AskReaders, type HowToAsk } from './fresh.ts'
 import { readAgain, readSoon } from './reading.ts'
 
 const STOPPING_MS = 50
@@ -15,7 +15,7 @@ const RESTS_MS = 10_000
 export function readersAsker(deps: ReadersDeps): AskReaders {
   const rests = new Map<string, number>()
 
-  async function ask(source: AskedFiles, until: number): Promise<'read' | 'late' | 'stopped' | 'off'> {
+  async function ask(source: AskedFiles, until: number, { alone, countsYet }: HowToAsk): Promise<'read' | 'late' | 'stopped' | 'off'> {
     if (!deps.enabled(source.orgId)) return 'off'
     if (!source.active || (source.waitUntil && source.waitUntil.getTime() > deps.now())) return 'stopped'
     const rest = rests.get(source.id)
@@ -26,7 +26,7 @@ export function readersAsker(deps: ReadersDeps): AskReaders {
     const late = new Promise<null>((resolve) => timeout.addEventListener('abort', () => setTimeout(resolve, STOPPING_MS, null), { once: true }))
     const read = (async () => {
       const reader = await openReader(deps, source, timeout)
-      return whoReads(deps.db, reader, source, source.files, timeout)
+      return whoReads(deps.db, reader, source, source.files, timeout, { alone })
     })().catch((err: unknown) => {
       if (err instanceof ConnectorError) return { files: new Map(), groups: new Map(), stopped: err }
       throw err
@@ -37,7 +37,7 @@ export function readersAsker(deps: ReadersDeps): AskReaders {
     if (found && !found.stopped) return 'read'
     if (!timeout.aborted) return 'stopped'
     rests.set(source.id, performance.now() + RESTS_MS)
-    await readLater(source, source.files.filter((file) => !found?.files.has(file.externalId)))
+    if (!countsYet) await readLater(source, source.files.filter((file) => !found?.files.has(file.externalId)))
     return 'late'
   }
 
@@ -51,18 +51,18 @@ export function readersAsker(deps: ReadersDeps): AskReaders {
       { name: 'knowledge.readers.later', files: 'platform' },
     )
 
-  return async (orgId, fileIds, ms, later) => {
+  return async (orgId, fileIds, ms, later, how = {}) => {
     const until = performance.now() + ms
     const [now, then] = await deps.db.withOrg(orgId, async (tx) => [await sourcesOfFiles(tx, fileIds), await sourcesOfFiles(tx, later)] as const, { name: 'knowledge.readers.asked_files' })
     await Promise.all([
       ...now.map(async (source) => {
-        const result = await ask(source, until).catch((err: unknown) => {
+        const result = await ask(source, until, how).catch((err: unknown) => {
           deps.logger.warn('The readers of files could not be checked', { event: 'knowledge.readers_check_failed', org_id: orgId, source_id: source.id, error: err instanceof Error ? err.name : 'error' })
           return 'stopped' as const
         })
         deps.logger.info('Readers of files checked before an answer', { event: 'knowledge.readers_checked', org_id: orgId, source_id: source.id, files: source.files.length, result, ms: Math.round(performance.now() - (until - ms)) })
       }),
-      ...then.map((source) => readLater(source, source.files)),
+      ...(how.countsYet ? [] : then.map((source) => readLater(source, source.files))),
     ])
   }
 }

@@ -16,7 +16,7 @@ import { putReceivers } from '../../store/index.ts'
 import { openConnections } from '../../store/testing/index.ts'
 import { StoredRights } from '../../teams/index.ts'
 import { RunsWorld } from '../../runs/__tests__/world.ts'
-import { ScriptedModel, type ScriptedAnswer } from '../../testing/index.ts'
+import { pdfFile, ScriptedModel, type ScriptedAnswer } from '../../testing/index.ts'
 import { MadeUpBoxes } from '../../box/testing/index.ts'
 import { ATTRIBUTES_OF, DecisionReader, decisionPage, type DecisionRecord, eventCounter, Follower, LogSender, MetricsSender, traces, type Receiver } from '../index.ts'
 import { startReceiver, type TestReceiver } from '../testing/index.ts'
@@ -179,7 +179,9 @@ describe('the example packages', () => {
     // `delays` has only steps with a rule, and `refund` has these too
     // what the computer of `supplier-portal` does stands in the record only: spans.ts makes nothing of it, and its step is told as that of `everything` is
     // `figures` asks a database and `targets` tables of the package, which is a read, simulated users talk with `talks` before it is used, and the steps with a score of `incoming-letters` and the plan of `parts-offer` are told as those of `everything` are
-    const others = ['bulk-order', 'claims', 'contract-changes', 'credit-check', 'delays', 'deliveries', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judges', 'knowledge', 'lending', 'new-offer', 'notes', 'offer', 'opening-hours', 'orders', 'parcels', 'parts-offer', 'region', 'sales', 'servers', 'signed-contract', 'supplier-claims', 'supplier-portal', 'talks', 'targets', 'tasks', 'waiting-orders']
+    // `judged-desk` and `severe-desk` are desks with ready judges, which only the tests ask, and what they do is in `helpdesk` and `letters`
+    // what `closed-tickets` keeps in a base and what `turnover` draws beside a chat stand in the record only: spans.ts makes nothing of `knowledge.kept` and `sheet.made`
+    const others = ['bulk-order', 'claims', 'closed-tickets', 'contract-changes', 'credit-check', 'delays', 'deliveries', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judged-desk', 'judges', 'knowledge', 'lending', 'new-offer', 'notes', 'offer', 'opening-hours', 'orders', 'parcels', 'parts-offer', 'price-check', 'region', 'sales', 'servers', 'severe-desk', 'signed-contract', 'supplier-claims', 'supplier-portal', 'talks', 'targets', 'tasks', 'turnover', 'waiting-orders']
     expect(EXAMPLES).toEqual(['complaints', 'credit', 'everything', 'letters', 'refund', 'smallest', ...others].sort())
   })
 
@@ -202,6 +204,8 @@ describe('the example packages', () => {
       smallest: example('smallest', [(([path, text]) => [path, text.replace('invoiceId:', 'letter: { type: string }\n    invoiceId:')])(workflowFile('flow', '- { id: read, title: Read, kind: agent, agent: reader, with: { letter: "${input.letter}" } }')) as [string, string]]),
     }
     connect((digest) => w.packages.get(digest)!.pkg)
+    // a step of `everything` writes a PDF, and no test needs an Office program on its machine
+    w.outside.printer = { print: async () => ({ ok: true, pdf: pdfFile([{ lines: [MARKS['letter']] }]) }) }
     w.outside.models = new ScriptedModel(({ messages, tools }): ScriptedAnswer => {
       const names = tools.map(({ name }) => name)
       const answers = messages.filter(({ role }) => role === 'assistant').length

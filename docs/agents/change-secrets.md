@@ -160,7 +160,7 @@ It is the `secret` of a [connection](secrets.md#where-a-secret-can-lie), also th
 
 **Accounts of people.** When the secret of the client is changed, nobody connects their account again. When somebody could read the tokens too, because they had the encryption key and the database, end the accesses at the service that signs people in, for all people of this client. Each person is asked again then, when a run needs them.
 
-**The access to a key service itself** (`secrets.vault`, `secrets.aws`, `secrets.azure`) is read when it is needed, so a new one works without a start. Give the Runtime the new one first: when the service refuses the Runtime, a value that was read before holds no more after a minute. An identity of the pod or the machine leaves nothing to change.
+**The access to a key service itself** (`secrets.vault`, `secrets.aws`, `secrets.azure`, `secrets.google`) is read when it is needed, so a new one works without a start. Give the Runtime the new one first: when the service refuses the Runtime, a value that was read before holds no more after a minute. An identity of the pod or the machine leaves nothing to change.
 
 ## The key of a model
 

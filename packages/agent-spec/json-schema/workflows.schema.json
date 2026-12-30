@@ -200,6 +200,14 @@
           },
           "description": "The packages that may use this workflow as a step, by their names: [offers]. It runs with the rights, limits and approvals of this package, and only what stands in \"output\" goes back. Without it, no other package can."
         },
+        "safe_again": {
+          "type": "string",
+          "enum": [
+            "from_start",
+            "from_failed_step"
+          ],
+          "description": "How a run that failed can be tried again although it has changed something outside: \"from_start\", because the systems take the same work twice without harm, or \"from_failed_step\", which goes on where it failed. Without it, it is only tried again while nothing was changed outside."
+        },
         "decides_about": {
           "type": "object",
           "properties": {
@@ -412,6 +420,9 @@
               "additionalProperties": false,
               "description": "Above it, starts wait in line."
             },
+            "try_again": {
+              "$ref": "#/$defs/TryAgain"
+            },
             "proof": {
               "type": "string",
               "enum": [
@@ -471,6 +482,9 @@
               },
               "additionalProperties": false,
               "description": "Above it, starts wait in line."
+            },
+            "try_again": {
+              "$ref": "#/$defs/TryAgain"
             },
             "connection": {
               "type": "string",
@@ -563,6 +577,9 @@
               "additionalProperties": false,
               "description": "Above it, starts wait in line."
             },
+            "try_again": {
+              "$ref": "#/$defs/TryAgain"
+            },
             "cron": {
               "type": "string",
               "description": "Minute, hour, day of the month, month, day of the week: \"0 6 * * 1-5\"."
@@ -598,6 +615,54 @@
           "additionalProperties": false
         }
       ]
+    },
+    "TryAgain": {
+      "type": "object",
+      "properties": {
+        "times": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "description": "How often it is tried again after the first run."
+        },
+        "pause": {
+          "type": "string",
+          "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+          "description": "The time between the end of a run that failed and the next try. 30 minutes when nothing is written."
+        },
+        "longer": {
+          "type": "boolean",
+          "description": "Each pause is twice as long as the one before, up to a day."
+        },
+        "not_after": {
+          "type": "string",
+          "pattern": "^(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]|[1-9][0-9]{0,6}[smhd])$",
+          "description": "No try begins later: \"06:00\" is the next time that a clock shows it, and \"4h\" counts from the time for which the first run was planned."
+        },
+        "errors": {
+          "minItems": 1,
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "system_away",
+              "time_up",
+              "any"
+            ]
+          },
+          "description": "Which failures are tried again: \"system_away\", \"time_up\", or \"any\". The first two when nothing is written. What a rule or a person has refused is never tried again."
+        },
+        "tell_each": {
+          "type": "boolean",
+          "description": "The operators hear of each try that failed, and not only after the last one."
+        }
+      },
+      "required": [
+        "times"
+      ],
+      "additionalProperties": false,
+      "description": "When the run fails, it is tried again as a whole. Nothing is done twice, and when that is not sure, a person is asked."
     },
     "__schema0": {
       "type": "object",
@@ -1600,6 +1665,46 @@
                           "maxLength": 10000,
                           "description": "The text of the email, without a greeting and without a link: the Runtime writes both."
                         },
+                        "facts": {
+                          "minItems": 1,
+                          "maxItems": 10,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "label": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "description": "What it is: \"Price\"."
+                              },
+                              "value": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 10000,
+                                "description": "The value: \"${steps.offer.output.total}\". One that is empty is left out."
+                              }
+                            },
+                            "required": [
+                              "label",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "What the question is about, one line for each: [{ label: Price, value: \"${steps.offer.output.total}\" }]. They stand below the text of the email, and on the page."
+                        },
+                        "button": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "What stands on the button of the email: \"Yes, it is right\". It opens the page, where the person answers. Without it: \"Open and answer\"."
+                        },
+                        "no": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "The words of the link below the button, for whoever says no: \"No, something is wrong\". It opens the page too."
+                        },
                         "page": {
                           "type": "string",
                           "minLength": 1,
@@ -1669,6 +1774,46 @@
                           "minLength": 1,
                           "maxLength": 10000,
                           "description": "The text of the email, without a greeting and without a link: the Runtime writes both."
+                        },
+                        "facts": {
+                          "minItems": 1,
+                          "maxItems": 10,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "label": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "description": "What it is: \"Price\"."
+                              },
+                              "value": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 10000,
+                                "description": "The value: \"${steps.offer.output.total}\". One that is empty is left out."
+                              }
+                            },
+                            "required": [
+                              "label",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "What the question is about, one line for each: [{ label: Price, value: \"${steps.offer.output.total}\" }]. They stand below the text of the email, and on the page."
+                        },
+                        "button": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "What stands on the button of the email: \"Yes, it is right\". It opens the page, where the person answers. Without it: \"Open and answer\"."
+                        },
+                        "no": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "The words of the link below the button, for whoever says no: \"No, something is wrong\". It opens the page too."
                         },
                         "page": {
                           "type": "string",
@@ -1741,6 +1886,12 @@
                     ]
                   },
                   "description": "Kinds of values that may stand in this email: \"amount\", \"person\" for what is personal, \"text\" for any other text. The area has to allow them too. Days, whole numbers, choices and the number of a thing need no word."
+                },
+                "design": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]*$",
+                  "maxLength": 64,
+                  "description": "The design of the organization in which people outside get this email and see the page behind it, by its name. Without it, or where an area has none of this name: the one that the area has chosen."
                 }
               },
               "required": [
@@ -1754,7 +1905,7 @@
               "properties": {
                 "people": {
                   "minItems": 1,
-                  "maxItems": 5,
+                  "maxItems": 20,
                   "type": "array",
                   "items": {
                     "type": "object",
@@ -1776,6 +1927,12 @@
                         "minLength": 1,
                         "maxLength": 10000,
                         "description": "\"en\" or \"de\", fixed or from the case. Without it, or when there is no text in it: the first language of the email."
+                      },
+                      "group": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "To which group this person belongs, such as \"Purchasing\". For \"enough: each_group\"."
                       }
                     },
                     "required": [
@@ -1783,7 +1940,58 @@
                     ],
                     "additionalProperties": false
                   },
-                  "description": "Who is asked. The answer of one of them is enough."
+                  "description": "Who is asked. Without \"enough\", the answer of one of them is enough."
+                },
+                "enough": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "one",
+                        "all",
+                        "each_group"
+                      ]
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 20
+                    }
+                  ],
+                  "description": "How many of them have to say yes: \"one\", a number such as 3, \"all\", or \"each_group\" for one of each group. It ends with the last yes that it needs, or as soon as too many have said no, and the others hear that it is settled. Without it, the first answer counts, a no too."
+                },
+                "yes": {
+                  "type": "object",
+                  "properties": {
+                    "field": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                      "maxLength": 64,
+                      "description": "A field of the form with choices."
+                    },
+                    "is": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "The \"value\" of the choice that is a yes."
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "is"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Which answer is a yes, for \"enough\": { field: answer, is: \"yes\" }. Without it, every answer is one."
+                },
+                "remind": {
+                  "type": "string",
+                  "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                  "description": "So long after the email, whoever has not answered is reminded once. Without it: after half of the time."
+                },
+                "end": {
+                  "type": "string",
+                  "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                  "description": "So long after the email, their link ends, and people of the area are asked. Not longer than the deadline, which holds without it."
                 },
                 "files": {
                   "minItems": 1,
@@ -4385,6 +4593,378 @@
             },
             "kind": {
               "type": "string",
+              "const": "workbench"
+            },
+            "after": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none."
+            },
+            "when": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "False: the step is skipped."
+            },
+            "agent": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "A file in agents/, without helpers and without a \"workbench\" of its own. It works with its instructions, its model and its tools beside those of the workbench, and what its \"output\" says is the result."
+            },
+            "goal": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000,
+              "description": "What has to be done: \"Unpack the delivery, find the files that do not fit, repair them with a script, and hand out a table and the script.\""
+            },
+            "with": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {},
+              "description": "The input: for each field a fixed value or a reference, { invoiceId: \"${input.invoiceId}\" }."
+            },
+            "workbench": {
+              "type": "object",
+              "properties": {
+                "image": {
+                  "type": "string",
+                  "enum": [
+                    "general",
+                    "python",
+                    "node",
+                    "java"
+                  ],
+                  "description": "What is installed on it: \"general\" has a shell with the usual tools, git, unzip and jq. \"python\", \"node\" and \"java\" have the language and its tools beside them."
+                },
+                "network": {
+                  "type": "object",
+                  "properties": {
+                    "connection": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9-]*$",
+                      "maxLength": 64,
+                      "description": "A connection of the kind \"web\" in connections.yaml. The settings of the area say there what programs may reach, and from where packages come."
+                    },
+                    "sites": {
+                      "minItems": 1,
+                      "maxItems": 50,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^(?:\\*\\.)?(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$",
+                        "maxLength": 255
+                      },
+                      "description": "What the commands may reach by https, when the area allows it too: [\"files.example.com\"]. \"*.example.com\" is everything below it. A command can also send something there, so the agent needs \"mode: act\"."
+                    },
+                    "packages": {
+                      "type": "object",
+                      "properties": {
+                        "npm": {
+                          "minItems": 1,
+                          "maxItems": 200,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 250,
+                            "pattern": "^(?:\\*|@[a-z0-9~-][a-z0-9._~-]*\\/(?:\\*|[a-z0-9~-][a-z0-9._~-]*)|[a-z0-9~-][a-z0-9._~-]*)$"
+                          },
+                          "description": "Packages for Node: [\"typescript\", \"@acme/*\"]."
+                        },
+                        "pypi": {
+                          "minItems": 1,
+                          "maxItems": 200,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 250,
+                            "pattern": "^(?:\\*|[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?(?:\\[[A-Za-z0-9][A-Za-z0-9._, -]*\\])?)$"
+                          },
+                          "description": "Packages for Python: [\"pandas\"]."
+                        },
+                        "maven": {
+                          "minItems": 1,
+                          "maxItems": 200,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 250,
+                            "pattern": "^(?:\\*|[A-Za-z0-9_][A-Za-z0-9_.-]*:(?:\\*|[A-Za-z0-9_][A-Za-z0-9_.-]*))$"
+                          },
+                          "description": "Packages for Java, with their group: [\"org.apache.commons:commons-lang3\"]."
+                        }
+                      },
+                      "additionalProperties": false,
+                      "description": "What may be installed beside the image, by its name. What such a package needs itself comes with it. \"*\" is every package that the area allows."
+                    }
+                  },
+                  "required": [
+                    "connection"
+                  ],
+                  "additionalProperties": false,
+                  "description": "What it may reach. Without it, nothing: the box has no way out."
+                },
+                "repositories": {
+                  "minItems": 1,
+                  "maxItems": 20,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "connection": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9-]*$",
+                        "maxLength": 64,
+                        "description": "A connection of the kind \"git\" in connections.yaml. The settings of the area say there which server it is, which repositories agents may work in, and how their branches begin."
+                      },
+                      "repository": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 10000,
+                        "description": "The name of the repository, as the server has it: \"acme/shop\". It can come from the run: \"${input.repository}\". A list there gives several."
+                      },
+                      "from": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 10000,
+                        "description": "The branch from which the agent begins, and into which its pull request goes. The main branch of the repository when nothing is written, or when the run has no value for it."
+                      },
+                      "branch": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 10000,
+                        "description": "How the branch of the agent is called: \"agent/issue-${input.number}\". It begins as the area says. When nothing is written, the agent finds a name."
+                      }
+                    },
+                    "required": [
+                      "connection",
+                      "repository"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "Git repositories that lie in /work when the agent begins, each in a folder with its name. The agent works on a branch of its own. A push and a pull request are actions of the business map, with their limits and approvals, and the key of the server is never on the workbench."
+                },
+                "checks": {
+                  "type": "object",
+                  "properties": {
+                    "within": {
+                      "type": "string",
+                      "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                      "description": "How long the agent waits for the checks of one push: \"2h\". The workbench is closed meanwhile and costs nothing. After it, the agent hears that nobody has answered."
+                    },
+                    "tries": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 10,
+                      "description": "How often the agent may repair what a red check has found, and push again. After it, a push is refused, and a person goes on. 3 when nothing is written."
+                    }
+                  },
+                  "required": [
+                    "within"
+                  ],
+                  "additionalProperties": false,
+                  "description": "What happens after a push while the server tests it: how long the agent waits, and how often it repairs. \"2h\" and 3 when nothing is written."
+                },
+                "commands": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000,
+                  "description": "The most commands of one step. 200 when nothing is written."
+                },
+                "command_seconds": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 7200,
+                  "description": "The longest time of one command. One that needs longer is ended, and the agent hears it. 600 when nothing is written."
+                },
+                "processors": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 16,
+                  "description": "2 when nothing is written."
+                },
+                "memory_mb": {
+                  "type": "integer",
+                  "minimum": 128,
+                  "maximum": 32768,
+                  "description": "The most memory of everything that runs on it together, in MB. 2048 when nothing is written."
+                },
+                "disk_mb": {
+                  "type": "integer",
+                  "minimum": 128,
+                  "maximum": 32768,
+                  "description": "The most that its folder /work holds, in MB. 1024 when nothing is written."
+                },
+                "keep": {
+                  "type": "string",
+                  "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                  "description": "How long the folder /work stays with the case after the step: \"14d\". Until then people can open it there. After it, it is deleted. What the agent hands out stays with the case as every other file."
+                },
+                "ask": {
+                  "type": "object",
+                  "properties": {
+                    "to": {
+                      "type": "string",
+                      "pattern": "^(role):[a-z0-9][a-z0-9-]*$",
+                      "description": "Who is asked: \"role:platform-team\"."
+                    },
+                    "deadline": {
+                      "type": "string",
+                      "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                      "description": "After this time the stand-in is asked too."
+                    },
+                    "stand_in": {
+                      "type": "string",
+                      "pattern": "^(role):[a-z0-9][a-z0-9-]*$",
+                      "description": "Who is asked when nobody answered before the deadline."
+                    },
+                    "give_up": {
+                      "type": "string",
+                      "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                      "description": "After this time the agent goes on without the package. Twice the deadline when nothing is written."
+                    }
+                  },
+                  "required": [
+                    "to",
+                    "deadline"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Who says yes when the agent needs a package that is not named here, for this run only. The area has to allow it too. They can also take over the workbench. Without it, nobody is asked, and such a package is refused."
+                }
+              },
+              "required": [
+                "image",
+                "keep"
+              ],
+              "additionalProperties": false,
+              "description": "What its computer is like: what is installed, what it may reach, how much it may use, and how long its folder is kept. The files of the input lie in /work/given."
+            },
+            "budget": {
+              "type": "object",
+              "properties": {
+                "money": {
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "type": "string",
+                      "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+                      "description": "How much, in quotes: \"0.10\"."
+                    },
+                    "currency": {
+                      "type": "string",
+                      "pattern": "^[A-Z]{3}$",
+                      "description": "The currency, with three capital letters: EUR, USD."
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency"
+                  ],
+                  "additionalProperties": false,
+                  "description": "What the calls of models may cost in this step."
+                },
+                "tokens": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000000,
+                  "description": "Tokens of this step, read and written."
+                }
+              },
+              "required": [
+                "money"
+              ],
+              "additionalProperties": false,
+              "description": "What the calls of the model may cost. The work ends before the call that would pass it."
+            },
+            "timeout": {
+              "type": "string",
+              "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+              "description": "The longest time of the work, without the time it waits for a person."
+            },
+            "on_failure": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "stop",
+                    "continue"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "steps": {
+                      "description": "The steps inside.",
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Step"
+                      }
+                    },
+                    "then": {
+                      "type": "string",
+                      "enum": [
+                        "stop",
+                        "continue"
+                      ],
+                      "description": "What comes after these steps."
+                    }
+                  },
+                  "required": [
+                    "steps",
+                    "then"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "What happens when this step fails: \"stop\", \"continue\", or steps of its own and then one of the two."
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "kind",
+            "agent",
+            "goal",
+            "workbench",
+            "budget",
+            "timeout"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this step, once in the workflow. Others use it in \"${steps.<id>.output}\"."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "kind": {
+              "type": "string",
               "const": "remember"
             },
             "after": {
@@ -4478,6 +5058,206 @@
             "title",
             "kind",
             "name"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this step, once in the workflow. Others use it in \"${steps.<id>.output}\"."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "kind": {
+              "type": "string",
+              "const": "keep-in-knowledge"
+            },
+            "after": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none."
+            },
+            "when": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "False: the step is skipped."
+            },
+            "connection": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The knowledge base: a connection of the kind \"knowledge\" in connections.yaml."
+            },
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "A list, when there is more than one document: \"${steps.minutes.output.topics}\". The other fields then use \"${item}\" and \"${index}\". At most 200 entries."
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "What the document is, under a name that stays: \"ticket-${input.number}\". The next one with the same key replaces it."
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "What people call the document: \"Solution of ticket ${input.number}\". Without it, the name of the file or the key."
+            },
+            "file": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "A file of the case: \"${steps.contract.output.file}\"."
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "What stands in the document, in Markdown: \"${steps.solution.output.text}\"."
+            },
+            "look": {
+              "type": "boolean",
+              "const": true,
+              "description": "true: only looks whether the document is there."
+            },
+            "take_out": {
+              "type": "boolean",
+              "const": true,
+              "description": "true: takes the document out of the base."
+            },
+            "fields": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {},
+              "minProperties": 1,
+              "maxProperties": 30,
+              "description": "What is known about the document beside its text, for a search that takes only some documents: { country: \"${input.country}\" }."
+            },
+            "readers": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(role):[a-z0-9][a-z0-9-]*$",
+                "description": "A role, such as \"role:finance-lead\". The settings of the area say who has it."
+              },
+              "description": "Who may find it: [\"role:legal\"]. Without it, everybody who may search in the base."
+            },
+            "hide": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "card",
+                  "iban",
+                  "us_ssn",
+                  "email",
+                  "phone",
+                  "secret",
+                  "name",
+                  "address",
+                  "birth_date",
+                  "user_name",
+                  "tax_id",
+                  "national_id",
+                  "health_id",
+                  "passport",
+                  "driving_licence",
+                  "number_plate",
+                  "bank_code",
+                  "ip_address",
+                  "mac_address",
+                  "location"
+                ]
+              },
+              "description": "What is hidden before the document is kept: [name, email]. Of a file, its text is then kept, and not the file."
+            },
+            "then": {
+              "type": "string",
+              "enum": [
+                "wait",
+                "go_on"
+              ],
+              "description": "\"wait\": the run waits until the document can be found, also when the owner of the base has to say yes first. \"go_on\": it goes on at once. \"wait\" when nothing is written."
+            },
+            "deadline": {
+              "type": "string",
+              "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+              "description": "How long it waits at most. After it the step fails, and the document still comes into the base. Without it, the time of the run counts."
+            },
+            "on_failure": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "stop",
+                    "continue"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "steps": {
+                      "description": "The steps inside.",
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Step"
+                      }
+                    },
+                    "then": {
+                      "type": "string",
+                      "enum": [
+                        "stop",
+                        "continue"
+                      ],
+                      "description": "What comes after these steps."
+                    }
+                  },
+                  "required": [
+                    "steps",
+                    "then"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "What happens when this step fails: \"stop\", \"continue\", or steps of its own and then one of the two."
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "kind",
+            "connection",
+            "key"
           ],
           "additionalProperties": false
         },

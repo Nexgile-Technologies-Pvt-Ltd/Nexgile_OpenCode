@@ -18,7 +18,7 @@ interface PodSpec {
   securityContext: Record<string, unknown>
   [name: string]: unknown
 }
-interface MadeUpPod { metadata: { name: string; labels: Record<string, string>; ownerReferences?: unknown[] }; spec: PodSpec; status: { phase: string; containerStatuses?: unknown[]; conditions?: unknown[] }; box?: OpenBox }
+interface MadeUpPod { metadata: { name: string; labels: Record<string, string>; ownerReferences?: unknown[] }; spec: PodSpec; status: { phase: string; containerStatuses?: unknown[]; conditions?: unknown[] }; box?: OpenBox; endedAt?: number }
 
 /** Why the standard "restricted" refuses a pod. */
 function whyRefused({ spec }: MadeUpPod): string | null {
@@ -38,9 +38,10 @@ function whyRefused({ spec }: MadeUpPod): string | null {
 const open: Array<() => unknown> = []
 afterEach(() => Promise.all(open.splice(0).map((close) => close())))
 
-function clusterOf(maker: MadeUpMaker) {
+function clusterOf(maker: MadeUpMaker, network: MadeUpMaker['network'] = 'closed') {
+  maker.network = network
   const pods = new Map<string, MadeUpPod>()
-  const cluster = { pods, seen: [] as MadeUpPod[], phase: 'Running', waiting: null as null | { reason: string; message: string }, unschedulable: null as string | null, rights: true, token: TOKEN, asked: [] as string[], oom: false }
+  const cluster = { pods, seen: [] as MadeUpPod[], phase: 'Running', waiting: null as null | { reason: string; message: string }, unschedulable: null as string | null, rights: true, token: TOKEN, asked: [] as string[], oom: false, lateMs: 0 }
   const refuse = (status: number, message: string) => Response.json({ kind: 'Status', status: 'Failure', message }, { status })
   const server = Bun.serve<{ name: string }, never>({
     hostname: '127.0.0.1', port: 0,
@@ -76,7 +77,9 @@ function clusterOf(maker: MadeUpMaker) {
         await there.box?.remove()
         pods.delete(pod)
       }
-      return Response.json(cluster.oom ? { ...there, status: { ...there.status, containerStatuses: [{ state: { terminated: { reason: 'OOMKilled' } } }] } } : { ...there, box: undefined })
+      // the machine of a pod tells the cluster of an end only after a while
+      const isSaid = there.endedAt !== undefined && performance.now() - there.endedAt >= cluster.lateMs
+      return Response.json({ ...there, box: undefined, ...(isSaid && { status: { ...there.status, containerStatuses: [{ state: { terminated: { reason: cluster.oom ? 'OOMKilled' : 'Error' } } }] } }) })
     },
     websocket: {
       async open(socket: ServerWebSocket<{ name: string }>) {
@@ -85,6 +88,7 @@ function clusterOf(maker: MadeUpMaker) {
         socket.send(Buffer.from([1]))
         pod.box = await maker.make()
         for await (const piece of pod.box.output) socket.send(Buffer.concat([Buffer.from([1]), piece]))
+        pod.endedAt = performance.now()
         socket.send(Buffer.concat([Buffer.from([3]), Buffer.from('{"status":"Success"}')]))
         socket.close()
       },
@@ -154,6 +158,26 @@ test.each<[string, (cluster: ReturnType<typeof clusterOf>['cluster']) => void, R
   expect(own.pods.size).toBe(0)
 })
 
+test.each([
+  ['open', /^The walls of the box have a hole\. Its network was still open after 30 seconds/],
+  [null, /^The box does not say whether its network is closed\. Its image is older than this service/],
+] as const)('a pod that says of its network: %p. No program comes into it, and the reason is said', async (network, why) => {
+  const ran: string[] = []
+  const maker = new MadeUpMaker((call, box) => (ran.push(call.program), prints(call, box)))
+  const { cluster, keeper } = keeperOf(maker)
+  await until(() => keeper.state.way === 'gvisor')
+  // the first trial is over, and its pod was closed. Those that come after it are not
+  maker.network = network
+  expect(await keeper.run(callOf('secret'))).toMatchObject({ kind: 'refused', code: 'no_box', message: expect.stringMatching(why) })
+  expect(keeper.state).toMatchObject({ way: null, why: expect.stringMatching(why) })
+  expect(ran).toEqual([])
+  // and it goes on by itself when the network keeps its rules again
+  maker.network = 'closed'
+  await until(() => keeper.state.way === 'gvisor')
+  expect(await keeper.run(callOf('hello'))).toMatchObject({ kind: 'ended', output: 'hello' })
+  await until(() => cluster.pods.size === 0)
+})
+
 test('a program that needs too much memory, and a pod that goes away in the middle', async () => {
   const maker = new MadeUpMaker((_, { say, die }) => (say({ is: 'begun' }), die()))
   const { cluster, keeper } = keeperOf(maker)
@@ -161,9 +185,30 @@ test('a program that needs too much memory, and a pod that goes away in the midd
   expect(await keeper.run(callOf('x'))).toMatchObject({ kind: 'lost' })
   cluster.oom = true
   expect(await keeper.run(callOf('x'))).toMatchObject({ kind: 'broke_off', limit: 'memory' })
+  cluster.lateMs = 700
+  expect(await keeper.run(callOf('x'))).toMatchObject({ kind: 'broke_off', limit: 'memory' })
   cluster.oom = false
   maker.behave = prints
   expect(await keeper.run(callOf('x'))).toMatchObject({ kind: 'ended' })
+})
+
+test('a cluster that never says why a pod went away: whoever asked hears after some seconds that it is lost, and all is taken away', async () => {
+  const { cluster, keeper } = keeperOf(new MadeUpMaker((_, { say, die }) => (say({ is: 'begun' }), die())))
+  await until(() => keeper.state.way !== null)
+  cluster.lateMs = 60_000
+  const from = performance.now()
+  expect(await keeper.run(callOf('x'))).toMatchObject({ kind: 'lost' })
+  expect(performance.now() - from).toBeLessThan(9_000)
+  expect(cluster.pods.size).toBe(0)
+}, 15_000)
+
+test('a program that came to its end waits for no word of the cluster', async () => {
+  const { cluster, keeper } = keeperOf(new MadeUpMaker(prints))
+  await until(() => keeper.state.way !== null)
+  cluster.lateMs = 60_000
+  const from = performance.now()
+  expect(await keeper.run(callOf('x'))).toMatchObject({ kind: 'ended' })
+  expect(performance.now() - from).toBeLessThan(3_000)
 })
 
 test('outside of a cluster it says so', async () => {
@@ -182,4 +227,22 @@ test('who asked goes away while the cluster makes the pod: it is taken away, sin
   expect(await pods.make(gone.signal).then(() => 'made', (error: Error) => error.name)).toBe('AbortError')
   expect(cluster.seen).toHaveLength(1)
   expect([...cluster.pods.keys()]).toEqual([])
+})
+
+test('a workbench is a pod of its own image and limits, which programs may write to and share memory in, within the same rules', async () => {
+  const { cluster, api } = clusterOf(new MadeUpMaker())
+  const pods = new KubernetesBoxes({ image: 'registry.example.com/general@sha256:0', installation: 'agents-boxes-1-workbench', limits: LIMITS, processors: 2, temporary: 1e9, startsFiles: true, namespace: 'boxes', runtimeClass: 'gvisor', api })
+  const box = await pods.make(AbortSignal.timeout(5000), { image: 'registry.example.com/node@sha256:1', limits: { ...LIMITS, seconds: 86_400, memory: 3e8, disk: 2e8 }, processors: 0.5 })
+  await box.remove()
+  const usual = await pods.make(AbortSignal.timeout(5000))
+  await usual.remove()
+  const [own, other] = cluster.seen.map(({ spec }) => spec) as unknown as Array<{ activeDeadlineSeconds: number; volumes: Array<{ name: string; emptyDir: { sizeLimit: string } }>; containers: Array<{ image: string; resources: { limits: { memory: string; cpu: string } }; volumeMounts: Array<{ name: string; readOnly?: boolean }> }> }>
+  expect([own!.containers[0]!.image, other!.containers[0]!.image]).toEqual(['registry.example.com/node@sha256:1', 'registry.example.com/general@sha256:0'])
+  expect(own!.containers[0]!.resources.limits.cpu).toBe('0.5')
+  expect(Number(own!.containers[0]!.resources.limits.memory)).toBeGreaterThan(3e8 + 2e8 + 1e9)
+  // the cluster itself ends it some time after its day, when nobody is left who would
+  expect(own!.activeDeadlineSeconds).toBe(86_400 + 3_600)
+  const sizes = Object.fromEntries(own!.volumes.map(({ name, emptyDir }) => [name, emptyDir.sizeLimit]))
+  expect(sizes).toMatchObject({ work: '200000000', tmp: '1000000000', shared: String(64 * 1024 * 1024) })
+  expect(own!.containers[0]!.volumeMounts.find(({ name }) => name === 'shared')!.readOnly).toBe(false)
 })

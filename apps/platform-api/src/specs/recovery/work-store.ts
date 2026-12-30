@@ -7,11 +7,14 @@
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import type { RecoveryMerge, RecoveryPath, RecoveryRunState } from '@nexgile/platform-client'
 import type { TimedArea } from './estimate.ts'
+import type { AreaBranch } from './store.ts'
 import { utcDay } from '../agent-jobs/limits.ts'
 import { AFTER_DOCUMENT_MS, queueGoOn } from '../old-system/queue.ts'
+import { fullDepthOf } from '../full-depth.ts'
 import { titleKey } from '../work-items/extract.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
+import { chatSubject, whereInLine } from '../../modules/runners/line/work.ts'
 
 export const RECOVERY_WORK_JOB = 'specs.recovery.work'
 /** Whoever works on a job moves its lease on this often, and it is over this long after the last time. */
@@ -27,6 +30,9 @@ const IN_TX = createJobQueue(
   }),
 )
 
+/** Adds a job of a run with what it follows. */
+export const enqueueWith = (tx: OrgTx, job: Parameters<typeof IN_TX.enqueue>[0]) => IN_TX.enqueue(job, tx)
+
 /** Has the work on a run looked at: at once (`why` names what happened, so that one thing asks for it once), or at `at`. */
 export async function enqueueWork(tx: OrgTx, runId: string, why: string, at?: Date): Promise<void> {
   await IN_TX.enqueue({ kind: RECOVERY_WORK_JOB, payload: { runId }, dedupeKey: `specs-recovery-work:${runId}:${why}`, ...(at ? { runAt: at } : {}) }, tx)
@@ -34,7 +40,11 @@ export async function enqueueWork(tx: OrgTx, runId: string, why: string, at?: Da
 
 // ---- jobs ----
 
-export type RecoveryJobKind = 'area' | 'merge'
+/**
+ * `map`: it looks for the parts of the system that no build file shows, before the areas (DGN-1). `sources` (SOU-1): it reads what people wrote and no
+ * area read, after the areas.
+ */
+export type RecoveryJobKind = 'area' | 'merge' | 'sources' | 'map'
 
 export interface JobRow {
   id: string
@@ -93,15 +103,17 @@ export async function endJob(tx: OrgTx, id: string, end: { state: 'done' | 'fail
 /** An answer never works this long: one that still counts as running was never settled, and holds no money of the day any more. */
 const RESERVED_MS = 3_600_000
 
-/** What the long runs of the organisation cost in the UTC day of `nowMs`, the checks of their rules (OLD-3) with them: what ended that day, and the limits of what runs. */
+/** What the long runs of the organisation cost in the UTC day of `nowMs`, the checks of their rules (OLD-3) and the reading for their trees (WHL-1) with them: what ended that day, and the limits of what runs. */
 export async function recoverySpendToday(tx: OrgTx, nowMs: number): Promise<{ spentUsd: number; reservedUsd: number }> {
   const { start, end } = utcDay(nowMs)
   const [row] = await tx.named('specs.recovery.spend_today')<{ spentUsd: number; reservedUsd: number }>`
     select
       (coalesce((select sum(cost_usd) from recovery_jobs where org_id = ${tx.orgId} and finished_at >= ${start} and finished_at < ${end}), 0)
-        + coalesce((select sum(cost_usd) from rule_verdict_jobs where org_id = ${tx.orgId} and ended_at >= ${start} and ended_at < ${end}), 0))::float8 as "spentUsd",
+        + coalesce((select sum(cost_usd) from rule_verdict_jobs where org_id = ${tx.orgId} and ended_at >= ${start} and ended_at < ${end}), 0)
+        + coalesce((select sum(cost_usd) from recovery_readings where org_id = ${tx.orgId} and ended_at >= ${start} and ended_at < ${end}), 0))::float8 as "spentUsd",
       (coalesce((select sum(max_cost_usd) from recovery_jobs where org_id = ${tx.orgId} and state = 'running' and started_at > ${new Date(nowMs - RESERVED_MS)}), 0)
-        + coalesce((select sum(max_cost_usd) from rule_verdict_jobs where org_id = ${tx.orgId} and ended_at is null and created_at > ${new Date(nowMs - RESERVED_MS)}), 0))::float8 as "reservedUsd"`
+        + coalesce((select sum(max_cost_usd) from rule_verdict_jobs where org_id = ${tx.orgId} and ended_at is null and created_at > ${new Date(nowMs - RESERVED_MS)}), 0)
+        + coalesce((select sum(max_cost_usd) from recovery_readings where org_id = ${tx.orgId} and max_cost_usd is not null), 0))::float8 as "reservedUsd"`
   return row!
 }
 
@@ -145,20 +157,23 @@ export interface RecoveryTurn {
   runState: RecoveryRunState
   /** The run takes files that are probably never used too. */
   withUnused: boolean
+  /** SOU-1: it reads what people wrote too, and each criterion names what it rests on. */
+  withSources: boolean
   projectId: string
   /** The area it works on (`kind` area); null when the area is gone. */
-  area: { id: string; name: string; repositoryId: string | null; repositoryName: string; paths: RecoveryPath[]; files: number } | null
+  area: { words: string[]; id: string; name: string; repositoryId: string | null; repositoryName: string; paths: RecoveryPath[]; files: number; branch: AreaBranch | null } | null
 }
 
 /** The work that this answer is; null: any other answer. */
 export async function recoveryTurnOf(tx: OrgTx, messageId: string): Promise<RecoveryTurn | null> {
-  const [row] = await tx.named('specs.recovery.turn')<Omit<RecoveryTurn, 'area'> & { areaId: string | null; name: string; repositoryId: string | null; repositoryName: string; paths: RecoveryPath[]; files: number }>`
-    select j.id as "jobId", j.kind, j.run_id as "runId", r.state as "runState", r.with_unused as "withUnused", j.project_id as "projectId", a.id as "areaId", a.name, a.repository_id as "repositoryId", a.repository_name as "repositoryName", a.paths, a.files
+  const [row] = await tx.named('specs.recovery.turn')<Omit<RecoveryTurn, 'area'> & { areaId: string | null; name: string; repositoryId: string | null; repositoryName: string; paths: RecoveryPath[]; files: number; words: string[]; branch: AreaBranch | null }>`
+    select j.id as "jobId", j.kind, j.run_id as "runId", r.state as "runState", r.with_unused as "withUnused", r.with_sources as "withSources", j.project_id as "projectId", a.id as "areaId", a.name, a.repository_id as "repositoryId", a.repository_name as "repositoryName", a.paths, a.files, a.words, a.branch
     from recovery_jobs j join recovery_runs r on r.org_id = j.org_id and r.id = j.run_id left join recovery_areas a on a.org_id = j.org_id and a.id = j.area_id
     where j.org_id = ${tx.orgId} and j.message_id = ${messageId}`
   if (!row) return null
-  const { areaId, name, repositoryId, repositoryName, paths, files, ...job } = row
-  return { ...job, area: areaId === null ? null : { id: areaId, name, repositoryId, repositoryName, paths, files } }
+  const { areaId, name, repositoryId, repositoryName, paths, files, words, branch, ...job } = row
+  // a run that began with the switch goes on without it once it is off
+  return { ...job, withSources: job.withSources && fullDepthOf(tx.orgId), area: areaId === null ? null : { id: areaId, name, repositoryId, repositoryName, paths, files, words, branch } }
 }
 
 /** A document that a chat proposed for a long run, and what became of it: a proposal still, in the project, or deleted from it. */
@@ -180,6 +195,13 @@ export async function runDocumentsOfChat(tx: OrgTx, chatId: string): Promise<Cha
 export async function renewLease(tx: OrgTx, messageId: string, at: Date, began: boolean): Promise<void> {
   await tx.named('specs.recovery.lease')`
     update recovery_jobs set lease_until = ${new Date(at.getTime() + LEASE_MS)}, began = began or ${began} where org_id = ${tx.orgId} and message_id = ${messageId} and state = 'running'`
+}
+
+/** TIM-4: the answers of a run that wait in line for a workspace. The agent has not seen them yet, so a pause takes them back. */
+export async function answersInLine(tx: OrgTx, running: readonly JobRow[]): Promise<string[]> {
+  const waiting: string[] = []
+  for (const job of running) if ((await whereInLine(tx, chatSubject(job.messageId)))?.state === 'waiting') waiting.push(job.messageId)
+  return waiting
 }
 
 /** An answer ended: when it worked on a run, the run is looked at now, not at its next minute. `commits`: what it read, by repository in lower case. */
@@ -231,14 +253,15 @@ const IN_CHECK = (tx: OrgTx) => tx.fragment`exists (select 1 from rule_verdicts 
  * What the areas of a run proposed, and what of it nobody created yet, in the areas that nothing works on any more (`ended`: the
  * whole run). While the run works (`checking`), a document waits for a person once its rules are checked.
  */
-export async function sumDocuments(tx: OrgTx, runId: string, ended: boolean, checking = false): Promise<{ documents: number; created: number; toReview: { areas: number; documents: number } }> {
-  const [row] = await tx.named('specs.recovery.documents_sum')<{ documents: number; created: number; areas: number; waiting: number }>`
-    select count(*)::int as documents, count(d.document_id)::int as created, count(distinct a.id) filter (where w.waits)::int as areas, count(*) filter (where w.waits)::int as waiting
+export async function sumDocuments(tx: OrgTx, runId: string, ended: boolean, checking = false): Promise<{ documents: number; created: number; toReview: { areas: number; documents: number }; uncreated: { features: number; designs: number } }> {
+  const [row] = await tx.named('specs.recovery.documents_sum')<{ documents: number; created: number; areas: number; waiting: number; features: number; designs: number }>`
+    select count(*)::int as documents, count(d.document_id)::int as created, count(distinct a.id) filter (where w.waits)::int as areas, count(*) filter (where w.waits)::int as waiting,
+      count(*) filter (where d.document_id is null and d.kind = 'feature')::int as features, count(*) filter (where d.document_id is null and d.kind = 'system_design')::int as designs
     from recovery_documents d join recovery_areas a on a.org_id = d.org_id and a.id = d.area_id
       cross join lateral (select d.document_id is null and (${ended} or a.state in ('done', 'failed')) and not (${checking} and ${IN_CHECK(tx)}) as waits) w
     where d.org_id = ${tx.orgId} and d.run_id = ${runId}`
-  const { documents, created, areas, waiting } = row!
-  return { documents, created, toReview: { areas, documents: waiting } }
+  const { documents, created, areas, waiting, features, designs } = row!
+  return { documents, created, toReview: { areas, documents: waiting }, uncreated: { features, designs } }
 }
 
 /** OLD-1: with its last document created, an old system may go on by itself. */

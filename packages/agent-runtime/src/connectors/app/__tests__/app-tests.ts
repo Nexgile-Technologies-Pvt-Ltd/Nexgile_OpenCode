@@ -5,6 +5,7 @@
  * description is tested here without a line of its own. (docs/agents/ready-connections.md)
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { isUtf8 } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import http, { type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -14,10 +15,12 @@ import { fieldNameOf } from '@nexgile/agent-connectors/run'
 import { type ActionDescription, type ActionExample, type AppAnswer, type AppDescription, type ExchangeExample, type Examples, type FileExample, isList, type Meaning, type Place, type SentExample, stepsOf } from '@nexgile/agent-connectors/schema'
 import { asSent, attemptOf, bodyRead, difference, withAt, withRun } from '@nexgile/agent-connectors/testing'
 import { withOwn } from '@nexgile/agent-spec/apps'
+import { sentData } from '@nexgile/agent-spec/schema'
 import { type AppConnector, type AppConnectorOptions, createAppConnector } from '../index.ts'
 import { uuidOf } from '../values.ts'
 import { EVENTS, type StartScene, startTests } from './start-tests.ts'
-import { type Json, type JsonObject, placeOfFile, type SentFile, type ToolCall, type ToolOutcome } from '../../../contracts/index.ts'
+import { type Json, type JsonObject, placeOfFile, type SentFile, type ShownBefore, type ToolCall, type ToolOutcome } from '../../../contracts/index.ts'
+import { givenToUndo } from '../../../gateway/undo-input.ts'
 import { bytesOfCame } from '../../../testing/came-along.ts'
 import { selfSignedClient } from '../../../../../../infra/dev/certificates.ts'
 
@@ -35,6 +38,7 @@ export interface Seen {
   path: string
   query: Array<[string, string]>
   headers: Record<string, string>
+  /** `base64:…` for bytes that are no text, as an example writes them. */
   body: string | null
 }
 interface Reply {
@@ -50,6 +54,9 @@ interface Reply {
 export type Play = (seen: Seen, count: number) => Reply
 
 type First = (seen: Seen) => Reply | null
+
+const BYTES = 'base64:'
+const textIn = (bytes: Buffer): string => (isUtf8(bytes) ? bytes.toString('utf8') : `${BYTES}${bytes.toString('base64')}`)
 
 /** One server for a whole file of tests. Every scene has an address of its own in it. */
 class Stage {
@@ -81,13 +88,13 @@ class Stage {
     for await (const part of request) parts.push(part as Buffer)
     const scene = this.scenes.get(name)
     if (!scene) return void response.writeHead(404).end()
-    const body = Buffer.concat(parts).toString('utf8')
+    const body = textIn(Buffer.concat(parts))
     const seen: Seen = { method: request.method!, path: `/${path.join('/')}`, query: [...url.searchParams], headers: request.headers as Record<string, string>, body: body === '' ? null : body }
     const { status = 200, headers = {}, body: given, lost, silent } = scene.first(seen) ?? scene.play(seen, scene.seen.push(seen))
     if (silent) return
     if (lost) return void request.socket.destroy()
     const text = given === undefined ? '' : typeof given === 'string' ? given : JSON.stringify(given)
-    response.writeHead(status, { ...(text !== '' && { 'content-type': 'application/json' }), ...headers }).end(text)
+    response.writeHead(status, { ...(text !== '' && { 'content-type': 'application/json' }), ...headers }).end(text.startsWith(BYTES) ? Buffer.from(text.slice(BYTES.length), 'base64') : text)
   }
 }
 
@@ -103,10 +110,18 @@ const baseOf = (address: string, path: string): string => {
   const host = /^\/[^/]+/.exec(path)?.[0] ?? ''
   return address.startsWith('/*.') && host.endsWith(address.slice(2)) ? host : address
 }
+/** The name behind "?" that takes the key at this address, for a system that takes it in no header there. */
+const keyBehind = ({ sign_in: { key } }: AppDescription, at: string): string | null =>
+  typeof key?.as === 'object' && 'header' in key.as && key.as.in_address?.at.includes(at) ? key.as.in_address.name : null
 /** Whether this request is the one of the example. Otherwise the system says no, and says why. */
 const strict = (app: AppDescription, addresses: Readonly<Record<string, string>>, at: string | undefined, seen: Seen, example: SentExample): string | null => {
   const base = baseOf(addresses[at ?? 'api']!, seen.path)
   if (!seen.path.startsWith(`${base}/`)) return `The request goes to ${seen.path}, and "${at ?? 'api'}" of ${app.name} is ${base}.`
+  const behind = keyBehind(app, at ?? 'api')
+  if (behind !== null) {
+    const isSaidOnce = seen.query.filter(([name, value]) => name === behind && value === SECRET).length === 1 && !JSON.stringify(seen.headers).includes(SECRET)
+    return isSaidOnce ? difference({ ...seen, path: seen.path.slice(base.length), query: seen.query.filter(([name]) => name !== behind) }, example) : `The key does not stand behind "?" as "${behind}", or it stands somewhere else too.`
+  }
   return difference({ ...seen, path: seen.path.slice(base.length) }, example)
 }
 
@@ -114,7 +129,7 @@ const exchangesOf = (example: ActionExample): ExchangeExample[] => [example, ...
 /** What a call says of itself for a meaning. */
 const codeOf = (meaning: Meaning): string => (meaning === 'not_possible' ? 'server_refused' : meaning)
 /** With GraphQL, a question goes with POST too, and its first word says what it is. */
-const isQuestion = ({ request: { method, body } }: ExchangeExample): boolean => ['GET', 'HEAD'].includes(method) || (typeof body === 'object' && body !== null && !Array.isArray(body) && typeof body.query === 'string' && /^\s*(\{|query\b)/.test(body.query))
+const isQuestion = ({ request: { method, body }, costs }: ExchangeExample): boolean => (['GET', 'HEAD'].includes(method) && costs !== true) || (typeof body === 'object' && body !== null && !Array.isArray(body) && typeof body.query === 'string' && /^\s*(\{|query\b)/.test(body.query))
 /** Where everything goes with POST, also whose account it is, the function says of a question that it changes nothing and can be asked twice. */
 const isLook = ({ account }: AppDescription, one: ExchangeExample): boolean => isQuestion(one) || (account?.request.method === 'POST' && one.prepares === true && one.repeats === true)
 /** Whether the way sends it again by itself when nobody answers. */
@@ -151,7 +166,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
 
   function connected(play: Play, given: Record<string, string> = fields, sign_in: Json = way, hasEvents = true): { connector: AppConnector; seen: Seen[]; url: string; settings: JsonObject } {
     const { url, seen } = stage.scene((one, count) => (isTokenAsk(one) ? { body: { access_token: SECRET, token_type: 'bearer', expires_in: 3600 } } : play(one, count)), guarded)
-    const settings: JsonObject = { app: app.id, sign_in, ...(Object.keys(given).length > 0 && { fields: given }), only: onlyOf(app, examples), made_up: url }
+    const settings: JsonObject = { app: app.id, sign_in, ...(Object.keys(given).length > 0 && { fields: given }), only: onlyOf(app, examples), ...(Object.values(app.actions).some((one) => one.when_named) && { actions: Object.keys(app.actions), starts: Object.keys(app.starts ?? {}) }), made_up: url }
     return { connector: createAppConnector({ apps: { [app.id]: app }, ...code, now: () => NOW, eventsOf: async () => (hasEvents ? EVENTS : null), connectionOf: async () => ({ settings, secret: certified ? `${certified.key}\n${certified.certificate}` : SECRET, scope: null }) }), seen, url, settings }
   }
 
@@ -185,7 +200,8 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   /** The call of an example, with what its function has written down before. */
   const callFor = (id: string, action: ActionDescription, example: ActionExample, more: Partial<ToolCall> = {}, known: JsonObject | null = (example.known as JsonObject | undefined) ?? null): ToolCall & { written: JsonObject[] } => {
     const written: JsonObject[] = []
-    const call = callOf(id, action, example.input as JsonObject, { outputSchema: schemaOf(action, example.own), files: filesOf(example.files), ...(example.version !== undefined && { expectVersion: example.version }), ...(action.changes && { memory: { known, write: async (value) => void written.push(value) } }), ...more })
+    // what a person sees before the yes has its own requests, and its own tests: an example begins after the yes
+    const call = callOf(id, action, example.input as JsonObject, { ...(action.shows !== undefined && { agreed: (example.agreed as unknown as ShownBefore | undefined) ?? { parts: [], facts: [] } }), outputSchema: schemaOf(action, example.own), files: filesOf(example.files), ...(example.version !== undefined && { expectVersion: example.version }), ...(action.changes && { memory: { known, write: async (value) => void written.push(value) } }), ...more })
     if (example.limit !== undefined && more.operation === undefined) call.operation = { ...call.operation, limit: example.limit }
     return { ...call, written }
   }
@@ -194,7 +210,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     if (outcome.kind !== 'done') return null
     const { output, files = [] } = outcome
     const named = files.reduce((text, { name }, at) => text.replaceAll(JSON.stringify(placeOfFile(at)), JSON.stringify(name)), JSON.stringify(output))
-    return { output: JSON.parse(named) as Json, kept: Object.fromEntries(files.map((file) => [file.name, { type: file.mediaType!, text: Buffer.from(bytesOfCame(file)).toString('utf8') }])) }
+    return { output: JSON.parse(named) as Json, kept: Object.fromEntries(files.map((file) => [file.name, { type: file.mediaType!, text: textIn(Buffer.from(bytesOfCame(file))) }])) }
   }
 
   /** The example with the number of entries that this limit asks for. */
@@ -211,8 +227,8 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   /** Plays the example, request by request. */
   const playing = (action: ActionDescription, example: ActionExample): Play => (seen, count) => {
     const all = exchangesOf(example)
-    // a function may ask for five records at the same time, and nobody knows which question arrives first
-    const one = action.request || !all[count - 1] || isAsked(seen, all[count - 1]!) ? all[count - 1] : (all.slice(Math.max(0, count - 5), count + 4).find((each) => isAsked(seen, each)) ?? all[count - 1])
+    // a function may ask for five records at the same time, and nobody knows which question arrives first. One that got no answer comes again beside the others
+    const one = action.request || (all[count - 1] && isAsked(seen, all[count - 1]!)) ? all[count - 1] : (all.slice(Math.max(0, count - 5), count + 4).find((each) => isAsked(seen, each)) ?? all[count - 1])
     if (!one) return { status: 400, body: { message: `There is no request ${count} in the example.` } }
     const { request, status, headers, answer } = one
     const wrong = action.request ? strict(app, addresses, action.request.at, seen, request) : strictAnywhere(seen, request)
@@ -254,6 +270,15 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
       })
     }
     const isSentAgain = !action.changes || action.repeat === 'key' || goesAgain(example)
+
+    if (action.undo) test('what takes it back can be asked with what each example took and gave', () => {
+      const { input: wanted } = app.actions[action.undo!]!
+      for (const { input: took, output: gave } of examples.actions[id]!.map((one) => withRun(one, RUN))) {
+        const known = { ...(took as JsonObject), ...(typeof gave === 'object' && gave !== null && !Array.isArray(gave) ? (gave as JsonObject) : {}) }
+        const sent = sentData(wanted, givenToUndo(wanted, known))
+        expect({ took, problems: sent.ok ? [] : sent.problems }).toEqual({ took, problems: [] })
+      }
+    })
     const call = (more: Partial<ToolCall> = {}, known?: JsonObject | null) => callFor(id, action, example, more, known)
     /** Only a function makes requests that change nothing on the way to a change. */
     const isChange = (one: ExchangeExample): boolean => action.changes && !isQuestion(one) && one.prepares !== true && (one.status ?? 200) < 400
@@ -277,9 +302,9 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         // what is written down is for the next try, so an example has to show that one too
         if (one.written) expect(examples.actions[id]!.some(({ known }) => known !== undefined)).toBeTrue()
         // whoever keeps the files of a system gets no word of the sign-in, and everybody else has to
-        for (const { path, headers } of requests(seen)) {
+        for (const { path, query, headers, body } of requests(seen)) {
           const isStore = (app.stores ?? []).some((at) => path.startsWith(`${baseOf(addresses[at]!, path)}/`))
-          expect({ path, isSignedIn: JSON.stringify(headers).includes(SECRET) || JSON.stringify(headers).includes('Basic ') || (keyInPath !== '' && path.includes(`${keyInPath}/`)) }).toEqual({ path, isSignedIn: !isStore })
+          expect({ path, isSignedIn: JSON.stringify(headers).includes(SECRET) || JSON.stringify(headers).includes('Basic ') || (keyInPath !== '' && path.includes(`${keyInPath}/`)) || query.some(([, value]) => value === SECRET) || (app.soap !== undefined && body?.includes(`>${SECRET}</${app.soap.session[1]}>`) === true) }).toEqual({ path, isSignedIn: !isStore })
         }
       }
     })
@@ -522,17 +547,19 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
       test.concurrent('a refusal behind a good status is a refusal', async () => {
         const refusal = (code: Json, status: number): Json => {
           const inside = [[no.code, code], [no.status, status], [no.words, `Not possible. ${SECRET}`]].reduce<Json>((value, [place, put]) => (place === undefined ? value : withAt(value, place as Place, put as Json)), {})
-          return withAt(example.answer, no.at, no.code === undefined && no.status === undefined && no.words === undefined ? code : inside, RUN)
+          const said = withAt(example.answer, no.at, no.code === undefined && no.status === undefined && no.words === undefined ? code : inside, RUN)
+          return no.beside === undefined ? said : withAt(said, no.beside, `Not possible. ${SECRET}`, RUN)
         }
         const answered = await askOf(connect(() => ({ body: refusal('no_such_thing', 400) })).connector, id, call())
         expect(answered.kind).toBe('refused')
-        if (no.words) expect((answered as { message: string }).message).toContain('Not possible.')
+        if (no.words || no.beside) expect((answered as { message: string }).message).toContain('Not possible.')
+        expect(JSON.stringify(answered)).not.toContain(SECRET)
         if (no.status) {
           expect(await askOf(connect(() => ({ body: refusal('x', 403) })).connector, id, call())).toMatchObject({ kind: 'refused', code: 'not_allowed' })
           expect((await askOf(connect(() => ({ body: refusal('x', 500) })).connector, id, call({ timeoutMs: 5_000 }))).kind).toBe('not_known')
         }
         for (const [code, meaning] of Object.entries(no.codes ?? {})) {
-          expect(await askOf(connect(() => ({ body: refusal(code, 400) })).connector, id, call({ timeoutMs: 5_000 }))).toMatchObject({ kind: 'refused', code: meaning === 'version_changed' ? 'version_changed' : meaning })
+          expect(await askOf(connect(() => ({ body: refusal(code, 400) })).connector, id, call({ timeoutMs: 5_000 }))).toMatchObject(meaning === 'still_running' ? { kind: 'not_known' } : { kind: 'refused', code: codeOf(meaning) })
         }
         if (no.yes !== undefined) {
           const unsaid = await askOf(connect(() => ({ body: withAt(example.answer, no.at, null, RUN) })).connector, id, call())
@@ -576,7 +603,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         const { look } = action
         if (!look) {
           const { connector } = connect(() => ({ status: 500 }))
-          expect([await connector.findWrite!(call()), connector.leavesNoTrace!(call().operation)]).toEqual([null, action.unseen === true])
+          expect([await connector.findWrite!(call()), connector.leavesNoTrace!(call().operation, call().input)]).toEqual([null, action.unseen === true || (action.unseen !== undefined && !action.unseen.without.some((field) => Object.hasOwn(example.input, field)))])
           return
         }
         const shown = example.look
@@ -625,6 +652,10 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         for (const [at, one] of all.entries()) {
           if (at === 0) continue
           const isBegun = all.slice(0, at).some(isChange)
+          if (one.tidies) {
+            for (const reply of [{ status: 401 }, { status: 403 }, { status: 500 }, { lost: true }, { body: '<html>Sign in</html>' }] satisfies Reply[]) expect({ at, reply, output: outputOf(await wrongAt(at, reply))?.output }).toEqual({ at, reply, output: example.output as Json })
+            continue
+          }
           if (!one.takes?.includes(403)) expect({ at, kind: (await wrongAt(at, { status: 403 })).kind }).toEqual({ at, kind: isBegun ? 'not_known' : 'refused' })
           expect({ at, kind: (await wrongAt(at, { lost: true })).kind }).toEqual({ at, kind: isBegun || !action.changes || isChange(one) ? 'not_known' : 'not_sent' })
           if (goesAgain(one)) expect({ at, output: outputOf(await wrongAt(at, { status: 503 }, true))?.output }).toEqual({ at, output: example.output as Json })

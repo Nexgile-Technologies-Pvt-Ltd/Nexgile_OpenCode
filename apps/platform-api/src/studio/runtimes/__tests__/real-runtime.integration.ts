@@ -949,7 +949,7 @@ test.skipIf(!hasOpenssl)('the rules of a unit arrive in the network of the compa
   expect(plain).toMatchObject({ fromStudio: false })
   expect(await pairWith(code)).toMatchObject({ code: 0, err: '' })
   await untilShown('Studio hears what it takes', async () => (await page(`/${id}`, A.owner)).takes.includes('rules'))
-  expect((await studio('GET', `/units/${europe.id}/rules`)).runtimes).toEqual({ all: 1, take: 1 })
+  expect((await studio('GET', `/units/${europe.id}/rules`)).runtimes).toEqual({ all: 1, take: 1, divides: 1 })
 
   // ── written in Studio, and it holds within seconds
   const nothing = { models: null, connections: null, monthUsd: null, approverOfUnit: false, content: [] }

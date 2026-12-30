@@ -25,13 +25,15 @@ describe('the registry', () => {
     for (const k of FLAG_KEYS) expect(FLAG_KEY_PATTERN.test(k)).toBe(true)
   })
 
-  test('every flag a kill switch but the rollout flags, which expire and default off: cloud.beta_allowlist (step 4) and cloud.git_relay (RPO-9, off until its steps outside are done) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers) and specs.knowledge_threads (SRC-13, off until a real Slack workspace was tried) and specs.arriving_meetings (KNW-6, off until real accounts of the three places were tried) and studio.enabled (STU-1, off until the owner opens Studio) and the studio.gaps.* of plan #1959 (each off until the test walk of its epic)', () => {
+  test('every flag a kill switch but the rollout flags, which expire and default off: cloud.beta_allowlist (step 4) and cloud.git_relay (RPO-9, off until its steps outside are done) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers) and specs.knowledge_threads (SRC-13, off until a real Slack workspace was tried) and specs.arriving_meetings (KNW-6, off until real accounts of the three places were tried) and specs.full_depth (#2219, off until its last task) and studio.enabled (STU-1, off until the owner opens Studio) and the studio.gaps.* of plan #1959 (each off until the test walk of its epic)', () => {
     expect(ALL.filter((f) => !f.killSwitch).map((f) => [f.key, f.defaultOn, f.expires])).toEqual([
       ['cloud.beta_allowlist', false, '2027-05-29'],
       ['cloud.git_relay', false, '2027-06-20'],
       ['specs.knowledge_mail', false, '2027-06-20'],
       ['specs.knowledge_threads', false, '2027-06-20'],
       ['specs.arriving_meetings', false, '2027-06-25'],
+      // #2219: "Specs in full depth", off until WLK-5
+      ['specs.full_depth', false, '2027-06-25'],
       ['specs.hosted_model', false, '2027-06-17'],
       ['specs.knowledge_relay', false, '2027-06-20'],
       ['specs.knowledge_connected_sources', false, '2027-06-20'],
@@ -647,6 +649,17 @@ describe('the registry', () => {
       'specs.recovery.updateArea': 'specs.recovery_runs',
       'specs.recovery.splitArea': 'specs.recovery_runs',
       'specs.recovery.mergeAreas': 'specs.recovery_runs',
+      // WHL-2: the tree of a run
+      'specs.recovery.tree.change': ['specs.recovery_runs', 'specs.full_depth'],
+      'specs.recovery.tree.undo': ['specs.recovery_runs', 'specs.full_depth'],
+      'specs.recovery.tree.ask': ['specs.recovery_runs', 'specs.full_depth'],
+      'specs.recovery.tree.approve': ['specs.recovery_runs', 'specs.full_depth'],
+      'specs.recovery.report.get': 'specs.full_depth',
+      'specs.recovery.report.decide': 'specs.full_depth',
+      'specs.recovery.report.ask': 'specs.full_depth',
+      'specs.recovery.report.order': 'specs.full_depth',
+      'specs.recovery.report.change': 'specs.full_depth',
+      'specs.recovery.report.weigh': ['specs.recovery_runs', 'specs.full_depth'],
       'specs.forks.set': 'specs.product_forks',
       'specs.forks.compare': 'specs.product_forks',
       'specs.forks.start': 'specs.product_forks',
@@ -671,6 +684,8 @@ describe('the registry', () => {
       'specs.oldSpecs.create': 'specs.old_specs',
       'specs.oldSpecs.start': 'specs.old_specs',
       'specs.oldSpecs.decide': 'specs.old_specs',
+      // PAS-2: taking back stays when the switch is off
+      ...Object.fromEntries(['start', 'correct', 'takeOver', 'makeItems'].map((id) => [`specs.pastWork.${id}`, 'specs.full_depth'])),
       'specs.codeSorts.create': 'specs.code_sorts',
       'specs.codeSorts.start': 'specs.code_sorts',
       'specs.codeSorts.decide': 'specs.code_sorts',
@@ -683,6 +698,12 @@ describe('the registry', () => {
       'specs.ruleSamples.grade': 'specs.rule_samples',
       'specs.ruleSamples.rules': 'specs.rule_samples',
       'specs.oldSystemFiles.publish': 'specs.old_system_files',
+      'specs.valueChanges.list': 'specs.full_depth',
+      'specs.valueChanges.get': 'specs.full_depth',
+      'specs.valueChanges.change': 'specs.full_depth',
+      'specs.valueChanges.flag': 'specs.full_depth',
+      'specs.valueChanges.other': 'specs.full_depth',
+      'specs.valueChanges.item': 'specs.full_depth',
       'specs.wordChanges.look': 'specs.word_changes',
       'specs.wordChanges.create': 'specs.word_changes',
       'specs.wordChanges.make': 'specs.word_changes',
@@ -748,6 +769,21 @@ describe('the registry', () => {
       'specs.knowledge.pictures.forget': 'specs.knowledge_drawings',
       // DRD-5: correcting the text of a scanned page (reading it is not behind it)
       'specs.knowledge.pages.correct': 'specs.knowledge_scans',
+      // DPH-3: changing the list of cases and what was said about one (reading them is not behind it)
+      ...Object.fromEntries(['requirementCases.put', 'requirementCases.reset', 'orgRequirementCases.put', 'orgRequirementCases.reset', 'caseStates.put'].map((id) => [`specs.${id}`, 'specs.full_depth'])),
+      // EAS-1: how complete each feature is (the list of them is there without)
+      'specs.features.numbers': 'specs.full_depth',
+      // BIG-2: the pages that an agent wrote and that wait for a person
+      ...Object.fromEntries(['ofChat', 'ofRun', 'get'].map((id) => [`specs.pagesToTake.${id}`, 'specs.full_depth'])),
+      // SWI-1: answering an offer (nothing is offered while it is off, and reading says so)
+      'specs.automations.answerOffer': 'specs.full_depth',
+      'specs.automations.tryOffer': 'specs.full_depth',
+      'specs.automations.closeOffer': 'specs.full_depth',
+      // TIM-4: who is busy, asking for a workspace, and changing a question that waits in line (nothing waits there while it is off)
+      'workspaces.line': 'specs.full_depth',
+      'workspaces.line.ask': 'specs.full_depth',
+      'specs.projects.workspaceLine': 'specs.full_depth',
+      'specs.agentChats.changeWaiting': 'specs.full_depth',
     }
     // in the registry's order: a switch of the cloud comes before the one of Specs
     const before: string[] = ['cloud.code_graph']
@@ -813,6 +849,8 @@ describe('the registry', () => {
       'skills.library.workspaceInstall',
       'workspaces.codeIndex.rebuild',
       'workspaces.create',
+      'workspaces.line',
+      'workspaces.line.ask',
     ])
     expect(Object.fromEntries([...channels].map(([c, k]) => [c, k.join(',')]))).toEqual({
       'sessions:create': 'cloud.tasks.start',

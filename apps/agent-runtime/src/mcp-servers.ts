@@ -13,7 +13,7 @@ import {
 import type { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
 import type { Clock, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import type { Fetch } from '@nexgile/agent-runtime/http'
-import { type AreaSecrets, type KeptSecrets, SecretUnreadable, type ShownConnection, usableAsSecret } from '@nexgile/agent-runtime/secrets'
+import { type AreaSecrets, type KeptSecrets, nameIn, SecretUnreadable, type ShownConnection, usableAsSecret } from '@nexgile/agent-runtime/secrets'
 import { type PromptAsk, toolEffect, type ToolEffect } from '@nexgile/agent-spec/mcp'
 import { wellKnownAt, type WellKnownServer } from '@nexgile/agent-connectors/servers'
 import { insteadOfFile, isInsteadOfFile, notOffered, type ServerRules, serversFor } from './area-settings/connections.ts'
@@ -91,6 +91,10 @@ export interface SavedServer {
   header: string | null
   from: 'file' | 'page'
   needsSecret: boolean
+  /** The secret of the area with which it is signed in to. Null: one of its own, or none. */
+  named: string | null
+  /** The Runtime keeps a secret of its own for it. */
+  hasOwn: boolean
   pausedAt: Date | null
   allow: Required<McpAllow> | null
   passOn: string[]
@@ -119,6 +123,8 @@ export interface ServerToSave {
   address: string
   /** Null: as it is saved now. */
   signIn: SignInGiven | null
+  /** The secret of the area with which it is signed in to in place of one of its own (TOL-1). Null: its own again. Left out: as it is, unless `signIn` brings one. */
+  named?: string | null | undefined
   passOn: readonly string[]
   allow: Required<McpAllow>
   /** Tests and drafts may reach it. */
@@ -173,7 +179,8 @@ export class McpServers {
       return {
         name, address, server: wellKnownAt(address)?.id ?? null, way: wayOf(settings.sign_in), header: wayOf(settings.sign_in) === 'header' ? String((settings.sign_in as JsonObject).header) : null,
         from: now.savedBy(areaId, name) === null ? 'file' : 'page',
-        needsSecret: row?.secret?.source === 'stored' && row.secret.kept === null,
+        needsSecret: row?.secret?.named ? !row.secret.named.isGiven : row?.secret?.source === 'stored' && row.secret.kept === null,
+        named: row?.secret?.named?.name ?? null, hasOwn: row?.secret?.source === 'stored' && row.secret.kept !== null,
         pausedAt: row?.pausedAt ?? null,
         allow: allow ? { tools: allow.tools ?? [], texts: allow.texts ?? [], prompts: allow.prompts ?? [] } : null,
         passOn: (settings.pass_on as string[] | undefined) ?? [], test: test !== undefined,
@@ -241,7 +248,7 @@ export class McpServers {
     const setting = `connections.${name}`
     await connections.look()
     const now = desk.one(areaId, setting)
-    const before = now.value as { settings: JsonObject; secret?: string } | null
+    const before = now.value as { settings: JsonObject; secret?: Json } | null
     // somebody has taken away the one that had this name. A new one writes over nobody
     const replaces = server.replaces ?? (before === null ? now.change?.row.number ?? null : null)
     if (signIn === null && before?.settings.url !== address) return refused('signIn', 'is missing')
@@ -249,11 +256,12 @@ export class McpServers {
     const usable = secret === null ? null : usableAsSecret(secret)
     if (usable && 'problem' in usable) return refused(signIn?.way === 'program' || signIn?.way === 'person' ? 'signIn.client.secret' : 'signIn.secret', usable.problem)
 
-    const valueWith = (sign_in: SignIn): { value: Json; needsSecret: boolean } => {
+    const chosen = secret !== null ? null : server.named === undefined ? nameIn(before?.secret) : server.named
+    const valueWith = (sign_in: SignIn, named = chosen): { value: Json; needsSecret: boolean } => {
       const { url: _url, sign_in: _way, pass_on: _headers, allow: _allow, ...rest } = before?.settings.url === address ? before.settings : ({} as JsonObject)
       const settings = { ...rest, url: address, sign_in: sign_in!, ...(server.passOn.length > 0 && { pass_on: [...server.passOn] }), allow: server.allow } as JsonObject
       const needsSecret = !needsNoSecret(settings as Parameters<typeof needsNoSecret>[0])
-      const value: JsonObject = { kind: 'mcp', settings, ...(needsSecret && { secret: 'stored' }), ...(server.test && { test: true }) }
+      const value: JsonObject = { kind: 'mcp', settings, ...(needsSecret && { secret: named === null ? 'stored' : { named } }), ...(server.test && { test: true }) }
       // what a page has taken over from the settings file stays with the page
       return { value: isInsteadOfFile(now.change?.row.value) ? insteadOfFile(value) : value, needsSecret }
     }
@@ -271,10 +279,11 @@ export class McpServers {
       const known = this.found(service)[signIn.way]
       if (known === null) return { kind: 'no_sign_in', message: signIn.way === 'program' ? `The service ${hostOf(service.issuer)} lets no program sign in for itself.` : `The service ${hostOf(service.issuer)} has no page on which a person can agree safely (PKCE).` }
       if (!signIn.client && known === 'by_hand') return refused('signIn.client.id', `is missing: somebody makes a client at ${hostOf(service.issuer)} first`)
-      if (signIn.way === 'program' && signIn.client?.secret === null) return refused('signIn.client.secret', 'is missing: a program that signs in for itself has to prove who it is')
+      if (signIn.way === 'program' && signIn.client?.secret === null && chosen === null) return refused('signIn.client.secret', 'is missing: a program that signs in for itself has to prove who it is')
       const scope = scopeFor(service, { toRenew: signIn.way === 'person' })
-      const valueFor = (client: Pick<KnownClient, 'clientId' | 'clientIn'>) => valueWith(signInSettings(service, client, signIn.way, scope))
-      if (signIn.client) next = valueFor(byHand(service, signIn.client))
+      // what is made there gets a secret of its own
+      const valueFor = (client: Pick<KnownClient, 'clientId' | 'clientIn'>) => valueWith(signInSettings(service, client, signIn.way, scope), signIn.client ? chosen : null)
+      if (signIn.client) next = valueFor(byHand(service, signIn.client, signIn.client.secret !== null || chosen !== null))
       else if (known === 'document') next = valueFor(clientByDocument(service, clientAddress(this.options.settings)))
       else {
         // the service keeps what is made there, so first everything else has to be right
@@ -298,7 +307,7 @@ export class McpServers {
     if (answer.kind === 'refused') return answer
     if (answer.kind === 'waits') return { kind: 'saved', saved: { number: null, proposal: answer.proposal, secret: next.needsSecret ? 'missing' : 'none' } }
     if (!next.needsSecret) return { kind: 'saved', saved: { number: answer.number, proposal: null, secret: 'none' } }
-    if (own === null) return { kind: 'saved', saved: { number: answer.number, proposal: null, secret: signIn === null ? 'kept' : 'missing' } }
+    if (own === null) return { kind: 'saved', saved: { number: answer.number, proposal: null, secret: signIn === null || chosen !== null ? 'kept' : 'missing' } }
     const put = await kept.put(areaId, name, own, { kind: 'person', id: by })
     if (put.kind === 'refused') log.warn('mcp_secret_not_kept', { area: areaId, connection: name, code: put.code })
     return { kind: 'saved', saved: { number: answer.number, proposal: null, secret: put.kind === 'kept' ? 'kept' : 'missing' } }
@@ -385,7 +394,7 @@ function bestWay({ program, person }: FoundService, known: WellKnownServer | nul
   return program === 'document' || person === null || (program === 'registration' && person === 'by_hand') ? 'program' : 'person'
 }
 
-const byHand = (service: SignInService, { id, secret }: { id: string; secret: string | null }): KnownClient => ({ clientId: id, secret, clientIn: clientInOf(service, secret !== null) })
+const byHand = (service: SignInService, { id, secret }: { id: string; secret: string | null }, hasSecret = secret !== null): KnownClient => ({ clientId: id, secret, clientIn: clientInOf(service, hasSecret) })
 
 const secretOf = (signIn: SignInGiven | null): string | null => (signIn === null || signIn.way === 'none' ? null : 'secret' in signIn ? signIn.secret : signIn.client?.secret ?? null)
 

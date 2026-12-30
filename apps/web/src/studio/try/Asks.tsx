@@ -9,7 +9,7 @@ import { FlaskConical } from 'lucide-react'
 import { STUDIO_TRY_FILE_LIMITS, type StudioTryFile } from '@nexgile/platform-client'
 import { answerOf, fieldsOf, wordsOf, type FieldDetails, type FormField, type Written } from '@nexgile/agent-spec/answers'
 import type { PackageModel } from '@nexgile/agent-spec/files'
-import { asksToPress, pressOf, type TryAsk, type TryPress } from '@nexgile/agent-spec/studio-link'
+import { asksToPress, loadOf, pressOf, type TryAsk, type TryLoad, type TryPress } from '@nexgile/agent-spec/studio-link'
 import { formatDateTime } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { FilesField } from '../given/FilesField'
@@ -19,6 +19,7 @@ import { notNow, OFF } from '../not-now'
 import { FIELD, LABEL } from '../tests/parts'
 import { isGroup, isText, keepUnsent, unsentOf, useUnsentText } from '../unsent'
 import { amountWords, conditionWords, roleWords } from '../words'
+import { WhatComes } from './Comes'
 import { Refused, Shown } from './parts'
 import { isOpen, wordsOfTool } from './steps'
 import type { SaidToTry } from './seen'
@@ -39,7 +40,7 @@ interface AskProps {
 const EFFECTS: Readonly<Record<'reversible' | 'compensated' | 'final', string>> = { reversible: 'studio.canvas.effect.reversible', compensated: 'studio.canvas.effect.compensated', final: 'studio.canvas.effect.final' }
 
 /** Who asks when it is not the action of the package. */
-const CHECKS: Readonly<Record<string, string>> = { 'content-check': 'studio.try.ask.byContent', 'documents-check': 'studio.try.ask.byDocuments', 'taken-back-check': 'studio.try.ask.byTakenBack' }
+const CHECKS: Readonly<Record<string, string>> = { 'content-check': 'studio.try.ask.byContent', 'documents-check': 'studio.try.ask.byDocuments', 'system-check': 'studio.try.ask.bySystem', 'taken-back-check': 'studio.try.ask.byTakenBack' }
 
 /** Why a person has to say yes before an agent presses something on its computer. */
 const PRESSES: Readonly<Record<TryPress['for'], string>> = { send: 'studio.try.press.send', buy: 'studio.try.press.buy', delete: 'studio.try.press.delete', terms: 'studio.try.press.terms' }
@@ -90,6 +91,8 @@ const nobody: Say = () => Promise.reject(new Error('Nobody may answer.'))
 export function askTitle(t: TFunction, ask: TryAsk, model: PackageModel): string {
   const { about, title } = ask
   if (about.kind === 'question') return title
+  const load = loadOf(ask)
+  if (load) return t('studio.try.load.title', { name: load.name })
   if (!asksToPress(ask)) return t('studio.try.ask.may', { action: wordsOfTool(model, { kind: 'action', id: about.action }).title })
   const press = pressOf(ask)
   return press ? t('studio.try.press.title', { on: press.on }) : title
@@ -118,11 +121,23 @@ function Press({ press: { for: reason, fields, says, to, address } }: { press: T
   )
 }
 
+/** The package that an agent wants to load on its workbench, and why. The reason is in its own words, so it is a quote. */
+function Load({ load: { from, name, why } }: { load: TryLoad }) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex min-w-0 flex-col gap-1" data-try-load={from}>
+      <p dir="auto" className="wrap-anywhere">{t('studio.try.load.from', { name, from: t(`studio.changes.word.packages.${from}`) })}</p>
+      <p className="text-secondary">{t('studio.try.load.why')}</p>
+      <blockquote dir="auto" className="border-s-2 border-border ps-3 wrap-anywhere">{why}</blockquote>
+    </div>
+  )
+}
+
 export function Ask(props: AskProps) {
   return props.ask.about.kind === 'approval' ? <Approval {...props} about={props.ask.about} /> : <Question {...props} about={props.ask.about} />
 }
 
-function Approval({ ask, about: { action, input, amount, effect, askedBy, because, given, needed }, model, said, onSay }: AskProps & { about: Extract<TryAsk['about'], { kind: 'approval' }> }) {
+function Approval({ ask, about: { action, input, shows, amount, effect, askedBy, because, given, needed }, model, said, onSay }: AskProps & { about: Extract<TryAsk['about'], { kind: 'approval' }> }) {
   const { t } = useTranslation()
   const id = useId()
   const mine = about(said, ask.id)
@@ -131,7 +146,7 @@ function Approval({ ask, about: { action, input, amount, effect, askedBy, becaus
   const [isRefusing, setRefusing] = useState(reason !== '')
   const [isMissing, setMissing] = useState(false)
   const field = useRef<HTMLTextAreaElement>(null)
-  const press = pressOf(ask)
+  const [press, load] = [pressOf(ask), loadOf(ask)]
   const { input: fields } = wordsOfTool(model, { kind: 'action', id: action })
   // a yes that was heard counts with the next step that comes: until then another press would be the yes of a second person
   const isWaiting = saying.isWaiting || mine.filter(({ what, problem }) => what.do === 'decide' && what.answer === 'yes' && problem === null).length > given || mine.some(({ what, problem }) => what.do === 'decide' && what.answer === 'no' && problem === null)
@@ -147,11 +162,12 @@ function Approval({ ask, about: { action, input, amount, effect, askedBy, becaus
   }
   return (
     <Frame ask={ask} title={askTitle(t, ask, model)}>
-      {press ? <Press press={press} /> : <Shown label={t('studio.try.ask.would')} value={input} fields={fields} name="would" />}
+      {shows && <WhatComes shows={shows} />}
+      {press ? <Press press={press} /> : load ? <Load load={load} /> : <Shown label={t('studio.try.ask.would')} value={input} fields={fields} name="would" />}
       <ul className="flex list-disc flex-col gap-1 ps-5">
         {amount && <li>{t('studio.try.ask.amount', { amount: amountWords(amount.value, amount.currency) })}</li>}
         <li>{t(EFFECTS[effect])}</li>
-        <li dir="auto" className="wrap-anywhere" data-asked-by={askedBy}>{Object.hasOwn(CHECKS, askedBy) ? t(CHECKS[askedBy]!) : asksToPress(ask) ? t('studio.try.press.always') : because === null ? t('studio.try.ask.always') : t('studio.try.ask.when', { when: conditionWords(t, because, 'action') })}</li>
+        <li dir="auto" className="wrap-anywhere" data-asked-by={askedBy}>{Object.hasOwn(CHECKS, askedBy) ? t(CHECKS[askedBy]!) : asksToPress(ask) ? t('studio.try.press.always') : load ? t('studio.try.load.always') : because === null ? t('studio.try.ask.always') : t('studio.try.ask.when', { when: conditionWords(t, because, 'action') })}</li>
         {needed > 1 && <li data-yes-given={given}>{t('studio.try.ask.twoPeople', { given, needed })}</li>}
       </ul>
       {isOpen(ask) && onSay && (

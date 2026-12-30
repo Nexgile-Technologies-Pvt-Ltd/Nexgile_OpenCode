@@ -4,7 +4,8 @@
  * stays. Without the room, or without a line (a comment on the whole document, on words that are gone, or that is settled), it stands at the
  * top of the tab Comments, as before. So do the questions about the findings (RVW-5), as long as the person goes through them.
  *
- * Escape, and the button of the card, close it; the focus goes back to the mark in the text.
+ * Escape, and the button of the card, close it; the focus goes back to the mark in the text. The text gives way to the card and takes the
+ * whole width again without it: its lines break elsewhere then, and the line that the person is on stays where it is on the screen.
  */
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -18,6 +19,13 @@ import { walkStoreFor } from './walk/useWalk'
 
 /** Between the card and the edge of the page, in pixels. */
 const SPACE = 12
+
+/** What `holdLine` asks the view of the text. */
+interface LinesOnScreen {
+  dom: Element
+  coordsAtPos(position: number): { top: number }
+  posAtCoords(at: { left: number; top: number }): { pos: number } | null
+}
 
 const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
@@ -41,6 +49,25 @@ export function useLineBeside(ctx: SpecDocumentContext, store: CommentStore): nu
   return useSyncExternalStore(store.subscribePlaces, read, read)
 }
 
+/** What `change` does to the breaks of the lines moves the text, not the reader: `line`, or without it in sight the first line that is, stays at its height. */
+export function holdLine(page: HTMLElement, view: LinesOnScreen, line: number, change: () => void): void {
+  const seen = page.getBoundingClientRect()
+  const heightOf = (position: number) => {
+    try {
+      return view.coordsAtPos(position).top
+    } catch {
+      return null // not drawn yet
+    }
+  }
+  const text = view.dom.getBoundingClientRect()
+  const isSeen = (top: number | null) => top !== null && top >= seen.top && top < seen.bottom
+  const held = isSeen(heightOf(line)) ? line : (view.posAtCoords({ left: text.left + 1, top: Math.max(text.top, seen.top) + 1 })?.pos ?? line)
+  const before = heightOf(held)
+  change()
+  const after = heightOf(held)
+  if (isSeen(before) && after !== null) page.scrollTop += after - before!
+}
+
 export function BesideTheLine({ ctx, store, children }: { ctx: SpecDocumentContext; store: CommentStore; children: ReactNode }) {
   const line = useLineBeside(ctx, store)
   if (line === null) return children
@@ -54,6 +81,17 @@ function Card({ ctx, store, line, children }: { ctx: SpecDocumentContext; store:
   const about = store.newThread() ? 'new' : (store.selected() ?? '')
   const [spot, setSpot] = useState<{ about: string; top: number } | null>(null)
   const shown = useRef<string | null>(null)
+  const lineNow = useRef(line)
+  useBeforePaint(() => { lineNow.current = line })
+
+  // The room for the card. Before the card is placed: the text has its lines then
+  useBeforePaint(() => {
+    const page = card.current?.closest<HTMLElement>('[data-frame-scroll]')
+    if (!page || !editor) return
+    const hold = (change: () => void) => (editor.isDestroyed ? change() : holdLine(page, editor.view, Math.min(lineNow.current, editor.state.doc.content.size), change))
+    hold(() => { page.dataset.hasMargin = '' })
+    return () => hold(() => { delete page.dataset.hasMargin })
+  }, [editor])
 
   useBeforePaint(() => {
     const page = card.current?.closest<HTMLElement>('[data-frame-scroll]')
@@ -68,14 +106,10 @@ function Card({ ctx, store, line, children }: { ctx: SpecDocumentContext; store:
         // a place that is not drawn yet: the text grows when it is
       }
     }
-    page.dataset.hasMargin = ''
     place()
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
     observer?.observe(text)
-    return () => {
-      observer?.disconnect()
-      delete page.dataset.hasMargin
-    }
+    return () => observer?.disconnect()
   }, [editor, line, about])
 
   // a card near the lower edge comes up as far as it is cut off there, its line always stays in sight

@@ -14,7 +14,8 @@ from typing import ClassVar, Literal, NamedTuple, TypeAlias
 
 from nexgile_adk._yaml import Json
 from nexgile_adk.agents import Agent, AnswerSources, Calculate, sources_of
-from nexgile_adk.computing import Asked, Browser
+from nexgile_adk.computing import Asked, Browser, Workbench
+from nexgile_adk.content import Kind
 from nexgile_adk.data import Fields, Shape, maybe_shape, shape_of
 from nexgile_adk.entries import Action, Read, Rule
 from nexgile_adk.errors import WrongPackage
@@ -28,6 +29,7 @@ from nexgile_adk.part import (
     Amount,
     Condition,
     Duration,
+    Entry,
     Given,
     Money,
     Part,
@@ -45,6 +47,7 @@ from nexgile_adk.part import (
     money_fields,
     place_of_caller,
     title_from,
+    value_with,
     written,
 )  # fmt: skip
 from nexgile_adk.planning import LookedAt, OneWorker
@@ -885,6 +888,47 @@ class Steps:
             ),
         )  # fmt: skip
 
+    def workbench(
+        self,
+        id: str,
+        agent: Agent | str,
+        input: Input | None = None,
+        *,
+        goal: str,
+        workbench: Workbench,
+        budget: Money,
+        timeout: Duration,
+        budget_tokens: int | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """Lets an agent work at a computer of its own with a shell: it runs commands, writes files, installs packages and hands out what is finished.
+
+        ::
+
+            repaired = w.workbench("repaired", clerk, {"delivery": w.input.delivery}, goal="Repair the files that do not fit with a script.",
+                workbench=computing.workbench("python", keep="14d", network=computers, packages={"pypi": ["pandas"]}),
+                budget=money("2.00", "EUR"), timeout="30m")
+
+        It is a sealed box that reaches only what `computing.workbench` names and what the area allows. People watch each command, stop it and take
+        the workbench over. The files of the input lie in ``/work/given``. The step gives ``result``, the answer of the agent, and ``files``, what it
+        has handed out. With ``repositories`` it also gives ``repositories``: what became of each, with its branch, its pull request and its checks.
+        """
+        if not isinstance(workbench, Workbench):
+            raise WrongPackage(f'`workbench` of the step "{id}" says what the computer is like: computing.workbench("python", keep="14d").')
+        for part in workbench.uses:
+            self._used.id(part)
+        return Step(
+            self,
+            self._add(
+                id, "workbench", title, description, after, when, agent=self._used.id(agent), goal=goal, with_=input, workbench=workbench.value,
+                budget=written(money=money_fields(budget), tokens=budget_tokens), timeout=duration_text(timeout), on_failure=on_failure,
+            ),
+        )  # fmt: skip
+
     def remember(
         self,
         id: str,
@@ -937,6 +981,67 @@ class Steps:
         value.update(written(add=add, put=put, look=look, forget=forget, on_failure=on_failure))
         return Step(self, value)
 
+    def keep_in_knowledge(
+        self,
+        id: str,
+        base: Connection | str,
+        *,
+        key: Reference | str | Callable[[Entry], Reference | str],
+        items: Expr | str | None = None,
+        file: Expr | str | Callable[[Entry], Expr] | None = None,
+        text: Reference | str | Callable[[Entry], Reference | str] | None = None,
+        look: Literal[True] | None = None,
+        take_out: Literal[True] | None = None,
+        name: Reference | str | Callable[[Entry], Reference | str] | None = None,
+        fields: Mapping[str, Value] | Callable[[Entry], Mapping[str, Value]] | None = None,
+        readers: Sequence[Role] | None = None,
+        hide: Sequence[Kind] | None = None,
+        then: Literal["wait", "go_on"] | None = None,
+        deadline: Duration | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """Puts a document into a knowledge base of the company, so that the next run finds it. The next one with the same ``key`` replaces it.
+
+        It does one of these: a ``file`` of the case or a ``text`` in Markdown comes into the base, ``look=True`` looks whether the document is
+        there, and ``take_out=True`` takes it out::
+
+            solved = w.keep_in_knowledge("solved", solutions, key=f"ticket-{w.input.ticket}", text=w.input.solution, hide=["name", "email"])
+            w.keep_in_knowledge("old-ones", solutions, items=w.input.outdated, key=lambda c: f"ticket-{c.item}", take_out=True)
+
+        ``base`` is a connection of the kind ``knowledge``. The page of the base names the packages that may bring documents. Reading, viruses,
+        hidden orders and the rules for content are checked as by hand, and the owner of the base says yes when the base asks for it. ``hide``
+        says what is hidden before it is kept; of a file, its text is then kept. ``readers`` are the roles that may find it, and everybody who may
+        search in the base when it is left out. The run waits until the document can be found, ``deadline`` at most, or goes on at once with
+        ``then="go_on"``.
+
+        With ``items``, the step does it for each entry of a list, in one change of the base and for at most 200 documents. ``key``, ``name``,
+        ``file``, ``text`` and ``fields`` are then functions of the entry: ``c.item`` and ``c.index``.
+
+        The step gives ``key``, ``wasThere``, and when it waits ``version`` and ``address``, which leads a person to it. A look gives ``isThere``,
+        ``title``, ``version``, ``address`` and ``changedAt``. With ``items``, ``documents`` holds the same for each entry.
+        """
+        given: dict[str, object] = {"file": file, "text": text, "look": look, "take_out": take_out}
+        ways = [way for way, value in given.items() if value is not None]
+        if len(ways) != 1:
+            found = "None is there." if not ways else f"Here are {' and '.join(f'`{way}`' for way in ways)}."
+            raise WrongPackage(f'The step "{id}" does one thing with the knowledge base: `file`, `text`, `look` or `take_out`. {found}')
+        if items is None and any(callable(value) for value in (key, name, file, text, fields)):
+            raise WrongPackage(f'The step "{id}" has a function for each entry of a list, and `items` names no list: items=w.input.topics.')
+        entry = Entry()
+        return Step(
+            self,
+            self._add(
+                id, "keep-in-knowledge", title, description, after, when, connection=self._used.id(base), items=maybe_expression(items, Given()),
+                key=value_with(key, entry), name=value_with(name, entry), file=maybe_expression(file, entry), text=value_with(text, entry),
+                look=look, take_out=take_out, fields=value_with(fields, entry), readers=readers, hide=hide, then=then,
+                deadline=maybe_duration(deadline), on_failure=on_failure,
+            ),
+        )  # fmt: skip
+
     # --- People and time ----------------------------------------------------------------------------------------------------------------
 
     def ask(
@@ -960,7 +1065,8 @@ class Steps:
         """A person answers a question. The answers are the output of the step.
 
         After the ``deadline`` the ``stand_in`` is asked too, and after ``give_up`` the step fails. ``mail`` is the email in your own words,
-        and ``outside`` are people outside the company who may answer.
+        and ``outside`` are people outside the company who may answer. With ``enough`` there, the output has two fields more: ``reached`` says
+        whether enough have said yes, and ``answers`` what each of them has said.
         """
         return Step(
             self,
@@ -1229,6 +1335,7 @@ def workflow(
     deadline: Duration,
     budget: Money | None = None,
     budget_tokens: int | None = None,
+    safe_again: Literal["from_start", "from_failed_step"] | None = None,
     decides_about: DecidesAbout | None = None,
 ) -> Callable[[Callable[[Steps], Input | None]], Workflow]:
     """How a case is worked on, step by step.
@@ -1247,7 +1354,9 @@ def workflow(
     What the function returns is the output of the workflow. ``case_key`` says what makes two starts the same case, and for ``case_keep`` the
     same key gives the run that is there. ``kept`` is what one run keeps for the next one, see `Steps.remember`. ``open_to`` names the packages
     that may use this workflow as a step: without it, no other package can. After the ``deadline`` the case is overdue: the run ends, and ``w.on_failure()`` is done.
-    ``budget`` is for all agents of one case together; without it, only the budget of each agent counts.
+    ``budget`` is for all agents of one case together; without it, only the budget of each agent counts. ``safe_again`` says how a run that failed
+    can be tried again although it has changed something outside: ``from_start``, because the systems take the same work twice without harm, or
+    ``from_failed_step``, which goes on where it failed. Without it, that is only done while nothing was changed outside.
     """
     place = place_of_caller()
     if budget is None and budget_tokens is not None:
@@ -1267,7 +1376,7 @@ def workflow(
             **written(
                 output=output, deadline=duration_text(deadline),
                 budget=None if budget is None else written(money=money_fields(budget), tokens=budget_tokens), open_to=open_to,
-                on_failure=None if w._after_failure is None else {"steps": w._after_failure},
+                on_failure=None if w._after_failure is None else {"steps": w._after_failure}, safe_again=safe_again,
                 decides_about=None if decides_about is None else decides_about.value,
             ),
         }  # fmt: skip

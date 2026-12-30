@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { APP_EVENTS, APP_PERMISSIONS, PERMISSION_SETS, permissionProblem, permissionsOf, RUNNER_PERMISSION_SETS, TOKEN_PERMISSIONS, withinLevel } from './permission-sets.ts'
+import { APP_EVENTS, APP_PERMISSIONS, OPTIONAL_PERMISSIONS, PERMISSION_SETS, permissionProblem, permissionsOf, RUNNER_PERMISSION_SETS, TOKEN_PERMISSIONS, withinLevel } from './permission-sets.ts'
 
 const ROOT = join(import.meta.dir, '../../../../../..')
 
@@ -40,7 +40,19 @@ describe('permission sets', () => {
     expect(permissionProblem({ checks: 'write' }, { purpose: 'runner' })).toContain('more than a runner may hold')
   })
 
-  test('nothing may create, delete or administer a repository (SCP-9): a person does it on GitHub', () => {
+  test('one set alone may make a repository (BLD-8), when the installation was granted it, and no runner', () => {
+    expect(PERMISSION_SETS.repository_create).toEqual({ repository_creation: 'write', metadata: 'read' })
+    expect(OPTIONAL_PERMISSIONS).toEqual({ repository_creation: 'write' })
+    // the App works without it: it is not in the registration
+    expect(Object.keys(APP_PERMISSIONS)).not.toContain('repository_creation')
+    expect(Object.entries(PERMISSION_SETS).filter(([, set]) => 'repository_creation' in set).map(([name]) => name)).toEqual(['repository_create'])
+    const asks = permissionsOf('repository_create')
+    expect(permissionProblem(asks, { granted: { ...APP_PERMISSIONS } })).toContain('repository_creation: write, more than the installation was granted (none)')
+    expect(permissionProblem(asks, { granted: { ...APP_PERMISSIONS, repository_creation: 'write' } })).toBeNull()
+    expect(permissionProblem(asks, { purpose: 'runner' })).toContain('more than a runner may hold')
+  })
+
+  test('nothing may delete or administer a repository (SCP-9): a person does it on GitHub', () => {
     const everything: Array<readonly [string, Record<string, string>]> = [['the registration', APP_PERMISSIONS], ...Object.entries(PERMISSION_SETS)]
     for (const [name, set] of everything) expect({ name, administration: Object.keys(set).filter((k) => k.includes('administration')) }).toEqual({ name, administration: [] })
     for (const level of ['read', 'write', 'admin']) {

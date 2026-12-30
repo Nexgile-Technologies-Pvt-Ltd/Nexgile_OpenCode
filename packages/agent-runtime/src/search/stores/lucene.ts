@@ -121,7 +121,13 @@ export function luceneStore(dialect: Dialect): IndexStore<HttpLine> {
         if (type === 'resource_already_exists_exception') return 'there'
         throw new StoreProblem('strange', `${title} did not make the index "${index}" (${/^\w{1,80}$/.test(String(type)) ? String(type) : 'HTTP 400'}).`)
       },
-      put: (line, index, parts, signal) => bulk(line, title, index, parts.flatMap(({ id, vector, ...part }: OwnPart) => [{ index: { _id: id } }, { ...part, vector: numbers(vector) }]), signal),
+      async put(line, index, parts, signal) {
+        if (parts.length === 0) return
+        // to write into an index that is not there makes one, which knows no vectors: when somebody has taken ours away, the parts of before would be missing without a word
+        const { answer } = await line.ask({ method: 'GET', path: `${at(index)}/_field_caps`, query: { fields: 'vector' }, writes: true }, signal)
+        if (loose(loose(loose(answer).fields).vector)[String(dialect.own.vector(1).type)] === undefined) throw new StoreProblem('no_index', `${title} has no index "${index}" for vectors any more, or this account may not see it.`)
+        await bulk(line, title, index, parts.flatMap(({ id, vector, ...part }: OwnPart) => [{ index: { _id: id } }, { ...part, vector: numbers(vector) }]), signal)
+      },
       remove: (line, index, ids, signal) => bulk(line, title, index, ids.map((id) => ({ delete: { _id: id } })), signal),
       async drop(line, index, signal) {
         await line.ask({ method: 'DELETE', path: at(index), writes: true, takes: [404] }, signal)

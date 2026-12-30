@@ -140,7 +140,7 @@ function One({ area, connection, servers, known, onUnsure }: { area: AreaOfMe; c
       {mayLook ? (
         <ServerForm
           key={round}
-          area={area.id}
+          area={area}
           known={known}
           servers={servers}
           connection={connection}

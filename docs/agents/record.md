@@ -11,6 +11,7 @@ Each run has a list of events, numbered from 1 without a gap. An event has its t
 - An action in a business system and its event are written together or not at all. When the event cannot be written, the action does not start.
 - A program that runs in a [sealed box](sealed-box.md) has two events: before it, its whole text and the names, sizes and digests of its files; after it, how it ended, what it printed, and the same about the files that it wrote. The files themselves are not in the record.
 - An agent on a [computer of its own](computer.md) has an event for each act: what it did and why, on which page, how it ended, which addresses the browser was refused, and the digests of the pictures before and after it. What a person does on it stands there in the same way, with their name. A password or a code is in none of them.
+- An agent on a [workbench](workbench.md) has an event for each command and each file: what it ran and in which folder, the beginning and the end of what was printed, how it ended, which addresses it reached and which were refused. Each package that was loaded stands there with its version and its SHA-256. What a person types there after they took it over stands there in the same way, with their name.
 - Somebody [outside the company](outside-answers.md#what-the-record-keeps) who answers has events of their own: at which address they were asked, each email word for word, when a code opened the page, and what stood on it. The link and the code are not in the record.
 - A [test made of a case](case-tests.md#what-the-record-says) that went to Studio has an event with the two people who agreed and with every word of it.
 - A [question about tables](questions.md#how-a-question-runs) has an event, `database.asked`, before the database hears of it: the query as the program wrote it, its values beside it, the tables, links and numbers of the map in it, the [example](questions.md#examples-of-right-answers) that it follows, for whose rows it was asked, of which tables that person sees only some rows (`partly`), its day and its limits. What the model wrote stands in the event of the request, and how much was read and how long it took in the one at its end.
@@ -93,7 +94,35 @@ Without a setting, for ever. With `recordDays` in the settings of an area, the r
 - One event of the area says how many records were deleted and holds a digest over them. So the check tells a deletion after its time from one that somebody did by hand.
 - **Files can go sooner** than the record, after the [`fileDays`](files.md#how-long-files-stay) of the area or by hand. The record then says `file.deleted`. They never stay for longer than it.
 - A case that [has to stay for a legal case](files.md#hold-a-case-for-a-legal-case) keeps its records until somebody ends the hold, also after their time.
+- **What a system does not allow to keep** goes [after the run](#what-a-system-does-not-allow-to-keep) already.
 - What stays of the run: when it was, on which release, how it ended, what it cost, and the keys of its actions, in the same form as [after a case was forgotten](#delete-the-personal-data-of-one-case). With them, no action is ever done a second time.
+
+## What a system does not allow to keep
+
+The terms of some systems do not allow to keep what they answer, or only for some hours. [Google Maps](visit-systems.md#google-maps) is one: only the number of a place may stay. [LinkedIn](visit-systems.md#linkedin) is another: what people wrote in comments leaves after 48 hours. The [description of the system](ready-connections.md#what-may-not-be-kept) says so, and names the page of the vendor. Nobody has to set anything.
+
+**When.** Within a minute after the end of the run, or after the hours that the terms give. All runs that belong together count as one: those that this one has started, and those that repeat it. The answers of a run that failed stay for 24 hours more, so that somebody can let it go on.
+
+**What goes**, for every copy that is the same word for word:
+
+- the answer itself, and the bytes of the [observation](observations.md)
+- what later steps made of it, the questions to the next system that quote it, and the thoughts of a model that quote it
+- what [a sign](content-checks.md#signs) stands for, when only these answers had it
+- the files that came with it, such as the picture of a map
+- what the [engine](engine.md) keeps of the run
+
+**What stays:**
+
+- what may be kept, such as the numbers of places: the event `results.left` has them, with the receipt of the answer
+- what the run was asked for, what people decided, and what the run changed in other systems, with all its values: this is the proof of what was done
+- what stood in the record before the system said the same
+- the result of the run. What an agent wrote in its own words stays, also when it quotes an answer. An answer that the run hands on as it came, and a file in the result, go after 24 hours: until then whoever asked for the run can fetch them
+
+The events stay, and the check of the chain holds as before. The record says `results.left` with the system, the page with its terms, and how many answers, entries, steps and files it was. The pages of the Console say "These values left the record after the run" in their place. A [repeat](repeat.md#rules) from a later step cannot take such a result over.
+
+- **A case that has to stay for a legal case** keeps everything until the hold ends.
+- **After a [restore](restore.md)** nothing goes until an operator has opened the area again. Then what came back from the copy goes too.
+- **What this cannot reach:** what a step has written into a business system, a [kept value](kept-values.md), a knowledge base or the memory of an agent. Do not let a package write such answers there.
 
 ## When a person asks for their data
 
@@ -128,7 +157,7 @@ It opens every run of every area with `encryptionKeys` and reads what came in, w
 bun run apps/agent-runtime/src/main.ts record export --area finance --case 0193… --with-personal-data --files ./0193-files --out 0193.jsonl
 ```
 
-The file has all runs of the case, for each sign the value behind it, what judges and people wrote about a run (`opinion`), and which of its values were replaced for a test (`case-test`). The papers that people sent lie in the new folder. A password or a key is named and not given out. The copy also names your employees and says how your rules work: go through it before you send something on. In Kubernetes, write into `/tmp` of one pod and fetch the file with `kubectl exec <pod> -- cat /tmp/0193.jsonl > 0193.jsonl`.
+The file has all runs of the case, for each sign the value behind it, what judges and people wrote about a run, about a call in it, about its conversation and in a [round](quality.md#judge-the-runs-that-you-choose) (`opinion`), and which of its values were replaced for a test (`case-test`). The papers that people sent lie in the new folder. A password or a key is named and not given out. The copy also names your employees and says how your rules work: go through it before you send something on. In Kubernetes, write into `/tmp` of one pod and fetch the file with `kubectl exec <pod> -- cat /tmp/0193.jsonl > 0193.jsonl`.
 
 **3. Delete them**, as the next section says, and give step 1 once more: it finds nothing.
 
@@ -147,6 +176,8 @@ It destroys the key of the case and empties every value of its runs: inputs, out
 A case can also lose the values of some of its runs and go on: the oldest messages of a [conversation](conversations.md#how-long-it-is-kept) go after the `messageDays` of the area. The key of the case stays for the others, so in each event of such a run the personal part itself is deleted, and the digest that it had stands in its place. It is a digest of encrypted bytes, from which nobody can guess anything. With it, the check of the run finds what it found before.
 
 What agents have [remembered out of this case](memory.md#personal-data) goes too, except for what [has to stay for a legal case](memory.md#what-has-to-stay-for-a-legal-case). What they remember about the same customer out of other cases stays: an operator deletes it on the page **Memory** of the Console.
+
+**What the case has put into a [knowledge base](knowledge-bases.md#when-a-case-is-deleted)** others find, too. When there is something, the command names these documents and deletes nothing. Give it again with `--documents keep`, and they stay there without a way back to the case, or with `--documents delete`, and they go out of every version. `record find` does not look into knowledge bases: search there for the person as well.
 
 What a workflow [keeps for its next runs](kept-values.md#personal-data) stays, because it belongs to all of them: only what its history says about this case goes. An operator puts the value right or deletes it.
 

@@ -1,0 +1,38 @@
+id: people-over-there
+title: Look who works there
+description: When nobody of the company is saved yet. It costs no credits, so Apollo hides the last names.
+object: person
+connection: apollo
+call: { action: find-people, version: "1", limit: 5 }
+input:
+  type: object
+  properties:
+    domains:
+      type: array
+      title: Who works at one of these companies, by the domain such as northwind.test
+      items:
+        type: string
+        minLength: 3
+        maxLength: 200
+      maxItems: 100
+    levels:
+      type: array
+      title: With one of these levels
+      items:
+        type: string
+        enum: [owner, founder, c_suite, partner, vp, head, director, manager, senior, entry, intern]
+      maxItems: 11
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      firstName: { type: string, title: First name, nullable: true }
+      lastNameHidden: { type: string, title: "Last name as Apollo hides it, such as Ou***e", nullable: true }
+      title: { type: string, title: Job title, nullable: true }
+    required: []
+  maxItems: 5
+state: approved
+source: { kind: service, ref: apollo, place: find-people }
+owner: role:sales-lead
+valid: { from: 2026-01-01, until: null }

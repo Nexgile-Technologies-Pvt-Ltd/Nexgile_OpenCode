@@ -346,7 +346,7 @@ describe.each(services)('%s', (_name, of) => {
     expect(await company.test('sales', 'cloud', AbortSignal.timeout(5_000))).toEqual({ isAnswered: true, ms: expect.any(Number), harmless: [], harmful: [threat === null ? 'the rail "self check input"' : `${threat} (medium)`] })
     expect(await company.test('sales', 'another', AbortSignal.timeout(5_000))).toBeNull()
     vendors.always = () => new Response('kfzqt', { status: 403 })
-    expect(await company.test('sales', 'cloud', AbortSignal.timeout(5_000))).toEqual({ isAnswered: false, why: 'It refused the request with 403: the identity of the Runtime has no right to use it.' })
+    expect(await company.test('sales', 'cloud', AbortSignal.timeout(5_000))).toEqual({ isAnswered: false, code: 'http_403', why: 'It refused the request with 403: the identity of the Runtime has no right to use it.' })
   })
 
   test('how long it took lately', async () => {

@@ -3,14 +3,14 @@
  * `document_system` says which one it is and with whose account it is read. No agent and no package can call it: only sources read with it, and administrators choose from it what a source
  * takes. An area that has the part `knowledge` switched off has nothing of it. docs/agents/document-systems.md is the page.
  */
-import { mayGoOn } from '@nexgile/agent-runtime/connectors'
+import { connectionWithSecret } from '@nexgile/agent-runtime/connectors'
 import { DocumentSystems, type DocumentSystemSettings, type SystemConnection, testOfSystem } from '@nexgile/agent-runtime/connectors/document-systems'
 import type { Clock, ConnectionTest, Stops, TestAsked } from '@nexgile/agent-runtime/contracts'
 import { StoredSignIns } from '@nexgile/agent-runtime/gateway'
 import type { Network } from '@nexgile/agent-runtime/http'
 import { aboutSystem, type OpensSystems, type OpenSystem, SystemProblem } from '@nexgile/agent-runtime/knowledge-sources'
 import type { AreaSecrets } from '@nexgile/agent-runtime/secrets'
-import { getConnection, type Store } from '@nexgile/agent-runtime/store'
+import type { Store } from '@nexgile/agent-runtime/store'
 import type { ConnectionsNow } from './connectors-part.ts'
 import { hasFeature } from './features.ts'
 import type { Log } from './log.ts'
@@ -29,9 +29,11 @@ interface Base {
 
 export class DocumentSystemsOfAreas implements OpensSystems {
   private readonly systems: DocumentSystems
+  private readonly withSecret: ReturnType<typeof connectionWithSecret>
 
   constructor(private readonly base: Base) {
-    const { store, network, clock, log } = base
+    const { store, network, secrets, clock, log } = base
+    this.withSecret = connectionWithSecret({ store, secretOf: (areaId, name) => secrets.toTry(areaId, name), kind: 'document_system' })
     const signIns = new StoredSignIns({ store, clock, log })
     this.systems = new DocumentSystems({
       fetch: network.fetch,
@@ -52,14 +54,9 @@ export class DocumentSystemsOfAreas implements OpensSystems {
   }
 
   private async connectionOf(areaId: string, name: string): Promise<SystemConnection | null> {
-    const { settings, store, secrets } = this.base
-    if (!hasFeature(settings, areaId, 'knowledge')) return null
-    const row = await store.inArea(areaId, (tx) => getConnection(tx, name), 'documents.connection')
-    if (row?.kind !== 'document_system') return null
-    const open = { settings: row.settings as unknown as DocumentSystemSettings, secret: null }
-    if (row.secret === null) return open
-    const { value, old } = await secrets.toTry(areaId, row.secret)
-    return { ...open, secret: value, old: old && mayGoOn(row) ? old : null }
+    if (!hasFeature(this.base.settings, areaId, 'knowledge')) return null
+    const connection = await this.withSecret(areaId, name)
+    return connection && { ...connection, settings: connection.settings as unknown as DocumentSystemSettings }
   }
 
   /** Rejects with a `SystemProblem`: also while a person holds the connection back. */

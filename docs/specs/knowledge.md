@@ -162,7 +162,7 @@ A script can push documents in every night, with the address of each original
 A **connected source** (SRC-5) is one the service keeps up to date by itself: it asks the connected system what is new
 every hour, or as often as the source says (15 minutes to 24 hours), and when an Editor of the project, or an Admin for
 the organisation's files, asks for it (at most every 5 minutes). SharePoint, OneDrive for work, the shared drives of Google
-Drive, Notion and Confluence can be connected, where Nexgile has turned it on for your organisation ([Connect a place](#connect-a-place)); what only your
+Drive, Notion and Confluence can be connected, where Nexgile has turned it on for your organisation, each system after [a try with a real account](connection-tries.md) ([Connect a place](#connect-a-place)); what only your
 own network reaches comes through [a relay](#your-own-network-through-a-relay). For these files:
 
 - The row names the source as the one who added the file. Folders follow the source, also when the original moves.
@@ -324,6 +324,9 @@ With **The same people as in SharePoint** (or Google Drive, or Confluence), Nexg
 - **Before an answer.** When we asked longer than 60 minutes ago, we ask again before anybody is shown words of a file: in the
   search, on its page, in a download, and before the agent reads it. Somebody who lost the right there has lost it here with the
   next answer after that time, also when they were only taken out of a group.
+- **For one file, sooner.** Whoever opens a file, downloads it, or lets the agent read it is asked about when we asked longer than a
+  minute ago. So a right that was taken away does not open the file any more, at most a minute later; a search can still show a sentence
+  of it until the 60 minutes are over. If the source does not answer then, the 60 minutes count for one file too.
 - **Once a day for every file**, also when nobody changed it. The names of files in lists and the number of files follow this reading,
   and so does somebody who gets a right there: they find the file here within 24 hours.
 
@@ -728,7 +731,7 @@ with its name and `.md`, and a folder is a folder. A link from one page to anoth
 - **The [archive of the organisation](../cloud/organisation-settings.md#data)** has the pages of every project in its `knowledge` folder and the organisation's own below
   `specs/organisation/knowledge/`: all that the person who asks for it may open. A [person's own archive](private-area.md#exports) has their private pages and files as they stand in their tree.
 - **Names.** What a system cannot have in the name of a file is left out or replaced, long names are cut, and two pages that would have the same name get a number.
-- **Limits.** 2,000 files and 50 MB, as for [every export](repository.md#limits).
+- **Limits.** 5,000 files and 50 MB, as for [every export](repository.md#limits).
 - **Over the API**: `includeKnowledge` in the body of `POST …/exports`, and `?knowledge=true` for `GET …/archive.zip`.
 
 ## Previews

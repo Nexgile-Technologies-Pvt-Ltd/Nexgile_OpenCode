@@ -23,7 +23,7 @@ import { failOpenOrders, tellRuntime } from '../runtimes/orders.ts'
 import { giveCode } from '../runtimes/service.ts'
 import { askMachine, type Calls, sendToMachine } from './call.ts'
 import { type KeyEnv, newTrialKeys, openKeys, sealKeys } from './keys.ts'
-import { problemOfPlace, type TrialMachine, type TrialMachines } from './machines.ts'
+import { type HostedMachine, type HostedMachines, problemOfPlace } from './machines.ts'
 import { keepAnswer, msToNext, nextToSend } from './releases.ts'
 import { addressOf, type TrialsConfig } from './settings.ts'
 import {
@@ -34,7 +34,7 @@ import {
 export interface TrialEnv extends KeyEnv {
   db: Db
   config: TrialsConfig
-  machines: TrialMachines
+  machines: HostedMachines
   calls: Calls
   /** Whether the switch of the organisation is on (`studio.gaps.hst`). Off, its trial sleeps until its last day. */
   isOn(orgId: string): boolean
@@ -170,7 +170,7 @@ class Work {
     }
     const keys = await this.inOrg('keys', (tx) => openKeys(this.env, tx, trial.machineId!, trial.keys!))
     if (!trial.machineRef) {
-      const machine: TrialMachine = { orgId: this.orgId, trialId: trial.id, machineId: trial.machineId!, secret: JSON.stringify(keys), env: machineEnv(this.env, trial) }
+      const machine: HostedMachine = { orgId: this.orgId, spaceId: trial.id, machineId: trial.machineId!, secret: JSON.stringify(keys), env: machineEnv(this.env, trial) }
       await machines.makeSpace(machine)
       const ref = await machines.make(machine)
       trial = await this.inOrg('place', (tx) => setPlace(tx, this.me, trial, ref, this.now()))
@@ -267,7 +267,7 @@ class Work {
 
   /** Whatever machine there is of it, also one of which only the place knows. How many the place knew. */
   private async removeMachines(trial: TrialRow): Promise<number> {
-    const refs = new Set((await this.env.machines.list()).filter((one) => one.trialId === trial.id).map((one) => one.ref))
+    const refs = new Set((await this.env.machines.list()).filter((one) => one.spaceId === trial.id).map((one) => one.ref))
     const found = refs.size
     // of it, only a part can be left
     if (trial.machineId) refs.add(this.env.machines.refOf(trial.machineId))
@@ -325,7 +325,7 @@ class Work {
 }
 
 /** Its Runtime is none of the organisation any more: whoever waits for something in it hears so. */
-async function dropRuntime(tx: OrgTx, id: string, at: Date): Promise<void> {
+export async function dropRuntime(tx: OrgTx, id: string, at: Date): Promise<void> {
   await failOpenOrders(tx, id, 'key_taken_back', at)
   await tx.named('studio.trials.drop_runtime')`delete from studio_runtimes where org_id = ${tx.orgId} and id = ${id}`
   await tellRuntime(tx, id)
@@ -357,9 +357,9 @@ export async function removeStrangers(env: TrialEnv): Promise<number> {
   const found = await env.machines.list()
   const strange = await strangeMachines(env.db, found)
   let removed = 0
-  for (const { ref, machineId, trialId } of found) {
+  for (const { ref, machineId, spaceId } of found) {
     if (!strange.has(machineId)) continue
-    env.logger.warn('A machine that belongs to no trial is deleted', { event: 'studio_trial_stranger', trial_id: trialId })
+    env.logger.warn('A machine that belongs to no trial is deleted', { event: 'studio_trial_stranger', trial_id: spaceId })
     await env.machines.remove(ref)
     removed++
   }

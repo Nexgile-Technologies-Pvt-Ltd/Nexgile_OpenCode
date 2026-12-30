@@ -39,6 +39,7 @@ export function Changes({ view, times }: { view: Approval; times: Times }) {
 
   function fieldsOf({ in: part, source }: Change): Fields {
     if (part === 'input') return view.inputFields
+    if (part === 'shows') return { ...NO_FIELDS, titles: { parts: t('inbox.changes.comes.parts'), 'parts.text': t('inbox.changes.comes.text'), 'parts.title': t('inbox.changes.comes.title'), 'parts.to': t('inbox.changes.comes.to'), others: t('inbox.changes.comes.to'), people: t('inbox.changes.comes.count'), records: t('inbox.changes.comes.count'), leftOut: t('inbox.changes.comes.leftOut'), facts: t('inbox.changes.comes.facts') } }
     return (part === 'data' && view.seen.find((one) => one.source.id === source)?.fields) || NO_FIELDS
   }
   function nameOfChange(change: Change): string {

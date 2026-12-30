@@ -4,6 +4,7 @@
  */
 import { closeWords } from '@nexgile/agent-runtime/quality'
 import { readCaseKey } from '@nexgile/agent-runtime/record'
+import { type Severity, worstOf } from '@nexgile/agent-spec/severity'
 import type { SQL } from 'bun'
 import type { Program } from '../program.ts'
 import { addPerson, call } from './callers.ts'
@@ -90,24 +91,33 @@ export interface DayOfScene {
   good?: number
   bad?: number
   warned?: 'under' | 'fell'
+  /** In so many runs a judge of sources found something critical. */
+  critical?: number
 }
 
 /** The past as the judges would have left it. The sample of yesterday is taken for these agents. */
 export async function daysOf(sql: SQL, area: string, days: readonly DayOfScene[]): Promise<void> {
-  for (const { ago, agent, package: name = 'service', version = '1.7.0', runs, average, judged = average === undefined ? 0 : 5, chosen = Math.max(judged, average === undefined ? 5 : judged), low = 0, noResult = 0, leftOut = 0, problem = null, good = 0, bad = 0, warned = null } of days) {
+  for (const { ago, agent, package: name = 'service', version = '1.7.0', runs, average, judged = average === undefined ? 0 : 5, chosen = Math.max(judged, average === undefined ? 5 : judged), low = 0, noResult = 0, leftOut = 0, problem = null, good = 0, bad = 0, warned = null, critical = 0 } of days) {
     const sum = judged * (average ?? 0)
     await sql`insert into quality_agents (area_id, package, agent, chosen_until) values (${area}, ${name}, ${agent}, ${day(sql, 1)}) on conflict (area_id, package, agent) do update set chosen_until = excluded.chosen_until`
     // each run lies 0.3 beside the average
-    await sql`insert into quality_days (area_id, day, package, agent, version, runs, chosen, judged, low, score_sum, score_squares, no_result, left_out, problem, marks_good, marks_bad, warned)
-      values (${area}, ${day(sql, ago)}, ${name}, ${agent}, ${version}, ${runs}, ${chosen}, ${judged}, ${low}, ${sum}, ${judged * ((average ?? 0) ** 2 + 0.09)}, ${noResult}, ${leftOut}, ${problem}, ${good}, ${bad}, ${warned})
+    await sql`insert into quality_days (area_id, day, package, agent, version, runs, chosen, judged, low, score_sum, score_squares, no_result, left_out, problem, marks_good, marks_bad, warned, critical)
+      values (${area}, ${day(sql, ago)}, ${name}, ${agent}, ${version}, ${runs}, ${chosen}, ${judged}, ${low}, ${sum}, ${judged * ((average ?? 0) ** 2 + 0.09)}, ${noResult}, ${leftOut}, ${problem}, ${good}, ${bad}, ${warned}, ${critical})
       on conflict (area_id, day, package, agent, version) do update set runs = excluded.runs, chosen = excluded.chosen, judged = excluded.judged, low = excluded.low, score_sum = excluded.score_sum, score_squares = excluded.score_squares,
-        no_result = excluded.no_result, left_out = excluded.left_out, problem = excluded.problem, marks_good = excluded.marks_good, marks_bad = excluded.marks_bad, warned = excluded.warned`
+        no_result = excluded.no_result, left_out = excluded.left_out, problem = excluded.problem, marks_good = excluded.marks_good, marks_bad = excluded.marks_bad, warned = excluded.warned, critical = excluded.critical`
     if (judged > 0) {
-      await sql`insert into quality_day_scores (area_id, day, package, agent, version, judge, title, judged, low, score_sum)
-        values (${area}, ${day(sql, ago)}, ${name}, ${agent}, ${version}, 'ready:answers-question@1', 'Answers the question', ${judged}, ${low}, ${sum}), (${area}, ${day(sql, ago)}, ${name}, ${agent}, ${version}, 'ready:rests-on-sources@1', 'Rests on its sources', ${judged}, 0, ${judged * 4.8})
+      await sql`insert into quality_day_scores (area_id, day, package, agent, version, judge, title, judged, low, score_sum, critical)
+        values (${area}, ${day(sql, ago)}, ${name}, ${agent}, ${version}, 'ready:answers-question@1', 'Answers the question', ${judged}, ${low}, ${sum}, 0), (${area}, ${day(sql, ago)}, ${name}, ${agent}, ${version}, 'ready:rests-on-sources@1', 'Rests on its sources', ${judged}, 0, ${judged * 4.8}, ${critical})
         on conflict do nothing`
     }
   }
+  // all of it are runs, and their tab reads the numbers of its kind
+  await sql`insert into quality_kind_days (area_id, day, package, agent, version, kind, there, chosen, judged, low, critical, score_sum, score_squares, no_result, left_out, problem, marks_good, marks_bad, warned)
+    select area_id, day, package, agent, version, 'run', runs, chosen, judged, low, critical, score_sum, score_squares, no_result, left_out, problem, marks_good, marks_bad, warned from quality_days where area_id = ${area}
+    on conflict (area_id, day, package, agent, version, kind, tool) do update set there = excluded.there, chosen = excluded.chosen, judged = excluded.judged, low = excluded.low, critical = excluded.critical, score_sum = excluded.score_sum, score_squares = excluded.score_squares,
+      no_result = excluded.no_result, left_out = excluded.left_out, problem = excluded.problem, marks_good = excluded.marks_good, marks_bad = excluded.marks_bad, warned = excluded.warned`
+  await sql`insert into quality_kind_day_scores (area_id, day, package, agent, version, kind, tool, judge, title, judged, low, critical, score_sum)
+    select area_id, day, package, agent, version, 'run', '', judge, title, judged, low, critical, score_sum from quality_day_scores where area_id = ${area} on conflict do nothing`
 }
 
 export interface RunOfScene {
@@ -118,7 +128,7 @@ export interface RunOfScene {
   ago?: number
   why?: 'sample' | 'mark' | 'repair'
   /** Without one it only ended on that day, and the real judges find it there. */
-  judges?: Array<{ judge: string; title: string; result: number | null; least?: number; most?: number; goodFrom?: number; reason?: string | null; model?: string | null; problem?: string }>
+  judges?: Array<{ judge: string; title: string; result: number | null; least?: number; most?: number; goodFrom?: number; reason?: string | null; severity?: Severity; model?: string | null; problem?: string; /** What its reason is about: `of` is the type of the last event with it. */ pointsAt?: { call?: number; sentence?: number; of: 'step.finished' | 'step.started' } }>
 }
 
 /** Real runs, with an answer of the agent, which ended `ago` days ago at noon. */
@@ -132,23 +142,26 @@ export async function runsOf(program: Program, sql: SQL, area: string, runs: rea
     await sql`update runs set ended_at = (${day(sql, ago)} + time '12:00') at time zone 'Asia/Tokyo' where id = ${id}`
     await sql`update run_facts set at = (${day(sql, ago)} + time '12:00') at time zone 'Asia/Tokyo' where run_id = ${id}`
     if (!judges) return id
-    const scores = judges.map((one) => ({ least: 1, most: 5, goodFrom: 4, reason: null, model: 'made-up-judge', ...one }))
+    const scores = judges.map((one) => ({ least: 1, most: 5, goodFrom: 4, reason: null, severity: null, model: 'made-up-judge', ...one }))
     const on5 = scores.filter(({ result }) => result !== null).map(({ result, least, most }) => 1 + (4 * (result! - least)) / (most - least))
     const isLow = scores.some(({ result, goodFrom }) => result !== null && result < goodFrom)
-    await sql`insert into quality_runs (area_id, run_id, agent, package, day, version, why, place, state, score, is_low, chosen_at, ended_at)
-      select area_id, ${id}, ${agent}, 'service', ${day(sql, ago)}, '1.8.0', ${why}, md5(${id}), ${on5.length === 0 ? 'none' : 'judged'}, ${on5.length === 0 ? null : on5.reduce((a, b) => a + b, 0) / on5.length}, ${isLow}, now(), now() from runs where id = ${id}`
+    await sql`insert into quality_runs (area_id, run_id, agent, package, day, version, why, place, state, score, is_low, severity, chosen_at, ended_at)
+      select area_id, ${id}, ${agent}, 'service', ${day(sql, ago)}, '1.8.0', ${why}, md5(${id}), ${on5.length === 0 ? 'none' : 'judged'}, ${on5.length === 0 ? null : on5.reduce((a, b) => a + b, 0) / on5.length}, ${isLow}, ${worstOf(scores.map(({ severity }) => severity))}, now(), now() from runs where id = ${id}`
     const { store, settings } = program.runtime
     const [{ caseId }] = await sql`select case_id as "caseId" from runs where id = ${id}`
     const key = await store.inArea(area, (tx) => readCaseKey(settings.encryptionKeys, tx, { areaId: area, caseId }))
-    for (const { judge, title, result, least, most, goodFrom, reason, model, problem = result === null ? 'judge_unclear' : null } of scores) {
+    const { body: record } = await call(program, caller, 'GET', `/api/v1/areas/${area}/runs/${id}/events?limit=500`)
+    for (const { judge, title, result, least, most, goodFrom, reason, severity, model, pointsAt, problem = result === null ? 'judge_unclear' : null } of scores) {
+      const { of, ...place } = pointsAt ?? {}
+      const at = of && { ...place, run: id, event: record.events.find(({ event }: { event: { type: string } }) => event.type === of).number }
       const closed = await closeWords(store.objects, { areaId: area, runId: id }, { agent, judge }, key, reason)
-      await sql`insert into quality_scores (area_id, run_id, agent, judge, title, result, least, most, good_from, problem, model, reason, at) values (${area}, ${id}, ${agent}, ${judge}, ${title}, ${result}, ${least}, ${most}, ${goodFrom}, ${problem}, ${model}, ${closed}, now())`
+      await sql`insert into quality_scores (area_id, run_id, agent, judge, title, result, least, most, good_from, problem, model, reason, points_at, severity, at) values (${area}, ${id}, ${agent}, ${judge}, ${title}, ${result}, ${least}, ${most}, ${goodFrom}, ${problem}, ${model}, ${closed}, ${at ? JSON.stringify(at) : null}::text::jsonb, ${severity}, now())`
     }
     return id
   }))
 }
 
-/** So many runs with a low score, `ticket-1` the newest, one each hour. Nobody has written why. */
+/** So many runs with a low score, `ticket-1` the newest, one each hour. Of every fifty one is critical. Nobody has written why. */
 export async function manyLow(sql: SQL, area: string, { agent, count }: { agent: string; count: number }): Promise<void> {
   const [{ id: release }] = await sql`select id from releases where area_id = ${area} and package = 'service' limit 1`
   await sql.begin(async (tx: SQL) => {
@@ -157,8 +170,8 @@ export async function manyLow(sql: SQL, area: string, { agent, count }: { agent:
     await tx`create temporary table made on commit drop as select i, 'low-' || ${area}::text || '-' || lpad((${count}::int - i)::text, 5, '0') as id, now() - i * interval '1 hour' - interval '1 day' as at from generate_series(1, ${count}::int) i`
     await tx`insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at) select ${area}, id, 'service', ${agent}, 'ticket-' || i, id, at, at from made`
     await tx`insert into runs (area_id, id, case_id, release_id, package, workflow, state, started_by_kind, started_by, input, created_at, started_at, ended_at) select ${area}, id, id, ${release}, 'service', ${agent}, 'done', 'event', 'trigger-1', '{}', at, at, at from made`
-    await tx`insert into quality_runs (area_id, run_id, agent, package, day, version, why, place, state, score, is_low, chosen_at, ended_at) select ${area}, id, ${agent}, 'service', (at at time zone 'Asia/Tokyo')::date, '1.8.0', 'sample', md5(id), 'judged', 2, true, at, at from made`
-    await tx`insert into quality_scores (area_id, run_id, agent, judge, title, result, least, most, good_from, model, at) select ${area}, id, ${agent}, 'ready:answers-question@1', 'Answers the question', 2, 1, 5, 4, 'made-up-judge', at from made`
+    await tx`insert into quality_runs (area_id, run_id, agent, package, day, version, why, place, state, score, is_low, severity, chosen_at, ended_at) select ${area}, id, ${agent}, 'service', (at at time zone 'Asia/Tokyo')::date, '1.8.0', 'sample', md5(id), 'judged', 2, true, case when i % 50 = 0 then 'critical' else 'low' end, at, at from made`
+    await tx`insert into quality_scores (area_id, run_id, agent, judge, title, result, least, most, good_from, model, severity, at) select ${area}, id, ${agent}, 'ready:answers-question@1', 'Answers the question', 2, 1, 5, 4, 'made-up-judge', case when i % 50 = 0 then 'critical' else 'low' end, at from made`
   })
   await sql`analyze quality_runs`
 }

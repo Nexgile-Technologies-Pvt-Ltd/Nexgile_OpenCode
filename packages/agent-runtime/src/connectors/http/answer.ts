@@ -7,7 +7,7 @@ import { LARGE_BYTES, roomForLarge } from '../../engine/large.ts'
 import { retryAfterOf } from '../../models/failures.ts'
 import { withoutSecrets } from '../../secrets/without.ts'
 import { answerWithFile, arriving, placeOfOneFile } from '../coming-files.ts'
-import { CallFailure, proxyRefused, VERSION_CHANGED } from '../failure.ts'
+import { CallFailure, notLetOut, proxyRefused, VERSION_CHANGED } from '../failure.ts'
 import { bytesOf, readJson, readLargeJson, textOf } from '../json.ts'
 import { charactersIn } from './characters.ts'
 import { nameIn } from './file.ts'
@@ -48,13 +48,15 @@ export const usedUp = (system: string, words: string): CallFailure =>
 export async function failureIn(response: Response, system: string, now: Date, secrets: readonly string[], means?: Means): Promise<CallFailure | null> {
   const { status, headers } = response
   if (status >= 200 && status < 300) return null
+  const stayed = notLetOut(response, system)
+  if (stayed) return stayed
   // the person would look for a right in the system, while the company's proxy does not know the address
   const { text } = await firstWords(response, system)
   const root = xmlIn(text)
   const fault = root && faultOf(root)
   const json = root ? undefined : readJson(text)
   // some systems refuse with a line of text. Whoever knows the system can tell what it says
-  const line = json === undefined && isPlainText(headers) && text.trim() !== '' ? text.trim().slice(0, MOST_WORDS) : json
+  const line = fault ? { fault: fault.codes } : json === undefined && isPlainText(headers) && text.trim() !== '' ? text.trim().slice(0, MOST_WORDS) : json
   const { as: meant, words: more, waitMs } = means?.(line, status, headers, now) ?? { as: null, words: null }
   const words = (more !== null ? quoted(more, secrets) : fault ? quoted(fault.words, secrets) : root ? quoted(saidInXml(root), secrets) : saidBy(json, secrets)) || (isPage(headers) ? ' The answer is a page: a proxy or a firewall on the way may have sent it.' : '')
   if (meant === DAY_USED_UP) return usedUp(system, words)
@@ -155,7 +157,7 @@ interface XmlOptions {
   isSoap: boolean
 }
 
-async function xmlValueIn({ headers, body }: Response, { schema, system, secrets, namespaces, isSoap }: XmlOptions): Promise<Answer> {
+export async function xmlValueIn({ headers, body }: Response, { schema, system, secrets, namespaces, isSoap }: XmlOptions): Promise<Answer> {
   const takesFiles = holdsFile(schema)
   const all = await bytesOf(body, { maxBytes: takesFiles ? MOST_WITH_FILES : MOST_BYTES, system, onLarge: { bytes: LARGE_BYTES, tell: roomForLarge } })
   const part = rootPartOf(all, headers.get('content-type'))

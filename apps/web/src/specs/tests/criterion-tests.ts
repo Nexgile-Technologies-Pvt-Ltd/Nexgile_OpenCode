@@ -21,7 +21,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { Mapping } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import { editMapping } from '../editor/edit-mapping'
+import { editMapping, endAfter, followWords, markBehind } from '../editor/edit-mapping'
 
 /**
  * A criterion of the open document: its id (`2.3`, a bugfix's `E1`) and the end of its text, in the run's document.
@@ -102,13 +102,13 @@ export function criterionDecorations(doc: ProseMirrorNode, anchors: readonly Cri
   const decos: Decoration[] = []
   const seen = new Set<string>()
   for (const anchor of anchors) {
-    const mapped = mapping.mapResult(anchor.pos, 1)
-    if (mapped.deleted || mapped.pos < 0 || mapped.pos > size) continue
+    const pos = endAfter(mapping, anchor.pos)
+    if (pos === null || pos < 0 || pos > size) continue
     // the same id twice (a copied criterion): each line shows it; the key keeps one element per line and count
     const count = counts.counts.get(anchor.id) ?? 0
     const key = `criterion-tests:${anchor.id}:${count}:${counts.href(anchor.id) ?? ''}:${counts.text(count, counts.changed.get(anchor.id) ?? 0)}${seen.has(anchor.id) ? ':again' : ''}`
     seen.add(anchor.id)
-    decos.push(Decoration.widget(mapped.pos, () => countElement(anchor.id, count, counts, navigate), { side: 1, key, ignoreSelection: true, stopEvent: () => true, criterionId: anchor.id }))
+    decos.push(markBehind(pos, () => countElement(anchor.id, count, counts, navigate), { side: 1, key, ignoreSelection: true, stopEvent: () => true, criterionId: anchor.id }))
   }
   return decos.length ? DecorationSet.create(doc, decos) : DecorationSet.empty
 }
@@ -121,10 +121,10 @@ function applyCriterionTests(tr: Transaction, value: CriterionTestsState, state:
     history.push({ before: tr.before, mapping })
     const anchors: CriterionAnchor[] = []
     for (const anchor of value.anchors) {
-      const mapped = mapping.mapResult(anchor.pos, 1)
-      if (!mapped.deleted) anchors.push({ id: anchor.id, pos: mapped.pos })
+      const pos = endAfter(mapping, anchor.pos)
+      if (pos !== null) anchors.push({ id: anchor.id, pos })
     }
-    next = { ...value, anchors, decorations: value.decorations.map(mapping, tr.doc), history }
+    next = { ...value, anchors, decorations: followWords(value.decorations, mapping, tr.doc), history }
   }
   const meta = tr.getMeta(criterionTestsKey) as CriterionTestsMeta | undefined
   if (!meta) return next
@@ -134,8 +134,8 @@ function applyCriterionTests(tr: Transaction, value: CriterionTestsState, state:
   if (!mapping) return next
   const anchors: CriterionAnchor[] = []
   for (const anchor of meta.anchors) {
-    const mapped = mapping.mapResult(anchor.pos, 1)
-    if (!mapped.deleted && mapped.pos >= 0 && mapped.pos <= state.doc.content.size) anchors.push({ id: anchor.id, pos: mapped.pos })
+    const pos = endAfter(mapping, anchor.pos)
+    if (pos !== null && pos >= 0 && pos <= state.doc.content.size) anchors.push({ id: anchor.id, pos })
   }
   return { ...next, anchors, decorations: criterionDecorations(state.doc, anchors, next.counts, navigate) }
 }

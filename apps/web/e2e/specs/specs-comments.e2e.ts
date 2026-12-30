@@ -60,6 +60,21 @@ const soon = (timeout = 10_000) => ({ timeout, intervals: [20] })
 const highlighted = (page: Page) => editorContent(page).locator('.spec-comment-range')
 const highlightText = (page: Page) => highlighted(page).allTextContents().then(texts => texts.join(''))
 const threadView = (page: Page) => page.locator('[data-comment-thread-view]')
+/**
+ * When the page has so many of these for the first time, by the clock that all browsers of the machine share. The page tells the time
+ * itself: a question from outside, behind other questions, comes a few hundred milliseconds later on a busy machine.
+ */
+const shownAt = (page: Page, selector: string, count: number): Promise<number> =>
+  page.evaluate(({ selector, count }) => new Promise<number>((resolve) => {
+    const isShown = () => document.querySelectorAll(selector).length === count
+    if (isShown()) return resolve(Date.now())
+    const changes = new MutationObserver(() => {
+      if (!isShown()) return
+      changes.disconnect()
+      resolve(Date.now())
+    })
+    changes.observe(document, { subtree: true, childList: true, attributes: true })
+  }), { selector, count })
 
 async function setUp(team: SpecsTeam, roles: Parameters<typeof editorSpec>[1]): Promise<{ target: EditorSpec; documentId: string }> {
   const target = await editorSpec(team, roles)
@@ -164,12 +179,13 @@ test('AC1: a Commenter comments with Ctrl+Alt+M; an Editor sees it within 1 s, o
   // the menu beside the selected words does not stay on the text meanwhile
   await expect(commenter.locator('[data-selection-menu]')).toHaveCount(0)
   await form.locator('[data-comment-input]').fill('Is 15 minutes long enough?')
+  const markedAt = shownAt(editor, '.spec-comment-range', 1)
   await form.locator('[data-comment-send]').click()
   const postedAt = Date.now()
 
   // The Editor sees the highlight within 1 s, underlined, with a marker: not colour alone
   await expect.poll(() => highlightText(editor), soon()).toBe(WORDS)
-  const seenAfter = Date.now() - postedAt
+  const seenAfter = (await markedAt) - postedAt
   expect(seenAfter, `the Editor saw the highlight ${seenAfter} ms after the post`).toBeLessThan(1_000)
   const underline = await highlighted(editor).first().evaluate(e => getComputedStyle(e).borderBottomStyle)
   expect(underline).toBe('solid')
@@ -201,6 +217,7 @@ test('AC1: a Commenter comments with Ctrl+Alt+M; an Editor sees it within 1 s, o
   await expect(picker).toHaveCount(0)
   await expect(reply).toHaveValue(`Agreed, asking @${ownerName} `)
   await reply.pressSequentially('to confirm.')
+  const answeredAt = shownAt(commenter, '[data-comment-thread-view] [data-comment-id]', 2)
   await reply.press('Control+Enter')
   const repliedAt = Date.now()
   await expect(view.locator('[data-comment-id]')).toHaveCount(2)
@@ -208,7 +225,7 @@ test('AC1: a Commenter comments with Ctrl+Alt+M; an Editor sees it within 1 s, o
 
   // The Commenter, whose thread is open, sees the reply within 1 s
   await expect.poll(() => threadView(commenter).locator('[data-comment-id]').count(), soon()).toBe(2)
-  const replySeen = Date.now() - repliedAt
+  const replySeen = (await answeredAt) - repliedAt
   expect(replySeen, `the Commenter saw the reply ${replySeen} ms after it was sent`).toBeLessThan(1_000)
 
   // Stored once each, in order
@@ -360,7 +377,8 @@ test('a long discussion opens with its first and its newest answers; a notice le
   const line = page.locator(`[data-comment-thread-item="${made.id}"] button`)
   const comments = threadView(page).locator('[data-comment-id]')
   const news = threadView(page).locator('[data-comment-new-from]')
-  const toasts = page.locator('[data-sonner-toast]')
+  // the same people are in other tests at this moment: a notice from there names its organisation
+  const toasts = page.locator('[data-sonner-toast]').filter({ hasNotText: /E2E \d+ [\da-f]{8}/ })
 
   // the first one and the last ones; the others come for a button, and the keyboard goes on at the first of them
   await line.press('Enter')

@@ -4,13 +4,14 @@
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, RECOVERY_LIMITS, type RecoveryArea, type RecoveryRun, type RecoveryRunList } from '@nexgile/platform-client'
+import { createIdempotencyKey, RECOVERY_LIMITS, type AutomationOfferId, type RecoveryArea, type RecoveryRun, type RecoveryRunList } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { useFlag } from '../../shell/flags'
 import { usesRepositories, type UsesRepository } from '../code-uses/CodeUsesPage'
 import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
+import { FirstWeek, switchOnFirstWeek, useFirstWeek, type FirstWeekAnswer } from '../automations/FirstWeek'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -33,7 +34,7 @@ interface DialogProps {
   onStale(): void
 }
 
-function Buttons({ busy, onClose, save, danger = false }: { busy: boolean; onClose(): void; save: string; danger?: boolean }) {
+export function Buttons({ busy, onClose, save, danger = false }: { busy: boolean; onClose(): void; save: string; danger?: boolean }) {
   const { t } = useTranslation()
   const Save = danger ? DangerButton : PrimaryButton
   return (
@@ -54,7 +55,7 @@ function Tick({ checked, busy, onChange, children, ...data }: { checked: boolean
 }
 
 /** The fault of an amount of money that a run may cost; `spent`: it can be no less than that. */
-function useAmountFault() {
+export function useAmountFault() {
   const { t } = useTranslation()
   return (typed: string, spent = 0): string | null => {
     const amount = amountOf(typed)
@@ -63,7 +64,7 @@ function useAmountFault() {
   }
 }
 
-function AmountInput({ id, value, busy, fault, hint, onChange }: { id: string; value: string; busy: boolean; fault: string | null; hint: boolean; onChange(value: string): void }) {
+export function AmountInput({ id, value, busy, fault, hint, onChange }: { id: string; value: string; busy: boolean; fault: string | null; hint: boolean; onChange(value: string): void }) {
   return <input id={id} inputMode="decimal" autoComplete="off" className={SPECS_FIELD} value={value} disabled={busy} onChange={(event) => onChange(event.target.value)} aria-invalid={fault ? true : undefined} aria-describedby={describedBy(id, hint, fault !== null)} data-recovery-amount="" />
 }
 
@@ -250,7 +251,7 @@ export type RunStep = 'start' | 'continue' | 'stop'
 const STEP_ROUTES = { start: 'specs.recovery.start', continue: 'specs.recovery.continue', stop: 'specs.recovery.stop' } as const
 
 /** Start, continue for another person, and stop: what it means, before it happens. A start without a budget asks for one: whoever may say it needs no other dialog. */
-export function StepDialog({ client, params, step, run, onClose, onStale, onSaved }: DialogProps & { params: RunParams; step: RunStep; run: Pick<RecoveryRun, 'kind' | 'areas' | 'rules' | 'budgetUsd' | 'spentUsd' | 'estimate' | 'state'>; onSaved(run: RecoveryRun): void }) {
+export function StepDialog({ client, params, step, run, onClose, onStale, onSaved, onFirstWeek }: DialogProps & { params: RunParams; step: RunStep; /** SWI-1: what came of the automations that were ticked. */ onFirstWeek?(answers: readonly FirstWeekAnswer[]): void; run: Pick<RecoveryRun, 'kind' | 'areas' | 'rules' | 'budgetUsd' | 'spentUsd' | 'estimate' | 'state'>; onSaved(run: RecoveryRun): void }) {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, send } = useSend(onStale)
@@ -265,6 +266,9 @@ export function StepDialog({ client, params, step, run, onClose, onStale, onSave
   // OLD-3: a run that only checks rules
   const isCheck = isCheckRun(run)
   const open = run.rules?.open ?? 0
+  // SWI-1: with the run, what keeps its documents true from then on
+  const firstWeek = useFirstWeek(client, params.orgId, params.projectId, step === 'start' && !isCheck)
+  const [chosen, setChosen] = useState<ReadonlySet<AutomationOfferId>>(new Set())
   const budget = asksBudget ? t('specs.recovery.start.yourBudget') : usd(run.budgetUsd ?? 0)
   const words = {
     start: isCheck
@@ -293,7 +297,11 @@ export function StepDialog({ client, params, step, run, onClose, onStale, onSave
         if (fault) return void document.getElementById(id)?.focus()
         void send(async () => {
           if (asksBudget) await client.call('specs.recovery.setBudget', { params, body: { budgetUsd: amountOf(typed)! } })
-          onSaved(await client.call(STEP_ROUTES[step], { params }))
+          const now = await client.call(STEP_ROUTES[step], { params })
+          // the run is what was approved: it has started, whatever comes of the ticks
+          const switched = step === 'start' && chosen.size > 0 ? await switchOnFirstWeek(client, params, chosen) : []
+          onSaved(now)
+          if (switched.length > 0) onFirstWeek?.(switched)
         })
       }}
       actions={<Buttons busy={busy} onClose={onClose} save={words.save} danger={step === 'stop'} />}
@@ -304,6 +312,7 @@ export function StepDialog({ client, params, step, run, onClose, onStale, onSave
         </Field>
       )}
       {step !== 'stop' && isUnpriced && <p className="text-label-sm"><WithoutPrice of={asksBudget ? 'amount' : 'run'} /></p>}
+      <FirstWeek lines={firstWeek} chosen={chosen} busy={busy} onChoose={setChosen} />
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

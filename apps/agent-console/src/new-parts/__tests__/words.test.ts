@@ -1,0 +1,67 @@
+/** What the page "New parts" says of each part, of what it needs and of what stands still without it, in both languages. */
+import { expect, test } from 'bun:test'
+import { AREA_PART_NAMES, AREA_PARTS, NEED_KINDS } from '@nexgile/agent-spec/parts'
+import { textsOf } from '../../i18n/all.ts'
+import { partOf, titleOf } from '../title.ts'
+import { lackingOf, lockedUnder, type Need, needWords, type PartNow, stageOf, type Stop, stopWords, togetherWith, triedShort, type WaitingPart } from '../words.ts'
+
+const [en, de] = [textsOf('en'), textsOf('de')]
+/** A text of its own, whole: no key, no place that nobody has filled, no gap where a word is missing. */
+const isWhole = (text: string): boolean => text.length > 5 && !/newParts|\{\{|\}\}|undefined| {2}|, ?\./.test(text)
+
+const part = (name: PartNow['name'], more: Partial<PartNow> = {}): PartNow => ({ name, state: 'off', from: null, fixed: null, change: null, lacks: [], needs: [], ...more }) as PartNow
+const need = (kind: Need['kind'], more: Partial<Need> = {}): Need => ({ kind, must: true, isThere: false, roles: kind === 'model' ? ['main'] : [], why: null, ...more })
+const all = (...parts: PartNow[]): ReadonlyMap<string, PartNow> => new Map(parts.map((one) => [one.name, one]))
+
+test('each part has its name, and each thing that it needs has its sentence with the reason, in both languages', () => {
+  const wrong = [en, de].flatMap((texts) =>
+    AREA_PART_NAMES.flatMap((name) => {
+      const needs = partOf(name)?.needs ?? []
+      const said = needs.map((one) => needWords(texts, name, need(one.kind, { must: one.must, roles: 'roles' in one ? [...one.roles] : [] })))
+      return [titleOf(texts, name), ...said].filter((text, index) => (index === 0 ? text === name || text === '' : !isWhole(text)))
+    }),
+  )
+  expect(wrong).toEqual([])
+  // each kind has both sentences, also one that no part uses in this way yet
+  expect([en, de].flatMap((texts) => NEED_KINDS.flatMap((kind) => [true, false].map((must) => needWords(texts, 'chat', need(kind, { must }))))).filter((text) => /newParts|\{\{/.test(text))).toEqual([])
+})
+
+test('what stands still has a sentence for one and for more, and names only what a person has named', () => {
+  const stop = (what: string, count: number, names: string[] = []) => ({ what, count, names }) as Pick<Stop, 'what' | 'count' | 'names'>
+  expect([1, 3].map((count) => stopWords(en, stop('conversations', count)))).toEqual(['1 conversation is open', '3 conversations are open'])
+  expect(stopWords(en, stop('releases', 2, ['refund', 'claims']))).toBe('2 packages use it: “refund” and “claims”')
+  expect(stopWords(en, stop('releases', 7, ['refund', 'claims']))).toBe('7 packages use it, such as “refund” and “claims”')
+  expect(stopWords(de, stop('parts', 1, ['channels']))).toContain(`„${titleOf(de, 'channels')}“`)
+  // the id of a conversation says nothing to anybody
+  expect(stopWords(en, stop('conversations', 1, ['6f1c']))).toBe('1 conversation is open')
+  // a newer Runtime counts something that this page does not know
+  expect(stopWords(en, stop('telepathy', 2, ['x']))).toBe('2 other things work with it')
+})
+
+test('a part can go on, lacks something, or is not for this page', () => {
+  const chat = part('chat')
+  const channels = part('channels', { lacks: ['chat'] })
+  expect(stageOf(channels, all(chat, channels), [])).toBe('ready')
+  expect(togetherWith(channels, all(chat, channels)).map(({ name }) => name)).toEqual(['chat', 'channels'])
+
+  // what the part under it needs counts too, and what it can do without does not
+  const noModel = part('chat', { needs: [need('model'), need('mail', { must: false })] })
+  expect(lackingOf(channels, all(noModel, channels)).map((one) => [one.part.name, one.need.kind])).toEqual([['chat', 'model']])
+  expect(stageOf(channels, all(noModel, channels), [])).toBe('missing')
+  expect(stageOf(part('chat', { needs: [need('model', { isThere: true })] }), all(), [])).toBe('ready')
+
+  // a part under it that the settings file keeps off
+  const locked = part('chat', { fixed: 'locked' })
+  expect(lockedUnder(channels, all(locked, channels)).map(({ name }) => name)).toEqual(['chat'])
+  expect(stageOf(channels, all(locked, channels), [])).toBe('missing')
+
+  expect(stageOf(locked, all(locked), [])).toBeNull()
+  expect(stageOf(chat, all(chat), [{ part: 'chat' } as WaitingPart])).toBeNull()
+  expect(stageOf(part('chat', { state: 'on', fixed: 'in_file' }), all(), [])).toBe('on')
+})
+
+test('how it was tried has its day, except with a made-up service', () => {
+  expect(AREA_PART_NAMES.flatMap((name) => [en, de].map((texts) => triedShort(texts, AREA_PARTS[name].tried))).filter((text) => !isWhole(text))).toEqual([])
+  expect(triedShort(en, { ...AREA_PARTS.chat.tried, with: 'account', on: '2026-12-28' })).toMatch(/^Real account · 28 Dec$/)
+  expect(triedShort(de, { ...AREA_PARTS.chat.tried, with: 'account', on: '2026-12-28' })).toMatch(/28\. Dez/)
+})

@@ -73,12 +73,13 @@ interface WaitingRow {
   planOnly: boolean
   /** The long tool its button asked for. */
   task: AgentChatTask | null
+  text: string
 }
 
 /** The chat's waiting messages, oldest first. */
 async function waitingMessages(tx: OrgTx, chatId: string): Promise<WaitingRow[]> {
   return tx.named('specs.agent_chat.waiting')<WaitingRow>`
-    select id, status, queued_at as "queuedAt", skill_ids as "skillIds", plan_only as "planOnly", ${taskColumn(tx)} from spec_agent_chat_messages
+    select id, status, queued_at as "queuedAt", skill_ids as "skillIds", plan_only as "planOnly", ${taskColumn(tx)}, text from spec_agent_chat_messages
     where org_id = ${tx.orgId} and chat_id = ${chatId} and status in ('queued', 'steering')
     order by queued_at, id`
 }
@@ -222,7 +223,7 @@ export async function startQueuedIn(env: AgentChatEnv, tx: OrgTx, chatId: string
       if (!(await findLiveProject(tx, chat.projectId))) throw new ApiError('not_found')
       // the chat as it is now: this message is in its count already
       const now = (await readChat(tx, chat.id)) ?? chat
-      const { caps, fellBack } = await turnRoom(env, tx, now, chat.userId, next.skillIds[0] ?? null, nowMs, { stored: 1, plans: next.planOnly, task: next.task })
+      const { caps, fellBack } = await turnRoom(env, tx, now, chat.userId, next.skillIds[0] ?? null, nowMs, { stored: 1, plans: next.planOnly, planOnly: next.planOnly, task: next.task, text: next.text })
       const answerId = Bun.randomUUIDv7()
       await tx.named('specs.agent_chat.queued_starts')`
         update spec_agent_chat_messages set status = 'done', created_at = ${at}, finished_at = ${at}

@@ -105,8 +105,9 @@ export function ownFieldsIn(entry: Json, { at, named }: OwnFields, names: readon
 }
 
 /** A page of a list: its entries as they came. Undefined: the list is not where the description says. */
-export function listIn(answer: Json | undefined, { list }: AppAnswer, run: Run = {}): Json[] | undefined {
+export function listIn(answer: Json | undefined, { list, no_list: without }: AppAnswer, run: Run = {}): Json[] | undefined {
   const found = list === undefined ? answer : valueAt(answer, list, run)
+  if (found === undefined && without === 'empty' && isObject(answer)) return []
   return Array.isArray(found) ? found : undefined
 }
 
@@ -163,7 +164,7 @@ export function refusalIn(answer: Json | undefined, no: SaysNo | undefined, run:
   const behind = (place: Place | undefined) => (place === undefined ? undefined : valueAt(found, place, run))
   const status = Number(behind(no.status))
   const code = no.code === undefined ? found : behind(no.code)
-  const words = behind(no.words)
+  const words = no.beside === undefined ? behind(no.words) : valueAt(answer, no.beside, run)
   return {
     status: Number.isInteger(status) && status >= 400 && status < 600 ? status : null,
     code: typeof code === 'string' || typeof code === 'number' ? String(code) : null,

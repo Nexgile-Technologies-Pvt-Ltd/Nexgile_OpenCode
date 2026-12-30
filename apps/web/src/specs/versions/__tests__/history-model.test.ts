@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { en } from '../../__tests__/fixtures'
-import { authorNames, comparePairFor, dayOf, historyGroups, historyRights, initialsOf, KIND_KEYS, restoredFromOf, restoreNotice, versionSourceBadges, versionTitle } from '../history-model'
+import { authorNames, comparePairFor, dayOf, historyGroups, historyRights, initialsOf, KIND_KEYS, restoredFromOf, restoreNotice, takenOverBy, versionSourceBadges, versionTitle } from '../history-model'
 import { ANA, BEN, version } from './fixtures'
 
 describe('rows', () => {
@@ -100,4 +100,16 @@ describe('a restore version names the version it came from', () => {
     expect(restoredFromOf(before, [restore, before, source], title)).toBeNull()
     expect(restoredFromOf(version({ kind: 'named', name: 'x', restoredFromVersionId: source.id }), [source], title)).toBeNull()
   })
+})
+
+test('BIG-2: the version that a page of the agent began with says who took it over; no other version does', () => {
+  const taken = { revision: null, createdBy: ANA, createdByName: 'Ana Lima', sources: ['agent'] }
+  expect(takenOverBy(version(taken), en)).toBe('Ana Lima')
+  expect(en('specs.versions.takenOver', { name: 'Ana Lima' })).toBe('Written by the agent, taken over by Ana Lima')
+  // whose account is gone
+  expect(takenOverBy(version({ ...taken, createdByName: null }), en)).toBe('Someone')
+  // a page that somebody typed, a change of the agent later, and a version that somebody named after such a change
+  expect(takenOverBy(version({ ...taken, sources: [] }), en)).toBeNull()
+  expect(takenOverBy(version({ ...taken, createdBy: null, createdByName: null }), en)).toBeNull()
+  expect(takenOverBy(version({ ...taken, revision: 4, kind: 'named', name: 'Draft' }), en)).toBeNull()
 })

@@ -84,6 +84,10 @@ After the end the page lists what was deleted, each with the moment when the pla
 database and all files, each copy of the storage, the keys, and the connection with Studio. The place is asked once more later, for anything
 that it made too late. The page keeps the list. Nothing of the content of the trial is in it.
 
+## For real work
+
+A trial has made-up data and an end. For real work, [install the Runtime](install.md) in your own cloud, or order one that Nexgile runs for you: [Runtime hosted by Nexgile](hosted-runtime.md). The same signed release works in each of them.
+
 ## When something goes wrong
 
 | The page says | What it means |

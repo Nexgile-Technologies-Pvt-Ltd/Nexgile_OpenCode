@@ -6,9 +6,10 @@
  * POST /api/v1/waitlist            waitlist.join  public, 5 per hour per address; always 202 with the same body
  *
  * The flag answers hold one boolean per key for the caller and nothing else: no rules, no lists of organisations,
- * no other organisation's values.
+ * no other organisation's values. `flags.org` has one more for each system of a connection that is opened by itself
+ * (SWI-2, `tryPlaceKey`): `specs.arriving_meetings.zoom_meetings`.
  */
-import type { ROUTES } from '@nexgile/platform-client'
+import { TRY_PLACES, TRY_SWITCHES, tryPlaceKey, type ROUTES } from '@nexgile/platform-client'
 import { joinWaitlist } from '../beta/allowlist.ts'
 import { memberIdOf } from '../authz/authorize.ts'
 import type { HandlerDef } from '../http/bind-routes.ts'
@@ -25,7 +26,7 @@ export function flagHandlers(deps: AppDeps): {
 } {
   /** What this installation has no place for, or nobody who does it, is off for everybody, whatever its switch says (HST-1, LIB-4). */
   const offered = <Flags extends Record<string, boolean>>(flags: Flags): Flags => ({
-    ...flags, ...(!deps.config.trials && { [TRIALS_FLAG]: false }), ...(deps.config.givenCheckers.length === 0 && { [GIVEN_FLAG]: false }),
+    ...flags, ...(!deps.config.trials && !deps.config.hosted && { [TRIALS_FLAG]: false }), ...(deps.config.givenCheckers.length === 0 && { [GIVEN_FLAG]: false }),
   })
   return {
     'flags.org': {
@@ -34,7 +35,9 @@ export function flagHandlers(deps: AppDeps): {
       audit: null,
       async handle(ctx, { params }) {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { flags: offered(deps.flags.flagsFor({ orgId: params.orgId, userId: memberIdOf(ctx.principal) })) }
+        const who = { orgId: params.orgId, userId: memberIdOf(ctx.principal) }
+        const places = Object.fromEntries(TRY_PLACES.map((place) => [tryPlaceKey(place), deps.flags.isPlaceOn(TRY_SWITCHES[place], place, who)]))
+        return { flags: { ...offered(deps.flags.flagsFor(who)), ...places } }
       },
     },
     'flags.me': {

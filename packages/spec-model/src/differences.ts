@@ -18,6 +18,7 @@ import { headingOf, specLines } from './grammar/spec/lines.ts';
 import { resolveSourceAnchor, wordOverlap, wordsOf, type SourceAnchor } from './source-anchors.ts';
 import { replaceBetween } from './text-ends.ts';
 import { numbersInDigits } from './written-numbers.ts';
+import { valueKey, valuesIn, type WrittenValue } from './written-values.ts';
 
 export const DIFFERENCE_SIDES = ['requirement', 'design', 'code'] as const;
 export type DifferenceSide = (typeof DIFFERENCE_SIDES)[number];
@@ -57,11 +58,28 @@ function numbersAt(text: string): NumberAt[] {
   return out;
 }
 
-/** A sentence with its numbers in digits, `ninety days` included. */
+/**
+ * A sentence with its numbers in digits, `ninety days` included. How a number is written in a document, `written-values.ts` says, as for the
+ * search of a changed value (SOU-3): `5.000 €`, `EUR 5k` and `fünftausend Euro` are 5000. What it reads as TOKEN does stays as it is written.
+ */
 const inDigits = (text: string): string =>
-  numbersInDigits(text).replace(ENGLISH_NUMBER, (_all, tens: string | undefined, one: string | undefined, small: string | undefined) =>
+  numbersInDigits(writtenPlainly(text)).replace(ENGLISH_NUMBER, (_all, tens: string | undefined, one: string | undefined, small: string | undefined) =>
     String(small ? ENGLISH.get(small.toLowerCase())! : ENGLISH.get(tens!.toLowerCase())! + (one ? ENGLISH.get(one.toLowerCase())! : 0)),
   );
+
+function writtenPlainly(text: string): string {
+  let out = text;
+  for (const { form, number, amount, times } of valuesIn(text).reverse()) {
+    const isDollar = text[number.from - 1] === '$';
+    if (form.as === 'digits' ? form.thousands !== '.' && form.thousands !== ' ' && form.decimal !== ',' && form.scale === '' && !isDollar : form.as !== 'words') continue;
+    const value = Math.abs(Number((amount / times).toPrecision(12)));
+    // "one" alone is as often a word as a number
+    if (form.as === 'words' && value === 1) continue;
+    // `$5` is a name in code, and five dollars here
+    out = `${out.slice(0, number.from)}${isDollar ? ' ' : ''}${value}${out.slice(number.to)}`;
+  }
+  return out;
+}
 
 /** The numbers a side says, in its order: days, times and numbers, no part of an ID or a name. A share in code counts in percent as well, as a document writes it. */
 export function numbersOf(text: string, side: DifferenceSide): string[] {
@@ -254,6 +272,12 @@ function compareValues(a: string, b: string): Compared {
   return result(isUnknown ? 'unknown' : hasMore ? 'part' : 'same');
 }
 
+/** The value that a text is, where it is one with its unit and nothing else: "5.000 €", "14 Tage", "1 GB". */
+function onlyValue(text: string): WrittenValue | null {
+  const [value, ...more] = valuesIn(text.trim());
+  return value && more.length === 0 && value.unit !== '' && value.written === text.trim() ? value : null;
+}
+
 const isTime = (kind: string): boolean => kind === 'time' || COUNTED.has(kind);
 
 /**
@@ -264,6 +288,8 @@ const isTime = (kind: string): boolean => kind === 'time' || COUNTED.has(kind);
  * about asks `sidesAgree`.
  */
 export function sameValue(a: string, b: string): boolean {
+  const [one, two] = [onlyValue(a), onlyValue(b)];
+  if (one && two) return valueKey(one) === valueKey(two);
   const { is, same } = compareValues(a, b);
   return is === 'same' || (is === 'part' && [...same].every(isTime) && [a, b].some((v) => amountsOfValue(v).amounts.length === 1));
 }
@@ -305,6 +331,8 @@ const WORDS_TO_UNIT = 3;
 
 /** Whether a text says this value somewhere: each number with its unit (`after ninety days` and `KEEP_DAYS = 90` say `90 days`), or the words themselves. */
 export function holdsValue(text: string, value: string): boolean {
+  const one = onlyValue(value);
+  if (one && valuesIn(text).some((v) => valueKey(v) === valueKey(one))) return true;
   const { amounts } = amountsOfValue(value);
   if (amounts.length === 0) return wordsOf(value).length > 0 && ` ${wordsOf(text).join(' ')} `.includes(` ${wordsOf(value).join(' ')} `);
   const digits = inDigits(text);

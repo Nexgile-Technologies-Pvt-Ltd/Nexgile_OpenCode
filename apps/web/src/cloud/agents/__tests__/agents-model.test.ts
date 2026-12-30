@@ -19,7 +19,7 @@ import {
   workspacePath,
   WORKSPACE_GONE_NOTICE,
 } from '../agents-model'
-import { workspace } from './fixtures'
+import { inLine, workspace } from './fixtures'
 
 function actions(myAccess: WorkspaceAccessLevel, state: WorkspaceState, desiredState: 'running' | 'stopped' | 'deleted' = state === 'stopped' || state === 'stopping' || state === 'failed' ? 'stopped' : 'running') {
   return workspaceActions({ myAccess, state, desiredState })
@@ -44,6 +44,11 @@ describe('workspaceActions', () => {
     expect(actions('editor', 'running')).toEqual(['open', 'stop'])
     expect(actions('viewer', 'running')).toEqual(['open'])
     expect(actions('manage', 'running')).toEqual(['stop', 'settings', 'delete'])
+  })
+
+  test('in line for its start (TIM-4) it is not started again, and whoever may stop it takes it out', () => {
+    const of = (myAccess: WorkspaceAccessLevel) => workspaceActions(inLine({ myAccess }))
+    expect([of('owner'), of('editor'), of('viewer'), of('manage')]).toEqual([['open', 'stop', 'settings', 'delete'], ['open', 'stop'], ['open'], ['stop', 'settings', 'delete']])
   })
 
   test('on its way to running (pending, provisioning, starting) it can be stopped, not started', () => {

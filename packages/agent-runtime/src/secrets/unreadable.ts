@@ -46,3 +46,22 @@ export function fieldOf(values: unknown, field: string, place: string): string {
   if (typeof value !== 'string') throw new SecretUnreadable('not_usable', `The field "${field}" of ${place} is no text.`)
   return value
 }
+
+/** The same secret with another value in one of its fields. The others stay as they are. */
+export function withField(values: unknown, field: string, value: string, place: string): string {
+  if (field === EVERY_FIELD) {
+    const all: unknown = fieldsIn(value)
+    if (all === null) throw new SecretUnreadable('not_usable', `All fields of ${place} together are JSON with one text for each: {"user":"…","password":"…"}.`)
+    return JSON.stringify(all)
+  }
+  if (typeof values !== 'object' || values === null || Array.isArray(values)) throw new SecretUnreadable('not_usable', `${place} is no JSON, so it has no field "${field}".`)
+  return JSON.stringify({ ...values, [field]: value })
+}
+function fieldsIn(text: string): Record<string, unknown> | null {
+  try {
+    const value: unknown = JSON.parse(text)
+    return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
+}

@@ -14,7 +14,7 @@
   &:hover, &:hover a, & a:focus-visible { color: var(--accent-text); text-decoration: underline; }
   @media (forced-colors: active) { outline: 1px solid; outline-offset: -1px; }
 }
-.spec-editor .spec-editor-content a:has(.one-page-source) { cursor: pointer; text-decoration: none; }
+.spec-editor .spec-editor-content a:has(.one-page-source) { cursor: pointer; font-weight: 500; text-decoration: none; }
 /*
  * The link says which page and which heading: what the editor writes behind a mention (DOC-4) is only an arrow at the end of the chip, for
  * the keyboard too. The word joiner keeps it on the line of the last word.

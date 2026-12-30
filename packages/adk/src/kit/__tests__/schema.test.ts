@@ -14,6 +14,7 @@ import refund from '../../../examples/refund/src/index.ts'
 import claims from './packages/claims.ts'
 import credit from './packages/credit.ts'
 import creditCheck from './packages/credit-check.ts'
+import dataDelivery from './packages/data-delivery.ts'
 import delays from './packages/delays.ts'
 import eachKind from './packages/each-kind.ts'
 import orders from './packages/orders.ts'
@@ -23,13 +24,18 @@ import figures from './packages/figures.ts'
 import freight from './packages/freight.ts'
 import contractChanges from './packages/contract-changes.ts'
 import signedContract from './packages/signed-contract.ts'
+import smallRepair from './packages/small-repair.ts'
 import helpdesk from './packages/helpdesk.ts'
+import judgedDesk from './packages/judged-desk.ts'
+import severeDesk from './packages/severe-desk.ts'
 import judges from './packages/judges.ts'
 import talks from './packages/talks.ts'
 import lending from './packages/lending.ts'
+import closedTickets from './packages/closed-tickets.ts'
 import letters from './packages/letters.ts'
 import newOffer from './packages/new-offer.ts'
 import offer from './packages/offer.ts'
+import priceCheck from './packages/price-check.ts'
 import openingHours from './packages/opening-hours.ts'
 import parcels from './packages/parcels.ts'
 import region from './packages/region.ts'
@@ -38,6 +44,7 @@ import servers from './packages/servers.ts'
 import knowledge from './packages/knowledge.ts'
 import targets from './packages/targets.ts'
 import tasks from './packages/tasks.ts'
+import turnover from './packages/turnover.ts'
 import waitingOrders from './packages/waiting-orders.ts'
 
 type Schema = { [word: string]: any }
@@ -204,7 +211,7 @@ function open(schemas: Schemas, models: Record<string, any>[]): string[] {
 }
 
 const isField = (place: string) => /\/properties\/[^/]+$/.test(place)
-const PACKAGES = [everything, claims, credit, creditCheck, delays, newOffer, eachKind, eachValue, figures, freight, helpdesk, judges, talks, lending, letters, offer, openingHours, orders, refund, region, sales, knowledge, servers, tasks, parcels, signedContract, contractChanges, waitingOrders, targets]
+const PACKAGES = [everything, claims, credit, creditCheck, dataDelivery, smallRepair, delays, newOffer, eachKind, eachValue, figures, freight, helpdesk, judgedDesk, judges, severeDesk, talks, lending, letters, closedTickets, offer, openingHours, orders, refund, region, sales, knowledge, servers, tasks, parcels, signedContract, contractChanges, waitingOrders, targets, turnover, priceCheck]
 
 describe('the kit and the schema of the format', () => {
   const schemas = published()

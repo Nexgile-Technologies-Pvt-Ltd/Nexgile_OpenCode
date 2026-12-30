@@ -1,6 +1,6 @@
 /** `nexgile-agents run` as a process of its own, as an administrator starts it: a test can kill it. */
 import { expect } from 'bun:test'
-import { writeFile } from 'node:fs/promises'
+import { rename, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { LogLine, TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
@@ -15,7 +15,10 @@ const children: Bun.Subprocess[] = []
 
 export async function startProcess(t: Pick<TestInstallation, 'env' | 'folder'>, settings: string): Promise<OwnProcess> {
   const path = join(t.folder, 'runtime.yaml')
-  await writeFile(path, `${settings}releases:\n  keys:\n    - { name: Test, publicKey: { file: ./release-key.pem } }\n`)
+  // another one of the same test may read it at this moment
+  const own = `${path}.${crypto.randomUUID()}`
+  await writeFile(own, `${settings}releases:\n  keys:\n    - { name: Test, publicKey: { file: ./release-key.pem } }\n`)
+  await rename(own, path)
   const child = Bun.spawn([process.execPath, resolve(import.meta.dir, '../main.ts'), 'run', '--settings', path], { env: { ...process.env, ...t.env }, stdout: 'pipe', stderr: 'inherit' })
   children.push(child)
   const lines: LogLine[] = []

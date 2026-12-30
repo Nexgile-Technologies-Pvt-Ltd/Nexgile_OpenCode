@@ -35,7 +35,7 @@ export const ACQUIRE_TIMEOUT_MS = 5000
 const PING_SILENCE_MS = 3000
 
 const WRITES =
-  /\b(?:insert|update|delete|merge|truncate|share|lock|call|do|nextval|setval|set_config|pg_notify|pg_cancel_backend|pg_(?:try_)?advisory\w*|delete_run_records|forget_case|forget_runs|empty_run_values|count_old_run|count_run_use|hold_budget_days|begin_budget_runs|count_budget_days|hold_usage|begin_usage|count_old_usage|count_usage|move_usage|forget_usage_person|set_usage_rules)\b/i
+  /\b(?:insert|update|delete|merge|truncate|share|lock|call|do|nextval|setval|set_config|pg_notify|pg_cancel_backend|pg_(?:try_)?advisory\w*|delete_run_records|forget_case|forget_runs|empty_run_values|count_old_run|count_run_use|hold_budget_days|begin_budget_runs|count_budget_days|count_budget_times|hold_usage|begin_usage|count_old_usage|count_usage|move_usage|forget_usage_person|set_usage_rules|count_sums|let_results_leave)\b/i
 const isRead = new WeakMap<TemplateStringsArray, boolean>()
 
 /**
@@ -172,7 +172,8 @@ function eventOf({ support, made, left, problem }: IndexesMade): MigrationEvent 
 /** What is in a database before anything is changed there: other tables than those of a Runtime, and the areas of the one that used it, of any version. */
 export interface UsedBy {
   others: boolean
-  areas: Array<{ id: string; settings: Json }>
+  /** `isAtWork`: runs in it are not over. */
+  areas: Array<{ id: string; settings: Json; isAtWork: boolean }>
 }
 
 /** For whoever must not touch a database that somebody works with. It asks and changes nothing. */
@@ -185,8 +186,10 @@ export async function usedBy(ownerUrl: string): Promise<UsedBy> {
           exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind in ('r', 'p') and n.nspname !~ '^pg_' and n.nspname <> 'information_schema') as any`) as Array<{ ours: boolean; any: boolean }>
       if (!there!.ours) return { others: there!.any, areas: [] }
       await tx`select set_config('agent_runtime.area_id', '*', true)`
-      const rows = (await tx`select id, settings::text as settings from public.areas order by id`) as Array<{ id: string; settings: string }>
-      return { others: false, areas: rows.map(({ id, settings }) => ({ id, settings: JSON.parse(settings) as Json })) }
+      const rows = (await tx`
+        select id, settings::text as settings, exists (select 1 from public.runs r where r.area_id = a.id and r.ended_at is null) as at_work
+        from public.areas a order by id`) as Array<{ id: string; settings: string; at_work: boolean }>
+      return { others: false, areas: rows.map(({ id, settings, at_work }) => ({ id, settings: JSON.parse(settings) as Json, isAtWork: at_work })) }
     })
   } catch (err) {
     throw openingError(err, 'used by')
@@ -230,10 +233,15 @@ export interface OpenStoreOptions {
   onInside?(calls: { outer: string; inner: string }): void
 }
 
+export interface InAreaOptions {
+  /** Each statement of this work may take so long, in milliseconds. Only for something that a person waits for beside their page, and never for many at once: it keeps a connection all that time. */
+  patienceMs?: number
+}
+
 export interface Store {
   readonly objects: ObjectStore
   /** Runs `work` in one transaction that sees this area alone. When `work` fails, nothing of it stays. */
-  inArea<T>(area: string, work: (tx: AreaTx) => Promise<T>, name?: string): Promise<T>
+  inArea<T>(area: string, work: (tx: AreaTx) => Promise<T>, name?: string, options?: InAreaOptions): Promise<T>
   /** Runs `work` in one transaction over all areas. Only for what has no area yet: sign-in, keys, schedules, the list of areas. */
   asAdministrator<T>(work: (tx: AdminTx) => Promise<T>, name?: string): Promise<T>
   /** Keeps a value of a run before the transaction that names it (`values.ts`). */
@@ -375,7 +383,7 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
     }
   }
 
-  async function run<Tx extends AreaTx | AdminTx, T>(tx: Tx, name: string, work: (tx: Tx) => Promise<T>): Promise<T> {
+  async function run<Tx extends AreaTx | AdminTx, T>(tx: Tx, name: string, work: (tx: Tx) => Promise<T>, { patienceMs }: InAreaOptions = {}): Promise<T> {
     if (closed) throw new StoreError('closed', 'The store is closed.')
     // whoever waits for a second connection while holding one can wait for others who do the same, until all of them give up. A test says it at once
     const outer = holding.getStore()
@@ -388,12 +396,13 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
     const answer = Promise.withResolvers<T>()
     const whole = (async () => {
       release = await gate.acquire(name)
-      await orSilent(pool, silenceMs, name, async (connections, watch) => {
+      await orSilent(pool, patienceMs === undefined ? silenceMs : patienceMs + ANSWER_GRACE_MS, name, async (connections, watch) => {
         // a new connection is a question too
         const raw = await watch.ask(connections.reserve())
         const inTransaction = async (sql: SqlTag, part: FragmentTag): Promise<T> => {
           bindSql(tx, { sql, part, setBy: options.setConnections ?? null })
           try {
+            if (patienceMs !== undefined) await sql`select set_config('statement_timeout', ${String(patienceMs)}, true)`
             return await holding.run(mine, () => work(tx))
           } finally {
             mine.isOpen = false
@@ -421,8 +430,8 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
 
   return {
     objects,
-    async inArea<T>(area: string, work: (tx: AreaTx) => Promise<T>, name = 'area') {
-      return run<AreaTx, T>({ area: assertAreaId(area) }, name, work)
+    async inArea<T>(area: string, work: (tx: AreaTx) => Promise<T>, name = 'area', options?: InAreaOptions) {
+      return run<AreaTx, T>({ area: assertAreaId(area) }, name, work, options)
     },
     async asAdministrator<T>(work: (tx: AdminTx) => Promise<T>, name = 'admin') {
       return run<AdminTx, T>({ area: '*' }, name, work)

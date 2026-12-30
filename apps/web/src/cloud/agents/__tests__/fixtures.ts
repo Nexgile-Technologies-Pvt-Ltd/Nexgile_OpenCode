@@ -34,6 +34,11 @@ export function workspace(overrides: Partial<Workspace> = {}): Workspace {
   }
 }
 
+/** TIM-4: started while all are busy: it waits in line, and still is as it was. */
+export function inLine(overrides: Partial<Workspace> = {}, place = 2): Workspace {
+  return workspace({ line: { id: testId(), place, waiting: Math.max(place, 3), aboutSeconds: 360 }, ...overrides })
+}
+
 export function installation(overrides: Partial<GitInstallation> = {}): GitInstallation {
   return {
     id: testId(),

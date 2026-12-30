@@ -13,6 +13,18 @@ connections.get GET /api/v1/areas/{area}/connections/{connection}
 connections.test POST /api/v1/areas/{area}/connections/{connection}/test
 connections.uses GET /api/v1/areas/{area}/connections/{connection}/uses
 connections.changes GET /api/v1/areas/{area}/connections/{connection}/changes
+secrets.list GET /api/v1/areas/{area}/secrets
+secrets.make POST /api/v1/areas/{area}/secrets
+secrets.choices GET /api/v1/areas/{area}/secret-choices
+secrets.get GET /api/v1/areas/{area}/secrets/{secret}
+secrets.change PUT /api/v1/areas/{area}/secrets/{secret}
+secrets.delete DELETE /api/v1/areas/{area}/secrets/{secret}
+secrets.history GET /api/v1/areas/{area}/secrets/{secret}/history
+secrets.put_value POST /api/v1/areas/{area}/secrets/{secret}/value
+secrets.test POST /api/v1/areas/{area}/secrets/{secret}/test
+secrets.take POST /api/v1/areas/{area}/secrets/{secret}/take
+secrets.drop POST /api/v1/areas/{area}/secrets/{secret}/drop
+secrets.end_old POST /api/v1/areas/{area}/secrets/{secret}/end-old
 mcp_servers.list GET /api/v1/areas/{area}/mcp-servers
 other_agents.list GET /api/v1/areas/{area}/other-agents
 other_agents.get GET /api/v1/areas/{area}/other-agents/{connection}
@@ -35,11 +47,23 @@ alerts.list GET /api/v1/areas/{area}/alerts
 alerts.told GET /api/v1/areas/{area}/told-alerts
 alerts.told_one GET /api/v1/areas/{area}/told-alerts/{id}
 usage.get GET /api/v1/areas/{area}/usage
+usage.report GET /api/v1/areas/{area}/usage/report
 quality.list GET /api/v1/areas/{area}/quality
 quality.days GET /api/v1/areas/{area}/quality/days
 quality.runs GET /api/v1/areas/{area}/quality/runs
 quality.choices GET /api/v1/areas/{area}/quality/choices
 quality.run GET /api/v1/areas/{area}/runs/{run}/quality
+quality.talk GET /api/v1/areas/{area}/conversations/{conversation}/quality
+quality_rounds.look POST /api/v1/areas/{area}/quality/rounds/look
+quality_rounds.start POST /api/v1/areas/{area}/quality/rounds
+quality_rounds.list GET /api/v1/areas/{area}/quality/rounds
+quality_rounds.get GET /api/v1/areas/{area}/quality/rounds/{round}
+quality_rounds.change PATCH /api/v1/areas/{area}/quality/rounds/{round}
+quality_rounds.delete DELETE /api/v1/areas/{area}/quality/rounds/{round}
+quality_rounds.runs GET /api/v1/areas/{area}/quality/rounds/{round}/runs
+quality_rounds.reasons GET /api/v1/areas/{area}/quality/rounds/{round}/reasons
+quality_rounds.stop POST /api/v1/areas/{area}/quality/rounds/{round}/stop
+quality_rounds.file GET /api/v1/areas/{area}/quality/rounds/{round}/file
 case_tests.list GET /api/v1/areas/{area}/case-tests
 case_tests.get GET /api/v1/areas/{area}/case-tests/{test}
 releases.list GET /api/v1/areas/{area}/releases
@@ -54,12 +78,23 @@ runs.in_trouble GET /api/v1/areas/{area}/runs/in-trouble
 runs.failed GET /api/v1/areas/{area}/runs/failed
 runs.computers GET /api/v1/areas/{area}/runs/{run}/computers
 runs.computer_picture GET /api/v1/areas/{area}/runs/{run}/computers/pictures/{digest}
+runs.workbenches GET /api/v1/areas/{area}/runs/{run}/workbenches
+runs.workbench_acts GET /api/v1/areas/{area}/runs/{run}/workbenches/acts
+runs.workbench_folder GET /api/v1/areas/{area}/runs/{run}/workbenches/folder
+runs.workbench_file GET /api/v1/areas/{area}/runs/{run}/workbenches/folder/file
+runs.tries GET /api/v1/areas/{area}/runs/{run}/tries
+runs.try_now POST /api/v1/areas/{area}/runs/{run}/tries/now
+runs.stop_tries POST /api/v1/areas/{area}/runs/{run}/tries/stop
 troubles.list GET /api/v1/areas/{area}/troubles
 stops.list GET /api/v1/areas/{area}/stops
 stops.set POST /api/v1/areas/{area}/stops
 stops.lift DELETE /api/v1/areas/{area}/stops/{stop}
 recovery.get GET /api/v1/areas/{area}/recovery
 organization_rules.get GET /api/v1/areas/{area}/organization-rules
+evidence.get GET /api/v1/areas/{area}/evidence
+evidence.exceptions GET /api/v1/areas/{area}/evidence/exceptions
+evidence.changes GET /api/v1/areas/{area}/evidence/changes
+evidence.files GET /api/v1/areas/{area}/evidence/files
 studio.page GET /api/v1/areas/{area}/studio
 studio.releases GET /api/v1/areas/{area}/studio/releases
 studio.install POST /api/v1/areas/{area}/studio/releases/{digest}/install
@@ -126,6 +161,7 @@ knowledge_facts.pairs GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/pair
 knowledge_facts.ask POST /api/v1/areas/{area}/knowledge-bases/{base}/facts/questions
 knowledge_bases.sources GET /api/v1/areas/{area}/knowledge-bases/{base}/sources
 knowledge_bases.add_source POST /api/v1/areas/{area}/knowledge-bases/{base}/sources
+knowledge_bases.try_page POST /api/v1/areas/{area}/knowledge-bases/{base}/try-page
 knowledge_bases.source GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}
 knowledge_bases.set_source PATCH /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}
 knowledge_bases.delete_source DELETE /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}
@@ -151,6 +187,9 @@ settings.list GET /api/v1/areas/{area}/settings
 settings.changes GET /api/v1/areas/{area}/settings/changes
 settings.get_change GET /api/v1/areas/{area}/settings/changes/{number}
 settings.proposals GET /api/v1/areas/{area}/settings/proposals
+new_parts.list GET /api/v1/areas/{area}/new-parts
+new_parts.changes GET /api/v1/areas/{area}/new-parts/changes
+new_parts.stops GET /api/v1/areas/{area}/new-parts/{part}/stops
 models.list GET /api/v1/areas/{area}/models
 models.places_to_try GET /api/v1/areas/{area}/models/try
 models.catalogue GET /api/v1/areas/{area}/models/catalogue
@@ -209,13 +248,22 @@ runs.export GET /api/v1/areas/{area}/runs/{run}/export
 runs.numbers GET /api/v1/areas/{area}/runs/numbers
 runs.uses GET /api/v1/areas/{area}/runs/uses
 runs.choices GET /api/v1/areas/{area}/runs/choices
+runs.rows GET /api/v1/areas/{area}/runs/rows
+run_files.list GET /api/v1/areas/{area}/run-files
+run_files.make POST /api/v1/areas/{area}/run-files
+run_files.get GET /api/v1/areas/{area}/run-files/{file}
+run_files.delete DELETE /api/v1/areas/{area}/run-files/{file}
+run_files.content GET /api/v1/areas/{area}/run-files/{file}/content
 runs.picture GET /api/v1/areas/{area}/runs/{run}/picture
 runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
+runs.times GET /api/v1/areas/{area}/runs/{run}/times
+models.times GET /api/v1/areas/{area}/models/times
 runs.decision GET /api/v1/areas/{area}/runs/{run}/decision
 runs.decision_page GET /api/v1/areas/{area}/runs/{run}/decision/page
 outside_rules.get GET /api/v1/areas/{area}/outside
 webhooks.list GET /api/v1/areas/{area}/webhooks
 webhook_calls.list GET /api/v1/areas/{area}/webhook-calls
+libraries.get GET /api/v1/areas/{area}/libraries
 telemetry.content GET /api/v1/areas/{area}/telemetry/content
 worker.next POST /api/v1/worker/next
 worker.alive POST /api/v1/worker/calls/{ticket}/alive
@@ -232,6 +280,7 @@ class _MeAreasSees(TypedDict, total=False):
     bases: bool
     alerts: bool
     studio: bool
+    help: bool
 
 
 class MeAreasSees(_MeAreasSees):
@@ -242,7 +291,8 @@ class MeAreasSees(_MeAreasSees):
 
 
 class _MeAreas(TypedDict, total=False):
-    features: list[Literal["a2a", "alerts", "answer_sources", "budgets", "channels", "chat", "computers", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "knowledge_facts", "mcp", "memory", "models", "organization_rules", "outside_index", "programs", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "tours", "usage", "web"] | str]
+    features: list[Literal["a2a", "alerts", "answer_sources", "budgets", "channels", "chat", "computers", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "knowledge_facts", "mcp", "memory", "models", "organization_rules", "outside_index", "programs", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "tours", "usage", "web", "workbench"] | str]
+    isCheck: Any
 
 
 class MeAreas(_MeAreas):
@@ -447,12 +497,28 @@ class StartRequestWebhook(_StartRequestWebhook):
     address: str
 
 
+class _StartRequestTryAgain(TypedDict, total=False):
+    pause: str
+    longer: bool
+    notAfter: str
+    errors: list[Literal["system_away", "time_up", "any"] | str]
+    begins: Literal["unchanged", "from_start", "from_failed_step"] | str
+    tellEach: bool
+
+
+class StartRequestTryAgain(_StartRequestTryAgain):
+    """Of `runs.start`."""
+
+    times: int
+
+
 class _StartRequest(TypedDict, total=False):
     package: str
     trigger: str
     inMyName: bool
     trial: bool
     webhook: StartRequestWebhook
+    tryAgain: StartRequestTryAgain
 
 
 class StartRequest(_StartRequest):
@@ -461,13 +527,28 @@ class StartRequest(_StartRequest):
     input: dict[str, Any]
 
 
+class StartedWaitsForOwn(TypedDict):
+    """Of `runs.start`."""
+
+    what: Literal["tokens", "runs"] | str
+    limit: int
+    left: int
+
+
 class _StartedWaitsFor(TypedDict, total=False):
     package: str
     agent: str
     unit: str | None
+    isClosed: Any
+    isCall: Any
+    isSlow: Any
+    share: Literal["full", "grows"] | str
+    says: str
+    own: StartedWaitsForOwn
+    seconds: int
 
 
-_StartedWaitsForAlways = TypedDict("_StartedWaitsForAlways", {"for": "Literal['unit', 'area', 'package', 'other_packages', 'agent', 'person', 'access_key'] | str", "per": "Literal['day', 'week', 'month'] | str", "until": "str", "isHeld": "bool", "message": "str"})
+_StartedWaitsForAlways = TypedDict("_StartedWaitsForAlways", {"for": "Literal['unit', 'area', 'package', 'other_packages', 'agent', 'person', 'access_key'] | str", "per": "Literal['hour', 'day', 'week', 'month', 'any_60_minutes', 'any_24_hours', 'any_7_days'] | str", "until": "str", "isHeld": "bool", "message": "str"})
 
 
 class StartedWaitsFor(_StartedWaitsForAlways, _StartedWaitsFor):
@@ -958,6 +1039,30 @@ class RunInfoNames(_RunInfoNames):
     agents: dict[str, str]
 
 
+class RunInfoKnowledgeDocuments(TypedDict):
+    """Of `runs.get`."""
+
+    name: str
+    title: str | None
+    what: Literal["put", "remove"] | str
+    wasThere: bool
+    why: str | None
+
+
+class RunInfoKnowledge(TypedDict):
+    """Of `runs.get`."""
+
+    step: str
+    at: str
+    base: str
+    baseTitle: str | None
+    state: Literal["reads", "waits", "answers", "refused", "unreadable", "replaced", "gone"] | str
+    version: int | None
+    count: int
+    documents: list[RunInfoKnowledgeDocuments]
+    mayOpen: bool
+
+
 class RunInfoFactsTools(TypedDict):
     """Of `runs.get`."""
 
@@ -978,13 +1083,28 @@ class RunInfoFacts(TypedDict):
     tags: list[str]
 
 
+class RunInfoBudgetOwn(TypedDict):
+    """Of `runs.get`."""
+
+    what: Literal["tokens", "runs"] | str
+    limit: int
+    left: int
+
+
 class _RunInfoBudget(TypedDict, total=False):
     package: str
     agent: str
     unit: str | None
+    isClosed: Any
+    isCall: Any
+    isSlow: Any
+    share: Literal["full", "grows"] | str
+    says: str
+    own: RunInfoBudgetOwn
+    seconds: int
 
 
-_RunInfoBudgetAlways = TypedDict("_RunInfoBudgetAlways", {"for": "Literal['unit', 'area', 'package', 'other_packages', 'agent', 'person', 'access_key'] | str", "per": "Literal['day', 'week', 'month'] | str", "until": "str", "isHeld": "bool", "message": "str"})
+_RunInfoBudgetAlways = TypedDict("_RunInfoBudgetAlways", {"for": "Literal['unit', 'area', 'package', 'other_packages', 'agent', 'person', 'access_key'] | str", "per": "Literal['hour', 'day', 'week', 'month', 'any_60_minutes', 'any_24_hours', 'any_7_days'] | str", "until": "str", "isHeld": "bool", "message": "str"})
 
 
 class RunInfoBudget(_RunInfoBudgetAlways, _RunInfoBudget):
@@ -993,7 +1113,9 @@ class RunInfoBudget(_RunInfoBudgetAlways, _RunInfoBudget):
 
 class _RunInfo(TypedDict, total=False):
     others: RunInfoOthers
+    hasTries: bool
     searches: dict[str, str]
+    knowledge: list[RunInfoKnowledge]
     facts: RunInfoFacts | None
     budget: RunInfoBudget | None
 

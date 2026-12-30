@@ -23,7 +23,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { createJobQueue, sqlState } from '@nexgile/db'
 import { AGENT_JOB_LIMITS, type AgentJobErrorCode, type AgentJobSource, type AgentJobStatus, type AgentJobTarget, type ModelWord, type ModelWork } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
-import type { SpecAgentCheckoutRequest, SpecAgentCodeSnippet, SpecAgentJobPromptInput, SpecAgentJobResult, SpecAgentJobStop, SpecAgentJobTools, SpecAgentSource } from '@nexgile/spec-model'
+import type { SpecAgentCheckoutRequest, SpecAgentCodeSnippet, SpecAgentJobPromptInput, SpecAgentJobResult, SpecAgentJobStop, SpecAgentJobTools, SpecAgentSource, SpecAgentThinking } from '@nexgile/spec-model'
 import type { Term } from '@nexgile/spec-model/terms'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -35,6 +35,8 @@ import type { HostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
 import type { RunnerCallDeps } from '../../modules/runners/call-runner.ts'
 import type { RunnerServices } from '../../modules/runners/index.ts'
+import { leaveLine } from '../../modules/runners/line/store.ts'
+import { jobSubject } from '../../modules/runners/line/work.ts'
 import type { GitHostClient } from '../repo-sync/git-host.ts'
 import type { ConnectedRepository } from '../repo-sync/store.ts'
 import type { PersonScopeCheck } from './person-scope.ts'
@@ -89,7 +91,7 @@ export interface AgentJobsEnv {
    * REG-1's `specs.open_points` is `openPoints`' own.
    */
   flagEnabled: (
-    key: 'specs.agent_drafting' | 'specs.model_words' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.knowledge_outline' | 'specs.knowledge_chapters' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states' | 'specs.past_versions' | 'specs.rule_evidence' | 'specs.rule_certainty' | 'specs.open_repository' | 'specs.rule_why' | 'specs.compare_systems' | 'specs.restricted_sources' | 'specs.connected_systems' | 'specs.knowledge_connections',
+    key: 'specs.agent_drafting' | 'specs.full_depth' | 'specs.model_words' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.knowledge_outline' | 'specs.knowledge_chapters' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states' | 'specs.past_versions' | 'specs.rule_evidence' | 'specs.rule_certainty' | 'specs.open_repository' | 'specs.rule_why' | 'specs.compare_systems' | 'specs.restricted_sources' | 'specs.connected_systems' | 'specs.knowledge_connections',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /**
@@ -116,7 +118,7 @@ export interface AgentJobsEnv {
    */
   searchKnowledge?: AgentKnowledgeSearch
   /** PLT-07's project agent workspace. */
-  runners: Pick<RunnerServices, 'createAgentWorkspace' | 'setAgentWorkspaceRepositories'>
+  runners: Pick<RunnerServices, 'createAgentWorkspace' | 'setAgentWorkspaceRepositories'> & Partial<Pick<RunnerServices, 'line'>>
   /**
    * BRN-4: the repositories the person who asked may have a job read, when their organisation limits the agent to them
    * (person-scope.ts). Absent: every connected repository, as before.
@@ -182,10 +184,22 @@ export interface CreateAgentJobInput {
   oldSpecs?: { repository: { fullName: string; defaultBranch: string } | null }
   /** OLD-2's `sort_code`: which look at how many pieces of a sorting (never taken from a request body). */
   codeSort?: { sortId: string; look: 1 | 2 | 3; pieces: number }
+  /** PAS-1's `read_past_work`: a step of the reading of a project's history, about so many pieces of work, or items (never taken from a request body). */
+  pastWork?: { pastWorkId: string; step: 'read' | 'gather' | 'phases'; works: number }
   /** OLD-3's `check_rules` and `rewrite_rules`: how many rules of a recovery run (never taken from a request body). */
   ruleCheck?: { runId: string; rules: number }
+  /** WHL-2's `change_feature_tree`: the recovery run whose tree the agent changes, and how many features it has (never taken from a request body). */
+  treeAsk?: { runId: string; features: number }
+  /** WHL-1's `read_product` and `product_tree`: how much of the reading of a recovery run, and what the job may cost at most (never taken from a request body). */
+  productReading?: { runId: string; items: number; mostUsd: number }
+  /** WHL-5's `weigh_report`: the recovery run whose report the agent puts in order, and how many lines (never taken from a request body). */
+  reportOrder?: { runId: string; lines: number }
+  /** WHL-5's `report_change`: the page on which the agent writes what was decided of these lines of a report (never taken from a request body). */
+  reportChange?: { runId: string; documentId: string; same: readonly string[] }
   /** OLD-6's `check_sentences`, `reword_rules` and `check_new_words`: how many rules of a change of words (never taken from a request body). */
   wordChange?: { changeId: string; texts: number }
+  /** SOU-3: the changed value whose places a `same_value` job looks at, and how many they are. */
+  valueChange?: { changeId: string; places: number }
   /** RPO-15's `fork_difference`: the feature or the folder of a fork that the agent reads (never taken from a request body). */
   forkCellId?: string
   /** REG-4's `point_changes`: the number of the open point whose changes the agent writes (never taken from a request body). */
@@ -284,6 +298,8 @@ export interface AgentJobRequestPlan {
   noFiles?: boolean
   /** FDB-1: the model of the project's own connection that the turn runs on instead of its default one (`quickModelOf`); not on Nexgile's own model. */
   model?: { llmConnection: string; model: string }
+  /** PAS-1: how long the model thinks first; absent: as always. For many small decisions it costs more than the answer. */
+  thinking?: SpecAgentThinking
   /**
    * KB-1.2: the turn gets the Specs read tools (`AgentJobBuildContext.specsTools` was given and the kind's prompt names
    * them): the dispatcher issues a `specs:read` token of the person who asked for the job's time and sends it as the
@@ -335,6 +351,8 @@ export interface AgentJobBuildContext {
    * person who asked); false while `specs.skill_rules` is off for the organisation and that person.
    */
   skillRules?: boolean
+  /** DPH-3: `specs.full_depth` is on for the person who asked: the project's list of cases stands under the rules of requirements. */
+  fullDepth?: boolean
   /**
    * DSI-4: the project's agreed terms that occur in these texts or in the features the spec changes, for the prompt
    * (terms.ts `promptTerms`: none while `specs.terms` is off). Absent: the prompt says nothing about terms.
@@ -481,7 +499,8 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
   }
   if (input.instruction !== undefined && input.instruction.length > 4000) throw invalid('body.instruction', 'must be at most 4000 characters')
   const cap = input.maxCostUsd ?? env.config.jobMaxCostUsd
-  if (!(cap > 0) || cap > env.config.jobMaxCostUsd) throw invalid('maxCostUsd', `must be above 0 and at most ${env.config.jobMaxCostUsd}`)
+  const mostUsd = Math.max(env.config.jobMaxCostUsd, input.productReading?.mostUsd ?? 0)
+  if (!(cap > 0) || cap > mostUsd) throw invalid('maxCostUsd', `must be above 0 and at most ${mostUsd}`)
   if (!(await (kind.knowledgeProject ? findLiveDocumentProject : findLiveProject)(tx, input.projectId))) throw new ApiError('not_found')
 
   if (input.sources !== undefined) {
@@ -525,8 +544,8 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
   const day = await agentDayLimit(tx, env, ready.hostedModel)
   const today = await agentDayCost(tx, tx.orgId, nowMs, { withRecovery: ready.hostedModel })
   const spend = dailyCostDecision(today.spentUsd, cap, day.limitUsd, nowMs, today.heldUsd)
-  // OLD-3: a long recovery run has a limit of the day of its own, which its work keeps to
-  if (!spend.allowed && !input.ruleCheck) {
+  // OLD-3, WHL-1: a long recovery run has a limit of the day of its own, which its work keeps to
+  if (!spend.allowed && !input.ruleCheck && !input.productReading) {
     refused(env, tx.orgId, 'daily_cost')
     throw dayCostRefusal("The organisation's agent jobs reached today's cost limit.", spend, day.raisable)
   }
@@ -631,6 +650,7 @@ export async function finishJob(env: AgentJobsEnv, tx: OrgTx, job: AgentJobRow, 
         from jsonb_array_elements(sources) with ordinality as x(e, n)) end
     where id = ${job.id} and org_id = ${tx.orgId}`
   await forgetReader(tx, { jobId: job.id })
+  await leaveLine(tx, jobSubject(job.id), at)
   const row = await readJob(tx, job.id)
   if (!row) throw new Error('agent_jobs: the finished job is gone')
   const durationMs = Math.max(0, at.getTime() - row.createdAt.getTime())

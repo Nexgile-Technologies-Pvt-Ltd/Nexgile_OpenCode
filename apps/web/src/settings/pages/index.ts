@@ -5,10 +5,10 @@
  * of the navigation and the default order.
  *
  * A page made of the Specs area's parts loads the area's strings with it (`withSpecsStrings`), so that nobody who only
- * signs in loads them.
+ * signs in loads them. A page of Studio does the same (`withStudioStrings`).
  */
 import { i18n } from '@nexgile/shared/i18n'
-import { withSpecsStrings } from '../../app-strings'
+import { withSpecsStrings, withStudioStrings } from '../../app-strings'
 import { orgSettingsRegistry, registerOrgSettingsPage } from '../registry'
 
 // What is left to set up, in any order, and handing a step to a colleague (docs/cloud/setup.md)
@@ -49,5 +49,9 @@ registerOrgSettingsPage({ id: 'connections', group: 'documents', titleKey: 'web.
 registerOrgSettingsPage({ id: 'unread-files', group: 'documents', titleKey: 'web.settings.unreadFiles.title', order: 206, action: 'knowledge.connect', minRole: 'admin', load: withSpecsStrings(i18n, () => import('./UnreadFilesPage')) })
 // SAG-04: Pause all automations; every member sees whether they run, owners and admins pause and resume them
 registerOrgSettingsPage({ id: 'automations', group: 'agents', titleKey: 'specs.automations.org.title', order: 210, aboutAgents: true, load: withSpecsStrings(i18n, () => import('../../specs/automations/OrgAutomationsPage')) })
+// RDY-1: what is new in Studio and opened for the organisation. Every member sees what is on; owners and admins turn it on and off
+registerOrgSettingsPage({ id: 'new-parts', group: 'agents', titleKey: 'web.settings.studioParts.title', order: 220, ofStudio: true, load: withStudioStrings(i18n, () => import('../../studio/parts/PartsPage')) })
+// STP-3: how the emails look in which the organisation asks people. Every member sees the designs; owners and admins change them
+registerOrgSettingsPage({ id: 'mail-designs', group: 'agents', titleKey: 'web.settings.mailDesigns.title', order: 230, ofStudio: true, gap: 'flw', load: withStudioStrings(i18n, () => import('../../studio/mail-designs/DesignsPage')) })
 
 export { orgSettingsRegistry }

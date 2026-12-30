@@ -1,11 +1,11 @@
 /** What a person chooses among the skills that were found in a file or in a repository (LIB-2), without React. */
-import type { StudioSkill, StudioSkillFound, StudioSkillGiven, StudioSkillNew, StudioSkillWrite } from '@nexgile/platform-client'
+import type { StudioSkill, StudioSkillFound, StudioSkillGiven, StudioSkillNew, StudioSkillRef, StudioSkillWrite } from '@nexgile/platform-client'
 import { nameOf } from '../project/name'
 import type { UnitId } from '../units/unit-words'
 import type { SkillInFile } from './reading'
 import { titleFrom } from './skill-words'
 
-export interface Candidate extends StudioSkillFound {
+export interface Candidate extends Omit<StudioSkillFound, 'licence' | 'changed'> {
   /** Its folder: two skills of one file never have the same. */
   key: string
   given: StudioSkillGiven
@@ -26,7 +26,7 @@ export const canComeIn = ({ mistakes }: Pick<Candidate, 'mistakes'>): boolean =>
 export const isThere = ({ has }: Pick<Candidate, 'has'>): boolean => has?.same === true
 
 /** All that can come in and are new: whoever takes in a folder mostly wants all of it. */
-export const firstChoice = (one: Candidate): Choice => ({ isChosen: canComeIn(one) && !isThere(one), title: titleFrom(one.name), as: one.has ? 'version' : 'own', name: one.name })
+export const firstChoice = (one: Pick<Candidate, 'has' | 'mistakes' | 'name'>): Choice => ({ isChosen: canComeIn(one) && !isThere(one), title: titleFrom(one.name), as: one.has ? 'version' : 'own', name: one.name })
 
 const NAME = /^[a-z][a-z0-9-]{0,63}$/
 /** Why this choice cannot be sent. Null: it can. */
@@ -57,5 +57,6 @@ export const candidatesOfFile = (file: string, skills: readonly SkillInFile[], h
     const there = has.get(skill.name)
     return { ...skill, key: skill.folder, given: { kind: 'zip', name: file, files }, has: there ? { id: there.skill.id, title: there.skill.title, newest: there.versions[0]!.version, same: isSame(found, there) } : null }
   })
-export const candidatesOfRepository = (repositoryId: string, commit: string, skills: readonly StudioSkillFound[]): Candidate[] =>
-  skills.map((skill) => ({ ...skill, key: skill.folder, given: { kind: 'git', repositoryId, commit, folder: skill.folder } }))
+/** `ref`: what the person looked for, so that a newer version is looked for in the same place (BLD-7). */
+export const candidatesOfRepository = (repositoryId: string, commit: string, ref: StudioSkillRef, skills: readonly StudioSkillFound[]): Candidate[] =>
+  skills.map((skill) => ({ ...skill, key: skill.folder, given: { kind: 'git', repositoryId, commit, folder: skill.folder, ref } }))

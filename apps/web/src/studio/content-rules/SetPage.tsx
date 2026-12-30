@@ -1,13 +1,13 @@
 /**
- * One ready set of rules for a law, `?set=gdpr` (SAF-8, docs/agents/rules-for-laws.md): each rule with its place in the law, what is there for it, the
- * question that only a person can answer, how it stands, and what in the records of the connected Runtimes proves it. Beside them who has looked through
- * the set, and the report for an auditor.
+ * One ready set of rules for a law or a standard, `?set=gdpr` (SAF-8, GRD-1, docs/agents/rules-for-laws.md): each rule with its place there, what is there
+ * for it, the question that only a person can answer, how it stands, how to repair it, and what in the records of the connected Runtimes proves it. Beside
+ * them who has looked through the set, and the report for an auditor.
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Download } from 'lucide-react'
 import {
-  asksPerson, findLawSet, isOlderEdition, type LawRule, type LawSetId, type ProofId, proofIn, PROOFS_OF_RUNS, SET_ANSWERS, SET_LIMITS, SET_RULE_STATES, type SetAnswerWord, type SetRuleState, stricterElsewhere, type WrittenRules,
+  asksPerson, findLawSet, isOlderEdition, type LawRule, type LawSetId, type ProofId, proofIn, PROOFS_OF_RUNS, SET_LIMITS, SET_RULE_STATES, stricterElsewhere, wantedOf, wordsAsked, wordsOfBound, wordsOfRule, type WrittenRules,
 } from '@nexgile/agent-spec/content-rules'
 import type { PlatformClient, StudioContentRulesPage, StudioRuleSetArea, StudioRulesReportFormat } from '@nexgile/platform-client'
 import { browserTimeZone, formatDate, formatDateTime, formatList, formatNumber } from '../../format'
@@ -17,23 +17,18 @@ import { saveBlobAs } from '../../settings/audit-export'
 import { fileNameOf } from '../../specs/demands/model'
 import { consolePath } from '../all-runtimes/words'
 import { LINK, Problem } from '../changes/parts'
-import { BADGE, Switch } from '../judges/parts'
+import { Switch } from '../judges/parts'
 import { CARD, SECTION_TITLE } from '../layout'
-import { LABEL, useStep, WordsField } from '../release/parts'
+import { useStep } from '../release/parts'
 import { useUnsentFields } from '../unsent'
+import { readWords } from './LawsPage'
+import { answerOf, factOf, proofLines, whyWords } from './laws'
 import { Card, type CardProps, ChangeDialog, placeOf, Refused, SMALL_BUTTON } from './parts'
-import { type Rules, withAnswer, withLawyer } from './rules'
+import { Answered, type Opened, RuleButtons, RuleDialog, State } from './RuleParts'
+import { type Rules, withLawyer } from './rules'
 import { numberOfDraft, TurnDialog } from './Sets'
 import { personIn, type RuleNow, rulesNow, type SetsSeen } from './use-sets'
-import { differenceLines, nameOr, setTitle } from './words'
-
-const TONES: Record<SetRuleState, string> = {
-  kept: 'bg-success-tint text-success', not_kept: 'bg-destructive-tint text-destructive', needs_answer: 'bg-info-tint text-info', not_ours: 'bg-fill-selected text-secondary', not_known: 'bg-fill-selected text-secondary',
-}
-const State = ({ state }: { state: SetRuleState }) => {
-  const { t } = useTranslation()
-  return <span className={`${BADGE} ${TONES[state]}`} data-set-state={state}>{t(`studio.contentRules.sets.state.${state}`)}</span>
-}
+import { differenceLines, factWords, nameOr, setTitle } from './words'
 
 /** Areas that one table shows before somebody asks for all of them. */
 const AREAS_SHOWN = 10
@@ -42,14 +37,14 @@ export interface SetPageProps extends CardProps {
   id: LawSetId
   client: Pick<PlatformClient, 'download'>
   orgId: string
+  slug: string
   page: StudioContentRulesPage
   sets: SetsSeen
 }
 
-export function SetPage({ id, rules, edit, client, orgId, page, sets }: SetPageProps) {
+export function SetPage({ id, rules, edit, client, orgId, slug, page, sets }: SetPageProps) {
   const { t } = useTranslation()
   const heading = useRef<HTMLHeadingElement>(null)
-  const law = findLawSet(id)
   const isOn = rules.sets?.[id] !== undefined
   const lines = rulesNow(id, rules, sets.outside)
   useEffect(() => heading.current?.focus(), [id])
@@ -63,12 +58,12 @@ export function SetPage({ id, rules, edit, client, orgId, page, sets }: SetPageP
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">
         <section aria-labelledby="rules-set" className={CARD}>
           <ol role="list" className="flex min-w-0 flex-col">
-            {lines.map((line, at) => <OneRule key={line.rule.id} id={id} line={line} number={at + 1} rules={rules} edit={isOn ? edit : null} page={page} sets={sets} />)}
+            {lines.map((line, at) => <OneRule key={line.rule.id} id={id} line={line} number={at + 1} rules={rules} edit={edit} slug={slug} page={page} sets={sets} />)}
           </ol>
         </section>
         <div className="flex min-w-0 flex-col gap-4 max-lg:order-first">
           <InShort id={id} rules={rules} edit={edit} page={page} sets={sets} lines={lines} />
-          <Lawyer id={id} rules={rules} edit={isOn ? edit : null} page={page} sets={sets} asOf={law.asOf} />
+          <Lawyer id={id} rules={rules} edit={isOn ? edit : null} page={page} sets={sets} />
           <Report id={id} client={client} orgId={orgId} page={page} />
         </div>
       </div>
@@ -107,28 +102,62 @@ function InShort({ id, rules, edit, page, sets, lines }: CardProps & Pick<SetPag
 
 // ── one rule ─────────────────────────────────────────────────────────────────
 
-interface RuleProps extends Pick<SetPageProps, 'id' | 'rules' | 'edit' | 'page' | 'sets'> {
+interface RuleProps extends Pick<SetPageProps, 'id' | 'rules' | 'edit' | 'slug' | 'page' | 'sets'> {
   line: RuleNow
   number: number
 }
 
-function OneRule({ id, line, number, rules, edit, page, sets }: RuleProps) {
+function OneRule({ id, line, number, rules, edit, slug, page, sets }: RuleProps) {
   const { t } = useTranslation()
   const { rule, state, why, where } = line
-  const word = (what: string) => t(`studio.contentRules.sets.of.${id}.${rule.id}.${what}`)
-  const answer = rules.sets?.[id]?.answers?.[rule.id]
+  const answer = answerOf(rules, id, rule.id)
+  const fact = factOf(rule)
+  const wanted = wantedOf(rule, rules.sets?.[id]?.answers)
   const asks = asksPerson(rule) && (rule.held.by === 'person' || state === 'needs_answer' || answer !== undefined)
+  const asked = wordsAsked(id, rule)
+  const [open, setOpen] = useState<Opened | null>(null)
+  const steps = (
+    <>
+      <RuleButtons id={id} line={line} rules={rules} edit={edit} onOpen={setOpen} />
+      {open && <RuleDialog id={id} line={line} rules={rules} seen={sets.seen} edit={edit} slug={slug} open={open} onOpen={setOpen} onClose={() => setOpen(null)} turn={(onClose) => edit && <TurnDialog id={id} rules={rules} edit={edit} number={numberOfDraft(page)} onClose={onClose} />} />}
+    </>
+  )
+  // a link in a line of its own is a target for a thumb, one in a sentence is as high as its words
+  const place = <a href={rule.url} target="_blank" rel="noreferrer noopener" className={`${LINK} underline underline-offset-2 ${rule.points ? 'inline-flex min-h-6 items-center max-md:min-h-11' : ''}`} data-set-law="">{rule.place}</a>
   return (
     <li className="flex min-w-0 flex-col gap-2 border-t border-border py-4 first:border-t-0 first:pt-0 last:pb-0" data-set-rule={rule.id} data-state={state}>
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-1">
-        <h3 className="min-w-0 font-medium wrap-anywhere">{number}. {word('title')}</h3>
+        <h3 className="min-w-0 font-medium wrap-anywhere">{number}. {t(wordsOfRule(id, rule, 'title'))}</h3>
         <State state={state} />
       </div>
-      <p className="text-label-sm text-secondary wrap-anywhere">{word('law')} <a href={rule.url} target="_blank" rel="noreferrer noopener" className={`${LINK} underline underline-offset-2`} data-set-law="">{rule.place}</a></p>
-      <p className="text-label-sm wrap-anywhere">{word('here')}</p>
-      {why !== null && state !== 'needs_answer' && <p dir="auto" className="text-label-sm wrap-anywhere" data-set-why={why}>{t(`studio.contentRules.sets.why.${why}`, { where: formatList(where), days: 'least' in rule.held ? formatNumber(rule.held.least) : '' })}</p>}
+      {rule.points ? (
+        <div className="min-w-0 text-label-sm text-secondary" data-set-points={rule.points.length}>
+          <p className="wrap-anywhere">{place}</p>
+          <details>
+            <summary className={`${LINK} inline-flex min-h-9 cursor-pointer items-center max-md:min-h-11`}>{t('studio.contentRules.sets.laws.asked', { count: rule.points.length, number: formatNumber(rule.points.length) })}</summary>
+            <ul role="list" className="flex min-w-0 flex-col gap-0.5">{asked.map((key, at) => <li key={key} className="wrap-anywhere">{t('studio.contentRules.sets.laws.pointLine', { point: rule.points![at], words: t(key) })}</li>)}</ul>
+          </details>
+        </div>
+      ) : <p className="text-label-sm text-secondary wrap-anywhere">{t(asked[0]!)} {place}</p>}
+      <p className="text-label-sm wrap-anywhere">{t(wordsOfRule(id, rule, 'here'))}</p>
+      {why !== null && state !== 'needs_answer' && fact === null && <p dir="auto" className="text-label-sm wrap-anywhere" data-set-why={why}>{whyWords(t, why, where)}</p>}
+      {fact !== null && (
+        <div className="flex min-w-0 flex-col items-start gap-1 rounded-lg bg-fill-selected px-3 py-2.5 text-label-sm" data-set-fact={fact} {...(why !== null && { 'data-set-why': why })}>
+          {wanted && <p className="font-medium wrap-anywhere">{t('studio.contentRules.sets.period.wanted', { what: factWords(t, wordsOfBound(wanted.fact, wanted.bound)) })}{wanted.isOwn && <span className="block font-normal text-secondary">{t('studio.contentRules.sets.holds.isOwn')}</span>}</p>}
+          {proofLines(t, id, rules, line, sets.seen).filter(Boolean).map((words, at) => <p key={at} dir="auto" className="wrap-anywhere">{words}</p>)}
+          {answer && <Answered answer={answer} by={nameOr(t, personIn(sets, page, answer.by))} />}
+          {steps}
+        </div>
+      )}
       {rule.held.by === 'texts' && <Stricter id={id} rules={rules} adds={rule.held.adds} />}
-      {asks && <Question id={id} rule={rule} words={word('ask')} where={state === 'needs_answer' ? where : []} rules={rules} edit={edit} page={page} sets={sets} />}
+      {asks ? (
+        <div className="flex min-w-0 flex-col items-start gap-1.5 rounded-lg bg-fill-selected px-3 py-2.5 text-label-sm" data-set-question={answer?.says ?? ''}>
+          <p className="font-medium wrap-anywhere">{t(wordsOfRule(id, rule, 'ask'))}</p>
+          {state === 'needs_answer' && where.length > 0 && <p dir="auto" className="text-secondary wrap-anywhere">{whyWords(t, 'not_compared', where)}</p>}
+          {answer && <Answered answer={answer} by={nameOr(t, personIn(sets, page, answer.by))} />}
+          {steps}
+        </div>
+      ) : fact === null && steps}
       <Proof rule={rule} areas={sets.seen?.areas ?? null} />
     </li>
   )
@@ -151,51 +180,6 @@ function Stricter({ id, rules, adds }: { id: LawSetId; rules: Rules; adds: Param
         })}
       </ul>
     </div>
-  )
-}
-
-function Question({ id, rule, words, where, rules, edit, page, sets }: Pick<RuleProps, 'id' | 'rules' | 'edit' | 'page' | 'sets'> & { rule: LawRule; words: string; where: string[] }) {
-  const { t } = useTranslation()
-  const [isOpen, setOpen] = useState(false)
-  const answer = rules.sets?.[id]?.answers?.[rule.id]
-  return (
-    <div className="flex min-w-0 flex-col items-start gap-1.5 rounded-lg bg-fill-selected px-3 py-2.5 text-label-sm" data-set-question={answer?.says ?? ''}>
-      <p className="font-medium wrap-anywhere">{words}</p>
-      {where.length > 0 && <p dir="auto" className="text-secondary wrap-anywhere">{t('studio.contentRules.sets.why.not_compared', { where: formatList(where) })}</p>}
-      {answer && (
-        <p dir="auto" className="whitespace-pre-line wrap-anywhere" data-set-answer={answer.says}>
-          {t(`studio.contentRules.sets.says.${answer.says}`)}. {answer.words}{answer.at && <span className="block text-secondary">{t('studio.contentRules.sets.answeredBy', { name: nameOr(t, personIn(sets, page, answer.by)), time: formatDate(answer.at) })}</span>}
-        </p>
-      )}
-      {edit && <SecondaryButton onClick={() => setOpen(true)} className={SMALL_BUTTON} aria-label={t(answer ? 'studio.contentRules.sets.changeAnswerOf' : 'studio.contentRules.sets.giveAnswerOf', { question: words })} data-set-give-answer="">{t(answer ? 'studio.contentRules.sets.changeAnswer' : 'studio.contentRules.sets.giveAnswer')}</SecondaryButton>}
-      {edit && isOpen && <AnswerDialog id={id} rule={rule.id} question={words} was={answer} edit={edit} onClose={() => setOpen(false)} />}
-    </div>
-  )
-}
-
-function AnswerDialog({ id, rule, question, was, edit, onClose }: { id: LawSetId; rule: string; question: string; was: { says: SetAnswerWord; words?: string | undefined } | undefined; edit: NonNullable<CardProps['edit']>; onClose(): void }) {
-  const { t } = useTranslation()
-  const group = useId()
-  const [says, setSays] = useState<SetAnswerWord | null>(was?.says ?? null)
-  const { fields: { words }, type, forget } = useUnsentFields(placeOf(edit, 'answer', `${id}.${rule}`), { words: was?.words ?? '' })
-  const [isMissing, setMissing] = useState(false)
-  const change = () => {
-    setMissing(says === null)
-    return says && withAnswer(id, rule, { says, ...(words.trim() !== '' && { words: words.trim() }) })
-  }
-  return (
-    <ChangeDialog name="answer" title={t('studio.contentRules.sets.answerTitle')} about={<p className="wrap-anywhere">{question}</p>} save={edit.save} change={change} forget={forget} onClose={onClose}>
-      <fieldset className="flex min-w-0 flex-col gap-1" aria-describedby={isMissing && says === null ? `${group}-missing` : undefined}>
-        <legend className={`${LABEL} mb-1`}>{t('studio.contentRules.sets.answer')}</legend>
-        {SET_ANSWERS.map((one) => (
-          <label key={one} className="flex min-h-9 min-w-0 cursor-pointer items-center gap-2 text-label-sm max-md:min-h-11">
-            <input type="radio" name={group} value={one} checked={says === one} onChange={() => setSays(one)} className="size-4 shrink-0 accent-[var(--accent-solid)]" data-set-says={one} />{t(`studio.contentRules.sets.says.${one}`)}
-          </label>
-        ))}
-        {isMissing && says === null && <p id={`${group}-missing`} role="alert" className="text-label-sm text-destructive" data-rules-problem="">{t('studio.contentRules.sets.answerMissing')}</p>}
-      </fieldset>
-      <WordsField name="answer" label={t('studio.contentRules.sets.answerWords')} hint={t('studio.contentRules.sets.answerHint')} value={words} onChange={(text) => type('words', text)} disabled={false} maxLength={SET_LIMITS.words} />
-    </ChangeDialog>
   )
 }
 
@@ -266,17 +250,18 @@ function ProofCell({ kind, area }: { kind: ProofId; area: StudioRuleSetArea }) {
 // ── beside the rules ─────────────────────────────────────────────────────────
 
 /** Whether somebody of that profession has looked through the set. Until a name and a day stand here, nobody has. */
-function Lawyer({ id, rules, edit, page, sets, asOf }: Pick<SetPageProps, 'id' | 'rules' | 'edit' | 'page' | 'sets'> & { asOf: string }) {
+function Lawyer({ id, rules, edit, page, sets }: Pick<SetPageProps, 'id' | 'rules' | 'edit' | 'page' | 'sets'>) {
   const { t } = useTranslation()
   const [isOpen, setOpen] = useState(false)
   const lawyer = rules.sets?.[id]?.lawyer
+  const [read, checked] = readWords(t, id, lawyer)
   return (
     <Card title={t('studio.contentRules.sets.lawyer.title')} name="set-lawyer" aside={edit && <SecondaryButton onClick={() => setOpen(true)} className={SMALL_BUTTON} data-set-lawyer-open="">{t(lawyer ? 'studio.contentRules.change' : 'studio.contentRules.sets.lawyer.write')}</SecondaryButton>}>
+      <p className="text-label-sm wrap-anywhere" data-set-read="">{read}</p>
       <p dir="auto" className="text-label-sm wrap-anywhere" data-set-lawyer={lawyer ? 'yes' : 'no'}>
-        {lawyer ? t('studio.contentRules.sets.lawyer.yes', { name: lawyer.name, date: formatDate(`${lawyer.on}T12:00:00`) }) : t('studio.contentRules.sets.lawyer.no')}
+        {checked}
         {lawyer?.at && <span className="block text-secondary">{t('studio.contentRules.sets.answeredBy', { name: nameOr(t, personIn(sets, page, lawyer.by)), time: formatDate(lawyer.at) })}</span>}
       </p>
-      <p className="text-label-sm text-secondary">{t('studio.contentRules.sets.lawyer.asOf', { date: formatDate(`${asOf}T12:00:00`) })}</p>
       {edit && isOpen && <LawyerDialog id={id} was={lawyer} edit={edit} onClose={() => setOpen(false)} />}
     </Card>
   )

@@ -103,16 +103,13 @@ export async function closeInstanceRows(db: Db, orgId: string, instanceId: strin
   return rows.length
 }
 
-/** Open connections to one workspace, on every instance (PLT-07's idle stop, `WorkspaceActivitySource`). */
-export async function countWorkspaceConnections(db: Db, orgId: string, workspaceId: string, now: Date): Promise<number> {
+/** Open connections to one workspace, on every instance (PLT-07's idle stop, `WorkspaceActivitySource`); in the caller's transaction when it has one. */
+export async function countWorkspaceConnections(db: Db, orgId: string, workspaceId: string, now: Date, own?: OrgTx): Promise<number> {
   const fresh = new Date(now.getTime() - STALE_AFTER_MS)
-  const rows = await db.withOrg(
-    orgId,
-    (tx) => tx.named('gateway.count_workspace')<{ n: number }>`
-      select count(*)::int as n from gateway_connections
-      where org_id = ${orgId} and workspace_id = ${workspaceId} and closed_at is null and last_seen_at > ${fresh}`,
-    { name: 'gateway.count_workspace' },
-  )
+  const read = (tx: OrgTx) => tx.named('gateway.count_workspace')<{ n: number }>`
+    select count(*)::int as n from gateway_connections
+    where org_id = ${orgId} and workspace_id = ${workspaceId} and closed_at is null and last_seen_at > ${fresh}`
+  const rows = own ? await read(own) : await db.withOrg(orgId, read, { name: 'gateway.count_workspace' })
   return rows[0]?.n ?? 0
 }
 

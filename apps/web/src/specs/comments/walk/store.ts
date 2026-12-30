@@ -83,6 +83,12 @@ export interface WalkStoreDeps {
 
 const SAID: WalkSaid = { kind: 'waits', reason: null, dropped: 0, name: null, undo: null }
 
+/** Why a press failed. Only an answer is a change: where nothing says more, a Skip is not told that its change could not be applied. */
+function whyFailed(busy: WalkBusy, error: unknown): string {
+  const key = suggestionErrorKey(error)
+  return busy !== 'answer' && key === 'specs.suggestions.errors.notApplied' ? 'specs.comments.walk.failed' : key
+}
+
 function writeAddress(isOpen: boolean): void {
   if (typeof window === 'undefined' || isWalkAddress(window.location.search) === isOpen) return
   const { pathname, search, hash } = window.location
@@ -173,7 +179,7 @@ export function createWalkStore({ client, comments, desk, me, drafts }: WalkStor
       state = { ...state, busy: null }
       return answer
     } catch (error) {
-      set({ busy: null, said: { ...SAID, kind: 'failed', reason: suggestionErrorKey(error) } })
+      set({ busy: null, said: { ...SAID, kind: 'failed', reason: whyFailed(busy, error) } })
       // it may have gone through all the same
       void load()
       return null

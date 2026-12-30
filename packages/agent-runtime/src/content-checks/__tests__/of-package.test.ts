@@ -117,6 +117,8 @@ function anyRules({ below, pick }: Random): PackageContentRules {
     ...(isOften(50) && { topics: upTo(2, (at) => ({ name: `topic ${at}`, about: pick(['A question about the law', 'A question about health']), ...where(), then: pick(['note', 'approval', 'refuse']) })) }),
     ...(isOften(50) && { harm: upTo(3, () => ({ kinds: some(CONTENT_HARMS), ...(isOften(60) && { level: pick(HARM_LEVELS) }), ...where(), then: pick(['note', 'ask', 'refuse']) })) }),
     ...(isOften(30) && { orders_wait: true }),
+    ...(isOften(30) && { only_topics: { topics: some([{ name: 'Law', about: 'The law' }, { name: 'Health', about: 'Health', examples: ['Who is my doctor?'] }, { name: 'Cars', about: 'Cars of the company' }]), sure: pick(['loose', 'usual', 'strict']), several: pick(['allowed_part', 'refuse']), then: pick(['note', 'say', 'ask_again', 'refuse']), away: pick(['go_on', 'wait']) } }),
+    ...(isOften(30) && { sense: { least: pick(['0.5', '0.8', '0.95']), then: pick(['note', 'say', 'ask_again', 'refuse']) } }),
   })
 }
 
@@ -142,7 +144,7 @@ describe('in any combination', () => {
 })
 
 describe('what a package adds, for whoever reads the rules of the area', () => {
-  const NOTHING: AddedRules = { data: [], own: [], topics: [], harm: [], ordersWait: false }
+  const NOTHING: AddedRules = { data: [], own: [], topics: [], harm: [], ordersWait: false, onlyTopics: [], sense: null }
   const adds = (area: ContentPolicy, rules: object): AddedRules => addedRules(area, withPackage(area, asks(rules)))
   const WAITS = Object.fromEntries(ORDER_MARKS.map((mark) => [mark, 'approval']))
   const area = parseContentPolicy({
@@ -174,6 +176,19 @@ describe('what a package adds, for whoever reads the rules of the area', () => {
     const { own, topics } = adds(area, { own: [{ name: 'Projects', words: ['Redwood'], places: ['to_model', 'input'], then: 'hide' }], topics: [{ name: 'Law', about: 'A question about taxes', then: 'approval' }] })
     expect(own).toEqual([{ name: 'Projects (2)', places: ['input', 'to_model'], then: 'hide' }])
     expect(topics).toEqual([{ name: 'Law (2)', about: 'A question about taxes', places: ['to_system'], then: 'approval' }])
+  })
+
+  test('topics that its agents speak about, and texts without sense', () => {
+    const [computers, rooms] = [{ name: 'Computers', about: 'Laptops and screens' }, { name: 'Rooms', about: 'Meeting rooms' }]
+    const rules = { only_topics: { topics: [computers], says: { de: 'Nur Computer.' } }, sense: { least: '0.7', then: 'refuse' } }
+    const list = { topics: [{ ...computers, examples: [] }], sure: 'usual', several: 'allowed_part', then: 'say', says: { de: 'Nur Computer.' }, away: 'go_on' } as const
+    expect(adds(area, rules)).toEqual({ ...NOTHING, onlyTopics: [list], sense: { least: '0.7', then: 'refuse', says: null } })
+    const asked = parseContentPolicy({ onlyTopics: { topics: [computers, rooms] }, sense: { least: '0.5', then: 'refuse' } })
+    // of the two lists the one with fewer topics is enough, and it is the package that brings it
+    expect(adds(asked, rules)).toEqual({ ...NOTHING, onlyTopics: [list] })
+    expect(withPackage(asked, asks(rules)).onlyTopics).toEqual([list])
+    expect(adds(parseContentPolicy({ onlyTopics: { topics: [computers], then: 'refuse' }, sense: { least: '0.6', then: 'refuse' } }), rules)).toEqual(NOTHING)
+    expect(addsNothing(adds(DEFAULT_CONTENT_POLICY, { sense: {} }))).toBe(false)
   })
 
   test('harmful content from the first level on that says something new', () => {
@@ -210,6 +225,9 @@ describe('what a package adds, for whoever reads the rules of the area', () => {
       }
       expect([...above.own.filter((rule) => joined.own.includes(rule)).map(({ name }) => name), ...added.own.map(({ name }) => name)].toSorted()).toEqual(joined.own.map(({ name }) => name).toSorted())
       expect(added.topics.every((topic) => joined.topics.includes(topic) && !above.topics.includes(topic))).toBe(true)
+      expect(added.onlyTopics.every((list) => joined.onlyTopics.includes(list) && !above.onlyTopics.includes(list))).toBe(true)
+      // "say" and "ask_again" are two sentences for the same end
+      expect(added.sense).toEqual(joined.sense?.least === above.sense?.least && (joined.sense?.then === 'refuse') === (above.sense?.then === 'refuse') && (joined.sense?.then === 'note') === (above.sense?.then === 'note') ? null : joined.sense)
       expect(added.ordersWait).toBe(!Bun.deepEquals(joined.marks, above.marks))
       expect(addedRules(joined, joined)).toEqual(NOTHING)
     }

@@ -26,7 +26,7 @@ import type { GitRelayProblem } from '../../relay/git-errors.ts'
 import { entriesOf, fetchObjects, GitFetchError, lsRefs, newestFirst, PACK_MAX_BYTES, parentsOfCommit, pathsBetween, treeOfCommit, wordsOfCommit, type GitObjectRead, type GitRemote } from './git-fetch.ts'
 import { type FollowedHost, type FollowedRequest, type ListedRequest, type RequestsWanted } from './followed-request.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
-import { commitTextOf, type GitCommitText, type GitFileAt, type GitHostClient, type GitLastChange, type GitTreeEntry, type HistoryPage, type HostChangeText, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
+import { branchesOf, commitTextOf, firstBranches, type FirstCommit, type GitBranchDeleted, type GitBranches, type GitCommitText, type GitFileAt, type GitHostClient, type GitLastChange, type GitTreeEntry, type HistoryPage, type HostChangeText, type MergedRequestsPage, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
 import { besideFolders, outermost } from './gitlab-host-client.ts'
 import { TreeParts } from './tree-parts.ts'
 
@@ -556,8 +556,17 @@ export abstract class BitbucketHostClient implements GitHostClient, FollowedHost
 
   abstract lastChangeOf(repo: RepoRef, ref: string, path: string): Promise<GitLastChange | null>
   abstract assertCanWrite(repo: RepoRef): Promise<void>
+  abstract firstCommit(repo: RepoRef, c: FirstCommit): Promise<void>
   abstract createCommit(repo: RepoRef, c: NewGitCommit): Promise<{ commitSha: string }>
   abstract createBranch(repo: RepoRef, branch: string, commitSha: string): Promise<void>
+
+  /** Git answers it with one request, of which Bitbucket allows many more than of its REST API. */
+  async listBranches(_repo: RepoRef, max: number): Promise<GitBranches> {
+    const refs = await this.git('git.refs', (remote) => lsRefs(remote, [HEADS]))
+    return firstBranches(branchesOf(refs.filter(({ name }) => name.startsWith(HEADS)).map(({ name, sha }) => ({ name: name.slice(HEADS.length), commit: sha }))), max)
+  }
+
+  abstract deleteBranch(repo: RepoRef, branch: string, commitSha: string): Promise<GitBranchDeleted>
 
   async updateBranch(_repo: RepoRef, branch: string, commitSha: string): Promise<'updated' | 'not_fast_forward'> {
     // the commit moved the branch already (createCommit); a branch is never moved to a commit that is somewhere else
@@ -570,6 +579,7 @@ export abstract class BitbucketHostClient implements GitHostClient, FollowedHost
   abstract readPullRequest(repo: RepoRef, number: number): Promise<PullRequestState | null>
   abstract pullRequestsOf(repo: RepoRef, commitSha: string, max: number): Promise<HostChangeText[]>
   abstract readIssue(repo: RepoRef, kind: 'issue' | 'merge_request', number: number): Promise<HostChangeText | null>
+  abstract mergedRequests(repo: RepoRef, since: Date | null, cursor: string | null): Promise<MergedRequestsPage>
 
   // ── what a drift check reads and shows ───────────────────────────────────
 

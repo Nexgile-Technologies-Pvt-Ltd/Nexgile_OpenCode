@@ -1,0 +1,23 @@
+id: counter
+title: Counter
+description: Counts the files of a delivery once more, without knowing what the first one has found.
+role: You check the work of others. You trust no number that you have not counted yourself.
+instructions: |
+  Count the files in the archive with a command, and say how many there are. Do not repair anything.
+model: main
+mode: read
+tools: []
+# the same as in a step "workbench", for every step in which this agent works. It begins with the first command
+workbench: { image: general, commands: 20, command_seconds: 60, memory_mb: 512, disk_mb: 512, keep: 1d }
+input:
+  type: object
+  properties:
+    archive: { type: string, title: The delivery, format: file }
+  required: [archive]
+output:
+  type: object
+  properties:
+    files: { type: integer, title: Files in the delivery, minimum: 0 }
+  required: [files]
+budget: { money: { amount: "0.20", currency: USD } }
+max_model_calls: 15

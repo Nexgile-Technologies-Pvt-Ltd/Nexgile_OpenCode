@@ -1,0 +1,7 @@
+version: "1.0"
+areas: [people, it]
+en: { title: Planning a project, line: "Steps, days, what waits for what", when: "An idea has to become a plan with days and people" }
+de: { title: Ein Projekt planen, line: "Schritte, Tage, was worauf wartet", when: "Aus einer Idee soll ein Plan mit Tagen und Menschen werden" }
+words: project plan schedule milestones tasks timeline deadline dependencies gantt projekt zeitplan aufgaben meilenstein termin planen abhängigkeiten
+changes:
+  - { version: "1.0", what: The first version }

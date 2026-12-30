@@ -5,7 +5,8 @@ import type { Json, JsonObject } from '../../json.ts'
 import { attemptOf } from '../../testing/index.ts'
 import type { RecordKind } from '../fields.ts'
 import type { FunctionParts } from '../index.ts'
-import { FIELDS, PREPARE, quoted, RUN } from '../salesforce.ts'
+import { FIELDS, PREPARE, RUN } from '../salesforce.ts'
+import { quoted } from '../salesforce/records.ts'
 import { NO_FILES } from './no-files.ts'
 
 const AT = '2027-03-30T10:00:00.123Z'
@@ -132,7 +133,7 @@ test('a field has our kind, its length and its choices, and what nobody can writ
     kind: 'Machine__c', title: 'Machine',
     fields: [
       { name: 'Level__c', title: 'Level__c', type: 'choice', choices: [{ value: 'g', title: 'Gold' }], about: 'Of the contract' }, { name: 'Parts__c', title: 'Parts__c', type: 'choices', choices: [{ value: 'A', title: 'A' }] }, { name: 'Free__c', title: 'Free__c', type: 'text' },
-      { name: 'Count__c', title: 'Count__c', type: 'integer' }, { name: 'Paid__c', title: 'Paid__c', type: 'decimal' }, { name: 'Yes__c', title: 'Yes__c', type: 'boolean' }, { name: 'Once__c', title: 'Once__c', type: 'date' }, { name: 'At__c', title: 'At__c', type: 'date-time' },
+      { name: 'Count__c', title: 'Count__c', type: 'integer' }, { name: 'Paid__c', title: 'Paid__c', type: 'decimal', isAmount: true }, { name: 'Yes__c', title: 'Yes__c', type: 'boolean' }, { name: 'Once__c', title: 'Once__c', type: 'date' }, { name: 'At__c', title: 'At__c', type: 'date-time' },
       { name: 'Id', title: 'Id', type: 'record', isFixed: true }, { name: 'Name', title: 'Name', type: 'text', most: 80, isNeeded: true }, { name: 'OwnerId', title: 'OwnerId', type: 'record' }, { name: 'Place', title: 'Place', type: 'other' },
     ],
   })

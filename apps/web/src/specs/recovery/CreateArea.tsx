@@ -3,14 +3,14 @@
  * created, and then creates what is ticked, one document after another, each from its proposal and as the person. What a
  * failed request left is created by pressing the button again.
  */
-import { SPECS_LIST } from '../components/specs-styles'
+import { SPECS_LINK, SPECS_LIST } from '../components/specs-styles'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, type RecoveryArea, type RecoveryDocument } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
-import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ProgressBar } from '../rule-checks/ProgressBar'
 import type { SpecsProblem } from '../specs-errors'
@@ -18,7 +18,7 @@ import type { RunParams } from './dialogs'
 import { chosenAfter, chosenFirst, createdHere, createDocuments, createProblem, documentKey, mayCreate, recoveryProblem, type CreateResult } from './model'
 import { Boxed } from './parts'
 
-export function CreateAreaDialog({ client, params, area, userId, seq, onClose, onChanged }: { client: SpecsClient; params: RunParams; area: Pick<RecoveryArea, 'id' | 'name'>; userId: string; /** Counts what happened in the project. */ seq: number; onClose(): void; /** Something of the area was created. */ onChanged(): void }) {
+export function CreateAreaDialog({ client, params, area, userId, seq, readHref = null, onClose, onChanged }: { client: SpecsClient; params: RunParams; area: Pick<RecoveryArea, 'id' | 'name'>; userId: string; /** BIG-2: where a document is read whole before it is created with its text; null while it arrives as suggestions. */ readHref?: ((page: { messageId: string; proposalId: string }) => string) | null; /** Counts what happened in the project. */ seq: number; onClose(): void; /** Something of the area was created. */ onChanged(): void }) {
   const { t } = useTranslation()
   const { orgId, projectId, runId } = params
   const [documents, setDocuments] = useState<readonly RecoveryDocument[] | null>(null)
@@ -102,7 +102,7 @@ export function CreateAreaDialog({ client, params, area, userId, seq, onClose, o
     <SettingsDialog
       name="recovery-create"
       title={t('specs.recovery.create.title', { name: area.name })}
-      description={<p>{t('specs.recovery.create.text')}</p>}
+      description={<p>{t(readHref ? 'specs.recovery.create.textWhole' : 'specs.recovery.create.text')}</p>}
       wide="lg"
       scrollBody
       busy={busy}
@@ -139,9 +139,9 @@ export function CreateAreaDialog({ client, params, area, userId, seq, onClose, o
               </span>
             )
             return (
-              <li key={documentKey(d)} className="px-3 py-2 text-label-sm" data-recovery-document={d.name}>
+              <li key={documentKey(d)} className="flex min-w-0 items-start gap-3 px-3 py-2 text-label-sm" data-recovery-document={d.name}>
                 {mayMake(d) ? (
-                  <label className="flex min-w-0 items-start gap-2">
+                  <label className="flex min-w-0 flex-1 items-start gap-2">
                     <input
                       type="checkbox"
                       className="mt-0.5 size-4 shrink-0 accent-[var(--color-accent)]"
@@ -161,8 +161,9 @@ export function CreateAreaDialog({ client, params, area, userId, seq, onClose, o
                     {label}
                   </label>
                 ) : (
-                  <div className="ps-6">{label}</div>
+                  <div className="min-w-0 flex-1 ps-6">{label}</div>
                 )}
+                {readHref && mayMake(d) && !busy && <ShellLink href={readHref(d)} className={`${SPECS_LINK} shrink-0 text-accent pointer-coarse:min-h-11`} aria-label={t('specs.takeOver.readOf', { title: d.title })} data-recovery-read={d.name}>{t('specs.takeOver.read')}</ShellLink>}
               </li>
             )
           })}

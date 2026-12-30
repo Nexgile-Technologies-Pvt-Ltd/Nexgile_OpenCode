@@ -80,6 +80,14 @@ export function createDiscord({ now, limits }: Around): AppService {
       calls: parse.includes('users') ? [...content.matchAll(/<@!?(\d+)>/g)].map(([, id]) => id!) : [], everyone: parse.includes('everyone') && /@(everyone|here)\b/.test(content),
     })
   }
+  /** https://docs.discord.com/developers/resources/message#delete-message: one of somebody else needs the right "Manage Messages" */
+  function remove(channel: string, id: string): Answer {
+    const at = messages.findIndex(m => m.id === id && m.channel === channel)
+    if (at === -1) throw new No(404, 10008, 'Unknown Message')
+    if (messages[at]!.author !== DEV_DISCORD_BOT.id) throw new No(403, 50013, 'Missing Permissions')
+    messages.splice(at, 1)
+    return { status: 204 }
+  }
   function written(channel: string, { query, pageSize }: AppCall): Message[] {
     const limit = Number(query.get('limit') ?? 50)
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw badForm('limit', 'NUMBER_TYPE_MAX', 'int value should be between 1 and 100.')
@@ -95,6 +103,8 @@ export function createDiscord({ now, limits }: Around): AppService {
     if (!/^DiscordBot \(https?:\/\/\S+, [\w.]+\)/.test(call.headers['user-agent'] ?? '')) throw new No(403, 40333, 'internal network error')
     if (call.headers.authorization !== `Bot ${DEV_DISCORD_BOT.token}` || ended) throw new No(401, 0, '401: Unauthorized')
     if (call.method === 'GET' && call.path === '/api/v10/users/@me') return { status: 200, body: authorOf(DEV_DISCORD_BOT.id) }
+    const one = partsOf(call.path, '/api/v10/channels/{channel}/messages/{message}')
+    if (one && call.method === 'DELETE') return remove(channelOf(one.channel!, false), one.message!)
     const { channel } = partsOf(call.path, '/api/v10/channels/{channel}/messages') ?? {}
     if (channel === undefined) throw new No(404, 0, '404: Not Found')
     if (call.method === 'GET') return { status: 200, body: written(channelOf(channel, false), call).map(m => shown(m)) }

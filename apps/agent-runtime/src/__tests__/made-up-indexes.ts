@@ -1,5 +1,7 @@
 /** For the browser tests of KBS-7 (#2000): a made-up Qdrant of the company, and in it an index for each test, filled as its owner did it long before the Runtime came. */
-import { startQdrant } from '../../../../infra/dev/fake-indexes/index.ts'
+import { bringCompany, bringCorpora } from '../../../../infra/dev/fake-indexes/company-at-google.ts'
+import { bringToArango, bringToNeo4j, bringToSingleStore, DATABASE } from '../../../../infra/dev/fake-indexes/company-databases.ts'
+import { PROJECT, startArango, startNeo4j, startQdrant, startRagEngine, startSingleStore, startVertexAiSearch } from '../../../../infra/dev/fake-indexes/index.ts'
 
 /** Each test about an index has an area of its own where it needs one. The buttons are pressed in the first. */
 export const INDEX_AREAS = ['herbarium', 'arboretum', 'rosarium', 'fernery']
@@ -10,6 +12,16 @@ export const indexOfFile = (area: string): string =>
     ? `      old-handbook: { kind: index, settings: { base: handbook, use: read, store: qdrant, url: https://vectors.example.com, sign_in: key, index: handbook-v3, fields: { text: content, vector: embedding, rights: groups }, rights: groups, everybody: all-staff }, secret: { env: NOBODYS_KEY } }\n`
     : ''
 export const KEY_OF_STORE = 'made-up-key-of-the-store'
+
+const [READER, PASSWORD] = ['reader', 'made-up:password "of" the store']
+const LOGIN = `Basic ${Buffer.from(`${READER}:${PASSWORD}`).toString('base64')}`
+/** The made-up databases of the company (KNW-2). */
+const DATABASES = {
+  neo4j: () => startNeo4j({ user: READER, password: PASSWORD }),
+  singlestore: () => startSingleStore({ user: READER, password: PASSWORD }),
+  arangodb: () => startArango({ authorization: LOGIN }),
+} as const
+export type MadeUpDatabase = keyof typeof DATABASES
 
 const TEXTS = [
   ['Refunds', 'The refund is 80 euros for a night.'],
@@ -34,6 +46,9 @@ export interface GivenIndex {
 
 export class MadeUpIndexes {
   private started: ReturnType<typeof startQdrant> | null = null
+  private atGoogle: ReturnType<typeof startVertexAiSearch> | null = null
+  private corpora: ReturnType<typeof startRagEngine> | null = null
+  private readonly databases = new Map<MadeUpDatabase, ReturnType<(typeof DATABASES)[MadeUpDatabase]>>()
   private count = 0
 
   /** `embed`: the model that made the vectors. */
@@ -63,6 +78,66 @@ export class MadeUpIndexes {
     return { index, url: (await this.store()).url, key: KEY_OF_STORE }
   }
 
+  private async databaseOf(store: MadeUpDatabase) {
+    if (!this.databases.has(store)) this.databases.set(store, DATABASES[store]())
+    return (await this.databases.get(store))!
+  }
+  /** The same parts in a database of the company, and what somebody types to connect it (KNW-2). Its second part is for the legal desk alone. */
+  async database({ store, groups = ['staff'] }: { store: MadeUpDatabase; groups?: string[] }) {
+    const { url } = await this.databaseOf(store)
+    const own = {
+      name: `help_desk_${++this.count}`, vectors: await this.embed(TEXTS.map(([, text]) => text), 256), words: ['content', 'title'],
+      parts: TEXTS.map(([title, content], n) => ({ title, content, url: `https://help.example.test/${n + 1}`, groups: n === 1 ? ['nobody-here', 'legal'] : groups, changed: `2026-01-0${n + 1}T09:00:00Z` })),
+    }
+    if (store === 'arangodb') await bringToArango(url, LOGIN, own)
+    else await (store === 'neo4j' ? bringToNeo4j : bringToSingleStore)(url, own)
+    const { hostname, port } = new URL(url)
+    return { index: own.name, url: `http://${hostname}:${port}`, host: hostname, port, database: DATABASE, user: READER, password: PASSWORD }
+  }
+  /** A database of the company is away, or there again. */
+  async databaseAnswers(store: MadeUpDatabase, does: boolean): Promise<void> {
+    const fake = await this.databaseOf(store)
+    if ('answers' in fake) fake.answers(does)
+    else if (does) fake.settle()
+    else fake.order({ fault: 'unavailable', times: 100_000 })
+  }
+
+  /** What the company has at Google, and what somebody types to connect it (KNW-1). `more`: so many data stores beside the four. */
+  async google({ groups = ['staff'], see = {}, more = 0 }: { groups?: string[]; see?: Record<string, string[]>; more?: number } = {}) {
+    const fake = await (this.atGoogle ??= startVertexAiSearch())
+    const stores = await bringCompany(fake, TEXTS.map(([title, text], n) => ({ title, text, roles: n === 1 ? ['nobody-here', 'legal'] : groups })), { after: `-${++this.count}`, field: 'groups', see })
+    for (let n = 0; n < more; n++) {
+      const id = `store-${this.count}-${String(n + 1).padStart(4, '0')}`
+      await fetch(`${fake.url}/v1/projects/${PROJECT}/locations/us/collections/default_collection/dataStores?dataStoreId=${id}`, { method: 'POST', headers: { ...fake.signedIn(), 'content-type': 'application/json' }, body: JSON.stringify({ displayName: `Department ${n + 1}`, industryVertical: 'GENERIC', solutionTypes: ['SOLUTION_TYPE_SEARCH'] }) })
+    }
+    return { url: fake.url, project: PROJECT, region: 'eu', keyFile: fake.keyFile(), stores }
+  }
+  /** What the company has in the RAG Engine, with what somebody types to connect it. */
+  async corpus({ groups = ['staff'] }: { groups?: string[] } = {}) {
+    const fake = await (this.corpora ??= startRagEngine())
+    const stores = bringCorpora(fake, TEXTS.map(([title, text], n) => ({ title, text, roles: n === 1 ? ['nobody-here', 'legal'] : groups })), { after: ` ${++this.count}`, field: 'groups' })
+    return { url: fake.url, project: PROJECT, region: 'europe-west3', keyFile: fake.keyFile(), stores }
+  }
+  /** The data stores that the Runtime has made there for itself, and how many of their rows came with a text. */
+  async oursAtGoogle(): Promise<Array<{ name: string; rows: number; texts: number }>> {
+    const fake = await this.atGoogle
+    if (!fake) return []
+    const answer = await fetch(`${fake.url}/v1/projects/${PROJECT}/locations/eu/collections/default_collection/dataStores?pageSize=50`, { headers: fake.signedIn() })
+    const names = ((await answer.json()) as { dataStores?: Array<{ name: string }> }).dataStores?.map(({ name }) => name.slice(name.lastIndexOf('/') + 1)) ?? []
+    return names.filter((name) => name.startsWith('nexgile-')).map((name) => ({ name, rows: fake.documentsOf(name).length, texts: fake.documentsOf(name).filter(({ data }) => data.text !== undefined).length }))
+  }
+  /** The corpora that the Runtime has made there for itself, and what stands in their files. */
+  async oursAsFiles(): Promise<Array<{ name: string; files: string[] }>> {
+    const fake = await this.corpora
+    return (fake?.corpora() ?? []).filter(({ title }) => title.startsWith('nexgile-')).map(({ id, title }) => ({ name: title, files: fake!.filesOf(id).map(({ text }) => text) }))
+  }
+  /** The next requests at Google go wrong, or take so long. Nothing: everything goes well again. */
+  async orderGoogle(fault: Parameters<Awaited<ReturnType<typeof startQdrant>>['order']>[0] | null): Promise<void> {
+    const fake = await this.atGoogle
+    if (fault) fake?.order(fault)
+    else fake?.settle()
+  }
+
   /** The names of all indexes that are there now. */
   async names(): Promise<string[]> {
     return ((await this.send('GET', '')).result.collections as Array<{ name: string }>).map(({ name }) => name)
@@ -80,5 +155,8 @@ export class MadeUpIndexes {
 
   async close(): Promise<void> {
     await (await this.started)?.close()
+    await (await this.atGoogle)?.close()
+    await (await this.corpora)?.close()
+    for (const fake of this.databases.values()) await (await fake).close()
   }
 }

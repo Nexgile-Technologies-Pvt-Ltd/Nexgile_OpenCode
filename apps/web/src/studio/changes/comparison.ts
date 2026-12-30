@@ -7,7 +7,7 @@ import { diffLines, type DiffLine } from '@nexgile/shared/artifacts/version-diff
 import type { PictureStep } from '@nexgile/agent-picture'
 import { workflowsOf } from '@nexgile/agent-picture/files'
 import { lowerCase } from '../../format'
-import { studioProjectPath } from '../paths'
+import { isId, studioProjectPath } from '../paths'
 import type { StepTitles } from '../words'
 import { placesOf } from './places'
 import { sentenceOf, textOf, type Sentence } from './sentences'
@@ -23,25 +23,29 @@ export interface Pair {
   /** Null: before the first version there is nothing. */
   from: number | null
   to: number
+  /** The branch that `from` is a version of (BLD-8). Null or left out: the same one as `to`. */
+  of?: string | null
 }
 
 const versionIn = (text: string): number | null => (/^[1-9]\d*$/.test(text) && Number(text) <= STUDIO_PROJECT_LIMITS.versionNumber ? Number(text) : null)
 
 /**
  * `?from=3&to=7` compares two versions, and `?to=1` a version with nothing. `?from=3` compares with the newest one, so that a link from
- * "this version runs in a Runtime now" does not have to know it. Null: the list of versions.
+ * "this version runs in a Runtime now" does not have to know it. `?of=<id>&from=3`: version 3 of that branch. Null: the list of versions.
  */
 export function pairOf(query: URLSearchParams, newest: number): Pair | null {
   const [from, to] = [query.get('from'), query.get('to')]
   if (!from && !to) return null
   const pair = { from: from ? versionIn(from) : null, to: to ? versionIn(to) : newest }
-  return pair.to === null || (from && pair.from === null) ? null : { from: pair.from, to: pair.to }
+  if (pair.to === null || (from && pair.from === null)) return null
+  const of = query.get('of') ?? ''
+  return { from: pair.from, to: pair.to, ...(pair.from !== null && isId(of) && { of: of.toLowerCase() }) }
 }
 
 export type Place = Pair & { form?: Form } & { [name in 'file' | 'line' | 'side' | 'workflow' | 'step']?: string | null }
 
-export function comparisonPath(orgSlug: string, projectId: string, { from, to, form = FORMS[0], ...rest }: Place): string {
-  return studioProjectPath(orgSlug, projectId, 'versions', { from: from === null ? null : String(from), to: String(to), show: form === FORMS[0] ? null : form, ...rest })
+export function comparisonPath(orgSlug: string, projectId: string, { from, to, of = null, form = FORMS[0], ...rest }: Place): string {
+  return studioProjectPath(orgSlug, projectId, 'versions', { of: from === null ? null : of, from: from === null ? null : String(from), to: String(to), show: form === FORMS[0] ? null : form, ...rest })
 }
 
 // --- In words ---------------------------------------------------------------------------------------------------------------------------

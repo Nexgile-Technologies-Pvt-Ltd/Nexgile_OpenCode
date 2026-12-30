@@ -3,13 +3,20 @@ import { sealSetting } from '../../../area-settings/index.ts'
 import { pause, systemClock } from '../../../clock/index.ts'
 import { createContentChecks, forgottenValues, parseContentPolicy, storedHiddenValues } from '../../../content-checks/index.ts'
 import type { Clock, Json } from '../../../contracts/index.ts'
+import type { Fetch } from '../../../http/index.ts'
 import type { RecordWorld } from '../../../record/__tests__/db.ts'
 import { QuestionVectors } from '../../../search/index.ts'
 import { addSetting, getNewestSetting, holdSettings } from '../../../store/index.ts'
-import { madeUpMem0, madeUpVectorModel } from '../../../testing/index.ts'
-import { type AgentMemoryOptions, beginService, leaveService, MemoryCarrier, MemoryDesk, MemoryReader, MemorySearch, MemoryServiceDesk, MemoryServices, ServiceProblem, settingOfService, StoredAgentMemory } from '../../index.ts'
+import { MADE_UP_CLOUD_MEMORIES, madeUpMem0, madeUpVectorModel } from '../../../testing/index.ts'
+import { type AgentMemoryOptions, beginService, leaveService, MemoryCarrier, MemoryDesk, MemoryReader, MemorySearch, MemoryServiceDesk, type MemoryServiceName, MemoryServices, ServiceIdentities, ServiceProblem, settingOfService, StoredAgentMemory, takeServiceSettingAway } from '../../index.ts'
 
 export interface ServiceWorldOptions {
+  /** Which made-up service stands beside the database. */
+  kind?: MemoryServiceName
+  /** A second one, in another cloud, for whoever moves from one to the other. */
+  second?: Exclude<MemoryServiceName, 'mem0'>
+  /** The Runtime signs in as its machine, and nobody has given a key. */
+  isMachine?: boolean
   policy?: () => Json
   isStopped?: () => boolean
   isOn?: () => boolean
@@ -18,21 +25,33 @@ export interface ServiceWorldOptions {
   clock?: Clock
 }
 
+const CLOUD_OF_HOST: ReadonlyArray<readonly [names: RegExp, kind: MemoryServiceName]> = [[/\.amazonaws\.com$/, 'agentcore'], [/\.googleapis\.com$/, 'vertex'], [/(\.azure\.com|\.microsoftonline\.com)$/, 'azurefoundry']]
+
 /** A clock that runs so many times as fast as that of the machine, and shows the same in each program that knows its beginning. */
 export function fastClock({ from, times }: { from: number; times: number }): Clock {
   const now = () => new Date(from + (Date.now() - from) * times)
   return { now, waitUntil: (time, signal) => pause(systemClock, Math.max(0, (time.getTime() - now().getTime()) / times), signal) }
 }
 
-export async function serviceWorld(w: RecordWorld, { policy = () => ({}), isStopped = () => false, isOn = () => true, requestMs, fetch: own, clock: given }: ServiceWorldOptions = {}) {
+export async function serviceWorld(w: RecordWorld, { kind = 'mem0', second, isMachine = false, policy = () => ({}), isStopped = () => false, isOn = () => true, requestMs, fetch: own, clock: given }: ServiceWorldOptions = {}) {
   const { store } = w.t
   /** The time of the test, which goes on as that of the machine does. */
   const began = performance.now()
   const now = given ? () => given.now() : () => new Date(w.clock.at + Math.round(performance.now() - began))
   const clock: Clock = given ?? { now, waitUntil: (time: Date, signal?: AbortSignal) => pause(systemClock, Math.max(0, time.getTime() - now().getTime()), signal) }
   const made = madeUpMem0({ now: () => now().getTime() })
-  await made.service.open()
-  const key = { now: 'm0-first' as string | null }
+  const cloud = kind === 'mem0' ? null : MADE_UP_CLOUD_MEMORIES[kind]({ now: () => now().getTime() })
+  const served = cloud ?? made
+  const other = second ? MADE_UP_CLOUD_MEMORIES[second]({ now: () => now().getTime() }) : null
+  await served.service.open()
+  await other?.service.open()
+  const key = { now: (cloud?.key ?? 'm0-first') as string | null }
+  /** Each cloud is reached under its own names, and what has another one is on this machine. */
+  const throughCloud: Fetch = (input, init) => {
+    const host = new URL(input instanceof Request ? input.url : input).hostname
+    const at = CLOUD_OF_HOST.find(([names]) => names.test(host))?.[1]
+    return (second && at === second ? other!.fetch : cloud?.fetch ?? fetch)(input, init)
+  }
   const [errors, states, away]: [unknown[], string[], string[]] = [[], [], []]
   const outside = createContentChecks({ values: forgottenValues, policyOf: () => parseContentPolicy(policy()) })
   const forOutside = async (areaId: string, text: string): Promise<string | null> => {
@@ -40,8 +59,9 @@ export async function serviceWorld(w: RecordWorld, { policy = () => ({}), isStop
     return verdict === 'refuse' ? null : (value as string)
   }
   const services: MemoryServices = new MemoryServices({
-    store, clock, keys: w.keys, fetch: own ?? fetch, isOn, forOutside,
-    key: async () => {
+    store, clock, keys: w.keys, fetch: own ?? throughCloud, isOn, forOutside, identities: new ServiceIdentities({ fetch: own ?? throughCloud, clock: systemClock, ...(cloud && { env: cloud.env }) }),
+    key: async (_area, of) => {
+      if (of === second) return other!.key
       if (key.now === null) throw new ServiceProblem('key', 'Nobody has given its key yet.')
       return key.now
     },
@@ -49,7 +69,7 @@ export async function serviceWorld(w: RecordWorld, { policy = () => ({}), isStop
   })
   /** Another program with the same database. */
   const newCarrier = () => new MemoryCarrier({
-    store, clock, services, areas: () => ['finance'], isStopped: async () => isStopped(), forOutside, onOver: async () => {}, onError: (_area, error) => void errors.push(error),
+    store, clock, services, areas: () => ['finance'], isStopped: async () => isStopped(), forOutside, onOver: async () => {}, onReplaced: (tx, kinds) => takeServiceSettingAway(tx, { keys: w.keys, clock }, kinds), onError: (_area, error) => void errors.push(error),
     onState: (_area, what, details) => states.push(`${what} ${details}`), ...(requestMs !== undefined && { requestMs }),
   })
   const carrier = newCarrier()
@@ -60,24 +80,25 @@ export async function serviceWorld(w: RecordWorld, { policy = () => ({}), isStop
   const never = new AbortController().signal
 
   return {
-    made, key, services, carrier, newCarrier, options, errors, states, away, clock, forOutside,
+    made, cloud, other, does: served.does, key, services, carrier, newCarrier, options, errors, states, away, clock, forOutside,
     memory: new StoredAgentMemory(options), desk: new MemoryDesk(options), serviceDesk: new MemoryServiceDesk({ store, clock, ring: () => carrier.ring() }),
     /** This database makes the vectors of its own model. */
     read: () => reader.round('finance', never),
     round: (one = carrier) => one.round('finance', never),
     /** An administrator connects it: the setting with its seal, and the beginning of the move. */
-    connect: (value: Json = { address: made.service.url, textsLeaveTheNetwork: true }) => store.inArea('finance', async (tx) => {
+    connect: (value: Json = cloud ? (cloud.setting({ isMachine }) as Json) : { address: made.service.url, textsLeaveTheNetwork: true }, of: MemoryServiceName = kind) => store.inArea('finance', async (tx) => {
       const place = (await holdSettings(tx))!
-      const row = { number: place.next, name: settingOfService('mem0'), value, replaces: (await getNewestSetting(tx, settingOfService('mem0')))?.number ?? null, backTo: null, by: 'adam', approvedBy: null, at: now(), reason: 'The group has decided so.' }
+      const row = { number: place.next, name: settingOfService(of), value, replaces: (await getNewestSetting(tx, settingOfService(of)))?.number ?? null, backTo: null, by: 'adam', approvedBy: null, at: now(), reason: 'The group has decided so.' }
       await addSetting(tx, { ...row, ...sealSetting(w.keys, 'finance', row) })
-      await beginService(tx, { kind: 'mem0', setting: place.next, at: now() })
+      await beginService(tx, { kind: of, setting: place.next, at: now() })
     }),
-    leave: () => store.inArea('finance', (tx) => leaveService(tx, 'mem0', now())),
+    leave: (of: MemoryServiceName = kind) => store.inArea('finance', (tx) => leaveService(tx, of, now())),
     state: async () => (await new MemoryServiceDesk({ store, clock, ring: () => {} }).state('finance')),
     /** What the service shows, whatever area it is of. */
-    there: () => made.shown().map(({ memory }) => memory).toSorted(),
+    there: () => (cloud ? cloud.shown().map(({ text }) => text) : made.shown().map(({ memory }) => memory)).toSorted(),
     async close() {
-      await made.service.close()
+      await served.service.close()
+      await other?.service.close()
     },
   }
 }

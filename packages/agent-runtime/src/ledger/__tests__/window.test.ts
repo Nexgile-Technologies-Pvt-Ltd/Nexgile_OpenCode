@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { dayAfter, dayOf, endOfDay, isTimeZone, momentOf, windowOf, type LimitWindow } from '../window.ts'
+import { dayAfter, dayOf, endOfDay, hourOfDay, isTimeZone, type LimitWindow, momentOf, sameClockBefore, windowOf } from '../window.ts'
 
 const at = (iso: string) => new Date(iso)
 const key = (per: LimitWindow, iso: string, zone: string) => windowOf(per, at(iso), zone, null).key
@@ -112,6 +112,34 @@ describe('the windows of a limit', () => {
     }
   })
 
+  test('the same time of the clock, days or months of the calendar before', () => {
+    const before = (moment: string, back: { days?: number; months?: number }, zone = 'Europe/Berlin') => sameClockBefore(at(moment), back, zone).toISOString()
+    // 10:14 in summer and in winter
+    expect(before('2027-04-01T08:14:30.250Z', { days: 7 })).toBe('2027-03-25T09:14:30.250Z')
+    expect(before('2027-11-03T09:14:00Z', { days: 7 })).toBe('2027-10-27T08:14:00.000Z')
+    expect(before('2027-04-01T08:14:30Z', { days: 0 })).toBe('2027-04-01T08:14:30.000Z')
+    expect(before('2027-01-10T09:14:00Z', { days: 30 })).toBe('2026-12-11T09:14:00.000Z')
+    expect(before('2027-02-15T09:14:00Z', { months: 2 })).toBe('2026-12-15T09:14:00.000Z')
+    expect(before('2027-07-01T08:14:00Z', { months: 12 })).toBe('2026-07-01T08:14:00.000Z')
+    // a day that the month before does not have: that month is over then
+    for (const day of ['29', '30', '31']) expect(before(`2027-03-${day}T12:00:00Z`, { months: 1 }, 'UTC')).toBe('2027-03-01T00:00:00.000Z')
+    expect(before('2028-02-29T12:00:00Z', { months: 12 }, 'UTC')).toBe('2027-03-01T00:00:00.000Z')
+    // half past two was left out on the 28th of March, and was there twice on the 31st of October
+    for (const minute of ['00', '30', '59']) expect(before(`2027-03-29T00:${minute}:00Z`, { days: 1 })).toBe('2027-03-28T01:00:00.000Z')
+    expect(before('2027-03-29T01:00:00Z', { days: 1 })).toBe('2027-03-28T01:00:00.000Z')
+    expect(before('2027-11-01T01:30:00Z', { days: 1 })).toBe('2027-10-31T00:30:00.000Z')
+    expect(before('2027-11-01T02:00:00Z', { days: 1 })).toBe('2027-10-31T02:00:00.000Z')
+    // a later time is never an earlier moment, wherever the clocks change
+    for (const zone of ['Europe/Berlin', 'Australia/Lord_Howe', 'Africa/Cairo', 'America/Havana', 'Asia/Kathmandu']) {
+      let last = Number.NEGATIVE_INFINITY
+      for (let hour = 0; hour < 366 * 24; hour++) {
+        const now = sameClockBefore(new Date(Date.UTC(2027, 1, 1, hour, 20)), { days: 1 }, zone).getTime()
+        expect(now).toBeGreaterThanOrEqual(last)
+        last = now
+      }
+    }
+  })
+
   test('the life of a case has no end, and needs a case', () => {
     expect(windowOf('case', at('2027-01-04T00:00:00Z'), 'UTC', 'REF-7')).toEqual({ key: 'case:REF-7', start: null, end: null })
     for (const none of [null, '']) expect(() => windowOf('case', new Date(), 'UTC', none)).toThrow('needs a case')
@@ -123,4 +151,12 @@ describe('the windows of a limit', () => {
     expect(() => windowOf('day', new Date(), 'Europe/Atlantis', null)).toThrow()
     expect(() => windowOf('day', new Date(Number.NaN), 'UTC', null)).toThrow('not a time')
   })
+})
+
+test('an hour of a day is what the clock on the wall shows, also on the two days on which the clocks change', () => {
+  const eight = (day: string, zone: string): string => hourOfDay(day, 8, zone).toISOString()
+  // in Berlin the clocks go forward on 28 March 2027 and back on 31 October
+  expect(['2027-03-27', '2027-03-28', '2027-03-29'].map((day) => eight(day, 'Europe/Berlin'))).toEqual(['2027-03-27T07:00:00.000Z', '2027-03-28T06:00:00.000Z', '2027-03-29T06:00:00.000Z'])
+  expect(['2027-10-30', '2027-10-31', '2027-11-01'].map((day) => eight(day, 'Europe/Berlin'))).toEqual(['2027-10-30T06:00:00.000Z', '2027-10-31T07:00:00.000Z', '2027-11-01T07:00:00.000Z'])
+  expect([eight('2027-03-28', 'Asia/Tokyo'), eight('2027-03-14', 'America/Los_Angeles'), eight('2027-07-01', 'Asia/Kathmandu')]).toEqual(['2027-03-27T23:00:00.000Z', '2027-03-14T15:00:00.000Z', '2027-07-01T02:15:00.000Z'])
 })

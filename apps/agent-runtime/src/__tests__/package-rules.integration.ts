@@ -231,7 +231,7 @@ describe('whoever reads the rules of the area', () => {
       name: 'adds',
       data: [{ kinds: ['iban'], places: ['from_outside', 'to_model', 'to_system'], then: 'refuse' }, { kinds: ['email'], places: ['input', 'from_outside', 'to_model', 'to_system'], then: 'refuse' }],
       own: [{ name: 'Project names', places: ['to_system'], then: 'ask' }],
-      topics: [], harm: [], ordersWait: false, waits: null,
+      topics: [], harm: [], ordersWait: false, onlyTopics: [], sense: null, waits: null,
     })
     // the words that it looks for are for whoever writes the package
     expect(JSON.stringify(await packages())).not.toContain('Falkenhorst')
@@ -241,6 +241,13 @@ describe('whoever reads the rules of the area', () => {
     // and the next release decides anew
     await active('adds', '{ data: [{ kinds: [iban], places: [input], then: note }] }')
     expect(await named('adds')).toBeUndefined()
+  })
+
+  test('sees what the agents of a package do with a text without sense (GRD-5)', async () => {
+    await active('sense', '{ sense: { least: "0.9", then: refuse, says: { de: "Wie bitte?", any: "Pardon?" } } }')
+    expect(await named('sense')).toMatchObject({ data: [], onlyTopics: [], sense: { least: '0.9', then: 'refuse', says: { de: 'Wie bitte?', any: 'Pardon?' } } })
+    expect((await call(program, otto, 'GET', '/api/v1/areas/finance')).body.content).toMatchObject({ onlyTopics: [], sense: null })
+    await active('sense', null)
   })
 
   test('hears why the runs of a package wait that needs the small model, and only of that one', async () => {

@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, expect, setDefaultTimeout, test } from 
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { newRulesKey, rulesFile } from '@nexgile/agent-runtime/organization-rules/testing'
 import { MadeUpStudio } from '@nexgile/agent-runtime/studio-link/testing'
-import type { StudioLinkBudget, StudioLinkRuleSet } from '@nexgile/agent-spec/studio-link'
+import type { StudioLinkBudget, StudioLinkLimit, StudioLinkRuleSet, StudioLinkShare } from '@nexgile/agent-spec/studio-link'
 import type { Program } from '../program.ts'
 import { readStudioCommand, studioCommand } from '../studio-command.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
@@ -55,8 +55,8 @@ const europe = (more: Partial<StudioLinkRuleSet> = {}): StudioLinkRuleSet => set
 const month = new Date().toISOString().slice(0, 7)
 const budget = (monthUsd: string, more: Partial<StudioLinkBudget> = {}): StudioLinkBudget => ({ id: EUROPE, unit: 'Europe', month, monthUsd, elsewhereUsd: '0', packages: ['helpdesk'], ...more })
 /** The units say this now, and the program has read it. */
-async function says(sets: StudioLinkRuleSet[], budgets: StudioLinkBudget[] = []): Promise<void> {
-  studio.rule(sets, budgets)
+async function says(sets: StudioLinkRuleSet[], budgets: StudioLinkBudget[] = [], limits?: StudioLinkLimit[]): Promise<void> {
+  studio.rule(sets, budgets, limits)
   await until('the program has the rules', async () => {
     const [row] = (await t.owner`select rules_digest as digest from studio_link`) as Array<{ digest: string | null }>
     if (row?.digest !== studio.rules!.digest) return false
@@ -127,6 +127,30 @@ test('the budget of the unit holds back what comes, with what other Runtimes hav
   await says([], [budget('20', { elsewhereUsd: '10' })])
   expect((await nora.answer(took)).state).toBe('answered')
   expect(Number((await get('/budgets')).budgets[0].all.used)).toBeCloseTo(Number(budgets[0].all.used) + 0.00375, 9)
+})
+
+test('a limit that Studio divides holds by the share of this Runtime, before each question to a model, and Studio hears at once when it is not enough', async () => {
+  const id = 'company-own-any-24-hours-tokens'
+  const limit: StudioLinkLimit = { id, unit: null, per: 'any_24_hours', what: 'tokens', amount: 1_000_000, atEnd: 'wait', timeZone: null, packages: null, says: 'Ask the board.' }
+  const shareIs = (more: Partial<StudioLinkShare>): void => studio.share([{ id, number: 1, share: 1, most: 1, elsewhere: 20_000, runtimes: 3, ...more }])
+  shareIs({})
+  await says([], [], [limit])
+  const took = await nora.begin('Is INV-3 paid?')
+  const waits = await nora.answer(took, ['in_line'])
+  expect(waits.waitsFor).toMatchObject({ for: 'unit', unit: null, per: 'any_24_hours', share: 'full', says: 'Ask the board.', message: expect.stringMatching(/^The share of this Runtime in the budget of the organisation in Studio for any 24 hours is used up\. This run waits\. .* Ask the board\.$/) })
+  // whoever starts something reads no amount
+  expect(JSON.stringify(waits.waitsFor)).not.toMatch(/1000000|20000/)
+  const [seen] = (await get('/budgets')).budgets
+  expect(seen).toMatchObject({ id: `studio:${id}`, for: 'unit', per: 'any_24_hours', what: 'tokens', limit: '1000000', asks: 'calls', timeZone: null, more: null, locked: true, all: { limit: '1000000', isFull: true, waiting: 1, share: { limit: '1', runtimes: 3, grows: false } } })
+  expect(Number(seen.all.used)).toBe(20_000 + Number(seen.all.share.used))
+  const at0 = studio.asked.length
+  // others need less: the Runtime waits for it, and says what it needs without waiting for its next question
+  shareIs({ number: 2, share: 1, most: 900_000 })
+  await until('Studio heard that it is short', () => studio.asked.slice(at0).some(({ limits }) => limits?.some((one) => one.id === id && one.number === 2 && one.wants > one.share)), 20_000)
+  shareIs({ number: 3, share: 900_000, most: 900_000 })
+  expect((await nora.answer(took)).state).toBe('answered')
+  expect((await get('/budgets')).budgets[0].all).toMatchObject({ isFull: false, waiting: 0, share: { limit: '900000', runtimes: 3 } })
+  studio.share([])
 })
 
 test('an area without the part "budgets" holds the budget too, and has no page for it', async () => {

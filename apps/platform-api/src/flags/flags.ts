@@ -12,6 +12,17 @@
  *    an organisation (how a flag that defaults off is turned on everywhere);
  * 7. otherwise `defaultOn`.
  *
+ * **The new parts of Studio** (`studio.gaps.<group>`; docs/agents/new-parts.md) have one step more, because an organisation turns them on and
+ * off itself. `standingOf` says how a part stands before the organisation says anything: `on` (the steps above say on), `open` (`open` of the
+ * rules names the organisation, the environment or everybody: it is there to be turned on), or `closed`. What the organisation chose
+ * (`org_studio_parts`, `FlagRulesSource.choices`) counts only for what is not closed, and never opens anything: `on` until it turned the part
+ * off, `open` once it turned it on. A rule that somebody made with a part, such as a lock, does not fall when they turn the part off: whoever
+ * enforces one asks `holds`, not `isEnabled`.
+ *
+ * **Places** (SWI-2, `TRY_SWITCHES`): a connection such as the meetings has several systems behind it, and each was tried by itself. `places` of
+ * the rules opens one of them, for organisations or for everybody. The flag is then on for whoever has one place open, and `isPlaceOn`
+ * says which. Rules that turn the flag on by themselves (`allowOrgs`, `percent`) open all of its places, as before.
+ *
  * A flag whose definition says `needsAi` is on only while `cloud.ai` is on too, and `cloud.ai` is off for an organisation that said
  * that it uses no AI (`FlagRulesSource.withoutAi`), whatever its rules say.
  *
@@ -45,8 +56,27 @@ export const FlagRulesSchema = z.strictObject({
   allowUsers: z.array(RuleId).max(1000).optional(),
   /** 0 to 100, by organisation. */
   percent: z.number().int().min(0).max(100).optional(),
+  /** A new part of Studio only: who may turn it on. It is not on by this alone. */
+  open: z
+    .strictObject({ everybody: z.literal(true).optional(), environments: z.array(z.enum(FLAG_ENVIRONMENTS)).min(1).max(4).optional(), orgs: z.array(RuleId).min(1).max(5000).optional() })
+    .optional(),
+  /**
+   * The flag of a connection only (`TRY_SWITCHES`): which of its systems are open without the others, for whom and since when. `isTry`: only as
+   * long as somebody tries it there (specs/connection-tries).
+   */
+  places: z
+    .record(
+      z.string().regex(/^[a-z][a-z_]{0,39}$/),
+      z.strictObject({
+        everybody: z.iso.datetime().optional(),
+        orgs: z.record(RuleId, z.strictObject({ since: z.iso.datetime(), isTry: z.literal(true).optional() })).refine((orgs) => Object.keys(orgs).length <= 1000, 'at most 1,000 organisations').optional(),
+      }),
+    )
+    .optional(),
 })
 export type FlagRules = z.infer<typeof FlagRulesSchema>
+export type PlaceRule = NonNullable<FlagRules['places']>[string]
+const isOpenFor = (rule: PlaceRule | undefined, orgId: string | null): boolean => rule !== undefined && (rule.everybody !== undefined || (orgId !== null && rule.orgs !== undefined && Object.hasOwn(rule.orgs, orgId)))
 
 /** Who a flag is evaluated for. */
 export interface FlagContext {
@@ -58,6 +88,7 @@ export interface FlagContext {
 export const AI_FLAG = 'cloud.ai' satisfies FlagKey
 
 const NOBODY: ReadonlySet<string> = new Set()
+const NOTHING: FlagChoices = new Map()
 
 /** How often each instance reads the stored rules again. */
 export const FLAG_REFRESH_MS = 10_000
@@ -68,27 +99,41 @@ export function percentBucket(key: string, orgId: string): number {
   return Number(BigInt(`0x${digest}`) % 100n)
 }
 
-/** The value of one flag for `ctx` in environment `env` (the order of the module comment). */
-export function evaluate(def: Pick<FlagDefinition, 'key' | 'defaultOn'>, rules: FlagRules | undefined, env: FlagEnvironment, ctx: FlagContext = {}): boolean {
-  if (!rules) return def.defaultOn
-  if (!rules.enabled) return false
-  if (rules.environments && !rules.environments.includes(env)) return false
+/** `closed`: off, whatever the organisation says. `open`: on once it turned it on. `on`: on until it turned it off. */
+export type FlagStanding = 'closed' | 'open' | 'on'
+
+/** How a flag stands for `ctx` in environment `env`, before the organisation says anything (the order of the module comment). */
+export function standingOf(def: Pick<FlagDefinition, 'key' | 'defaultOn'>, rules: FlagRules | undefined, env: FlagEnvironment, ctx: FlagContext = {}): FlagStanding {
+  if (!rules) return def.defaultOn ? 'on' : 'closed'
+  if (!rules.enabled) return 'closed'
+  if (rules.environments && !rules.environments.includes(env)) return 'closed'
   const orgId = ctx.orgId ?? null
   const userId = ctx.userId ?? null
-  if (orgId && rules.denyOrgs?.includes(orgId)) return false
-  if (userId && rules.allowUsers?.includes(userId)) return true
-  if (orgId && rules.allowOrgs?.includes(orgId)) return true
+  if (orgId && rules.denyOrgs?.includes(orgId)) return 'closed'
+  if (userId && rules.allowUsers?.includes(userId)) return 'on'
+  if (orgId && rules.allowOrgs?.includes(orgId)) return 'on'
   if (rules.percent !== undefined) {
-    if (rules.percent >= 100) return true
-    if (orgId && percentBucket(def.key, orgId) < rules.percent) return true
+    if (rules.percent >= 100) return 'on'
+    if (orgId && percentBucket(def.key, orgId) < rules.percent) return 'on'
   }
-  return def.defaultOn
+  if (def.defaultOn) return 'on'
+  if (rules.places && Object.values(rules.places).some((rule) => isOpenFor(rule, orgId))) return 'on'
+  const { open } = rules
+  return orgId && open && (open.everybody || open.environments?.includes(env) || open.orgs?.includes(orgId)) ? 'open' : 'closed'
 }
+
+/** The value of one flag for `ctx` in environment `env`, where the organisation chose nothing. */
+export const evaluate = (def: Pick<FlagDefinition, 'key' | 'defaultOn'>, rules: FlagRules | undefined, env: FlagEnvironment, ctx: FlagContext = {}): boolean => standingOf(def, rules, env, ctx) === 'on'
+
+/** What organisations chose about their new parts of Studio: the key of the flag, then the organisation. */
+export type FlagChoices = ReadonlyMap<string, ReadonlyMap<string, boolean>>
 
 /** Where the stored rules come from (the database in the service, a map in tests). */
 export interface FlagRulesSource {
   /** The organisations that use no AI (Settings > AI). Read together with the rules; without it there are none. */
   withoutAi?(): Promise<ReadonlySet<string>>
+  /** What organisations turned on and off themselves. Read together with the rules; without it they chose nothing. */
+  choices?(): Promise<FlagChoices>
   /** Every stored row: key → rules as stored (checked here; a row that fails the schema is left out and logged). */
   load(): Promise<ReadonlyMap<string, unknown>>
   /** Calls `onChange` when an operator's change is announced; returns a function that stops listening. */
@@ -120,7 +165,8 @@ export interface FlagSnapshotState {
 export class FlagService {
   readonly env: FlagEnvironment
   private rules = new Map<string, FlagRules>()
-  private withoutAi: ReadonlySet<string> = new Set()
+  private withoutAi: ReadonlySet<string> = NOBODY
+  private choices: FlagChoices = NOTHING
   private loadedAt: number | null = null
   private failing = false
   private refreshing: Promise<boolean> | null = null
@@ -156,9 +202,47 @@ export class FlagService {
     const def = this.definitions.get(key) ?? flagDefinition(key)
     if (!def) throw new Error(`Unknown feature flag: ${key}`)
     this.refreshIfStale()
-    const on = (key !== AI_FLAG && !def.needsAi) || this.usesAi(ctx) ? evaluate(def, this.rules.get(key), this.env, ctx) : false
+    const standing = (key !== AI_FLAG && !def.needsAi) || this.usesAi(ctx) ? standingOf(def, this.rules.get(key), this.env, ctx) : 'closed'
+    const on = standing !== 'closed' && (this.choiceOf(key, ctx.orgId) ?? standing === 'on')
     this.o.evaluations?.inc({ key, result: on ? 'on' : 'off' })
     return on
+  }
+
+  /**
+   * Whether one system of a connection is open for `ctx` (`FlagRules.places`): the flag is on, and it is on for all of its systems or for this one.
+   */
+  isPlaceOn(key: FlagKey, place: string, ctx: FlagContext = {}): boolean {
+    if (!this.isEnabled(key, ctx)) return false
+    const rules = this.rules.get(key)
+    if (!rules?.places || isOpenFor(rules.places[place], ctx.orgId ?? null)) return true
+    return this.isWholeOn(key, ctx)
+  }
+
+  /** Whether the flag of a connection is on for all of its systems at once: by `allowOrgs` or `percent`, not by one of its `places`. */
+  isWholeOn(key: FlagKey, ctx: FlagContext = {}): boolean {
+    const rules = this.rules.get(key)
+    return evaluate(this.definitions.get(key) ?? { key, defaultOn: false }, rules && { ...rules, places: undefined }, this.env, ctx)
+  }
+
+  /** What the organisation said about this flag itself. Undefined: nothing, or it is none that an organisation turns. */
+  private choiceOf(key: FlagKey, orgId: string | null | undefined): boolean | undefined {
+    return orgId ? this.choices.get(key)?.get(orgId) : undefined
+  }
+
+  /** How `key` stands for the organisation, before what it said itself: whether it can turn it on. */
+  standing(key: FlagKey, orgId: string): FlagStanding {
+    const def = this.definitions.get(key)
+    if (!def) throw new Error(`Unknown feature flag: ${key}`)
+    this.refreshIfStale()
+    return standingOf(def, this.rules.get(key), this.env, { orgId })
+  }
+
+  /**
+   * Whether a rule that somebody made with this part holds, such as a lock or an approval by a second person: while the part is on, and also
+   * once the organisation turned it off itself. Otherwise one person could turn a part off, do what its rule forbids, and turn it on again.
+   */
+  holds(key: FlagKey, ctx: { orgId: string; userId?: string | null }): boolean {
+    return this.isEnabled(key, ctx) || (this.choiceOf(key, ctx.orgId) === false && this.standing(key, ctx.orgId) !== 'closed')
   }
 
   /** Whether an agent may work and a model be asked for `ctx`: its organisation did not say that it uses none, and `cloud.ai` is on. */
@@ -205,7 +289,7 @@ export class FlagService {
     this.lastAttempt = this.now()
     const run = (async () => {
       try {
-        const [rows, withoutAi] = await Promise.all([this.o.source.load(), this.o.source.withoutAi?.() ?? NOBODY])
+        const [rows, withoutAi, choices] = await Promise.all([this.o.source.load(), this.o.source.withoutAi?.() ?? NOBODY, this.o.source.choices?.() ?? NOTHING])
         const next = new Map<string, FlagRules>()
         for (const [key, raw] of rows) {
           if (!this.definitions.has(key)) continue
@@ -219,6 +303,7 @@ export class FlagService {
         this.noteKillSwitchChanges(next)
         this.rules = next
         this.withoutAi = withoutAi
+        this.choices = choices
         this.loadedAt = this.now()
         if (this.failing) this.o.logger.info('Feature flags are read again', { event: 'flags_refresh_recovered' })
         this.failing = false
@@ -242,10 +327,10 @@ export class FlagService {
     return run
   }
 
-  /** What was announced is read, also when a read that began before it still runs: that one may not have seen it. */
-  private async reread(): Promise<void> {
+  /** What was announced or just written is read, also when a read that began before it still runs: that one may not have seen it. True when it was read. */
+  async reread(): Promise<boolean> {
     if (this.refreshing) await this.refreshing
-    await this.refresh()
+    return this.refresh()
   }
 
   private noteKillSwitchChanges(next: ReadonlyMap<string, FlagRules>): void {

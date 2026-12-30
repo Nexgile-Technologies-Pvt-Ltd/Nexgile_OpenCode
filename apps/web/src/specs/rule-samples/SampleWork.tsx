@@ -18,6 +18,8 @@ import type { UsesPlace } from '../code-uses/UsesPanel'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_LINK, SPECS_PANEL } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useLinkedInView } from '../hooks/useStaysInSight'
+import { readOldSystemQuery } from '../old-system/model'
 import type { ProjectParams } from '../old-system/useOldSystem'
 import { oldSystemStepPath, openPointPath } from '../paths'
 import { keepKeys, keysAreOn } from '../rule-checks/keys'
@@ -71,6 +73,8 @@ const WAITS = {
   none: ['specs.ruleSamples.wait.none', 'specs.ruleSamples.wait.noneHow'],
 } as const
 
+const ruleToGrade = (id: string) => document.querySelector(`[data-grade-rule="${id}"]`)
+
 function GradeNow({ client, params, place, sample, userId, seq, changing, onChanging, onSample, onStale }: {
   client: SpecsClient
   params: ProjectParams
@@ -106,6 +110,11 @@ function GradeNow({ client, params, place, sample, userId, seq, changing, onChan
     shown.current = rule?.id ?? null
     if (rule) acted.current = false
   }, [rule])
+  // Who comes by a link to this step, such as from the home, sees what to press too: in a low window the answers lay below its edge
+  const [isLed] = useState(() => readOldSystemQuery(window.location.search).step === 'experts')
+  const [first, setFirst] = useState<string | null>(null)
+  if (first === null && rule) setFirst(rule.id)
+  useLinkedInView(ruleToGrade, isLed ? first : null)
   const isDone = !rule && status === 'ready' && waits !== null
   useEffect(() => {
     if (isDone && acted.current) empty.current?.focus()

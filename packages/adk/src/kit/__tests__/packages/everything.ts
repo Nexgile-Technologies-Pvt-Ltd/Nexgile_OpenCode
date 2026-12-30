@@ -13,6 +13,10 @@ const [LEAD, HEAD, MIA] = [role('shop-lead'), role('shop-head'), person('mia@acm
 const NOON = '2028-02-29T09:00:00Z'
 const TESTED = { state: 'tested', source: { kind: 'code', ref: 'shop' }, owner: LEAD, valid: { from: '2027-01-01', until: '2027-12-31' } } as const
 const OF_2028 = { state: 'approved', owner: LEAD, valid: { from: '2028-02-29', until: null } } as const
+const BENCH = {
+  image: 'java', network: { connection: 'pages', sites: ['files.shop.example.test'], packages: { npm: ['prettier', '@shop/*'], pypi: ['pandas', 'numpy'], maven: ['org.shop:*', 'org.shop.tools:printer'] } },
+  commands: 50, commandSeconds: 60, processors: 1, memoryMb: 512, diskMb: 256, keep: '7d', ask: { to: LEAD, deadline: '2h', standIn: HEAD, giveUp: '3h' },
+} as const
 const NOT_TESTED = { by: MIA, at: NOON, digest: DIGEST, tested: false } as const
 
 // --- The business map ------------------------------------------------------------------------------------------------------------------------
@@ -298,6 +302,7 @@ export const helper = agent('helper', {
   skills: [tidyDesk],
   alwaysRead: [howWeWrite, ourProducts],
   memory: { about: 'orderId', what: 'How the order is packed.', keep: '90d', propose: { kinds: ['How the order is packed', 'Who takes it at the door'], ask: false, model: 'small' } }, calculate: { seconds: 60, memoryMb: 512 }, sources: { everySentence: true, least: '0.85', below: 'try_again', model: 'small' },
+  workbench: BENCH,
   writeFiles: { kinds: ['docx', 'csv', 'picture'], templates: ({ input, run }) => [{ template: letter, name: `Order ${input.orderId} in ${run.caseId}`, with: { orderId: input.orderId, lines: ['a', 'b'] }, as: 'pdf' }], language: 'de' },
   input: fields(
     {
@@ -355,12 +360,16 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
     triggers: [
       { id: 'by-hand', title: 'By hand', kind: 'manual', openTo: [LEAD], caseKey: '${run.id}', limit: { atOnce: 1, perHour: 10 } },
       { id: 'by-program', title: 'By a program', kind: 'api', caseKey: '${run.id}', limit: { atOnce: 1 } },
-      { id: 'by-event', title: 'By an event', kind: 'event', proof: 'access_key', caseKey: '${run.id}', limit: { atOnce: 1 } },
-      { id: 'at-night', title: 'At night', kind: 'schedule', cron: '30 2 * * *', timeZone: 'UTC', whenMissed: 'once', input: { orderId: 'all' }, caseKey: '${run.id}', limit: { atOnce: 1 } },
+      { id: 'by-event', title: 'By an event', kind: 'event', proof: 'access_key', caseKey: '${run.id}', limit: { atOnce: 1 }, tryAgain: { times: 2 } },
+      {
+        id: 'at-night', title: 'At night', kind: 'schedule', cron: '30 2 * * *', timeZone: 'UTC', whenMissed: 'once', input: { orderId: 'all' }, caseKey: '${run.id}', limit: { atOnce: 1 },
+        tryAgain: { times: 5, pause: '30m', longer: true, notAfter: '06:00', errors: ['system_away', 'time_up'], tellEach: true },
+      },
     ],
     input: ORDER_ID,
     deadline: '30d',
     onFailure: (f) => f.end('failed', { state: 'failed' }),
+    safeAgain: 'from_failed_step',
   },
   (w) => {
     const think = w.agent('think', helper, { orderId: 'a' }, { description: 'First.', after: [], when: 'true', sources: { everySentence: true, least: '1', below: 'say_so', model: 'small' }, retry: { attempts: 2, wait: '1s', errors: 'any_error' }, timeout: '1m', onFailure: 'continue' })
@@ -405,7 +414,7 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
     const news = w.wait('news', { event: 'order-paid', key: w.input.orderId, deadline: '2d', output: {} })
     const compute = w.code('compute', { ...THEN, after: [news], connection: 'own', function: 'sum', version: '1', with: { a: 1 }, output: 'integer', retry: { attempts: 1, wait: '1s' }, timeout: '5s', onFailure: 'stop' })
     const counted = w.script('counted', count, { a: 1 }, { ...THEN, title: 'Count again', after: [compute], retry: { attempts: 1, wait: '1s' }, onFailure: 'stop' })
-    w.writeFile('letter', { ...THEN, after: [counted], name: 'Letter', template: letter, with: { orderId: 'a', lines: look.output.lines }, as: 'pdf', language: 'de', retry: { attempts: 2, wait: '1s' }, onFailure: 'stop' })
+    const written = w.writeFile('letter', { ...THEN, after: [counted], name: 'Letter', template: letter, with: { orderId: 'a', lines: look.output.lines }, as: 'pdf', language: 'de', retry: { attempts: 2, wait: '1s' }, onFailure: 'stop' })
     w.writeFile('words', { name: 'Words', content: 'Order {{orderId}}', with: { orderId: 'a' }, as: 'txt' })
     const table = w.writeFile('table', { name: 'Table', rows: every.output, columns: [{ field: 'status', heading: 'Status' }], as: 'csv' })
     const sorted = w.classify('sort', w.input.orderId, {
@@ -430,7 +439,19 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
       browser: { connection: 'pages', sites: ['shop.example.test', '*.shop.example.test'], start: `https://shop.example.test/${w.input.orderId}`, signIn: 'person', withoutAsking: ['Search'] },
       files: true, commands: { seconds: 20, memoryMb: 256 }, ask: { to: LEAD, deadline: '2h', standIn: HEAD, giveUp: '3h' }, budget: { money: money('0.50', 'EUR'), tokens: 50_000 }, timeout: '5m', onFailure: 'stop',
     })
-    const more = w.workflow('more', () => everything, { orderId: 'b' }, { ...THEN, after: [office], onFailure: 'stop' })
+    w.keepInKnowledge('kept', {
+      ...THEN, after: [office], connection: 'rules', key: `order-${w.input.orderId}`, name: `Order ${w.input.orderId}`, text: `Order ${w.input.orderId} is here.`, fields: { order: `${w.input.orderId}`, of: ['shop'] },
+      readers: [LEAD], hide: ['name', 'email'], then: 'wait', deadline: '3d', onFailure: 'stop',
+    })
+    w.keepInKnowledge('files', { connection: 'rules', items: every.output, document: (_, index) => ({ key: `file-${index}`, file: written.output.file }), then: 'go_on' })
+    w.keepInKnowledge('there', { connection: 'rules', key: `order-${w.input.orderId}`, look: true })
+    const out = w.keepInKnowledge('out', { connection: 'rules', key: `order-${w.input.orderId}`, takeOut: true })
+    const bench = w.workbench('bench', helper, { orderId: 'a' }, {
+      ...THEN, after: [out], goal: 'Repair the file.',
+      workbench: { ...BENCH, image: 'node', network: { ...BENCH.network, packages: { npm: ['prettier', '@shop/*'], pypi: ['pandas'], maven: ['org.shop:*'] } } },
+      budget: { money: money('0.50', 'EUR'), tokens: 100_000 }, timeout: '10m', onFailure: 'stop',
+    })
+    const more = w.workflow('more', () => everything, { orderId: 'b' }, { ...THEN, after: [bench], onFailure: 'stop' })
     w.end('closed', { id: 'over', description: 'Last.', after: [more], when: 'true', state: 'done', message: `Closed ${w.input.orderId}.` })
     return { text: think.output.text }
   },
@@ -486,6 +507,11 @@ export default agentPackage({
     topics: [{ name: 'Legal advice', about: 'Whether somebody has a right, how a lawsuit would end, or what to write to a court.', places: ['input', 'to_system'], then: 'approval' }],
     harm: [{ kinds: ['threats', 'hate'], level: 'medium', places: ['input'], then: 'note' }],
     ordersWait: true,
+    onlyTopics: {
+      topics: [{ name: 'Orders', about: 'Orders, what they cost and when they come', examples: ['Where is my order?', 'Wo ist meine Bestellung?'] }, { name: 'Returns', about: 'Sending something back' }],
+      sure: 'strict', several: 'refuse', then: 'ask_again', says: { de: 'Ich helfe Ihnen bei Bestellungen und Rückgaben.', any: 'I can help you with orders and returns.' }, away: 'wait',
+    },
+    sense: { least: '0.9', then: 'say', says: 'I did not understand that.' },
   },
   keepFiles: '90d',
   connections: {

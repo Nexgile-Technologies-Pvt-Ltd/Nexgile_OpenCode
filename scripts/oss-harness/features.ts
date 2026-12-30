@@ -78,12 +78,12 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     title: 'Writing specs together: documents, designs, contracts, templates, versions, files',
     pages: [
       'specs/getting-started', 'specs/good-examples', 'specs/screen-pieces', 'specs/editing', 'specs/attachments', 'specs/comments', 'specs/suggestions', 'specs/versions', 'specs/templates',
-      'specs/terms', 'specs/word-and-pdf', 'specs/checks', 'specs/product-documents', 'specs/design-documents', 'specs/api-contracts', 'specs/standards',
+      'specs/terms', 'specs/value-changes', 'specs/word-and-pdf', 'specs/checks', 'specs/product-documents', 'specs/design-documents', 'specs/api-contracts', 'specs/standards',
       'specs/spec-folders',
     ],
     routes: [
       'specs.projects', 'specs.specs', 'specs.connections', 'specs.designMap', 'specs.contents', 'specs.document', 'specs.documentFiles', 'specs.documentMarks', 'specs.activity', 'specs.workflows', 'specs.collab', 'specs.events',
-      'specs.suggestions', 'specs.projectDocs', 'specs.designDocs', 'specs.designCategories', 'specs.templates', 'specs.orgTemplates', 'specs.writingStandard',
+      'specs.suggestions', 'specs.projectDocs', 'specs.designDocs', 'specs.designCategories', 'specs.templates', 'specs.orgTemplates', 'specs.writingStandard', 'specs.requirementCases', 'specs.orgRequirementCases', 'specs.caseStates',
       'specs.contracts', 'specs.terms', 'specs.orgTerms', 'specs.comments', 'specs.offers', 'specs.reviewWalk', 'specs.commentChecks', 'specs.versions', 'specs.attachments', 'specs.wordTemplate', 'specs.returnedFiles',
       'specs.checks', 'specs.traceability', 'specs.standards', 'activity',
     ],
@@ -97,7 +97,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
       'specs/connect-coding-agents', 'specs/question-sets', 'specs/expert-interviews',
     ],
     routes: [
-      'mcp', 'skills', 'specs.skills', 'specs.skillProposals', 'specs.agentChats', 'specs.agentJobs', 'specs.automations', 'specs.aiTestSets', 'specs.questionSets',
+      'mcp', 'skills', 'specs.skills', 'specs.skillProposals', 'specs.agentChats', 'specs.pagesToTake', 'specs.agentJobs', 'specs.automations', 'specs.aiTestSets', 'specs.questionSets',
       'specs.questionAnswers', 'specs.expertInterviews', 'specs.expertQuestions', 'specs.shares',
       // Studio (ADR 0033) has no group of its own: there are as many groups as people, one deep part for each
       'studio', 'studioLink',
@@ -128,7 +128,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     pages: [
       'specs/knowledge', 'specs/private-area', 'specs/knowledge-sources', 'specs/sources', 'specs/share-a-source', 'specs/old-specs', 'specs/missing-topics', 'specs/past-versions',
       'specs/figma-frames', 'specs/clickable-designs', 'specs/one-page-summary', 'specs/feedback', 'specs/feedback-button', 'specs/connect-confluence', 'specs/connect-figma', 'specs/connect-google-drive', 'specs/connect-google-meet', 'specs/connect-notion',
-      'specs/connect-relay', 'specs/connect-sharepoint', 'specs/connect-slack', 'specs/connect-teams', 'specs/connect-teams-meetings', 'specs/connect-zoom', 'specs/meetings-arrive', 'specs/connect-mcp', 'specs/other-systems',
+      'specs/connect-relay', 'specs/connect-sharepoint', 'specs/connect-slack', 'specs/connect-teams', 'specs/connect-teams-meetings', 'specs/connect-zoom', 'specs/meetings-arrive', 'specs/connection-tries', 'specs/connect-mcp', 'specs/other-systems',
     ],
     routes: [
       'specs.knowledge', 'specs.knowledgeConnections', 'specs.knowledgeMail', 'specs.knowledgeShared', 'specs.meetings', 'specs.arrivals', 'specs.sources', 'specs.sourceQuestions', 'specs.figma', 'specs.drawings', 'specs.summaries', 'specs.systems', 'specs.feedback',
@@ -158,7 +158,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
       'specs/oddities', 'specs/feature-flags', 'specs/config-tables', 'specs/measurements', 'specs/quality-targets', 'specs/open-points', 'specs/phase-4-acceptance',
     ],
     routes: [
-      'specs.recovery', 'specs.codeSorts', 'specs.oldSystem', 'specs.ruleVerdicts', 'specs.ruleSamples', 'specs.wordChanges', 'specs.oldSystemFiles', 'specs.features', 'specs.featureDesigns', 'specs.featureRules', 'specs.ruleChanges', 'specs.ruleChecks', 'specs.ruleIds', 'specs.ruleWhy', 'specs.rechecks', 'specs.configTables',
+      'specs.recovery', 'specs.codeSorts', 'specs.pastWork', 'specs.oldSystem', 'specs.ruleVerdicts', 'specs.ruleSamples', 'specs.wordChanges', 'specs.valueChanges', 'specs.oldSystemFiles', 'specs.features', 'specs.room', 'specs.featureDesigns', 'specs.featureRules', 'specs.ruleChanges', 'specs.ruleChecks', 'specs.ruleIds', 'specs.ruleWhy', 'specs.rechecks', 'specs.configTables',
       'specs.measurements', 'specs.results', 'specs.quality', 'specs.openPoints',
     ],
     channels: [],

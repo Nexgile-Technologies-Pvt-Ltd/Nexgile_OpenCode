@@ -1,0 +1,5003 @@
+# Real sentences for the test of the check for texts without sense: a language, a tab, a sentence. The model has never seen one of them.
+# From Tatoeba (https://tatoeba.org), CC BY 2.0 FR; MASSIVE 1.1 (Amazon, https://github.com/alexa/massive), CC BY 4.0;
+# CLINC150 (Larson et al. 2019), CC BY 3.0; BANKING77 (PolyAI), CC BY 4.0. Chosen by scripts/without-sense/choose-test.ts, and not changed.
+ar	الكلمة الفرنسية "شا" تعني قطة.
+ar	هل تجيد الرقص؟
+ar	قائمة جديدة
+ar	توقف عن اللهو
+ar	أؤلف أشعاراً في أوقات فراغي.
+ar	أنا أنسى أين أضع قبّعتي.
+ar	بييترو هو الشخص الذي قتل وليد انتقاما لريمة.
+ar	غالبًا ما يقوم الصبي بالمشاوير
+ar	كتفي الآن في حالة جيدة.
+ar	كانت دانية تحاول إخفاء جثة صوفيا بينما كان فاضل يشاهد.
+ar	جلس مقابلا إياها.
+ar	أنا لا آكل.
+ar	لا يعلم ياني إن كان سينجح أم لا.
+ar	زرت أمريكا.
+ar	لا أحبه
+ar	أشعر بالألم هنا.
+ar	لن يدفع توم لك.
+ar	غادر سامي رفقة شخص يعمل في العيادة.
+ar	فجأة، ظهر زيري.
+ar	المطالعة إحدى الهوايات العزيزة عند ياني.
+ar	أنت لا تستقبل الضّيوف.
+ar	نظرتم إليها بغضب.
+ar	حقا?!
+ar	سألت فقط.
+ar	كم عدد المدن السورية؟
+ar	الغريق يتعلق بقشّة .
+ar	وش الأحداث الباقية لي اليوم
+ar	ماذا يحدث يا سارا؟
+ar	كن معي، من فضلك.
+ar	تزوجت ابنته.
+ar	ويليام يرى أشباحا.
+ar	سنذهب.
+ar	هي الموضة!
+ar	اجتماع محمد
+ar	هل بإمكانك أن تتوقف، رجاء؟
+ar	يؤمن المسلمون أنّ يسوع واحد من رسل الله.
+ar	هل رأيتم تلك الفتاة ؟
+ar	هل عندي مباراة في سبعة april
+ar	أخي الأكبر يحب الذهاب إلى الشاطئ.
+ar	لماذا يتعرض الروس للشتم في كل مكان؟
+ar	وش قاعد يصير هنا
+ar	قطك يحتاج للمزيد من الأكل.
+ar	وش عندك شغل اليوم
+ar	هناك دليل لا يقبل الجدل أن توم هو اللص.
+ar	عنده أطفال.
+ar	لديها عائلة كبيرة.
+ar	ما آكله ليس لحم خنزير.
+ar	ذهب سامي إلى مدرسة الشّرطة.
+ar	وين أفضل برقر دجاج قريب مني
+ar	الفائزون لا يتناولون المخدّرات.
+ar	أنا اهوى الطبخ.
+ar	كان سامي يتسلّق السّلّم.
+ar	توم يسرق الاشياء.
+ar	خبرني عن روحك
+ar	ارفع الصوت بحيث أقدر أسمع في الغرفة الثانية
+ar	هل سينجح هذا في الجزائر؟
+ar	المطعم توصيل
+ar	taxi بكرة ثمنية الصباح
+ar	هل كاظم الساهر متزوج
+ar	لقد تولّينا السيطرة.
+ar	دوري لي حديقة حيوان في تبوك تفتح نهاية هذا الأسبوع
+ar	ماذا تعني قرة عيني
+ar	توم شخص خجول وغير واثق من نفسه.
+ar	تعثرت مفاوضات السلام مجدداً.
+ar	أريد سيارة.
+ar	آمُل أنكَ لست غاضباً.
+ar	ماذا تريد أن تأخذه?
+ar	number one to ten
+ar	عندك أي نكتة
+ar	اخترت تكلم الأمازيغية.
+ar	أطلقت الشرطة النار على إطارات مركبة توم.
+ar	احجزن تلك الكلاب.
+ar	لدي الكثير.
+ar	هل يمكن أن أستعمل هاتفك..رجاء؟
+ar	يجب عليهم حل النزاعات بين الدول.
+ar	شعري لونه بني فاتح.
+ar	ما الذي علينا فعله؟
+ar	شغل المكنسة
+ar	ذكر دائما نفسك بمن تكون.
+ar	متى بيكون الطلب جاهز
+ar	انتبه لما تتمنّاه.
+ar	تحب لوسي لعب التنس.
+ar	في الأخير، وجد زيري ذلك المال.
+ar	كان ياني غائبا.
+ar	الجزائر تصنّع الأسلحة.
+ar	هل لدى أي شي لافعله الليلة
+ar	هو شديد البياض.
+ar	أهي أجمل مني؟
+ar	حلوة أغنية راديو
+ar	لقد سمعنك.
+ar	أهم الأخبار
+ar	أجب على سؤال الرياضيات
+ar	منطقة جنوب غرب آسيا
+ar	فيه أي ايميلات مبشرة
+ar	من فضلك هل يمكنك إزالة المنبه
+ar	لقد قرأت الكتاب
+ar	وين الاقي مطعم بحريني ممتاز قريب مني
+ar	يجب ان يكون بريْ
+ar	كلنا كالقمر . له جانب مظلم
+ar	إدموندو ميكانيكي محلّي.
+ar	أخبر تازيري أن يوبا يحبكِ.
+ar	إجلسي يا كيت.
+ar	قال توم بأنه اعتقد أن الاقتصاد كان من المحتمل أن يتحسن
+ar	لن تكون بتلك السهولة.
+ar	يأتون في الصباح.
+ar	هل هو موجود؟
+ar	يبدو شابًا. لا يمكن أن يكون أكبر مني.
+ar	لديها أفكار مضحكة حول كيفية إدارة شركة.
+ar	نحن في المتحف.
+ar	هل تشارك إسبانيا حدودا مع المغرب
+ar	أحدث النمر ضجة كبيرة.
+ar	هل تثلج في مكة
+ar	لم تكسر شيئا.
+ar	ماهو الفيلم التالي من عابد فهد
+ar	جدهم مساعد.
+ar	هي كطفلتي تماما.
+ar	هنالك العديد من السياح في المدينة في العطل .
+ar	هل الطازج يوصل طلبات
+ar	لن يطبخ زيري مجددا.
+ar	هل أنت مشغول بعد ظهر الغد؟
+ar	لم أخبره بالحقيقة خشية أن يغضب.
+ar	«هل أنت جاهز؟» «أعتقد.»
+ar	أوقف هذا حالاً!
+ar	أكل صحي
+ar	وش الأسهم اللي خسرت فيها
+bg	Затънала съм до гуша в работа.
+bg	Учителката ни преведе изречението.
+bg	Можеш да го срещнеш.
+bg	Има нещо, което трябва да те питам.
+bg	Аз мисля, че си луд.
+bg	Чух, че господин Инуе е отсядал в онзи хотел.
+bg	Иди да тренираш навън.
+bg	Том и Мери са в едно и също положение.
+bg	Днес следобед ще идват много хора.
+bg	Проучване показва, че 53 000 американци умират всяка година в резултат от това, че са пасивни пушачи.
+bg	Моята кобила се ожреби.
+bg	О, Господи. Закъснявам за уроци.
+bg	Няма да ти помогнат.
+bg	Аз съм само един невинен наблюдател.
+bg	Пак закъсняваше.
+bg	Някой в семейството ти говори ли френски?
+bg	Не си сваляй маската.
+bg	Да се връщаме.
+bg	Той е просто приятел.
+bg	Мисля, че още си влюбен в Том.
+bg	Беше тихо.
+bg	Кой зъб те боли?
+bg	Том ми приготви курабии.
+bg	Аз съм първият в линия.
+bg	Тази книга беше лесна.
+bg	Дочух разговора ти с Том.
+bg	Той е влюбен до уши в Мери.
+bg	Като се има предвид колко е скъп животът в Норвегия, похарчих торба пари през ваканцията там.
+bg	Не трябва да ходиш там, ако не искаш.
+bg	Открих, че той е гений на химията.
+bg	Не искам Том да влоши нещата още повече.
+bg	Калкулаторът на масата е мой.
+bg	Нима си тук?
+bg	Оръжията не убиват хората. Хората убиват хората!
+bg	Помня, че съм ви срещал преди.
+bg	Не мога да говоря японски.
+bg	Това изречение все още не съществува в tatoeba.org.
+bg	Раздялата с нея за него беше непоносима.
+bg	Мога да дойда, ако искаш.
+bg	Случи ли се нещо?
+bg	Лошото време ни попречи да тръгнем.
+bg	Мога да си представя.
+bg	На празненството вчера тя беше облечена с тъмносиня рокля.
+bg	Доведи го.
+bg	Тук има петнайсет души заедно с гостите.
+bg	Може да се окаже, че за нас не е задължително да ходим на тази среща.
+bg	И никому нито дума за това, което ти казах.
+bg	След това нещастно събитие той полудя.
+bg	Сигурна съм, че не си искал да обидиш Том.
+bg	Много съм доволен да ви видя.
+bg	Ще ти помогна, колкото ми позволяват възможностите.
+bg	Колко е висок брат ти?
+bg	Ти виждал ли си някога аксолотъл?
+bg	Тези Ваши ли са?
+bg	Забравих си химикалката.
+bg	Аз вярвам в Бог.
+bg	Имаш ли Европейска здравноосигурителна карта?
+bg	Дръж се за мене.
+bg	Тя се върна точно когато тръгвах.
+bg	Зеленото ѝ отива на Алис.
+bg	Студентите често учат на музика, а хората, които работят вкъщи, обикновено включват телевизора или радиото да им прави компания.
+bg	Търся рецепта за торта, която да включва шоколад и горски плодове.
+bg	Мисля, че сте достатъчно възрастни.
+bg	Те не са гладни.
+bg	В колко часа тръгва следващия влак?
+bg	Носят се слухове, че се връщаш.
+bg	Израснах, говорейки френски у дома.
+bg	Може ли да прескочим тази стъпка?
+bg	Никога не съм имал доверие на Том.
+bg	Това твоето колело ли е?
+bg	Не излагай снимките на слънце.
+bg	Беше една тиха нощ.
+bg	Бети полива цветята.
+bg	Чух, че Том можел да го направи.
+bg	Докато Мери не се върне на работа, ще трябва да се справим с Кен.
+bg	Имам много фотоапарати.
+bg	Покажи си езика.
+bg	Аз притежавам тази собственост.
+bg	Не си спомням да съм изпращала писмото.
+bg	Аз ще се заема с това.
+bg	Има ли някой с тебе?
+bg	Има много големи градове в Бразилия.
+bg	Кой е жаден?
+bg	Едно кафе, ако обичате.
+bg	Всички пътници загинаха, но той оцеля.
+bg	Мостът се строи.
+bg	Том искаше да знае дали Мери си има приятел.
+bg	Може да седнеш пред или до Паул.
+bg	Съжалявам за загубата ви.
+bg	Не скачайте!
+bg	Не особено.
+bg	Обичате ли майка ви?
+bg	Мисля, че трябва да проверите под кревата.
+bg	Той ми беше водач.
+bg	Той възрази срещу плана ѝ.
+bg	Бях напълно озадачен от рязката смяна на настроението му.
+bg	Много ме боли главата.
+bg	Просто питам.
+bg	Трябва да отворя прозореца.
+bg	Миннед е разбойник.
+bg	Вече ти казах, че трябва да попиташ първо майка си.
+bg	Той не искаше да си го признае.
+bg	Току-що обядвах.
+bg	Мери има скоби.
+bg	Имам да кажа само едно нещо.
+bg	Денят на есперанто се отбелязва ежегодно по целия свят, за да отбележи годишнината от публикуването на първата книга на есперанто на 26 юли 1887 г.
+bg	Сега изборът е само един.
+bg	Подай му пръст - ще ти отхапе ръката.
+bg	Моля те, покажи ми как се прави.
+bg	Той беше избран за директор.
+bg	Мисля, че сте направили грешка.
+bg	Мисля, че вероятно си прав.
+bg	Не мърдайте.
+bg	Том не играе.
+bg	Нямаше друг избор, освен да я чака.
+bg	Не успях да намеря къщата му.
+bg	Колко пъти годишно ходите до брега?
+bg	Този влажен кибрит не иска да пали.
+bg	Чувам, че учиш френски с Том.
+bg	Да говориш на френски е голяма забава.
+bg	Много ли имаш за работа?
+bg	Мисля, че трябва да почакаме.
+bg	Кати и тя ли отиде?
+bg	Спомням си.
+bg	Търся нещо не толкова скъпо.
+ca	Alguns peixos volen.
+ca	Pots fer res per ajudar el Tom?
+ca	Hem de parlar-ne ben aviat.
+ca	Ells són pares.
+ca	informa'm sobre els últims esdeveniments que passen a la meva ciutat
+ca	Avui mentider, demà lladre.
+ca	Per començar, és massa car.
+ca	Els mals hàbits donen lloc a bones lleis.
+ca	Avui som a dimecres.
+ca	buf quin dia més llarg que he tingut
+ca	Quan més estudies més saps.
+ca	necessito que em despertis a les sis a. m.
+ca	Encara que contractis els millors advocats, el jutge corrupte et declararà culpable.
+ca	ajuda'm a reservar un bitllet de tren
+ca	Ell beu un got d'aigua tots els dies pel matí.
+ca	apuja la il·luminació de l'habitació
+ca	El gat és molt astut.
+ca	En John no sap tocar la guitarra.
+ca	M'agrada veure els partits de fútbol.
+ca	Saps qui és ella?
+ca	esborra esdeveniments
+ca	He oblidat el seu número de telèfon.
+ca	Emily m'ha abraçat.
+ca	És una bona notícia?
+ca	Encara trobo molts errors a les meves frases.
+ca	Has de fer allò que se't demana.
+ca	Hola!
+ca	Bona nit a tothom!
+ca	Crec que estic embaraçada.
+ca	Obeint les instruccions de la seva estimada mare, Amor treu les ales i s'entreté intentant imitar el caminar d'Ascânio.
+ca	No les veig gaire.
+ca	Els gossos m'agraden molt.
+ca	Li ha dit Carles.
+ca	Vosaltres sou de baix, jo sóc de dalt. Vosaltres sou d'aquest món, jo no sóc d'aquest món.
+ca	Ha arribat el moment de la veritat.
+ca	Encara tens son?
+ca	Per què has escollit aquesta empresa?
+ca	mostra'm esdeveniments vinents per aquesta zona
+ca	recorda'm que tinc una reunió a les set del vespre
+ca	La botiga ven fruites i verdures.
+ca	L'estació de metro que està a la vora té un banc?
+ca	reprodueix rac u
+ca	defineix manta
+ca	Hi havia tres nois al meu davant.
+ca	recorda 'm després de un mes
+ca	No vull créixer.
+ca	Em desconnecto, em vaig a dutxar.
+ca	restableix la meva llista llocs
+ca	silencia el volum
+ca	Has deixat la porta oberta, i per això entra tant de fred a l'habitació.
+ca	Sobretot, cuido la meva salut.
+ca	A ella li agrada llegir literatura anglesa.
+ca	Tot pot canviar en un obrir i tancar d'ulls.
+ca	olly death metal ara
+ca	Anirem al llac a dinar.
+ca	No ploris, ja ha passat això! Riu, riu, que ja ha passat!
+ca	Aquest país té un clima templat.
+ca	Em penso que en Tom és confiable.
+ca	Els mercats abasten la ciutat.
+ca	La veritat encara importa.
+ca	Henry va dir que no podia esperar més.
+ca	El racisme institucional és un problema seriós.
+ca	No t'oblidis de recollir-me demà al matí.
+ca	Molts cerquen la felicitat com cercarien un barret que porten a sobre del propi cap.
+ca	Faré un pastís de llimona.
+ca	Calculo que la feina costarà més de 10.000 $.
+ca	si us plau reserva un bitllet de tren per
+ca	fica el proper episodi
+ca	cancel·la els despertadors d’aquesta setmana
+ca	quina és la massa d'un microones
+ca	Vostès van fingir entendre el poema de la Mary.
+ca	La primavera porta dies càlids i flors que fan goig.
+ca	Compre tomates de la comarca.
+ca	Vaig decidir que siga la meua dona.
+ca	El meu germà és tan intel·ligent i enginyós que no li puc guanyar en una discussió.
+ca	En Sami ha canviat el seu nom.
+ca	La Maria portava una faldilla blava.
+ca	Has fet els entrepans?
+ca	Has fet la mateixa errada que la darrera vegada.
+ca	És un bon preu, per a aquesta mena de producte.
+ca	posa la propera
+ca	No acostumo a portar faldilles.
+ca	M'alegra tornar a veure't.
+ca	No deixis entrar al gos.
+ca	converteix la una i mitja de g. m. t. més dos to g. m. t.
+ca	Té una família gran.
+ca	Hi ha algun músic conegut a l'escena?
+ca	No he d'oblidar el meu passaport.
+ca	Ningú ens va exigir res.
+ca	L'autora va decebre moltes dels seus fans per la seva transfòbia.
+ca	Ell va morir perquè nosaltres puguem viure.
+ca	Tot el que hi ha a aquest món no és més que un somni.
+ca	Este colom no pot volar. Les seues ales estan trencades.
+ca	Ens han disparat.
+ca	Quan tothom estigui a punt, començarem.
+ca	Soc tan queer.
+ca	Per què no t'agrada la se formar de parlar.
+ca	Parlant de genocidis, avui és el Dia de la Hispanitat.
+ca	Vam estar a París.
+ca	El Jack no és aquí. Deu haver perdut l'autobús de cada dia.
+ca	Què fas els diumenges?
+ca	Cinc i dos fan set.
+ca	on és la gasolinera més propera
+ca	A ella li agraden aquests gats.
+ca	Segur que demà farà bon temps.
+ca	Si demà passat plou, em quedaré a casa.
+ca	si us plau envia un correu a l'adreça afegida a la llista
+ca	No crec en l'existència de Déu.
+ca	he programat alguna cosa per demà
+ca	Entres o no?
+ca	No li queda res.
+ca	Abans d'abordar-la ja s'havien adonat que la fragata anava a la deriva.
+ca	La bandera de la Confederació és sinònim de racisme.
+ca	És tan emocionant.
+ca	El seu nom és tot un orgull per la ciutat.
+ca	Quina foto més maca!
+ca	sigues el meu rellotge
+ca	La majoria d'escoles avui estan tancades.
+ca	La seva presència em posa sempre nerviós.
+ca	Si et bellugues tant vessaràs la llet damunt la taula.
+ca	Em vas donar alguna cosa.
+ca	Quan isques tanca la porta, per favor.
+ca	Té una malaltia que s'encomana.
+ca	Tinc un gat i un gos. El gat és negre i el gos és blanc.
+ca	Haurien d'estar avergonyits de la seva estupidesa.
+cs	Koza hlasitě zabečela.
+cs	Mám ráda horkou kávu.
+cs	Budeš ve svém novém zaměstnání moci pracovat z domova?
+cs	Přikývnul.
+cs	Pracuji dokonce i v neděli.
+cs	Chutnalo to dobře.
+cs	Máš červené oči.
+cs	Jsi ze Španělska?
+cs	Kočky jsou velice zajímavá zvířata.
+cs	Vůbec neodpovídá.
+cs	Děti často umírají ve vaně.
+cs	Nech mě promyslet si to.
+cs	Věříte všemu.
+cs	Dospělost je odpovědnost.
+cs	Ještě tu práci nedokončili, že?
+cs	Jste pod přísahou.
+cs	Toto slovo si nemusíš pamatovat.
+cs	Mám sestry.
+cs	Čekám už dvě hodiny. Nemohu už dál čekat.
+cs	Pocházím z Brazílie. Jsem Brazilka, a mluvím portugalsky.
+cs	Tom nám poslal balík.
+cs	Nemusel jsi sem chodit tak brzy.
+cs	Nebude rozumné, abys to dělal.
+cs	Jeanne se dívala na tu růži.
+cs	Pokud budu moci, přijdu.
+cs	Užívej si tento den a raduj se ze života!
+cs	Byla jsem opilá.
+cs	Je Tom doma?
+cs	Dobrá rada přichází přes noc.
+cs	Nebuď zvědavý!
+cs	Tom opustil svoji rodinu prvního prosince večer.
+cs	Oheň nemá slitování.
+cs	Dávno už jsem tě neviděl.
+cs	Doufám, že budeš mít s manželkou hezký výlet.
+cs	Udělal jsem všechno, co můžu, abych pomohl.
+cs	Zůstaň klidný.
+cs	Nedávej Tomovi moje číslo.
+cs	Jeďte za tím autem.
+cs	Měla bys začít hned.
+cs	Mám jednu přítelkyni, která žije v Tokiu.
+cs	Jsou ozbrojeni?
+cs	Nemohu mít děti, tak jsem si místo toho koupila králíka.
+cs	Tom možná bude potřebovat poradenství.
+cs	Tom splnil svoji výhrůžku.
+cs	Nebyl jsem to já.
+cs	Dej to do složky.
+cs	Tom je alergický na včelí bodnutí.
+cs	Hlavním městem Norska je Oslo.
+cs	Můj pes spí pod tamtou lavicí.
+cs	Vzájemně jsme si pomáhali.
+cs	Půjdeme navštívit Toma.
+cs	Zestárl jsi.
+cs	Nemyslím to vážně.
+cs	Jednoho dne budeš mrtvá.
+cs	Nikomu o tom neříkej.
+cs	Když budu mít čas, uklidím dům.
+cs	Uznala svou chybu.
+cs	Skoro umřel.
+cs	Neblbni.
+cs	Nebuď otravný.
+cs	Jack tu není.
+cs	Dala mu něco k pití.
+cs	Tento hrnek není Tomův. Je můj.
+cs	Tom neváhal.
+cs	Proč přesně to musíš udělat?
+cs	Nezapomeň si pas.
+cs	Tom s Mary říkají, že ještě nevědí jistě, co je za problém.
+cs	Právě jsem ucítil kapku deště.
+cs	Nemůžu zapomenout to, co jsi mi včera řekl.
+cs	Každý z nás má své poslání.
+cs	Hádal se s manželkou kvůli dětem.
+cs	Byl rád, že je pryč.
+cs	Vrátil se z Ameriky.
+cs	Zapnul jsem radiátor, protože Tomovi byla zima.
+cs	Vždycky se mnou zachází jako s dítětem.
+cs	Tohle jsem nepsal.
+cs	Nesnáším, když mě necháváš samotnou s Tomem.
+cs	Ať Mary má všechno, co chce.
+cs	Kéž by se lidé přestali nenávidět.
+cs	Zahustěte obranu! Přicházejí!
+cs	Kam odešla ta dívka, se kterou jsi mluvil?
+cs	Ať už udělal cokoliv, je to můj bratr.
+cs	Od Toma se uznání nedočkáš.
+cs	Přemýšlel jsi někdy o spáchání sebevraždy?
+cs	Nechoď ven sama.
+cs	Tom s námi bude večeřet.
+cs	Opravdu mě nezajímá, co o mě lidé říkají.
+cs	Pozdravuj ode mě tvé přátele.
+cs	Je to skvělé.
+cs	Její kůže byla téměř průsvitná.
+cs	Tom nabízí výuku přes Skype.
+cs	Duše je uvězněna v těle.
+cs	Nikdo neví, proč to Tom neudělal.
+cs	Konečně jsem zjistil, co se stalo.
+cs	Opice o sebe vzájemně pečují.
+cs	Už jsem toho snědl dost.
+cs	Předstírala, že mě neslyší.
+cs	Každé pravidlo má výjimku.
+cs	Tom prý nevychází moc dobře s ostatními lidmi.
+cs	Pokoj s tebou!
+cs	Potkal jsem ho na konci nástupiště.
+cs	Z celého srdce vám děkuji.
+cs	Stále jsem ležel na zemi.
+cs	Raději bych šel s Tomem do hospody, než s tebou do kina.
+cs	Přiměli jsme ho tam jít.
+cs	Třetina vězňů uprchla.
+cs	Teď se o Toma už tolik nebojím.
+cs	Neudělal zkoušku.
+cs	Až se sem dostaneš, už budu doma.
+cs	Viděli Toma žebrat na ulici.
+cs	Tom byl odvržen svou rodinou.
+cs	Teď jsem v Bostonu.
+cs	Kdy náš vlak dorazí do Hakaty?
+cs	Tom stále nechápe.
+cs	Nedodělal jsem ještě domácí úkoly.
+cs	Nechal jsem závěsy roztažené.
+cs	Posmívali se Tomovi.
+cs	Několikrát mi lhala a proto jí nevěřím.
+cs	Mary netušila, že Tom má sebevražedné sklony.
+cs	Má jen jednu ledvinu.
+cs	Nový návrh zákona bude projednáván v parlamentu.
+cs	Tom jistě bude vědět, co dělat.
+cs	Tom by teď měl být ve své kanceláři.
+cs	Tohle je těžká otázka.
+cs	Nedal mi nic k jídlu.
+cy	lleiha'r golau yn y neuadd o rhywbeth y cant
+cy	oes unrhyw cantorion mewn cerddoriaeth clasurol
+cy	anfon ebost i fy rheolwr
+cy	Yn bendant!
+cy	Dw i wedi ennill y gêm.
+cy	Dim, diolch.
+cy	ble alla i ddod o hyd i'r rysáit honno ar gyfer bariau cwci hud
+cy	Ydy dy gyfaill yn siarad Esperanto?
+cy	rho yr amser yng nghaerdydd i mi nawr
+cy	rho llaeth ar y rhestr siopa
+cy	archeba dacsi
+cy	Ofynnodd neb
+cy	Do'n i methu gwneud dim ar y pryd.
+cy	Mae fy nheulu'n byw yn y ddinas.
+cy	Dw i'n hoffi albwmin.
+cy	Mae hi'n bwrw cyllyll a ffyrc.
+cy	Clywodd Tom ei rieni yn dadlau.
+cy	cofrestra digwyddiad neu docyn
+cy	Eto.
+cy	Mae gan gath gynffon a phedair coes.
+cy	Mae rhaffau yn amgylchu'r lle.
+cy	Diolch am fynd â nhw i bysgota.
+cy	dileu fy nigwyddiad nesaf
+cy	Mae gynnon ni ormod o arian.
+cy	sawl dydd gwener sydd yna yn mis mai
+cy	mae angen i mi wybod sut i wneud pupurau wedi'u stwffio
+cy	gad i mi glywed y newyddion wrth y b. b. c.
+cy	beth yw'r diffiniad o henffel
+cy	Gwaith
+cy	beth yw'r tywydd heddiw
+cy	Diogelu Refeniw yn teithio o gwmpas y rhwydwaith yn rheolaidd.
+cy	ddyle'n ni wisgo cot glaw cyn mynd allan
+cy	blociwch un awr o ddeg bore fory
+cy	dwi angen digwyddiad tri diwrnod o nawr wedi'i drefnu gydag duffy
+cy	Dw i ddim yn hoffi coffi.
+cy	Roedd hi'n noswaith hydrefol hyfryd.
+cy	Dydi o ddim gwerth rhech defaid.
+cy	Dw i'n gweld dy geffyl di.
+cy	Nid yw'r ddau fath o fwnci yn perthyn yn arbennig o agos i'w gilydd.
+cy	dileuwch y larwm wedi ei osod ar gyfer pedwar o'r gloch y bore
+cy	rhowch yr amser i fi
+cy	Allwn i ddim yn gwneud hynny eto.
+cy	anfonwch y neges yma i twitter
+cy	pa dymheredd ddylai'r olew fod i ffrio sglodion
+cy	Dw i'n chwarae yn yr ardd.
+cy	Dw i ddim eisiau bod yn unig.
+cy	Dw i’n gyrru.
+cy	diffodd pob golau yn ystod y dydd
+cy	rhowch rhywfaint o stereophonics ymlaen
+cy	heddiw cefais ginio gyda fy nghariad tymor hir chwrae gân neis sy'n addas i'm hwyliau
+cy	wyt ti'n gallu teimlo
+cy	archebu docyn drên i abertawe i mi bore fory cyn deg
+cy	Ble mae'r llyfr?
+cy	Da bo chi.
+cy	Dylech chi wneud dy waith cartref nawr.
+cy	Mae’r dŵr yn lân.
+cy	dywed wrthyf os bydd haul heb gymylau dydd gwener yr wythnos hon os gweli'n dda
+cy	Dw i'n dod o Awstralia.
+cy	Roeddw i'n rhy hwyr.
+cy	trefna bitsa cludfwyd am saith y nos
+cy	Rydym mi'n chwilio am trysor.
+cy	Ni ddylid gadael unrhyw roddion ger drws y siop pan fydd y siop ar gau.
+cy	allwn ni wneud stecen gyda chyw iâr
+cy	Joiwch!
+cy	Yfedodd hi ysgytlaeth protein.
+cy	Pam wyt ti'n drist?
+cy	'Roeddet ti'n iawn, hefyd.
+cy	agor gweddill a dod o hyd i amser gyfarfod
+cy	Gwybododd Mary ddim ble roedd ei phen.
+cy	Fach yw fy ngardd
+cy	Mae Tom yn chwyrnu.
+cy	chwaraewch llyfr llafar rala rwdins
+cy	ar ôl gwersi nofio beth arall sydd ar fy nghalendr ar ddydd mawrth
+cy	Wyt ti wedi gweld y ffilm ‘Inception’?
+cy	Fydd y nwyddau'n cyrraedd mewn pryd?
+cy	pa ddiwrnod yw yr ail ar hugain
+cy	gostwng y goleuadau
+cy	dwi'n hoff o gerddoriaeth bryn terfel chwarae fe
+cy	ar gyfer wythnos yr ugeinfed dileuwch pob digwyddiad tiwtora
+cy	beth yw'r awr fwyaf cyfleus i ddal drên i abertawe dydd sadwrn
+cy	Rhaid i ni benderfynu, ac yn fuan!
+cy	dw'i wrth fy modd gyda roc a rol
+cy	diddymwch yswiriant car o'r rhestr biliau
+cy	Rwy'n mynd i'r ddinas i brynu bara.
+cy	Doedd Tom ddim yn ymddangos newynog.
+cy	Peidiwch â dweud celwydd!
+cy	dod o hyd i drên di-stop i abertawe
+cy	a gaf glwyed y pum deg cân boblogaidd yr ydych yn eu clywed ar y radio ar hyn o bryd
+cy	Mae Tom yn astudio.
+cy	ailchwarae'r gân sy'n chwarae nawr
+cy	beth yw'r diweddaraf yn fy nghyfryngau cymdeithasol
+cy	beth yw deuddeg lluosi efo wyth
+cy	j.
+cy	agor tasgiau a dileu digwyddiadau y dyfodol
+cy	newid lliw y goleuadau i goch
+cy	Elli di gerdded?
+cy	'Dwi yn y tŷ.
+cy	Gwyliwch eich pen.
+cy	pennod nesaf
+cy	Felly?
+cy	Mae ganddi hi gath wen.
+cy	Ydych chi'n siarad Cymraeg?
+cy	Gwnaeth o brynu het.
+cy	Dw i ddim yn hoffi dyddiau gwyntog.
+cy	dwi eisiau i chi roi mlan lost cat gan catatonia
+cy	Archebodd liliau.
+cy	Oes cas pensiliau ar y bwrdd?
+cy	Dw i'n gweld bod gen ti dy gitâr efo ti. Wyt ti'n bwriadu chwarae rhywbeth i ni?
+cy	chware unrhyw gerddoriaeth
+cy	Dwi'n llyseuwraig.
+cy	Dydy hi ddim yn mynd i ddigwydd i Tom.
+cy	ble mae'r gorsaf trên
+cy	Pwy sy wedi colli rwber?
+cy	Roedd hi'n gallu darllen y llyfr.
+cy	Mae pensil Mary yn y swyddfa.
+cy	chwarae'r albwm diweddaraf gan jay z.
+cy	atgoffa fi fy mod yn hoffi'r gân yna
+cy	Cwmpawd pwy ydy hwn?
+cy	Gadawodd Sami yr ystafell ddosbarth.
+cy	agorwch fy nghyfrif ebost a gwiriwch am ebost newydd
+cy	dw'i eisiau cerddoriaeth
+cy	oes unrhyw neges newydd wrth person a
+cy	Sori.
+cy	Dw i'n heneiddio.
+cy	sut mae coginio taflen gig
+da	Sig til ham at han skal hjælpe mig.
+da	De modtog hver en gave.
+da	Den hænger i klædeskabet.
+da	jeg tænkte på hvordan du ville se ud
+da	Det er det samme for alle.
+da	Tom fylder halvfems i overmorgen.
+da	Min kat er syg.
+da	Gæs er nysgerrige af natur.
+da	Tom har en lille pik.
+da	Min far købte en motorcykel til mig.
+da	spil noget musik fra metal genren
+da	Min far er en god mand.
+da	Mit navn er Wang.
+da	Der er helt afgjort plads til forbedringer.
+da	Jeg spildte kaffe på din dug.
+da	vis mig syv dages udsigt for hjem tak
+da	Fortalte Tom Mary hvor mange æbler hun skulle købe?
+da	Lån ikke en lånt bog ud til en anden.
+da	Min virksomhed er succesfuld.
+da	kunne du råbe svaret til mig tak
+da	Han er ved at vaske sin bil.
+da	Jeg er tørstig og vil gerne have en kold drik.
+da	Temperaturen faldt nogle grader.
+da	spil den playliste
+da	Hva' ska' vi ha' til aften?
+da	Hvor vil du holde ferie til næste sommer?
+da	post kommentar fra min telefon på facebook
+da	Aftalt.
+da	I år har jeg fødselsdag på en fredag.
+da	Da jeg åbnede mine øjne igen, stod der pludselig en ukendt dame foran mig.
+da	Lidelse er kendetegnet for hele vores stamme.
+da	Han fyrede de fleste af sine ansatte.
+da	Hvem ved?
+da	Hold fingrene fra ham.
+da	start robotstøvsuger
+da	Jeg vil gerne have en øl til.
+da	Han tog hen til isenkrambutikken for at købe en skovl.
+da	Hun kom til sig selv på sygehuset.
+da	Babyen ligger og sover.
+da	Hun ser verden gennem rosenrøde briller.
+da	Den sorthvide bjørn, som lever i Kinas og Tibets bjerge, kaldes en "panda".
+da	Kan du slå lidt af på prisen?
+da	Den der kæmper, kan tabe; den der ikke kæmper, har allerede tabt.
+da	Hans plan virker ugennemførlig.
+da	Så de burde være kommet.
+da	Jeg har set et smukt vandfald der.
+da	sluk for badeværelses lysene
+da	Tom talte mønterne.
+da	hvad er den nærmeste mexikanske restaurant i sydsverige
+da	hvad er de fem første emner i e-mailen
+da	Tom havde problemer i skolen.
+da	dæmp lysene i huset
+da	En mand er gået amok.
+da	Hun har en hvid kat.
+da	Toms hænder er beskidte.
+da	Man kan ikke forvente meget af Tom.
+da	Jeg ønsker et svar fra dig så hurtigt som muligt.
+da	Jorden er den tredje planet fra Solen.
+da	Dette er et billede af en af mine hunde.
+da	Jeg vil gå først.
+da	Han lærer hunden at parere ordre.
+da	Vi bosatte os i Toronto.
+da	Hun taler også russisk.
+da	slå lysene fra i mit soveværelse tak
+da	Tom er ikke klar over at han går alle på nerverne.
+da	Der står en politimand udenfor.
+da	Tom og Maria har delt et værelse.
+da	Bedste kan lide at se tv.
+da	Jeg kan lide at skrælle æbler.
+da	Solbrillerne koster tyve euro.
+da	Ræk mig kartoflerne.
+da	Tom går sommetider med solbriller indendørs.
+da	Du opfører dig som en forkælet møgunge.
+da	Hvor mange eskimoer bor der i Grønland?
+da	Hvem var det der købte de fotos i går?
+da	Fortæl mig, hvad jeg skal gøre.
+da	Mine meninger har måske ændret sig, men ikke det faktum at jeg har ret.
+da	køb en dsb tog billet på torsdag
+da	Du er ikke længere velkommen i mit hjem.
+da	Universet er omkring 13750 millioner år gammelt.
+da	hey google sig hvilke alarmer der er sat for mig
+da	Jeg kan lide Maria, men hun er meget naiv.
+da	Lad os forlade skibet.
+da	tilføj begivenhed for mødet med jørgen
+da	Du har ramt hovedet på sømmet.
+da	Hun købte en ny bluse.
+da	Har han ris?
+da	Det var en anbefaling, ikke en ordre.
+da	Vil du være hjemme i aften?
+da	kan jeg bestille ud af huset
+da	send email til lis tak
+da	Hun misunder mig min succes.
+da	hvilken tidszone er cuba i
+da	Dette gamle spisebord er stadig i brug.
+da	læs hvad der er på min liste op
+da	spil min seneste playliste
+da	Du er ikke et barn længere.
+da	Tom svarede ikke på mine opkald.
+da	Tom taler ikke meget fransk.
+da	Hun kan tale russisk.
+da	Undskyld mig! Kan jeg åbne vinduet?
+da	sæt et møde med herre sørensen torsdag klokken fjorten
+da	Det regnede fem dage i træk.
+da	Jeg tilgiver hende.
+da	Tom gik krakkemut.
+da	Han har en skrue løs.
+da	Taiwan er et land.
+da	Jeg har allerede fundet det jeg ledte efter.
+da	hvilke ingredienser er der brug for til at lave biryani
+da	Vil du komme med os?
+da	Hun korresponderer regelmæssigt med sin australske penneven.
+da	Hvorfor har birken hvid bark?
+da	Vi rejser omkring tre hundrede kilometer hver dag.
+da	olly hvad er definitionen på ordet snafu
+da	gør rummet blåt
+da	Jeg er en slikmund.
+da	Jeg er i Indien.
+da	Han var fortørnet over at blive ignoreret.
+da	Den dunpude ser dyr ud.
+da	Mødet var lukket.
+da	lav et tweet med øde ø af rasmus seebach på min konto
+da	De var temmelig trætte efter at have arbejdet hele dagen.
+da	Hun er miljøaktivist.
+da	Marko tog mod til sig og ringede til Liza.
+da	mute lyden på højtalere tak
+de	Mit „hier“ meinte ich Australien.
+de	Mein Vater erlaubt mir nicht, einen Hund zu halten.
+de	Diesen Weg sind wir noch nicht gegangen, oder?
+de	Bitte zeigen Sie mir die Speisekarte.
+de	Das Leben ist eine riesige Reihe von Wundern.
+de	was weißt du über marie
+de	Mögen Sie Volksmusik?
+de	Ich bin nicht der einzige, der das getan hat.
+de	Was ist falsch daran, Rosa zu tragen?
+de	Tom hat uns noch nicht gesagt, was er tun möchte.
+de	Was für Musik hören Sie gern?
+de	Diejenigen, die vom Glück sprechen, haben oft traurige Augen.
+de	Während der Zwischenzeit nutzte er die Gelegenheit, um einige E-Mails zu beantworten.
+de	Wie viele Nächte bleibst du?
+de	Hattet ihr schon einmal ein Haustier?
+de	Alle sind einverstanden.
+de	Zehn Häuser brannten ab.
+de	Frohen Freitag!
+de	füge im kalender am zweiten mai mary's geburtstag hinzu und wiederhole jedes jahr
+de	bitte schreibe alles liebe zum geburtstag u. s. a. auf facebook
+de	Es waren nur ein paar Seeleute zu sehen.
+de	erstelle eine event erinnerung für ein treffen mit mona am dienstag
+de	finde die liste
+de	Ich will Hummer.
+de	Ich suche Arbeit, aber keinen Job.
+de	Tom ist fotogen, nicht wahr?
+de	Er versuchte sich das Leben zu nehmen, weil er ihre Liebe verloren hatte.
+de	Die italienische und die spanische Kultur beeinflussten die österreichische Kultur.
+de	Er spricht fließend Japanisch.
+de	wie ist heute morgen der verkehr
+de	Ich habe stundenweise ein Boot gemietet.
+de	Wir sind aus dem arabischen Viertel weggezogen.
+de	Er ist viel älter als jeder andere Schüler in seiner Klasse.
+de	Mann, ist das kalt!
+de	Tom isst mindestens einmal am Tag Reis.
+de	Sie werden Guthaben für ihre Mobiltelefone brauchen.
+de	Schandtaten lassen sich mit Schandworten nicht gutmachen.
+de	Schon gut.
+de	Tom salzte seine Eier.
+de	Können Sie Mandarin?
+de	Tom und Mary sind Attentäter gewesen.
+de	Mary sagt anderen oft, was sie sich wünscht.
+de	bitte spiel die top vierzig hits auf pandora
+de	kannst du mir ein bahn ticket buchen
+de	Meine Kinder dürfen keine Messer benutzen.
+de	Tom hat die seltsame Angewohnheit, Fragen, die er stellt, sogleich selbst zu beantworten.
+de	Tom machte einen entsetzten Eindruck.
+de	Wegen der Nähe Ungarns zu Österreich spricht Zsófia Deutsch von österreichischer Prägung.
+de	Manchmal habe ich mich nicht im Griff.
+de	Das interessiert mich am allerwenigsten.
+de	Das kostet mich meine Stelle.
+de	teilen auf twitter
+de	Kartoffeln sind so vielseitig einsetzbar.
+de	Laßt mich kurz zusammenfassen, was passiert ist!
+de	Ich meinte das als Kompliment.
+de	setze schuhe auf meine liste
+de	Kannst du mir sagen, wie die Einbrecherin aussah?
+de	Sie können ihm nicht helfen.
+de	Sie verschlossen die Türen und Fenster.
+de	Ich habe immer noch viele Freunde in Boston.
+de	Das Produkt ist hochpreisig.
+de	was wäre eine alternative zu mehl
+de	Maria fällte einen Baum.
+de	Niemand wurde entlassen.
+de	Ein zufällig anwesender Arzt leistete an der Unfallstelle Erste Hilfe.
+de	Ich bin damit fertig.
+de	Wir haben Grüße ausgetauscht.
+de	Lächelte Tom?
+de	„Warum schauen die mich denn so entsetzt an? Ich bin doch keine Wespe“, dachte die Hummel.
+de	Ihr solltet es einen von uns machen lassen.
+de	Der Stamm verehrt die Ahnen.
+de	Ich hoffe, dass dich der Brief trotz des Poststreiks rechtzeitig erreicht.
+de	Um mich herum gibt es so viele erfolgreiche Menschen.
+de	Das Veilchen ist violett.
+de	Sein Auto ist blau gewesen und ihres rot.
+de	spiel bitte rolling stones musik
+de	Haben Sie dieses Buch geschrieben?
+de	Ich schrieb gerade einen Brief, als er kam.
+de	Ich mag es, ihm zuzuhören.
+de	Sollen wir zu Fuß gehen oder mit dem Bus fahren?
+de	wie wird heute das wetter
+de	Sie ärgert sich über mich.
+de	Haben Sie mit dem Kopf genickt?
+de	Ich wußte nicht, daß du das allein machen mußtest.
+de	Jesus Christus ist zum Buddhismus konvertiert.
+de	Nach dem Mädchen war ich verrückt.
+de	In verbotenen Teichen fischt man gern.
+de	Sie fragte mich, ob mit mir alles in Ordnung sei.
+de	Der Mai ist Jugend, Liebe, Gesang und all das, was schön ist im Leben.
+de	alle veranstaltungen am sechsundzwanzigsten dezember
+de	Caroline Herschel war die erste Frau, die einen Kometen entdeckte.
+de	Es gibt einen ständigen und ununterbrochenen Strom von Materie, der in die Struktur, die wir Körper nennen, hinein- und aus ihr herausfließt.
+de	Der Lehrer schrieb englische Sätze an die Tafel.
+de	Spricht Tom Französisch?
+de	Dieses Hemd kostete 30 Taler.
+de	Sie stimmte für Herrn Nishioka, entgegen der Anweisung der Partei.
+de	Ich habe am schnellsten Esperanto gelernt.
+de	Musik bildet ein Kernelement ihrer Kultur.
+de	Ich kann morgen kommen.
+de	bitte schalte den lautstärkeregler stumm
+de	Für Wunder müssen wir beten, für Veränderungen müssen wir arbeiten.
+de	Ich lasse meine Kinder erst fernsehen, wenn sie mit den Hausaufgaben fertig sind.
+de	Tom sagt, er will hier begraben sein.
+de	Ich will träumen.
+de	Warum sollte ich das glauben?
+de	Ja, natürlich.
+de	Tom will nicht, dass du damit aufhörst.
+de	Leider spreche ich kaum Deutsch.
+de	Eltern bringen oft Opfer, um ihren Kindern eine gute Ausbildung zu geben.
+de	was ist meine nächste besprechung
+de	twittere meine beschwerde an den kundenservice
+de	erstelle eine geburtstagswunsch erinnerung für morgen um zehn uhr
+de	Ich verstehe eure Sprache nicht.
+de	bitte erstelle eine neue email an kollegin
+de	Tom sagte, dass er nicht wolle, dass ich singe.
+de	Zu diesem revolutionären Projekt meinen Beitrag leisten zu können, macht mich glücklich.
+de	Aus Angst um sein Leben blieb ihm nichts anderes übrig, als die Organisation zu verraten.
+de	Wie kann man die überhaupt vergleichen?
+de	ich muss michael eine email schicken
+de	Es ist schon um 7.
+de	Bitte schreiben Sie die Fragen auf.
+de	Er hat ein Glas Milch getrunken.
+de	denkst du ich sollte heute ins theater gehen
+de	Tom war traurig, als seine Großmutter starb.
+de	Nimm diese Medizin und du wirst dich viel besser fühlen.
+el	Νομίζω ότι είμαι απλά κουρασμένος.
+el	Δεν διάβασα αυτό το βιβλίο.
+el	Υποθέτω πως είστε καλύτερες απ' τον Τομ.
+el	Δεν μπορώ να κάνω τίποτα για σας.
+el	Μπορώ να έχω άλλο ένα ποτήρι κρασί;
+el	"Τι συμβαίνει στη σπηλιά; Είμαι περίεργος." "Δεν έχω ιδέα."
+el	τουίταρε αγενής πωλητής
+el	πες μου το πρόγραμμα της ημέρας
+el	Υπάρχει μια γάτα στο κουτί.
+el	Δεν τον θέλουμε.
+el	θέλω να σε ρωτήσω πόσοι άγγελοι χορεύουν στο κεφάλι μιας καρφίτσας
+el	Πίνω καφέ σε μια καφετέρια.
+el	Χθες τελείωσε η πρώτη περίοδος.
+el	Εκτός από σένα, δεν έχω φίλους.
+el	Θα διαβιβάσετε για μένα ένα μήνυμα στον Τομ;
+el	ενημέρωσε με σε παρακαλώ για εκδηλώσεις για σκύλους που θα πραγματοποιηθούν στην περιοχή μου
+el	Έχω αστιγματισμό.
+el	Ξέρετε ποιες είναι;
+el	Έχω έναν αδερφό και δύο αδερφές.
+el	Το να μιλάς για τη μουσική είναι σαν να χορεύεις για την αρχιτεκτονική.
+el	Δε χρειαζόταν να μου το πεις αυτό.
+el	Ποιο είναι το χρώμα του αίματος;
+el	Μήπως αυτό που ονομάζουμε ψυχή είναι, στην πραγματικότητα, ένας εξαιρετικά περίπλοκος αλγόριθμος;
+el	Θέλετε να κερδίσετε πολλά χρήματα;
+el	Ήσασταν ένοχος.
+el	δείξε μου ενημερώσεις από το facebook του kenny's από το σαββατοκύριακο
+el	Ο Σαμί βαρέθηκε να επαναληφθεί.
+el	μπορώ να πάω χωρίς παλτό τώρα
+el	Θα μπορούσα να το χρησιμοποιήσω;
+el	Μια απίστευτη ιστορία αγάπης αφηγήθηκε. Ένα αποτυχημένο πάθος, μια ζωή που θυσιάστηκε.
+el	Η συγγνώμη σου γίνεται αποδεκτή.
+el	Γυρίσαμε πίσω άρον άρον.
+el	Ποια είναι η αγαπημένη σου ταινία;
+el	Είναι παντρεμένη με έναν Αμερικάνο.
+el	Ο Τομ έμεινε από βενζίνη.
+el	Ο Τομ θα μας συγχωρήσει.
+el	Γιατί κρύβεται αυτός κάτω από το τραπέζι;
+el	Το τρένο ήταν τόσο φίσκα που έπρεπε να παραμείνω όρθιος σε όλη τη διάρκεια του ταξιδιού.
+el	πρέπει να προσθέσω νερό την λίστα μου α. β. βασιλόπουλος
+el	Γεννήθηκε για να με κάνει ευτυχισμένη.
+el	Παρακαλώ μην το πεις στους γονείς σου αυτό.
+el	Θα μπορούσαμε να κοιτάμε ο ένας τον άλλο από καμιά φορά.
+el	Ο Τομ συνελήφθη την περασμένη Δευτέρα.
+el	Ο Τομ και η Μαίρη επιτέλους αποφάσισαν να παντρευτούν.
+el	Ο Τομ με ρώτησε αν ήμουν ευτυχισμένος.
+el	Κάποιος έβηξε.
+el	Τ' αμάξι σταμάτησε.
+el	όταν θέλω να κρατώ σημειώσεις
+el	Μου αρέσει να παίζω πιάνο.
+el	Ναι, έχω διαβάσει το βιβλίο.
+el	Οι κατσαρίδες είναι έντομα.
+el	Νομίζω είναι εντάξει να φύγω νωρίς.
+el	Όλοι γέλασαν, εκτός από τον Τομ.
+el	«Κοιμήθηκες καλά χθες το βράδυ;» «Όχι. Έχω jet lag. Πρέπει να προσαρμοστώ στη νέα ζώνη ώρας.»
+el	Ένας ασπρομάλλης άντρας με φράκο εμφανίζεται στην οθόνη.
+el	Η νοσοκόμα θα μου κάνει ένεση.
+el	Μην υποτιμάς τη δύναμή μου.
+el	Βάζει την πετσέτα στο πλυντήριο.
+el	Μην έρχεσαι τόσο αργά στο σχολείο.
+el	Έχεις το βιβλίο;
+el	Έζησε πολλά χρόνια στο εξωτερικό.
+el	Ντύσου!
+el	Δεν θα πάω τα παιδιά στο σχολείο.
+el	πως φαίνονται οι δρόμοι τώρα
+el	Εάν αυτός ο άνθρωπος ήταν φίλος σας, δεν θα το έκανε αυτό.
+el	Πού τους ταΐζεις;
+el	Το σχολείο βρίσκεται πιο πέρα από τη στάση.
+el	Πού είναι το φλιτζάνι;
+el	Όλοι μέναμε στην ίδια γειτονιά.
+el	Και οι δυο ήμασταν κουρασμένοι.
+el	Δε θα το κάνουμε.
+el	Η Μαίρη βοήθησε τον Τομ.
+el	διέγραψε όλα τα συμβάντα μου στο ημερολόγιό μου
+el	Θα πρέπει να απευθυνθείς στο πανεπιστήμιο που σε ενδιαφέρει και να ρωτήσεις για την διαδικασία.
+el	Είστε καλύτερες απ' αυτούς.
+el	ανέβαλε το ξυπνητήρι μου για δεκαπέντε λεπτά
+el	άλλαξε τα φώτα από μπλέ σε κίτρινο
+el	Η πόλη μου είναι πολύ ζεστή. Κάνει ζέστη ακόμα και το χειμώνα.
+el	Δεν το έκανα μόνος μου. Το έκανα μαζί με τον Τομ.
+el	ποια είναι τα πιο πρόσφατα mails που έχω λάβει
+el	Όλα είναι ακριβά εδώ.
+el	Είμαι τουρίστας.
+el	Δεν ήμουν μεθυσμένος.
+el	Μιλάει.
+el	Η απεργία κράτησε σαράντα δύο μέρες.
+el	Γιατί τρίβεις την κιμωλία στο δάχτυλό σου;
+el	Ό,τι δε με σκοτώνει, με κάνει πιο δυνατό.
+el	Είναι πράσινοι.
+el	Τα παραμύθια ξεκινούν συνήθως με τη φράση "μια φορά κι έναν καιρό..." και τελειώνουν με το "...κι έζησαν αυτοί καλά, κι εμείς καλύτερα".
+el	Πως θα μπορύσα να ξέρω ότι αυτή θα ήταν η τελευταία φορά που θα έβλεπα τον Τομ;
+el	Έπαιξα με τον πρωταθλητή.
+el	Είστε ευκολόπιστοι.
+el	Τα αγγλικά είναι καλύτερο μέσο επικοινωνίας από οποιοδήποτε άλλο στον κόσμο.
+el	ποιά είναι η ώρα της ημέρας τώρα
+el	Φυσικά δεν υπάρχει πρόβλημα αν πας.
+el	Σας παρακαλώ σταματήστε.
+el	Ακόμα ψάχνω τον Τομ.
+el	Τρώω ένα μήλο και τρώει ψωμί.
+el	Σου άρεσε η ταινία που είδαμε χθες;
+el	Σας συγχώρησαν.
+el	Θα έπρεπε να είστε με το μέρος μου.
+el	Χτες είχα τα γεννέθλιά μου.
+el	Θα 'θελα να παρευρεθείς αύριο στη συνάντηση.
+el	παρακαλώ παίξε ένα άλμπουμ του κωνσταντίνου αργυρού
+el	πως είναι ο καιρός σήμερα
+el	Λοιπόν, έχω μια πρόταση να κάνω.
+el	Ο καφές με κρατάει ξύπνια.
+el	Διαλέξτε οποιδήποτε από τα δύο βιβλιά.
+el	Πόλεμος θα υπάρχει πάντα, μέχρι ο άνθρωπος να γνωρίσει επιτέλους τον εαυτό του.
+el	Ο Τομ είναι κυνικός.
+el	Εδώ να αισθάνεσθε σαν στο σπίτι σας.
+el	Μου έκλεψαν το αυτοκίνητό μου χθες το βράδυ.
+el	Έβαψε άσπρους τους τοίχους.
+el	Δε συνεισφέρεις αρκετά.
+el	είναι δυνατό να μου παρέχεις αυτά που μου αρέσουν από τη μουσική μου
+el	Πατήσαμε στις λάσπες στην αυλή.
+el	Σκέφτομαι ότι είναι θλιβερό να μην έχεις καθόλου φίλους.
+el	Δε θα ξεχάσω ποτέ αυτή τη νύχτα.
+el	κλείσε μου ένα εισιτήριο τρένου
+el	Νομίζατε πως ήμουν Καναδέζα;
+el	παρακαλώ πες μου ποια θα είναι βροχερή μέρα σύμφωνα με την πρόγνωση του καιρού
+el	Ανοίγατε την πόρτα.
+el	παράδοση από πίτσα φαν
+el	έλεγξε την λίστα μου με όσα πρέπει να κάνω μαζί μου
+el	Κάποιος γέλασε.
+en	yes, that is a fact
+en	The app is showing that I received alot more money than I actually received from the ATM. This occurred earlier today.
+en	put this american life on the car radio
+en	A transfer has to be cancelled.
+en	My father is an engineer, and my mother is a nurse.
+en	Can you tell me why the transfer isn't showing up on my account?
+en	could you book me an appointment for an oil change
+en	How old do you need to be to use the banks services?
+en	how long does it take to get to the sky harbor airport
+en	I think I may have been charged $1 extra on my app.  Could you provide some insight as to why this may have happened?
+en	My transaction went through but I was charged a fee. Why?
+en	switch the pin on my chase account
+en	What type of ID do you accept?
+en	please tell me my location using gps
+en	Which merchants accept my card?
+en	I didn't receive the parcel.
+en	My recent transfer didn't go through - why not?
+en	Is my card actually working? It's the first time I tried using it
+en	when should i have my tires replaced if i replaced them on the first of march
+en	what is 7 x 7
+en	tell me what is showing on my calendar for the 17th of march
+en	is mr joes pizza available for a seating
+en	i applied for a new credit card; did it process yet
+en	Tom and Mary said they tried to win.
+en	when do ribs expire
+en	Tom crawled in through the window.
+en	when is my next oil change
+en	change the pin on my wells fargo account to be 1234
+en	what do my bills add up to
+en	You don't know, do you?
+en	Tom said that Mary didn't seem suspicious.
+en	what is the amount of calories that scrambled eggs has
+en	who is the current us treasury secretary
+en	I want to give a second card for this account to my daughter, would this be possible?
+en	tell me an axolotl fact
+en	look up my fico credit score
+en	i want to set a timer
+en	Can you tell me why I was charged $1 for a transaction?
+en	should i get any shots before i go to south africa
+en	can you me what they call you
+en	can you remind me how to spell because
+en	I am angry that I got charged for using my card.
+en	Tatoeba has reached eight hundred thousand sentences!
+en	how busy is my schedule today
+en	i want you to play the next song
+en	Tom is really heartbroken.
+en	You can speak out freely here.
+en	i need to submit a request for pto for june 12th to june 14th
+en	show traffic
+en	Why have I not yet received my virtual card?
+en	Can I activate my card?
+en	find travel alerts for haiti
+en	do i need a visa for germany
+en	Even though Tom knew that he'd be teased about his height, he decided to try out for the basketball team.
+en	how much time do i have for vacation saved
+en	who created your ai program
+en	leave the date of june 4 open on my calendar
+en	I have been trying to exchange this for crypto but the app won't work could you please help me?
+en	My top up is not working
+en	can you tell me the to do's on my reminder list
+en	Numidian horsemen used spears.
+en	Are you able to make exchanges to EUR?
+en	tell me about any travel alerts issued for germany
+en	Smile! The weekend is coming.
+en	find me a flight out of la to chicago on march 3rd for under $500
+en	Can I withdraw money in my hometown currency while on holiday without any additional fees?
+en	She often sits in the Lonely Hearts Café.
+en	The toast popped up from the toaster.
+en	What could the reason be that my payment card was declined?
+en	Everything is going like clockwork.
+en	Can you tell me the countries you provide support for.
+en	i need someone to look at my car because my check engine light is on
+en	There's a better way to do that.
+en	when do my tires need some changing
+en	which date is on next monday
+en	Can I get a card? I live in the US.
+en	can you remind me what i put on my shopping list
+en	"I thought you were coming with me." "You thought wrong."
+en	keep a note of how many miles you walk a day
+en	what type of pet do you have
+en	How do I deposit through bank transfer?
+en	ai, call me deb
+en	what is the carry-on policy for flights on the airline called jetblue
+en	i would like to know the mpg for this car
+en	The sound made Tobias freeze like a deer in headlights.
+en	I gave Tom my old coat.
+en	Tom said Mary knew that she might not be permitted to do that by herself.
+en	i want my phone to be disconnected from you
+en	skip to next track
+en	how would i say how are you today if i were mexican
+en	tell me the traffic in tempe
+en	give me a recommendation for a local landscaper
+en	rolls have how many calories
+en	These pretzels are making me thirsty.
+en	What is the reason for my card payment to be reverted?
+en	When have Tom and Mary ever done anything for me?
+en	Am I allowed to change my PIN anywhere?
+en	He was so kind as to lend us some money.
+en	My card payment is being declined and I've tried several times.
+en	can you enable subtitles
+en	Why haven't I gotten my new card?
+en	can you slow down your rate of speech
+en	for going to that country, do i need a visa
+en	I transferred money and it hasn't come yet
+en	He's going to borrow other books now.
+en	tell me all the ways my credit score can get hurt
+en	Is there milk?
+en	go to nytimes dot com
+en	What time is the meeting tomorrow?
+en	I think there has been a mistake with my transfer
+en	Tom and Mary said they were glad that John didn't do that.
+en	I'm locked out of my account as I can't remember my code, what do I do now?
+en	I think that Tom still needs to do that.
+en	help me find a roundtrip flight for may 7th through the 20th from pittsburgh to chicago
+en	That isn't much fun.
+en	tell me what my state taxes are
+en	add a wrist watch to the shopping list
+en	Haven't we met somewhere before?
+en	arrange a meeting room for 9am on friday
+en	is there are limit of carry ons for my flight with aer lingus to cork
+en	what kind of interest am i getting from my bank of america checking
+en	atm refused to give me money
+en	what is the stock information of walmart
+en	What information do I need to see my source of money?
+en	Why am I being charged for transfers? Are they not free?
+es	El hombre nace pecador.
+es	quiero que se silencie
+es	El subjuntivo del español no es difícil, pero el subjuntivo del inglés puede serlo.
+es	Ahora no tengo trabajo.
+es	el trece de junio es un día de resultado electoral por favor configúrelo
+es	Ella era la más brillante y alegre de todos los presentes.
+es	El pueblo berebere que jamas conoció el Islam es el pueblo guanche.
+es	dame un tutorial de cocina
+es	En la empresa, están reubicando al personal en sus anteriores puestos de trabajo.
+es	María quería ser cantante cuando era pequeña.
+es	«No puedes responder mi pregunta con una pregunta.» «¿Por qué no?»
+es	qué está haciendo luis tosar en estos días
+es	Tom no me echó la culpa.
+es	el tráfico es fluido en este momento
+es	Solo porque nunca has escuchado esa palabra no quiere decir que no existe.
+es	Esto es muy aterrador.
+es	Eres mi enemigo.
+es	Ella es una dama y espera ser tratada como tal.
+es	Las instalaciones deportivas no se corresponden con lo que se pagó por ellas.
+es	apagar el enchufe wemo
+es	¿Ellos viven en Argelia?
+es	La esposa de Tom pidió el divorcio.
+es	recuérdame cuando mamá me envíe un correo electrónico
+es	envía un correo a chelsea
+es	¿Qué opinas del reggae?
+es	¿Qué tan rápido corre él?
+es	Es un placer estar aquí.
+es	¿Llamaste al jefe ya?
+es	No cambiaré de opinión.
+es	Las lágrimas del pasado fertilizan el futuro.
+es	Tom ha estado viajando todo el año.
+es	Grecia es un país hermoso.
+es	Pare de tirarse pedos.
+es	De repente, ambos comenzaron a cantar.
+es	He fracasado otra vez.
+es	Dicen que ordeñan a los pollos y que las vacas ponen huevos, pero no te lo creas.
+es	Tom no sabe por qué María le tiene miedo.
+es	Ellos no querían que Mary muriera.
+es	¡Te vas a caer!
+es	Soy un héroe.
+es	Floyd es un poco loco.
+es	Creo que aún necesitamos unas cuantas más.
+es	Tom no quiere vivir en Boston por más de un año.
+es	Yo sé conducir un coche, pero Tom no.
+es	¿Por qué queréis hacer esto?
+es	Llevo buscándolo toda la mañana.
+es	Mañana hará bueno.
+es	hay algún correo nuevo para mí hoy
+es	Este es el mejor restaurante de kushikatsu en Osaka.
+es	Él trata bien a sus empleados.
+es	dame el horario de los eventos de hoy
+es	Tú eliges, podemos hacerlo por las buenas o por las malas.
+es	Pon hielo sobre tu pierna izquierda.
+es	¿Por qué Tom está en la casa?
+es	No quería que las cosas acabaran así.
+es	No sabía dónde estabas.
+es	La fotografía fue descubierta en el siglo XVIII.
+es	Una vez que el avión haya despegado te sentirás mejor.
+es	Miró callada por la ventana.
+es	Mi padre se opuso a que fuera al concierto.
+es	Tom tiene muchas buenas ideas.
+es	Compré un caballo.
+es	enumerar los artículos en mi lista de compras olly
+es	¡No me hagas un interrogatorio!
+es	Tiene una pregunta.
+es	No se puede agradar a todos.
+es	No se llevaban bien.
+es	Mi padre es demasiado terco para admitir sus errores.
+es	En casa llena, presto se guisa la cena.
+es	¿Dónde está la goma?
+es	¿Duele?
+es	¿Pero qué harás si no viene?
+es	No quiero oírlo.
+es	Fue cogida en flagrante en el robo de un collar.
+es	No, no tengo hambre.
+es	¿Cuál es el significado de este dicho?
+es	El dibujo está defectuoso.
+es	despiértame cada semana a las siete de la mañana
+es	No respondiste la pregunta.
+es	No sé cuándo pasaré a visitarte.
+es	hay huevos en mi lista de compras
+es	cuándo es mi próxima cita con el doctor janeiro
+es	Usted come fruta.
+es	No tengo mucho conocimiento de física.
+es	Arregla.
+es	¡El circo de los fenómenos llegó a la ciudad!
+es	Casi se murió de risa.
+es	¡Me equivoqué!
+es	Estás disfrutando, ¿no?
+es	Hay un problema con el motor.
+es	¿Ella se ha ido?
+es	¿Pero es cierto que nunca se te había ocurrido antes?
+es	A los sentimientos no les importan los hechos.
+es	Necesito la ayuda de Tom.
+es	Me engaño.
+es	"¿Compró un reloj?" "Sí, lo compró."
+es	Corrija la perspectiva de este dibujo.
+es	Él tiene dificultad para aprender.
+es	Ella no respondió a todas las preguntas.
+es	Ellos no confían en Tom.
+es	Soy de Roma.
+es	Era un inútil.
+es	El accidente fue muy grave.
+es	que hora es en españa
+es	necesito organizar una reunión con clara mañana alexa
+es	Me gusta la música y el inglés.
+es	Iremos después del almuerzo.
+es	Entonces tenemos un problema...
+es	Pero no lo puede hacer.
+es	Bueno, a las nueve suena perfecto.
+es	toca las últimas canciones de manolo garcía
+es	Hubo que llamar al fontanero porque el grifo goteaba.
+es	Ayer recibí una carta en inglés.
+es	Le pediré a Tom que te vea mañana a las tres en punto.
+es	Tom cortó la torta con un cuchillo nuevo que Mary le había regalado.
+es	¿Por qué los estadounidenses comen pavo en el día de Acción de Gracias?
+es	¡Hola guapa!
+es	Pensé que valía la pena intentarlo.
+es	¿Sabes contabilidad?
+es	Mi perro adora pillar las ruedas de los autos.
+es	por favor muestra el correo que fue enviado esta mañana a las diez a. m.
+es	Déjate de chismorreos intrascendentes y haz algo útil.
+es	Él reconoce el peligro.
+es	Él intentó hacer feliz a su esposa, pero no pudo.
+es	Yo colecciono muñecas de diferentes países.
+et	Mul on veel palju õppida.
+et	Palju see maksab?
+et	Ma olen sotsiaaltöötaja.
+et	Meie kool asub jaama lähedal.
+et	Koer haugub.
+et	Milles probleem on?
+et	Ma kirjutan raamatut.
+et	Ma vihkan selliseid mehi.
+et	Palun joo teed.
+et	Isa peksis teda.
+et	Ma mõtlesin sama asja.
+et	Kas sa kuuled?
+et	Millal küll see lõppeb?
+et	Ta rääkis hästi jaapani keelt.
+et	Toomas on sünnist saati elanud Bostonis.
+et	Graham Greene on üks mu lemmikkirjanikke.
+et	Proovime.
+et	Tom tahab aidata.
+et	Mul on hea meel, et Tom nõustus seda tegema.
+et	Ma sinu asemel ei räägiks Tomiga enam.
+et	Tal on külm.
+et	Kas ahvid võivad valetada?
+et	Kass nägi lindu.
+et	Tomil on maja Bostonis. Tal on ka maja Chicagos.
+et	Ta andis oma pojale natuke raha.
+et	Sina oled inimene.
+et	Mis on probleem?
+et	Sinu koht on siin.
+et	Kas see ei tundu sulle kummaline?
+et	Kas sa räägid eesti keelt?
+et	See probleem on ikka veel lahendamata.
+et	Kas on okei, kui veedan öö sõbra juures?
+et	Kõik inimesed on võrdsed.
+et	Midagi halba hakkab juhtuma, ma tunnen seda.
+et	Ma jään ülehomseni.
+et	Tom näeb välja nagu oleks ta purjus.
+et	Tom on arusaadavalt uudishimulik.
+et	Las ma vaatan mis me teha saaksime.
+et	Kristus on üles tõusnud!
+et	Tom ei rääkinud Maryle kõike.
+et	Tom tahab raamatuid osta.
+et	Mul on palju unistusi.
+et	Kes on parem autojuht?
+et	Kas te räägite eesti keelt?
+et	Mul on täna hea tuju.
+et	Täna lugesin päevalehte ja leidsin sealt ühe väga huvitava artikli.
+et	Palun tule mind aeg-ajalt vaatama.
+et	Tom teab minust kõike.
+et	Ta toppis riiuli tihedalt raamatuid täis.
+et	Tom seletab seda sulle.
+et	Jää praegu siia.
+et	Alice on minu ema.
+et	Ma elan Jaapanis.
+et	Ma oleksin pidanud ei ütlema.
+et	Kus on lähim metroojaam?
+et	Sa võid selle kaasa võtta.
+et	Tom ei söö nii palju kui Mari.
+et	Nad läksid lõunat sööma kallisse restorani.
+et	Mul on hea meel, et te kaks jälle sõbrad olete.
+et	Mul on kalaluu kurgus kinni.
+et	Ma arvasin, et sul juba on üks.
+et	Meil oli vaja aega.
+et	Tomile ei meeldi, kuidas Mary naerab.
+et	Kaua ma pean siin olema?
+et	Ära küsi, miks. Lihtsalt tee seda.
+et	Ta koputas uksele.
+et	Väljas on ilus ilm.
+et	Tomi jalg paraneb.
+et	Kas sa hoiaks seda minu jaoks?
+et	Ostsin selle kohalikust poest.
+et	Leedu on Euroopa Liidu liige.
+et	Lapsed on meie elu lilled.
+et	See on elu tõsiasi.
+et	Mu inglise keele õpetaja soovitas mul lugeda need raamatud.
+et	Kas sa oled haige?
+et	Mulle ei meeldi ujuda.
+et	Me ei vaja seda enam.
+et	Kas soovite seda proovida?
+et	Kus on hotell?
+et	Baudelaire'i luule on suurepärane.
+et	Ma olin seal.
+et	Tahaksin laenata umbes kolmsada tuhat dollarit.
+et	Tahaksin teda näha.
+et	Kas sa õlut jood?
+et	Me räägime hiljem.
+et	Ma ei saa süüa.
+et	See ei olnud hea kogemus.
+et	Huvitav küsimus jäi vastuseta.
+et	Ma tegelen Tomiga ise.
+et	Ma pole alati pühapäeviti kodus.
+et	Ma olen vana naine.
+et	Ma võtan esimese vahetuse.
+et	Uuendasin tarkvara uusimale versioonile.
+et	Ma jäin väga uniseks.
+et	Vaata sõnavara, millele me vajame lauseid.
+et	Lucy on ameeriklane.
+et	Kas teil on inglise sõnastik?
+et	Koerad hauguvad.
+et	Minu linn on mere ääres.
+et	Olen romaani oma emakeelde tõlkinud.
+et	See on laul.
+et	Ma tean, et sa usud mind.
+et	See on esimene lennuk, mis uues lennujaamas maandub.
+et	Selle bussipeatuse ees kunagi oli restoran.
+et	Kes saab seda vältida?
+et	Saatsin emale sõnumi.
+et	Kuhu sa lähed?
+et	Kuidas sul täna õhtul läheb?
+et	Tule, Tom. See on lõbus!
+et	Kao ära.
+et	On kolmas oktoober.
+et	Sa unustasid ta nime, kas pole?
+et	Eile kohtasin su õde. Ta on väga tore daam.
+et	Ta on rikas, noor ja nägus.
+et	Milliseid keeli Egiptuses räägitakse?
+et	Kes nad on?
+et	Tom vajab riideid.
+et	Mida me süüa teeme?
+et	Mulle ei meeldi sellised naljad.
+et	Varesed on mustad.
+et	Tom läks sigarette tooma.
+et	Mida sa peaksid tegema?
+et	Nägemiseni!
+et	Ta tuleb.
+et	Sa oled nüüd mees.
+fa	من تنها به آمارهایی باور دارم که خودم دستکاری کرده‌ام.
+fa	یک خواب راحت احساس بهتری به من داد.
+fa	یک بلیط قطار به نکا بگیر
+fa	یک آشپز خوب یک پزشک خوب است.
+fa	انقراض قسمتی از تکامل است.
+fa	میتونم با استاد صحبت کنم؟
+fa	او تجربه وافر دارد.
+fa	منظومهٔ شمسی ما پیوسته در حال حرکت است.
+fa	قیمت سهام اپل چقدر است
+fa	در فرانسه به فرانسوی صحبت می کنند.
+fa	یک نسخه صوتی از کتاب لی لی و مادرشوهر برای من پیدا کن و آن را پخش کن
+fa	نبرد کبک یک نقطهٔ عطف در جنگ بود.
+fa	ستیزه‌جویان امروز خودکامگان فردا هستند.
+fa	خنده به زندگی طول عمر می‌بخشد.
+fa	جولیا آملیا را نمی‌بیند.
+fa	به این بپیوند
+fa	من پیشنهاد می کنم که الآن ما یک مکث کوچک داشته باشیم.
+fa	یک دانا از دشمنانش بهتر استفاده می‌کند تا یک نادان از دوستانش.
+fa	زیر لب چیزی می گفت.
+fa	چرا من این کار را کردم؟
+fa	دیدیمِتان.
+fa	خواهرم برایم یک عروسک زیبا درست کرد.
+fa	یک حافظهٔ خوب یک موهبت الهی است. قابلیت فراموش کردن غالباً یک موهبت الهی حتی بهتر است.
+fa	زنگ هشدار را برای نه صبح در تعطیلات آخر هفته تنظیم کن
+fa	رای دادگاه، بیان قانون است.
+fa	میتونم چند تا افشین گوش بدم
+fa	او نمی خواهد واقعیت را ببیند.
+fa	بسیاری از کلمات انگلیسی ریشهٔ لاتینی دارند.
+fa	لیست دوستانم را بیاور
+fa	آن‌ها در باغ بزرگ، مرکبات پرورش می‌دهند که میوه‌هایی آبکی و سرشار از ویتامین هستند.
+fa	من از باب تقاضای کمک کردم.
+fa	اون با تاکسی رفت موزه.
+fa	خورشید در غرب غروب می‌کند.
+fa	دولت از هر سو تخت انتقاد است.
+fa	هرگونه امیدی از دست رفت.
+fa	ما استرالیائی هستیم.
+fa	برای بازی کردن زمان بگذار، این رمز جوانی جاودان است.
+fa	این دقیقا همان چیزی است که تام به من گفت.
+fa	او مانند یک خر یکدنده است.
+fa	من نمی‌توانم آلمانی حرف بزنم.
+fa	زندگی یعنی عمل.
+fa	آخرین اخبار آدم‌ربایی در اصفهان را بگیر
+fa	او خیلی حیله گر است.
+fa	باید مواظب آب راکد بود.
+fa	وقتی که پسربچه بود، بازیگوش بود.
+fa	ما در دفترخانه ملاقات کردیم.
+fa	او یک طبیب است.
+fa	باید کاری کرد!
+fa	هر چند سال یکبار انتخاباتی نمادین در ایران برگزار میشود ولی در عمل حکومت ایران یک رژیم دیکتاتوری است.
+fa	شماره تلفن یاس
+fa	او راه می رفت و صحبت می کرد.
+fa	صلحی که ما امروز داریم، نتیجه مذاکرات طولانی صلح است.
+fa	دیگر تمایلی به صرف غذا در غذاخوری مدرسه ندارم.
+fa	چه چیزی در تقویم فردای من است
+fa	کوه دماوند چقدر ارتفاع دارد
+fa	یک نویسندهٔ خوب به موهبت معرفی سادهٔ چیزهای پیچیده نیاز دارد.
+fa	برای بعضی، تحمل مترادف ضعف است.
+fa	محل مغازه را به من مشخص کن
+fa	نمی تونم بهش برسم.
+fa	انسان دوبار در یک چاله نباید بیفتد.
+fa	با آگاهی تردید افزوده می‌شود.
+fa	من نتوانستم خشم خود را مهار کنم.
+fa	راهی بجز زندگی کردن و ادامه حیات برای بشر وجود ندارد.
+fa	جین یک فرم درخواست پر کرد.
+fa	خیلی خسته‌ام
+fa	در گوشه خودش، آدم شجاعی است.
+fa	این آواز مرا شادمان می‌کند.
+fa	این آهنگ رو یادت باشه
+fa	هر شوخی خوب یک جنبهٔ جدی دارد.
+fa	موریانه‌ها گاهی به عنوان "مورچه‌های سفید" معرفی می‌شوند.
+fa	یک خر دوپا می‌تواند ژنرال شود و خر بماند.
+fa	به این ترتیب، پول در گردش کم می‌شود و نوسان قیمت فروکش می‌کند.
+fa	لازم نیست معذرت‌حواهی.
+fa	من رنگ قرمز دوست دارم برای خانه من ان را تغییر بده
+fa	شتر دیدی ندیدی.
+fa	داری من را کجا می‌بری؟
+fa	روح یک ملت در زبانش زندگی می‌کند.
+fa	تصحیح، هیچ وقت از تالیف آسان تر نیست.
+fa	ایا بچه می خواست با گربه ها با زی کند؟-بله بچه با گربه ها می خواست با گربه ها با زی کند.
+fa	او به حبس ابد محکوم شد.
+fa	هر چه زودتر، بهتر .
+fa	طبق قوانین مشخصی رایانه ها میتوانند اطلاعات خود را در اختیار دیگر رایانه ها قرار دهند یا از اطلاعات آنها استفاده کنند.
+fa	عشق، ققنوسی است که به دام نمی افتد.
+fa	او یک سابقهٔ جنائی دارد.
+fa	این ایدهٔ یک ناوارد است.
+fa	او همیشه چترش را گم می کند.
+fa	سخن پراکنی دربارهٔ این ماجرا مجاز نیست.
+fa	امی می خواهد چیزی نو بپوشد.
+fa	زیبایی در اصالت است نه در ظاهر.
+fa	مرد آب می‌نوشد.
+fa	او گریان جواب داد.
+fa	جای یک کارمند مرد را به یک کارمند زن دادن؟
+fa	نظامی گری، خشونت و مدیریت سوء منابع ملی، مخالفت های وسیعی را ایجاد کرده است.
+fa	والدینم مرا درک نمی کنند.
+fa	تعریف خستگی ناپذیر را برایم پیدا کن
+fa	یک لحظه غفلت، یک عمر پشیمانی.
+fa	اوولی فایل ضبط شده بعدی را پخش کن
+fa	همه رفتنی ایم و گیتی سپنج / چرا باید این درد و اندوه و رنج؟
+fa	بهتر است ترس داشت تا امید داشت.
+fa	بعضی آدمها از هوش خود برای ساده سازی استفاده می‌کنند، بعضی برای پیچیده سازی.
+fa	هنوز کار بسیاری دارم.
+fa	هیچ یک از دو خواهرم ازدواج نکرده اند.
+fa	این شاپو به من نمی‌آید.
+fa	هیچ ماهی بدون خار و هیچ آدم بدون خطا نیست.
+fa	از چه کشوری آمده‌اید؟
+fa	او دیگر آن زن شادی، که قبلاً بود نیست.
+fa	زندگی با احساس گناه ناشی از کاری که کرده بود، برای تام تقریبا غیر قابل تحمل بود.
+fa	مشغول نگاه کردن به تابلو است.
+fa	مشکلات را به بوته‌ی فراموشی نسپار، حل‌شان کن!
+fa	اولین فیلم مورگان فریمن چه بود
+fa	او با من در اداره کار می کند.
+fa	من نمی‌دانم، که چطور باید از شما تشکر کنم.
+fa	به غیر از چند اشتباه، ضرب تو در حد کمال است.
+fa	کودکان بیشتر به الگو نیاز دارند تا سرزنش.
+fa	بچه‌ام هنوز نمی‌تواند حرف بزند؛ فقط گریه می‌کند.
+fa	از این جا تکان نخورید.
+fa	سالگرد ازدواج علی
+fa	او می خواهد تا حد ممکن به عقاید مردم احترام بگذارد.
+fa	ما جهت کل گیتی صلح آرزو می نمائیم.
+fa	مصالحهٔ بین مذاهب،‌ پایهٔ صلح جهانی است.
+fa	احتیاط فرزند ارشد دانایی است.
+fa	من فقط یک نوع دیکتاتوری را می‌شناسم، دیکتاتوری قانون.
+fa	سالگرد ازدواج من چقدر نزدیک است
+fa	آنرا روی دستگاه من وارد کن
+fa	کوالاها ناف ندارند.
+fi	Voit etsiä minut!
+fi	Et voi mennä nyt.
+fi	Ymmärrän hänen näkökantansa tavallaan.
+fi	Ne lapset poimivat nuo narsissit opettajalleen.
+fi	Nancy näyttää väsyneeltä.
+fi	ok google vaimenna ääni kaiuttimissa ole hyvä
+fi	Narsissit sisältävät myrkyllistä alkaloidia, joka saattaa olla jopa tappavaa suurina määrinä nautittuna.
+fi	Ahneus on aina nälkäinen.
+fi	Meros ei varmasti ole valehtelija.
+fi	vaihda väri vaaleasta tummaksi
+fi	Haluamme luonnolliselta kuulostavia käännöksiä, emme suoria sanasta sanaan -käännöksiä.
+fi	Käyttäydy niin kuin mies.
+fi	Minkälainen aikataulu sinulla on tänään?
+fi	aloita elokuvien soundtrackit listani
+fi	haluaisin cappuccinon kiitos
+fi	Ne pitävät kertomuksista.
+fi	Tarvitsen 30 päivää lisää maksaakseni.
+fi	Luulin, että sinä aioit puhua siitä Tomin kanssa.
+fi	onko ensi keskiviikolle mitään tapaamisia
+fi	He kättelivät.
+fi	He jäivät jumiin.
+fi	Lue tämä kohta.
+fi	Se tekee neljä kruunua, kiitos.
+fi	Se on lukittuna.
+fi	En näe ketään.
+fi	Kasvoi maahan marjanvarret, kukat kultaiset keolle; ruohot kasvoi kaikenlaiset, monenmuotoiset sikesi. Ohra on yksin nousematta, touko kallis kasvamatta.
+fi	Nousi siitä Väinämöinen jalan kahen kankahalle saarehen selällisehen, manterehen puuttomahan.
+fi	Tomilla oli iso mustelma otsassaan sen jälkeen kun hän käveli päin ovea.
+fi	Tomilla ei ole koskaan tylsää. Hän käyttää kaiken vapaa-aikansa kääntämällä virkkeitä.
+fi	Mihin aiot mennä lomallasi?
+fi	mikä on tämän viikon sää ennuste
+fi	Minulla on valtavia ongelmia.
+fi	Matkustatko yleensä yksin?
+fi	»Miten lasketaan englanniksi neljään?» »Vanttuut riippuu.»
+fi	haluan tietää että voinko lisätä ylimääräisen tavaran ostos listaani
+fi	Oletko koskaan nähnyt oravaa?
+fi	Ennemmin tai myöhemmin poliisit nappaavat sinut.
+fi	avaa kirjat ja toista brains book kappaleesta yhdeksän
+fi	Hän heitti minut ulos talosta.
+fi	Hän lähti sorsastamaan.
+fi	Hänellä ei ollut rahaa joten hän ei voinut ostaa ruokaa
+fi	Tomi ehdotti, että tapaaminen siirrettäisiin seuraavalle maanantaille.
+fi	Liisan kesämökki on kuulemma palanut.
+fi	poista kaikki tapahtumat kalenterista
+fi	Tuo tyttö näyttää äidiltään.
+fi	Eilen menin Tukholmaan.
+fi	oletko onnellinen
+fi	Asia on loppuun käsitelty.
+fi	haluaisin sinun muistavan että pidän tästä kappaleesta
+fi	Ei kaikki ole kultaa mikä kimaltaa.
+fi	Yllätyin kun Tom sanoi, että hän oli aikeissa opiskella ulkomailla.
+fi	Tomin käyttäytyminen ei ollut hyväksyttävää.
+fi	Jätän sinut rauhaan.
+fi	Nyt mikään ei voi pysäyttää meitä.
+fi	Minulla on ystävä, joka asuu Sapporossa.
+fi	Se ei ole meidän ongelmamme.
+fi	Miksi sinä kutsut isääsi kotona?
+fi	tämä on hyvä laulu
+fi	Työkaverini epäilee saaneensa koronatartunnan.
+fi	Hyvää huomenta, Maaria.
+fi	Tom pitää minua hulluna.
+fi	Kukapa ei rakastaisi Tomia?
+fi	Hän ei yhtään hillinnyt kiukkuaan.
+fi	Minun tietääkseni hän on syntynyt Italiassa.
+fi	Lääkäri tarkasti potilaan pulssin.
+fi	Mistä sinä tuon ostit?
+fi	aktivoi eri valo väri
+fi	Hän haluaa käydä kävelyillä yksin.
+fi	selvitä brad pittin ikä
+fi	Tommi piileskelee sohvan takana.
+fi	Syötkö usein ulkona?
+fi	Tarkista saapuneet viestisi.
+fi	Katto antoi periksi lumen painon alla.
+fi	Passportu on hyvin onnekas ihminen.
+fi	Miksi et edes käynyt Saksassa?
+fi	Osaisinpa mä lasketella noin.
+fi	kerro mitä siellä listalla on
+fi	Aurinko laski juuri horisontin taa.
+fi	toista minun kuntosali soittolista
+fi	määrittele inflaatio ja selitä sen vaikutukset talouteen
+fi	Tomi sanoi sinun juuri syöneen.
+fi	Voit soittaa minulle milloin tahansa.
+fi	Sen tavaratalon edessä on kirjakauppa.
+fi	Onko meillä varaa siihen?
+fi	Liiku!
+fi	Milloin lumi sulaa?
+fi	En malta.
+fi	Kirsikka kukkii huhtikuussa.
+fi	lähetä sähköposti assistentilleni klaaralle että kaikki tapaamiset perutaan huomiselta
+fi	onko mitään tapahtumia suunniteltuna seuraaville kolmelle kuukaudelle
+fi	Olen käynyt Lontoossa.
+fi	Älä puhu ruoka suussa!
+fi	Tomi ei pidä siitä.
+fi	Miksi on välttämätöntä ratkaista konfliktit?
+fi	onko paljon liikennettä
+fi	näytä minulle konsertit kajaanissa
+fi	muistuta minua joka vuosi tällä päivämäärällä
+fi	En voi tulla takaisin siihen kreivikuntaan.
+fi	Miksi olet niin pöyhkeilevä?
+fi	kerro minulle päivämäärä
+fi	Voinko valokuvata täällä?
+fi	En usko Tomin tehneen sitä tahallaan.
+fi	nosta valaistusta
+fi	lisää tämä listalle
+fi	Voinko sovittaa tätä villapaitaa?
+fi	Mitä? En kuule mitä sanot.
+fi	voiko kotipizza tilata kotiin
+fi	Ala.
+fi	Bob veloittaa ruohonleikkuusta kolme dollaria tunnilta.
+fi	haluan kuunnella mahtavaa musiikkia
+fi	tuleeko huomenna lunta
+fi	Todellako?
+fi	Jumala, suojele Ukrainaa. Anna meille voimaa, uskoa ja toivoa. Isä meidän, isä meidän... Aamen.
+fi	Mää tarvin paprua.
+fi	Voit mennä sinne.
+fi	millainen on sää nyt
+fi	Hänellä on uskomattoman arvokas sormus.
+fi	Emme pysty tekemään tätä ilman heitä.
+fi	Kivi putosi hänen sydämeltään.
+fi	Sinä olet laiskamato.
+fi	Hän aprikoi hetken kysymystä.
+fi	Otin avioeron.
+fi	Sen vanhemmat rakastaa mua.
+fi	Haluaisin tulla, mutta minun on luettava ylioppilaskirjoituksiin.
+fi	haluan lisätä sähköposti osoitteeni
+fr	Es-tu prête à t'y mettre ?
+fr	olly peux-tu me rappeler de sortir les poubelles mardi
+fr	Je connais le père de cette fille.
+fr	Lorsque tu joues sous contrôle du temps, rappelle-toi que tu combats la montre ainsi que ton adversaire.
+fr	Tom est passé tout à l'heure.
+fr	Nous avons manqué notre avion à cause de l'embouteillage.
+fr	réserve un billet de train pour boston demain
+fr	Je viendrai vous rendre visite demain chez vous.
+fr	Mains chaudes et cœur froid se moquent de bien des gens.
+fr	j'ai besoin de faire une liste
+fr	Ce sont les difficultés de la société.
+fr	Il l'exposa délibérément au danger.
+fr	Mais il a fallu quand même les convaincre.
+fr	Pars maintenant !
+fr	Je n'ai pas beaucoup progressé.
+fr	Les canons ne se turent que le soir.
+fr	Il a besoin de s'exercer.
+fr	Vous êtes pressés d'aller à Béjaia.
+fr	Tous les Finnois aiment leur langue.
+fr	Les panneaux solaires nous ont aidés à absorber une partie de la hausse du prix de l'électricité.
+fr	La marche est un bon sport.
+fr	Il n'a pas d'intérêt pour quelque sport impliquant un travail d'équipe ou des réponses rapides à d'autres joueurs.
+fr	Te voilà en Europe !
+fr	C'est une route sinueuse.
+fr	trouve moi un uber
+fr	J'ai trouvé porte close.
+fr	installer une entreprise de transformation alimentaire dans notre maison présente des avantages et des inconvénients
+fr	Nous partîmes de conserve.
+fr	j'ai besoin d'un rappel à deux cents tous les jours pour vérifier ma mère
+fr	Je refuse toute forme d'injustice faite aux femmes, quel que soit le pays, la culture, ou le prétexte invoqué.
+fr	Je sais que vous avez des choses plus importantes à faire.
+fr	Ça va comme sur des roulettes.
+fr	ai je reçu un e-mail de rohit
+fr	C'est sans espoir.
+fr	Elle aime la soupe plus que la pizza.
+fr	Pise est connue pour sa tour oblique.
+fr	Tu n'es pas assez vieille pour avoir un permis de conduire.
+fr	augmente le volume s'il te plait
+fr	Si le soleil s'éteignait, toute vie mourrait.
+fr	Je ne fais pas dans la drogue.
+fr	Elle est à la recherche d'investisseurs pour financer son idée.
+fr	La mucoviscidose est une maladie génétique qui tue très jeune.
+fr	est le dix-huit un lundi ou un dimanche
+fr	Celui qui possède un « pourquoi » peut supporter tous les « comment ».
+fr	qui m'a envoyé un e-mail récemment et à propos de quoi ont-ils envoyé un e-mail
+fr	Ça n'aide pas !
+fr	À combien estimes-tu l'audience ?
+fr	Quand la réunion va-t-elle commencer ?
+fr	Au cas où tu te sentirais seule, appelle-moi !
+fr	Tu m'accompagnes à la ville.
+fr	Traitez les plantes aussi gentiment que vous traiteriez un bébé.
+fr	quel temps fait il dehors
+fr	J'ai encore des devoirs à faire.
+fr	Il sait interpréter les rôles.
+fr	atténuer les lumières
+fr	est-ce qu'il fait tempête en ce moment
+fr	quel jour est le réveillon du nouvel an cette année
+fr	Son espièglerie lui joue des tours.
+fr	N'interrompez jamais votre ennemi lorsqu'il commet une erreur.
+fr	Je pense que je suis juste fatigué.
+fr	L’expérience ratée des marocains nous enseigne à ne pas faire la même erreur si nous voulons aller de l'avant.
+fr	Tu aimes vraiment vivre dangereusement.
+fr	donne-moi le détail de la météo le quinze mars
+fr	Nous avons déjà déjeuné.
+fr	Ma mère est toujours occupée.
+fr	Était-il réel ou juste une imagination ?
+fr	que se passe-t-il le quatre décembre
+fr	olly je veux écouter la radio
+fr	C'est vraiment nul !
+fr	Tu voulais une voiture, n'est-ce pas ?
+fr	Attachez vos ceintures.
+fr	Vous les leur avez partagées.
+fr	Certains Allemands travaillent pour seulement un euro de l'heure.
+fr	Nous avons peint la porte en vert.
+fr	mets en silencieux pendant un jour
+fr	Je ne les recalcule pas.
+fr	Mennad est encore sans emploi.
+fr	Cela fait longtemps que nous les cherchons.
+fr	Aidez-moi à trouver une cravate qui va avec cet ensemble.
+fr	Tom est dans le grenier.
+fr	faire du café
+fr	Les cuisiniers sont coiffés d'une charlotte.
+fr	Tu n'es pas obligé de faire cela.
+fr	L'un est rouge, l'autre est blanche.
+fr	Yoko s'intéresse à la philatélie.
+fr	L'Afrique est un continent.
+fr	Tout le monde éclata soudain de rire.
+fr	Tu as l'air très satisfait.
+fr	uber
+fr	Nous sommes prêtes à vous suivre partout.
+fr	Tu as appelé ton fils.
+fr	Il se tint près d'elle et essaya de la protéger du typhon.
+fr	Je suis content de votre visite.
+fr	quoi de neuf sur itunes
+fr	Marie poursuit actuellement ses recherches sur la pédagogie et la didactique des langues étrangères.
+fr	Le feu qui s'est déclenché la nuit dernière a été jugé être un incendie volontaire.
+fr	Je n'aime pas écrire les chiffres.
+fr	Elle était incroyablement belle.
+fr	De quoi avez-vous besoin ?
+fr	Tom a toujours des sentiments pour Mary.
+fr	On mange ensemble un de ces jours ?
+fr	Le yaourt maison commence à cailler.
+fr	Ne va pas croire que tu es le centre du monde !
+fr	Vous pouvez éteindre la télé.
+fr	L'anesthésiste est-il présent ?
+fr	Je voudrais vous demander un service.
+fr	L'éthique de la terre de Leopold étend la communauté morale à l'écosystème entier.
+fr	Je me lève toujours très tôt pour aller faire un jogging avant de travailler.
+fr	Je vous ai vu passer devant chez moi ce matin.
+fr	olly tweet walmart et leur dit que leur service client est horrible
+fr	J'aime ce parfum.
+fr	Elle lança des insultes à son mari.
+fr	regarde dans la boîte de réception si il y a de nouveaux mail de sarah
+fr	envoie un e-mail à donna plans aujourd'hui
+fr	Sa tête était ornée d'un chapeau.
+fr	convertir deux mille trois cent trente de t.m.g plus quatre cent trente à t.m.g deux heures
+fr	Pourquoi es-tu si maladroit ?
+fr	Chaque instant de notre vie est irremplaçable.
+fr	Notre société actuelle est profondément malade et va encore continuer à devenir de plus en plus malade de l'intérieur.
+fr	Ce sont les problèmes de la vie qui nous font vieillir.
+fr	Il est bien meilleur que moi en tant qu'homme d'affaires.
+fr	J'ai tondu la pelouse la semaine dernière.
+fr	Tom et Marie vivent au-dessus de leurs moyens.
+fr	Il a eu un été difficile.
+fr	Je soutiens ta proposition.
+ga	Déan féin é.
+ga	Tá mé i bPáras.
+ga	Is turasóir mé.
+ga	Níl mo choinsias glán.
+ga	Tá sé a ceathair a chlog.
+ga	Tá buinneach orm.
+ga	Níl arm agam.
+ga	Ceapaim go bhfuil mé líofa as Fraincis.
+ga	An bhfaca tú mo mháthair?
+ga	Is cosúil gur smaoinigh siad ar rud éigin eile.
+ga	Iriseoir is ea é.
+ga	D'fhág sí an scoil dhá bhliain ó shin.
+ga	Íosfaidh mé an fheoil.
+ga	Tá tú i do chónaí i mBéal Feirste.
+ga	Táim ag déanamh iarrachta Béarla a fhoghlaim.
+ga	An bhfuil a fhios agat a raibh a gcinniúint?
+ga	Is iasc é seo.
+ga	Leag Lily an bord go hálainn.
+ga	Mura bhfuil a fhios agat, cé a fhios?
+ga	Nach rabhthas sásta?
+ga	An bhfuil a fhios agat conas greim a choinneáil ar cipíní itheacháin i gceart?
+ga	Bhí sé ag obair don chomhairle.
+ga	Ní ach dul ar gcúl bheag é.
+ga	Táim ag foghlaim Gaeilge go mall.
+ga	Ná déan dearmad ar riail uimhir a trí.
+ga	Úsáideann na bolgáin solais seo mearcair chun solas a chruthú.
+ga	Táimid inár n-aonar ar feadh míonna.
+ga	Tá Tomás ina chónaí i dteach beag nach bhfuil i bhfad ón abhainn.
+ga	An bhfuil Béarla aige?
+ga	Tá rothar agam.
+ga	Dia duit, a Siocágo!
+ga	Feiceann muid.
+ga	Oscail an fhuinneog.
+ga	Ní athraíonn rud ar bith ó thús go deireadh
+ga	Léigh sé an leabhar cé nár thaitin sé leis.
+ga	Ba mhaith liom dul abhaile.
+ga	Táim i ngrá.
+ga	Tá siad ag cócaireacht.
+ga	Tá mé pósta agus tá beirt pháistí agam.
+ga	Amadán is ea mo dheartháir.
+ga	Is Spáinneach mé.
+ga	Mhúch mé an ríomhaire.
+ga	A pháistí, éistígí!
+ga	Tá a fhios agam.
+ga	An maith leat cáis?
+ga	B'fhearr liom colscaradh a fháil.
+ga	Mura bhfuil a fhios agat, cuir ceist.
+ga	Clúdaigh sí seo le páipéar.
+ga	Táim ag dul go teach mo sheanmháthar.
+ga	Cad é nach raibh Tom ag iarraidh thú a fheiceáil?
+ga	Ceiliúrtar Lá Esperanto gach bliain ar fud an domhain chun comóradh a dhéanamh ar fhoilsiú an chéad leabhair ar Esperanto ar an 26 Iúil, 1887.
+ga	Shuigh sí ar an urlár agus dhún sí a súile.
+ga	Is cuid den tSeoirsia é Abcáis.
+ga	An é Seán atá ag obair?
+ga	Tá tú ag tiomáint go mall.
+ga	Ní ceist éasca é.
+ga	D’éirigh liom san obair.
+ga	Déan deifir!
+ga	Is é an buachaill sin a dheartháir.
+ga	Tabharfaidh mé dó é.
+ga	Is bean tí mé.
+ga	Fan!
+ga	Glaofaidh mé ort ag a seacht.
+ga	Ná caith cnámha ag an madra.
+ga	Tchíonn muid.
+ga	Is seantír í an Ghréig.
+ga	Is Éireannach í an cailín.
+ga	Is mór cosúil cara ná múinteoir, an múinteoir nua.
+ga	Tá mé ag tiomáint.
+ga	Nach maith leat iasc?
+ga	Úsáideann mé an ríomhaire sin.
+ga	Tá mé ag léamh.
+ga	Tá mé ag obair i siopa mo charad.
+ga	Tá oideachas maith faighte aici.
+ga	Is féidir liom a bheith neamhchlaonta.
+ga	Bhí mé sna sléibhtibh.
+ga	Aontaíonn gach duine leat.
+ga	Thréig na háitritheoirí an baile.
+ga	An bhfuil leabhar agat?
+ga	Is liomsa Máire.
+ga	Is an cluiche seo éasca é.
+ga	An bhfuil seomra agat?
+ga	Táimid ag cócaireacht anois.
+ga	Cad atá ag cuir isteach ar Tom i ndáiríre?
+ga	Bíonn sé éitheach a tabhairt.
+ga	Is Moslamach mé.
+ga	Dia daoibh!
+ga	an bhfuarthas?
+ga	Tá bratacha gach tír sa domhan agam.
+ga	Cé a bhris an buidéal?
+ga	Nach raibh a fhios agat gur cailleadh í tuairim is dhá bhliain ó shin?
+ga	Tá grá agam ar mo bhean chéile.
+ga	Briseadh an ghloine.
+ga	Rachaidh sé go hÉirinn.
+ga	Tá Leanne ina cónaí i Leicester.
+ga	Tá tú ar meisce, Tom. Isteach sa tacsaí leat! Rachfaimid abhaile.
+ga	Tá sí ag múineadh dom.
+ga	Tá brón ort.
+ga	Bhí Tom ag iarraidh mé gar a dhéanamh dó.
+ga	Léigh Lily gearrscéal.
+ga	Is as Éirinn mo mháthair.
+ga	Tá mé faoin gcrann.
+ga	Níl an grá amú choíche.
+ga	Tá mo scian géar.
+ga	Aontaím leis an ráiteas.
+ga	An bhfuil tú réidh a eitilt?
+ga	Cad atá sa tSín?
+ga	Níl sé thar mholadh beirte.
+ga	Is snámhóir mé.
+ga	Is margadh maith é seo.
+ga	Sin é an teach a bhfanaim ann.
+ga	An ndéanfaidh tú an obair nach ndearna Seosamh?
+ga	Níl aithne agam uirthi.
+ga	Is breá le Marika an Fhionnlainnis, a theanga féin.
+ga	Dia duit. Jabu is ainm dom.
+ga	An bhfuil aon fadhbanna agat?
+ga	Is as Albain na daoine a d’imigh inné.
+ga	Ní thuigim do cheist.
+ga	Ní théann an cat seo sa tóir ar na francaigh.
+ga	Tá brón orm...
+ga	Beidh do bhás gan phian.
+ga	Táim ag foghlaim Gaeilge na hAlban.
+ga	Rinne sé rud an-amaideach.
+ga	Ab é an chaoi ar shiúil tú ón mbus?
+ga	Nach bheidh tú ag teacht amáireach?
+he	אני אוהב אומנויות לחימה!
+he	אינך יכול להגשים את הבלתי אפשרי בלי לטעום את האבסורד.
+he	לא קיבלתי את המוצר בזמן שלח ציוץ למשביר לצרכן
+he	איזו בושה להעז לענות בצורה כזאת להורים שלך!
+he	שכחתי את המספר שלך.
+he	הקדשתי לזה מחשבה רבה.
+he	תגידי לי מה המבצעים הכי טובים לפיצה היום
+he	תוכלי לתאר בבקשה את האייפון שבע
+he	היא אמרה לי שהיא עסוקה בעניינים חשובים יותר.
+he	היא לעיתים קרובות מעליבה אותו בכל צורה.
+he	תום הפסיק לפתע לצחוק.
+he	הוא יכול ללכת מהר.
+he	יש לכם חוש הומור מוזר.
+he	כשלמדתי למה להקשיב, התחלתי להעריך את הג'ז המודרני.
+he	אני רוצה לבוא הביתה.
+he	הם אהבו לשחק בשלג.
+he	הייתי פה כמה פעמים השנה.
+he	כל ההתחלות קשות.
+he	היא פחדה להעיר את התינוק.
+he	מחק את אירוע הפגישה שלי לתשעה עשר במאי באחת בצהריים
+he	תום לא יודע איך לענות.
+he	אל תהיה עצוב.
+he	תום לא נראה כה מעוניין כמו מרי.
+he	צריך להיות לבד כדי לקרוא עמוד שמוצא חן בעיניך.
+he	את אוהבת ילדים, נכון?
+he	חבריך יתגעגעו אליך.
+he	קפה גורם לי לבחילה.
+he	סמסי האנדויד האבוד שלך להעלות את הווליום באחוז אחד
+he	תום אמור להיות מסוגל למצוא את מרי.
+he	צפיתי בכדור בסיס בטלוויזיה אחרי שגמרתי את שיעורי הבית.
+he	מה זה שיווק
+he	אני רוצה חדר כדי לצייר ציור בו.
+he	ניסיתי להעמיד פנים שלא אכפת לי.
+he	משחק המילים היה איום.
+he	איך מאייתים המילה ג'ירפה
+he	תזמין לי כרטיס רכבת לירושלים למחר בבוקר לפני עשר
+he	שפות מוצאות חן בעיני.
+he	תום התחיל לדבר.
+he	משאית עצרה לרוחב הכביש.
+he	תפסיק ללמוד.
+he	תום הציע שלא אשלח את המכתב שכתבתי.
+he	חייו היו אומללים מעל ומעבר לכל תאור.
+he	טום, אתה צריך עזרה?
+he	תלמידי השפה האנגלית מתבלבלים לעתים תכופות בין המילים "lie" ו-"lay".
+he	לתום יש פיתיון.
+he	תום משקר לגבי גילו?
+he	כמה זמן אתה רוצה הפעם?
+he	תשלחי בבקשה אימייל למשפחה שלי ש
+he	לגרמנים אין חוש הומור? אני לא חושב שזה מצחיק!
+he	בוא נגש לשם ונשב רגע.
+he	אני יכול לצאת עכשיו?
+he	אני אשמח לשמוע תשעים ותשע נקודה חמש
+he	למה שמישהו יעשה את זה?
+he	איך אני יכול לדבר עם אדם שאני עוד לא מכיר?
+he	אני שונא מסבאות.
+he	אחשוב על מה שעשיתי.
+he	צפצפי כשאני מקבלת אימייל מיוסי
+he	איפה הדואר?
+he	היית יוצא פטור בלי עונש לולא תום ראה אותך עושה את זה.
+he	האם זמן הרכבת למיקום רחוק
+he	אולי היה לי את היום הכי גרוע אי פעם היום
+he	התור באיצטדיון לא היה ארוך.
+he	תוסיף הרבה שמנת לקפה שלי בבקשה.
+he	יעקב הוא שמאלני.
+he	ניסיתי לסיים את האיבה.
+he	מה לדעתך צורת הממשל הטובה ביותר?
+he	אני רוצה קפה עכשיו
+he	מה שם המשתמש במייל של נועם
+he	היית צריכה לראות מה תום עשה.
+he	אני אוהב את העוגיות שלך.
+he	התאהבתי בך ממבט ראשון.
+he	כמה זמן אני צריכה להישאר כאן?
+he	תום למטה עכשיו מדבר עם מרי.
+he	אינני מחבר את המחשבים שלהם לאינטרנט.
+he	אתם עדיין מתקשים בפיזיקה?
+he	היום אני
+he	לפעמים תום מאריך בשינה.
+he	הלכת פעם לשירה בציבור?
+he	המכונית הזאת נדירה ועולה מיליונים.
+he	"הגדר את תנאיך", התבקש איש העסקים בעת הדיון על החוזה.
+he	הוא כבר הבריא לגמרי, אז הוא יכול לעבוד.
+he	היא לא עושה שום דבר אחר.
+he	תום מגדל יוני מרוץ.
+he	תום ומרי זוג.
+he	תום מטייל עם הכלב בפרק כמעט כל יום.
+he	תום עלול לא להיות מודע לסכנה.
+he	אין לכם מה לפחד.
+he	רוצה מיץ?
+he	היא היתה מאד עסוקה.
+he	לצערי, ירד גשם.
+he	אין יפנים אמיתיים בצפון אמריקה.
+he	תיכנס איתי לחדר.
+he	תזכיר לי לגבי הפגישה שלי מחר בשעה עשר בדיוק
+he	הרדיו נשבר.
+he	האם תום לבש את הפיג'מה של יוחנן?
+he	השודד מעולם לא נתפס.
+he	באיזה אזור האדם הזה מצטיין
+he	זה לא יצליח.
+he	בבקשה לתאם שעונים.
+he	זה תפל.
+he	בוסטון הוא המקום בו אני רוצה להיות.
+he	היה זה עניין של רבע שעה בלבד.
+he	בבקשה אורות פחות בהירים
+he	אטלנטיס שקעה בים.
+he	אנא התקשר אלינו כשתראה את החתול שבתמונה הזאת.
+he	מפעל זה משתמש במערכת ייצור משולבת החל מחלקים וכלה במוצרים מוגמרים.
+he	אלג'יריה נקראת בניב האלג'ירי "דזאייר".
+he	תום הוריש לבנו הרבה כסף.
+he	המהמר הפסיד לא מעט כסף.
+he	אני לא רוצה לראות אותך עוד אף פעם.
+he	מנקודת ראותו של הקניין, מחיר כונני התקליטורים גבוהים מדי.
+he	זמנים משתנים אבל טבע האדם נשאר כפי שהיה.
+he	יום וולנטין שמח.
+he	הוא טיפל בזה בזהירות מופרזת.
+he	תום רופא מצוין.
+he	אתה באמת מאמין להם שהם הולכים לסגור את בית הזיקוק סופ סוף?
+he	האם זה יהיה הוגן?
+he	באופן כללי, אומנות הממשל משמעה גריפת כמה שיותר כסף ממגזר אחד של האזרחים, על מנת לתת אותו למגזר אחר.
+he	מוטב שתתקשר אליה.
+he	טום נשדד.
+he	היום הולך להיות שמשי
+he	חבר שלי שלח לי אימייל תבדקי
+he	אתה ממש מוכשר.
+he	אינספור כוכבים נצנצו בשמיים.
+he	בחר את סוג הארוחה בין אם זה ארוחת בוקר ארוחת צהריים ארוחת ערב
+hi	हम सिर्फ़ तुम्हारी मदद करना चाहते हैं।
+hi	उसके हाथ-पैर लंबे हैं।
+hi	मेरा कैलेंडर मिटा दो
+hi	जाइए।
+hi	वह सचमुच अपने मां पर गई है।
+hi	वे कहते हैं के उनके पास कोई पर्याय नहीं था।
+hi	वे नदी में तैरती हैं।
+hi	मुझे आपको संदेश देने के लिए कहा गया था।
+hi	वह हमेशा काली काफ़ी पीता है।
+hi	वे तुम्हारा मज़ाक उड़ा रही हैं।
+hi	अगर कॉफ़ी ज़्यादा कड़वी है तो थोड़ा और पानी डाल लो।
+hi	क्या आप के पास इससे सस्ता कमरा है?
+hi	मुंह में कालिख लगाकर चला जा।
+hi	मेरे लिए कल रामपुर स्टेशन से दो सौ मील से अधिक दूर किसी भी शहर की यात्रा करने वाली रेलगाड़ी में टिकट बुक करें
+hi	कल के लिए मेरे कैलेंडर में खरीदारी जोड़ें
+hi	मैं कन्नड़ सीखती हूँ।
+hi	यह उसका हवाई जहाज़ है।
+hi	छोड़ दो उसे.
+hi	तुम्हारे पीछे कौन लगा है?
+hi	उन्होंने उन्हें उनका जैकेट हाथ में दे दिया, फिर दरवाज़ा खोला और उन्हें चले जाने के लिए कहां।
+hi	मुझे नहीं पता कि उन्हें क्या पता है।
+hi	दस दिन का पूर्वानुमान क्या है
+hi	आपको अपना पास्पोर्ट दिखाना होगा।
+hi	कृपया मेरे साथ क्रिकेट खेलें
+hi	दिल्ली से मुंबई के लिए रेल टिकट की कीमत
+hi	टॉम अंदर था।
+hi	जून के पहले सप्ताह को मेरे कैलेंडर में छुट्टी के रूप में सेट करें
+hi	मैं तुम्हें तुम्हारे होमवर्क के साथ मदद करना चाहता हूँ।
+hi	आवाज़ को ऊँचा करो ।
+hi	कृपया वॉल्यूम कम करें
+hi	मैं हर रोज़ हस्तमैथुन करती हूँ।
+hi	मैंने अभी-अभी बहुत सारी फाइलें डाउनलोड की हैं।
+hi	इस सप्ताह के मौसम के बारे में मुझे बताओ
+hi	बदल आ रहा है।
+hi	का अर्थ
+hi	कब?
+hi	पेन्सिल से लिखा है, तो तुम उसे मिटा सकते हो।
+hi	वह ऐसी चीज़ कर ही नहीं सकता।
+hi	मैं उससे ज़्यादा ताक़तवर हूँ।
+hi	बर्लिन में है।
+hi	वॉल्यूम बदलें
+hi	टॉम ने कहा की उसे नहीं लगा की गर्मी से मैरी परेशान हो रही थी ।
+hi	मैंने सड़कों की सैर कर के समय व्यतीत किया.
+hi	मेरे पैर दर्द कर रहें हैं।
+hi	इसका इस्तेमाल करो।
+hi	टॉम सबसे अच्छा है।
+hi	इस सप्ताह कौन से रिमाइंडर आ रहे हैं
+hi	कम से कम शुक्रिया तो कह सकती हो।
+hi	कोई भी तुम्हारी सहायता नहीं करेगा।
+hi	मेरे सामने उस चाकू को मत लहराओ।
+hi	निकल जाइए!
+hi	कल वह चाँद पर उतरेगा।
+hi	वह कीड़ा अभी भी ज़िंदा है।
+hi	टॉम ने मामला पूरी तरह मैरी के हाथों सौंपा।
+hi	दो लड़के कमरे से भागे निकल आए।
+hi	बत्तियाँ पूरी रात से जल रहीं हैं।
+hi	मैं ऑक्सफ़र्ड विश्वविद्यालय में विद्यार्थी हूँ।
+hi	वहां उस तरफ़ क्या है?
+hi	लगभग चार हज़ार सैनिक मारे गये।
+hi	टॉम मुझे अच्छी तरह से पहचानता है।
+hi	वे दोनों फिर से हँसें।
+hi	वह बहुत सुंदर थी।
+hi	तुम लोग कभी एक साथ खाना खाते हो क्या?
+hi	यह लेखक रूसी है।
+hi	मुझे बताओ मेरी सूची में क्या है
+hi	तुम गलती कर रहे हो।
+hi	विश्राम!
+hi	टॉम के बहुत सारे दुशमन हैं।
+hi	उत्तर प्रदेश के उपमुख्यमंत्री के रूप में किसे नियुक्त किया गया
+hi	मुझे वह फ़िल्म अच्छी नहीं लगी।
+hi	ठंड हो रही है।
+hi	आज आपके दिमाग में क्या है
+hi	जब उसके पति की मौत हो गई उसने सारी उम्मीद छोड़ दी।
+hi	मुझे रेडियो पर नवीनतम समाचार कार्यक्रम सुनने दें
+hi	प्याला सोने का बना है।
+hi	वह पढ़ाई करने के लिए विदेश गया था।
+hi	दूसरा वाला है।
+hi	नामुमकिन नहीं है।
+hi	सड़क पर गड्ढों की शिकायत ट्वीट करें
+hi	वह हमेशा शिकायत करता रहता है ।
+hi	टॉम ने इंजन को चालू कर दिया।
+hi	A B से पाँचगुना लम्बा है।
+hi	अमेज़ॅन डॉट कॉम ग्राहक सेवा से पूछें कि मैं ट्विटर का उपयोग करके अपने धनवापसी की उम्मीद कब कर सकता हूं
+hi	आज तक समाचार
+hi	आप एक कप चाय लेंगीं?
+hi	आपने उन्हें हराया है।
+hi	तो? क्या हो रहा है?
+hi	यहाँ तैरना बहुत ख़तरनाक है।
+hi	सारे पंछी उड़ नहीं सकते।
+hi	अल्लाह सबसे महान है!
+hi	दाम बढ़ गया है।
+hi	थोड़ी कॉफ़ी मिलेगी?
+hi	आज सुबह मौसम इतना खराब था कि मुझे टैक्सी लेनी पड़ी।
+hi	कल दिल्ली में मेरा एक समारोह है इसे याद दिलाना
+hi	मैं घर पर थी।
+hi	ऐसी बात नहीं है।
+hi	मेरे साथ आइए।
+hi	मैं नहीं बताने वाला।
+hi	जैसा मौसम अब है
+hi	बारह पी.एम. से चार पी.एम. के लिए मेरे अपॉइंटमेंट क्या है
+hi	अच्छी तरह से सुनो।
+hi	वे पाँच बजे चाय पीतीं हैं।
+hi	टॉम यहाँ सोमवार तक होगा।
+hi	इतनी रात को हमारे यहाँ क्यों आए हो?
+hi	जिमी से मिलिए।
+hi	मुझे आपकी कहानी सुननी है।
+hi	वह एक मेज़ है।
+hi	तुम कितने दूर जा रहे हो?
+hi	वह रहा मेरे सपनों का द्वीप!
+hi	सफाई चालू करें
+hi	वे विद्यार्थी कोरियाई हैं।
+hi	इनबॉक्स चेक करो
+hi	ज़िरी आज सुबह मर गई।
+hi	डॉक्टर ने मेरी नब्ज़ ली।
+hi	कृपया उस कर्यक्रम को हटा दें
+hi	टॉम की सुनिए।
+hi	वह मेरी सहेली है।
+hi	अरिजीत सिंह का तुम ही हो चालू करें
+hi	गोरखपुर के लिए आज का पूर्वानुमान क्या है
+hi	इस देश में चार मौसम हैं।
+hi	उसकी बीवी कैलिफ़ोर्निया से आती है।
+hi	उसने एक दिन के लिए छुट्टी ली है।
+hi	टॉम मुझे हर रोज़ बुलाता है।
+hi	इस किताब को अक्सर वयस्क पढ़ा करते हैं।
+hi	कृपया एफआरए स्टॉक की शुरुआती कीमत बताएं
+hr	Je li mačka velika?
+hr	Nisam mogao razumjeti što on govori.
+hr	To jelo je ukusnije od onoga.
+hr	Danas je Maral navršio svoju prvu godinu.
+hr	Koji je vaš omiljeni irski viski?
+hr	Volio bih te jednom upoznati malo bolje.
+hr	Moje ime je Saša.
+hr	Tom je zaboravio nahraniti Marijina psa.
+hr	Tiho sam zatvorio vrata kako ne bih probudio bebu.
+hr	Bok, ja sam Nancy.
+hr	Pozdravio nas je i otišao.
+hr	Zvučite začuđeno.
+hr	Išli smo u crkvu svake nedjelje.
+hr	Gospodin Smith je osjetljiv na takve kritike.
+hr	Želim slijediti njihove tragove.
+hr	To je jedan od najvećih ljetnih muzičkih festivala.
+hr	Imam skoro četrdeset godina i još uvijek nisam oženjen.
+hr	Ljudi nemaju novca.
+hr	Imaš li novac?
+hr	Ima li Tom mačku?
+hr	More je bilo plavo.
+hr	Studenti na razmjeni napuštaju Japan sljedeći tjedan.
+hr	Sunce je svjetlije od mjeseca.
+hr	Bol je malo popustila.
+hr	Studiraj!
+hr	Novo odjelo ti jako lijepo stoji.
+hr	Kad ćeš više naučiti?
+hr	Ona živi u maloj kući.
+hr	Tracyne naočale su izgubljene.
+hr	Liječnici gledaju rendgensku sliku.
+hr	Mora se mnogo učiti.
+hr	"Je li istina?" "Da, istina je."
+hr	Stijena visi nad morem.
+hr	Mojoj mački se sviđa moja tipkovnica.
+hr	Zašto?
+hr	Amerika se vratila!
+hr	Ono što si učinio je za pohvalu.
+hr	Koji ti je vrag?
+hr	Vratit ću se sljedeći tjedan.
+hr	Tom je svirao klavir.
+hr	Plaža je prazna.
+hr	Sva ova ksenofobija vrlo je sjebana.
+hr	Kada odlaziš?
+hr	Abuja je glavni grad Nigerije.
+hr	Dodala je mlijeko u svoju kavu.
+hr	Tom stvarno uživa gledati košarku.
+hr	Vani je poput ljeta.
+hr	To je lutka.
+hr	Dobar dan, kako vam mogu pomoći?
+hr	Zovem se Sally.
+hr	Kakva noć!
+hr	Dala nam je neke korisne informacije.
+hr	Francuski je njegov materinski jezik.
+hr	Ta knjiga nije vrijedna čitanja.
+hr	Tom i Mary uživaju provoditi vrijeme zajedno.
+hr	Probajmo!
+hr	Zagreb je glavni grad Hrvatske.
+hr	Ponestalo mi je kruha.
+hr	Imam tri psa.
+hr	Ljeto još nije gotovo.
+hr	Bio sam u bolnici prije nego što si ti došao.
+hr	Kome se smiješ?
+hr	Muškarac je ustao i zapjevao.
+hr	Mogu se poistovjetiti s ovom pjesmom.
+hr	Zajednička bijeda je podnošljivija.
+hr	Imam jednog brata.
+hr	Nije uključeno.
+hr	To ne može biti istina.
+hr	Budi ljubazan.
+hr	Ti govoriš engleski tečno.
+hr	Uvijek nosi bijelo.
+hr	Svake subote igramo nogomet.
+hr	Elbrus je najviša planina Europe.
+hr	Zna li ona da sam ovdje?
+hr	Požuri se! Nemamo puno vremena.
+hr	Umirem od gladi!
+hr	Ne znam engleski tako dobro kao on.
+hr	Brašno se pravi obično od pšenice.
+hr	Bob mi piše jednom mjesečno.
+hr	Dao mi je i novac i savjet.
+hr	Tom želi znati kad ćete biti gotovi.
+hr	Je li pojeo svoj šešir?
+hr	Jeste li to sami napravili?
+hr	Iz navike se češao po glavi.
+hr	Procjenjujem da će nam trebati dva dana da završimo posao.
+hr	Fadil je tražio drogu i novac.
+hr	Trebao bi napisati roman.
+hr	Dan esperanta obilježava se svake godine diljem svijeta u čast obljetnice objavljivanja prve knjige na esperantu 26. srpnja 1887. godine.
+hr	Kod kuće nam je ponestalo kruha.
+hr	Kakav je novi učitelj?
+hr	Dobro je što imam kći.
+hr	Sunce je otprilike milijun puta veće od Zemlje.
+hr	Sutra ujutro počinjem rano, možda bih trebao otići spavati.
+hr	Poljubi me.
+hr	Ne vježbam.
+hr	Englezi nazivaju elevatore "liftovima."
+hr	Pij svoj čaj, jer će se ohladiti.
+hr	Ajde ća!
+hr	Morala sam te vidjeti.
+hr	Izgubi se.
+hr	Žele me ubiti.
+hr	Ja sam heroj.
+hr	Svi mi živimo pod istim nebom, ali nemamo isti horizont.
+hr	Zašto misliš da bi Tom ovo učinio?
+hr	Sreo sam tvog tatu jučer.
+hr	Što Vam se dogodilo jučer navečer?
+hr	To bi mogao biti neki trik.
+hr	Hoću njegovu glavu.
+hr	Tom još uvijek izgleda iznenađeno.
+hr	Auto mog oca je nov.
+hr	Netko je došao.
+hr	Vrijedna butelja se radi od stakla.
+hr	To je besplatno.
+hr	Ovo je poslovica.
+hr	Bok!
+hr	Cijene su pale.
+hr	Tu sam jer mi je rečeno da dođem.
+hr	Izgledaš vrlo blijedo.
+hr	Gdje si slikao to?
+hr	I ne mislim da znam ono što ne znam.
+hr	Neka igre počnu!
+hr	Za razliku od mene, on čita svaki dan, ali moj je omiljeni hobi prevođenje pjesama, pa bih rekla da se oboje redovito bavimo intelektualnim stvarima.
+hr	Madrid je glavni grad Španjolske.
+hr	Prešao sam rijeku čamcem.
+hr	Nisam to htio.
+hu	Ne légy már ilyen gyerekes.
+hu	A hölgy könnyein keresztül mosolygott.
+hu	Olyan emberek, mint Tom, mindig is voltak.
+hu	Tom hol készül képeket készíteni?
+hu	milyen különbözőféle kerek tárgyak vannak
+hu	Miért tanultál franciául?
+hu	Ez az út vezet a múzeumhoz?
+hu	Az életnek szerelem nélkül egyáltalán nincsen értelme.
+hu	Ez az eszköz arra való, hogy megmérjék a vérnyomást.
+hu	Ez szabadkőműves összeesküvés.
+hu	távolítsd el a gabonapelyhet a bevásárló listámról
+hu	Nem tudok megbocsátani Évának.
+hu	Hát hallod, azért van bőr a képeden, hogy azt hiszed, ezek után még visszafogadlak.
+hu	A két oldal közé nem tehetünk egyenlőségjelet.
+hu	A kém kapcsolatot teremtett az ellenséggel.
+hu	Egy ajtóba ütköztem.
+hu	mondd meg ki volt a harminckettedik elnök
+hu	Közúti balesetek gyakrabban fordulnak elő esős időben.
+hu	kapcsold be a petőfi rádiót
+hu	Nincs időpontom.
+hu	Mindenki tudta rajtam kívül.
+hu	Én nem tudom, hogy Mária hol lakik.
+hu	Mindennek te vagy az oka!
+hu	Az öcsém elkövetett egy hibát a leckéjében.
+hu	A héten volt meló.
+hu	Sokáig fogsz még bajlódni vele?
+hu	Éva szereti, ha zajlik körülötte az élet.
+hu	Mivel kell szembenéznünk?
+hu	Az összes pénzemet neki adtam.
+hu	Feltűnik nektek valami rajtam?
+hu	- Hol voltál? - Csak az egyik barátnőmnél.
+hu	Nem leszünk ott sokáig, csak körülnézünk.
+hu	Nyomasztó a csönd.
+hu	Az egész éjszakát átbeszélgették.
+hu	Nincs értelme megjátszanod, hogy beteg vagy.
+hu	Vettem a boltban egy kalapot.
+hu	Mindent elmondott nekem.
+hu	Több idő kellett neki.
+hu	A bárányok a mezőn legelnek.
+hu	Az iskola nem ad semmilyen tudást, amit az életben felhasználhatnál saját magad előnyére; csak arra tanít, hogyan legyél jó rabszolga.
+hu	Aki tudja az egyenlet megoldását, jelentkezzen!
+hu	Nem felelhetsz meg az életben mindenkinek.
+hu	Nem kell semmit se fizetned.
+hu	Tegnap síelni volt?
+hu	Meg akarok küzdeni!
+hu	tárgyalnom kell csütörtökön a gazdasági igazgatóval
+hu	adj hozzá egy találkozót péterrel a metró megállóban az oktogonnál április negyedikén ötkor
+hu	Van lelkem.
+hu	Ne várjatok!
+hu	Tanítok.
+hu	Szeretem a brokit.
+hu	A csekk papírból készül.
+hu	Kérlek, ne légy dühös!
+hu	A félénk tanulók gyakran alacsonyabb osztályzatot kapnak.
+hu	A széles látókörű emberek tudják, hogy nincs éles különbség a valós és a nem valós dolgok között.
+hu	Ha csak nézed, már az is molesztálás.
+hu	töröld a fogorvosi időpontot jövő hétre
+hu	fel tudod tenni a szerelem lejátszási listát
+hu	nyisd meg az a.t.v. alkalmazást
+hu	hol van a kajám
+hu	Kiszökött.
+hu	A te korodban nekem már volt három gyermekem.
+hu	Nyugodtan gyere be cipővel.
+hu	Ez majomhús.
+hu	Táncolni megyünk ma.
+hu	Elaltattad a kicsit?
+hu	Hál' Istennek elment mindenki!
+hu	Hú, de jó!
+hu	Na, itt vannak.
+hu	A Nap éltető fénye nélkül nem tudnánk sokáig fenntartani civilizációnkat.
+hu	Ő fiatal, s ráadásul jóképű.
+hu	Mari próbálta zavarában elfordítani tekintetét, amikor véletlenül a bátyjába botlott, és meglátta a dákóját.
+hu	Minden lehetségesnek tűnik.
+hu	Úgy döntöttem, hogy elkezdem tanulni a kandzsikat.
+hu	Ha a macska ló volna, fel tudna ügetni a fára.
+hu	Nagyjából annyi lehet, mint én.
+hu	Mennyi időnk van, hogy befejezzük?
+hu	A győztes még nem lett kihirdetve.
+hu	közöld a kelenföldi időjárási viszonyokat
+hu	Jövőre külföldre mennék ki nyaralni.
+hu	Tom a szekrényében tartja a gitárját.
+hu	Elaludt.
+hu	A Dodgers csúfos vereséget szenvedett el a Giants-tól.
+hu	Szívesen eszem nyers sárgarépát.
+hu	budapestre kell mennem foglalj vonat jegyet
+hu	Sok időbe és sok pénzbe került.
+hu	Elhatároztam, hogy nem fogok sírni.
+hu	Vázolom az én elképzelésemet.
+hu	Megtalálta Tomit.
+hu	kérlek folytasd a hangoskönyvemet
+hu	Végignézem a reklámokat, hátha reklámoznak olyat, amire nekem szükségem lehet.
+hu	Szükségem lenne egy másikra, de most nincs pénzem.
+hu	Rómában él.
+hu	Hánytól hányig van nyitva a bank?
+hu	Hajlok arra a válaszra, hogy nem.
+hu	Kedvező fényviszonyoknál az üvegablak földönkívüli ragyogásban tündöklik.
+hu	Kétszer annyit keresek most.
+hu	A motorháztetőn szeretkeztünk.
+hu	Be kell deszkázni minden ablakot!
+hu	Látnod kellett volna Tomot futni.
+hu	Márciusban mindenfelé láthatjuk a földműveseket szántani.
+hu	Ma nem sokat haladtunk.
+hu	Van egy olyan érzésem, hogy a műsor el fog maradni, elég kevés jegyet adtak el.
+hu	Tomi egy zsák pénzt lopott el Maritól.
+hu	Szeretnék házat venni, de nem engedhetem meg magamnak.
+hu	Három vacsorát rendelt.
+hu	ismertesd a népliget domborzatát
+hu	Kennedy fegyverként beszélt az időjárás befolyásolásáról.
+hu	Látják még a forintot emberek?
+hu	Amelyik a legjobban tetszik, azt a pólót válaszd.
+hu	Elsőnek jöttem haza.
+hu	kérlek kezd újra a tótékat
+hu	Aki valahol káoszt teremt, tudnia kell, hogy termethet rendet.
+hu	emlékeztess a fogorvosi időpontomra két órán belül
+hu	Te mindent tudsz?
+hu	szeles lesz ma az idő
+hu	Német vagy, igazán?
+hu	Feltételezem, megtaláltad őt.
+hu	Tomi azt álmodta, hogy megnyerte a versenyt, meg azt is, hogy ellopták a díjat.
+hu	Egy tanár sem tudta megoldani a feladatot.
+hu	kérj egy ubert most
+hu	Hogy Tomi megtudja, a tudás fája valóban almafa-e, kézbe vette a Bibliát és nekiállt elolvasni.
+hu	95-öset tankolj!
+hu	Nagyon tuti!
+hu	Tevékenységi területem az orvosi radiológia volt.
+id	Dia mencium kening anak perempuannya.
+id	Untuk melindungi kepala harus memakai helm.
+id	kapankah kereta selanjutnya tujuan surabaya dari bandung
+id	Kamu siap?
+id	Buka botolnya.
+id	Kepalamu mulai agak botak ya?
+id	Hobiku musik.
+id	Ibu saya benar.
+id	Aku mendapatkan SIM-ku pada kali kedua aku menjalani tes mengemudi.
+id	Apakah ada yang ingin kamu beli?
+id	Ia tidur di dalam mobilnya.
+id	Rumahku dekat stasiun.
+id	Tom tidak pernah salah/lupa mengirim hadiah ulang tahun pada ayahnya.
+id	"Di mana bukunya?" "Di atas meja."
+id	Kamar Lisa harus dibersihkan lagi.
+id	Setelah libur musim panas, anak-anak harus kembali ke sekolah.
+id	Aku tidak bisa fokus karena kesal.
+id	Dia mengunjungi suaminya di penjara.
+id	Dari wajahmu kelihatan kalau kamu bohong loh.
+id	Tom tidak bisa memasak.
+id	Ayahku tidak mengijinkan aku bepergian.
+id	Saya membuat aturan untuk tidak menonton televisi setelah jam sembilan.
+id	Ini taman kesukaanku.
+id	Mari kita biarkan dia yang melakukannya.
+id	Di sini kamu harus merapikan sendiri tempat tidurmu.
+id	Selamat datang di Wikikamus.
+id	ganti pengaturan warna lampu di rumah
+id	tampilkan pengingat pengingat
+id	Saya mendengarkan jawaban guru saya.
+id	Dia bukan orang Amerika.
+id	Ayah, aku butuh sarung tinju.
+id	Saya ingin membeli dua kilo apel.
+id	Pegang lilinnya!
+id	Aku senang bisa melakukan itu.
+id	Aku dipecat dari pekerjaanku sebelumnya.
+id	Mereka membuat keributan besar semalam.
+id	Mangkuknya kosong.
+id	Mary memberitahuku bahwa akulah satu-satunya temannya.
+id	Kadang aku pulang kerja dengan berjalan kaki kadang bersepeda, karena aku tinggal dekat dari tempat kerja.
+id	Wah, keren banget.
+id	Saya tidak seberapa suka pizza pepperoni.
+id	Saya mencuci tangan.
+id	Orang tua itu salah satu matanya buta.
+id	Saya menuliskan lagu untuknya.
+id	Kau beruntung kau tidak terbunuh.
+id	"Aku bilang, aku ingin sendiri." "Begitu juga denganku! Mari kita lakukan bersama!"
+id	apakah mereka mengantarnya ke rumah
+id	Bagaimana kamu bisa tahan dengan penghinaan itu?
+id	matikan volume di pengeras suara
+id	beritahu apa judul lagu itu
+id	Apa kamu ingin pergi ke luar negeri?
+id	Menarilah!
+id	sangat sedap!
+id	Novel barunya akan terbit bulan depan.
+id	Aku rasa Tom tidak akan suka tinggal di sini.
+id	Saya tidak bisa memahami artinya.
+id	Saya lahir di Atlantis.
+id	Tom menyukai sains fiksi.
+id	Saya suka makanan penutup.
+id	Pergi dan sikat rambutmu.
+id	Aku berhenti merokok demi kesehatanku.
+id	detail tentang orang
+id	Apa yang beliau baca?
+id	Kamu tidak berguna.
+id	Apa kau sudah cukup yakin?
+id	Keputusan itu tak dapat dihindari.
+id	buka kalender dan jadwalkan acara
+id	Menurutmu Tom mau melakukannya?
+id	Karena terlalu sedikit, aku kelepasan tertawa.
+id	Ibumu dalam keadaan kritis.
+id	Ini adalah CD yang aku cari-cari.
+id	tandai kalender saya tidak tersedia untuk hari ini
+id	beritahu saya tiga hari sebelum acara ini di kalender saya
+id	Dia adalah seorang pemimpi.
+id	Austria berbatasan dengan Jerman.
+id	Sebuah bom waktu meledak di bandara dan merenggut nyawa 13 orang.
+id	Di Bulan tidak ada atmosfer.
+id	Saya tidak peduli dengan bahasa Inggris, saya bahkan tidak dapat berbicara bahasa Inggris!
+id	Satu meter itu seratus sentimeter.
+id	Dia sepertinya sedang lapar.
+id	Adat istiadat ini berasal dari Cina.
+id	Apa yang ia tulis di dalam surat?
+id	apakah kamu ingin bermain monopoli dengan saya
+id	Kamu membuatku kecewa.
+id	Bob terkenal di sekolah.
+id	Gimana sih mau pergi di tempat itu?
+id	Tom mencari tempat makan dengan harga yang terjangkau.
+id	Boleh kugantungkan jasmu?
+id	Saya bermain tenis dengan Bob.
+id	Kamu membelikannya apa?
+id	saya butuh lelucon lucu yang aman untuk anak anak
+id	ambilkan kami spaghetti dari pizza hut
+id	Berpakaianlah dengan sopan.
+id	Dia sedang membicarakan tema-tema kedepannya apa.
+id	Selalu hitung kembalianmu.
+id	Terjemahkan kalimatnya ke dalam bahasa Esperanto.
+id	Saya sudah mengaturnya.
+id	Tom menghancurkan kaca jendela.
+id	Dia hidup sebagai seorang penyanyi.
+id	Saya sedang mendengarkan radio.
+id	Aku melakukannya bukan karena ingin, tetapi karena harus.
+id	Di mana kalian belajar bahasa Malta?
+id	Aku akan segera kembali.
+id	Dia belum kembali.
+id	Ini agak aneh.
+id	pengingat apa yang akan datang minggu ini
+id	saya butuh ide bagus untuk memasak
+id	Aku mengikuti ujian pada Januari.
+id	Kakek menghela nafasnya panjang.
+id	Konser itu mengagumkan.
+id	Dia orang Norwegia, dan dia orang Norwegia. Mereka orang Norwegia.
+id	Jaraknya dua kilometer dari sini.
+id	Dapur ada di lantai dua.
+id	saya punya daftar yang benar apa saja
+id	bagaimana kondisi lalu lintas
+id	Yup! Aku akan berhenti merokok.
+id	Tom menyadari Mary tidak sedang bercanda.
+id	Pekerjaan ini terlalu banyak baginya.
+id	Susu mendidih pada suhu yang lebih tinggi daripada air.
+id	Kita tidak akan pernah tahu apa yang sebenarnya terjadi pada Tom.
+id	itu tidak penting
+id	Petugas Bea dan Cukai memeriksa kotak-kotak.
+id	Tolong izinkan aku lewat.
+id	saya ingin mendengarkan elton john di konser langsung
+id	Aku tidak kenal anak perempuan ini.
+is	systir mín var að eignast barnið sitt
+is	Hún flutti yndislega ræðu í brúðkaupsveislu vinar síns.
+is	Ég vil giftast þér.
+is	Í suðurhluta Bandaríkjanna eru margir svertingjar.
+is	Enska er notuð af mörgum manneskjum.
+is	geturðu hækkað þetta aðeins
+is	spila rás eitt
+is	Í gær las ég virkilega áhugaverða sögu.
+is	fjarlægðu vinnu vekjara minn
+is	Strax og hurðin opnaðist hlupu þau í burtu.
+is	hefur spaðinn pöntunina mína tilbúna
+is	Hefurðu einhverja hugmynd hvað þú hefur gert?
+is	Af hverju varstu ekki hjá okkur?
+is	Er þetta það sem þú ert að hugsa?
+is	Hér er skemmtileg staðreynd.
+is	breyta ljósum í eldhúsinu í blá
+is	Afi minn var bóndi.
+is	Rafmagnsbíla má hlaða heima hjá sér.
+is	Ég þarf hjálp.
+is	Ekki skjóta sendiboðann.
+is	senda tíst á fyrirtæki
+is	Ég heyri frá honum öðru hverju.
+is	hvað er ég að syngja
+is	Oxford áhöfnin virtist örugg með sigur.
+is	náðu í kaffi fyrir mig
+is	er rigning og stormur í dag
+is	John varð skyndilega veikur en Bill gleymdi einfaldlega fundinum.
+is	Hann er rithöfundur.
+is	Pappír er framleiddur úr viði.
+is	Hún sagði: „Ég er mjög sátt.“
+is	Ég vil ekki segja „halló.“
+is	Ég held að þessi sé mín
+is	Peningar vaxa ekki á trjánum.
+is	Afsakið með það.
+is	Tom var ekki eins upptekinn og Mary sagði að hann yrði.
+is	Hún keypti kjúkling.
+is	Hún tók inntökuprófið í gær.
+is	Það er enginn glæpur að stela frá þjófi.
+is	Ég er frá Tókýó.
+is	Skildu það eftir lokað.
+is	Ég vona að þér batni fljótt.
+is	Hann elskaði hana.
+is	Við ættum heldur betur að gefa okkur svolítinn tíma.
+is	ég vill fara að sofa
+is	Vissulega er vit í áætluninni þinni en ég held samt að það verði mjög erfitt að framfylgja henni.
+is	Hvar er brúin?
+is	Heimurinn tilheyrir þeim ofbeldisfullu.
+is	olly geturðu byrjað að hella upp á
+is	Hann sagði mér frá slysinu.
+is	Þú verður að hlýða foreldrum þínum.
+is	Það er húsið sem þau bjuggu í.
+is	Ertu ekki hamingjusamur?
+is	Í gær rakst ég á gamlan vin minn á flugvellinum.
+is	Það vildi til að ég var ekki með neinn pening á mér.
+is	settu í gang tónlist
+is	Ég heilsaði henni með handabandi.
+is	Ég vil virkilega þakka þér.
+is	mun skyndibita staðurinn á horninu opna í dag
+is	Margir neytendur hafa áhyggjur af heilsufarslegum áhættum erfðabreyttra matvæla.
+is	Ég veit hvernig þér líður en allt er þegar klárað.
+is	Er herra Johnson við?
+is	Tom sagði að ég væri sætur.
+is	Konunni minni finnst eplakaka mjög góð.
+is	Það er óvíst hvort hann komi eða ekki.
+is	Ég á marga vini sem hjálpa mér.
+is	Mig skortir peninga.
+is	Jafnvel þótt það sé satt skiptir það litlu máli.
+is	Ég fer með þér á flugvöllinn.
+is	Við staðfestum hótelbókunirnar símleiðis.
+is	Ég skildi við gamla bílinn minn.
+is	Ég skil þetta ekki.
+is	Þetta er allt í höfðinu á manni.
+is	Ég hlýt að hafa týnt því.
+is	athugaðu póst með viðfangsefni
+is	Mamma keypti fallegan kjól á mig á sunnudaginn var.
+is	merktu afmælispartíið hennar söru þann tólfta
+is	Tom var ónytjungur.
+is	hvað eru höfuðstöðvar origo
+is	„Ég geri það á morgun.“ „Þú sagðir þetta í gær!“
+is	Hringdu í mig ef eitthvað breytist.
+is	Hvort er fljótlegra; leigubíll eða neðanjarðarlestin?
+is	Það er ekki tíma heldur vilja sem þig skortir.
+is	Ég vil verða þýðandi.
+is	Farðu á markaðinn!
+is	segðu mér allt sem þú veist um ingvar sigurðsson
+is	Bílnum mínum var stolið í gærnótt.
+is	slökktu á wemo innstungunni minni
+is	vinsamlegast slökktu á eldhús ljósinu fyrir mig
+is	get ég tekið með frá þessum veitingastað
+is	þögult
+is	vinsamlegast stilltu ljósin í stofunni á slökkt
+is	Þýskaland ól af sér marga vísindamenn.
+is	Nútímavæðing þess var langt umfram væntingar mínar.
+is	Byrjum!
+is	Það er augljóst að þú hefur gert þetta áður.
+is	Hún lagðist í rúmið.
+is	Á hverju ætlarðu að lifa meðan þú ert hér?
+is	finna taxa bílstjóra sem er laus í kvöld eftir klukkan tíu e. h.
+is	Farðu burt!
+is	Forseti Frakklands fer til Japans í næsta mánuði.
+is	Ákvörðunin liggur hjá honum.
+is	Silvía átti strangan föður sem hældi henni aldrei.
+is	Það skiptir ekki máli hvort þú komir eða ekki.
+is	Mér líður illa.
+is	Á hvaða stól settirðu bókina?
+is	Hann sagðist hafa komið áður til Hawaii.
+is	Það eru úlfar nálægt okkur.
+is	Þú getur skrifað á hvaða tungumáli sem þú vilt. Á Tatoeba eru öll tungumál jöfn.
+is	Margir nemendur keyptu bókina.
+is	gera ljósin minna björt
+is	Hann er klár.
+is	Best að spyrja um ráðleggingar hjá lækni.
+is	Mér til undrunar átu þau kjötið hrátt.
+is	Paul var að lesa smásögu í gærkveldi.
+is	Ég fann eitthvað hreyfast á bakinu á mér.
+is	hefur jón sigurðsson sent mér einhvern nýjan tölvupóst
+is	Þótt ég sé búinn að ákveða að fara í veisluna hlakka ég ekki til hennar.
+is	Loftslagið í landinu okkar er temprað.
+is	Þrösturinn syngur hvert lag tvisvar í gegn.
+is	Ég þarf ný gleraugu.
+is	Það sem þú átt ekki er betra en það sem þú átt.
+is	Fyrir löngu síðan var hér brú.
+is	láttu mig vita ef ég fæ nýjan tölvupóst
+is	Ég er ekki neitt þreytt.
+is	Ég ferðaðist ein míns liðs.
+it	cerca menù senza glutine
+it	A lui piacciono veramente i linguaggi.
+it	invia una email a marco per la festa di questo fine settimana
+it	Nostro cugino non è molto bravo?
+it	Ha detto che avrebbe provato a vincere.
+it	Solitamente viene qui al martedì.
+it	Può riparare il computer.
+it	Non avrei potuto chiedere una vacanza migliore!
+it	Non mi era permesso entrare in quella stanza.
+it	Non ci accorgemmo di niente.
+it	Questa auto è buona.
+it	"Di che nazionalità erano i nostri alunni?" "Cinese."
+it	ovest
+it	Tom si stava drogando con Mary.
+it	A me piace la cucina turca.
+it	Tom lavora da solo.
+it	Ho allegato il mio curriculum e le mie proposte di dottorato.
+it	I poeti paragonano spesso la morte al sonno.
+it	sistema per favore abbassa le luci a un blu opaco
+it	La pizza è una festa di formaggio e pomodoro!
+it	cosa sta succedendo oggi con la brexit
+it	per favore puoi aggiornarmi sulle mie liste
+it	"Dove andrà fra un mese?" "In California."
+it	Per studio andate in Pakistan?
+it	Sforzatevi di essere felice.
+it	"Di che nazionalità sono i loro fratelli?" "Peruviana."
+it	Hanno talento!
+it	Chiamerò per confermarlo.
+it	Non fermarti qua.
+it	Andate a costruire mausolei in Regno Unito.
+it	Non parlano quasi mai il francese.
+it	La dovrei aprire ora?
+it	Siamo tutti giocatori di basket.
+it	Tom parla in francese con i suoi nonni.
+it	olly abbassa le luci
+it	La menopausa è l'opposto del menarca.
+it	Ho capito che sei una brava ragazza.
+it	La rigenerazione delle cellule danneggiate è un processo cruciale per la guarigione del corpo umano.
+it	Non credo che Tom sia interessato.
+it	Riesce ad aspettare fino a domani.
+it	Dove seppellite gli animali morti?
+it	Non disse mai che non era sposata.
+it	parla più forte
+it	Tom non sa la differenza tra recensire e censurare.
+it	elenca nuove email
+it	La connessione Wi-Fi del vostro portatile è molto forte.
+it	Il padre non accetterebbe il fidanzato di sua figlia.
+it	Io penso che dobbiamo rischiarla.
+it	Non andiamo a costruire ristoranti in Paraguay.
+it	Mary disse che voleva farla da sola.
+it	Dividete i dolci tra di voi.
+it	Il mio orologio è resistente all'acqua.
+it	qual è una cena romantica
+it	meteo di domani
+it	Non sono competitivo.
+it	Con chi verrà?
+it	impsota una sveglia tra un'ora
+it	Non mi prenderete mai viva!
+it	email di marzia con la prova di inglese
+it	cambia il mio stato a si sta rilassando
+it	Vive in una casa piccola da solo.
+it	Mary sembrava essere assonnata.
+it	Come cazzo ti devo chiamare?
+it	Stai attento a non svegliarlo.
+it	Tom non doveva studiare francese.
+it	Io vivo in un piccolo villaggio a cinquanta chilometri dalla capitale polacca.
+it	Perché Tom fu punito?
+it	Le termiti mangiano il legno.
+it	Sta suonando con suo figlio.
+it	È di fianco a quel palazzo.
+it	Deve essere proprio così.
+it	Le università usano il sistema dei crediti.
+it	Bisogna rifare il letto ogni mattina?
+it	Vai a costruire birrerie in Arabia Saudita?
+it	Il parabrezza della mia macchina era rotto.
+it	Posso stare qui stanotte?
+it	Le scorte alimentari dei soldati stanno finendo.
+it	Tu sei contagioso.
+it	dammi il prezzo di apertura delle azioni di apple
+it	Nonostante la sua giovane età, ha fatto davvero un buon lavoro.
+it	Cosa sai su di lei?
+it	"Di che nazionalità erano i loro insegnanti?" "Inglese."
+it	Ha detto che vuole essere sua amica.
+it	Non posso baciarti nel modo in cui tu vuoi.
+it	Cosa apre questa chiave?
+it	È un'avida lettrice.
+it	Le diedi la mattinata libera.
+it	Sami è molto paranoico.
+it	Layla comprò dei pannolini.
+it	Ridere vi fa davvero bene.
+it	Io voglio essere onesto.
+it	"Siete studenti?" "Sì, lo siamo."
+it	Vado a fare nuove conoscenze in Bulgaria.
+it	qual è la geologia di questo posto
+it	imposta evento sul calendario
+it	Vanno a costruire birrerie in Niger?
+it	Sarà una gita faticosa.
+it	Si suppone che ritorni per ora di pranzo.
+it	Pensi davvero che Tom sia stanco?
+it	Suppongo che Tom non voglia fare questo.
+it	Sami dimenticò la sua password.
+it	Vedemmo un'altra nave molto più avanti.
+it	Tom ascoltava della musica natalizia.
+it	Ho dei pazienti che aspettano.
+it	Avete il passaporto croato.
+it	Sono uno sfollato.
+it	Lui ha sfruttato questa possibilità.
+it	aggiungi la mia riunione di domani in google office alle dieci del mattino
+it	Quell'uomo ha fatto miracoli?
+it	La gatta ha rovinato tutto.
+it	È la guerra!
+it	Non ci sta proprio con la testa.
+it	Penso che andremo per lavoro negli Stati Uniti.
+it	Era diverso.
+it	"Di che nazionalità sono i nostri parenti?" "Irlandese."
+it	Questo libro è disponibile solo in lingua francese.
+it	Non parlare con me in quel modo.
+it	"Di che nazionalità sono i nostri vicini?" "Azera."
+it	Ho voltato a destra.
+it	cosa c'è su questa lista specifica
+it	Deve essere stato difficile per Fadil.
+it	Ha già finito i compiti.
+it	Sia più gentile con sua sorella.
+it	avvia il gioco candy crush
+it	Tom si fa un bagno ogni sera.
+ja	ムーラはトルコの州です。
+ja	彼女は終わった途端に仮眠するために横になった。
+ja	トムは枕で頭を覆った。
+ja	彼は、私の２倍の年齢です。
+ja	トムはあなたを傷つけることはできない。
+ja	彼の思想は時勢と相いれなかった。
+ja	彼はオートバイを買う目的でお金を貯めている。
+ja	突然の不幸が彼女の理性を失わせた。
+ja	その計画には多額のお金が必要である。
+ja	彼女は大体あなたと同じくらいの身長です。
+ja	みんな最近はやりのバッグを持っている。
+ja	彼女は寛大な人だ。
+ja	いつもジョンとポールが分からなくなっちゃうのよ。
+ja	アンネはナチスに捕まるのを恐れながら暮らした。
+ja	その子は激怒していてどうにもならない。
+ja	科学者たちはこれらの質問に対する答えを見つけ始めた。
+ja	彼は7時30分のバスに乗り遅れた。
+ja	これは今、関係ないと思うよ。
+ja	彼は地下活動の疑いをかけられた。
+ja	私は彼に計画を話したが彼には関心がないようだった。
+ja	彼女は、心に愛情と優しさを込めてお祈りをした。
+ja	その法律は、現状では、そんなに厳しくない。
+ja	その農場経営者は色々な種類の作物を栽培している。
+ja	その小説は彼の名声を更に高めた。
+ja	また明日。
+ja	実を言うと、あなたのペンをなくしてしまったのです。
+ja	白いゆりは見た目がとてもきれいだ。
+ja	彼が学校を辞めたのは。これが理由です。
+ja	その教師には質問が殺到した。
+ja	あのグループは近く開催するパーティーについての打ち合わせをしようとした。
+ja	彼女は自分の子供達が溺れるのを、救った。
+ja	彼が何者であろうと全然気にしない。
+ja	学がないように見えるね。
+ja	７ドルお願いします。
+ja	聞こえない
+ja	率直に言って、私は彼と一緒に働きたくない。
+ja	態度に気を付けなさい。
+ja	安いパスタはどこも似たような味だ。
+ja	なかなかの学者だ。
+ja	梨奈は家政部で、主に洋裁をやっている。
+ja	彼がそこへ行ったのは明らかだった。
+ja	式のための準備が進行中である。
+ja	あいつは金も力もないドサンピンな若者だった。
+ja	スミスさんなら彼女の知りあいです。
+ja	父はいつも「天は自ら助くる者を助く」と言っていました。
+ja	明日の朝、出発するよ。
+ja	すべての規則には例外がある。
+ja	知らんって。
+ja	彼は私のえり首をつかんだ。
+ja	ねぇ、トム、ベットの下にピアスが落ちてたんだけど、どいうこと？
+ja	この自転車、油をささなきゃ。
+ja	ついに我々はその困難な仕事を仕上げた。
+ja	私は今朝電車に乗るときに旧友に会った。
+ja	あなたは犬派？それとも猫派？
+ja	彼は夜更かしすることに慣れています。
+ja	彼は腕の力が強い。
+ja	ライオンは勇気の象徴として用いられることが多い。
+ja	私の最新のメールは？
+ja	彼女はお年寄りに親切です。
+ja	なぜ彼女を愛しているのか、私に話していただけませんか。
+ja	自転車に乗っていて両脚を折った。
+ja	人は最善を尽くすべきだ。
+ja	彼は以前父のものだった机を見ている。
+ja	木曜十六時十五分に nhk ニュースの番組を付けて
+ja	彼は古いツイードの服を着ている。
+ja	彼がそんな馬鹿なことを言ったはずがない。
+ja	その手紙は彼が病気をしているということを彼女に知らせるためのものだった。
+ja	この習慣は世代から世代へと受け継がれてきた。
+ja	時間をつぶしているだけです。
+ja	電報でお知らせ下さい。
+ja	トムがいなくてよかった。
+ja	君は彼と同じくらい速く泳げますか。
+ja	番号違いのようですが。
+ja	彼女は出来ればそうするだろう。
+ja	アンナは壁の方を向き、数を数え始めました。「1・２・３・４・５・６・７・８・９・１０。隠れていようがいまいが、行くからね！」そう言うとアンナは、数を数える間に隠れた友達を、さがし始めました。
+ja	一度悪い評判が立ったらどうにもならぬ。
+ja	そして晴れた日にすべてのハトが家に戻ってきました。
+ja	テレビはあまり見ない。
+ja	あなたがあの計画に同意してくれて、私はとてもうれしい。
+ja	何か聞こえませんか。
+ja	その映画の出演者はほとんどアメリカ人であった。
+ja	とても困難だった。
+ja	その事件は彼の目の前で起こった。
+ja	彼等によって私は危険がまったくないと信じる気になった。
+ja	私の父はピザがとても好きです。
+ja	氷はとても厚く、その上を歩けた。
+ja	彼女は子供たちに面白い話をしてあげた。
+ja	昨日遊園地でばったり先生に会ったよ。
+ja	女の子のことは女の子に聞くのが一番だよ。
+ja	彼らは祖国を捨てた。
+ja	彼は金持ちではない。それどころか、彼は借金だらけだ。
+ja	これより小さいのはないんですか？
+ja	リサは納豆を食べたことがあると私に言った。
+ja	トムはきっと眠くない。
+ja	やっぱり片思いじゃなくて、相思相愛になりたいよ。
+ja	彼は幸運にもよい奥さんを見つけた。
+ja	彼は私に会っても知らんふりをした。
+ja	発熱は病気の兆候です。
+ja	生まれたばかりの赤ん坊は病気になりやすい。
+ja	若い時は、よく泳いでました。
+ja	パスポートなくした。再発行しなくちゃ。
+ja	その問題が解けないなら、別の方法を試みるべきだ。
+ja	彼女は慈悲を懇願した。
+ja	第一印象は消しがたい。
+ja	急いでいると、間違えをしやすい。
+ja	今日部活で校外十周走ったから、くたくたなんだ。
+ja	会議は来週開かれることになっています。
+ja	シカゴ行きの便を予約したいのですが。
+ja	企業は規模を縮小し、研究開発にふりむける利益分も減らしています。
+ja	イベントのデータ検索を消去して
+ja	荀子は人間の本性は悪であると唱えた。
+ja	メアリーは肩を落としてたよ。
+ja	注射待ちの犬がブルブル震えてる。
+ja	馬がトムを蹴った。
+ja	「何のこと？」「何でもない」
+ja	彼女は青ざめた顔をしていた。
+ja	この車は修理が必要だ。
+ja	トムはメアリーの友達であるかのようなふりをした。
+ja	トムはメアリーの息子なの？
+ja	私は、偶然旧友に会った。
+ja	なんで嘘だって分かったの？
+ja	それをするのにもってこいの場所知ってるよ。
+ja	私の声を聞きつけて、私の犬は耳をそばだてた。
+ja	私は少しお金を持っています。
+ja	みんなが私をリーダーと認めた。
+ko	부엌 에서 건강 프로그램 방송해
+ko	톰이 꾸벅 졸았어.
+ko	그녀는 긴자에서 지하철을 탔다.
+ko	영어를 할 줄 아세요?
+ko	미스터리 서클 이 뭔지 설명해줘
+ko	믿고 있어.
+ko	이 문장을 설명해 주세요.
+ko	폭염이 계속되자 냉방용품 판매량이 급증했어요.
+ko	그 사람은 꽃에 물을 주고 있어.
+ko	안녕히 계십시오!
+ko	지금 자요.
+ko	그랬지.
+ko	이 시리즈는 캐릭터들의 성장 과정을 잘 보여줘요.
+ko	톰이 정말로 이런 데에 돈을 썼다니 믿을 수가 없다.
+ko	그녀가 그런 일을 했을 리가 없다.
+ko	너에게 줄 돈이 있다.
+ko	이번 주의 기상정보
+ko	난 일어 교사다.
+ko	상관없어.
+ko	그게 내 여동생의 목소리란 걸 알았어.
+ko	이건 쉬워요.
+ko	어째서 프랑스어는 이렇게나 어려울까?
+ko	나가면 안 돼요.
+ko	저거 논문이야?
+ko	십 분 더 자게 해 줘.
+ko	어디가 아픈지 저한테 보여주세요.
+ko	바다에는 섬이 있다.
+ko	나는 네 남친이 톰에게 키스하는 것을 보았다.
+ko	이게 한 폭탄이다.
+ko	컴퓨터 의 정의 말해줘
+ko	수원에서 인천까지 정류장이 없어요.
+ko	카카오뱅크 주가 알려줘
+ko	톰은 메리의 친구를 공항에서 만났다.
+ko	강아지가 배고파 보이네.
+ko	지금 눈 와
+ko	집에 가고 싶은데 집에 갈 수 없어.
+ko	학교를 가세요.
+ko	톰은 상당히 졸려 보인다.
+ko	나는 과일을 먹는다.
+ko	pandora 열어서 운동 재생
+ko	점심 먹으러 갑시다.
+ko	날 사랑해 줘!
+ko	식당에서 밥을 먹고 난 뒤 기분이 매우 좋아진 그는 큰 팁을 넉넉히 남겼고, 그 덕에 서비스생은 깜짝 놀라며 무척 기뻐했어요.
+ko	그 사람 어디 있지?
+ko	내일 집에 운전해서 올 때 가게에 들러 음식 구하기 잊지 않도록 알람 설정하고 싶어
+ko	내가 어렸을 적에 근방의 애들은 전부 연을 날리곤 했어.
+ko	이건 농담이 아니라니까.
+ko	차 좋아해?
+ko	빨리 해결해줘
+ko	섬머 타임은 다음주 일요일에 끝납니다.
+ko	새는 흰 깃털로 덮여있었다.
+ko	톰은 변호사야.
+ko	아무도 신을 본 적이 없어.
+ko	오늘 시나리오 에 관해 알려주세요
+ko	예외 없는 규칙은 없다.
+ko	톰이 운전했어.
+ko	그는 사회주의를 버렸다.
+ko	구백구십구 f. m. 에서 지금 어떤 음악이 나와
+ko	네가 저리 갔으면 좋겠어.
+ko	오렌지는 온난한 국가에서 자랍니다.
+ko	우리는 화성을 탐사하고 있어요.
+ko	그녀는 데이지를 따는 것을 그만 두었다.
+ko	나는 자주 만화를 읽어요.
+ko	매리가 그걸 바꿀 것이다.
+ko	행복이란 뭘까나?
+ko	당신은 혼자가 아닙니다.
+ko	이 호텔의 수영장은 옥상에 있다.
+ko	너 아직도 혼자야?
+ko	네 침실 좀 정리해라.
+ko	방금 날 모욕했어?
+ko	아무도 크게 다치지 않았다.
+ko	파티 타임 목록 삭제해줘
+ko	새에게는 날개가 있다.
+ko	나는 다음 달에 이동할 것이다.
+ko	우리 집에 오세요!
+ko	나는 프랑스에 두 번(내가 대학생일 때와 내가 모로코에 있었을 때) 방문했다.
+ko	영국에서는 날씨가 자주 바뀐다.
+ko	이 영화는 아이들에게 알맞다.
+ko	아이는 잘 지낸다.
+ko	이제 가지 않으면 안되요.
+ko	굉장해!
+ko	그것은 나의 책임이다.
+ko	그는 영어를 쓴다.
+ko	당장 죽고 싶어.
+ko	그녀는 자면서 평안하게 죽었다.
+ko	나는 사나이다.
+ko	그들의 인내심도 한계였다.
+ko	그 노래를 영어로 불러 봅시다.
+ko	노래 그만 불러.
+ko	톰은 나르시스트다.
+ko	그분이 누구입니까?
+ko	수면 부족은 몸에 나빠.
+ko	넌 끈질긴 사람이야, 맞지?
+ko	내가 내일 네 자동차를 빌릴 수 있을까?
+ko	톰이 실패했어.
+ko	공항은 아주 가까이 있습니다.
+ko	난 사실 피아노를 꽤 잘 쳐.
+ko	영국 영화가 미국 영화보다 낫다.
+ko	나는 차를 한 대 새로 샀다.
+ko	저는 미국인이 아니에요
+ko	집중력이 점차 떨어진다.
+ko	매일 누군가의 생일이야.
+ko	지옥에나 가라!
+ko	톰은 TV를 보고 있어요.
+ko	이 나라에는 일자리가 적다.
+ko	톰은 듣는다.
+ko	레일라는 다시 감옥에 갔어요.
+ko	이 게임은 정말로 재미있다.
+ko	저에게 다른 것을 가르쳤어요.
+ko	그는 집에 금방 올 것인가?
+ko	이 과일은 모양이 오렌지 같고 맛은 파인애플 같아요.
+ko	왜 톰은 그렇게나 외로워해?
+ko	닫혀 있어.
+ko	업무가 끝나면 꼭 로그오프하세요.
+ko	내 사생활은 묻지 말아줘.
+ko	나는 네가 진실을 말하는걸 안다.
+ko	나를 쳐다보지 말아라
+ko	그들은 집에 늦게 왔다.
+ko	상황에 따라 달라요.
+ko	톰이 무척 외로웠다고 말했어.
+ko	안녕히 가세요!
+ko	다들 진짜로 잘 한 것 같아.
+ko	악기 연주할 줄 아세요?
+ko	몸에 맞는 옷이 나한테 하나도 없다.
+ko	잘 가요.
+lt	Su kuo tu šiandien vakarieniausi?
+lt	Ant ženklo parašyta, kad iki miesto centro tik dešimt kilometrų.
+lt	Tomas nenorėjo taip anksti keltis.
+lt	Mes buvome susirūpinę dėl tavęs.
+lt	Tomas valgo viską, ką Marija paduoda ant stalo.
+lt	Nueikime toliau nuo nepageidaujamų akių.
+lt	Kokia tavo nuomonė apie šitą sietyną?
+lt	Jis būtinai nori vykti į Kiniją.
+lt	Nagi, sūnau. Nustok kautis su blogio jėgomis bent dešimčiai minučių ir ateik pavalgyti vakarienės!
+lt	Ar tau pavyko pamiegoti?
+lt	Ar šiandien karšta?
+lt	Aš jį labai vertinu!
+lt	Ginklą žemėn, rankas už galvos!
+lt	Jis buvo nebylus kaip žuvis.
+lt	Ar jis tau sakė, kur eina?
+lt	Mes nežinome, kaip ar kodėl.
+lt	Kokie jie?
+lt	Tiesiog likite namuose.
+lt	Prisiminimai yra išminties motina.
+lt	Jums buvo baisu, ar ne?
+lt	Jų tėvai ją myli.
+lt	Užsiėmimai greitai vėl prasidės.
+lt	Aš turiu spėti į tą traukinį.
+lt	Kur tu vakar ėjai?
+lt	Man laikas eiti miegoti.
+lt	Apkabink mane.
+lt	Slogi perspektyva.
+lt	Būtina, kad koridoriai būtų kaip reikiant išvalyti.
+lt	Tomas norėjo žinoti, kas vyksta.
+lt	O kiek jūsų žmonių?
+lt	Tu vakar galėjai rimtai susižeisti.
+lt	Ji pralaimėjo.
+lt	Tomas ir Marija susituokę trisdešimt metų.
+lt	Tomas šiek tiek vėluoja.
+lt	Vagonas yra atkabintas.
+lt	Iš tikrųjų tai neįmanoma.
+lt	Aš turiu daug idėjų.
+lt	Ji paaukojo savo gyvenimą.
+lt	Lapė pasislėpė drevėtame medyje.
+lt	Iš kur jūs ištraukėte šitą sąrašą?
+lt	Tu mane visko išmokei.
+lt	Jie išėjo su šunimis pasivaikščioti.
+lt	Noriu sužinoti kur tu dabar esi.
+lt	Imkime ir išvažiuokime kur nors.
+lt	Mašina sena, bet gera.
+lt	Ar dabar supranti?
+lt	Dauguma darbuotojų yra profsąjungos nariai.
+lt	Tu neprieštarausi, jeigu aš atidarysiu langą ir išleisiu dūmus?
+lt	Jis man įsakė nedelsiant palikti patalpą.
+lt	Alavas yra minkštesnis už geležį.
+lt	Įšok.
+lt	Jie yra žmonės.
+lt	Tomą areštavo už tai, kad vairavo neblaivus.
+lt	Tas gali reikšti realią problemą.
+lt	Žemė dar nepradžiūvo.
+lt	Aš niekada negalvojau, kad rasiu tokią žmoną, kokia tu esi.
+lt	Kam tau gydytojas?
+lt	Geriau būčiau Tomui nesakęs.
+lt	Ji graži mergaitė.
+lt	Paprašiau jų sutaisyti mano automobilį.
+lt	Jau bemaž 10 valandų.
+lt	Jis nemėgsta naujo prezidento.
+lt	Tomas ima keletą išeiginių.
+lt	Tomas nesitvėrė džiaugsmu.
+lt	Mes norime Tomo.
+lt	Ar tu mėgsti braškes?
+lt	Dar skauda.
+lt	Jis išpuikęs.
+lt	Jūs tą užsitarnavote.
+lt	Niekas netiki jo nekaltumu.
+lt	Jums gimtadienio proga padovanos dviratį.
+lt	Kas parašyta ant lentos, tą nusirašyk į sąsiuvinį.
+lt	Šaunuolis.
+lt	Kodėl ji taip staiga išėjo?
+lt	Mes tarp dviejų stulpų ištempėme laidą.
+lt	Kiek šita vėliava kainuoja?
+lt	Ar tu kada nors su Tomu kalbėjai apie tai?
+lt	Ką turėjome, mes viską atidavėme.
+lt	Aš čia esu, kad sutaisyčiau šaldytuvą.
+lt	Gatvėje ramu.
+lt	Ką, mes užstrigome?
+lt	Tomas yra gydomas.
+lt	Ar tu visiems pasakei, kad aš čia?
+lt	Jis tiesiog išgalvoja dingstį.
+lt	Ar tu angliškai laisvai kalbi?
+lt	Kai kurie Tomo ir Marijos kolegos yra kanadiečiai.
+lt	Na gerai, eikime.
+lt	Man atrodo, kad tu perdedi.
+lt	Galbūt mums reikia ją pakviesti.
+lt	Šitas kalnų peizažas yra labai gražus.
+lt	Man reikia žinoti, kas nutiko tą naktį.
+lt	Abu geri. Aš nežinau, kurį pasirinkti.
+lt	Aš iš tikrųjų jos ilgėsiuosi.
+lt	Prie aštuonių pridėti du yra lygu dešimt.
+lt	Tu valgai per daug duonos.
+lt	Tikiuosi, kad jūs susitvarkysite.
+lt	Nelygink savo vaikų su kitais.
+lt	Aš daug kartų tavęs ieškojau.
+lt	Tai ne sakinys. Tai klavišo pavadinimas!
+lt	Tu geriau jį nuvestum pas veterinarą.
+lt	Ji šaukėsi pagalbos.
+lt	Ar jie jam padėjo?
+lt	Tai geriausi mūsų mokiniai.
+lt	Jam pasakykite, kad jūs susirgote.
+lt	Vakar aš gavau tavo pranešimą.
+lt	Jie visi yra monstrai.
+lt	Kalėdų Senelis gyvena Suomijoje.
+lt	Aš jos laukiau.
+lt	"Aš tave myliu, Marija". - "O aš tavęs ne".
+lt	Seniau Tomas toks nebuvo.
+lt	Daina yra visiems gerai žinoma.
+lt	Man nusispjauti į kitų žmonių nuomonę.
+lt	Tomas sako, kad jis savo namuose matė vaiduoklį.
+lt	Mes tris šunis turime.
+lt	Jūs norite pasakyti, kad aš melagė?
+lt	Aš dažnai įveikiu.
+lt	Neptūnas turi trylika žinomų palydovų.
+lt	Tebūnie šviesa!
+lt	Tomas labai didžiadvasis žmogus.
+lt	Išdėstykite žodžius abėcėliškai.
+lt	Ji aplankė Bostoną.
+lt	Jeigu norite gerti, tai ko nors išgerkite.
+lt	Besivystančioms šalims reikia pagalbos.
+lt	Klausk manęs, jeigu nesupranti.
+lt	Man tik trisdešimt dolerių reikia.
+nb	Sannheten er at jeg elsker deg.
+nb	Er det sant at elefanter har god hukommelse?
+nb	Tom er forelsket i Maria.
+nb	Barna forstår alt.
+nb	Han liker godteri.
+nb	Jeg tror det er på tide at jeg sorterer bokmerkene mine.
+nb	En middelaldersk joust er arrangert i byen Arezzo hvert år.
+nb	Han ville ikke tro oss.
+nb	sett på mine høyttalere google
+nb	Ikke kunne ha forutsett dette.
+nb	Tom bøyde seg ned.
+nb	Det er et halvt år siden jeg nesten døde.
+nb	Hvor mye koster denne T-skjorten?
+nb	Du er virkelig håpløs.
+nb	Ekte kjærlighet er sjelden, men det er det eneste som gir livet virkelig mening.
+nb	minn meg på det klokken tretten
+nb	Det er et bra tilbud.
+nb	Kunne du tatt å poste dette brevet for meg?
+nb	Jeg ser på klokka.
+nb	Tom måtte forklare vitsen til Mary.
+nb	Tom ville ikke leve lenger.
+nb	Jeg spiller tennis.
+nb	Han bor i en landsby.
+nb	Og er det et sted du må være akkurat nå, så er det jo her!
+nb	fortell meg om gro harlem brundtland
+nb	De benekter alt.
+nb	Det snødde hele dagen.
+nb	legg til denne nye eposten
+nb	Ikke se på meg på den måten er du snill.
+nb	Velg den kjolen du liker.
+nb	Jeg tar feil
+nb	Røm.
+nb	Han var egoistisk.
+nb	hei google hei det er for varmt ute hva er temperaturen i ettermiddag
+nb	Er du sikker på at det du sier stemmer?
+nb	Hvem skal besøke oss?
+nb	Tom har vært overalt.
+nb	En gullnøkkel åpner alle dører.
+nb	Kan du spesifikt fortelle meg hvilke krav du har?
+nb	sett alarm til ti null null
+nb	En hær ble samlet.
+nb	Ikke løp over gata.
+nb	start støvsuger
+nb	Tom har vært uvanlig stille i dag.
+nb	Yanni er interessant.
+nb	Genève er den nest største byen i Sveits.
+nb	vennligs minn meg på å ringe mamma om en halv time
+nb	Jeg tar en teskje og prøver å ta bort saltet.
+nb	jeg må sende et svar til charlotte
+nb	Kjøp ditt og datt. Gjør ditt og gjør datt. Slik er det å være mann og få kvinnen i sitt liv.
+nb	Hun begynte å snakke til hunden.
+nb	du vil komme med nye planer
+nb	Jeg har to døtre.
+nb	Ha det, god natt.
+nb	Hvem skrev dette diktet?
+nb	Eldre menn er vanligvis veldig vise.
+nb	Er melk sunt?
+nb	Kan du sende sukkeret?
+nb	Den klinikken finnes fortsatt.
+nb	sett på radio play
+nb	kan du sette min kaffemaskin til å lage kaffe klokken seksten
+nb	Jeg har ikke lest boka.
+nb	Vil du ha fisk?
+nb	fortsett fornuft og følelser
+nb	Du underviser.
+nb	Én av ti lider av søvnmangel.
+nb	Tom arbejder med bilen din.
+nb	Jeg ville huske.
+nb	Gi eksempler.
+nb	Han valgte å bo i Tokyo og ikke i Osaka.
+nb	Hvor er dere fra?
+nb	hvor mange eposter har jeg fra jobb i dag
+nb	Datteren min sover dypt.
+nb	Ja, hun har sett sine bedre dager. Nå ligger hun i vater på sofaen dagen lang og ser på Hotel Cesar.
+nb	Jeg kan se deg.
+nb	Hun har absolutt ingenting felles med oss.
+nb	Hei, John. - Jeg er ikke John.
+nb	start robotstøvsuger
+nb	Jeg har klatret Mt. Fuji to ganger.
+nb	Når kan jeg svømme her?
+nb	Hva er siste nyheter?
+nb	Eureka!
+nb	hva er det beste stedet å besøke denne måneden
+nb	Du får et glimt av sletten fra dette vinduet.
+nb	Du dør så langsomt at du tror du lever.
+nb	Ei fiskestang er ei stang med en krok i den ene enden og en narr i den andre.
+nb	Han prøver.
+nb	Vi trenger en T-banering.
+nb	Må jeg holde en tale?
+nb	Mange mennesker har en drøm.
+nb	Hva vil vi?
+nb	Er du ikke trist?
+nb	Jeg har time hos legen.
+nb	Han spiste frokost helt alene.
+nb	Jeg skulle ønske jeg kunne kjøpe en motorsykkel.
+nb	Verden ville ha vært en flott plass, hvis alle var litt snillere med medmenneskene sine.
+nb	Det norske flagg har et mørkeblått Nordisk kors med hvite kanter på rød bunn og det er fra 1821.
+nb	La meg forklare deg hva jeg trenger.
+nb	I dag tenker jeg at det var et slags mirakel.
+nb	Takk så mye.
+nb	Man kan ikke begå selvmord ved å holde pusten.
+nb	De sover i hver sin seng.
+nb	Flyet skal lande om en time.
+nb	Jeg vil at Tom skal rydde rommet sitt.
+nb	Tom tok en snarvei gjennom en mørk bakgate.
+nb	Kampen fortsetter.
+nb	Er det greit for deg at jeg forteller det til dem?
+nb	Han viste oss bilder.
+nb	Jeg er norsk statsborger av tysk opprinnelse.
+nb	Jeg er ikke et dyr.
+nb	Lot du vinduet stå åpent?
+nb	Hun giftet seg med en bankassistent.
+nb	Hun har fått vann på mølla.
+nb	Jeg skulle ønske jeg hadde vært med deg da.
+nb	Vi visste ikke at du var der.
+nb	Hanka på koppen har falt av.
+nb	hva er dagens pris på råoljen
+nb	Hvor gammel er du, forresten?
+nb	Dette er ikke noe blivende sted for oss.
+nb	vil trygve hegnar investere i mine aksjer
+nb	vis meg aktivitetene i min jobb kalender for neste uke
+nb	Tom savnet Mary.
+nb	Hvor ofte barberer du deg?
+nb	planlegg en alarm for neste ukes tannlegetime
+nb	Den lyser i mørket.
+nl	Hopelijk schrijft Tom snel.
+nl	Maria bedekte haar gezicht met haar handen.
+nl	laat me het hoogste weer van deze week zien
+nl	Ik wil enkele zonnebrillen kopen.
+nl	Klop alsjeblieft de eieren.
+nl	Zeg niet te veel!
+nl	Identificeer uzelf!
+nl	Mary hoorde Tom haar naam roepen.
+nl	hoe zijn de top tien aandelen op dit moment
+nl	verwijder de excel map van de lijst
+nl	Eén moment, alstublieft. Rechtdoor en dan rechtsaf, toch?
+nl	Maria verspreidde valse geruchten over Alice.
+nl	Als je niet eet, ga je dood.
+nl	Ik geloof dat ik meer eten had moeten kopen.
+nl	Ze bleven de hele nacht lang doorpraten.
+nl	alsjeblief speelt alleen maar maroon vijf liedjes
+nl	Ik heb enige tijd nodig om daarover na te denken.
+nl	Gisteren een week geleden heb ik haar voor de laatste keer gezien.
+nl	Mooi.
+nl	Jullie zijn zo lui!
+nl	U heeft brood gekocht.
+nl	Ik wou dat ik naar Australië kon gaan.
+nl	heb ik de laatste tijd e-mails ontvangen
+nl	We weten veel.
+nl	zet een herinnering voor de vergadering om twee uur in de middag morgen tussen john en ik
+nl	Kunnen jullie in het Italiaans tellen?
+nl	Laten we wat pasta eten.
+nl	speel muziek
+nl	Zelfs Tom begreep de grap.
+nl	Ik opende één oog.
+nl	Ze nodigde haar uit om binnen te komen voor een kop koffie.
+nl	Maria heeft drie kinderen.
+nl	Je moet betalen.
+nl	Geef niet op!
+nl	olly maak een dagelijkse herinnering voor me aan alsjeblieft
+nl	Kijk! Een klavertjevier!
+nl	Wat bent u hem schuldig?
+nl	Ik ga een kleine wandeling maken.
+nl	Kerstmis is over enkele dagen.
+nl	Het grote schip heeft de vissersboot aangevaren.
+nl	We zijn allemaal vrienden.
+nl	Het is wel goed met jou!
+nl	Tom heeft de hele dag gehuild.
+nl	alsjeblieft boek een trein kaartje voor me
+nl	Ze woont in dat huis midden in het bos.
+nl	Doe de deur dicht.
+nl	Zijn arts komt niet.
+nl	waar kan ik pizza bestellen voor bezorging
+nl	Wij zijn broers.
+nl	Geef een voorbeeld.
+nl	Tom is bang voor honden, nietwaar?
+nl	Spelen jullie voetbal?
+nl	Marie is mijn beste vriendin.
+nl	Ik heb geen zin om te golfen.
+nl	Hoe oud zie ik eruit?
+nl	zet anna's verjaardag van twaalf juli in mijn agenda
+nl	Denk je weleens aan de tijd die we samen doorbrachten toen we kinderen waren?
+nl	Vertel mij iets over jouw familie.
+nl	Wij zijn stuntmannen.
+nl	Mijn zus zingt heel mooi.
+nl	speel een goede film aan mijn televisie
+nl	Ik haat eieren.
+nl	Tom en Maria zijn dronken.
+nl	Denk je echt dat Tom zoiets zou vergeten?
+nl	Eet mijn frietjes niet.
+nl	Als ik niet gewonnen had, was het het einde van ons land.
+nl	kan jij de radio station vinden aan spotify dat ik aan het beluisteren was gisteren
+nl	Je moet geen stilstaand water drinken.
+nl	Blijf buiten!
+nl	Ik heb de kastelen bekeken.
+nl	zet een alarm voor acht uur in de ochtend morgen
+nl	Het was erg moeilijk.
+nl	Waarom bel je me op zo'n onchristelijk tijdstip?
+nl	Weet jij waar Tom op ons wacht?
+nl	De zonnepanelen konden niet gebruikt worden.
+nl	Ik wil er niet de rest van mijn leven spijt van hebben.
+nl	zet mijn wekker voor de tijd
+nl	Drank is slecht voor de gezondheid.
+nl	Kijk achter je!
+nl	Tom belde de verzekering om te melden dat zijn auto was gestolen.
+nl	Tom is Mary een brief aan het schrijven.
+nl	wat is het bruto binnenlands product van amerika
+nl	Ik voel me alsof ik thuis ben.
+nl	Helaas is Tom al verloofd.
+nl	is er iets waaraan ik herinnerd moet worden
+nl	De talen met volledige vervoegingen, zoals het Frans, het Italiaans en het Spaans, vereisen een aparte werkwoordsuitgang voor iedere persoon.
+nl	Ondanks het grote assortiment kon ik niet vinden wat ik zocht.
+nl	De curve stijgt.
+nl	Deze pijn maakt mij kapot.
+nl	Dat heeft Tom Mary zien doen.
+nl	Wie zijn kind liefheeft, spaart de roede niet.
+nl	verander de lampen naar blauw
+nl	De thermometer geeft drie graden onder nul aan.
+nl	Tom zal rijden.
+nl	Ik heb Tom zijn mes in beslag genomen.
+nl	Het is een gewoonte om Kerstmis te vieren.
+nl	laat het me weten als linda vandaag iets op mijn facebook plaatst
+nl	Staat er iets nieuws op het menu?
+nl	Ze is haar motivatie om te werken kwijt.
+nl	Ik was in Tokio gisteren.
+nl	Tom zei me dat ik moet kalmeren.
+nl	Ik haat honden.
+nl	Bel.
+nl	Ik zou heel graag mijn oude liefde weer willen zien.
+nl	Wist je dat Tom ontslag heeft gekregen?
+nl	Dit is niet onze planeet.
+nl	Kent u de hoofdstad van België?
+nl	Hij zit de hele dag achter zijn computer.
+nl	Op die dag werd de eerste H-bom tot ontploffing gebracht.
+nl	wat zijn mijn plannen voor de maand mei
+nl	"Tom, wat ben je aan het doen?" "Hoe ziet het eruit?"
+nl	herinner me om de week op maandag om het herbruikbare afval buiten te zetten
+nl	Vertel me wie je bent.
+nl	Tom zette zijn pinker aan.
+nl	Wil je praten?
+nl	Dat is de stilte voor de storm.
+nl	olly noem me de herinnering of dingen die gelaten zijn bij deze lijst
+nl	goede restaurants
+nl	Tom zorgde ervoor dat niemand hem kon zien.
+nl	"Waar ligt het?" "Het lag daar eerder."
+nl	Geloof jij in buitenaardse wezens?
+nl	Hanni en Nanni zijn een tweeling.
+nl	Laat me alsjeblieft uitspreken.
+nl	De paperbackversie is goedkoper.
+nl	Iedere dag speelt ze tennis.
+pl	Przysłuchiwaliśmy się jej przez jakiś czas.
+pl	Dlaczego wczoraj byłyście nieobecne?
+pl	Gdzie znajdę książki?
+pl	Gosposia miała już po dziurki w nosie codziennych obowiązków.
+pl	Tom to pośledni malarz.
+pl	Tom jest profesorem.
+pl	Ej, Tom, gdzie są te mangi, które ci pożyczyłem?
+pl	Chciałbyś coś?
+pl	Widzisz do czego dążę?
+pl	wyłącz inteligentne gniazdko
+pl	jakie są najnowsze informacje na temat reformy ochrony zdrowia
+pl	Jednak już nic mi nie zostało. Jestem tylko starym kaleką.
+pl	Na poziomie międzynarodowym jest ważna znajomość przynajmniej trzech języków europejskich.
+pl	dodaj zmianę oleju z listy rzeczy do zrobienia
+pl	Nazywam się Shmit.
+pl	Tom zawsze mógł dostać, czego chciał.
+pl	Mówiłem ci, że to ryzykowne.
+pl	Koniecznie trzeba zdać.
+pl	Niech Tom zdecyduje.
+pl	Życie nie jest sprawiedliwe.
+pl	usuń to z listy
+pl	Kot jest pod samochodem.
+pl	Tom zmarł kilka dni po wypadku.
+pl	Gdzie są twoi rodzice?
+pl	Ta książka dała mi dużo śmiechu.
+pl	Pięć i dwa daje siedem.
+pl	Powinieneś iść teraz do domu.
+pl	Czy oni kłamali?
+pl	Możesz jechać, gdzie ci się podoba.
+pl	Znaleźli w śniegu ślady niedźwiedzia.
+pl	czy mam jakieś prywatne wiadomości na którymś z socialmediów
+pl	Dziękuję za informację.
+pl	Tak zrobię.
+pl	ile sobót jest w marcu
+pl	Nie jesteś zainteresowany?
+pl	cofnij odcinek w podcast'cie
+pl	Dostarczali żywności ofiarom wojny.
+pl	Szczerość jest cnotą.
+pl	Warstwy mogą być ukryte lub być częściowo lub całkiem widoczne.
+pl	Umiesz robić sernik?
+pl	Zostali podzieleni na dwie grupy.
+pl	Uśmiechnęła się do mnie.
+pl	Dziękuję, że się o mnie martwisz.
+pl	hey google powiedz mi co to jest biały dom
+pl	jaka jest jutrzejsza data
+pl	Stracił oszczędności na zakładach.
+pl	Gdy przed tobą pojawi się wielu wrogów, odwróć się. Za tobą jest też wielu sojuszników.
+pl	podaj przepis na klopsiki
+pl	podaj definicję komputera
+pl	Znęcał się nad swoimi przyjaciółmi i bił ich.
+pl	Jutro wracamy do miasta!
+pl	Wziął przygodnych robotników do naprawy płotu.
+pl	Strasznie zazdroszczę tym ludziom.
+pl	Lubię łyżki.
+pl	Poproszę pojedynczy.
+pl	On jest Amerykaninem.
+pl	Jeden naprawiłem.
+pl	Musimy koniecznie zrealizować ten plan.
+pl	My nie mamy więcej wody.
+pl	Kupiłem tę książkę w księgarni Maruzen.
+pl	Ta branża widziała już niemało wzlotów i upadków.
+pl	Ta gra została przełożona.
+pl	Naprawdę myślisz, że to się nie zdarzy?
+pl	Brzozy mają charakterystyczną białą korę, która odchodzi cienkimi warstwami.
+pl	Myślę, że właśnie tak bym postąpił.
+pl	Tom bije Mary.
+pl	Nie wystawiaj rąk za okno.
+pl	Nie jem śniadania.
+pl	jaki jest kurs franka szwajcarskiego
+pl	Gdyby pozycja i pieniądze szły w parze z miłością i cnotą, przyjęłabym je chętnie i cieszyłabym się waszym powodzeniem.
+pl	To naprawdę wspaniałe!
+pl	Kto je wieczorem, przybiera na wadze.
+pl	wyślij email do mamy z pytaniem czy może zamówić tę książkę z allegro o której jej mówiłam
+pl	Możesz ufać Johnowi. On Cie nigdy nie zawiedzie.
+pl	Tom wie, że go szukają.
+pl	Nie zaprosiłem go na przyjęcie. Czuję się winny z tego powodu.
+pl	Chcesz mieć dzieci?
+pl	Tom jeszcze nigdy nie był w Bostonie.
+pl	przelicz pięć funtów na riale
+pl	Urodziłam się i wychowałam w Matsuyama.
+pl	Z miejsca, gdzie staliśmy, widać było jezioro Biwa.
+pl	Mary powiedziała, że nie może się doczekać, żeby ponownie zobaczyć Toma.
+pl	Moi rodzice byli nauczycielami..
+pl	Miałem nadzieję, że będziemy mogli nadal być przyjaciółmi.
+pl	Lubię go tym bardziej za jego nieśmiałość.
+pl	Obudź mnie wcześnie jutro rano.
+pl	On nie umie grać na gitarze.
+pl	czy będzie padać przez kolejne kilka dni w bytomiu
+pl	"Kiedy są jej urodziny?" - "Nie mam pojęcia. Dlaczego sama jej nie zapytasz?"
+pl	Jeden z nastolatków krzyknął.
+pl	potrzebuje żebyś włączył odkurzacz
+pl	Jadła jabłko.
+pl	Byłem uprzejmy.
+pl	Zastanawiam się czy się spóźniłam...?
+pl	Masz na głowie jadowitego pająka.
+pl	czy potrzebuję dzisiaj czapki
+pl	Mój syn upierał się, że nie pójdzie spać, bo pod łóżkiem jest potwór.
+pl	Nie chcę widzieć się z Tomem.
+pl	Zrobiłem już wszystko o co prosił mnie Tom.
+pl	Nie nudzi cię robić co dzień to samo?
+pl	Kiedy raz nabawimy się nałogu, trudno go wyleczyć.
+pl	olly która godzina jest w kopenhadze
+pl	Nam potrzebne są fakty, nie opinie.
+pl	Trang, gdybym mógł Ci wysłać marshmallowa, zrobiłbym to.
+pl	Po prostu chcę pomóc.
+pl	potrzebuje wskazówki jak dojechac do złotego stoku w górach stołowych
+pl	Nie mówię po japońsku.
+pl	Przyłapałem ich na całowaniu.
+pl	Kochanie, zatańczmy.
+pl	czy kim kardashian pojechała na pokaz mody w paryżu w tym roku
+pl	Kiedy było wolne, pojechaliśmy tam pod namiot.
+pl	olly chciałbym filiżankę kawy ze śmietanką i trzema kostkami cukru
+pl	Skuteczny pisarz to taki, który wie, jakiego rodzaju słów należy użyć w określonym kontekście.
+pl	Tom pragnął zemsty.
+pl	skargą do obsługa klienta pizzerii dominos
+pl	Łazili po lesie.
+pl	Klamka jest urwana.
+pl	Ten buty nie pasują do tego ubrania.
+pl	Ona zgubiła swój ołówek w szkole.
+pl	czy możesz znaleść najnowszą piosenkę mgk
+pl	czy ja mam jakieś powiadomienia z social mediów
+pl	która jest godzina we wschodniej strefie czasowej
+pl	On ma duże doświadczenie w tej dziedzinie.
+pl	Mój szef trąbił o zaletach kolejnego wybuchowo sprzedającego się poradnika strategii menedżerskiej.
+pl	John nacisnął hamulec i nagle zatrzymaliśmy się.
+pt	mudar as luzes da sala comum para verde e vermelho
+pt	Você gosta do Spotify?
+pt	Eu não vou conseguir terminar de fazer isso em uma semana.
+pt	Ela se importa bastante com roupas.
+pt	Há uma menina nova na escola.
+pt	Eu não consigo tirar meus olhos dela.
+pt	Um homem se aproximou de Yoko, camuflando o som de seus passos.
+pt	encontra a lista
+pt	Queria ter um Natal com neve.
+pt	Eu estou falando muito alto?
+pt	Eu não tenho tempo para fazer isso.
+pt	ligue para o beco para pedir pastel de bacalhau
+pt	Alguns aprenderam a tocar instrumentos musicais.
+pt	Por que você não me disse isso ontem à noite?
+pt	Me chamo Emily.
+pt	Todas as noites, vou para a cama às vinte e duas horas.
+pt	Justin observou religiosamente as prescrições.
+pt	Eu não irei contar isso para ela, ok?
+pt	Pode ser que neve hoje de noite.
+pt	a quanto está o dólar americano hoje
+pt	Tom estava fumando.
+pt	Estou feliz por Tom estar em casa.
+pt	que dias tenho ocupados
+pt	Fique aí fora!
+pt	Elas não chegaram na hora.
+pt	Seu artigo me decepcionou.
+pt	Tom não sabe quem foi que construiu a sua casa.
+pt	qual é a informação da música atual
+pt	O elefante é um animal muito grande.
+pt	tens serviço de manobrista no evento
+pt	Eis-me aqui novamente!
+pt	Tom não se atreveu a fazer aquilo.
+pt	Nós somos a tua família.
+pt	O senhor Brown, um amigo de Oregon, virá nos visitar amanhã.
+pt	repetir um evento no meu calendário
+pt	Vocês terminaram de ler o jornal?
+pt	Não se mova!
+pt	Estarei no mesmo lugar de sempre.
+pt	Elas não têm o direito de estar aqui.
+pt	reserva bilhetes de comboio para mim
+pt	que reuniões estão disponíveis em março
+pt	Isso não faz nenhum sentido.
+pt	Ele experimentou um jogo de realidade virtual pela primeira vez.
+pt	desligar a tomada do dispositivo shelly
+pt	O curso desse professor de retórica é muito frequentado.
+pt	Estão vestidos da mesma maneira.
+pt	gostaria de pedir algum takeaway
+pt	Que surpresa!
+pt	Foi em 1989 que o Muro de Berlim desmoronou.
+pt	O vilão da história acaba ficando bonzinho no final.
+pt	qual será a data na próxima quarta-feira
+pt	Eu tenho morado em Kassel por dois anos e ainda não fui para Herkules.
+pt	Ele deseja extremamente tornar-se um sábio.
+pt	Que bom que você achou esta lição útil.
+pt	que listas atuais tenho eu
+pt	Tenho que retornar para Boston.
+pt	Ele tem muita serenidade.
+pt	Eles criaram soluções engenhosas.
+pt	remover conversa com o alberto
+pt	Quando você nos viu no salão, ele já anteriormente disse-me a verdade.
+pt	Eu esqueci que Tom costumava morar em Boston.
+pt	Ninguém fez nada.
+pt	Quem virá conosco?
+pt	O que você fez no domingo passado?
+pt	Toda língua está sujeita a variações.
+pt	Como se usa vale para refeição?
+pt	Deixaram o lobo cuidando da ovelha.
+pt	Tom se recusou a falar com Mary sobre John.
+pt	Você deveria ter me dito.
+pt	Cada momento introduz o subsequente.
+pt	Quem paga a próxima rodada?
+pt	twittar acerca da pizza fria da pizza hut
+pt	Ele veio para cima de mim com um revólver.
+pt	qual é a previsão de tempo para hoje
+pt	Não sou o meu pai.
+pt	Para o astrónomo treinado, e para o poeta contemplativo, o imponente firmamento subjuga a mente com a sensação da incapacidade humana de compreender o vasto.
+pt	Não se sente naquela cadeira.
+pt	Saúde!
+pt	O Tom não aprovou o jeito do qual a Mary se vestia.
+pt	podes pôr uma batida para mim
+pt	Mãe, você poderia costurar esses botões para mim?
+pt	Tom pediu a Mary que regasse as flores de seu jardim enquanto ele estivesse fora.
+pt	Hoje é um belo dia.
+pt	disse-te para me lembrares de alguma coisa
+pt	preço actual das acções da coca-cola
+pt	como cozinhar arroz de açafrão
+pt	Eu espero que o Tom não esteja com vergonha.
+pt	Não fumes aqui.
+pt	Este filme é adequado apenas para maiores de dezoito anos.
+pt	Tom foi morto na explosão.
+pt	me diga a atual situação do transito
+pt	Ele não sabe quase nada sobre este assunto.
+pt	Ele sabe jogar tênis e baseball.
+pt	Se não fosse o Sol, nós todos morreríamos.
+pt	Tom batia nos filhos.
+pt	Ele costumava sair à noite.
+pt	Qual é o seu violão?
+pt	Tom não é melhor que eu.
+pt	Os americanos podem ser muito competitivos.
+pt	Eu estou tão orgulhoso comigo por ter feito aquilo.
+pt	Será que Tom tem outro?
+pt	A maçã está doce.
+pt	Você me deve três dólares.
+pt	"O que eu preciso fazer?" "Nada. Você precisa ficar tranquilo."
+pt	É possível se afogar numa banheira.
+pt	E mais um imenso agradecimento para você!
+pt	Sami não quis ofender Layla.
+pt	É o Esperanto, apresentado por um polonês...
+pt	O Tom não tinha ideia de como a Mary estava se sentindo.
+pt	Receio que minha opinião sobre o assunto seja diferente.
+pt	Já escolhemos.
+pt	posso pedir takeaway do restaurante espanhol
+pt	responder ao email do roberto de hoje de manhã
+pt	Olhe aquela estrela cadente.
+pt	O menino visita a sua avó.
+pt	Ela começou a sentir amor por ele.
+pt	Tom é estudante.
+pt	Tom rasgou a página.
+pt	Ele repetiu devagar o seu nome.
+pt	Se você quiser chá, eu tenho um pouco no armário.
+pt	Tom está com medo de pedir ajuda.
+pt	Ninguém sentirá falta de mim.
+pt	Eu sei o que ele está querendo dizer.
+pt	Jane esforçou-se para ser amável com a menina nova.
+pt	Tom está física e mentalmente ainda muito ativo.
+ro	Tom este homofob.
+ro	ai un iubit
+ro	Nu vreau să fiu o povară pentru tine.
+ro	A plecat deja autobuzul.
+ro	Mai degrabă aș face asta altădată.
+ro	audio
+ro	cate memento uri am in asteptare
+ro	sunt asa fericit azi ca am luat bilete pentru concert
+ro	Nu cred că a funcționat vreodată.
+ro	Tom a lăsat-o pe Mary acolo.
+ro	O să dureze câteva minute.
+ro	Fii atent la portofel.
+ro	Eu cred în cenzură. Am făcut avere datorită acestui lucru.
+ro	Asta este o nouă oportunitate.
+ro	Tom ne-a cerut să ne grăbim.
+ro	Îmi place mult tenisul.
+ro	Aș dori să fac o rezervare, vă rog.
+ro	Guvernul prevede să renoveze mai multe școli.
+ro	Nu mă ucideți!
+ro	explica pe scurt despre ciulamaua de pui
+ro	Încerc să-mi păstrez rezoluțiile anul acesta.
+ro	ce liste sunt disponibile
+ro	deschide prognoza meteo
+ro	Hai să jucăm baseball când se oprește ploaia.
+ro	Suntem profesioniști.
+ro	pune o alerta in calendar în fiecare săptămână
+ro	Poți folosi dicționarul meu.
+ro	Era despre bani.
+ro	Am vrut s-o omor.
+ro	În apele Deltei Dunării trăiesc 133 de specii de pești.
+ro	Câine rău!
+ro	Deja am căutat acest cuvânt în dicționar.
+ro	În timpul său liber, îi place să fie pe Internet.
+ro	te rog să încarci un nou e-mail pentru bogdan și să trimiți mesajul acum
+ro	care sunt cele mai apropiate restaurante disponibile
+ro	Veți termina în curând?
+ro	Tom a avut o poliță de plătit lui Mary.
+ro	Care este numele acestei intersecții?
+ro	te rog începe o listă nouă
+ro	Trebuie să fii aici până la 2:30 cel târziu.
+ro	Tom nu putea să suporte faptul că Maria nu știa ce se întâmplase.
+ro	Nu știu ce am face fără tine.
+ro	Energia solară este abundentă, curată, accesibilă și regenerabilă.
+ro	Ați terminat treaba?
+ro	El munceşte pentru ea.
+ro	reda programul de stiri
+ro	Ce-aș vrea să știu să traduc această frază în sute de limbi!
+ro	Cine a intrat în panică?
+ro	Să intre iubitul meu în grădina lui şi să-i mănânce fructele cele alese!
+ro	Tom nu mai este la fel de important ca în trecut.
+ro	Am venit să ajutăm.
+ro	cum o sa fie vremea saptamana viitoare in craiova
+ro	Tom a coborât de pe acoperiș.
+ro	Dă-mi o altă șansă!
+ro	Sucul de fructe îngrașă.
+ro	Ea e deșteaptă și ambițioasă.
+ro	Tu ești o șoferiță bună.
+ro	spune mi despre acest cantec
+ro	Hannibal a transportat bani de la Roma în Africa.
+ro	porneste meciul de fotbal pentru mine acum
+ro	Am vrut doar să văd dacă dumneavoastră puteți face asta.
+ro	Din câte știu, nu l-am văzut pe Tom niciodată.
+ro	Turnul bisericii începe să se prăbușească odată cu vârsta.
+ro	Iarăși mergi la fata aceea?
+ro	Și eu sunt supărat.
+ro	Avortul poate să-mi afecteze fertilitatea?
+ro	spune-mi cum sa gatesc paste
+ro	redă dana nalbaru
+ro	Au murit bateriile de la telecomandă.
+ro	Răspunsul său este departe de a fi corect.
+ro	Sunt o grămadă de locuri de parcare.
+ro	Sunt atât de obosit!
+ro	Clima Pământului este fragilă.
+ro	Întreaga lume este îndrăgostită de Brazilia.
+ro	du-ma la cel mai popular canal radio
+ro	Mașina lui este foarte tare.
+ro	Crezi că ni se va permite să facem asta?
+ro	Nu există vulpe naivă. De asemenea, nu există nici om fără defecte.
+ro	Cine râde la urmă, râde mai bine.
+ro	Tu faci glume bune!
+ro	olly te rog cumpara un bilet de tren spre brasov
+ro	Ne temem de furtună.
+ro	Ochii sunt lentile simple. Inima este cea care vede.
+ro	Am încercat să-l opresc pe Tom.
+ro	cat este douazeci si patru ori douazeci si patru
+ro	A trecut prin multe păsuri în viață.
+ro	De asta au făcut-o.
+ro	Mobilierul tău cel nou este foarte frumos.
+ro	Bine ați venit la prima oră de germană.
+ro	postează un status nou pe facebook e timpul sa sărbătorim
+ro	Vă rugăm să semnalați orice problemă la adresa următoare.
+ro	În acest desen animat, monștrii încearcă să sperie copii pentru a produce electricitate.
+ro	Ești tu așadar același Aeneas pe care fermecătoarea Venus l-a născut lui Anchise Dardanianul pe malurile Simoisului frigian?!
+ro	Încă nu am găsit un medic.
+ro	Politica lui pune accentul pe ajutorul social național.
+ro	El este o persoană care nu vorbește cu nimeni.
+ro	Tom este uimitor de bine informat.
+ro	La bătălie!
+ro	ce este întâlnirea mea la nouă dimineața
+ro	Vă rog scrieți-vă numele și vârsta.
+ro	Muzica era foarte tare.
+ro	care este cel mai bun gulas
+ro	Al cui băiețel este acesta?
+ro	Putem să ieșim de aici acum, te rog?
+ro	Nu pot da un sens acestei scrisori.
+ro	Tremuri.
+ro	deschide aplicația radio
+ro	Sunt sigur că voi primi un cadou de la șeful meu.
+ro	trimte către contact un email după cum urmează
+ro	Au dat vina pe conducătorul auto pentru accident.
+ro	E ceva cu Tom care mă calcă pe nervi.
+ro	Nu sunt un specialist.
+ro	Beau lapte.
+ro	Cât costă intrarea la zooul din Berlin?
+ro	redă ultimul cântec
+ro	Poate ai putea și tu să înveți câte ceva de la el.
+ro	Pune-ți o dorință.
+ro	nu reda manele
+ro	Tom ia spus lui Mary că va face asta.
+ro	Trebuie să mănânci ceva înainte de a merge la lucru.
+ro	Sunt sensibil.
+ro	Toată lumea a început să intre în panică.
+ro	aminteste-mi sa merg la culcare inainte de unu a. m. in fiecare zi
+ro	Vreau să mănânc ceva.
+ro	Nici măcar nu-și poate scrie numele.
+ru	Она встретила там Тома.
+ru	удалить это событие из списка
+ru	Мэри нужен целый рулон туалетной бумаги, чтобы вытереть свою жопу.
+ru	Сколько недель Вы уже изучаете португальский?
+ru	включи мне немного песенок
+ru	включи подкаст встреча с песней
+ru	мне взять пальто
+ru	как долго нужно готовить стейк до степени средней прожарки
+ru	Застегни верхнюю пуговицу.
+ru	Жаль, что на работу нельзя приходить в одеялке.
+ru	Я не умею свистеть.
+ru	подскажи площадь азиатского континента
+ru	Составьте рассказ по картинкам.
+ru	Вы знали, что Том может это сделать?
+ru	Я не всегда пью текилу, но когда пью — надеваю сомбреро.
+ru	как определяется тайфун
+ru	Кажется, всё было готово.
+ru	Эти интригующие слова засели в моей памяти.
+ru	Каждый человек должен думать сам.
+ru	Том мне всё ещё не заплатил.
+ru	«А, так ты...» — «Я без души лето целое всё пела». — «Ты всё пела? Это дело: так поди же, попляши!»
+ru	запомни этот адрес электронной почты
+ru	С возрастом я становлюсь сентиментальным.
+ru	на какое время ты поставил будильник
+ru	У тебя явно талант.
+ru	Помоги мне очистить яйца от скорлупы.
+ru	как поживаешь
+ru	Я люблю тебя, но не за то, что ты любишь меня.
+ru	я хочу темы последних новостей
+ru	сегодня будут грозы
+ru	Пожалуйста, просмотрите содержимое и предоставьте соответствующий отзыв.
+ru	какой будет погода на этой неделе
+ru	Мы будем вам очень рады.
+ru	У моего ученика была кошка.
+ru	Если у вас остались вопросы, задавайте.
+ru	Мне нравится слушать классическую музыку.
+ru	новости погоды
+ru	Ты поступаешь в университет?
+ru	Никто не знал её настоящего имени.
+ru	Она бросилась в мои объятия.
+ru	Не нужно делать вид, что тебе интересно.
+ru	Пожалуйста, прочтите это.
+ru	расскажи мне о погоде на этой неделе
+ru	Посмотри на это с положительной стороны.
+ru	Это я написала письмо.
+ru	Им понадобятся деньги.
+ru	Ты знаком с моим сыном?
+ru	А моего мнения уже не спрашивают?
+ru	Думаю, ты просто зря теряешь время.
+ru	Не может быть, чтобы он сказал неправду.
+ru	Трое подозреваемых было арестовано.
+ru	Он говорил мне, что больше меня не любит.
+ru	Вы, похоже, расстроены.
+ru	Так что будь хорошим мальчиком, или же я отправлю тебя на Оберон.
+ru	Положите это.
+ru	Он там!
+ru	Предательство используют, но предателя презирают.
+ru	Молчание часто подразумевает сопротивление.
+ru	Что вы здесь делаете? Это моя комната.
+ru	новая встреча добавь павла и анжелику в участники
+ru	Я не пью кофе по утрам.
+ru	Сегодня очень жарко, да?
+ru	Ты не очень-то умный.
+ru	Я сейчас живу в Австралии.
+ru	Ваш сын погиб не напрасно. Он погиб, сражаясь за свою страну.
+ru	пожаловаться на тинькофф о чрезмерно длинной очереди
+ru	Я не разрешал вам уходить.
+ru	Я не могу описать свои чувства.
+ru	Я получил то, зачем приходил.
+ru	Ибо часто Генералу, или командиру зело потребно есть, чтоб он тот час пленных получил и от оных о состоянии неприятеля и о его намерении уведомиться возмог.
+ru	olly какие фильмы идут в кинотеатрах киномакс
+ru	Я подумал, что Том забавный.
+ru	Ты ведь был с ними знаком?
+ru	Это наш общий проект.
+ru	Люди внутри.
+ru	Он сказал, что вернётся до двенадцати.
+ru	А ты странный.
+ru	Я не знал этой уловки.
+ru	Раз зайдя внутрь, обратно уже не выйдешь.
+ru	Незнакомые слова поищите в словаре.
+ru	Я знаю, что Тому это не нравится.
+ru	В каком возрасте у Вас наступила первая менструация?
+ru	письмо жене васильеву
+ru	Мы с Томом никогда этого раньше не делали.
+ru	Хочешь такой же?
+ru	Тут Том и Мэри со мной согласны.
+ru	Я знаю, что Том ещё в больнице.
+ru	В воскресенье Том пошёл в кино.
+ru	Ты говоришь более чем на трёх языках?
+ru	Земля совершает оборот вокруг своей оси примерно за 24 часа, и мы вместе с ней.
+ru	Есть будем в шесть часов.
+ru	Мой дедушка был бизнесменом.
+ru	Скажи, что я болен.
+ru	установи свет на более низкий уровень пожалуйста
+ru	Та же сила, действующая на меньшую площадь, будет производить большее давление.
+ru	Я живу в Бразилии, в Рио-де-Жанейро.
+ru	Эта нора очень глубокая.
+ru	Том сейчас сидит занимается у себя в комнате.
+ru	Сейчас я живу в Бостоне, США, но планирую вернуться в Японию в течение этого года.
+ru	Мне нравятся ваши кошки.
+ru	Она прожила там много лет.
+ru	Ходят слухи, что Том женился.
+ru	Она всё делает правильно.
+ru	У меня точно такой же велосипед, как у вас.
+ru	Как проще всего выучить французский?
+ru	Малыш потянулся за игрушкой.
+ru	Пожалуйста, заморозь рыбу и мясо.
+ru	последние новости об обязательном медицинском страховании
+ru	Мне наконец удалось поговорить с ней по телефону.
+ru	в эти выходные будет фермерский рынок в округе
+ru	Том вообразил себе невесть что, а я не верю его фантазиям.
+ru	Это была хорошая работа.
+ru	Пусть он поёт.
+ru	Помнишь тот магазин?
+ru	Какой твой любимый фольклорный персонаж?
+ru	главные новости камчатки
+ru	Том попался на мелкой краже.
+ru	Не дави на Тома.
+ru	Вы хорошо ладите с людьми.
+ru	Скажите им, что я чувствую себя хорошо.
+ru	Я очень люблю свою страну.
+ru	Том весь день сидит за компьютером.
+ru	"Том, всё остынет!" - "Сейчас иду!"
+ru	Том, не спеши с выводами, всё не так уж и однозначно.
+ru	Эсперанто - ключ к миру.
+sk	Chcem vám položiť ešte niekoľko otázok.
+sk	Vôbec netuším, o čom hovoríš.
+sk	Máš doma nejaké domáce zviera?
+sk	Mala by si skákať od radosti.
+sk	Helsinki je hlavné mesto Fínska.
+sk	Potrebujem relax.
+sk	Kedy ste to kúpili?
+sk	Skúsme niečo iné.
+sk	Chcel by som vás požiadať o láskavosť.
+sk	Tom je hrdý na svoju vlasť.
+sk	Aké je vaše meno a priezvisko?
+sk	Peter teraz nie je tu.
+sk	Je to svetluška.
+sk	Tom má spoločenskú povahu.
+sk	To ešte nie je všetko?
+sk	Si môj život a všetko, čo chcem a potrebujem.
+sk	Chceš žiť v Paríži?
+sk	Vezmi tri, zaplať dva!
+sk	Máte chvíľku?
+sk	Situácia je kritická.
+sk	Naozaj chápem, čo máš na mysli.
+sk	Jim si pri lyžovaní natiahol sval na nohe.
+sk	Teraz môžete ísť domov, ak chcete.
+sk	Viem, prečo ste tu.
+sk	Učím sa angličtinu v priemere dve hodiny denne.
+sk	Nemôžeš odmietnuť.
+sk	Pemza je prírodný porózny kameň, ktorý vznikne ochladením lávy vo vode.
+sk	Tento svietnik je veľmi ťažký.
+sk	Nemôžem si pomôcť smiať sa na ňom.
+sk	Upíri menia podobu.
+sk	Sleduješ BBC alebo CNN?
+sk	Mám radšej jablká ako pomaranče.
+sk	Kto ťa ostrihal?
+sk	Boli sme úplne vyčerpaní po päťhodinovej ceste.
+sk	Neviem, prečo to nefunguje.
+sk	Počasie je dnes dobré.
+sk	Nepochybujem o jeho úprimnosti.
+sk	Neviem, kto to urobil.
+sk	Toto sú knihy z knižnice.
+sk	Ďakujem ti za jasné vysvetlenie.
+sk	Srí Lanka je plná čarovných zvierat.
+sk	Rezance boli vynájdené v Číne.
+sk	Ó, tu je motýľ!
+sk	Fajčenie v tejto izbe bude mať za následok €250 poplatok za upratovanie.
+sk	Polievka by mala byť výrazne kyslá a pomerne dosť pálivá.
+sk	Často som spával na lavičke, keď som bol bezdomovec.
+sk	Nie je v tom nič zlé.
+sk	Môžeš to z mejlu poslať?
+sk	Vďaka, že si mi povedala pravdu.
+sk	Peniaze sú čas.
+sk	Čo zvyčajne jedávate na raňajky?
+sk	Najradšej mám jablká.
+sk	Prídeme spolu.
+sk	Ona vie všetko.
+sk	Nech väčšinu práce odvedú stroje.
+sk	Dávajte a bude dané aj vám.
+sk	Môžem platiť v hotovosti?
+sk	Pre krásu sa musí trpieť.
+sk	Dostala som tvoj list.
+sk	Koľko stojí desať papierových tanierov?
+sk	Máte rady syr?
+sk	Vyzerá to úžasne!
+sk	Tom má okolo tristo kníh.
+sk	Človeče, o čom točíš?
+sk	Prízvuk v tomto slove je na druhej slabike.
+sk	Skvelé.
+sk	Stačí to?
+sk	Bývajú blízko.
+sk	Poznáš toho chlapca tam stojaceho?
+sk	Nemôžem žiť bez vás.
+sk	Prečo?
+sk	Na stráž!
+sk	Fantázia je dôležitejšia ako vedomosti!
+sk	Nechcem hrať hry.
+sk	Steny bytu sú biele.
+sk	Musíme si na to nájsť čas.
+sk	Potrebujú ochranu.
+sk	Spávam vo veľkej posteli.
+sk	Tom sa pozrel dolu na koberec.
+sk	Všetci ste šialení.
+sk	Potom Boh povedal: „Zem, vydaj živé bytosti podľa svojho druhu: dobytok, plazy a divú zver podľa svojho druhu!“ A stalo sa tak.
+sk	Mnoho hinduistov považuje sanskrit za jazyk bohov.
+sk	Máš rád plávanie?
+sk	Figovník je veľmi stará kultúrna rastlina.
+sk	Predávame kvety a rastliny.
+sk	Hvezdárstvo učí pokore.
+sk	Tom je hotový umelec.
+sk	Nemyslím si, že je Tom Kanaďan.
+sk	Dayxa je moja švagriná.
+sk	To je veža.
+sk	Táto zem patrí Tomovi.
+sk	„Čo musíš vybaviť?“ „Niečo.“
+sk	Aký si typ človeka?
+sk	Tom je gavalier zo starej školy.
+sk	Keď počujem tvoj hlas iba 5 minút, som potom šťastný 23 hodín a 55 minút.
+sk	Ja som tu.
+sk	Rozbúrené vody sa náhle utíšili.
+sk	Teším sa na vaše správy.
+sk	Kde je môj syn?
+sk	Ty si taký egoista, Tom!
+sk	Sme ženy.
+sk	Chcem ti ukázať niečo v mojej kancelárii.
+sk	Vieš hovoriť po japonsky?
+sk	Nemyslím, že sa Tom hodí na túto prácu.
+sk	Máme doma chlieb?
+sk	Zbiera známky.
+sk	Nezabudnite!
+sk	Vie hovoriť španielsky?
+sk	Vlajka Brazílie má štyri farby: zelenú, žltú, modrú a bielu.
+sk	Nikoho nevidím.
+sk	Kravy dávajú mlieko.
+sk	Prosím, prineste mi ocot a olej.
+sk	Bola si niekedy v Mexiku?
+sk	Spala si dobre?
+sk	Toto je dôvod, prečo som tu prišiel.
+sk	Bola som na Tomovom pohrebe.
+sk	Predo mnou stáli dvaja chlapci.
+sk	Prečo majú vtáky perie?
+sk	Si škaredý.
+sk	Má priateľov po celom svete.
+sk	Nebuď taká sentimentálna.
+sk	On pozná New York naspamäť.
+sk	Ja som!
+sk	Kde je kladivo?
+sk	Prečo ste taký smutný?
+sl	novi tvit
+sl	prosim preglej spletna sporočila s poroke
+sl	Rada bi takšno hišo.
+sl	kdaj bo moje naročilo pripravljeno
+sl	Čas je denar.
+sl	Moral bi se spočiti.
+sl	izbriši moj zadnji dogodek
+sl	Poljubi me.
+sl	povej mi vic o pravnikih
+sl	To je Edward.
+sl	Zagreb je glavno mesto Hrvaške.
+sl	Zemlja lahko zadovolji naše potrebe, našega pohlepa pa ne.
+sl	Jaz sem iz Madžarske.
+sl	kako gre
+sl	Njihova iskrenost je vprašljiva.
+sl	Moje ime je Saša.
+sl	predvajaj pesem
+sl	kje se nahajajo niagarski slapovi
+sl	Ubogi muc.
+sl	Ali govoriš valižansko?
+sl	Njegov pes je starejši od mene.
+sl	Ta stavek v galicijščini je popolnoma enak njegovemu prevodu v portugalščini.
+sl	predvajaj pesem metulj v načinu ponavljanja
+sl	Pravopis je zelo pomemben.
+sl	ameriški dolar v angleški funt
+sl	Kijev je glavno mesto Ukrajine.
+sl	Govorite kašmirsko?
+sl	moj prijatelj matej mi je poslal vabilo v njegovo na novo kupljeno hišo povej mu hvala v njegovem mail id
+sl	Tom je najbolj kul opica v džungli.
+sl	Govoriš baskovsko?
+sl	A, ga že vidim!
+sl	Tom se spominja prvega zmenka z Mary.
+sl	Sovražnik mojega sovražnika je moj prijatelj.
+sl	Ura je pet čez tri.
+sl	Kaj pomeni ta beseda?
+sl	Kako skuhati dobro mesno juho?
+sl	kdo je avtor glasbe
+sl	ob dveh popoldne me spomni da začnem kuhati kosilo
+sl	To je vse.
+sl	Šah-mat.
+sl	katere trgovine so v celju
+sl	pokliči vilija in prestavi naš sestanek
+sl	Prišel je trenutek resnice.
+sl	predvajaj naslednjo oddajo na podkastu
+sl	osvetli luči v dnevni sobi
+sl	naj bodo luči modre
+sl	Jaz vem.
+sl	Grem v LA.
+sl	Rad imam živali.
+sl	Govoriš amharsko?
+sl	tvitni sporočilo spletnemu nakupovanju da še vedno čakam na dostavo
+sl	Za vsakim zlom vedno pride dobro. Ni ga zla, ki ne vodi vedno v dobro.
+sl	rezerviraj karte za vlak
+sl	manjša cena delnice
+sl	Rad imam mleko.
+sl	Jaz sem študentka.
+sl	Za kaj vse je dober avokado?
+sl	Tom je šibek.
+sl	ali lahko govoriš malce bolj potiho
+sl	Bil sem debel in zavaljen.
+sl	Imaš nadimek?
+sl	kako narediš dober burger
+sl	kje je bil včeraj
+sl	Grozen teden je bil.
+sl	rezerviraj karto za vlak do ljubljane
+sl	Ubiti dve ptici na en mah.
+sl	Država, to sem jaz!
+sl	kdaj bo moja hrana tu
+sl	so kakšne nesreče na moji poti v službo
+sl	prosim predvajaj legendo
+sl	prosim odstrani vajo za tricepse z mojega seznama vadb
+sl	je šarlota odgovorila
+sl	prosim tvitni naslednjo pritožbo
+sl	ali je zunaj sončno
+sl	Ali bomo igrali bolje, ali pa bomo utrpeli sramoto zaradi še enega izpada.
+sl	Ko je zrak toplejši, dežuje več.
+sl	Nočem v šolo.
+sl	nikoli več ne predvajaj starega seznama
+sl	Imejte pogum, da uporabite svoj um!
+sl	Živijo, ime mi je Sergej.
+sl	A misliš, da si doma?
+sl	seznam slavnih receptov za biryani
+sl	Mary mu je dala poljub na obe lici.
+sl	hočem slišati mojo najljubšo pesem
+sl	Šparta si je prizadevala za hegemonijo nad celotno Grčijo.
+sl	Ta hiša je moja.
+sl	preveri sporočilo od oddelka za dohodnino
+sl	olly ali imam ta mesec kakšen dogodek na koledarju
+sl	Odsotnost odziva je že odziv, poln pomena.
+sl	moj dan ej bil stresen
+sl	Mary pošlje več kot sto SMS sporočil na dan.
+sl	Dobrodošla.
+sl	povej mi prosim kaj pomeni beseda dom
+sl	Rožmarin je zelo pomembna začimba.
+sl	Kakšne barve je morje?
+sl	Zavidajo nam naš uspeh.
+sl	kateri je zadnji spor o janezu janši
+sl	predvajaj mojo rock radijsko postajo
+sl	Spolnost je zasebna stvar.
+sl	Ljubite svoje sovražnike.
+sl	živjo koliko je ura zdaj
+sl	Zakaj nisi prebral revije?
+sl	ugasni luč na verandi
+sl	prosim začni elektronsko sporočilo za jasno
+sl	Učim se francosko.
+sl	Zanima me samo, ali bo zdaj poslušala posnetek, ki sem ji ga poslal.
+sl	»A« je prva črka abecede.
+sl	Kdor išče, ta najde.
+sl	Bi lahko ti peljal psa na sprehod?
+sl	Kaj pomeni biti svoboden?
+sl	kje lahko najdem strokovnjaka za pripravo za manj kot dvesto dolarjev
+sl	prosim za definicijo puščice
+sl	To je lutka.
+sl	Sem iz Madžarske.
+sl	Kar nam škoduje, nam je pogosto v poduk.
+sl	kaj je žar na oglje
+sl	Nujno so potrebovali vodo.
+sl	Ali govoriš tajsko?
+sl	Kar ni mogoče pojmovati skozi nekaj drugega, je treba pojmovati skozi sebe.
+sl	Krokodili so največji plazilci na svetu.
+sl	Ljubezen je najmočnejša energija, ki obstaja v vesolju.
+sl	O tem sem bral v današnjem časopisu.
+sl	ali bo ta konec tedna v soseski odprta tržnica
+sl	Bilo je nemogoče, da bi fant preplaval to reko.
+sl	povej mi menjalni tečaj za dolar v evre
+sr	Буди милостива.
+sr	Дајем Тому да уради много ствари.
+sr	Ја нисам богата.
+sr	Ја бих волео ићи на пливање.
+sr	Какве ствари ћеш да купиш?
+sr	Где сте купили ово млеко?
+sr	Дебео је.
+sr	Tvoja torba je ovde.
+sr	Он седи у углу канцеларије и има дугачку косу.
+sr	Нико му више не верује.
+sr	Пси нису дозвољени.
+sr	Tom se loše ljubi.
+sr	Pre deset godina je gorelo poslednji put.
+sr	Neverovatno, ali istinito.
+sr	Пазите прсте!
+sr	Је ли Тому још увек потребна моја помоћ?
+sr	Teško da je tako.
+sr	Molim te, dodaj mi so.
+sr	Izađi s nama.
+sr	I da sam bogat, ne bih mu dao novac.
+sr	Можемо ли да причамо овде?
+sr	Ne volim da radim.
+sr	On je već izašao.
+sr	Прешао сам реку чамцем.
+sr	Nemojte da blejite.
+sr	Шта вас је пробудило?
+sr	Посао је посао.
+sr	Imam šefa koji je mnogo mlađi od mene.
+sr	Заболе ме за то.
+sr	Он је неколико пута дошао да ме посети.
+sr	По природи је нежан.
+sr	Fraza "dva čoveka" će zameniti frazu "muškarac i žena" u predlogu izmene zakona ne bi li se legalizovao brak između osoba istog pola u Austrilaiji.
+sr	Kada je Markus stigao, spavala sam.
+sr	Dobro se slažemo.
+sr	Картагина мора бити уништена!
+sr	Кад завршаваш с тим.
+sr	Том је изучавао теологију.
+sr	То није главно питање.
+sr	Stvarno sam ponosna na to.
+sr	Ми нисмо Канађани.
+sr	Отишао сам то продавнице да купим шта ми треба за вечеру.
+sr	Да ли Том ради понедељком?
+sr	Можда будем урадио то.
+sr	Provalnik je ušao kroz prozor.
+sr	Где је ушће реке?
+sr	Умрети је ништа. Зато почни да живиш, мање је смешно и траје дуже.
+sr	Meri je sama napravila haljinu za venčanje.
+sr	Колико кошта ова застава?
+sr	Написала сам писмо Џиму.
+sr	Kaži mi šta je ovo.
+sr	Он је предложен као кандидат за председништво.
+sr	Она је успешна.
+sr	Već sam završio sa čitanjem ove knjige.
+sr	Много рада се може избећи.
+sr	Bez tebe se osećam izgubljenim.
+sr	Brojati u Esperantu je veoma lako.
+sr	Zmija je vrlo halapljivo progutala zeca.
+sr	Kipar se bori protiv bankrotstva države.
+sr	Tamo nije dozvoljeno parkiranje.
+sr	Не дижи се.
+sr	Хоћу да идем тамо сама.
+sr	Прекасно.
+sr	Ona radi sama.
+sr	Умеш ли латински?
+sr	Да ли Том сумња?
+sr	Moja metoda je iznenađujuće prosta, ali veoma efikasna.
+sr	Bio sam kući.
+sr	Баш је било добро.
+sr	Tajna kreativnosti je znati kako sakriti svoje izvore.
+sr	Ove metode nisu nove.
+sr	Tom želi da otplati novac koji duguje.
+sr	Оставите Тома.
+sr	Hoće li mi neko pomoći?
+sr	Golicljiv sam.
+sr	Имамо само три кашике.
+sr	Волим романтичне новеле.
+sr	Упуцала сам медведа.
+sr	Da li si se popeo na planinu Fudži?
+sr	Danas mnogo ljudi misli da je koncept sedam smrtnih grehova beznadežno zastareo.
+sr	Је ли то истина?
+sr	Није ожењен.
+sr	Ne zaboravi da se namažeš kremom za sunčanje.
+sr	Ne smaraj.
+sr	Волим овсене колаче.
+sr	Ona je osećala da smo mi bili isuviše različiti.
+sr	Варале смо.
+sr	Том је бивши робијаш.
+sr	Sasvim sam normalan.
+sr	Тому се иде негде другде.
+sr	Није проблем.
+sr	Ona je verena za bogatog čoveka.
+sr	Или Цезар или ништа.
+sr	Том је био Џонов венчани кум.
+sr	Mislio sam da nikog nije briga.
+sr	Jednostavno nisam mnogo srećna.
+sr	Nikad više neću spomenuti ovo.
+sr	Шта је то са тобом?
+sr	Taj mi se dopao.
+sr	Doktore, ja se zovem Mutaz.
+sr	Пут је сада ужи.
+sr	Ко ртано рани две среће граби.
+sr	Овај систем има очигледне недостатке.
+sr	Ово је туниска амбасада.
+sr	Дођите било кад.
+sr	Sreo sam psa na putu kući.
+sr	Hajde da ovde pričamo.
+sr	Данас је Светски дан слонова.
+sr	Је ли то твоја прва посета Јапану?
+sr	Зар је Том поново сломио нешто?
+sr	To zaista sada ne igra nikakvu ulogu.
+sr	Tom mi je dao tu knjigu.
+sr	Шта је религиозна секта?
+sr	Tom je slučajno napravljan.
+sr	Желим да одем у хотел.
+sr	Ovo su moji najbolji drugari.
+sr	Стани. Врати се.
+sr	Обично сам тачан.
+sr	Tomu se dopadaju obojica.
+sr	Ko zna šta je to bilo?
+sr	Била је на ивици суза.
+sr	Šta je onda sada plan?
+sr	Данас ми ништа не иде од руке.
+sr	Nisam mogla upecati toliko riba koliko sam očekivala.
+sr	Мислим да можеш да победиш.
+sr	Пензионишите се.
+sv	Brukar ni aldrig laga mat?
+sv	Det var som tusan!
+sv	Jag har också lust att leka.
+sv	Tom tog på sig Marys klänning i hemlighet när hon inte var hemma.
+sv	vad är bästa pizza stället i närheten
+sv	vilken är den minsta ön i världen
+sv	Han tror fortfarande på hennes ord.
+sv	säg alla mina listor
+sv	avvika
+sv	Det var mycket svårare än jag hade förväntat mig.
+sv	Tycker du om lever?
+sv	Alla skrattade, utom Tom.
+sv	Ge dig iväg!
+sv	spela musik av taylor swift
+sv	Han lutade huvudet.
+sv	Jag spelade fotboll i går.
+sv	Tom är här vilken sekund som helst.
+sv	minska ljuset
+sv	ta bort att göra lista
+sv	kan du starta kaffebryggaren åt mig
+sv	Ni måste hem.
+sv	Han är ytterst vacker.
+sv	Jag trodde att Tom skulle säga det.
+sv	Kom tillbaka om en timme.
+sv	Gå och hämta några handdukar.
+sv	Jag vill spela tennis med dig någon gång.
+sv	sätt på min partyspellista
+sv	Det här är skadligt för miljön.
+sv	finns det ett sätt att cykla hundra mil
+sv	Allt är bra.
+sv	Vilka är det som hatar dig?
+sv	har jag en bokad tid idag
+sv	hej beställ extra med kycklingvingar till min tidigare beställning
+sv	Han återvänder hem.
+sv	Vi trodde att hans hot bara var ett skämt.
+sv	vilken musikgenre spelar jag mest
+sv	Vi myste i soffan.
+sv	Hennes dröm är att besöka Paris.
+sv	Du har så snygga slipsar.
+sv	Jag är inte hungrig.
+sv	Jag såg henne kyssa en annan kille.
+sv	Har vi någon sådan?
+sv	Språket är tungans musik.
+sv	är en peso värd mer än en dollar
+sv	Ni måste spänna fast er före starten.
+sv	Den här gamla bilen är din om du vill ha den.
+sv	Tom känner inte många människor i Boston.
+sv	Något kom flygande förbi mina ögon.
+sv	Pojken ställde en fråga till sin mor.
+sv	mejla gert
+sv	Det är höst igen.
+sv	den där låten i bakgrunden är irriterande
+sv	Det är för högljutt.
+sv	Melanie dödade en spindel med handen.
+sv	Kommer du acceptera mig precis som jag är?
+sv	vilken färg borde jag måla mina naglar
+sv	spela jazz musik
+sv	Följ inte modet.
+sv	Jag går ibland till biblioteket.
+sv	Vi kan få ett slut på det.
+sv	ta en snap
+sv	Jag förstår inte hur hon orkar gå an hela tiden.
+sv	Skulle du kunna lämna oss ifred?
+sv	Jag träffade precis henne på gatan.
+sv	Läkarna säger att det var ett mirakel att Tom överlevde natten.
+sv	Det är dags att jag beger mig.
+sv	Hon frågade var huset låg.
+sv	Han har massvis med fördomar om homosexuella.
+sv	jag vill höra mer ljudbok
+sv	Jag är översynt.
+sv	Han gör aldrig andningspauser när han pratar.
+sv	Talar ni thailändska?
+sv	Hos Tom och Maria skulle jag gott kunna tänka mig att någon gång få vara en fluga på väggen.
+sv	Hon skickade mig sin adress så att jag kunde hitta hennes hus.
+sv	Det sägs att Homeros var blind.
+sv	Jag såg bara en person som gjorde det.
+sv	Det är felaktigt.
+sv	Säg till honom att du gillar honom. Var inte rädd. Han kommer inte bita dig.
+sv	spela kanye west spellista
+sv	Tom är en idrottskille.
+sv	Ingen är ofelbar.
+sv	Glaset gick i tusen bitar.
+sv	Det där är struntprat.
+sv	placera en återkommande händelse i min kalender
+sv	Jag är längst i vår klass.
+sv	skapa en bokning med påminnelsen åt mig lördag klockan fem på bibliotek
+sv	Jag skulle vilja prata med er igen.
+sv	Var du hos läkaren?
+sv	Hon är gammal nog för att resa själv.
+sv	Vi har två barn.
+sv	sätt på kontakten
+sv	Barnaga är fortfarande tillåtet i många länder.
+sv	Jag är vilse. Kan du hjälpa mig?
+sv	Hans förslag var helt rubbat.
+sv	Du kan ta det.
+sv	Rosor luktar gott.
+sv	hur trendar panasonic idag
+sv	Det här är en penna.
+sv	Vi går och hämtar Tom.
+sv	Jag sov djupt.
+sv	Tom var sjuk.
+sv	Jag behöver säkra bevis.
+sv	ställ ett larm klockan fem på eftermiddagen
+sv	växelkurs kronor med dollar
+sv	Ska jag följa dig hem?
+sv	Har du fått mina textmeddelanden?
+sv	Han har suttit vid datorn hela dagen.
+sv	Vi behövde ingen hjälp.
+sv	gör ljuset i rummet blått
+sv	olly var är min mat
+sv	Stanken får mig att må illa.
+sv	Nu har jag fått sagt vad jag hade på hjärtat.
+sv	kan du berätta när vi måste betala bilförsäkringen
+sv	ta bort mitt middags event imorgon
+sv	Jag tycker det är du som borde berätta för Tom att han är avskedad.
+sv	Jag lär mig snabbt.
+sv	Fortsätt in.
+sv	Kom Tom hit?
+sv	Han hade ett pris på sitt huvud.
+sv	Finns det något enklare sätt att göra det här på?
+sv	Han lovade mig att titta förbi senast fem.
+sv	Läste du färdigt boken?
+sv	Det gjorde ont att andas.
+sv	Kvinnorna marscherar.
+sv	definiera månen för mig
+th	เชื่อฉันซิ
+th	ให้ฉันเข้าไปข้างในหน่อย
+th	ฉันใช้เวลาสิบสองชั่วโมงบนรถไฟ
+th	ฉันเกลียดมัน
+th	เขาโยนก้อนหินลงไปในบ่อ
+th	ไต้หวันไม่ใช่ประเทศไทย
+th	เก้าอี้ตัวนี้นั่งไม่สบาย
+th	ไปที่ ตอนที่ สาม ของ พอดแคสต์ นี้
+th	คนอื่นๆหลับแล้ว
+th	ลองอ่านดูนะ
+th	ฉันชอบเพลงร็อค
+th	เมื่อวานนาฬิกาของฉันถูกขโมย
+th	ได้ยื่นขอพาสปอร์ตแล้วหรือยัง
+th	น้ำตาลเราหมดแล้ว
+th	ทอมเจ็บหรือเปล่า?
+th	เราไม่สามารถมองเห็นแบคทีเรียได้ด้วยตาเปล่า
+th	ฉันชอบอากาศบริสุทธิ์
+th	ฉันเป็นพ่อครัว แม่ครัว
+th	ทอมต้องไปตอนนี้หรือไม่?
+th	ผมไม่สามารถขายสิ่งนั้นให้คุณได้
+th	ฉันรักเสียงเพลง
+th	ผมปวดหัวครับ
+th	เขียนอีเมลถึง ครอบครัว ของฉัน บอกว่าฉันรักพวกคุณทุกคน
+th	ในปัจจุบัน มีคนอเมริกาประมาณ 31 ล้านคนที่อายุเกินหกสิบห้าปี
+th	ฉันต้องตัดผม
+th	เวลาใน กรุงเทพ ไทย
+th	คุณรู้ขนาดของคุณไหม?
+th	คุณกำลังเขียนจดหมายหรือไม่?
+th	ลงรูปลง เฟสบุ๊ก
+th	ช่วยอธิบายการทำงานของเครื่องนี้ได้ไหม
+th	ฉันเรียนภาษาญี่ปุ่นมาแล้ว 5 ปี
+th	เล่น เพลงแดนซ์ ให้ฉันฟังได้ไหม
+th	ฉันมาจากบูดาเปส
+th	ไม่มีใครต้องการสิ่งนั้น
+th	ฉันไม่ได้เป็นคุณหมอ
+th	เพื่อนบ้านของฉันทุกคนเป็นมิตรมาก
+th	อย่าปล่อยให้โอกาสหลุดมือไป
+th	ผมพยายามหางาน
+th	ฉันทำแบบนั้นเพื่อสุขภาพของตัวฉันเอง
+th	ให้เวลาฉันสักวันสองวัน
+th	ฉันไม่อยากพูดถึงเรื่องนั้นอีกแล้ว
+th	กรุณานั่ง
+th	ทอมอาศัยอยู่
+th	ราคานี้รวมอาหารเช้าแล้วใช่ไหม
+th	กรุณาหยุดรบกวนเรา
+th	ฉันซื้อโต๊ะนี้ให้เขา
+th	แมวสามตัวของทอมตายแล้ว
+th	เล่น เพลง คลาสสิค เท่านั้น
+th	พวกเขายังมีชีวิตอยู่
+th	มันเป็นการยากที่จะยึดความสนใจไปที่การผ่อนคลายกฎระเบียบ
+th	ทอมพูดเกินจริงเสมอ
+th	ฉันทำรายการไว้กับ ร้านขายของชำ ร้านไหน
+th	ตัวเลือก สปอร์ตบาร์ที่มีอาหารวีแกน ที่ดีที่สุดใน กรุงเทพ คืออะไร
+th	คุณ แนะนำ ภาพยนตร์ อะไร บ้าง ที่กำลังเล่นอยู่ตอนนี้ในพื้นที่ของฉันหรือไม่
+th	ฉันเติบโตขึ้นมาในบอสตัน
+th	ทอมใกล้จะหลับแล้ว
+th	เวลาปิดร้านคือกี่โมง
+th	ฉันรักลาซัญญา
+th	เราจะไม่เป็นไร
+th	วันนี้เธออย่าออกไปข้างนอกดีกว่า
+th	คุณรู้วิธีขับรถยนต์หรือไม่?
+th	ฉันบอกลากับทอม
+th	ขอโทษค่ะ ตอนนี้เวลาเท่าไหร่คะ?
+th	ฮัดชิ้ว!
+th	เธอควรพักสักหน่อย หน้าเธอซีด
+th	คนเมาคนนั้นไม่สามารถเดินตรง ๆ ได้
+th	ฉันไม่อยากให้ทุกคนตกใจ
+th	สรุปก็คือ ทอมเป็นคนผิด
+th	คุณปิดแก๊สไหม?
+th	ถนนร้าง
+th	ฉันทำตั๋วหาย จะต้องทำอย่างไรดี
+th	อันนี้ยาวไป
+th	มีบางอย่างผิดปกติ
+th	ทอมซื้อขนมปังมาพอประมาณ
+th	เธอเคยเลี้ยงสัตว์หรือปล่าว
+th	เย็นนี้ไปกินข้าวข้างนอกไหม
+th	ส่งเสียงหน่อย
+th	ฉันก็คิดอย่างนั้นเหมือนกัน
+th	ทอมเห็นเธอ
+th	ใครสร้างตึกใบหยก
+th	ราคาหุ้นตอนนี้ของ intel
+th	พ่อของฉันว่ายน้ำเก่งมาก
+th	กรุณาอยู่เงียบ ๆ ในอีก สองชั่วโมง ถัดไป
+th	ตอนนี้ฉันไม่ว่าง
+th	ส่งอีเมลถึง สมศรี ผู้ช่วย ของฉัน เพื่อยกเลิก นัด ทั้งหมด สำหรับ พรุ่งนี้
+th	รายการที่ทำเครื่องหมาย ทั้งหมด
+th	เปลี่ยน การแจ้งเตือน ของฉัน
+th	ฉันกำลังทานข้าวเที่ยง
+th	ฉันต้องการ เรื่องตลก เนิร์ด
+th	นั่นคือความผิดพลาดของฉัน
+th	เราอยู่ที่นี่มาสองวันแล้ว
+th	บอกราคาหุ้นของ ทรู หน่อย
+th	ทอมขอโทษ
+th	เรื่องนี้เป็นเรื่องความเป็นความตายนะ
+th	ทอมดูไม่มีความสุข
+th	คืนนี้ไม่มีดาว
+th	คุณต้องดื่มน้ำ
+th	จะต้องมีการวิเคราะห์มากกว่านี้
+th	ขอพูดช้าลงหน่อยได้ไหมครับ
+th	อย่าลงไปข้างล่างนะ
+th	ทั้งทอมและแมรีย้อมสีผมของพวกเขา
+th	ไม่มีอะไรเกิดขึ้น
+th	จ่ายค่าไฟ วันหยุด เก้าโมง
+th	ปิดด้วย เซ็นเซอร์ริโมต
+th	คุณมั่นใจในสมรรถนะทางร่างกายของตัวเองไหม
+th	พวกเรามีหน้าที่จ่ายภาษี
+th	เกรท เพิ่งจะโพสไปที่หน้าฟีด facebook ของฉันใช่ไหม
+th	คุณสนใจการเมืองหรือไม่?
+th	ฉันจะทานอย่างไรให้สุขภาพดี
+th	ฉันมาจากอเมริกา
+th	ฉันต้องการเปิดบริการบอกตำแหน่ง ช่วยดูให้หน่อยได้มั้ย
+th	เราอยากได้คนงานเพิ่ม
+th	ทิ้ง รายการ นี้
+th	ผมเคยโดนหลอกมาก่อน
+th	ไม่มีใครรู้ชื่อจริงของเขา
+th	ฉันอายุ 18 ปี
+th	เขาอยู่คนเดียว
+th	มันไม่ใช่ปัญหา
+th	คุณฝันในภาษาฝรั่งเศสไหม?
+th	สั่ง อาหาร จาก ไลน์แมน
+th	เชคเสื้อผ้าในหนึ่งชั่วโมง
+th	คุณทำการบ้านภาษาฝรั่งเศสเสร็จแล้วหรือยัง?
+th	ถ้าคุณจะทำต้องทำวันนี้
+th	เมื่อคืนนี้เขากลับบ้านสาย
+th	ทั้งหมดเป็นความผิดของผม
+tr	Yok, bu o değildi.
+tr	O, yakında Avrupa'dan dönecek.
+tr	Anadolusporlu oyuncuların aklı hafta sonu oynanacak Yıldızspor maçındaydı.
+tr	soketi kapat
+tr	Bu o kadar önemli değil.
+tr	Ben otel rezervasyonlarımı iptal ettim ve arkadaşlarla kaldım.
+tr	Desteğin toplam değeri beş milyon avro.
+tr	"Uyruğu ne?" "Azeri."
+tr	En kötü düşman, eski dosttur.
+tr	O birini bir kez gördü.
+tr	O bana önceki sabah ders kitabını kaybettiğini söyledi.
+tr	Bak sana süt getirdim.
+tr	Niçin böyle bir müzik beğenilmez?
+tr	Lütfen eve git.
+tr	Bu Tom'un el yazısına benzemiyor.
+tr	Her satırı yazın.
+tr	performans incelemesi için buluşmak üzere patrona eposta gönder
+tr	mehmet ali alabora nereli
+tr	Tüm sorunlarım sona erdi.
+tr	Affedersiniz. Bunun sizin koltuğunuz olduğunu düşünmüyordum.
+tr	İsveç'te kaç tane at var?
+tr	Çocuklarımızı her zaman desteklemeliyiz.
+tr	Ben Harvard'ta okuduğunu duydum.
+tr	ilk alarmı sil
+tr	Ruh hali gergin.
+tr	Uzun uzun konuşma.
+tr	Söylentiler gerçek çıkmadı.
+tr	En iyi arkadaşlarımdan biri Kanadalı.
+tr	Ben manipüle edilmem.
+tr	Öğrenciler yaz tatilini iple çekiyorlar.
+tr	Satranç oynadığını bilmiyordum.
+tr	Onlar ayakkabı olmadan yürüyorlar.
+tr	Erkek kardeşim ödevimi yapmam için bana yardım etti.
+tr	Buz senin ağırlığını taşıyamayacak kadar ince.
+tr	Kale, görülmeye değer.
+tr	Tom bana beni görmek isteyen birisi olduğunu söyledi.
+tr	bu öğleden sonra yanıma şemsiye almalı mıyım
+tr	Tom'un kardeşi bile ona inanmadı.
+tr	"Onun nineleri nereli?" "Fas."
+tr	Anadoluspor transfere doymuyor.
+tr	Tom'un onu yapmasını istemelisin.
+tr	O beni hiç rahatsız etmez.
+tr	Tom onun cevabını çok dikkatli bir şekilde düşündü.
+tr	Yalanlarından usandım.
+tr	Biraz tartıştık.
+tr	lütfen listenin içeriklerini sağla
+tr	benim türkü favoriler adındaki çalma listemi aç ve onları çal
+tr	Tonbalığın var mı?
+tr	telefonumdan facebookta yorum yaz
+tr	Onlar sağlık hizmetleri için bir yasa tasarısı hazırladılar.
+tr	Parmağımı yaktım.
+tr	Bunu yapmayı gerçekten planlamıyorum.
+tr	Bu köpek tanımadığı herkese havlar.
+tr	lütfen gücü kapat
+tr	Tehlike bilmediğimiz şeyden gelmez, fakat oysa doğru değilken doğru olduğuna inandığımız şeyden gelir.
+tr	habertürk ü araştırabilir misin
+tr	"Anneleriniz nereli?" "Macar."
+tr	Bu ayın başına kadar bizimle kaldı.
+tr	lütfen bu cuma akşam dokuz için planlanan akşam yemeğini sil
+tr	Onu yapmada iyisin, değil mi?
+tr	Amerika, 1864 yılında savaştaydı.
+tr	sesli kitap albümü oynat
+tr	Çabucak bitirelim.
+tr	Kontrollerden uzak durun.
+tr	Tom ve Mary bir daha hiç buluşmadılar.
+tr	olly yerel alışveriş sokağının nerede olduğunu söyle
+tr	Seni tekrar uyarmak zorunda kalmak istemiyorum.
+tr	Gittikçe daha fazla öğrenci protestolara katılıyor.
+tr	Düzgün bir şekilde eğitilmedik.
+tr	Bu spiralli defterler çok ucuz.
+tr	Keşke sadece ebeveynlerimi dinleseydim.
+tr	Arabaya bineriz.
+tr	Onu korumamı istemiyor musun?
+tr	O, Tom'un intihar etme sebebi olabilir.
+tr	Onu ona nasıl yapabilirsin?
+tr	Benden uzaklaşma.
+tr	Tom harika bir koç.
+tr	Bir sürü yerde indirim hakları vardı.
+tr	Merhaba! Sen, Peter'in arkadaşısın, değil mi?
+tr	Kendimi bir perdenin arkasına sakladım.
+tr	Tom kaza hakkında bir şey söylemedi.
+tr	Sinemanın arkasında bir park var.
+tr	Biz hala Tom'un iyileşeceğini umuyoruz.
+tr	lütfen epostayı cihana gönder
+tr	Tom yüzümü kara çıkardı.
+tr	Sergi yirmi beş Mayıs'a kadar açık kalacak.
+tr	Tom ve Mary'nin sık sık birlikte şarkı söylediğini biliyor muydunuz?
+tr	bana zaman zaman bir şeyi hatırlat
+tr	Efsanelere inanıyor musun?
+tr	Sorunun çözülmesi gerekliydi.
+tr	Tom geçimini sağlamak için bir kamyon sürüyor.
+tr	Doğru yere geldim mi?
+tr	kişi bul
+tr	lütfen aşağıdaki eposta adresine bir eposta gönder bay et gmail nokta kom
+tr	washington post web sitesine gidin
+tr	Müzik çok yüksek sesliydi.
+tr	Tom her şeyi Mary'ye anlatmak istemiyor.
+tr	başucu radyo 'da beyhan budak 'ı başlat
+tr	bana sarımsaklı ekmek tarifi ver
+tr	İnsanları kıyafetiyle aracıyla veya statüsüyle yargılamaya devam edecek miyim?
+tr	Senin için parlak bir gelecek görüyorum.
+tr	Tom benim için bir oğul gibiydi.
+tr	Yağmur mevsimi haziran sonuna doğru başlar.
+tr	Lavta Rönesans müziğinin olmazsa olmazlarındandır.
+tr	kaynak tan günlük haberler
+tr	Tom sersem oldu.
+tr	bana aslı börek çankaya dan eve yol tarifi verir misin
+tr	Tom'un evi bir kasırga tarafından tahrip edildi.
+tr	buraya giden bir taksi bulabilir misin lütfen
+tr	Dün bir kamyon bu duvara çarptı.
+tr	Önümüzdeki salı benim doğum günüm ve ben bir doğum günü partisi veriyorum.
+tr	Sami tek başına hayatta kalmak istedi.
+tr	Tom yarın okula gidecek.
+tr	Annem ve babam Avustralya'da evlenmişler.
+tr	Yaşamınız ve çalışmalarınıza herhangi bir etkisi oldu mu?
+tr	sosyal medyada yeni olan her şey
+tr	Sami, Leyla'ya yardım etmeyi kabul etti.
+tr	Çok yalnızız.
+tr	herhangi bir alarm var mı
+tr	İyi şans bizi kibirlendirir, kötü şans ise bilgeleştirir.
+tr	Bugün kaç kişi burada?
+tr	Sen asla anlamayacaksın.
+tr	Köpeğimi bulmama yardım edebilir misin?
+tr	hisse senetlerindeki son trendi kontrol et lütfen
+tr	Ne hakkında kıs kıs gülüyorsun?
+uk	Ви знаєте німецьку?
+uk	Тома обрали у 2013 році.
+uk	"Мері хотіла мені допомогти, але вона лише стояла весь час і командувала мною," — жалівся Том.
+uk	Він здався їй симпатичним.
+uk	Том випив протеїновий коктейль.
+uk	Я просто хочу побачити батька.
+uk	Я дуже сердитий.
+uk	Що ми збираємося робити сьогодні буде нелегко.
+uk	Том молодший, ніж ти.
+uk	Скажіть, будь ласка, де яйця?
+uk	Я люблю Китай.
+uk	Ви коли-небудь намагались?
+uk	У Тома немає приводу для злості.
+uk	Це буде нескладно зробити.
+uk	Маєш три години.
+uk	Хто б не прийшов, я не впущу його.
+uk	Розкажи їм, що ти бачила.
+uk	Дощ ішов цілий день.
+uk	Я не знаю нікого, з ким би я могла попрактикуватися розмовляти французькою.
+uk	Тобі потрібно поважати рішення Тома.
+uk	Не заохочуйте Тома.
+uk	Ти хвора!
+uk	Нам насправді не подобаються собаки.
+uk	Потримайте мотузку.
+uk	Він переїхав до Канади.
+uk	Коли ви почали грати в гольф?
+uk	Як Том помер?
+uk	Він закричав, щоб застерегти всіх від небезпеки.
+uk	Том більше не співає.
+uk	Том знає, що ми не можемо цього зробити.
+uk	У людському божевіллі завжди є щось добре.
+uk	У 2013 Том працював у ресторані.
+uk	Ви розповіли Тому про те, що трапилося?
+uk	Що ж, Томе, ти мав рацію.
+uk	Всі в автобусі верещали.
+uk	Де ти це знайшла?
+uk	Ти поцілувала її на прощання?
+uk	Мері стверджує, що вона не винна.
+uk	Я вчора грав на піаніно.
+uk	Я не вірю в існування бога.
+uk	Це твоє право.
+uk	Лейла приготувалася до смерті.
+uk	Він також говорить французькою.
+uk	Будь ласка, не розмовляй зі мною.
+uk	Росія прокинулась.
+uk	Не кричіть, будь ласка!
+uk	Твій почерк важко читати.
+uk	Мері сказала, що потребує нашої допомоги.
+uk	Він мій чоловік.
+uk	З ким ви грали у теніс?
+uk	Прошу сюди.
+uk	Скільки разів?
+uk	Том не знає, що Мері у нього закохана.
+uk	Якщо хочеш, повертайся додому.
+uk	Всі студенти люблять канікули.
+uk	Том боїться собаки Мері.
+uk	Я була вдома не сама.
+uk	Я така пригнічена.
+uk	Це нові парфуми?
+uk	Дозвольте мені вам заперечити.
+uk	Твій велосипед такий самий, як і в мене.
+uk	Не думаю, що Тому сподобається суп, який я зварила.
+uk	Том і Мері провели Різдво разом.
+uk	Я перерахував гроші.
+uk	Нема за що.
+uk	Мені потрібно було ще раз побачити Тома.
+uk	Я щойно повечеряла.
+uk	Ти так і думав зробити?
+uk	Що це за місце?
+uk	Чому ти поспішаєш?
+uk	Я все ще кохаю тебе.
+uk	Ти ж зараз розлючений?
+uk	Це не є нашою метою.
+uk	Ти його купив на чорному ринку?
+uk	Мій вчитель математики мене ненавидів.
+uk	Він врятував мені життя.
+uk	Ти поміняв фільтр?
+uk	Чоловікам дозволено плакати?
+uk	Том запитував тебе щось про це?
+uk	Я народився у 1960.
+uk	Я впізнав Тома за голосом.
+uk	Магічно.
+uk	Ви думаєте, що вони можуть бути небезпечними?
+uk	Квочка висиджувала яйця протягом одного тижня.
+uk	Дай мені іншу зв'язку ключів, Томе.
+uk	Вони померлі.
+uk	Я не вірю в бога, але колись вірила.
+uk	Мені цікаво, чи Том бачив це кіно.
+uk	Для чого ви брешете?
+uk	Том схожий на мавпу.
+uk	Ці люди тобі довіряють і розраховують на тебе.
+uk	Шкода, що я сказала Мері, що я її кохаю.
+uk	Моє серце було розбите.
+uk	Я Тому пообіцяла.
+uk	Мій батько занадто зайнятий, аби піти на прогулянку.
+uk	Усі його впізнали.
+uk	Це було схоже на пістолет.
+uk	Хто примусив Тома це зробити?
+uk	Цей будинок не відповідає моїм потребам.
+uk	Том викладає французьку мову дорослим.
+uk	Том сказав, що не має поганих звичок.
+uk	Я мию посуд.
+uk	Чому, на вашу думку, Том хоче це зробити?
+uk	Вони кажуть, що Тома пішов.
+uk	Ця операція проста.
+uk	Ви така наївна.
+uk	Том бачив, як Мері та Джон цілуються.
+uk	Тут багато людей.
+uk	Я сподіваюся, ви не залишите мене тут.
+uk	Том забув про зустріч.
+uk	Я буду в Парижі вже вп'яте.
+uk	Не наступай на розбите скло.
+uk	Я зробив те саме, що й Том.
+uk	Чи пан, чи пропав – двічі не вмирати.
+uk	Ти анітрохи не змінилася.
+uk	Можете їсти все, що є в холодильнику.
+uk	Фадль знову сам.
+uk	Річард Докінз — атеїст.
+uk	Я думав, ви допоможете.
+uk	Том щойно вискочив за молоком.
+uk	Вона зробить те, що я їй скажу.
+uk	Маківник традиційно випікають на Великдень.
+uk	Том нічого не чув.
+uk	Я була в Австралії з Томом.
+uk	Ринок капіталу вже не той, що був кілька років тому.
+vi	vui lòng cho tôi biết các ý chính của cuộc họp lúc hai giờ chiều nay
+vi	Sami có 6 tài khoản Facebook khác nhau.
+vi	Tôi không có khả năng mua cái đó.
+vi	Bạn đáng lẽ ra nên gọi điện cho tôi.
+vi	bắt đầu podcast tiếp theo
+vi	Mày không nói nó bất cứ điều gì phải không?
+vi	Cô ấy đã đọc xong bức thư.
+vi	Em gái tôi thích của ngọt.
+vi	tỷ giá hối đoái với một bảng anh là bao nhiêu
+vi	Tôi đã hứa với Tom là tôi sẽ chờ đợi.
+vi	Cha tôi bơi cực kỳ giỏi.
+vi	Tom là một người rất bận bịu.
+vi	Con mèo đen này là của bạn đúng không?
+vi	Nếu được thì hãy dẫn tôi đi theo.
+vi	Tom đã đưa nó cho tôi.
+vi	Tôi ổn rồi.
+vi	Trời mưa vào ba ngày trước.
+vi	Hãy chờ cho đến khi Tom quay lại nào.
+vi	Cảm xúc của họ trỗi dậy mạnh mẽ hơn khi trước.
+vi	Cái gì không làm ta chết sẽ làm ta phế.
+vi	Chúng ta hãy cầu nguyện!
+vi	Ai không làm thì không được ăn.
+vi	Tom rửa mặt.
+vi	Tom đã say rượu đi khất kha khất khưởng.
+vi	tweet dịch vụ chăm sóc khách hàng rằng tôi rất thất vọng với tương tác gần đây của mình
+vi	Không nghi ngờ gì, bà ấy giàu có.
+vi	Nhà của cô Hà rất nhỏ.
+vi	Cô ấy đã lên Tokyo khi cô ấy mười tám tuổi.
+vi	PostgreSQL là một cơ sở dữ liệu quan hệ nổi tiếng.
+vi	nhắc lại các nhiệm vụ công việc của tôi mỗi ngày lúc tám giờ sáng
+vi	làm ơn mở chín mươi chín phẩy năm
+vi	Lần này chúng ta không đi Costco có được không?
+vi	Tôi sống với một con mèo.
+vi	Có lẽ nó không tệ đến thế.
+vi	Đây là 1 lời nói đùa cợt
+vi	Tôi không sao nhớ nổi Timothy trông như thế nào, nhưng tôi tin chắc là tôi sẽ nhận ra anh ấy ngay.
+vi	Tôi đi bộ tới trường.
+vi	Tôi sẽ theo anh đến bất cứ nơi nào anh đi.
+vi	Tôi cần vào nhà vệ sinh để giải tỏa.
+vi	Chúng ta là vua.
+vi	Ngừng làm những gì bạn đang làm và lại đây.
+vi	Chẳng có ai có thể học nhiều tới mức bieesrt hết tất cả.
+vi	Anh ấy cần không gian.
+vi	Chúng tôi sống ở vùng nông thôn khi có chiến tranh.
+vi	nam có gửi thư điện tử cho tôi chưa
+vi	bạn có thể gửi một thư điện tử tới mẹ của tôi về thời tiết hàng tuần không
+vi	đặt ngày hai mươi mốt tháng tư hàng năm là sinh nhật của cha
+vi	Chúng ta hãy nói chuyện khác đi.
+vi	Tom sẽ không đợi Maria.
+vi	tôi có bất kì lời nhắc nào không
+vi	Dịch vụ đầu tiên lúc mấy giờ?
+vi	này siri tin tức thế giới bây giờ là gì
+vi	Tôi đánh mất chiếc ô của tôi.
+vi	Dường như là Tom và Mary đã từng làm điều đó trước đây rồi.
+vi	Chúng ở đây.
+vi	Tại sao mọi người lại có khuôn mặt khó chịu như thế?
+vi	Bạn định ở lại trên hòn đảo này bao lâu?
+vi	Tại sao yêu nhau mà cứ làm cho nhau đau khổ?
+vi	đến bản đồ
+vi	Tôi cần một cái màn ngủ.
+vi	Sự thay đổi bối cảnh xã hội rất rõ rệt.
+vi	Axit là một hợp chất hóa học.
+vi	Suốt mùa đông, tôi ngủ với hai cái chăn
+vi	đưa ra một danh sách mua sắm mới
+vi	Bọn trẻ dậy hết rồi đấy.
+vi	bạn có thể thêm lịch buổi ăn tối sinh nhật của anh trai tôi tại nhà hàng hoa mai vài ngày hai mươi ba tháng ba không
+vi	Nó sẽ cháy.
+vi	Tiểu Vương, tớ có thể dùng cái xe đạp của cậu một chút không? Cái đó khỏi phải nói, cậu đạp đi.
+vi	Tôi đã trông thấy một người phụ nữ lạ mặt ở đó.
+vi	Giúp tôi đi.
+vi	Tom cũng đã cười.
+vi	Bạn có thể làm được điều đó chứ?
+vi	Có phải cô ấy đã sờ vú bạn không?
+vi	Tom đã nhận ra Mary.
+vi	Tôi nghĩ là Tom bị dị ứng mèo.
+vi	Mary đã nói rằng cô ấy thật sự đã làm điều đó.
+vi	Trả tiền cho tôi!
+vi	vui lòng sửa lịch với sự kiện này
+vi	Không ai biết lúc nào ông ấy sẽ đến.
+vi	Chúng tôi đã ngồi hoàn toàn im lặng.
+vi	Năm ngoái bạn ở Boston à?
+vi	Tom đã mắc nhiều lỗi trong bài kiểm tra.
+vi	Cảm ơn mẹ.
+vi	Tôi muốn sống một cách sa hoa.
+vi	Đêm đã xuống khi chúng tôi tới làng.
+vi	Cô ấy học khoa học ở trường đại học.
+vi	Chẳng ai biết anh ta ở đâu.
+vi	Bạn hẳn là giáo viên mới.
+vi	đặt một pizza với pepperoni cỡ lớn
+vi	Chương trình này không thể chạy ở chế độ DOS.
+vi	có gì đang diễn ra với bão nhiệt đới trong vùng vịnh
+vi	Mỗi đứa trẻ có một cách suy nghĩ khác nhau.
+vi	Có thật là Tom đã nói điều đó không vậy?
+vi	Bữa này tôi đãi!
+vi	trời sẽ mưa sớm như thế nào
+vi	Tôi không sao đâu.
+vi	Họ chẳng chú ý nhiều đến ý kiến của tôi.
+vi	May mắn thay, thời tiết rất tốt.
+vi	"Bạn đang làm gì ở đây thế?" "Tôi đang chờ bạn đấy."
+vi	Vàng nặng hơn bạc.
+vi	Tôi không quen người ấy.
+vi	Sở thích của tôi là đi mua sắm.
+vi	Con học chị con đi.
+vi	vui lòng cho tôi biết cửa hàng tôi có thể tìm mua sách
+vi	Tôi không thấy chìa khoá của mình đâu, tôi có quá nhiều thứ trong túi.
+vi	Bạn hứa với mình là không cười rồi mà.
+vi	Cậu ở nhà dì tới khi nào thế?
+vi	Chúng ta hãy thử cái gì đó mới mẻ đi.
+vi	Tom ăn phần pizza thừa cho bữa sáng.
+vi	tôi muốn phát tệp tiếp theo của podcast này
+vi	Bạn đang là học sinh à? Hay đã đi làm rồi?
+vi	Mày có nghe thấy âm thanh đó không?
+vi	Bà ấy tự sưởi ấm bằng lửa.
+vi	Cô ấy đã không thể trả lời được câu hỏi đó.
+vi	Các vì sao đang lấp lánh trên bầu trời.
+vi	Ngày mai tôi định đi dã ngoại.
+vi	Thật kỳ lạ khi bạn bè của bạn không có ở đây.
+vi	vui lòng phát bản tin đầu ngày
+vi	Con trai ông ấy muốn trở thành luật sư.
+vi	Tôi từng có ý định ra nước ngoài.
+vi	Tôi không muốn bị truyền máu.
+vi	Tôi cứ tưởng bạn là người Nhật.
+vi	Tôi ngưỡng mộ Tom.
+vi	đưa cho tôi danh sách toàn bộ nhắc nhở của tôi
+vi	Tôi không thích nó
+zh	往后退点。
+zh	她是我的朋友嗎？
+zh	那个时代，医生的命运掌握在不懂医术的人的手里。
+zh	我喜欢蓝莓蛋糕！
+zh	阿司匹林是用什么做的？
+zh	他非常喜欢科幻小说。
+zh	汤姆和玛丽都是跨性别者。
+zh	我們有兩隻耳朵。
+zh	我从你的表情猜到你有好消息。
+zh	您现在着急吗？
+zh	敝姓高。
+zh	她得過街去等車。
+zh	你來得很快。
+zh	给我的今天的会议设置提醒
+zh	游泳比賽開始前，他戴上了泳鏡。
+zh	户外运动。
+zh	我要是有钱，立马就买这台电脑。
+zh	公车晚了十分钟。
+zh	把更多的注意力放到乘客的安全上。
+zh	告诉他们我爱他。
+zh	超音速飛行被認為是不可能的。
+zh	有槍 ，誰還需要科學？
+zh	那董事長在公司有點地位，就自以為很了不起。
+zh	太贵了吧！
+zh	他花了一大笔钱来帮助穷人。
+zh	我打电话给你，一来是想请你吃饭，二来是想告诉你我儿子要结婚了。
+zh	湯姆的爸媽在哪？
+zh	李建国今年六十九岁了。
+zh	你應該在天黑之前回家。
+zh	他年紀越大變得越頑固。
+zh	我們去拜訪他吧。
+zh	我不喜歡咖啡裡加牛奶。
+zh	屋外有兩隻貓。
+zh	说法语很有趣。
+zh	他否认偷了钱。
+zh	萨米没有收入。
+zh	他長大後成為了一名醫生。
+zh	没有妒忌就没有爱情。
+zh	你的狗叫什么名字？
+zh	我想和汤姆一起逃跑。
+zh	我那時剛剛起床，還迷迷糊糊的。
+zh	你可以看，可以聽，但手腳不要亂動。
+zh	这款游戏基于一本小说。
+zh	大熊猫只住在中国里。
+zh	花園裡有竹子在生長。
+zh	宣传工作是谁负责的？
+zh	他每天早上都會到公園運動。
+zh	友情是理性的愛情。
+zh	这么拼命工作有什么意义？
+zh	他最擅長的科目是數學。
+zh	鲍勃是个很好的人，大家都很喜欢他。
+zh	馬屁精！
+zh	雨转雪了。
+zh	电脑虽然是二手的，但是九九新的。
+zh	她去散步了。
+zh	您想吃什么？
+zh	他關上了燈。
+zh	我老婆想讓我把那頂頂好的老帽子給扔掉。
+zh	汤姆是在自家厨房里死的。
+zh	她25岁就结婚了。
+zh	我想要一张城市地图。
+zh	這棟房子非常舒適，我喜歡。
+zh	用兩隻手握這個花瓶。
+zh	做媒体请对得起自己的良心。
+zh	消息是橋本告訴我的。
+zh	在新加坡的人說英語。
+zh	我们缺钱了。
+zh	穿上衣服，然后跟我们来！
+zh	金星沒有衛星。
+zh	烹饪课程应该作为学校的必修课。
+zh	化学符号“H”表示氢。
+zh	你真的认为汤姆算瘦？
+zh	我加上一些最後的潤飾。
+zh	我对她一无所知。
+zh	請結帳！
+zh	不要躺在过去的成绩上睡大觉。
+zh	那值得考慮。
+zh	我有一個兒子和一個女兒。我兒子住在紐約，我女兒住在倫敦。
+zh	如果你要你可以去。
+zh	這款肉鴿遊戲是永垂青史的名作，你也一定要玩玩看。
+zh	贝先生，这长乐帮的帮主还是你来当吧。
+zh	他們全都叫到沙啞了。
+zh	我不知道玛丽是你的姐姐。
+zh	火车在这里。
+zh	如果你沒決心做好男人,那你就得不到好女人。
+zh	他无法让自己射鹿。
+zh	我能看看电话簿吗？
+zh	我非常喜欢跳舞。
+zh	他挨了罵。
+zh	你需要更用心上课。
+zh	有一天，我会跑得像风一样快。
+zh	大部分大不列颠的男人定期送巧克力作礼物给他们的配偶，尤其是在他们生日的时候。
+zh	一條龍出現了！
+zh	只迈一步，你就会落下悬崖。
+zh	您不需要乘出租车。
+zh	你搞得定吗？如果你愿意的话，我可以帮你。
+zh	有人偷了我的吹風機。
+zh	看见我，她很尴尬。
+zh	這個淋浴的蓮蓬頭太低了。
+zh	我渴望上大学。
+zh	他写下了自己的名字。
+zh	“你不想跟我们一起去吗？”“不，我很乐意。”
+zh	我希望你能早日回信。
+zh	不能把油和水混在一起。
+zh	我每天都用谷歌。
+zh	我等了她似永遠這麼久。
+zh	有什么言情小说推荐吗？
+zh	她等了又等，但他始終未有回來。
+zh	今天的使命：奶茶跟麻糬。
+zh	凱教授已研究昆蟲四十年。
+zh	我被冒犯了。
+zh	我女友在學朝語。
+zh	她不得不去工作来抚养五个孩子。
+zh	她在哪買到那雙手套的？
+zh	我们保持着非常紧密的关系。
+zh	陳詞濫調是精確意見的敵人。
+zh	如果他问我们的话，我们就会帮他的忙。
+zh	他继续读他的书，就好像什么都没发生过一样。
+zh	晚上八點後，足球場的燈會自動關閉，大家要記得提早離開。
+zh	我很喜歡穿船襪。
+zh	湯姆有幫忙。
+zh	牛奶就當作是謝禮吧。
+zh	你看着办吧。
+zh	你明天的行程安排是什麼？
+zh	我用吸塵機把地上的灰塵吸掉了。

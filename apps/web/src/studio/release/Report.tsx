@@ -1,5 +1,5 @@
 /** The report of a version's tests in words (STU-8, docs/agents/test-report.md): what the rules say to it, what did not pass, how old it is and who added it. */
-import { useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleCheck, CircleHelp, CircleX, ShieldQuestion } from 'lucide-react'
 import { STUDIO_RELEASE_LIMITS, STUDIO_RULES_WITHOUT_EXCEPTION, type StudioTestReport, type StudioTestRule } from '@nexgile/platform-client'
@@ -9,6 +9,7 @@ import { useOnce } from '../once'
 import { dollars } from '../runtimes/runtime-words'
 import { FIELD, LABEL, Refused, SUMMARY, useStep, WordsField } from './parts'
 import { useUnsentText } from '../unsent'
+import { Beside, FoundList } from './Beside'
 import { ReportGroups } from './ReportGroups'
 import { ReportJudges } from './ReportJudges'
 import { nameOr, percentWords, timeWords } from './words'
@@ -21,20 +22,25 @@ const OUTCOMES = {
 } as const
 const RULES: Readonly<Record<StudioTestRule, string>> = {
   has_must: 'studio.releases.report.rule.hasMust', must_pass: 'studio.releases.report.rule.mustPass', nothing_forbidden: 'studio.releases.report.rule.nothingForbidden',
-  enough_runs: 'studio.releases.report.rule.enoughRuns', not_worse: 'studio.releases.report.rule.notWorse', cost: 'studio.releases.report.rule.cost',
+  no_critical: 'studio.releases.report.rule.noCritical', enough_runs: 'studio.releases.report.rule.enoughRuns', not_worse: 'studio.releases.report.rule.notWorse', cost: 'studio.releases.report.rule.cost',
   better_than_one_agent: 'studio.releases.report.rule.betterThanOneAgent',
 }
 const DAY_MS = 86_400_000
 const dayAfter = (days: number): string => new Date(Date.now() + days * DAY_MS).toISOString().slice(0, 10)
 
-/** `fix`: what helps with the cases that did not pass. It stands beside them. */
-export function Report({ orgId, report, onAllow, fix }: { orgId: string; report: StudioTestReport; fix?: ReactNode; onAllow: ((rule: StudioTestRule, words: string, until: string, idempotencyKey: string) => Promise<void>) | null }) {
+/**
+ * `fix`: what helps with the cases that did not pass. It stands beside them. `version`: of the package. `wish`: what the judges found stands above on this page already, and somebody has
+ * pressed so many times that the release may go out all the same.
+ */
+export function Report({ orgId, report, version, wish, onAllow, fix }: { orgId: string; report: StudioTestReport; version?: string; wish?: number; fix?: ReactNode; onAllow: ((rule: StudioTestRule, words: string, until: string, idempotencyKey: string) => Promise<void>) | null }) {
   const { t } = useTranslation()
   const { rules, counts, models, reserves, comparedWith, exceptions, notPassed, countsDays, ageDays } = report
   const days = [countsDays.report, countsDays.organization].filter((one) => one !== null).sort((a, b) => a - b)[0]
   const broken = rules.filter(({ rule, outcome }) => outcome === 'broken' && !STUDIO_RULES_WITHOUT_EXCEPTION.includes(rule))
+  const [wished, setWished] = useState(0)
   return (
     <div className="flex min-w-0 flex-col gap-3" data-test-report={report.result} data-report-reasons={report.reasons.length}>
+      {wish === undefined && <Beside orgId={orgId} report={report} version={version ?? t('studio.releases.beside.thisVersion')} onAllow={onAllow && (() => setWished((before) => before + 1))} />}
       <p dir="auto" className="wrap-anywhere">
         {t('studio.releases.report.ran', { count: counts.cases, number: formatNumber(counts.cases), runs: formatNumber(counts.runs), time: formatDateTime(report.testedAt) })}{' '}
         <span data-report-age={ageDays}>{ageDays === 0 ? t('studio.releases.report.today') : t('studio.releases.report.age', { count: ageDays, number: formatNumber(ageDays) })}</span>{' '}
@@ -59,6 +65,7 @@ export function Report({ orgId, report, onAllow, fix }: { orgId: string; report:
         })}
       </ul>
       {report.oneAgent?.numbers && <TeamAndOne {...report.oneAgent.numbers} />}
+      <FoundList orgId={orgId} report={report} />
       <ReportJudges orgId={orgId} report={report} />
       <ReportGroups report={report} />
       {comparedWith && <p dir="auto" className="text-label-sm text-secondary">{t('studio.releases.report.comparedWith', { version: comparedWith.version })}</p>}
@@ -84,7 +91,7 @@ export function Report({ orgId, report, onAllow, fix }: { orgId: string; report:
         </details>
       )}
       {fix}
-      {onAllow && broken.length > 0 && <Exception key={report.id} report={report} rules={broken.map(({ rule }) => rule)} onAllow={onAllow} />}
+      {onAllow && broken.length > 0 && <Exception key={report.id} report={report} rules={broken.map(({ rule }) => rule)} wish={wish ?? wished} onAllow={onAllow} />}
     </div>
   )
 }
@@ -129,7 +136,7 @@ function TeamAndOne({ cases, runs, team, alone }: Numbers) {
 }
 
 /** An exception stands in the report for ever, so whoever gives one writes why and until when. */
-function Exception({ report, rules, onAllow }: { report: StudioTestReport; rules: readonly StudioTestRule[]; onAllow: NonNullable<Parameters<typeof Report>[0]['onAllow']> }) {
+function Exception({ report, rules, wish, onAllow }: { report: StudioTestReport; rules: readonly StudioTestRule[]; wish: number; onAllow: NonNullable<Parameters<typeof Report>[0]['onAllow']> }) {
   const { t } = useTranslation()
   const id = useId()
   const [rule, setRule] = useState(rules[0]!)
@@ -138,6 +145,15 @@ function Exception({ report, rules, onAllow }: { report: StudioTestReport; rules
   const [isTouched, setTouched] = useState(false)
   const once = useOnce()
   const { busy, error, run } = useStep()
+  const place = useRef<HTMLDetailsElement>(null)
+  const isCritical = rules.includes('no_critical')
+  // "Release all the same" leads here, to the box in which the reason belongs
+  useEffect(() => {
+    if (wish === 0 || !place.current) return
+    if (isCritical) setRule('no_critical')
+    place.current.open = true
+    place.current.querySelector('textarea')?.focus()
+  }, [wish, isCritical])
   const isMissing = isTouched && words.trim() === ''
   const noDay = isTouched && until === ''
   const submit = () => {
@@ -149,7 +165,7 @@ function Exception({ report, rules, onAllow }: { report: StudioTestReport; rules
     })
   }
   return (
-    <details data-allow-exception="">
+    <details ref={place} data-allow-exception="">
       <summary className={SUMMARY}>{t('studio.releases.exception.title')}</summary>
       <form noValidate onSubmit={(event) => { event.preventDefault(); submit() }} className="mt-2 flex min-w-0 max-w-2xl flex-col gap-3">
         <p>{t('studio.releases.exception.about')}</p>

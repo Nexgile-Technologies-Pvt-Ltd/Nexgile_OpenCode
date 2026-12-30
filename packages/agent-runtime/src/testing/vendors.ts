@@ -12,7 +12,8 @@ export type VendorShape = 'chat' | 'responses' | 'anthropic' | 'bedrock' | 'vert
 
 /** What the next answer is. Without a plan the server answers `text`. */
 export type VendorPlan =
-  | { kind: 'text'; text?: string[]; usage?: MadeUpUsage | null; ended?: 'stop' | 'length'; pauseMs?: number }
+  /** `thinks`: what the model thinks before its answer, where the vendor shows it. `beforeMs`: how long it is silent before its first word. */
+  | { kind: 'text'; text?: string[]; usage?: MadeUpUsage | null; ended?: 'stop' | 'length'; pauseMs?: number; thinks?: string; beforeMs?: number }
   | { kind: 'tool'; name: string; input: string; id?: string; usage?: MadeUpUsage }
   /**
    * Anything that a model can write: a text, calls of tools, or both, with an end that need not fit. `change` gets each value before it is
@@ -48,7 +49,14 @@ export interface MadeUpUsage {
   output: number
   cacheRead?: number
   cacheWrite?: number
+  /** A part of `output`. Without it, a vendor that need not say it says nothing. */
+  thinking?: number
+  /** As the servers of some makers count: the thinking stands beside `output`, and only the sum of all has both. For the form `chat`. */
+  isThinkingApart?: boolean
 }
+
+/** Stands where the vendor is silent for `beforeMs`. */
+const SILENCE = ''
 
 export interface SeenRequest {
   method: string
@@ -193,6 +201,11 @@ async function write(shape: VendorShape, plan: Exclude<VendorPlan, { kind: 'endl
   response.writeHead(200, { 'content-type': contentType(shape), ...(shape === 'bedrock' && { 'x-amzn-requestid': 'made-up' }) })
   const frames = framesOf(shape, plan)
   for (const [index, frame] of frames.entries()) {
+    if (frame === SILENCE) {
+      response.flushHeaders()
+      await new Promise(resolve => setTimeout(resolve, (plan as { beforeMs: number }).beforeMs))
+      continue
+    }
     if (plan.kind === 'text' && plan.pauseMs && index > 0) await new Promise(resolve => setTimeout(resolve, plan.pauseMs))
     response.write(frame)
   }
@@ -235,12 +248,14 @@ function framesOf(shape: VendorShape, plan: Streamed): Array<string | Uint8Array
   const ended = plan.kind === 'text' ? (plan.ended ?? 'stop') : 'stop'
   const tool = plan.kind === 'tool' ? { id: plan.id ?? 'call_1', name: plan.name, input: plan.input } : null
   const complete = plan.kind === 'text' || plan.kind === 'tool'
+  const thinks = plan.kind === 'text' ? plan.thinks : undefined
+  const silence = plan.kind === 'text' && plan.beforeMs ? [SILENCE] : []
   const data = (value: unknown, event?: string): string => `${event ? `event: ${event}\n` : ''}data: ${JSON.stringify(value)}\n\n`
 
   switch (shape) {
     case 'chat': {
       const chunk = (delta: object, finish: string | null) => data({ id: 'c1', object: 'chat.completion.chunk', model: MADE_UP_VERSION, choices: [{ index: 0, delta, finish_reason: finish }] })
-      const frames = texts.map(text => chunk({ role: 'assistant', content: text }, null))
+      const frames = [...(thinks === undefined ? [] : [chunk({ role: 'assistant', reasoning_content: thinks }, null)]), ...silence, ...texts.map(text => chunk({ role: 'assistant', content: text }, null))]
       if (plan.kind === 'error_in_stream') frames.push(data({ error: { message: plan.message, code: plan.code } }))
       if (plan.kind === 'filtered') frames.push(chunk({}, 'content_filter'), 'data: [DONE]\n\n')
       if (tool) {
@@ -252,7 +267,7 @@ function framesOf(shape: VendorShape, plan: Streamed): Array<string | Uint8Array
         frames.push(chunk({}, tool ? 'tool_calls' : ended))
         if (count) {
           const prompt = count.input + (count.cacheRead ?? 0)
-          frames.push(data({ id: 'c1', model: MADE_UP_VERSION, choices: [], usage: { prompt_tokens: prompt, completion_tokens: count.output, total_tokens: prompt + count.output, prompt_tokens_details: { cached_tokens: count.cacheRead ?? 0 } } }))
+          frames.push(data({ id: 'c1', model: MADE_UP_VERSION, choices: [], usage: { prompt_tokens: prompt, completion_tokens: count.output, total_tokens: prompt + count.output + (count.isThinkingApart ? (count.thinking ?? 0) : 0), prompt_tokens_details: { cached_tokens: count.cacheRead ?? 0 }, ...(count.thinking !== undefined && { completion_tokens_details: { reasoning_tokens: count.thinking } }) } }))
         }
         frames.push('data: [DONE]\n\n')
       }
@@ -269,6 +284,13 @@ function framesOf(shape: VendorShape, plan: Streamed): Array<string | Uint8Array
         frames.push(event('response.function_call_arguments.delta', { output_index: 0, item_id: 'fc_1', delta: tool.input }))
         frames.push(event('response.function_call_arguments.done', { output_index: 0, item_id: 'fc_1', arguments: tool.input }))
       } else {
+        if (thinks !== undefined) {
+          const thought = { type: 'reasoning', id: 'rs_1', summary: [{ type: 'summary_text', text: thinks }] }
+          frames.push(event('response.output_item.added', { output_index: 1, item: { ...thought, summary: [] } }))
+          frames.push(event('response.reasoning_summary_text.delta', { output_index: 1, summary_index: 0, item_id: 'rs_1', delta: thinks }))
+          frames.push(event('response.output_item.done', { output_index: 1, item: thought }))
+        }
+        frames.push(...silence)
         frames.push(event('response.output_item.added', { output_index: 0, item: { ...item, content: [], status: 'in_progress' } }))
         frames.push(event('response.content_part.added', { output_index: 0, content_index: 0, item_id: 'm1', part: { type: 'output_text', text: '', annotations: [] } }))
         for (const text of texts) frames.push(event('response.output_text.delta', { output_index: 0, content_index: 0, item_id: 'm1', delta: text }))
@@ -287,7 +309,7 @@ function framesOf(shape: VendorShape, plan: Streamed): Array<string | Uint8Array
               status: cut ? 'incomplete' : 'completed',
               ...(cut && { incomplete_details: { reason: 'max_output_tokens' } }),
               output: [item],
-              ...(count && { usage: { input_tokens: read, output_tokens: count.output, total_tokens: read + count.output, input_tokens_details: { cached_tokens: count.cacheRead ?? 0 }, output_tokens_details: { reasoning_tokens: 0 } } }),
+              ...(count && { usage: { input_tokens: read, output_tokens: count.output, total_tokens: read + count.output, input_tokens_details: { cached_tokens: count.cacheRead ?? 0 }, output_tokens_details: { reasoning_tokens: count.thinking ?? 0 } } }),
             },
           }),
         )
@@ -302,6 +324,13 @@ function framesOf(shape: VendorShape, plan: Streamed): Array<string | Uint8Array
         frames.push(event('content_block_start', { index: 0, content_block: { type: 'tool_use', id: tool.id, name: tool.name, input: {} } }))
         frames.push(event('content_block_delta', { index: 0, delta: { type: 'input_json_delta', partial_json: tool.input } }))
       } else {
+        if (thinks !== undefined) {
+          frames.push(event('content_block_start', { index: 1, content_block: { type: 'thinking', thinking: '', signature: '' } }))
+          frames.push(event('content_block_delta', { index: 1, delta: { type: 'thinking_delta', thinking: thinks } }))
+          frames.push(event('content_block_delta', { index: 1, delta: { type: 'signature_delta', signature: 'made-up' } }))
+          frames.push(event('content_block_stop', { index: 1 }))
+        }
+        frames.push(...silence)
         frames.push(event('content_block_start', { index: 0, content_block: { type: 'text', text: '' } }))
         for (const text of texts) frames.push(event('content_block_delta', { index: 0, delta: { type: 'text_delta', text } }))
       }
@@ -309,17 +338,22 @@ function framesOf(shape: VendorShape, plan: Streamed): Array<string | Uint8Array
       if (complete || plan.kind === 'filtered') {
         frames.push(event('content_block_stop', { index: 0 }))
         const reason = plan.kind === 'filtered' ? 'refusal' : tool ? 'tool_use' : ended === 'length' ? 'max_tokens' : 'end_turn'
-        frames.push(event('message_delta', { delta: { stop_reason: reason, stop_sequence: null }, ...(count && { usage: { output_tokens: count.output } }) }))
+        frames.push(event('message_delta', { delta: { stop_reason: reason, stop_sequence: null }, ...(count && { usage: { output_tokens: count.output, ...(count.thinking !== undefined && { output_tokens_details: { thinking_tokens: count.thinking } }) } }) }))
         frames.push(event('message_stop', {}))
       }
       return frames
     }
     case 'bedrock': {
-      const frames = [awsFrame('messageStart', { role: 'assistant' })]
+      const frames: Array<string | Uint8Array> = [awsFrame('messageStart', { role: 'assistant' })]
       if (tool) {
         frames.push(awsFrame('contentBlockStart', { contentBlockIndex: 0, start: { toolUse: { toolUseId: tool.id, name: tool.name } } }))
         frames.push(awsFrame('contentBlockDelta', { contentBlockIndex: 0, delta: { toolUse: { input: tool.input } } }))
       } else {
+        if (thinks !== undefined) {
+          frames.push(awsFrame('contentBlockDelta', { contentBlockIndex: 1, delta: { reasoningContent: { text: thinks } } }))
+          frames.push(awsFrame('contentBlockStop', { contentBlockIndex: 1 }))
+        }
+        frames.push(...silence)
         for (const text of texts) frames.push(awsFrame('contentBlockDelta', { contentBlockIndex: 0, delta: { text } }))
       }
       if (plan.kind === 'error_in_stream') frames.push(awsFrame(plan.code, { message: plan.message }, 'exception'))
@@ -335,9 +369,9 @@ function framesOf(shape: VendorShape, plan: Streamed): Array<string | Uint8Array
       return frames
     }
     case 'vertex': {
-      const numbers = count && { promptTokenCount: count.input + (count.cacheRead ?? 0), cachedContentTokenCount: count.cacheRead ?? 0, candidatesTokenCount: count.output, totalTokenCount: count.input + (count.cacheRead ?? 0) + count.output }
+      const numbers = count && { promptTokenCount: count.input + (count.cacheRead ?? 0), cachedContentTokenCount: count.cacheRead ?? 0, candidatesTokenCount: count.output - (count.thinking ?? 0), ...(count.thinking !== undefined && { thoughtsTokenCount: count.thinking }), totalTokenCount: count.input + (count.cacheRead ?? 0) + count.output }
       const chunk = (parts: object[], finish?: string) => data({ responseId: 'g1', modelVersion: MADE_UP_VERSION, candidates: [{ index: 0, content: { role: 'model', parts }, ...(finish && { finishReason: finish }) }], ...(finish && numbers && { usageMetadata: numbers }) })
-      const frames = texts.map(text => chunk([{ text }]))
+      const frames = [...(thinks === undefined ? [] : [chunk([{ text: thinks, thought: true }])]), ...silence, ...texts.map(text => chunk([{ text }]))]
       if (plan.kind === 'error_in_stream') frames.push(data({ error: { code: 503, message: plan.message, status: plan.code } }))
       if (plan.kind === 'filtered') frames.push(chunk([], 'SAFETY'))
       if (complete) frames.push(tool ? chunk([{ functionCall: { id: tool.id, name: tool.name, args: JSON.parse(tool.input) as object } }], 'STOP') : chunk([{ text: '' }], ended === 'length' ? 'MAX_TOKENS' : 'STOP'))

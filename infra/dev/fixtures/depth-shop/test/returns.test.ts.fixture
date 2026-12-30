@@ -1,0 +1,61 @@
+import { expect, test } from 'bun:test'
+import { refundFor } from '../services/orders/src/refund-amount.ts'
+import { refusal, shopInMemory } from './shop-in-memory.ts'
+
+const DAY = 86_400_000
+const PICTURE = 'data:image/png;base64,iVBORw0KGgo='
+
+async function shipped(lines: Record<string, number>) {
+  const shop = shopInMemory()
+  await shop.fill(lines)
+  const { id } = await shop.order()
+  await shop.goOn()
+  await shop.asColleague(`/orders/${id}/shipped`)
+  const back = (body: object) => shop.asNela<{ id: string; amount: number }>(`/orders/${id}/returns`, { isDamaged: false, ...body })
+  return { shop, id, back }
+}
+
+test('goods come back within 30 days, and the money goes back when the parcel is there', async () => {
+  const { shop, id, back } = await shipped({ rake: 2 })
+  shop.clock.forward(30 * DAY)
+  const made = await back({ lines: [{ productId: 'rake', quantity: 1 }] })
+  expect(made.amount).toBe(2840)
+  await shop.asColleague(`/returns/${made.id}/arrived`)
+  await shop.queue.settled()
+  expect(shop.bank.refunded.get(made.id)).toBe(2840)
+  expect((await shop.see(id)).returns[0]?.status).toBe('refunded')
+  expect((await shop.stock.get('rake'))?.pieces).toBe(9)
+  shop.clock.forward(1)
+  expect(await refusal(back({ lines: [{ productId: 'rake', quantity: 1 }] }))).toBe('too_late')
+})
+
+test('nobody sends back more than they bought', async () => {
+  const { back } = await shipped({ rake: 2 })
+  await back({ lines: [{ productId: 'rake', quantity: 1 }] })
+  expect(await refusal(back({ lines: [{ productId: 'rake', quantity: 2 }] }))).toBe('wrong_input')
+  expect(await refusal(back({ lines: [] }))).toBe('wrong_input')
+})
+
+test('a plant comes back only when it arrived damaged, within 7 days and with a picture', async () => {
+  const { shop, back } = await shipped({ fern: 1 })
+  const lines = [{ productId: 'fern', quantity: 1 }]
+  expect(await refusal(back({ lines }))).toBe('plants_stay')
+  for (const picture of [undefined, '', 'leaf.jpg']) expect(await refusal(back({ lines, isDamaged: true, picture }))).toBe('wrong_input')
+  shop.clock.forward(7 * DAY + 1)
+  expect(await refusal(back({ lines, isDamaged: true, picture: PICTURE }))).toBe('too_late')
+})
+
+test('what arrived damaged is paid back and not sold again', async () => {
+  const { shop, id, back } = await shipped({ rake: 2 })
+  const { id: returnId } = await back({ lines: [{ productId: 'rake', quantity: 1 }], isDamaged: true, picture: PICTURE })
+  await shop.asColleague(`/returns/${returnId}/arrived`)
+  await shop.queue.settled()
+  expect((await shop.see(id)).returns[0]).toMatchObject({ status: 'refunded', picture: PICTURE })
+  expect((await shop.stock.get('rake'))?.pieces).toBe(8)
+  expect((await shop.outbox.to('nela@quillfern.test'))[0]?.text).toBe(`What you sent back from order ${id} is here. We sent 28.40 € to your card.`)
+})
+
+test('a voucher is shared among the goods', () => {
+  expect(refundFor({ goods: 3_000, voucher: { code: 'GREEN10', worth: 300 } }, [{ price: 999, quantity: 1 }])).toBe(899)
+  expect(refundFor({ goods: 3_000, voucher: null }, [{ price: 999, quantity: 2 }])).toBe(1_998)
+})

@@ -4,6 +4,7 @@
  */
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { savedText } from './support/document-files.ts'
 import { GONE_FILE } from './support/knowledge-page.ts'
 import { addFiles, aboutOf, barAction, barTitle, DESK, dialogOf, expectLines, fileOf, fixture, folderPageOf, giveName, homeOf, knowledgeShop, md, menuOf, openRowMenu, READ_MS, rowAction, rowOf, stripOf, type KnowledgeShop } from './support/knowledge-shop.ts'
 import { showTab } from './support/side-panel.ts'
@@ -152,10 +153,11 @@ test('a file: another name, its text, its versions, another place, deleted, and 
     await expect(compared).toContainText('five')
     await expectNoSeriousViolations(page)
     await page.keyboard.press('Escape')
-    const loading = page.waitForEvent('download')
     // nobody else opened it yet, so its first action is to keep it private: the download is among the others (KNW-3)
-    await barAction(page, 'Download')
-    expect((await loading).suggestedFilename()).toBe('Long ladders.md')
+    const file = await savedText(page, () => barAction(page, 'Download'))
+    expect([file.name, new TextDecoder().decode(file.bytes)]).toEqual(['Long ladders.md', '# Long ladders\n\nA ladder costs five euros a day.\n'])
+    await expect(barTitle(page)).toHaveText('Long ladders.md')
+    await showTab(page, 'connections')
   })
 
   await test.step('moved from its page and from its row', async () => {

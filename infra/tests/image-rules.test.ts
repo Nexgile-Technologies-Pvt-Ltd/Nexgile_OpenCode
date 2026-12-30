@@ -25,7 +25,7 @@ const SHA = '0123456789abcdef0123456789abcdef01234567'
 const DIGEST = `@sha256:${'c'.repeat(64)}`
 
 describe('infra/images.json', () => {
-  test('lists the API, extract, runner, backup and agent Runtime images, the sealed boxes for programs and with a browser, and the Runtime with LibreOffice, each with a Dockerfile, a variable and a budget', () => {
+  test('lists the API, extract, runner, backup and agent Runtime images, the sealed boxes for programs and with a browser, the Runtime with LibreOffice, and the four workbenches, each with a Dockerfile, a variable and a budget', () => {
     expect(images.map((i) => [i.name, i.dockerfile, i.imageEnv, i.defaultImage])).toEqual([
       ['platform-api', 'infra/Dockerfile.api', 'NEXGILE_IMAGE_API', 'nexgile/platform-api:dev'],
       ['knowledge-extract', 'infra/Dockerfile.api', 'NEXGILE_IMAGE_EXTRACT', 'nexgile/knowledge-extract:dev'],
@@ -35,6 +35,10 @@ describe('infra/images.json', () => {
       ['agent-box', 'infra/agent-runtime/box/Dockerfile', 'NEXGILE_IMAGE_AGENT_BOX', 'nexgile/agent-box:dev'],
       ['agent-browser', 'infra/agent-runtime/browser/Dockerfile', 'NEXGILE_IMAGE_AGENT_BROWSER', 'nexgile/agent-browser:dev'],
       ['agent-office', 'infra/Dockerfile.agent-runtime', 'NEXGILE_IMAGE_AGENT_OFFICE', 'nexgile/agent-office:dev'],
+      ['agent-workbench-general', 'infra/agent-runtime/workbench/Dockerfile', 'NEXGILE_IMAGE_AGENT_WORKBENCH_GENERAL', 'nexgile/agent-workbench-general:dev'],
+      ['agent-workbench-python', 'infra/agent-runtime/workbench/Dockerfile', 'NEXGILE_IMAGE_AGENT_WORKBENCH_PYTHON', 'nexgile/agent-workbench-python:dev'],
+      ['agent-workbench-node', 'infra/agent-runtime/workbench/Dockerfile', 'NEXGILE_IMAGE_AGENT_WORKBENCH_NODE', 'nexgile/agent-workbench-node:dev'],
+      ['agent-workbench-java', 'infra/agent-runtime/workbench/Dockerfile', 'NEXGILE_IMAGE_AGENT_WORKBENCH_JAVA', 'nexgile/agent-workbench-java:dev'],
     ])
   })
 

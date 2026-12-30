@@ -13,12 +13,15 @@ import { checkExpression, checkTemplate, checkValue, dataOfType, fieldOfData, IN
 import type { CheckedExpression, CheckedTemplate, CheckedValue, ExprField, ExprProblem, ExprReference, ExprType, ExprTypes, Json, RunPersonField } from '../expr/index.ts'
 import type { Action } from '../schema/actions.ts'
 import { limitsOf, needsApproval } from '../schema/actions.ts'
+import { PACKAGE_LIMITS } from '../schema/limits.ts'
 import type { Agent } from '../schema/agents.ts'
 import type { AskMail, Outside } from '../schema/asks.ts'
 import type { AppCall } from '../schema/calls.ts'
 import { looseData, withoutLimits } from '../schema/data.ts'
 import type { DataSchema, ObjectData } from '../schema/data.ts'
 import { isFileCall } from '../schema/file-calls.ts'
+import type { Workbench } from '../schema/workbench.ts'
+import { askShape } from '../schema/asks.ts'
 import { formShape } from '../schema/forms.ts'
 import { filePath } from '../schema/package.ts'
 import { personFieldsOf, withoutPerson } from '../schema/person-fields.ts'
@@ -30,21 +33,24 @@ import { withFilesAs } from '../schema/test-files.ts'
 import { comesTooLate, saidInTest, testedBy } from '../schema/tests.ts'
 import type { PackageTest } from '../schema/tests.ts'
 import type { PackageJudge } from '../schema/judges.ts'
-import { finishedBefore, itemsOfKept, kindToWrite, listsInside, stepsBefore, walkSteps, workflowsOf } from '../schema/workflows.ts'
-import type { AppTrigger, DataStep, KeptValue, RememberStep, Step, StepPath, TableColumn, Workflow, WriteFileStep } from '../schema/workflows.ts'
+import { changesBase, finishedBefore, itemsOfKept, kindToWrite, listsInside, stepsBefore, waitsForBase, walkSteps, workflowsOf } from '../schema/workflows.ts'
+import type { AppTrigger, DataStep, KeepStep, KeptValue, RememberStep, Step, StepPath, TableColumn, Workflow, WriteFileStep } from '../schema/workflows.ts'
 import { outputOfComputer } from '../computers/output.ts'
+import { outputOfWorkbench } from '../workbenches/output.ts'
 import { PLAN_FORM } from '../plans/look.ts'
 import { outputOfPlan } from '../plans/output.ts'
 import { outputOfClassify, outputOfImprove, outputOfRank } from '../scores/output.ts'
 import { checkRule } from '../tables/index.ts'
 import { checkAddress } from './address.ts'
 import { checkFileCall, placesOfFileCall } from './file-calls.ts'
+import { checkGitCall } from './git-calls.ts'
 import { checkHttpCall } from './http.ts'
 import { checkMeanings } from './meanings.ts'
 import { checkDatabaseRead } from './reads.ts'
 import { checkXml } from './xml.ts'
 
 export { checkFileCall, folderProblem } from './file-calls.ts'
+export { checkGitCall } from './git-calls.ts'
 export { checkHttpCall, sentAs } from './http.ts'
 export { checkRowsOfRoles } from './meanings.ts'
 export { linksFiles, movesFiles } from './moves-files.ts'
@@ -85,6 +91,10 @@ const saidByRuntime = (field: string, of: RunPersonField): string => `The Runtim
 const CONDITION = ['boolean'] as const
 /** What can be written as one text: a key, a part of a sentence. */
 const ONE_VALUE = ['text', 'whole', 'decimal', 'money', 'date', 'time'] as const
+/** The key of an action can be a whole list too, such as the cells that it changes: the same ones are the same work. */
+const KEY_OF_ACTION = [...ONE_VALUE, 'list', 'object'] as const
+/** One name, or a list of them. */
+const ONE_OR_SEVERAL = ['text', 'list'] as const
 /** Behind "?" a list is the same name several times. */
 const IN_ADDRESS = [...ONE_VALUE, 'boolean', 'list'] as const
 const AMOUNT = ['decimal', 'money', 'whole', 'text'] as const
@@ -108,10 +118,13 @@ function placesOfMail({ mail, outside }: { mail?: AskMail; outside?: Outside }, 
   const place = (at: PlacePath, text: string, more?: { types?: ExprTypes; mayLack?: true }): Place => ({ form: 'template', path: [...path, ...at], text, types, result: ONE_VALUE, ...more })
   return [
     ...Object.entries(mail?.texts ?? {}).flatMap(([language, words]) =>
-      (['subject', 'text', 'page'] as const).flatMap((name) => (words?.[name] === undefined ? [] : [place(['mail', 'texts', language, name], words[name], { types: inWords })]))),
+      [
+        ...(['subject', 'text', 'page'] as const).flatMap((name) => (words?.[name] === undefined ? [] : [place(['mail', 'texts', language, name], words[name], { types: inWords })])),
+        ...(words?.facts ?? []).map(({ value }, index) => place(['mail', 'texts', language, 'facts', index, 'value'], value, { types: inWords, mayLack: true })),
+      ]),
     ...(outside?.people ?? []).flatMap((person, index) =>
       (['email', 'name', 'language'] as const).flatMap((name) => (person[name] === undefined ? [] : [place(['outside', 'people', index, name], person[name], name === 'email' ? {} : { mayLack: true })]))),
-    ...(outside?.files ?? []).map((text, index) => place(['outside', 'files', index], text)),
+    ...(outside?.files ?? []).map((text, index) => place(['outside', 'files', index], text, { mayLack: true })),
   ]
 }
 
@@ -325,6 +338,13 @@ class WorkflowPlaces {
         this.outputs.set(step.id, surely(agent ? typeOfData(outputOfComputer(agent)) : UNKNOWN))
         return
       }
+      case 'workbench': {
+        const agent = own(this.known.agents, step.agent)
+        input(step.with, agent && (agent.input ?? { type: 'object', properties: {} }))
+        this.places.push(...placesOfRepositories(step.workbench, [...path, 'workbench'], types))
+        this.outputs.set(step.id, surely(agent ? typeOfData(outputOfWorkbench(agent, step.workbench)) : UNKNOWN))
+        return
+      }
       case 'workflow': {
         if (step.package !== undefined) {
           input(step.with, step.expects.input)
@@ -338,7 +358,7 @@ class WorkflowPlaces {
       }
       case 'ask':
         this.places.push({ form: 'template', path: [...path, 'question'], text: step.question, types, result: ONE_VALUE }, ...placesOfMail(step, path, types))
-        this.outputs.set(step.id, surely(typeOfData(formShape(step.form))))
+        this.outputs.set(step.id, surely(typeOfData(askShape(step))))
         return
       case 'choose': {
         // the first branch that fits is taken, so at each one those before it were false
@@ -364,10 +384,7 @@ class WorkflowPlaces {
         return
       case 'each': {
         this.places.push({ form: 'expression', path: [...path, 'items'], text: step.items, types, result: ['list'], most: step.max })
-        const { type } = checkExpression(step.items, types)
-        // what is known about an item of a loop around this one says nothing about the items here
-        const there = around.there && new Set([...around.there].filter((name) => !/\$\{item\b/.test(name)))
-        const inside: Around = { ...around, item: type?.kind === 'list' ? { type: type.of, ...(type.gaps && { optional: true }) } : surely(UNKNOWN), ...(there && { there }) }
+        const inside = this.insideOf(step.items, around)
         this.list(step.steps, [...path, 'steps'], inside)
         const after = this.types({ ...inside, steps: { ...around.steps, ...this.given(step.steps, false) } })
         if (step.output) this.places.push({ form: 'value', path: [...path, 'output'], value: step.output, types: after })
@@ -389,6 +406,9 @@ class WorkflowPlaces {
         return
       case 'remember':
         this.outputs.set(step.id, surely(this.remember(step, path, types)))
+        return
+      case 'keep-in-knowledge':
+        this.outputs.set(step.id, surely(this.keep(step, path, around)))
         return
       case 'end':
         if (step.message !== undefined) this.places.push({ form: 'template', path: [...path, 'message'], text: step.message, types, result: ONE_VALUE })
@@ -415,6 +435,26 @@ class WorkflowPlaces {
     for (const way of ['look', 'forget'] as const) if (step[way] !== true) place(way, item && looseData(item))
     if (!kept) return UNKNOWN
     return { kind: 'object', fields: rememberGives(step, kept) }
+  }
+
+  /** What is known for each entry of a list. */
+  private insideOf(items: string, around: Around): Around {
+    const { type } = checkExpression(items, this.types(around))
+    // what is known about an item of a loop around this one says nothing about the items here
+    const there = around.there && new Set([...around.there].filter((name) => !/\$\{item\b/.test(name)))
+    return { ...around, item: type?.kind === 'list' ? { type: type.of, ...(type.gaps && { optional: true }) } : surely(UNKNOWN), ...(there && { there }) }
+  }
+
+  /** The places of a step `keep-in-knowledge`, and what it gives: of a list, the same for each entry. */
+  private keep(step: KeepStep, path: StepPath, around: Around): ExprType {
+    const { items } = step
+    if (items !== undefined) this.places.push({ form: 'expression', path: [...path, 'items'], text: items, types: this.types(around), result: ['list'], most: PACKAGE_LIMITS.keptDocuments })
+    const types = this.types(items === undefined ? around : this.insideOf(items, around))
+    for (const field of ['key', 'name', 'text'] as const) if (step[field] !== undefined) this.places.push({ form: 'template', path: [...path, field], text: step[field], types, result: ONE_VALUE })
+    if (step.file !== undefined) this.places.push({ form: 'expression', path: [...path, 'file'], text: step.file, types, result: ['text'], isFile: true })
+    // a field without a value is not there
+    if (step.fields !== undefined) this.places.push({ form: 'value', path: [...path, 'fields'], value: step.fields, types, mayLack: true })
+    return items === undefined ? keepGives(step) : { kind: 'object', fields: { documents: surely({ kind: 'list', of: keepGives(step), most: PACKAGE_LIMITS.keptDocuments }) } }
   }
 
   /** The places of a step `data`, and what it gives. The results are taken in the order in which they are calculated: one needs the type of the other. */
@@ -518,6 +558,16 @@ function rememberGives(step: RememberStep, kept: KeptValue): Record<string, Expr
   return { ...(step.forget === undefined && { value: fieldOfData(schema, true) }), before: asKept(schema, kept) }
 }
 
+/** What a step `keep-in-knowledge` gives for one document. */
+function keepGives(step: KeepStep): ExprType {
+  const key = surely({ kind: 'text' })
+  const version: ExprField = { type: { kind: 'whole' } }
+  const address: ExprField = { type: { kind: 'text' } }
+  if (!changesBase(step)) return { kind: 'object', fields: { key, isThere: surely({ kind: 'boolean' }), title: { type: { kind: 'text' }, optional: true }, version: { ...version, optional: true }, address: { ...address, optional: true }, changedAt: { type: { kind: 'time' }, optional: true } } }
+  // which version of the base has it, and where a person reads it there, is known once it can be found
+  return { kind: 'object', fields: { key, wasThere: surely({ kind: 'boolean' }), ...(waitsForBase(step) && { version, ...(step.take_out === undefined && { address }) }) } }
+}
+
 /** What a step gives that has written a file. A PDF stands beside the file that it was made of. */
 export const writtenFile = (step: WriteFileStep): ExprType => ({
   kind: 'object',
@@ -611,7 +661,7 @@ export function placesOfAction(action: Action, known: Known): Place[] {
   const read = own(known.reads, check.read)
   // without the person that it names, an action is refused before its key and its limit are looked at (`personNeededBy`)
   const needed: ExprTypes = { input, hasRunPerson: true }
-  const places: Place[] = action.key.map((text, index) => ({ form: 'template', path: ['key', index], text, types: needed, result: ONE_VALUE }))
+  const places: Place[] = action.key.map((text, index) => ({ form: 'template', path: ['key', index], text, types: needed, result: KEY_OF_ACTION }))
   limitsOf(action).forEach((limit, index) => {
     if ('sum_of' in limit) places.push({ form: 'expression', path: Array.isArray(action.limit) ? ['limit', index, 'sum_of'] : ['limit', 'sum_of'], text: limit.sum_of, types: needed, result: AMOUNT, currency: limit.currency })
   })
@@ -660,8 +710,18 @@ const placesOfSkill = ({ message, data }: Extract<Action['call'] | Read['call'],
 const textsIn = (values: Readonly<Record<string, string>>, path: PlacePath, types: ExprTypes): Place[] =>
   Object.entries(values).map(([name, text]) => ({ form: 'template', path: [...path, name], text, types, result: ONE_VALUE, mayLack: true }))
 
-/** What an agent gives to the prompts in its instructions, and to the templates that it fills. */
-export function placesOfAgent({ prompts = [], write_files, input }: Pick<Agent, 'prompts' | 'write_files' | 'input'>): Place[] {
+/** Which repositories lie on a workbench, and the names of their branches. A list of names gives several. */
+const placesOfRepositories = ({ repositories = [] }: Workbench, path: PlacePath, types: ExprTypes): Place[] =>
+  repositories.flatMap(({ repository, from, branch }, index): Place[] => {
+    const at = [...path, 'repositories', index]
+    return [
+      { form: 'template', path: [...at, 'repository'], text: repository, types, result: ONE_OR_SEVERAL },
+      ...Object.entries({ from, branch }).flatMap(([name, text]): Place[] => (text === undefined ? [] : [{ form: 'template', path: [...at, name], text, types, result: ONE_VALUE, mayLack: true }])),
+    ]
+  })
+
+/** What an agent gives to the prompts in its instructions, to the templates that it fills, and to its workbench. */
+export function placesOfAgent({ prompts = [], write_files, workbench, input }: Pick<Agent, 'prompts' | 'write_files' | 'workbench' | 'input'>): Place[] {
   const types = typesForFilesOf({ input })
   return [
     // a server is asked with these, and it is told nothing of the run
@@ -670,6 +730,7 @@ export function placesOfAgent({ prompts = [], write_files, input }: Pick<Agent, 
       { form: 'template', path: ['write_files', 'templates', index, 'name'], text: name, types, result: ONE_VALUE },
       { form: 'value', path: ['write_files', 'templates', index, 'with'], value: given as Json, types },
     ]),
+    ...(workbench ? placesOfRepositories(workbench, ['workbench'], types) : []),
   ]
 }
 /** What the name of a file and the places of a template can be filled with when an agent writes it: its input and the run, such as the day on which it began. */
@@ -945,10 +1006,12 @@ export function checkExpressions(pkg: AgentPackage, seen?: (place: Place & { fil
     add(filePath('reads', id), checkHttpCall(read))
     add(filePath('reads', id), checkAddress(read))
     add(filePath('reads', id), checkFileCall(read, pkg.connections))
+    add(filePath('reads', id), checkGitCall(read))
   }
   for (const [id, action] of Object.entries(pkg.actions)) {
     add(filePath('actions', id), checkHttpCall(action))
     add(filePath('actions', id), checkFileCall(action, pkg.connections))
+    add(filePath('actions', id), checkGitCall(action))
   }
   found.push(...checkMeanings(pkg))
   for (const place of placesOf(pkg, apps)) {

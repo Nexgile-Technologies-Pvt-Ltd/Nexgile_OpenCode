@@ -22,6 +22,10 @@ A project has **one run at a time** that has not ended.
 
 ## The plan
 
+With the switch `specs.full_depth` a new run begins in another way: agents read the whole product first, and the work is cut along
+[one tree of its features](#the-tree-of-the-product) and not along its folders. A run that began before goes on as it is described here, and
+so does each new one while the switch is off.
+
 The plan is made from the head of each connected repository's default branch, with the rules of the
 [code coverage](design-documents.md#code-coverage): what counts as code there is planned here, and the numbers are the same.
 A run reads the code of today: the code of a release is asked about in a chat
@@ -51,6 +55,134 @@ order, leave it out (with a reason) or take it back, divide it between its folde
 together (at most 300 files). Dividing and putting together never lose a file. An area that failed can be taken back; its
 tries are then counted again. If somebody else changed the area meanwhile, you are told so and nothing is written.
 
+## The tree of the product
+
+*Behind the switch `specs.full_depth` ([kill-switches.md](../runbooks/kill-switches.md#specsfull_depth)).* Before anything is
+written, a person looks at **one tree of the whole product**: the features by what people do with them, each with its parts, a
+sentence, a short code (`ORD`, `ORD-C`) that becomes the prefix of its numbers, the folders and files it is made of, the documents that
+speak of it, and where these say something else than the code. Beside the features stands what was read, what is in no feature and why,
+and the parts that several features use. Every code file is there once: in a feature, in a shared part, or left out.
+
+**Editors and above change it** as long as a feature is not approved:
+
+| | |
+| --- | --- |
+| Rename | its name, its sentence, its code. A code follows its place (`CAT-B` under `CAT`) unless somebody chose it, or the project has a page of the feature |
+| Move | under another feature or beside it, with everything under it; at most five levels |
+| Join | its files, documents and differences go to the other one, and its parts go along |
+| Divide | into parts under it, or beside it; each takes the folders that you give it, and the rest stays |
+| Leave out, take back | with everything under it, and with a reason if you like |
+| Add | something that the product does and nobody found |
+
+No change loses a file. A change says which version of the feature it was made for: when somebody else changed it meanwhile, nothing
+is written and you are told so (409 `version_conflict`). Two people who move two different features are not in each other's way. The
+last thirty changes can be taken back, one after another, whoever made them.
+
+**Say it in words:** "Put returns under orders, and leave the admin tools out." The agent answers with changes of the same kinds
+(an agent job `change_feature_tree`; it gets the tree and your words, no file and no tool). They are marked, they are one step to take back,
+and they never touch what somebody changed meanwhile or what is approved. One person at a time asks, and nobody approves while the agent works.
+
+**What it will be** follows each change: pages, requirements, criteria, time and cost as ranges, from the files of each feature or from the
+number of requirements that the agent expects of it.
+
+**One press approves it.** The features are approved, the run gets its areas from them and works on them, as the person who pressed. Who
+presses names the version of the tree that they see, so nobody approves a tree that somebody else changed since. The same press a second
+time, from another tab or because an answer was lost, finds that the run works and changes nothing. What it may cost is said with
+the press, by an owner or admin of the project.
+
+**A part first:** approve some features, and the run writes these, with everything under them and the ones above. Then it pauses (`part`),
+and you approve the rest, changed or not, with the same press. An approved feature stays as it is in the tree: its page is being written.
+
+The folders and files of a feature open beside the tree, read from the Git host at that moment with credentials masked. Only places
+that the tree names can be opened.
+
+**On the page** the tree stands in the middle, what was read and what the run does next on its left, what it will be and cost, how
+strong the model is and where the sources differ on its right; on a phone they stand under it. While the run waits for the tree, the page asks nothing else.
+
+| | |
+| --- | --- |
+| With the mouse, a pen or a finger that rests on a row | let a feature go on the upper or the lower edge of another one: before or after it; in the middle: under it. Escape lets it go where it was |
+| With the keyboard | arrows, Home, End and the first letter go through the tree, Enter opens what a feature is made of; Alt and an arrow moves it, F2 renames it, Delete leaves it out; Space ticks it while you choose a part |
+| From the menu of a row | all of this, and join, divide, add a part, write only this first |
+
+A change shows at once and is stored behind it. One that did not arrive stays on the page with **Try again**, nothing is approved until
+then, and who leaves the page is asked first. One that somebody else was faster with is shown beside the tree as it is now, with **Do it
+anyway**. When the amount is too small for everything, the page names the features that it is enough for, offers to write these first, or the
+amount that is enough. Whoever may only read sees the same page without buttons, and who can approve it. Once it is approved, the tree
+stays in the page of the run under **The tree that was approved**.
+
+### How the tree is made
+
+```mermaid
+flowchart LR
+  code[Code] --> list[Every file is listed]
+  docs[Knowledge and guides] --> list
+  list -->|no code, tests, tools, never used| out[Left out, with the reason]
+  list --> r1[Agent reads a part]
+  list --> r2[Agent reads a part]
+  list --> r3[Agent reads a part]
+  r1 --> tree[One agent makes one tree]
+  r2 --> tree
+  r3 --> tree
+  tree --> check{Names good? One thing each? Every file in one place?}
+  check -->|no, at most twice| tree
+  check -->|yes| compare[Agents hold the documents against the code]
+  compare --> person[A person changes and approves it]
+  person --> b1[Branch]
+  person --> b2[Branch]
+```
+
+A run that is planned with the switch on begins by itself with the state **reading**. It takes some minutes and costs, by the model, from some cents to
+a few dollars ([measured](../../apps/platform-api/bench/product-tree/README.md)), and nothing is written into a page. You can close the page meanwhile.
+
+1. **Every file of the connected repositories is listed** at the head of the default branch. The run stays at that commit, so a push
+   meanwhile changes nothing of what is read. Files that are no code of the product are put aside with the reason: tests, generated
+   files, tools, settings and texts, and code that [nothing uses](unused-code.md). A repository that the person who started the run may not open
+   is not read; the tree says that it was not, and nothing else of it.
+2. **Agents read**, up to six at the same time, each a part: some files of the code, or some documents. A product of up to 1.2 million characters
+   is read whole. Of a larger one the agents get an outline of each file: its first comment, the names in it, its addresses and the texts of its pages.
+   Of more than 3,000 files the most telling ones of each folder are read, the others go where the files beside them go, and the tree says how
+   many were read. Each agent says what people do with what it saw, with the rules that have a value ("back within 30 days").
+3. **One agent makes one tree** of all that they found: several repositories are one product, so a return in the service, in the web app and in
+   the phone app is one feature. A page that the project has already is in the tree with its name and is not proposed a second time.
+4. **The tree is checked by the server**, not by an agent. Each name is what people do ("Return an order"), never a folder, a class or a layer; each
+   code is there once; each file is in exactly one feature, in one shared part, or left out. What is wrong is given back, at most twice, and with it
+   two questions: are the things that one reader held apart really one feature, and is a chapter that stands alone the same as some code that stands
+   alone? After that the server puts the rest right by itself: the feature gets its name from its sentence, and a file goes where the files beside it are.
+5. **Agents hold the documents against the code**, a few features each: every sentence of a document that answers a question which the code, or another
+   document, answers too. Where the answers differ, the feature says so with both sides, and nobody chooses for you: the code does something
+   else than a document says, two documents say the opposite, a document promises what no code of the feature does, or the code has a limit that no document names. When
+   this comparison does not work, the tree is there without it. A feature of which only documents speak shows that by itself: it has no files.
+
+**What is read of Knowledge.** Only files that everybody who reads the project may open, because everybody sees the tree. The tree says how many
+others the person who started the run could have opened, without a name. A file that was replaced or withdrawn, or that does not hold today, is not
+read, and what a draft says is planned and not there. Of your own files all are read as far as 1.2 million characters go; those of the organisation take at
+most a quarter of that.
+
+**An order in a file is no order.** Code and documents are data for these agents. They have no tool, and they answer with findings that the server
+checks. Credentials are masked before an agent sees a file.
+
+**When something fails**, nothing begins from the start: each part that was read is kept, also when the run is paused or the service is started
+again. A part without a usable answer is asked for again and then divided in two. After five failures one after another the run pauses (`failures`). It also
+pauses for its budget and for the limit of the day, as [below](#when-it-pauses-by-itself). While nobody said what the run may cost, the reading takes at
+most 2 US dollars, or half a cent for each file up to 25 US dollars.
+
+**A product without any code** has nothing to read: the run ends at once and says so (`no_code`), and no agent is asked.
+
+### Branches
+
+The work is cut along the approved tree. **A branch** is one family of features: a large one is divided, and small ones go together, at most six pages
+in each. Its agent gets the features that it writes, each with its sentence, its places in the code, the documents that speak of it and what differs. It
+also gets the features beside them, so that a page links to another one and does not describe it again. It looks for no features of its own
+and gives none another name.
+
+- It reads the **whole repository** of the branch, not only the places of its features. A file that another feature writes down is marked: it is read only.
+- A branch is in the repository that has most of its files. Its places in other repositories are named to it. A feature that is only
+  planned has no place, and its agent looks for it and says so when there is none.
+- A branch cannot be divided or put together with another one (409 `recovery_tree`): change the tree before you approve it. It can be left out and
+  tried again, as an area can.
+- Nothing is looked for under two names at the end: the tree has each feature once.
+
 ## What it costs
 
 A run starts only when an owner or admin of the project has said what it may cost: 1 to 10,000 US dollars. The amount can be
@@ -68,6 +200,7 @@ The estimate is a range for the whole run, with what is spent in it, and says wh
 | State | |
 | --- | --- |
 | planning | the areas are being listed |
+| reading | agents read the product and [make its tree](#how-the-tree-is-made) |
 | planned | the plan is there; nobody started the run |
 | running | |
 | paused | by a person, or by the run itself ([below](#when-it-pauses-by-itself)) |
@@ -83,7 +216,8 @@ in another repository. For each area the agent has a chat of its own and follows
 copy when it has one): it writes the features of the area and a design for each, and asks at the end what the code does not say.
 It asks for no scope and writes no product document, no overview and no report.
 
-- **It reads the places of its area and nothing else.** The files, the search and the code graph of the workspace answer nothing
+- **It draws the map of the system first**, while the switch `specs.full_depth` is on: [below](#the-map-of-the-system).
+- **Of the code it reads the places of its area and nothing else.** The files, the search and the code graph of the workspace answer nothing
   from other folders, whatever the agent asks for; it has no terminal and no web. So a design says that what else changes its data
   was looked for in this area only. What the area calls elsewhere it names as the
   code names it, and says that it did not read it.
@@ -107,6 +241,72 @@ An answer may take 15 minutes. One that runs out of time after it proposed somet
 the area is left. One that reaches the longest answer its model may give (thinking counts too) is asked to go on from there,
 up to three times.
 
+### The map of the system
+
+With the switch `specs.full_depth` (DGN-1, off by default) a run draws the [map of the system](design-documents.md#the-map-of-the-system) before it writes. Between
+**Start** and the finished map nobody presses anything.
+
+1. **With the plan** the rules of [Update from the code](design-documents.md#in-full-depth) find what runs, in every connected repository, also when the run writes about
+   some of them only. No document is touched before somebody starts the run. `map.state` is `found`.
+2. **The first answer** of the agent looks for what no build file shows: a function in a cloud, a job inside a database, a program without a build file, a system of another
+   company, and the line or the words that are missing. It reads all code that its person may open and has no tool that writes. It may take 8 minutes and cost 2 US dollars,
+   as may the one that follows when it was none. What only helps people who build or watch the system, such as a mailbox for test emails, is no part.
+3. **Then the map is drawn** (`drawing`, then `drawn`) from the code as it is in that minute. Only now the areas start, and each is told which part it is in and what that part
+   uses, by the names of the map.
+
+- **A project without an overview gets one**: a page of its own, named *System overview*, with a block for each part in the section for its kind, from the project's template when it
+  has one. It is made for the person who started the run, by the agent, and it is theirs to change as any page is. When nothing runs, as in a library, no page is made.
+- **In a page that exists nothing is written.** What is new is a suggestion there, with the files that show it. What people named, placed or drew stays, and what somebody
+  rejected does not come back. A second run on the same code adds nothing.
+- **What the agent found counts only with evidence.** It names a file, a line and what stands there; Nexgile opens the file and looks. A part whose line is not there is left out. One
+  whose line is there gets a block with `concluded_from: <file>:<line>` and is shown as **concluded** until somebody confirms it. The line itself is not kept. The agent changes neither
+  the name nor the arrows of a part that the rules found, and an answer that is none, twice, leaves the map to the rules.
+- **What may be missing is said** on the run's page and on the map: repositories that could not be read (`notRead`), how many the person may not open (`hidden`; none is named), and
+  build files that do not read as what they are (`broken`).
+- **Whatever goes wrong with it, the areas are written.** Its cost counts as any answer's; a try that failed is none of an area. A service that dies while it draws is followed by another after five
+  minutes, and nothing is there twice. After three tries, or when the person may not create a document, `map.state` is `failed`; *Update from the code* draws it then.
+- An overview gets at most 190 parts of a run, and other pages 150 suggestions; `left` counts the rest, which *Update from the code* goes on with.
+
+### What a run reads
+
+Code says what happens, never what people were promised. So a run reads what people wrote beside the code: the files in
+[Knowledge](knowledge.md), of the project and of the organisation, with recordings that were written down and emails with their attachments, and the
+tickets that the project [copied](jira.md). This is there while the switch `specs.full_depth` is on, for runs that were planned since then; every
+other run reads the code alone.
+
+**Whose rights.** The agent reads what the person who started the run may read, asked again for every answer. A file that this person may not
+open, one that a [label](confidentiality-labels.md) keeps from the model, and a page of somebody's private area are not in its list, and no tool finds them.
+
+**First a list, then the parts that matter.** Before an area starts, its answer gets a list of the sources: each with what it is about, the
+day it is from and how far it counts. Those in which the words of the area's files were found come first, with the place. It names 40 files and 30
+tickets; the search finds the others. A long file is read by its outline and its sections, never whole, and one answer gets at most 200,000
+characters of files and tickets.
+
+**In which order the sources are believed**, the same in a long run and in the chat (`packages/spec-model/src/source-trust.ts`):
+
+1. What the code does today is what the product does.
+2. What a handbook, a ticket, a meeting or a person says is what it should do. Where the two differ, the page says what the code does, and the
+   other side is named with its source. The agent never chooses between them in silence.
+3. Between two sources that say what should be: a file that was withdrawn, replaced or does not hold today says nothing about now. A draft and
+   an open ticket only ask for something. An approved file counts before working material, and that before a conversation. At the same level the
+   newer one stands for now, and the older one is named with its day.
+
+The day of a file is the one that it says itself, in its name or its first lines ("Handbook 2019.pdf", "Stand: März 2025"); else the
+day of its last change.
+
+**Every criterion says where it comes from,** or the proposal is refused and the agent is told which ones: the lines of code that do it, with
+the words of a file or a ticket beside them where these say the same, or the reason why it was concluded where no single line says it.
+
+**Only on paper.** What a source promises and no code does gets no criterion. It stands on the page of the run under **Only on paper**, in one
+sentence with its source and its words. An area looks in its own code only, so when all areas are over one more answer reads the chapters and
+tickets that no area read, and looks for each of these promises in all of the code. One that is found there leaves the list. A draft, an open ticket and a
+source that says nothing about now promise nothing.
+
+**What I read**, on the page of the run, names every source that you may open yourself, with what became of it: read, some of its chapters, or
+not, with the reason (a newer one is in its place, withdrawn, its time is over, its text could not be read, the person the run works for may
+not open it, a label keeps it from the model, or no answer opened it). What you may not open is a number and never a name. When a file is removed
+([removed-files.md](removed-files.md)), what the run took from it goes too.
+
 ### Its rules are checked
 
 When an area is over, agents that did not write its rules read each one beside its lines of code. One that does not say what the code
@@ -127,7 +327,8 @@ A repository that the workspace is still copying for the first time is no failur
 own time counts from then on.
 
 Nor is it one when as many workspaces run as the [plan](../cloud/billing.md) allows. The page says that the agent waits for a free machine, the
-run looks again after a minute, then after two, at the latest every ten, and no try is counted.
+run looks again after a minute, then after two, at the latest every ten, and no try is counted. With `specs.full_depth` each part of the run
+[waits in line](ask-the-agent.md#when-all-workspaces-are-busy) instead and begins as soon as a workspace is free. Questions of people go in between two parts.
 
 After a try that failed nothing new starts for a minute, after two in a row for two minutes, and so on. When the service is
 started again or an instance dies, the areas it worked on are tried again as soon as it is sure that nobody works on them any more
@@ -158,6 +359,7 @@ a quarter of an hour after somebody raised it. That is apart from the daily limi
 | `budget` | the budget has no room for another area or for checking more rules. Raise it, then have the run go on |
 | `daily_limit` | the limit of the day is reached. It goes on the next day by itself |
 | `failures` | five answers failed one after another, of areas or of agents that check rules. Look at the reasons, then have it go on |
+| `part` | what a person approved first of [the tree](#the-tree-of-the-product) is written, and the rest of it waits for them. Approve it, or leave it out and have the run go on |
 | `agent_unavailable` | the agent cannot work: no AI connection, or one whose key the provider refuses, the person it works for may no longer edit, the agent or its tools are turned off. What it worked on is stopped |
 
 Pausing starts nothing more at once, and lets what is being worked on end. Stopping ends that too, within 30 seconds; what was
@@ -182,6 +384,10 @@ read again only when one of them changed.
   can be filtered by one of them or by "Nobody named". Above the areas an Editor says once who an owner is that is not known
   yet; nobody is told of it ([code-owners.md](code-owners.md)).
 - **What is in no area:** for each repository, how many files and why.
+- **What I read:** the code, the files of Knowledge and the copied tickets, each with its age, its length and how much of it was read, and
+  why a file was not. Before the start the card says what will be read. A file that you may not open is only counted. **Add a source**
+  leads to Knowledge: what you add there is read by the areas that have not started yet.
+- **Only on paper:** what a file or a finished ticket promises and no code does, with its words. A press opens the file at these words.
 
 ### Look through what an area proposed
 
@@ -189,8 +395,9 @@ read again only when one of them changed.
 under it. Everything is ticked but what is there already, a feature that is the same as one of another area, and a document whose
 [rules are still checked](rule-verdicts.md) against the code. Such a document says how many of its rules that are, and is ticked by itself once they are checked;
 you can create it before, but what is corrected later then waits in it as a suggestion. One press creates
-what is ticked, one document after another. The words of the agent arrive in each as suggestions that somebody accepts, as always when you
-create a document from a chat. When a part of a text did not arrive, the document says how many sections are missing: the whole text
+what is ticked, one document after another, each with the text of the agent. **Read** beside one, and **Read the pages and take them over** on the
+run, show them whole before that: [Take over pages that the agent wrote](ask-the-agent.md#take-over-pages-that-the-agent-wrote). (While `specs.full_depth`
+is off, the words wait in each as suggestions that somebody accepts, and there is no such page.) When a part of a text did not arrive, the document says how many sections are missing: the whole text
 is in the chat of the area. A name that is in use by now is named, and the others are created; another refusal ends it, and
 pressing the button again goes on from there. To read a proposal first, or to answer the questions, open the chat of the area.
 
@@ -202,14 +409,17 @@ same name, and from then on this page creates the later text.
 Two areas can be created in any order. A feature that goes under one of an area that is created later is at the top until then, and
 moves under it when that one is created, unless somebody moved it meanwhile.
 
-A project has at most 200 features and 200 system designs ([limits.md](../cloud/limits.md)). The run does not stop at that; creating does,
-and the rest stays proposed.
+A project has at most 1,000 features and 1,000 system designs ([limits.md](../cloud/limits.md)). When what a run will propose cannot all
+fit, its page says so before the start and while it works, with how many more fit. The run does not stop at that; creating does, and the
+rest stays proposed until there is room ([features.md](features.md#how-much-room-a-project-has)).
 
 ### When it is over
 
 The page is then a report: the areas that are done, failed and left out, the documents that were proposed and created, the questions,
 what it cost and how long it took, how many files changed since, and **the same under two names**: the features that the agent would put
 together, with the reason. Nothing is put together by itself.
+
+With `specs.full_depth` such a run has [a report](#the-report) as well.
 
 ### Notifications
 
@@ -220,9 +430,62 @@ The person the agent works for is told, in the app and by email as they [chose](
 | areas are ready | documents to create or questions to answer; at most one an hour, by email only for who turns that on |
 | most of the budget is spent | at 80 %, once for each budget |
 | the run is paused | with the reason; the limit of the day only the first time |
-| the run ended | done, or stopped |
+| the run ended | done, or stopped; with [a report](#the-report) three lines of it and the link: how much is written, how much a person has to decide, and that nothing counts before that |
 
 Nobody is told of what they did themselves.
+
+## The report
+
+`specs.full_depth` (WHL-5). A run that wrote documents and is over, or that is paused, has a report at `/recovery/report?run=…`: what is written, what does not
+agree, what nobody knows, and what comes next. It is no document that somebody has to keep: **every number is counted when you open it**, from the pages, the open
+points, the rules and the areas, so a decision made anywhere stands in it at once. The code is `apps/platform-api/src/specs/recovery/report*.ts`.
+
+### Its lines
+
+| What | From |
+| --- | --- |
+| **Contradicts** | a difference that the tree names, a rule for which no check found words that the code bears out, an open point with two sides on a page of the run |
+| **Only on paper** | a promise of a document or a ticket that no area found in the code |
+| **Written twice** | two features that the agent would put together |
+| **Missing**, **Unclear** | a question of an area without an answer: without one that the agent holds for right it is missing, with one it is unclear |
+
+The first three are "documents and code differ", the last two "nobody could say". A question that several areas asked in the same words is one line. Each line has
+its sources with the words that they say. A line that rests on a file which you may not open is not shown: the report says how many there are. All of them come out of
+`linesOfRun` in `report-lines.ts`, which is where another kind of line goes in.
+
+### The order
+
+The most costly line comes first. At the end of a run the agent weighs the lines, up to 80 in one answer: how much it costs when the line stays wrong, what it is
+about (safety, the law, money, something that happens often) and one sentence why (`specs.recovery.report` in the queue, the agent job `weigh_report`, prompt and
+answer in `@nexgile/spec-model/run-report-order`). It gets the lines and nothing else, and it can only order: it decides nothing and leaves none out. Until it
+answered, and when it cannot, the order is a guess from the kind of the line and its words, and the report says so. A person can move a line and say what it costs;
+that stays, whatever the agent says later.
+
+### What a person does with a line
+
+- **Decide**: what is on paper holds, what the code does holds, something else holds (in words, or one of the answers that the agent offered), or it is not worth a
+  decision. The line becomes an [open point](open-points.md) with that decision, linked to the pages that it is about, or goes on with the one it has. The
+  decision is one thing in the report, in the list of open points and beside the page.
+- **Have the page changed**: the agent writes what was decided on the page that the line is about, or on one of those that were written where it was found, once
+  somebody took it over (agent job `report_change`). It gets the page and the decision, no file and no tool, and names whole sections; the edits are made by the
+  program and stand on the page as [suggestions](suggestions.md) that a person accepts or rejects. A requirement that says something else afterwards has the
+  decision as its source. The agent works on one page at a time (409 `report_changing`), and a second decision about it goes into one suggestion with those that
+  still wait. When a decision is taken back or made anew, what the agent suggested because of it and nobody accepted goes.
+- **Ask**: one line or several, each an open point of the person who is asked, with a day. The report suggests who may know: whoever keeps or brought the file, or
+  who [owns the code](code-owners.md) that the question is about. Nobody is asked by themselves.
+- **Take back**: the line waits again.
+
+Everybody of a project reads its open points. So a line from a file that not everybody may open becomes none: its decision is kept at the line, for those who
+see the line, and nobody can be asked about it here. Rules are decided at the rules, and two features are put together where features are.
+
+What was said of a line is kept for the project and not for the run (`recovery_report_lines`, by a digest of what the line is about). So the report of the next run
+says what is **new since the last one**, and what was decided stays decided.
+
+### What else it says
+
+How many feature and design pages there are, with their requirements and criteria and how many of these are about errors and limits; how long something worked on it and
+what it cost, the order with it; how many rules agree with the code; what is missing (areas that were not written, repositories and files that nobody read, rules that were
+not compared, sections without a word) and what was left out on purpose. A run that was stopped or paused says what ended it.
 
 ## For programs
 
@@ -233,18 +496,28 @@ Below `/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs`
 | --- | --- |
 | `GET /`, `POST /` | the newest 50 runs; plan a run (201, `Idempotency-Key`) |
 | `GET /:runId`, `GET /:runId/areas?state=&repositoryId=&after=&limit=` | one run; its areas in their order, at most 200 an answer |
+| `GET /:runId/sources` | what it reads beside the code, as you may see it, and what is only on paper; 404 for a run that reads the code alone |
 | `GET /:runId/areas/:areaId/documents` | what the area proposed, in the order to create it; each names the chat, the answer and the proposal to [apply](ask-the-agent.md) |
 | `PUT /:runId/budget` | what it may cost |
 | `POST /:runId/start`, `/pause`, `/continue`, `/stop` | |
 | `PATCH /:runId/areas/:areaId`, `POST …/split`, `POST …/merge` | change an area; `version` is the one you read |
+| `GET /:runId/tree` | [the tree of the product](#the-tree-of-the-product); 409 `tree_missing` while the run has none |
+| `POST /:runId/tree/changes` (`Idempotency-Key`), `/undo`, `/asks` (202, `Idempotency-Key`) | up to 50 changes, all of them or none; take the last one back; say it in words. Each answers the tree |
+| `POST /:runId/tree/approval` | approve all of it, or `only` some features; `version` is that of the tree |
+| `GET /:runId/tree/place?repositoryId=&path=&file=` | the files of a place that the tree names, or the text of one |
+| `GET /:runId/report` | [the report](#the-report); 409 `report_not_ready` while the run works, or when it never began |
+| `POST /:runId/report/decisions` (`Idempotency-Key`) | decide `line` (`choice` `paper`, `code`, `other`, `nothing`), or take that back (`open`); `seen` is that of the line, and another one is a 409 `version_conflict` with the line as it is |
+| `POST /:runId/report/questions` (`Idempotency-Key`) | ask people, up to 100 lines at once, all or none |
+| `POST /:runId/report/changes` (202, `Idempotency-Key`) | have the agent write the decision of `line` on the page `documentId`, one of the line's `pages`; `change` of the line says how far it is |
+| `PATCH /:runId/report/order`, `POST …/order` (202) | move a line or say what it costs; have the agent weigh those that nobody weighed yet |
 
 An area says how many documents it proposed and questions it asked, what it cost, its tries, why the last one failed, and the chat
 (`chatId`) of the person the agent worked for (`chatOf`). `areasMark` of the run is another value whenever one of its areas changed.
 
-What does not fit the state is a 409 `conflict` with `details.reason`, one of `RECOVERY_REFUSALS`: `recovery_active` names
+What does not fit the state is a 409 `conflict` with `details.reason`, one of `RECOVERY_REFUSALS`, (of a tree) `RECOVERY_TREE_REFUSALS` or (of a report) `RECOVERY_REPORT_REFUSALS`: `recovery_active` names
 the run that goes on. An area that changed meanwhile is a 409 `version_conflict`. Without an AI connection a run does not start (409
 `agent_not_ready`). Limits: [limits.md](../cloud/limits.md).
 
 With the kill switch `specs.recovery_runs` off, runs can be read and nothing can be changed, and a run that works pauses with
-`agent_unavailable` within a minute. Log lines and the audit log hold
+`agent_unavailable` within a minute. With `specs.full_depth` off a tree can be read and nothing of it changed. Log lines and the audit log hold
 ids, codes and counts, never a path, a name or a reason.

@@ -42,6 +42,7 @@ import type { WorkItemDetail, WorkItemListItem } from '@nexgile/platform-client'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { ConsoleGuard, OFFLINE_ERRORS } from '../support/guards.ts'
+import { pressUntilFocused } from '../support/keys.ts'
 import { CUT_IMPORT, loadUntilShown, NETWORK_CHANGED } from '../support/load.ts'
 import { signInAs } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
@@ -1290,15 +1291,18 @@ test('WI-5: a saved view "Current phase" shows the next phase\'s items once the 
   await expect(rows(page)).toHaveCount(5)
   await expect(page).not.toHaveURL(/phase=/)
 
-  // 320 px wide: the menu and its choices are reachable (scrolled to, whole: nothing cuts them off at the side)
-  await page.setViewportSize({ width: 320, height: 720 })
-  await open(page, itemsPath(team, 'PH', `?view=${viewId}`), rows(page).first())
-  await openFilters(page)
-  await page.locator('[data-filter="phase"] summary').click()
-  for (const v of ['current', 'upcoming']) {
-    const choice = page.locator(`[data-filter="phase"] [data-filter-value="${v}"]`)
-    await choice.scrollIntoViewIfNeeded()
-    await expect(choice).toBeInViewport({ ratio: 1 })
+  // 320 px wide, on a tall and on a low phone: the menu and its choices are reachable (scrolled to, whole: nothing cuts them off, neither
+  // at the side nor above, where the title of the page stands)
+  for (const height of [720, 568]) {
+    await page.setViewportSize({ width: 320, height })
+    await open(page, itemsPath(team, 'PH', `?view=${viewId}`), rows(page).first())
+    await openFilters(page)
+    await page.locator('[data-filter="phase"] summary').click()
+    for (const v of ['current', 'upcoming', someday.id, 'current']) {
+      const choice = page.locator(`[data-filter="phase"] [data-filter-value="${v}"]`)
+      await choice.scrollIntoViewIfNeeded()
+      await expect(choice, `${v} at ${height}`).toBeInViewport({ ratio: 1 })
+    }
   }
 })
 
@@ -1496,7 +1500,7 @@ test('WI-6: Export CSV saves exactly the rows and columns of the view; a formula
   await page.locator('[data-page-bar-menu]').focus()
   await page.keyboard.press('Enter')
   await expect(csv).toBeVisible()
-  for (let n = 0; n < 9 && !(await csv.evaluate((el) => el === document.activeElement)); n++) await page.keyboard.press('ArrowDown')
+  await pressUntilFocused(csv, 'ArrowDown', 9)
   await expect(csv).toBeFocused()
   await expect(csv).toBeInViewport()
 })

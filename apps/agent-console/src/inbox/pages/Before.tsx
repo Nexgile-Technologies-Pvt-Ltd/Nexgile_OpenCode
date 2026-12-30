@@ -18,7 +18,13 @@ const NEVER_MS = 24 * 3_600_000
 /** The page shows the values that matter above. A note at each line that this role does not see them in the record would only be noise. */
 const withoutNotes = (items: readonly StoryItem[]): StoryItem[] => items.map((item) => (item.kind === 'group' ? { ...item, items: withoutNotes(item.items) } : item.values === 'hidden' ? { ...item, values: 'shown' } : item))
 
-export function Before({ place, view, times }: { place: InboxPlace; view: Approval; times: Times }) {
+export interface BeforeProps {
+  place: InboxPlace
+  view: Approval
+  times: Times
+}
+
+export function Before({ place, view, times }: BeforeProps) {
   const { texts } = useConsole()
   const { t } = texts
   const known = useAnswer('approvals.steps', { params: { area: place.area.id, approval: view.id } }, { every: NEVER_MS })

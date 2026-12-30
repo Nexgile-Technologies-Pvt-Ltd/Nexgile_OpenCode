@@ -106,3 +106,15 @@ https://github.com/microsoft/unilm under this licence:
   MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
   CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE
   OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+---
+
+The Agent Runtime holds a small model that tells words from random letters (packages/agent-runtime/src/content-checks/sense/model.bin). Nexgile
+trained it. The file holds numbers and no text. What it learned from, and what the sentences of its test are
+(packages/agent-runtime/src/content-checks/sense/__tests__/real-sentences.txt, unchanged):
+
+- Sentences of Tatoeba (https://tatoeba.org), CC-BY 2.0 FR (https://creativecommons.org/licenses/by/2.0/fr/).
+- "MASSIVE 1.1" (https://github.com/alexa/massive), made by Amazon, CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+- "CLINC150" (https://github.com/clinc/oos-eval), by Stefan Larson and others, CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/).
+- "BANKING77" (https://github.com/PolyAI-LDN/task-specific-datasets), made by PolyAI, CC-BY 4.0.
+- Names of places from GeoNames (https://www.geonames.org), CC-BY 4.0. None of them is in the test.

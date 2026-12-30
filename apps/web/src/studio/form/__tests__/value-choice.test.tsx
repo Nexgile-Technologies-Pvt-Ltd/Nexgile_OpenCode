@@ -71,6 +71,12 @@ describe('after a choice', () => {
   test('the words of a person stay', () => {
     expect([now('expression', '${a} >'), now('expression', '${a} > ${c}'), now('template', 'Dear '), now('template', '${a}')]).toEqual(['${a} > ${b}', '${a} > ${c} ${b}', 'Dear ${b}', '${a} ${b}'])
   })
+  test('a word that goes on gets no space, and a new line stays one', () => {
+    expect(['ticket-', '/orders/', 'Order (', 'Ticket', 'Ticket:', 'Items:\n- '].map((text) => now('template', text))).toEqual(['ticket-${b}', '/orders/${b}', 'Order (${b}', 'Ticket ${b}', 'Ticket: ${b}', 'Items:\n- ${b}'])
+    expect([now('template', 'What helped\n\n'), now('template', 'What helped')]).toEqual(['What helped\n\n${b}', 'What helped ${b}'])
+    // in a condition these are signs of the calculation
+    expect([now('expression', '${a} -'), now('expression', '${a} >=')]).toEqual(['${a} - ${b}', '${a} >= ${b}'])
+  })
   test('in XML it gets an element with its name, last inside of the one that is there', () => {
     expect(now('xml')).toBe('<no>${input.no}</no>')
     expect(now('xml', '<Order></Order>')).toBe('<Order><no>${input.no}</no></Order>')

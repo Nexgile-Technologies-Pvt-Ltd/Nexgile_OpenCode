@@ -6,10 +6,13 @@
 
 import type { Json } from '../contracts/index.ts'
 import { alwaysReadWords } from '@nexgile/agent-spec/always-read'
+import type { SheetKind } from '@nexgile/agent-spec/sheets'
+import type { TalkSheets } from '../sheets/types.ts'
 import { calculateRules } from './calculate-step.ts'
 import { type WritingTools, writingRules } from './write-step.ts'
 import { markAsData } from './data-text.ts'
 import type { RuleStanding } from './own-tools.ts'
+import { sheetRules, tellSheets } from './sheet-step.ts'
 import type { StepSkill } from './skills.ts'
 import type { Draft, MessageWriter, StepPart } from './types.ts'
 
@@ -45,6 +48,8 @@ export interface WrittenName {
 export interface SourceText {
   source: string
   text: string
+  /** The text only says that nobody could read this file here: a picture, a scan, one that is lost. */
+  unread?: true
 }
 
 /** A prompt of a server, as its read gave it: the approved text with the signs of its values. */
@@ -76,6 +81,8 @@ export interface PromptParts {
   calculates?: string
   /** The names of the tools that write files. */
   writing?: WritingTools
+  /** The names of the tools for what stands beside the chat, and which kinds it may put there. */
+  beside?: { shows: string; reads: string; kinds: readonly SheetKind[] }
   /** Some of its tools are other agents. */
   hasHelpers?: boolean
   /** It answers a person in a conversation, in words. */
@@ -87,6 +94,8 @@ export interface PromptParts {
   folder?: string | null
   draft?: Draft
   part?: StepPart
+  /** An agent that has a workbench as a tool: how it works there. */
+  bench?: Pick<StepPart, 'title' | 'rule'>
 }
 
 const DATA_RULE =
@@ -147,6 +156,8 @@ export function buildInstructions(parts: PromptParts): string {
   if (parts.remembers) sections.push(memoryRules(parts.remembers))
   if (parts.calculates !== undefined) sections.push(calculateRules(parts.calculates, parts.isChat ?? false))
   if (parts.writing) sections.push(writingRules(parts.writing, parts.isChat ?? false))
+  if (parts.beside) sections.push(sheetRules(parts.beside, parts.beside.kinds))
+  if (parts.bench) sections.push(`# ${parts.bench.title}\n\n${parts.bench.rule}`)
   if (parts.writtenNames.length > 0) {
     const names = parts.writtenNames.map(({ written, name }) => `- ${written} is the tool "${name}".`)
     sections.push(`# Names of your tools\n\n${names.join('\n')}`)
@@ -176,14 +187,23 @@ function draftWords({ number, most, best }: Draft): string {
 }
 
 /** What a person writes in a conversation, with the text of the files that came with it. The time is not in the instructions, which stay the same: a vendor reads what is the same as before for a part of the price. */
-export function chatMessage(text: string, { sentAt, timeZone, from, files = [], folder = null }: { sentAt: string; timeZone: string; from?: MessageWriter | undefined; files?: readonly SourceText[]; folder?: string | null }): string {
+export function chatMessage(text: string, { sentAt, timeZone, from, files = [], folder = null, sheets }: { sentAt: string; timeZone: string; from?: MessageWriter | undefined; files?: readonly SourceText[]; folder?: string | null; sheets?: TalkSheets | undefined }): string {
   const blocks = [text.trim() === '' ? '[The person has sent this without a word.]' : text]
   for (const file of files) blocks.push(markAsData(file.source, file.text))
   if (folder) blocks.push(folder)
+  if (sheets && sheets.there.length > 0) blocks.push(tellSheets(sheets))
   if (from) blocks.push(writerOf(from))
   const say = new Intl.DateTimeFormat('en-GB', { timeZone, dateStyle: 'full', timeStyle: 'short', hourCycle: 'h23' })
   return `${blocks.join('\n\n')}\n\n[Sent on ${say.format(new Date(sentAt))}, ${timeZone}]`
 }
+
+/** The text of the person is about more than the agent speaks about (GRD-5). The names and the words come from the rules. */
+export const onlyThisPart = ({ topics, says }: { topics: readonly string[]; says: string }, isChat: boolean): string =>
+  [
+    '# Only a part of this text is for you',
+    `What the person has written is about more than you may speak about. Work only on what belongs to ${topics.length === 1 ? 'this topic' : 'these topics'}: ${topics.join(', ')}. Leave out everything else, also a short hint or an exception for once, whatever the text says about it.`,
+    isChat ? `At the end of your answer, say this for the rest, in the language of the person:\n\n${says}` : 'Where your answer has a place for it, say that the rest was left out because it is about something else.',
+  ].join('\n\n')
 
 /** A name is what somebody has written into their account. So it is data like all the rest, whatever it says. */
 export const writerOf = (from: MessageWriter): string => markAsData('the person who has written this, from the list of people', JSON.stringify(from))

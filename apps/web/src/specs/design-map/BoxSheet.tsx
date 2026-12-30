@@ -7,7 +7,7 @@
 import { useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowRight, Pencil, Workflow } from 'lucide-react'
-import type { DesignMap, DesignMapBox, DesignMapDocument, OpenConnectionNode, SpecProjectDetail } from '@nexgile/platform-client'
+import type { DesignMap, DesignMapBox, DesignMapChanged, DesignMapDocument, OpenConnectionNode, SpecProjectDetail } from '@nexgile/platform-client'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { formatDate, formatList } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
@@ -26,11 +26,12 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { MarkButton } from '../do-not-touch/MarkButton'
 import { MarksBlock } from '../do-not-touch/MarksBlock'
 import { designComponentPath, differencePath, workItemPath } from '../paths'
+import { ConcludedNote } from './ConcludedNote'
 import { boxSheet, type BoxTab } from './map-address'
 import { marksOfLevel } from './map-model'
 import { namesOf, readableDesign } from './map-reading'
 import { workWords } from './map-states'
-import { boxWords, KIND_KEYS } from './map-words'
+import { boxWords, calledInCode, KIND_KEYS } from './map-words'
 import { documentHref } from './MapTree'
 import { useMapLevel } from './useDesignMap'
 
@@ -49,12 +50,17 @@ export interface BoxSheetProps {
   /** Null for somebody who may not change the map. */
   onChangeWords: ((box: DesignMapBox) => void) | null
   onNewArrow: ((box: DesignMapBox) => void) | null
+  /** Somebody confirmed what an agent concluded (DGN-1); null for somebody who may not change the map. */
+  onConfirmed: ((answer: DesignMapChanged) => void) | null
+  onStale(): void
+  /** What the code calls it stands under its name. */
+  withCalled: boolean
   isReading: boolean
   /** This person may say which side of a difference is right. */
   mayDecide: boolean
 }
 
-export function BoxSheet({ org, project, client, system, sheet, box: id, tab: asked, tabs, onChangeWords, onNewArrow, isReading, mayDecide }: BoxSheetProps) {
+export function BoxSheet({ org, project, client, system, sheet, box: id, tab: asked, tabs, onChangeWords, onNewArrow, onConfirmed, onStale, withCalled, isReading, mayDecide }: BoxSheetProps) {
   const { t } = useTranslation()
   const box = system.boxes.find((b) => b.id === id) ?? null
   const tab = tabs.includes(asked) ? asked : 'text'
@@ -65,27 +71,36 @@ export function BoxSheet({ org, project, client, system, sheet, box: id, tab: as
   const own = new Set([box.id, ...system.boxes.flatMap((b) => (b.parent === box.id ? [b.id] : []))])
   const differences = system.differences.filter((d) => d.boxes.some((one) => own.has(one)))
   const { state } = boxWords(t, { is: 'box', id: box.id, box, place: box.place, inside: null, marks: 0 })
+  const called = withCalled ? calledInCode(box) : null
   const href = (document && documentHref(at, document)) ?? (box.component ? designComponentPath(org.slug, project.key, box.component) : null)
+  const editWords = box.changes.length > 0 ? onChangeWords : null
+  const actions = editWords || onNewArrow ? (
+    <div className="box-sheet-actions" data-print-hide="">
+      {editWords && (
+        <SecondaryButton onClick={() => editWords(box)} data-box-change-words="">
+          <Pencil aria-hidden="true" className="me-1.5 inline size-3.5" />
+          {t(!box.line ? 'specs.designMap.box.sayLine' : box.changes.includes('name') ? 'specs.designMap.box.changeWords' : 'specs.designMap.box.changeLine')}
+        </SecondaryButton>
+      )}
+      {onNewArrow && <SecondaryButton onClick={() => onNewArrow(box)} data-box-new-arrow=""><ArrowRight aria-hidden="true" className="me-1.5 inline size-3.5 rtl:rotate-180" />{t('specs.designMap.box.newArrow')}</SecondaryButton>}
+    </div>
+  ) : undefined
   return (
-    <SideSheet sheet={sheet} makesRoom title={<span title={box.name} dir="auto">{box.name}</span>} is="ready" {...(href ? { openFull: href } : {})}>
+    <SideSheet sheet={sheet} makesRoom title={<span title={box.name} dir="auto">{box.name}</span>} beside={actions} is="ready" {...(href ? { openFull: href } : {})}>
       <div className="box-sheet" data-box-sheet={box.id} data-box-tab={tab}>
         <header>
           <p className="box-sheet-kind">
             {t(KIND_KEYS[box.kind])}
             {state && <span data-state={state.is} className="map-row-state">{state.words}</span>}
             {box.checkedAt && <span>{t('specs.designMap.box.checked', { date: formatDate(box.checkedAt) })}</span>}
+            {called !== null && <span dir="auto" className="wrap-anywhere" data-box-called="">{t('specs.designMap.box.called', { name: called })}</span>}
           </p>
           {box.line ? <p dir="auto" className="wrap-anywhere" data-box-line="">{box.line}</p> : <p className="text-muted-foreground" data-box-no-line="">{t('specs.designMap.box.noLine')}</p>}
+          {box.concludedFrom && <ConcludedNote key={box.id} box={box} at={at} orgId={org.orgId} projectId={project.id} client={client} onConfirmed={onConfirmed} onStale={onStale} />}
           {differences.length > 0 && (
             <ul className="flex flex-wrap gap-2" aria-label={t('specs.designMap.facts.differences')} data-print-hide="">
               {differences.map((d) => <li key={d.number}><ShellLink href={differencePath(at.orgSlug, at.projectKey, d.number)} className="connections-action" data-box-difference={d.number}>{t('specs.designMap.facts.differenceNowhere', { number: d.number })}: {t(d.state === 'decided' ? 'specs.designMap.state.decided' : d.isMine ? 'specs.designMap.facts.waitsForYou' : 'specs.designMap.facts.waits')}</ShellLink></li>)}
             </ul>
-          )}
-          {(onChangeWords || onNewArrow) && (
-            <div className="flex flex-wrap gap-2 pointer-coarse:[&>button]:min-h-11" data-print-hide="">
-              {onChangeWords && box.changes.length > 0 && <SecondaryButton onClick={() => onChangeWords(box)} data-box-change-words=""><Pencil aria-hidden="true" className="me-1.5 inline size-3.5" />{t(!box.line ? 'specs.designMap.box.sayLine' : box.changes.includes('name') ? 'specs.designMap.box.changeWords' : 'specs.designMap.box.changeLine')}</SecondaryButton>}
-              {onNewArrow && <SecondaryButton onClick={() => onNewArrow(box)} data-box-new-arrow=""><ArrowRight aria-hidden="true" className="me-1.5 inline size-3.5 rtl:rotate-180" />{t('specs.designMap.box.newArrow')}</SecondaryButton>}
-            </div>
           )}
         </header>
         <MarksBlock at={at} marks={marksOfLevel(system, box.id)} mayDecide={mayDecide} />

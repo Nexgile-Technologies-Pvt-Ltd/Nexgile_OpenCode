@@ -24,7 +24,7 @@ import { objectOf, scopesOf } from '../../modules/git/bitbucket/api.ts'
 import { cloudNameOf } from '../../modules/git/bitbucket/names.ts'
 import type { ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { patchesOf } from './diff-text.ts'
-import { CHANGE_COMMENTS_MAX, changeText, GitHostBranchMovedError, lastChange, type GitFileChange, type GitLastChange, type HostChangeText, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
+import { CHANGE_COMMENTS_MAX, changeText, GitHostBranchMovedError, lastChange, type FirstCommit, type GitBranchDeleted, type GitFileChange, type GitLastChange, type HostChangeText, type HostMergedRequest, type MergedRequestsPage, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
 import {
   ANSWER_MAX_BYTES,
   BITBUCKET_DESCRIPTION_MAX,
@@ -55,6 +55,8 @@ import { rootsOf } from './gitlab-host-client.ts'
 
 /** Comments read of one pull request to find the drift check's: a pull request with more gets a new one. */
 const COMMENTS_MAX = 1_000
+/** The most that Bitbucket Cloud gives of a list of pull requests at once. */
+const CLOUD_REQUESTS_PAGE = 50
 
 /** Of the paths in the address of a request for diffs. */
 const PATHS_MAX_CHARS = 6_000
@@ -192,12 +194,30 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
     return { commitSha }
   }
 
+  async firstCommit(_repo: RepoRef, { branch, path, text, message }: FirstCommit): Promise<void> {
+    // without `parents` it would go on a branch that somebody made meanwhile
+    if (await this.branchHead(branch)) throw new GitHostBranchMovedError(branch)
+    const res = await this.send('src.create', '/src', { method: 'POST', body: commitForm({ message, branch }, [{ path, content: text }], []), timeoutMs: COMMIT_TIMEOUT_MS, scope: CLOUD_SCOPES.write })
+    if (res.status === 409) throw new GitHostBranchMovedError(branch)
+    this.ok('src.create', res)
+  }
+
   async createBranch(_repo: RepoRef, branch: string, commitSha: string): Promise<void> {
     // the commit made the branch already (createCommit): nothing to do when it is where the export wants it
     const head = await this.branchHead(branch)
     if (head === commitSha) return
     if (head) throw new GitHostBranchMovedError(branch)
     this.ok('refs.create', await this.send('refs.create', '/refs/branches', { method: 'POST', json: { name: branch, target: { hash: commitSha } }, scope: CLOUD_SCOPES.write }))
+  }
+
+  async deleteBranch(_repo: RepoRef, branch: string, commitSha: string): Promise<GitBranchDeleted> {
+    const head = await this.branchHead(branch)
+    if (head !== commitSha) return head ? 'moved' : 'gone'
+    // 204 without a body; the main branch cannot go: 400
+    const res = await this.send('refs.delete', `/refs/branches/${enc(branch)}`, { method: 'DELETE', scope: CLOUD_SCOPES.write })
+    if (res.status === 404) return 'gone'
+    this.ok('refs.delete', res)
+    return 'deleted'
   }
 
   // ── pull requests ────────────────────────────────────────────────────────
@@ -311,6 +331,22 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
     const numbers = (Array.isArray(values) ? values.map(obj) : []).filter((p) => typeof p.id === 'number').sort((a, b) => Number(b.state === 'MERGED') - Number(a.state === 'MERGED'))
     const found = await Promise.all(numbers.slice(0, max).map((p) => this.changeOf(p.id as number, true)))
     return found.filter((c) => c !== null)
+  }
+
+  async mergedRequests(_repo: RepoRef, since: Date | null, cursor: string | null): Promise<MergedRequestsPage> {
+    // Bitbucket names its pages as it likes: the name comes from the page before
+    if (cursor !== null && !/^[\w=-]{1,500}$/.test(cursor)) throw new TypeError('the cursor is not one of a list of pull requests')
+    const condition = `state="MERGED"${since ? ` AND updated_on>=${since.toISOString()}` : ''}`
+    const list = await this.find('pull_requests.list', `/pullrequests?q=${enc(condition)}&sort=-updated_on&pagelen=${CLOUD_REQUESTS_PAGE}${cursor === null ? '' : `&page=${enc(cursor)}`}`, { scope: CLOUD_SCOPES.readRequests })
+    const found = Array.isArray(list?.values) ? list.values.map(obj) : []
+    const requests = await Promise.all(
+      found.map(async (item): Promise<HostMergedRequest[]> => {
+        const pr = pullRequestOf(item)
+        if (!pr?.mergedAt || (since && pr.mergedAt <= since)) return []
+        return [{ ...(await this.pageOf(pr.number)), name: `#${pr.number}`, title: changeText(pr.title), body: withoutIds(obj(item.summary).raw ?? pr.description), comments: [], people: namesOf(item.author), mergedAt: pr.mergedAt, commit: pr.mergeCommit }]
+      }),
+    )
+    return { requests: requests.flat(), next: typeof list?.next === 'string' && URL.canParse(list.next) ? new URL(list.next).searchParams.get('page') : null }
   }
 
   async readIssue(_repo: RepoRef, kind: 'issue' | 'merge_request', number: number): Promise<HostChangeText | null> {

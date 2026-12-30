@@ -171,6 +171,10 @@ then still opens its page.
 Three tools had no tab, and are in All tools as well: Code and documents (the drift checks of the settings), What the old system
 does (the long recovery runs), and Old and new compared (parity).
 
+With the switch `specs.full_depth`, the pages that you reached by the tiles below the list of the features are in All tools too, each
+with a line that says what it is for. The ones that you opened in the last month, three at most, also stand above that list
+([What there is and what is open](features.md#what-there-is-and-what-is-open)).
+
 ## The ten words
 
 Ten words come back on every page of a project. The pages explain them where you need them: the small (i) beside the name of a

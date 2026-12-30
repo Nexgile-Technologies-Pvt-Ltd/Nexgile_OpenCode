@@ -178,6 +178,7 @@ export function whereClause(tx: OrgTx, scope: QueryScope, f: WorkItemFilters): S
   if (f.reworded !== undefined)
     and(tx.fragment`${f.reworded} = (w.status <> 'canceled' and exists (
       select 1 from work_item_requirement_words k where k.org_id = w.org_id and k.work_item_id = w.id and k.is_begun and k.changed_at is not null))`)
+  if (f.fromPast === 'without' || f.fromPast === 'only') and(tx.fragment`w.from_past = ${f.fromPast === 'only'}`)
   if (f.due) {
     if (f.due === 'overdue') and(tx.fragment`(w.due_date < ${scope.today}::date and w.status not in ('done', 'canceled'))`)
     else if (f.due === 'this_week') {
@@ -339,6 +340,8 @@ export function projectItem(item: WorkItem & Partial<Pick<WorkItemListItem, 'pul
   }
   // JSY-2: which of the columns a Jira ticket sets, so that a table or a board offers no change of them
   if (item.ticket) out.ticket = item.ticket
+  // PAS-2: whatever is asked for, one from the past never looks like work that was planned and done here
+  if (item.fromPast) out.fromPast = true
   return out as WorkItemListItem
 }
 

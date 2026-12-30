@@ -406,6 +406,8 @@ export const WorkItem = z.strictObject({
   model: ModelWordChoice.optional(),
   /** The criteria that say something else than when the work on it began, the first of them; absent without any, and before anybody begins. */
   rewordedCriteria: z.array(z.string().max(64)).min(1).max(WORK_ITEM_LIMITS.rewordedNamed).optional(),
+  /** PAS-2: finished before anybody planned here, and taken over from the history of the code. It counts in no speed and no result. */
+  fromPast: z.literal(true).optional(),
   createdBy: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -619,6 +621,10 @@ export const WORK_ITEM_DUE_PATTERN = /^(?:overdue|this_week|(?:before|after):\d{
  */
 export const WORK_ITEM_RELATIVE_PHASES = ['current', 'previous', 'next', 'past', 'upcoming'] as const
 export type WorkItemRelativePhase = (typeof WORK_ITEM_RELATIVE_PHASES)[number]
+
+/** PAS-2: what a list does with the work that was taken over from the history of the code. The web app begins `without` it, and says how much there is. */
+export const WORK_ITEM_FROM_PAST = ['without', 'with', 'only'] as const
+export type WorkItemFromPast = (typeof WORK_ITEM_FROM_PAST)[number]
 
 /** The date (`YYYY-MM-DD`) at instant `ms` in time zone `timeZone` (one `isTimeZone` of workspaces.ts accepted). */
 export function dateInTimeZone(ms: number, timeZone: string): string {
@@ -863,6 +869,8 @@ export const workItemFilterShape = {
   blocked: Flag.optional(),
   /** A requirement of it says something else than when the work on it began (true), or none does (false). */
   reworded: Flag.optional(),
+  /** PAS-2: `without` what was taken over from the past, `only` that, or `with` it, which is what a list without this filter gives. */
+  fromPast: z.enum(WORK_ITEM_FROM_PAST).optional(),
   due: DueFilter.optional(),
   /** Items whose dates touch this range (`2026-12-01..2027-03-31`; the roadmap's visible part). */
   dates: DateRange.optional(),

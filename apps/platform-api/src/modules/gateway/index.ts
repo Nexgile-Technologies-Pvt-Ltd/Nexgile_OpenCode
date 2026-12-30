@@ -216,7 +216,11 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
       // OPS-04: a task this connection starts first counts as one started with the runner stopped (connection.ts)
       conn.wokeRunner = true
       try {
-        await deps.runners.wake(orgId, workspaceId, 'connect', { actor: { type: 'user', id: userId } })
+        if ((await deps.runners.wake(orgId, workspaceId, 'connect', { actor: { type: 'user', id: userId } })) === 'waiting') {
+          // TIM-4: all are busy, and it starts by itself. The client comes back as it does for one that starts, and the workspace says its place.
+          conn.close(CLOSE.workspaceStarting, 'workspace_in_line')
+          return null
+        }
       } catch (err) {
         if (!(err instanceof WorkspaceUnavailableError)) throw err
         conn.log.info('The workspace cannot run', { event: 'gateway_workspace_unavailable', reason: err.reason })

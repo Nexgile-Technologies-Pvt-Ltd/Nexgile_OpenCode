@@ -94,6 +94,31 @@ describe('what happened', () => {
     expect(receiver.got[0]!.path).toBe('/in/v1/metrics')
   })
 
+  test('of a measured call says how long a person waited for the first word, by the ranges of the standard, and nothing of what nobody told', async () => {
+    const usage = { input: 10, output: 50, cacheRead: 0, cacheWrite: 0, estimated: false }
+    const measured = { beganAt: new Date(w.clock.at).toISOString(), ms: 2_000, sentMs: 4, firstPieceMs: 300, firstWordMs: 1_200, writingMs: 800, words: 40, thinking: 30, thinkingUsd: null, cached: null, savedUsd: null, stopped: 'stop', tries: [{ connection: 'models', model: 'model-a', failure: null }] }
+    const called = (more: object): RunEvent => ({ type: 'model.called', v: 5, step: 'book', role: 'reasoning', model: { connection: 'models', model: 'model-a', version: null }, usage, costUsd: '0.25', failure: null, measured: { ...measured, ...more } })
+    await then(0, { type: 'step.started', v: 1, step: 'book', kind: 'agent' })
+    await then(2_000, called({}))
+    // it only called a tool: a piece and no word
+    await then(2_000, called({ beganAt: new Date(w.clock.at).toISOString(), firstWordMs: null, writingMs: null, words: 0, thinking: null }))
+    await then(2_000, called({ beganAt: new Date(w.clock.at).toISOString(), firstPieceMs: 90_000, firstWordMs: 90_000, thinking: 0 }))
+    await counter().sendAll()
+    await sender().sendOnce()
+    const model = { area: 'finance', package: 'refunds', 'gen_ai.provider.name': 'models', 'gen_ai.request.model': 'model-a' }
+    const ends = [0.01, 0.02, 0.04, 0.08, 0.16, 0.32, 0.64, 1.28, 2.56, 5.12, 10.24, 20.48, 40.96, 81.92]
+    const buckets = (...of: number[]) => [...ends, Infinity].map((end) => String(of.filter((one) => one === end).length))
+    expect(values('nexgile.model.first_word.duration')).toEqual([[model, 91.2]])
+    expect(sent()['nexgile.model.first_word.duration']![0]).toMatchObject({ count: '2', explicitBounds: ends, bucketCounts: buckets(1.28, Infinity) })
+    expect(values('gen_ai.client.operation.time_to_first_chunk')).toEqual([[{ ...model, 'gen_ai.operation.name': 'chat' }, 90.6]])
+    expect(sent()['gen_ai.client.operation.time_to_first_chunk']![0]).toMatchObject({ count: '3', explicitBounds: ends, bucketCounts: buckets(0.32, 0.32, Infinity) })
+    expect(values('nexgile.model.thinking_tokens')).toEqual([[model, 30]])
+    // the whole time of a call has the ranges that it had before
+    expect(sent()['nexgile.model.duration']![0]).toMatchObject({ count: '3', explicitBounds: [...RANGES] })
+    const metrics = receiver.lines()[0]!.resourceMetrics[0].scopeMetrics[0].metrics as Point[]
+    for (const name of ['nexgile.model.first_word.duration', 'gen_ai.client.operation.time_to_first_chunk']) expect(metrics.find((one) => one.name === name)!.unit).toBe('s')
+  })
+
   test('counts once, also after a stop in the middle, and goes on where it was', async () => {
     await aRun()
     await counter('one').sendAll()

@@ -49,7 +49,13 @@ export async function countRuns(tx: AreaTx): Promise<number> {
   return one(await sqlOf(tx)<{ runs: number }>`select count(*)::float8 as runs from runs where area_id = ${tx.area}`)!.runs
 }
 
-export type HeldIn = 'run' | 'step' | 'action' | 'approval' | 'question' | 'answer' | 'file' | 'read' | 'wait' | 'tag'
+/** How many runs of each state began since then. */
+export async function countRunsSince(tx: AreaTx, since: Date): Promise<Record<string, number>> {
+  const rows = all(await sqlOf(tx)<{ state: string; runs: number }>`select state, count(*)::float8 as runs from runs where area_id = ${tx.area} and created_at >= ${since} group by state order by state`)
+  return Object.fromEntries(rows.map(({ state, runs }) => [state, runs]))
+}
+
+export type HeldIn = 'run' | 'step' | 'action' | 'approval' | 'question' | 'answer' | 'file' | 'read' | 'wait' | 'tag' | 'document'
 
 export interface HeldValue {
   in: HeldIn
@@ -90,9 +96,15 @@ export async function listHeldValues(tx: AreaTx, runId: string, page: { after?: 
       select 'answer', d.id, jsonb_build_array(d.reason, d.own_reason, d.wanted, d.saw), '[]'
         from asked a join decisions d on d.area_id = ${tx.area} and ((a.held = 'approval' and d.approval_id = a.id) or (a.held = 'question' and d.question_id = a.id))
       union all
+      select 'answer', o.id, jsonb_build_array(o.given, o.party, o.answer), jsonb_build_array(jsonb_build_array(o.answer_digest, o.answer_size))
+        from asked a join outside_people o on o.area_id = ${tx.area} and ((a.held = 'approval' and o.approval_id = a.id) or (a.held = 'question' and o.question_id = a.id))
+        where o.given is not null or o.party is not null or o.answer is not null or o.answer_digest is not null
+      union all
       select 'file', f.id, to_jsonb(f.name), '[]' from asked a join question_files f on a.held = 'question' and f.area_id = ${tx.area} and f.question_id = a.id and f.state <> 'gone'
       union all
       select 'tag', (row_number() over (order by tag collate "C"))::text, to_jsonb(tag), '[]' from run_tags where area_id = ${tx.area} and run_id = ${runId}
+      union all
+      select 'document', base_id || ' ' || step, documents, '[]' from knowledge_from_runs where area_id = ${tx.area} and run_id = ${runId}
       union all
       select 'file', id, to_jsonb(name), '[]' from files where area_id = ${tx.area} and run_id = ${runId} and state <> 'gone'
     )

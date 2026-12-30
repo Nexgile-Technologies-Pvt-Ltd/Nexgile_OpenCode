@@ -52,10 +52,37 @@ describe('a request', () => {
     expect(requestOf({}, post(body, 'form_with_json'), { input: { a: 'x&y' } }).body).toBe(new URLSearchParams({ a: 'x&y', to: '{"city":"Köln"}', items: '[{"price":"p1"}]' }).toString())
     expect(requestOf({}, post('Hello ${input.a}', 'text'), { input: { a: 'you' } })).toMatchObject({ body: 'Hello you', headers: { 'content-type': 'text/plain; charset=utf-8' } })
   })
+  test('writes the call of a SOAP message: a list is the same element several times, and nothing in a value becomes a part of the message', () => {
+    const soap = { docs: 'https://docs.example.com', space: 'urn:partner.example.com', session: ['Session', 'id'] as [string, string] }
+    const made = requestOf({ soap }, post({ convert: { leads: [{ id: '${input.a}', open: true }, { id: '${input.none}', open: false }] } }, 'soap'), { input: { a: '</id><id>x & "y"' } })
+    const body = made.body as { soap: string }
+    expect(made.body).toMatchObject({ space: 'urn:partner.example.com', session: ['Session', 'id'] })
+    expect(body.soap).toContain('<leads><id>&lt;/id&gt;&lt;id&gt;x &amp;')
+    expect(body.soap).toMatch(/^<convert xmlns="urn:partner\.example\.com"><leads>.*<\/leads><leads><open>false<\/open><\/leads><\/convert>$/)
+    expect(made.headers).toMatchObject({ accept: 'text/xml' })
+    expect(() => requestOf({}, post({ convert: {} }, 'soap'), { input: {} })).toThrow('does not say in "soap"')
+    expect(() => requestOf({ soap }, post({ convert: { id: '${input.a}' } }, 'soap'), { input: { a: 'a\u0000b' } })).toThrow(BadInput)
+  })
   test('sends nothing when it has nothing to send', () => {
     expect(requestOf({}, { method: 'POST', path: '/close' }, { input: {} })).toMatchObject({ body: null, headers: { accept: 'application/json' } })
     expect(requestOf({}, post({ a: '${input.a}' }), { input: {} }).body).toBeNull()
   })
+  test('for a system with signs of its own in an address, only those of the description stand there as they are', () => {
+    const restli = { address_signs: 'rest.li' } as const
+    const comment = 'urn:li:comment:(urn:li:activity:63,66)'
+    const of = (path: string, query: Record<string, Json>, input: Record<string, Json>, more?: Parameters<typeof requestOf>[3]) => requestOf(restli, get(path, { query }), { input, run: { attempt: 'a:1' }, made: { from: 1798761600000 } }, more)
+    expect(of('/reactions/(entity:{entity})', { q: 'entity', sort: '(value:CHRONOLOGICAL)' }, { entity: comment })).toMatchObject({
+      path: '/reactions/(entity:urn%3Ali%3Acomment%3A%28urn%3Ali%3Aactivity%3A63%2C66%29)', search: 'q=entity&sort=(value:CHRONOLOGICAL)', query: [['q', 'entity'], ['sort', '(value:CHRONOLOGICAL)']],
+    })
+    const many = of('/x', { ids: 'List(${input.ids})', time: '(timeRange:(start:${made.from}),of:${run.attempt})', one: '${input.one}', none: '${input.none}' }, { ids: ['a,b', "it's (c)", 7], one: 'x&y=ü *' }, { query: { start: 10, after: 'c (1)' } })
+    expect(many.search).toBe('ids=List(a%2Cb,it%27s%20%28c%29,7)&time=(timeRange:(start:1798761600000),of:a%3A1)&one=x%26y%3D%C3%BC%20%2A&start=10&after=c%20%281%29')
+    // whoever reads such an address the usual way finds the same as in the examples
+    expect([...new URLSearchParams(many.search)]).toEqual(many.query)
+    expect(many.query[0]).toEqual(['ids', "List(a,b,it's (c),7)"])
+    expect(of('/x', {}, {})).not.toHaveProperty('search')
+    expect(requestOf({}, get('/x', { query: { ids: 'List(${input.ids})' } }), { input: { ids: 'a:b' } })).toMatchObject({ query: [['ids', 'List(a:b)']] })
+  })
+
   test('asks for a page behind "?" or in the body', () => {
     expect(requestOf({}, get('/a', { query: { q: 'x' } }), { input: {} }, { query: { cursor: 'c 1', limit: 50 } }).query).toEqual([['q', 'x'], ['cursor', 'c 1'], ['limit', '50']])
     expect(JSON.parse(requestOf({}, post({ q: 'x' }), { input: {} }, { body: { start_cursor: 'c' } }).body as string)).toEqual({ q: 'x', start_cursor: 'c' })

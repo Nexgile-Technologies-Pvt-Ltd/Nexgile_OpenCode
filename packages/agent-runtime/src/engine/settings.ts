@@ -46,6 +46,8 @@ export interface EngineSettings {
   deadAfterMs?: number
   /** After this time without an answer on a connection, the server is asked whether it is at work for it (`connections.ts`). */
   silentAfterMs?: number
+  /** For so long the database may be away while the engine opens. After that the start fails and says so. */
+  awayWhileOpeningMs?: number
   /** A run that did nothing but wait for this long leaves the memory, unless its time is over within as long again. Any worker goes on with it. */
   putAsideAfterMs?: number
   /** A step whose process was stopped this often in the middle of it fails: it may be the step that stops the process. */
@@ -82,6 +84,7 @@ export function completeSettings(settings: EngineSettings): CompleteSettings {
     beatEveryMs: settings.beatEveryMs ?? 2000,
     deadAfterMs: settings.deadAfterMs ?? 10_000,
     silentAfterMs: settings.silentAfterMs ?? 10_000,
+    awayWhileOpeningMs: settings.awayWhileOpeningMs ?? 60_000,
     putAsideAfterMs: settings.putAsideAfterMs ?? 60_000,
     maxInterruptions: settings.maxInterruptions ?? 50,
     mostHeldBytes: settings.mostHeldBytes ?? 150_000_000,
@@ -91,7 +94,7 @@ export function completeSettings(settings: EngineSettings): CompleteSettings {
   const problems: string[] = []
   if (!ROLE.test(complete.role)) problems.push('role: only a-z, 0-9 and _, at most 63 characters')
   if (complete.workerId.length === 0) problems.push('workerId: is empty')
-  for (const name of ['poolSize', 'inlineBytes', 'lookEveryMs', 'beatEveryMs', 'deadAfterMs', 'silentAfterMs', 'putAsideAfterMs', 'maxInterruptions', 'mostHeldBytes'] as const) {
+  for (const name of ['poolSize', 'inlineBytes', 'lookEveryMs', 'beatEveryMs', 'deadAfterMs', 'silentAfterMs', 'awayWhileOpeningMs', 'putAsideAfterMs', 'maxInterruptions', 'mostHeldBytes'] as const) {
     if (!Number.isInteger(complete[name]) || complete[name] < 1) problems.push(`${name}: must be a whole number of at least 1`)
   }
   if (complete.poolSize < 3) problems.push('poolSize: must be at least 3')

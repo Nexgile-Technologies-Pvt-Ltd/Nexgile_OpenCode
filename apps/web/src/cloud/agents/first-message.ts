@@ -16,10 +16,10 @@ import { connectToCloudWorkspace } from '../../host/connectors/platform'
 import { createWebHost, type WebHost } from '../../host/create-web-host'
 import { workspacePath } from './agents-model'
 import { attachmentOf } from './chat-files'
-import { ChatProblem } from './chat-start'
+import { ChatProblem, OUT_OF_LINE, type ChatInLine } from './chat-start'
 import { isPersonalWorkspace } from './personal-workspace'
 import { isWorkspaceStatus } from './startup-phases'
-import { repositoryProblemKeys, workspaceErrorKey, WORKSPACE_ERROR_UNKNOWN_KEY } from './state-labels'
+import { isInLine, repositoryProblemKeys, workspaceErrorKey, WORKSPACE_ERROR_UNKNOWN_KEY } from './state-labels'
 import type { AgentsClient } from './workspaces-store'
 
 /** How often a checkout that is on its way is asked for. */
@@ -38,6 +38,8 @@ interface FirstMessage {
   /** What the chat may cost, in US dollars; null for no limit. */
   costLimitUsd?: number | null
   signal: AbortSignal
+  /** TIM-4: with each answer about the workspace, its place while it waits in line because all are busy, otherwise null. */
+  onLine?(line: ChatInLine | null): void
   /** The runner answers and has the code: what is left is to send the message. */
   onRunner?(): void
   onSession?(host: WebHost, sessionId: string): void
@@ -52,11 +54,17 @@ function mayUse(ws: Workspace, userId: string, repository: string | undefined): 
 
 export async function sendFirstMessage(args: FirstMessage): Promise<string> {
   const { client, orgId, slug, workspaceId, userId, text, repository, signal } = args
+  let waited = false
   const connection = await connectToCloudWorkspace({
     client, orgId, workspaceId, signal,
     retryFailedOnEntry: repository === undefined,
     onWorkspace(ws) {
       if (!mayUse(ws, userId, repository)) throw new Error('The workspace is not one for this chat')
+      const inLine = isInLine(ws)
+      args.onLine?.(inLine ? { workspaceId: ws.id, place: ws.line! } : null)
+      // Taken out in the list of who is busy, or on another page: nothing starts it for this message
+      if (waited && !inLine && ws.desiredState === 'stopped') throw new ChatProblem({ key: OUT_OF_LINE })
+      waited = inLine
     },
     onStatus(status) {
       if (status.kind !== 'failed') return

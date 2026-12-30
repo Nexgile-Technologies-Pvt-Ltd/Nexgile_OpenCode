@@ -1,11 +1,12 @@
 /**
  * The record in the program: once an hour the ends of the runs go on a signed list, the lists are copied, and records whose time is over
- * are deleted, and conversations too. What a deleted record or case left in the object store and in the engine goes within a minute.
+ * are deleted, and conversations too. What a deleted record or case left in the object store and in the engine goes within a minute, and so do
+ * the answers of a run that is over which the terms of their system do not allow to keep.
  */
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { Conversations } from '@nexgile/agent-runtime/conversations'
-import { cleanUp, currentSigner, type ForgettingEngine, keepRecords, type RecordProblem } from '@nexgile/agent-runtime/record'
+import { cleanUp, currentSigner, type ForgettingEngine, keepRecords, letLeave, type RecordProblem, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { addTrouble, listAreas, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
@@ -18,6 +19,7 @@ const TRY_AGAIN_MS = 5 * MINUTE_MS
 export function recordPart(base: { settings: Settings; store: Store; engine: ForgettingEngine; conversations: Pick<Conversations, 'deleteOld' | 'deleteOldMessages'>; log: Log; clock: Clock }, copies: ObjectStore | null): Part {
   const { settings, store, engine, conversations, log, clock } = base
   const options = { store, clock, engine, keys: settings.encryptionKeys, signer: currentSigner(settings.encryptionKeys), ...(copies ? { copies } : {}) }
+  const leaving = { store, clock, record: new StoredRunRecord({ store, clock, keys: settings.encryptionKeys }) }
   const over = new AbortController()
   let working: Promise<void> = Promise.resolve()
   /** What is wrong stays wrong. It is said once after each start, and not every hour. */
@@ -33,6 +35,7 @@ export function recordPart(base: { settings: Settings; store: Store; engine: For
   }
 
   async function keep(areaId: string): Promise<void> {
+    await letLeave(leaving, areaId, over.signal)
     const old = await conversations.deleteOldMessages(areaId)
     if (old.messages + old.summaries > 0) log.info('messages_deleted', { area: areaId, ...old })
     const ended = await conversations.deleteOld(areaId)
@@ -43,6 +46,13 @@ export function recordPart(base: { settings: Settings; store: Store; engine: For
     const newer = problems.filter(({ code }) => code === 'newer')
     if (newer.length > 0) log.warn('record_is_newer', { area: areaId, records: newer.length, run: newer[0]!.runId, number: newer[0]!.number })
     for (const problem of problems) if (problem.code !== 'newer') await tell(problem)
+  }
+
+  async function tidy(areaId: string): Promise<void> {
+    const { runs, answers } = await letLeave(leaving, areaId, over.signal)
+    if (runs > 0) log.info('results_left', { area: areaId, runs, answers })
+    // the engine forgets what it keeps of them
+    await cleanUp(options, areaId)
   }
 
   /** False: it did not work in every area. */
@@ -78,7 +88,7 @@ export function recordPart(base: { settings: Settings; store: Store; engine: For
         last = clock.now().getTime()
         waitMs = (await inEachArea(keep)) ? HOUR_MS : TRY_AGAIN_MS
       } else {
-        await inEachArea((areaId) => cleanUp(options, areaId))
+        await inEachArea(tidy)
       }
       await pause(clock, MINUTE_MS, over.signal).catch(() => {})
     }

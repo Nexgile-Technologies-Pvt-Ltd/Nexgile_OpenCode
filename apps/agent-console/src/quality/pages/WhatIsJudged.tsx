@@ -1,5 +1,4 @@
 /** `areas/<area>/quality/judged`: whose work is judged, by whom, how much of it and for how much money. An administrator with the part `settings` changes it. */
-import type { ReactNode } from 'react'
 import { dollarsIn } from '../../agents/words.ts'
 import { type ConsolePageProps, maySee } from '../../pages/index.ts'
 import { waitsId } from '../../settings/pages/SettingButtons.tsx'
@@ -11,13 +10,16 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
-import { type AgentScore, agentName, keyOf, scoreIn } from '../words.ts'
-import { ChangeEntry, type EntrySettings, NewEntry, settingOf, TakeAway } from './EntryDialogs.tsx'
+import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
+import { sampleRows, shareText } from '../kinds.ts'
+import { type AgentScore, agentName, howBad, keyOf, scoreIn } from '../words.ts'
+import { ChangeEntry, type EntryScore, type EntrySettings, NewEntry, settingOf, TakeAway } from './EntryDialogs.tsx'
+import { kindText } from './SampleCard.tsx'
 
 type Scores = Shown<Answer<'quality.list'>>
 
 export function WhatIsJudged(props: ConsolePageProps) {
-  const known = useAnswer('quality.list', { params: { area: props.area.id } }, { every: EVERY_MS })
+  const known = useAnswer('quality.list', { params: { area: props.area.id }, query: { judges: 'true' } }, { every: EVERY_MS })
   const { roles, features } = props.area
   return features?.includes('settings') && maySee({ needs: 'settings.set' }, roles) ? <WithSettings {...props} known={known} /> : <Entries {...props} known={known} settings={null} />
 }
@@ -36,7 +38,7 @@ function Entries({ area, known, settings }: ConsolePageProps & { known: Scores; 
   const choices = useAnswer('quality.choices', { params: { area: area.id } }, { every: 10 * 60_000 })
   const { data } = known
   const all = data?.agents ?? []
-  const judged = all.filter((one): one is AgentScore & { id: string; setting: NonNullable<AgentScore['setting']> } => one.id !== null && one.setting !== null)
+  const judged = all.filter((one): one is EntryScore => one.id !== null && one.money !== null)
   const areNew = settings?.proposals.filter(({ name }) => !judged.some(({ id }) => name === settingOf(id))).length ?? 0
   const mayChange = settings !== null && data !== undefined && !data.locked
   return (
@@ -87,7 +89,7 @@ function Entries({ area, known, settings }: ConsolePageProps & { known: Scores; 
 
 interface EntryProps {
   area: string
-  one: AgentScore & { id: string; setting: NonNullable<AgentScore['setting']> }
+  one: EntryScore
   name: string
   settings: EntrySettings | null
   choices: Shown<Answer<'quality.choices'>>
@@ -96,21 +98,17 @@ interface EntryProps {
 function Entry({ area, one, name, settings, choices }: EntryProps) {
   const texts = useTexts()
   const { t, language } = texts
-  const { id, setting, locked, agentTitle, spentToday } = one
-  const { judges, percent, atLeast, atMost, money, warnUnder } = setting
+  const { id, money, locked, agentTitle, spentToday, fitting } = one
   const ofSettings = settings?.settings.find((other) => other.name === settingOf(id))
   const waits = settings?.proposals.some((other) => other.name === settingOf(id)) ?? false
-  const share = new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 2 }).format(percent / 100)
+  /** As the form knows them: with what each of them begins with. */
+  const missing = choices.data?.agents.find((other) => keyOf(other) === keyOf(one))?.judges.filter((judge) => fitting.some((other) => other.id === judge.id)) ?? []
   return (
     <li data-entry={id} className="rounded-lg border bg-paper px-4 py-3.5">
       <h2 className="text-label-lg font-semibold wrap-anywhere">{name}</h2>
       {agentTitle === null && <p className="text-label text-secondary">{t('quality.entry.gone')}</p>}
-      <dl className="mt-2 grid gap-x-6 gap-y-2 text-label sm:grid-cols-2">
-        <Fact name={t('quality.entry.judges')}>{judges.map(({ title }) => visible(title)).join(', ')}</Fact>
-        <Fact name={t('quality.entry.runs')}>{percent === 0 && atLeast === 0 ? t('quality.entry.onlyMarked', { most: atMost.toLocaleString(language) }) : t('quality.entry.sample', { share, least: atLeast.toLocaleString(language), most: atMost.toLocaleString(language) })}</Fact>
-        <Fact name={t('quality.entry.money')}>{t('quality.entry.money.of', { money: dollarsIn(language, money), today: dollarsIn(language, spentToday) })}</Fact>
-        <Fact name={t('quality.entry.warn')}>{warnUnder === null ? t('quality.entry.warn.release') : t('quality.entry.warn.under', { limit: scoreIn(language, warnUnder) })}</Fact>
-      </dl>
+      <Samples one={one} />
+      <p className="mt-2 text-label">{t('quality.entry.money.of', { money: dollarsIn(language, money ?? '0'), today: dollarsIn(language, spentToday) })}</p>
       {locked && <p className="mt-3 text-label text-secondary">{t('quality.entry.locked')}</p>}
       {!locked && ofSettings?.from === 'file' && <p className="mt-3 text-label text-secondary">{t('quality.entry.ofFile')}</p>}
       {waits && settings && (
@@ -120,6 +118,16 @@ function Entry({ area, one, name, settings, choices }: EntryProps) {
             {t('quality.toChanges')}
           </Link>
         </p>
+      )}
+      {fitting.length > 0 && (
+        <div data-fitting className="mt-3 rounded-lg bg-sunken px-3 py-2 text-label">
+          <p>{t('quality.fitting', { count: fitting.length, names: new Intl.ListFormat(language).format(fitting.map(({ title }) => t('runs.quoted', { text: visible(title) }))) })}</p>
+          {settings && ofSettings && !locked && missing.length > 0 && (
+            <div className="mt-2">
+              <ChangeEntry one={one} name={name} setting={ofSettings} rest={settings} choices={choices} adding={missing} />
+            </div>
+          )}
+        </div>
       )}
       {settings && ofSettings && !locked && (
         <div className="mt-3 flex flex-wrap gap-2">
@@ -131,9 +139,38 @@ function Entry({ area, one, name, settings, choices }: EntryProps) {
   )
 }
 
-const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
-  <div className="min-w-0">
-    <dt className="text-secondary">{name}</dt>
-    <dd className="wrap-anywhere">{children}</dd>
-  </div>
-)
+/** One line for each kind of its work, also for what is not judged: nobody has to guess it. */
+function Samples({ one }: { one: EntryScore }) {
+  const texts = useTexts()
+  const { t, language } = texts
+  const columns = [{ id: 'kind', name: t('quality.samples.kind'), className: 'w-36' }, { id: 'judges', name: t('quality.entry.judges') }, { id: 'sample', name: t('quality.samples.sample'), className: 'w-44' }, { id: 'most', name: t('quality.samples.most'), className: 'w-32' }, { id: 'warn', name: t('quality.entry.warn'), className: 'w-28' }]
+  return (
+    <Table label={t('quality.judged')} look="few" isInCard columns={columns}>
+      {sampleRows(one).map(({ sample, ...row }) => (
+        <Row key={row.kind}>
+          <RowName>{kindText(t, row)}</RowName>
+          <Cell of="judges">
+            {sample?.judges ? (
+              <ul>
+                {sample.judges.map((judge) => (
+                  <li key={judge.id}>
+                    {visible(judge.title)} <span className="text-secondary">· {t('quality.severity', { what: howBad(texts, judge) })}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </Cell>
+          <Cell of="sample">
+            {sample === null ? <span className="text-secondary">{t('quality.samples.none')}</span> : shareText(texts, sample)}
+            {(sample?.only === 'changes' || sample?.only === 'failed') && <span className="block text-secondary">{t(`quality.samples.${sample.only}`)}</span>}
+          </Cell>
+          <Cell of="most">
+            {sample && t('quality.samples.aDay', { count: sample.atMost })}
+            {sample?.money && <span className="block">{t('quality.samples.moneyADay', { money: dollarsIn(language, sample.money) })}</span>}
+          </Cell>
+          <Cell of="warn">{sample && (sample.warnUnder === null ? t('quality.entry.warnShort.release') : t('quality.entry.warnShort.under', { limit: scoreIn(language, sample.warnUnder) }))}</Cell>
+        </Row>
+      ))}
+    </Table>
+  )
+}

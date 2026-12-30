@@ -25,7 +25,7 @@ import { en } from '../support/session-checks.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { assistant, propose } from './support/assistant.ts'
 import { shareModel } from './support/model.ts'
-import { makeProject } from './support/projects.ts'
+import { deletedBeforePress, makeProject } from './support/projects.ts'
 import { closeStudio, leaveStudio, expectNoSidewaysScroll, openStudio, studioPaths, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org, consoleGuard }) => {
@@ -498,9 +498,8 @@ test('two windows, a lost request, too many words, another organisation, signed 
 
   // Somebody deletes the project while the page is open
   await box(page).fill('Raise it again.')
-  await platformClient(page.request).call('studio.projects.delete', { params: { orgId: org.id, projectId: project.id } })
-  await page.locator('[data-assistant-send]').click()
-  await expect(page.getByRole('alert').or(page.locator('[data-studio-problem]')).first()).toBeVisible()
+  await deletedBeforePress(page.locator('[data-assistant-send]'), org, project)
+  await expect(page.getByRole('alert').or(page.locator('[data-studio-problem], [data-project-deleted]')).first()).toBeVisible()
   await shot(page, 'project-gone')
 })
 

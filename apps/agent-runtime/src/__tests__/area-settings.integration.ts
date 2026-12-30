@@ -362,9 +362,13 @@ const SAMPLES: Record<SettingOfPages, { key?: string; value: unknown }> = {
   models: { key: 'judge', value: { connection: 'house', model: 'small' } },
   observationDays: { value: 30 },
   pageOwners: { value: ['finance-lead'] },
+  parts: { key: 'outside_index', value: true },
   quality: { key: 'clerk', value: { package: 'help-desk', agent: 'clerk', judges: [{ ready: 'tone', version: 1 }], percent: 5, atMost: 20, money: '1.00' } },
+  qualityRounds: { value: { money: '2.50' } },
   runQuestions: { value: { model: 'main', money: '0.50' } },
+  secrets: { key: 'shop-key', value: { title: 'Shop key', about: 'Orders of the web shop', owner: 'administrator', renewBy: '2027-06-30' } },
   schedules: { key: 'nights_returns__k3f9a2xy', value: { title: 'Each night', at: ['0 2 * * *'], timeZone: 'Europe/Berlin', input: { order: { time: 'day' } } } }, // gitleaks:allow: a test value, not a secret (OPS-05)
+  tellsWhoChanged: { value: true },
   testsFromCases: { value: false },
   usage: { value: { months: 12, byPerson: false } },
   work: { value: { name: 'Acme agents' } },
@@ -374,8 +378,10 @@ describe('each setting of a page', () => {
   let w: World
   beforeAll(async () => {
     w = await worldOf((text) =>
-      lines()(text)
-        .replace('features: [settings]', `features: [${AREA_FEATURES.join(', ')}]`)
+      // named here, so that no test asks the internet whether a name is there
+      lines('connectionHosts: [shop.example.com, more.example.com]')(text)
+        // one is left to the page: what the file names stays as it is
+        .replace('features: [settings]', `features: [${AREA_FEATURES.filter((name) => name !== 'outside_index').join(', ')}]`)
         .replace('  sales:\n', '  trials:\n    name: Trials\n    timeZone: Europe/Berlin\n    forTests: true\n    roles:\n      administrator: { people: [owner@acme.test] }\n  sales:\n')
         .concat('checks:\n  prices: { kind: opa, url: https://opa.example.com, path: nexgile/prices/allow }\n'), ALL_PARTS)
     await activate(w.program, { ...nightly(), ...workflow({ id: 'letters', triggers: '- { id: shop, kind: event, proof: signature }' }) }, 'finance', 'nights')
@@ -423,7 +429,7 @@ describe('what a page says about a value', () => {
     const { program, ada } = await worldOf((text) => lines()(text).replace('features: [settings]', 'features: [settings, connections]'))
     for (const secret of [{ env: 'MODEL_KEY' }, { file: '/etc/hostname' }, { vault: 'secret/data/finance#key' }, 'somewhere', { more: 1 }, 7]) {
       const { status, body } = await set(program, ada, 'connections.shop', { kind: 'http', settings: { url: 'https://shop.example.com/v1', sign_in: 'bearer' }, secret })
-      expect([secret, status, body.error?.fields]).toEqual([secret, 400, [{ field: 'value.secret', message: 'is "stored": an administrator gives it on the page of the connection. Only the settings file can name another place' }]])
+      expect([secret, status, body.error?.fields]).toEqual([secret, 400, [{ field: 'value.secret', message: 'is "stored": an administrator gives it on the page of the connection. Or it is a secret of the area, { named: NAME }. Only the settings file can name another place' }]])
     }
     // and a key itself is still one
     expect((await set(program, ada, 'connections.shop', { kind: 'http', settings: { url: 'https://shop.example.com/v1', sign_in: 'bearer' }, secret: SECRET })).body.error.fields).toEqual([{ field: 'value.secret', message: 'looks like a key or a password' }])

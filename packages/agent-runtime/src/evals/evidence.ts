@@ -2,6 +2,7 @@
 import { type CaseFiles, type InputFile, MOST_FILES, MOST_OF_ALL_FILES, mostOf, textOfFile } from '../agent-step/input-files.ts'
 import type { Json, RunEvent } from '../contracts/index.ts'
 import type { Evidence, GivenFiles } from './types.ts'
+import { callsOf, costOf, type Lines, type PartsOfPackage, tookOf } from './work.ts'
 
 /** A step as it stands in the store, with its values. */
 export interface SeenStep {
@@ -14,31 +15,38 @@ export interface SeenStep {
 }
 /** One run: that of the test, or one that it started. */
 export interface SeenRun {
+  id?: string
   steps: readonly SeenStep[]
   /** In their order. An event of a newer form is left out. */
   events: readonly RunEvent[]
+  /** Where they stand in the record of the run, and when each one was written. Without it nobody knows how long the work took. */
+  lines?: Lines
+  /** Of a conversation: the number of the message that this run answers. The first one is 1, the answer to it 2, the next message 3. */
+  message?: number
 }
 
 /** What the agent of a step has answered, by the kind of the step. Null: no agent works in it. */
 export function answerIn(kind: string, output: Json): { answer: Json } | null {
   if (kind === 'agent') return { answer: output }
   // beside the answer, these say how they came to it
-  const field = kind === 'improve' ? 'best' : kind === 'plan' || kind === 'computer' ? 'result' : null
+  const field = kind === 'improve' ? 'best' : kind === 'plan' || kind === 'computer' || kind === 'workbench' ? 'result' : null
   return field && { answer: typeof output === 'object' && output !== null && !Array.isArray(output) ? (output[field] ?? null) : null }
 }
 
 /** An agent that begins anew after an error writes under a key of its own: `assess/attempt-2`. */
 export const withoutAttempt = (key: string): string => key.replace(/\/attempt-\d+(?=\/|$)/, '')
 
-/** `runs`: the one of the test comes first. */
-export function evidenceOf(runs: readonly SeenRun[]): Evidence {
+/** `runs`: the one of the test comes first. `pkg`: knows how the tools are called for people. */
+export function evidenceOf(runs: readonly SeenRun[], pkg?: PartsOfPackage): Evidence {
   const [first] = runs
+  const calls: ReturnType<typeof callsOf> = []
   const agents: Array<Evidence['agents'][number] & { isDone: boolean }> = []
   const tools: Evidence['tools'][number][] = []
   const refused: Array<NonNullable<Evidence['refused']>[number]> = []
   const remembered: Array<NonNullable<Evidence['remembered']>[number]> = []
   const models = new Set<string>()
-  for (const { steps, events } of runs) {
+  for (const run of runs) {
+    const { steps, events } = run
     const at = new Map<string, (typeof agents)[number]>()
     const add = (key: string, agent: string, input: Json) => {
       const one = { step: key, agent, input, output: null as Json, isDone: false }
@@ -132,7 +140,13 @@ export function evidenceOf(runs: readonly SeenRun[]): Evidence {
         }
       }
     }
+    calls.push(...callsOf(run, (step) => agentAt(step)?.agent, pkg))
   }
+  // the runs of a conversation, and those that a run started, stand one after the other by their time
+  const inOrder = calls.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : (a.call.message ?? 0) - (b.call.message ?? 0))).map(({ call }) => call)
+  const took = runs.some(({ message }) => message !== undefined) ? runs.flatMap((run) => (run.message === undefined ? [] : [tookOf(run)])) : first ? [tookOf(first)] : []
+  const costUsd = costOf(runs)
+  const ended = first && endOf(first)
   return {
     steps: Object.fromEntries((first?.steps ?? []).filter(({ isDone }) => isDone).map(({ key, output }) => [key, output])),
     agents: agents.filter(({ isDone }) => isDone).map(({ isDone: _, ...one }) => one),
@@ -140,7 +154,27 @@ export function evidenceOf(runs: readonly SeenRun[]): Evidence {
     ...(remembered.length > 0 && { remembered }),
     ...(refused.length > 0 && { refused }),
     models,
+    calls: inOrder,
+    // of a conversation, the slowest answer
+    ...(took.length > 0 && took.every((ms) => ms !== undefined) && { tookMs: Math.max(...took) }),
+    ...(costUsd !== undefined && { costUsd }),
+    ...(ended && { ended }),
   }
+}
+
+/** Where each step of a run ended, and the run itself: the answers of its agents stand there. */
+function endOf({ id: run, events, lines }: SeenRun): Evidence['ended'] {
+  if (!lines) return undefined
+  const steps: Record<string, { event: number; run?: string }> = {}
+  let last: { event: number; run?: string } | undefined
+  for (const event of events) {
+    const line = lines.get(event)
+    if (!line) continue
+    const place = { event: line.number, ...(run !== undefined && { run }) }
+    if (event.type === 'step.finished' && event.result === 'done') steps[event.step] = place
+    if (event.type === 'run.finished') last = place
+  }
+  return { steps, ...(last && { run: last }) }
 }
 
 /** Of the files that an agent has opened, a judge reads so many. */

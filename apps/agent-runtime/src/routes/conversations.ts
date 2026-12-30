@@ -8,6 +8,7 @@
 import { conversationAsMarkdown, type ConversationView, EXPORT_LANGUAGES, type Follow, type MessagesPage, type MessagesView, type MessageTaken, type TalkFrame, type TalkRefusal, type TalkRefused } from '@nexgile/agent-runtime/conversations'
 import { USUAL_MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
 import { listOwnMarks, namesOfIds, pageOf } from '@nexgile/agent-runtime/store'
+import { SheetViewSchema } from '@nexgile/agent-spec/sheet-schemas'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
 import { type Caller, noSuchArea } from '../http/caller.ts'
@@ -20,6 +21,7 @@ import { ToolView, toolView } from '../conversations/tool-view.ts'
 import { rolesOf } from '../runs/may-see.ts'
 import { assertPerson, personOf } from './people.ts'
 import { HeldPart } from './sentences.ts'
+import { WholeSheet } from './sheet-views.ts'
 import { idempotencyKey } from './starts.ts'
 
 const CODES: Record<TalkRefusal, HttpErrorCode> = {
@@ -40,31 +42,37 @@ const CODES: Record<TalkRefusal, HttpErrorCode> = {
   result_unknown: 'conflict',
   busy: 'unavailable',
   budget_over: 'too_many',
+  runtime_full: 'unavailable',
   no_such_summary: 'not_found',
   summary_changed: 'conflict',
+  no_such_sheet: 'not_found',
+  sheet_changed: 'conflict',
+  sheet_wrong: 'bad_request',
+  sheet_full: 'conflict',
   held: 'conflict',
 }
 
 const WAIT: Partial<Record<TalkRefusal, string>> = { busy: '1', files_wait: '10' }
-const refusedTalk = ({ reason, message, say, fields, stop }: TalkRefused, field: 'text' | 'title' = 'text'): HttpError =>
+export const refusedTalk = ({ reason, message, say, fields, stop, cell }: TalkRefused, field: 'text' | 'title' = 'text'): HttpError =>
   new HttpError(CODES[reason], message, {
-    reason, ...(say !== undefined && { say }), ...(CODES[reason] === 'bad_request' && { fields: fields ?? [{ field: reason === 'files_wrong' ? 'files' : field, message, code: reason }] }), ...(WAIT[reason] && { headers: { 'retry-after': WAIT[reason] } }), ...(stop && overBudget(stop)),
+    reason, ...(say !== undefined && { say }), ...(CODES[reason] === 'bad_request' && { fields: fields ?? [{ field: cell ? `cells.${cell.line}.${cell.column}` : reason === 'files_wrong' ? 'files' : field, message, code: cell?.why ?? reason }] }), ...(WAIT[reason] && { headers: { 'retry-after': WAIT[reason] } }), ...(stop && overBudget(stop)),
   })
 
 /** Whoever has no role here either is not told that there is such an area. */
-const noSuchConversation = (caller: Caller, area: string): HttpError => (rolesOf(caller, area).size === 0 ? noSuchArea() : new HttpError('not_found', 'There is no such conversation.', { reason: 'no_such_conversation' }))
+export const noSuchConversation = (caller: Caller, area: string): HttpError => (rolesOf(caller, area).size === 0 ? noSuchArea() : new HttpError('not_found', 'There is no such conversation.', { reason: 'no_such_conversation' }))
 
-const FEATURE = { feature: 'chat' } as const
-const OWN = { kind: 'own' } as const
-const PEOPLE = { kind: 'any_role', people: true } as const
+export const FEATURE = { feature: 'chat' } as const
+export const OWN = { kind: 'own' } as const
+export const PEOPLE = { kind: 'any_role', people: true } as const
 
+const SheetNumber = z.int().min(1).max(1_000)
 const Said = {
   /** At most 100,000 characters. It can be left out when there are files. */
   text: z.string().default(''),
   /** The numbers of files that the caller has handed in with `files.begin`, at most 10. Where the area takes files. */
   files: z.array(Id).optional(),
 }
-const ConversationPath = z.object({ area: z.string(), conversation: Id })
+export const ConversationPath = z.object({ area: z.string(), conversation: Id })
 const Release = z.object({ version: z.string(), digest: z.string() })
 
 const Conversation = z.object({
@@ -107,7 +115,9 @@ const Source = z.object({
   }).nullable(),
 })
 /** `read`, `action`: of the package. The others run inside of the agent: a rule, another agent that helps, a piece of know-how, its memory, and code that it has written. */
-const Tool = z.object({ kind: z.enum(['read', 'action', 'rule', 'helper', 'skill', 'memory', 'code', 'file', 'write']), id: z.string() })
+const Tool = z.object({ kind: z.enum(['read', 'action', 'rule', 'helper', 'skill', 'memory', 'code', 'file', 'write', 'sheet']), id: z.string() })
+/** Which version of what stands beside the chat. */
+export const SheetAt = z.object({ sheet: z.int(), version: z.int() })
 const WHY_NOT = ['closed', 'not_here', 'not_asked', 'not_yet'] as const
 /** What the inbox shows the caller of it. Null: nothing. */
 const Sees = z.enum(['shown', 'not_yet', 'no_right'])
@@ -128,12 +138,17 @@ const ASKED = {
   until: Time,
   endedAt: Time.nullable(),
 }
+/** What others have said. `by`: `user` for the person, or the name of an agent or of whoever wrote it. */
+const Heard = z.object({ by: z.string(), at: z.iso.datetime(), text: z.string() })
 const Part = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('text'), text: z.string() }),
   /** What the person has sent with the message, or what the agent has made for its answer. `files.content` gives it. `type`: what a look into it has found. `isDrawn`: it is a picture that a model has made. */
   z.object({ kind: z.literal('file'), id: Id, name: z.string(), type: z.string(), size: z.int(), isDrawn: z.boolean() }),
-  /** What others had written before in the same thread of a chat program. The agent has read it beside the message, as data and not as the words of the person. */
-  z.object({ kind: z.literal('before'), messages: z.array(z.object({ by: z.string(), at: z.iso.datetime(), text: z.string() })) }),
+  /**
+   * The agent has read it beside the message, as data and not as the words of the person. `thread`: what others had written before in the same thread of a
+   * chat program. `elsewhere`: what came to the conversation in the memory service of another company, where it goes on too.
+   */
+  z.object({ kind: z.literal('before'), from: z.enum(['thread', 'elsewhere']), messages: z.array(Heard) }),
   /**
    * What the sign `[source 2]` in the text stands for. `tool`: the read that has found it. `receipt`: its number in the record. `document`: a
    * page of a source of documents, in the version that was read, and when that was written, if the source says it.
@@ -166,6 +181,8 @@ const Part = z.discriminatedUnion('kind', [
     ms: z.int().nullable(),
     /** It has answered a question about tables. `conversations.tool` gives the lines, and with `query` how the database was asked. */
     ofTables: z.boolean(),
+    /** What it has put beside the conversation, or has read there. `conversations.sheet` gives it. Not there for every other tool. */
+    sheet: SheetAt.optional(),
   }),
   /** What a person was asked to approve. `approvals.get` gives the values, and `approvals.decide` takes the answer. */
   z.object({
@@ -271,6 +288,8 @@ const Messages = z.object({
   messages: z.array(Message),
   /** Null: the agent hears every message word for word. `conversations.summary` gives its text. */
   summary: Summary.nullable(),
+  /** What came to the conversation in the memory service of another company since its last message. The next message takes it along. With the newest messages, and only for the person themselves. */
+  heard: z.array(Heard),
   /** So many messages at the beginning are deleted, because the area keeps none for longer (`conversations.messageDays`). */
   deleted: z.int(),
   hasEarlier: z.boolean(),
@@ -302,7 +321,7 @@ const TalkEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('source'), ...NUMBERED, source: Source.omit({ kind: true }) }),
   z.object({ type: z.literal('tool.began'), ...NUMBERED, ...CALL }),
   /** `id`: the number with which the tool stands in the messages. `ms`: how long it worked. `ofTables`: it has answered a question about tables. */
-  z.object({ type: z.literal('tool.ended'), ...NUMBERED, ...CALL, state: z.enum(['done', 'not_done', 'unknown']), id: z.string().nullable(), ms: z.int().optional(), ofTables: z.literal(true).optional() }),
+  z.object({ type: z.literal('tool.ended'), ...NUMBERED, ...CALL, state: z.enum(['done', 'not_done', 'unknown']), id: z.string().nullable(), ms: z.int().optional(), ofTables: z.literal(true).optional(), sheet: SheetAt.optional() }),
   /**
    * `open`: a person has to approve it before it is done, and `id` is the number of the approval. `over`: the answer goes on, behind the message of
    * the person with the `turn` `after`, which is a later one when they went on talking.
@@ -334,6 +353,10 @@ const TalkFile = z.object({
   /** So many messages at the beginning are deleted. Left out: none. */
   deleted: z.int().optional(),
   messages: z.array(Message),
+  /** Every version of what stands beside it. Left out: nothing does. */
+  sheets: z.array(WholeSheet).optional(),
+  /** What came to it in the memory service of another company since the last message. Left out: nothing. */
+  heard: z.array(Heard).optional(),
   /** What the agent hears of the older messages. Left out: it hears every message word for word. */
   summary: WholeSummary.omit({ earlier: true, isNewest: true }).optional(),
 })
@@ -400,7 +423,7 @@ const EXAMPLE_MESSAGES = {
       later: [],
     },
   ],
-  summary: null, deleted: 0, hasEarlier: false, hasLater: false, events: 14,
+  summary: null, heard: [], deleted: 0, hasEarlier: false, hasLater: false, events: 14,
 } as const
 const EXAMPLE_TOOL = {
   id: '0198b3c2-8c01-7d10-b6a3-0a4d9e1c7f55', tool: { kind: 'read', id: 'find-orders' }, title: 'Find orders', at: '2027-01-04T08:00:04.000Z', values: 'shown',
@@ -484,12 +507,15 @@ export const conversationRoutes = [
     ...FEATURE,
     summary: 'One conversation of the caller, without its messages.',
     params: ConversationPath,
-    answer: Titled,
-    example: { answer: EXAMPLE_CONVERSATION },
+    answer: Titled.extend({
+      /** Where a copy of it stands too, so that an agent over there can go on with it: what the service is called, the address of the conversation in it, and the name of the person there, which says nothing about them. Null: nowhere. */
+      outside: z.object({ service: z.string(), address: z.string(), person: z.string() }).nullable(),
+    }),
+    example: { answer: { ...EXAMPLE_CONVERSATION, outside: null } },
     async handle({ runtime, area, caller, params }) {
       const found = await runtime.conversations.get(area, personOf(caller).id, params.conversation)
       if (!found) throw noSuchConversation(caller, area)
-      return found
+      return { ...found, outside: found.outside ?? null }
     },
   }),
   route({
@@ -585,7 +611,11 @@ export const conversationRoutes = [
     ...FEATURE,
     summary: 'Sends the next message, and answers before the agent does. While an earlier one is still being answered, it waits. With the header Idempotency-Key, the same request can be sent again and is one message.',
     params: ConversationPath,
-    body: z.strictObject(Said),
+    body: z.strictObject({
+      ...Said,
+      /** What the person has open beside the conversation while they write, and how they have filtered or sorted it. The agent hears of it. One that is not there counts for nothing. */
+      sheet: z.strictObject({ sheet: SheetNumber, version: SheetNumber, view: SheetViewSchema.optional() }).optional(),
+    }),
     example: { body: { text: 'And the screen?' }, answer: { ...EXAMPLE_TAKEN, turn: 2 } },
     answer: TAKEN,
     errors: ['conflict', 'too_many', 'unavailable'],
@@ -660,7 +690,7 @@ export const conversationRoutes = [
         if (!news) throw noSuchConversation(caller, area)
         return Response.json({ events: news.frames.map(eventOf), last: news.last })
       }
-      const stream = await runtime.streams.answer(request, caller, (out) => runtime.live.follow(follow, { send: (frames) => out.send(frames.map(streamed)), end: () => out.end() }))
+      const stream = await runtime.streams.answer(request, caller, (out) => runtime.live.follow(follow, { send: (frames) => out.send(frames.map(streamed)), end: () => out.end() }), { isOn: () => hasFeature(runtime.settings, area, FEATURE.feature) })
       if (!stream) throw noSuchConversation(caller, area)
       return stream
     },
@@ -718,7 +748,7 @@ export const conversationRoutes = [
         const { timeZone } = runtime.settings.areas.find(({ id }) => id === area)!
         return new Response(conversationAsMarkdown(found, { language: query.language, timeZone }), { headers: file('text/markdown; charset=utf-8', 'md') })
       }
-      const talk = TalkFile.parse({ format: 'nexgile.conversation/v1', conversation: found.conversation, ...(found.deleted > 0 && { deleted: found.deleted }), messages: found.messages.map(messageOf), ...(found.summary && { summary: found.summary }) })
+      const talk = TalkFile.parse({ format: 'nexgile.conversation/v1', conversation: found.conversation, ...(found.deleted > 0 && { deleted: found.deleted }), messages: found.messages.map(messageOf), ...(found.heard.length > 0 && { heard: found.heard }), ...(found.sheets.length > 0 && { sheets: found.sheets }), ...(found.summary && { summary: found.summary }) })
       return new Response(`${JSON.stringify(talk, null, 2)}\n`, { headers: file('application/json', 'json') })
     },
   }),
@@ -777,7 +807,7 @@ export const conversationRoutes = [
 ]
 
 /** In a conversation that is there: that its agent does not talk with this person any more is no 404. */
-function refusedNow(refused: TalkRefused, caller: Caller, area: string): HttpError {
+export function refusedNow(refused: TalkRefused, caller: Caller, area: string): HttpError {
   if (refused.reason === 'no_such_conversation' && rolesOf(caller, area).size === 0) return noSuchArea()
   return refused.reason === 'no_such_agent' ? new HttpError('forbidden', refused.message, { reason: 'no_such_agent' }) : refusedTalk(refused)
 }
@@ -787,7 +817,7 @@ function mayReadTexts({ settings }: Pick<Runtime, 'settings'>, area: string, cal
   return caller.kind === 'person' && (settings.areas.find(({ id }) => id === area)?.conversations.textsFor.some((role) => roles.has(role)) ?? false)
 }
 
-function assertMayRead(runtime: Runtime, area: string, caller: Caller): void {
+export function assertMayRead(runtime: Runtime, area: string, caller: Caller): void {
   if (!mayReadTexts(runtime, area, caller)) throw new HttpError('forbidden', 'What people and agents say to each other in this area is for these people alone, unless its settings name a role that may read it ("conversations.textsFor").')
 }
 

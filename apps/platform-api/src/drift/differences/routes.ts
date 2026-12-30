@@ -9,6 +9,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { Difference, SPECS_DIFFERENCE_ROUTES } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { decide as mayDo, orgScope, scopesOf } from '../../authz/authorize.ts'
+import { compareElsewhere } from '../../automations/offers/routes.ts'
 import { envOf } from '../../automations/routes.ts'
 import { mergeHosts } from '../../feedback/alarms/merges.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
@@ -86,9 +87,13 @@ export function differenceHandlers(deps: AppDeps): Handlers<typeof SPECS_DIFFERE
   const checksFor = async (ctx: RequestContext, projectId: string) => {
     const { tx } = orgScope(ctx)
     const { actions } = await actionsOf(tx, { userId: readerOf(ctx.principal).userId, source: 'person', scopes: scopesOf(ctx.principal) ?? undefined }, projectId)
-    return differenceChecks(tx, checksEnv(ctx), projectId, actions.has('project.manage'))
+    const checks = await differenceChecks(tx, checksEnv(ctx), projectId, actions.has('project.manage'))
+    // SWI-1: it comes by itself only where it is this person's offer of the day
+    const offered = checks.offer ? await compare.now(ctx, projectId) : null
+    return checks.offer && offered ? { ...checks, offer: { ...checks.offer, isNew: offered.isOffered, number: offered.number } } : checks
   }
   const checksEnv = (ctx: RequestContext): ChecksEnv => ({ automations: envOf(deps, ctx), catalogue: deps.recommendedAutomations, events: specsContext(deps, ctx) })
+  const compare = compareElsewhere(deps)
   const hosts = keptHosts(mergeHosts(deps), () => deps.now())
   const manage = { authz: { action: 'specs.project.manage', orgFrom: 'params.orgId', resource: projectResource }, rateLimit: WRITES } as const
 
@@ -167,6 +172,7 @@ export function differenceHandlers(deps: AppDeps): Handlers<typeof SPECS_DIFFERE
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
         await checksNotNow(orgScope(ctx).tx, checksEnv(ctx), actorOf(ctx), params.projectId)
+        await compare.notNow(ctx, params.projectId)
         return checksFor(ctx, params.projectId)
       },
     },

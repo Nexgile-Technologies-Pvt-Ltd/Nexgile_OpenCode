@@ -18,7 +18,8 @@ import { stopIn } from '../stops/index.ts'
 import { askedOf, askFirst, askStandIn, finishApproval, finishQuestion, needsInside, peopleNamed, stepApproval, tellYes, toDecision, votesOf } from './change.ts'
 import { OPERATOR_ROLE, type PeopleDeps, scopeOf } from './deps.ts'
 import { harmRefused } from './harm.ts'
-import { addressesOf, answeredOutside, askOutside, closeOutside, lookedAt, noteLooked, tellNotAsked } from './outside/invite.ts'
+import { addressesOf, answeredOutside, askOutside, closeOutside, countOutside, lookedAt, noteLooked, outsideNeeded, personAt, tellNotAsked } from './outside/invite.ts'
+import { askInstead } from './outside/steps.ts'
 import { type AnsweredHere, contentRefused, LONGEST_REASON, MAY_NOT, NOT_FOUND, refused, saveable, sentenceProblem, type Refused } from './refusals.ts'
 import { filesShown, shownText, type AskedBack } from './shown.ts'
 import { tellRun } from './signals.ts'
@@ -79,14 +80,13 @@ export class PostgresApprovals implements Approvals {
       )
       const row = (await getApproval(tx, id))!
       if (isOver) return { row, votes: [] }
+      const needsOutside = run.isTry ? null : outsideNeeded(request.outside, known)
+      const asked = {
+        type: 'approval.asked', approvalId: id, requestKey: row.requestKey, title: row.title, digest: row.digest, role: request.people.role,
+        deadline: row.deadlineAt.toISOString(), askedBy: row.rule, peopleNeeded: row.peopleNeeded,
+      } as const
       await this.deps.record.appendIn(tx, {
-        scope: scopeOf(tx, row),
-        eventKey: `approval.asked:${id}`,
-        actor: { kind: 'system' },
-        event: {
-          type: 'approval.asked', v: 3, approvalId: id, requestKey: row.requestKey, title: row.title, digest: row.digest, role: request.people.role,
-          deadline: row.deadlineAt.toISOString(), askedBy: row.rule, peopleNeeded: row.peopleNeeded,
-        },
+        scope: scopeOf(tx, row), eventKey: `approval.asked:${id}`, actor: { kind: 'system' }, event: needsOutside === null ? { ...asked, v: 3 } : { ...asked, v: 4, outsideNeeded: needsOutside },
       })
       // it was stopped while it was about to ask: nobody has to decide, and the run hears that
       if (await isOfStoppedWorker(tx, runId, request.requestKey)) return { row: await finishApproval(this.deps, tx, row, 'withdrawn', STOPPED_WORKER, now, true), votes: [] }
@@ -158,6 +158,9 @@ export class PostgresApprovals implements Approvals {
   /**
    * Somebody outside the company decides, on the page that a code has opened. They say yes or no, and nothing else: they ask nothing back and want
    * nothing instead. Their yes is never enough for what cannot be taken back, or for what needs two people.
+   *
+   * With a rule of how many of them have to say yes, their word is kept beside those of the others. Only the one that settles it is a decision, for
+   * all of them together: one yes, or a no as soon as too many have said no.
    */
   async decideOutside(input: { areaId: string; approvalId: string; outsideId: string; answer: 'yes' | 'no'; reason: string | null; saw: string }): Promise<Answered> {
     const { areaId, approvalId, outsideId, answer } = input
@@ -185,6 +188,15 @@ export class PostgresApprovals implements Approvals {
       const isInside = before.some(d => outsideIdOf(d.person) === null)
       const moreNeeded = answer === 'yes' ? Math.max(0, row.peopleNeeded - before.length - 1, needsInside(row) && !isInside ? 1 : 0) : 0
       const { saw } = input
+      const { email } = personAt(request.outside!, one)
+      if (one.enough !== null) {
+        await answeredOutside(this.deps, tx, row, one, email, saw, now, { said: answer, answer: null, reason: said, kept: { inline: { reason: said } } })
+        if (looked) await noteLooked(this.deps, tx, row, looked, 'input', one.id)
+        if ((await countOutside(this.deps, tx, row, now))!.kind === 'open') {
+          await askInstead(tx, row, now)
+          return { kind: 'taken', row }
+        }
+      }
       await addDecision(tx, {
         id: Bun.randomUUIDv7(), approvalId: row.id, person, answer, reason: said, wanted: null, role: 'outside', ownReason: null, saw, seenDigest: sha256(saw), asStandIn: false, at: now,
       })
@@ -194,8 +206,10 @@ export class PostgresApprovals implements Approvals {
         actor: { kind: 'person', id: person },
         event: { type: 'approval.said', v: 2, approvalId: row.id, requestKey: row.requestKey, person, answer, role: 'outside', moreNeeded, reason: said, saw, channel: null },
       })
-      if (looked) await noteLooked(this.deps, tx, row, looked, 'input')
-      await answeredOutside(this.deps, tx, row, one, request.outside!.people[one.place]!.email, saw, now)
+      if (one.enough === null) {
+        if (looked) await noteLooked(this.deps, tx, row, looked, 'input')
+        await answeredOutside(this.deps, tx, row, one, email, saw, now)
+      }
       if (answer === 'no') return { kind: 'taken', row: await finishApproval(this.deps, tx, row, 'refused', said, now) }
       if (moreNeeded === 0) return { kind: 'taken', row: await finishApproval(this.deps, tx, row, 'given', null, now) }
       // One yes from outside counts. What is missing now comes from people of the area

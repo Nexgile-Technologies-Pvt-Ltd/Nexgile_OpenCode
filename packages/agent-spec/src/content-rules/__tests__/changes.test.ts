@@ -74,6 +74,18 @@ describe('what is different between two versions', () => {
     ])
   })
 
+  test('where what agents remember may be kept: left to the areas, nowhere outside, or some services', () => {
+    expect(changesOfRules({}, { memory: { services: [] } })).toEqual([{ part: 'memory', before: null, after: 'nowhere' }])
+    expect(changesOfRules({ memory: { services: [] } }, { memory: { services: ['mem0', 'agentcore'] } })).toEqual([
+      { part: 'memory', before: 'nowhere', after: 'some' },
+      { part: 'memory_service', what: 'mem0', before: null, after: 'yes' },
+      { part: 'memory_service', what: 'agentcore', before: null, after: 'yes' },
+    ])
+    expect(changesOfRules({ memory: { services: ['mem0', 'agentcore'] } }, { memory: { services: ['agentcore'] } })).toEqual([{ part: 'memory_service', what: 'mem0', before: 'yes', after: null }])
+    expect(changesOfRules({ memory: { services: ['mem0'] } }, {})).toEqual([{ part: 'memory', before: 'some', after: null }, { part: 'memory_service', what: 'mem0', before: 'yes', after: null }])
+    expect(changesOfRules({ memory: { services: [] } }, { memory: { services: [] } })).toEqual([])
+  })
+
   test('one single difference is told, whatever it is', () => {
     const topic = (more = {}) => ({ content: { topics: [{ ...TOPIC, ...more }] } }) as OrganizationRules
     expect(changesOfRules(topic(), topic({ about: 'What a contract means.' }))).toEqual([{ part: 'topic', what: 'Legal advice', before: 'refuse', after: 'refuse', fields: ['about'] }])

@@ -710,9 +710,10 @@ export function MeetingsRedirect({ origin }: { origin: string }) {
 export type FormFieldsProps = FieldsOf<ConnectionForm, ConnectionField>
 
 /** `relays`: whether a relay can be connected (SRC-10), `chats`: whether threads can be saved from a chat (SRC-13), `systems`: whether another system can be asked over MCP, `meetings`: whether meetings can arrive (KNW-6); false while that is switched off. */
-export function KindChoice({ kind, busy, relays, chats, systems, meetings, onPick }: { kind: KnowledgeConnectionKind; busy: boolean; relays: boolean; chats: boolean; systems: boolean; meetings: boolean; onPick(kind: KnowledgeConnectionKind): void }) {
+/** `arrives`: whether a chat or a place of meetings is on, which each is by itself. */
+export function KindChoice({ kind, busy, relays, systems, arrives, onPick }: { kind: KnowledgeConnectionKind; busy: boolean; relays: boolean; systems: boolean; arrives(kind: KnowledgeConnectionKind): boolean; onPick(kind: KnowledgeConnectionKind): void }) {
   const { t } = useTranslation()
-  return <Choice legend={t('web.settings.connections.form.kind')} name="kind" value={kind} busy={busy} onPick={onPick} options={KNOWLEDGE_CONNECTION_KINDS.filter(value => (value !== 'relay' || relays) && (!isChatKind(value) || chats) && (value !== 'mcp' || systems) && (!isMeetingKind(value) || meetings)).map(value => ({ value, label: t(KIND_KEYS[value]) }))} />
+  return <Choice legend={t('web.settings.connections.form.kind')} name="kind" value={kind} busy={busy} onPick={onPick} options={KNOWLEDGE_CONNECTION_KINDS.filter(value => (value !== 'relay' || relays) && (value !== 'mcp' || systems) && (!(isChatKind(value) || isMeetingKind(value)) || arrives(value))).map(value => ({ value, label: t(KIND_KEYS[value]) }))} />
 }
 
 export function NameField(props: FormFieldsProps) {

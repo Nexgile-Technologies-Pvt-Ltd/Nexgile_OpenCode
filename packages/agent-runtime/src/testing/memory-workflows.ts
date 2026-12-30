@@ -13,6 +13,7 @@ import { sameCall } from '../runs/inner-runs.ts'
 import { MadeUpPictures } from '../pictures/index.ts'
 import type { Store } from '../store/index.ts'
 import { ManualClock, turn } from './manual-clock.ts'
+import type { MemoryBases } from './memory-bases.ts'
 import { MemoryEngine, type RunEnd } from './memory-engine.ts'
 import { MemoryGateway } from './memory-gateway.ts'
 import { MemoryJournal } from './memory-journal.ts'
@@ -40,7 +41,11 @@ export interface MemoryWorkflowsOptions {
   tries?: InterpreterServices['tries']
   /** The computers on which agents work. Left out: there are none. */
   computers?: InterpreterServices['computers']
+  /** The workbenches on which agents work. Left out: there are none. */
+  workbenches?: InterpreterServices['workbenches']
   agents?: InterpreterServices['agents']
+  /** Where steps keep documents. Left out: this area has no knowledge bases. */
+  bases?: MemoryBases
   /** What people gave with an answer, by the number of the file. */
   files?: MemoryCaseFiles['all']
   /** Files whose rows a step takes, written as CSV. */
@@ -80,6 +85,7 @@ export class MemoryWorkflows {
   readonly talk = new MemoryPlanTalk(this.record)
   readonly writtenFiles = new MemoryWrittenFiles()
   readonly questions = new MemoryQuestions(() => this.engine)
+  readonly bases: MemoryBases | null
   readonly gateway: ActionGateway
   readonly waits: Array<Parameters<EventWaits['expect']>[0]> = []
   engine: MemoryEngine
@@ -151,8 +157,12 @@ export class MemoryWorkflows {
       clock: this.clock,
       ...(options.hearsPeople && { plans: this.talk }),
       ...(options.computers && { computers: options.computers }),
+      ...(options.workbenches && { workbenches: options.workbenches }),
       ...(options.people && { people: options.people }),
+      ...(options.bases && { bases: options.bases }),
     }
+    this.bases = options.bases ?? null
+    if (this.bases) this.bases.engine = () => this.engine
     const { boxes } = options
     if (boxes) {
       const { clock, record, content, stops } = this.services

@@ -1,0 +1,13 @@
+id: deal
+title: Deal
+description: What we want to sell to the company, or have sold to it.
+key: [deal]
+fields:
+  deal: { type: string, title: Number at Apollo }
+  name: { type: string, title: Name }
+  amount: { type: string, format: decimal, title: Amount }
+  stage: { type: string, title: Stage }
+state: approved
+source: { kind: service, ref: apollo, place: find-deals }
+owner: role:sales-lead
+valid: { from: 2026-01-01, until: null }

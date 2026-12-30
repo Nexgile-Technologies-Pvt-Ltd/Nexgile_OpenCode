@@ -1,9 +1,9 @@
 /** The common list of tests against the made-up stores. They run in each pull request; the programs themselves: `programs.integration.ts`. */
-import { startAzure, startLucene, startMilvus, startMongo, startNeptune, startPinecone, startQdrant, startWeaviate } from '../../../../../../infra/dev/fake-indexes/index.ts'
+import { PROJECT, startArango, startAzure, startLucene, startMilvus, startMongo, startNeo4j, startNeptune, startPinecone, startQdrant, startRagEngine, startSingleStore, startVertexAiSearch, startWeaviate } from '../../../../../../infra/dev/fake-indexes/index.ts'
 import type { StoreName } from '../index.ts'
 import { type AboutTests, everyStore, type OpenedStore } from './every-store.ts'
 import { mongodb as itsOwnIds, otherWay, WAYS } from './other-ways.ts'
-import { mongodb, OWNERS, pineconeDocuments } from './owners.ts'
+import { mongodb, neo4j, OWNERS, pineconeDocuments, singlestore } from './owners.ts'
 
 interface Fake { url: string; called(): number; close(): Promise<void> }
 const overHttp = (store: StoreName, start: (size: number) => Promise<Fake>, settings: Omit<OpenedStore['settings'], 'store'>, secret: string | null, headers: Record<string, string>) => async (size: number): Promise<OpenedStore> => {
@@ -12,6 +12,7 @@ const overHttp = (store: StoreName, start: (size: number) => Promise<Fake>, sett
 }
 
 const ABOUT: Array<Omit<AboutTests, 'what'> & { also?: string }> = [
+  { store: 'arangodb', language: 'aql', open: overHttp('arangodb', () => startArango(), { sign_in: 'password', user: 'reader', database: 'handbooks' }, 'made-up-word', { authorization: `Basic ${btoa('reader:made-up-word')}` }) },
   { store: 'azure-ai-search', without: { begins: true }, open: overHttp('azure-ai-search', () => startAzure(), { sign_in: 'key' }, 'made-up-search-key', { 'api-key': 'made-up-search-key' }) },
   { store: 'qdrant', without: { begins: true }, open: overHttp('qdrant', () => startQdrant(), { sign_in: 'key' }, 'made-up-qdrant-key', { 'api-key': 'made-up-qdrant-key' }) },
   { store: 'opensearch', open: overHttp('opensearch', () => startLucene('opensearch'), { sign_in: 'password', user: 'reader' }, 'made-up-word', { authorization: `Basic ${btoa('reader:made-up-word')}` }) },
@@ -34,6 +35,41 @@ const ABOUT: Array<Omit<AboutTests, 'what'> & { also?: string }> = [
       return {
         settings: { store: 'mongodb-atlas', sign_in: 'password', host: '127.0.0.1', port: fake.port, user: 'reader', database: 'handbooks', tls: 'off' }, secret: 'made-up-word', requests: () => fake.commands.length, close: () => fake.close(),
         fill: (fill) => mongodb(`mongodb://reader:made-up-word@127.0.0.1:${fake.port}/?directConnection=true`, fill),
+      }
+    },
+  },
+  ...(['10.10.0', '9.0.23'] as const).map((version): (typeof ABOUT)[number] => ({
+    store: 'singlestore', language: 'sql', ...(version === '9.0.23' && { also: 'an older one' }),
+    async open() {
+      const fake = await startSingleStore({ version })
+      return { settings: { store: 'singlestore', sign_in: 'password', host: '127.0.0.1', port: fake.port, user: 'reader', database: 'handbooks', tls: 'off' }, secret: 'made-up-word', requests: () => fake.questions.length, close: () => fake.close(), fill: (fill) => singlestore(fake.url, fill) }
+    },
+  })),
+  ...(['2026.11.0', '5.26.35'] as const).map((version): (typeof ABOUT)[number] => ({
+    store: 'neo4j', language: 'cypher', ...(version === '5.26.35' && { also: 'an older one' }),
+    async open() {
+      const fake = await startNeo4j({ version })
+      return { settings: { store: 'neo4j', sign_in: 'password', host: '127.0.0.1', port: fake.port, user: 'reader', database: 'neo4j', tls: 'off' }, secret: 'made-up-word', requests: () => fake.questions.length, close: () => fake.close(), fill: (fill) => neo4j(fake.url, fill) }
+    },
+  })),
+  {
+    store: 'vertex-ai-search', most: 768,
+    async open() {
+      const fake = await startVertexAiSearch()
+      return { settings: { store: 'vertex-ai-search', sign_in: 'key', url: fake.url, project: PROJECT, region: 'eu' }, secret: fake.keyFile(), wrong: JSON.stringify({ ...JSON.parse(fake.keyFile()), client_email: 'surely-wrong@example-knowledge.iam.gserviceaccount.com' }), requests: fake.called, close: () => fake.close(), fill: (fill) => OWNERS['vertex-ai-search']!({ url: fake.url, headers: fake.signedIn() }, fill) }
+    },
+  },
+  {
+    store: 'rag-engine', without: { meaning: true, empty: true, begins: true, nested: true, own: true, shown: true, one: true, nothing: true },
+    async open() {
+      const fake = await startRagEngine()
+      return {
+        settings: { store: 'rag-engine', sign_in: 'key', url: fake.url, project: PROJECT, region: 'europe-west3' }, secret: fake.keyFile(), wrong: JSON.stringify({ ...JSON.parse(fake.keyFile()), client_email: 'surely-wrong@example-knowledge.iam.gserviceaccount.com' }), requests: fake.called, close: () => fake.close(),
+        fill({ name, parts }) {
+          const index = fake.corpus({ displayName: name })
+          for (const { text, title, address, id: _id, vector: _vector, ...data } of parts) fake.bring(index, { title, uri: address, pages: [text], data })
+          return Promise.resolve({ index, fields: { text: '(text)', title: '(title)', address: '(address)', rights: 'groups', date: 'changed' } })
+        },
       }
     },
   },

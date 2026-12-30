@@ -1,7 +1,7 @@
 /**
  * UIK-1 (#1866): the page bar, on a project's Settings page, on the local stack.
  *
- * - One line of 38 pixels with the name, the state, one fact, the people, two buttons and the three dots.
+ * - One line of 44 pixels with the name, the state, one fact, the people, two buttons and the three dots.
  * - From 320 to 1920 pixels nothing wraps, nothing lies over another and nothing scrolls sideways; what has no room is in the menu
  *   with the same words. axe finds nothing serious, light and dark, with the menu closed and open.
  * - The agent's drawer takes room from the bar: the fact goes first. Closed again, the focus is back at its button.
@@ -36,7 +36,7 @@ const line = (page: Page) =>
     const own = document.querySelector<HTMLElement>('[data-page-bar]')!
     const box = own.getBoundingClientRect()
     const wrong: string[] = []
-    if (box.height !== 38) wrong.push(`${box.height} high`)
+    if (box.height !== 44) wrong.push(`${box.height} high`)
     if (own.scrollWidth > own.clientWidth) wrong.push(`${own.scrollWidth} wide in ${own.clientWidth}`)
     if (document.documentElement.scrollWidth > window.innerWidth) wrong.push('the page scrolls sideways')
     const parts = [...own.querySelectorAll<HTMLElement>('[data-bar-part]')].map((part) => ({ name: part.dataset.barPart!, rect: part.getBoundingClientRect() })).filter(({ rect }) => rect.width > 0)
@@ -74,6 +74,8 @@ test.describe('the page bar on the settings of a project', () => {
 
     await openShown(page, team, url, bar(page))
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(en('specs.project.settings.label'))
+    await expect(bar(page).getByRole('heading', { level: 1 })).toHaveCSS('font-size', '16px')
+    await expect(bar(page).locator('[data-bar-part="fact"]')).toHaveCSS('font-size', '14px')
     await expect(bar(page).locator('[data-bar-part="people"]')).toHaveAttribute('data-people', '3')
     await expect(bar(page)).toContainText(`${PROJECT.name} (${PROJECT.key})`)
     expect(await line(page)).toEqual({ parts: ['title', 'state', 'fact', 'people', 'search', 'agent', 'menu'], wrong: [] })
@@ -141,8 +143,8 @@ test.describe('the page bar on the settings of a project', () => {
     await button.click()
     await expect(drawer(page)).toBeVisible()
     await expect(button).toHaveAttribute('aria-expanded', 'true')
-    // 1290 pixels for the page and the drawer, and 170 for the side menu of the project
-    await page.setViewportSize({ width: 1460, height: 900 })
+    // 1290 pixels for the page and the drawer, and 240 for the side menu of the project
+    await page.setViewportSize({ width: 1530, height: 900 })
     await drawer(page).locator('[data-agent-drawer-resize]').focus()
     const gone: string[] = []
     for (let press = 0; press < 40; press += 1) {

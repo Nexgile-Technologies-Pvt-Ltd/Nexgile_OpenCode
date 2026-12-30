@@ -1,0 +1,54 @@
+# The whole shop: docker compose up, then http://localhost:8800 (the shop) and http://localhost:8801 (the desk).
+name: quillfern
+
+x-program: &program
+  image: oven/bun:1.4.5-slim
+  working_dir: /shop
+  volumes: ['.:/shop:ro']
+  environment: &settings
+    PORT: '3000'
+    DATABASE_URL: postgres://shop:shop@database:5432/shop
+    QUEUE_URL: redis://queue:6379
+    CATALOGUE_URL: http://catalogue:3000
+    BASKET_URL: http://basket:3000
+    ORDERS_URL: http://orders:3000
+    PAYMENTS_URL: http://payments:3000
+    ACCOUNTS_URL: http://accounts:3000
+    BRACKENPAY_URL: http://brackenpay:3000
+    BRACKENPAY_KEY: made-up-key
+    DESK_CODE: greenhouse
+    # For the links in emails
+    SHOP_ADDRESS: http://localhost:8800
+    # How long a customer can change their mind
+    GRACE_MINUTES: '1'
+  depends_on:
+    seed: { condition: service_completed_successfully }
+    queue: { condition: service_healthy }
+
+services:
+  database:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: shop, POSTGRES_PASSWORD: shop, POSTGRES_DB: shop }
+    volumes: ['./db:/docker-entrypoint-initdb.d:ro', 'data:/var/lib/postgresql/data']
+    healthcheck: { test: [CMD, pg_isready, -h, 127.0.0.1, -U, shop], interval: 1s, retries: 60 }
+  queue:
+    image: valkey/valkey:8-alpine
+    command: [valkey-server, --appendonly, 'yes']
+    healthcheck: { test: [CMD, valkey-cli, ping], interval: 1s, retries: 60 }
+  seed:
+    <<: *program
+    command: [bun, tools/seed.ts]
+    depends_on:
+      database: { condition: service_healthy }
+      queue: { condition: service_healthy }
+  brackenpay: { <<: *program, command: [bun, tools/made-up-brackenpay.ts] }
+  catalogue: { <<: *program, command: [bun, services/catalogue/src/main.ts] }
+  basket: { <<: *program, command: [bun, services/basket/src/main.ts] }
+  orders: { <<: *program, command: [bun, services/orders/src/main.ts] }
+  payments: { <<: *program, command: [bun, services/payments/src/main.ts] }
+  accounts: { <<: *program, command: [bun, services/accounts/src/main.ts] }
+  shop: { <<: *program, command: [bun, apps/shop-web/src/main.ts], ports: ['127.0.0.1:${SHOP_PORT:-8800}:3000'] }
+  desk: { <<: *program, command: [bun, apps/desk/src/main.ts], ports: ['127.0.0.1:${DESK_PORT:-8801}:3000'] }
+
+volumes:
+  data:

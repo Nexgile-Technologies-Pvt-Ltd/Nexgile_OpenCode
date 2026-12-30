@@ -8,15 +8,15 @@
 import { checkSeal, sealSetting } from '../area-settings/seal.ts'
 import { createSealer } from '../content-checks/seal.ts'
 import { sameValueKey } from '../content-checks/find.ts'
-import { aboutHiddenValue, openHiddenValue } from '../content-checks/stored-hidden-values.ts'
+import { aboutHiddenValue, NOT_KEPT, openHiddenValue } from '../content-checks/stored-hidden-values.ts'
 import { CannotDecrypt, type RuntimeKeys, unwrapCaseKey, wrapCaseKey } from '../record/case-keys.ts'
 import { aboutMarker } from '../knowledge-sources/there.ts'
 import { openSecret, sealSecret, type SealedPlace, type SealedSecret } from '../secrets/stored.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import { checkTrustSeal, sealTrust } from '../studio-trust/seal.ts'
 import {
-  type AdminTx, type AreaTx, type CallPart, type EncryptedAlertSecret, type EncryptedCallBack, type EncryptedChannelSecret, type EncryptedChannelText, type EncryptedEventSecret, type EncryptedMarker, type EncryptedSecret, type EncryptedWebhookSecret, getStudioLink, holdStudioTrust, type KeyUse, listAreas, listStudioTrust, putAlertSecretKey, putCallBackKey, putAccount, putAreaAccount, putCaseKeys, putChannelSecretKey, putChannelText, putEncryptedCall, putEncryptedSessions, putEventMessageKey, putEventSecretKey, putFileKey, putHiddenValues, putMarker, putOutsideLink, putQuestionKey, putSettingSeal, putStoredSecret, putTrustSeal, putWebhookSecretKey, renewStudioKey, type Store,
-  takeAccounts, takeAlertSecrets, takeAreaAccounts, takeCallBackSecrets, takeCaseKeys, takeChannelSecrets, takeChannelTexts, takeEncryptedCalls, takeEncryptedQuestions, takeEncryptedSessions, takeEventMessageKeys, takeEventSecrets, takeFileKeys, takeHiddenValues, takeMarkers, takeOutsideLinks, takeSealedSettings, takeStoredSecrets, takeWebhookSecrets,
+  type AdminTx, type AreaTx, type CallPart, type EncryptedAlertSecret, type EncryptedCallBack, type EncryptedChannelSecret, type EncryptedChannelText, type EncryptedEventSecret, type EncryptedMarker, type EncryptedSecret, type EncryptedValue, type EncryptedWebhookSecret, getStudioLink, holdStudioTrust, type KeyUse, listAreas, listStudioTrust, putAlertSecretKey, putCallBackKey, putAccount, putAreaAccount, putCaseKeys, putChannelSecretKey, putChannelText, putCheckKey, putEncryptedCall, putEncryptedSessions, putEventMessageKey, putEventSecretKey, putFileKey, putHiddenValues, putMarker, putOutsideLink, putQuestionKey, putRunFileKey, putSettingSeal, putStoredSecret, putTrustSeal, putWebhookSecretKey, renewStudioKey, type Store,
+  takeAccounts, takeAlertSecrets, takeAreaAccounts, takeCallBackSecrets, takeCaseKeys, takeChannelSecrets, takeChannelTexts, takeEncryptedCalls, takeEncryptedChecks, takeEncryptedQuestions, takeEncryptedSessions, takeEventMessageKeys, takeEventSecrets, takeFileKeys, takeHiddenValues, takeMarkers, takeOutsideLinks, takeRunFileKeys, takeSealedSettings, takeStoredSecrets, takeWebhookSecrets,
 } from '../store/index.ts'
 
 export interface RenewOptions {
@@ -88,12 +88,13 @@ export async function renewOnce({ store, keys, renewSession }: RenewOptions, lis
       cursor: ({ caseId }) => caseId, id: ({ caseId }) => caseId, put: putCaseKeys,
       anew: ({ caseId, key }) => ({ caseId, key: wrapCaseKey(keys, { areaId, caseId }, unwrapCaseKey(keys, { areaId, caseId }, key)) }),
     })
-    await inArea(areaId, 'hidden_value', async (tx, after: { caseId: string; kind: 'card'; number: number } | null) => (await takeHiddenValues(tx, { ...from, after })).map((row) => ({ ...row, digest: '' })), {
+    await inArea(areaId, 'hidden_value', async (tx, after: { caseId: string; kind: 'card'; number: number } | null) => (await takeHiddenValues(tx, { ...from, after })).map((row): EncryptedValue & { digest: string | null } => ({ ...row, digest: null })), {
       cursor: ({ caseId, kind, number }) => ({ caseId, kind: kind as 'card', number }), id: ({ caseId, kind, number }) => `${caseId}: ${kind} ${number}`, put: putHiddenValues,
       anew(row) {
         const [about, value] = [aboutHiddenValue({ areaId, caseId: row.caseId }, row.kind), openHiddenValue(sealer, { areaId, caseId: row.caseId }, row)]
         const { bytes, keyId } = sealer.seal(value, about)
-        return { ...row, ciphertext: bytes, keyId, digest: sealer.digests(sameValueKey({ kind: row.kind, value }), about)[0]! }
+        // of a value that nobody keeps, only the digest of before can still find it, as long as its key is there
+        return { ...row, ciphertext: bytes, keyId, digest: value === NOT_KEPT ? null : sealer.digests(sameValueKey({ kind: row.kind, value }), about)[0]! }
       },
     })
     await inArea(areaId, 'secret', (tx, after: Pick<EncryptedSecret, 'name' | 'isOld'> | null) => takeStoredSecrets(tx, { ...from, after }), {
@@ -148,6 +149,15 @@ export async function renewOnce({ store, keys, renewSession }: RenewOptions, lis
     await inArea(areaId, 'run_question', (tx, after: string | null) => takeEncryptedQuestions(tx, { ...from, after }), {
       cursor: ({ id }) => id, id: ({ id }) => id, put: each(putQuestionKey),
       anew: (row) => ({ ...row, ...anew(['run_question', areaId, row.id], row) }),
+    })
+    // as with a file: its lines stay as they are
+    await inArea(areaId, 'run_file', (tx, after: string | null) => takeRunFileKeys(tx, { ...from, after }), {
+      cursor: ({ id }) => id, id: ({ id }) => id, put: each(putRunFileKey),
+      anew: (row) => ({ ...row, ...anew(['run_file', areaId, row.id], row) }),
+    })
+    await inArea(areaId, 'connection_check', (tx, after: string | null) => takeEncryptedChecks(tx, { ...from, after }), {
+      cursor: ({ connection }) => connection, id: ({ connection }) => connection, put: each(putCheckKey),
+      anew: (row) => ({ ...row, ...anew(['connection_check', areaId, row.connection], row) }),
     })
     await inArea(areaId, 'secret', (tx, after: Pick<EncryptedEventSecret, 'triggerId' | 'number'> | null) => takeEventSecrets(tx, { ...from, after }), {
       cursor: ({ triggerId, number }) => ({ triggerId, number }), id: ({ triggerId }) => `the events of ${triggerId}`, put: each(putEventSecretKey),

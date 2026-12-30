@@ -34,6 +34,7 @@ const FEW_BESIDE = 3
 
 // the page of the roles stays small (`scripts/size-budget.ts`)
 const CARD = { path: 'models/choose-card', load: async () => (await withLateTexts(import('./ChooseCard.tsx'), 'models', 'models.choose')).ChooseCard }
+const TIMES = { path: 'models/times', load: async () => (await withLateTexts(import('./ModelTimes.tsx'), 'times')).ModelTimes }
 const ENDING = { path: 'models/ending', load: async () => (await withLateTexts(import('./EndingModels.tsx'), 'models', 'models.choose')).EndingModels }
 
 export function RolesAndProviders({ area, me }: ConsolePageProps) {
@@ -74,7 +75,7 @@ export function RolesAndProviders({ area, me }: ConsolePageProps) {
   /** Below many providers nobody would find it. */
   const isFirst = providers.length > FEW_BESIDE
   return (
-    <Page title={t('models.title')} known={known} actions={data?.canAdd && maySee({ needs: 'models.save_connection' }, area.roles) && <AddProvider area={area.id} me={me.id} known={known} onAdded={(name, model) => setAdded({ name, model })} />}>
+    <Page title={t('models.title')} known={known} actions={data?.canAdd && maySee({ needs: 'models.save_connection' }, area.roles) && <AddProvider area={area} me={me.id} known={known} onAdded={(name, model) => setAdded({ name, model })} />}>
       <p className="-mt-2 mb-6 max-w-4xl text-secondary sm:-mt-5">{t('models.what')}</p>
       {data && data.roles.every(({ setting }) => setting === null) && maySee({ needs: 'settings.set' }, area.roles) && (
         <div className="mb-6 max-w-4xl">
@@ -108,6 +109,7 @@ export function RolesAndProviders({ area, me }: ConsolePageProps) {
                 {t('models.more', { count: found.length - shown })}
               </Button>
             )}
+            {search === '' && <OpenPage page={TIMES} area={area.id} />}
           </div>
           <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
             {isFirst && beside}

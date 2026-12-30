@@ -1,7 +1,7 @@
 /** CWK-8 (#1922): which item is the next one, in prepared situations, and what is said when there is none. */
 import { describe, expect, test } from 'bun:test'
 import type { WorkItemNext } from '@nexgile/platform-client'
-import { nextOf, phasesOfNow, type NextInput, type NextPhase, type NextRow, type NextVerdict } from '../next-rule.ts'
+import { nextAmong, nextOf, phasesOfNow, type NextInput, type NextPhase, type NextRow, type NextVerdict } from '../next-rule.ts'
 import { whyNext, whyNone } from '../next.ts'
 
 const ME = 'me'
@@ -19,8 +19,11 @@ const row = (n: number, over: Partial<NextRow> = {}): NextRow => ({
 /** Answers with the rule, and what an item says of its end from `silent`: those that say nothing. */
 function ask(rows: NextRow[], { silent = [], ...over }: Partial<NextInput> & { silent?: string[] } = {}): Exclude<NextVerdict, { kind: 'look' }> {
   const said = new Map<string, boolean>()
+  const input = { rows, phases: PHASES, today: TODAY, me: ME, saysWhenDone: said, ...over }
+  const again = nextAmong(input)
   for (let i = 0; i <= rows.length; i++) {
-    const verdict = nextOf({ rows, phases: PHASES, today: TODAY, me: ME, saysWhenDone: said, ...over })
+    const verdict = nextOf(input)
+    expect(again(input.phaseId)).toEqual(verdict) // asked again of the same items, it answers as if it was asked for the first time
     if (verdict.kind !== 'look') return verdict
     if (said.has(verdict.id)) throw new Error('asked twice')
     said.set(verdict.id, !silent.includes(verdict.id))
@@ -94,6 +97,22 @@ test('the phases that work goes on in: a phase of today without anything left is
   expect(phasesOfNow({ rows: [row(1, { phaseId: null })], phases: PHASES, today: TODAY })).toEqual([null])
   expect(phasesOfNow({ rows: [], phases: PHASES, today: TODAY })).toEqual([])
   expect(phasesOfNow({ rows: [row(1, { phaseId: 'foundation' })], phases: PHASES, today: '2026-12-12' })).toEqual(['foundation'])
+})
+
+test('with 5,000 items their order is worked out once, not at every look', () => {
+  let reads = 0
+  const rows = Array.from({ length: 5_000 }, (_, i) => {
+    const item = row(i + 1)
+    return Object.defineProperty(item, 'priority', { get: () => { reads += 1; return i % 2 === 0 ? 'none' : 'high' } })
+  })
+  const said = new Map<string, boolean>()
+  const ask = nextAmong({ rows, phases: PHASES, today: TODAY, me: ME, saysWhenDone: said })
+  for (let look = 0; look < 100; look++) {
+    const verdict = ask()
+    expect(verdict).toEqual({ kind: 'look', id: `i${2 * look + 2}` }) // the urgent ones first, each once
+    said.set(verdict.kind === 'look' ? verdict.id : '', false)
+  }
+  expect(reads).toBe(5_000)
 })
 
 describe('in words', () => {

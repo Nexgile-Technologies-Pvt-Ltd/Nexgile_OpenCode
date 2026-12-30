@@ -4,13 +4,13 @@
  * nothing of it. docs/agents/company-index.md is the page.
  */
 import { createHash } from 'node:crypto'
-import { mayGoOn } from '@nexgile/agent-runtime/connectors'
-import { aboutStore, type Around, CompanyIndexLines, type CompanyIndexSettings, IndexAway, type LineParts, ownNamesOf, StoreProblem, testOfIndex } from '@nexgile/agent-runtime/connectors/company-index'
-import type { Clock, ConnectionTest, JsonObject, Stops, TestAsked } from '@nexgile/agent-runtime/contracts'
+import { connectionWithSecret } from '@nexgile/agent-runtime/connectors'
+import { aboutStore, addressOf, type Around, CompanyIndexLines, type CompanyIndexSettings, IndexAway, keepsFiles, type LineParts, ownNamesOf, saysRights, StoreProblem, testOfIndex } from '@nexgile/agent-runtime/connectors/company-index'
+import type { Clock, ConnectionTest, Json, JsonObject, Stops, TestAsked } from '@nexgile/agent-runtime/contracts'
 import { StoredSignIns } from '@nexgile/agent-runtime/gateway'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { IndexOfBase } from '@nexgile/agent-runtime/knowledge-bases'
-import { type OutsideIndex, OutsideSearch, type OutsideSearchParts, OwnIndexSearch, type OwnIndexPlace, type OwnIndexPlaces, ownName, readersOf, type TriedIndex, type TriedOwn, tryIndex, tryOwnIndex } from '@nexgile/agent-runtime/search'
+import { type IndexThere, type OutsideIndex, OutsideSearch, type OutsideSearchParts, OwnIndexSearch, type OwnIndexPlace, type OwnIndexPlaces, ownName, readersOf, type TriedIndex, type TriedOwn, tryIndex, tryOwnIndex } from '@nexgile/agent-runtime/search'
 import { type AreaSecrets, localSecrets } from '@nexgile/agent-runtime/secrets'
 import { getConnection, listOwnIndexes, type Store } from '@nexgile/agent-runtime/store'
 import type { ConnectionSettings, ConnectionsNow } from './connectors-part.ts'
@@ -57,15 +57,12 @@ export class CompanyIndexes {
   constructor(private readonly base: Base) {
     const { settings, store, network, secrets, env, search, stops, clock, log } = base
     this.lineParts = { fetch: network.fetch, now: () => clock.now(), secrets: localSecrets(env, settings.folder) }
+    const withSecret = connectionWithSecret({ store, secretOf: (areaId, name) => secrets.toTry(areaId, name), kind: 'index' })
     this.lines = new CompanyIndexLines({
       ...this.lineParts,
       async connectionOf(areaId, name) {
-        const row = await store.inArea(areaId, (tx) => getConnection(tx, name), 'indexes.connection')
-        if (row?.kind !== 'index') return null
-        const open = { settings: row.settings as unknown as CompanyIndexSettings, secret: null }
-        if (row.secret === null) return open
-        const { value, old } = await secrets.toTry(areaId, row.secret)
-        return { ...open, secret: value, old: old && mayGoOn(row) ? old : null }
+        const connection = await withSecret(areaId, name)
+        return connection && { ...connection, settings: connection.settings as unknown as CompanyIndexSettings }
       },
     })
     this.signIns = new StoredSignIns({ store, clock, log })
@@ -76,7 +73,7 @@ export class CompanyIndexes {
       onStrange: (area, connection, count) => log.warn('index_gave_other_parts', { area, connection, count }),
     }
     this.search = new OutsideSearch(this.searchParts)
-    this.own = new OwnIndexSearch({ store, clock, log, places: this.places, isHeld: this.searchParts.isHeld, onProblem: (areaId, base) => this.onOwnProblem(areaId, base) })
+    this.own = new OwnIndexSearch({ store, clock, log, places: this.places, isHeld: this.searchParts.isHeld, mayLeave: this.mayLeave, onProblem: (areaId, base) => this.onOwnProblem(areaId, base) })
   }
 
   /** Without the switch `outside_index` every base is searched in our own database, whatever a page has saved before. */
@@ -100,6 +97,8 @@ export class CompanyIndexes {
     return made
   }
   readonly isHeld = (areaId: string, connection: string): Promise<boolean> => this.searchParts.isHeld(areaId, connection)
+  /** What of a question or of a document may go into a store outside, by the rules of the area. */
+  readonly mayLeave = (areaId: string, value: Json, release?: string): Promise<Json | null> => this.base.search.forSystem(areaId, value, release)
 
   /** The connection of a base. Null: it has none, and is searched in the database of the Runtime. */
   connectionOf(areaId: string, base: string): IndexConnection | null {
@@ -120,8 +119,8 @@ export class CompanyIndexes {
   readonly whereIs = (areaId: string, base: string): IndexOfBase | null => {
     const one = this.connectionOf(areaId, base)
     if (one === null) return null
-    const { store, use, index = null } = one.settings
-    return { use, store, title: aboutStore(store).title, index }
+    const { store, use, index = null, texts } = one.settings
+    return { use, store, title: aboutStore(store).title, index, texts: texts !== undefined }
   }
 
   /** The index of the company in which this base is searched. Null: in the database of the Runtime. */
@@ -130,9 +129,9 @@ export class CompanyIndexes {
     if (one?.settings.use !== 'read') return null
     const known = this.known.get(one)
     if (known) return known
-    const made = outsideOf(one.name, one.settings as unknown as CompanyIndexSettings, async ({ timeoutMs, signal }, work) => {
+    const made = outsideOf(one.name, one.settings as unknown as CompanyIndexSettings, async (around, work) => {
       try {
-        return await this.lines.with((one.settings as unknown as CompanyIndexSettings).store, { areaId, connection: one.name, timeoutMs, ...(signal && { signal }) }, work)
+        return await this.lines.with((one.settings as unknown as CompanyIndexSettings).store, { areaId, connection: one.name, ...around }, work)
       } catch (error) {
         if (error instanceof IndexAway && error.code === 'sign_in_needed') await this.signIns.tell(areaId, one.name, 'key')
         throw error
@@ -146,33 +145,62 @@ export class CompanyIndexes {
   async test({ areaId, connection, signal }: TestAsked): Promise<ConnectionTest | null> {
     const row = await this.base.store.inArea(areaId, (tx) => getConnection(tx, connection), 'indexes.test')
     if (row?.kind !== 'index' || !this.isOn(areaId)) return null
-    const { store, base, index = null, tls, url } = row.settings as unknown as CompanyIndexSettings
-    // one of ours has the name that the Runtime gave it
+    const settings = row.settings as unknown as CompanyIndexSettings
+    const { store, base, index = null, tls, host } = settings
+    // one of ours has the name that the Runtime gave it, or the number that the store did
     const own = index === null ? await this.base.store.inArea(areaId, async (tx) => (await listOwnIndexes(tx, base)).findLast((one) => one.connection === connection && (one.state === 'ready' || one.state === 'fills')), 'indexes.test') : null
-    const name = index ?? own?.name ?? ownName({ names: ownNamesOf(store)! }, { area: areaId, base, chance: 'none' })
-    return testOfIndex({ title: aboutStore(store).title, isEncrypted: url?.startsWith('https:') ?? tls !== 'off', notMadeYet: index === null && !own }, () => this.lines.with(store, { areaId, connection, timeoutMs: TEST_MS, ...(signal && { signal }) }, (its, line, within) => its.look(line, name, within)))
+    const name = index ?? own?.there ?? own?.name ?? ownName({ names: ownNamesOf(store)! }, { area: areaId, base, chance: 'none' })
+    return testOfIndex({ title: aboutStore(store).title, isEncrypted: host === undefined ? addressOf(settings).startsWith('https:') : tls !== 'off', notMadeYet: index === null && !own }, () => this.lines.with(store, { areaId, connection, timeoutMs: TEST_MS, ...(signal && { signal }) }, (its, line, within) => its.look(line, name, within)))
   }
 
   /** One look at an index with settings and a secret that nobody has saved yet. Nothing of them stays. `matched`: what of the settings somebody has chosen, and what is only there so that they have the form. */
-  async tryOut(areaId: string, { name, settings }: IndexConnection, secret: string | null, matched: { fields: boolean; rights: boolean }, limits: { withinMs: number; signal: AbortSignal }): Promise<TriedIndex> {
+  async tryOut(areaId: string, { name, settings }: IndexConnection, secret: string | null, matched: { fields: boolean; rights: boolean }, reader: readonly string[], limits: { withinMs: number; signal: AbortSignal }): Promise<TriedIndex> {
     const { isHeld, models, questions, readers, onStrange: _, onWithout: __, ...parts } = this.searchParts
     if (await isHeld(areaId, name)) throw new IndexAway('stopped', `A person holds the connection "${name}" back, so nothing leaves over it.`, false)
     const lines = new CompanyIndexLines({ ...this.lineParts, connectionOf: () => Promise.resolve({ settings, secret }) })
     try {
-      const { fields, ...index } = outsideOf(name, settings, ({ timeoutMs, signal }, asked) => lines.with(settings.store, { areaId, connection: name, timeoutMs, ...(signal && { signal }) }, asked))
+      const { fields, ...index } = outsideOf(name, settings, (around, asked) => lines.with(settings.store, { areaId, connection: name, ...around }, asked))
       const search = new OutsideSearch({ ...parts, isHeld, models, questions, readers })
-      return await tryIndex({ models, questions, readers, search }, areaId, index, { fields: matched.fields ? fields : null, rights: matched.rights ? settings.rights! : null }, limits)
+      return await tryIndex({ models, questions, readers, search }, areaId, index, { fields: matched.fields ? fields : null, rights: matched.rights ? settings.rights! : null, reader }, limits)
+    } finally {
+      lines.close()
+    }
+  }
+
+  /** The indexes that such an account sees there, not more than `most`. Nothing in them is read. */
+  async there(areaId: string, { name, settings }: IndexConnection, secret: string | null, { most, withinMs, signal }: { most: number; withinMs: number; signal: AbortSignal }): Promise<IndexThere[]> {
+    if (await this.isHeld(areaId, name)) throw new IndexAway('stopped', `A person holds the connection "${name}" back, so nothing leaves over it.`, false)
+    const lines = new CompanyIndexLines({ ...this.lineParts, connectionOf: () => Promise.resolve({ settings, secret }) })
+    try {
+      return await lines.with(settings.store, { areaId, connection: name, timeoutMs: withinMs, signal }, (its, line, within) => {
+        if (!its.all) throw new StoreProblem('cannot', `${its.title} does not say which indexes it has. Write the name.`)
+        return its.all(line, most, within)
+      })
     } finally {
       lines.close()
     }
   }
 
   /** The test for a store in which the Runtime is to make an index of its own. A small one is made there, and is gone again at the end. */
-  async tryOwn(areaId: string, { name, settings }: IndexConnection, secret: string | null, { size, signal }: { size: number; signal: AbortSignal }): Promise<TriedOwn> {
+  async tryOwn(areaId: string, { name, settings }: IndexConnection, secret: string | null, { size, model, signal }: { size: number; model: string; signal: AbortSignal }): Promise<TriedOwn> {
     if (await this.isHeld(areaId, name)) throw new IndexAway('stopped', `A person holds the connection "${name}" back, so nothing leaves over it.`, false)
     const lines = new CompanyIndexLines({ ...this.lineParts, connectionOf: () => Promise.resolve({ settings, secret }) })
     try {
-      return await tryOwnIndex(placeFrom(name, settings, (around) => ({ areaId, connection: name, ...around }), lines), { area: areaId, size, clock: this.base.clock, signal })
+      return await tryOwnIndex(placeFrom(name, settings, (around) => ({ areaId, connection: name, ...around }), lines), { area: areaId, size, model, clock: this.base.clock, signal })
+    } finally {
+      lines.close()
+    }
+  }
+
+  /** What the account may do there that the Runtime does not need. Null: the store does not say it, or not to this account, and that is no mistake of anybody. */
+  async tooMuch(areaId: string, { name, settings }: IndexConnection, secret: string | null, limits: { withinMs: number; signal: AbortSignal }): Promise<string[] | null> {
+    if (!saysRights(settings.store) || (await this.isHeld(areaId, name))) return null
+    const lines = new CompanyIndexLines({ ...this.lineParts, connectionOf: () => Promise.resolve({ settings, secret }) })
+    try {
+      return await lines.with(settings.store, { areaId, connection: name, timeoutMs: limits.withinMs, signal: limits.signal }, (its, line, within) => its.tooMuch!(line, settings.use, within))
+    } catch (error) {
+      if (error instanceof IndexAway || error instanceof StoreProblem || limits.signal.aborted) return null
+      throw error
     } finally {
       lines.close()
     }
@@ -185,10 +213,10 @@ export class CompanyIndexes {
 
 /** The settings as the search needs them. */
 export function outsideOf(connection: string, settings: CompanyIndexSettings, run: OutsideIndex['run']): OutsideIndex {
-  const { store, index, fields, rights, everybody = null, model } = settings
+  const { store, index, fields, rights, everybody = null, model, ask_as_person: asPerson = false } = settings
   return {
     connection, title: aboutStore(store).title, index: index!, fields: fields!, run,
-    rights: fields!.rights === undefined ? null : { in: rights!, everybody },
+    rights: fields!.rights === undefined ? null : { in: rights!, everybody }, asPerson,
     model: (model ?? null) as JsonObject | null,
     digest: createHash('sha256').update(JSON.stringify(settings)).digest('hex'),
   }
@@ -196,22 +224,28 @@ export function outsideOf(connection: string, settings: CompanyIndexSettings, ru
 
 /** Where an index of our own is made: the store at its address. Another account there finds the same one. */
 function placeFrom(connection: string, settings: CompanyIndexSettings, around: (one: { timeoutMs: number; signal?: AbortSignal; mayWrite?: true }) => Around, lines: CompanyIndexLines, onNoSignIn?: () => Promise<void>): OwnIndexPlace {
-  const { store, url = null, host = null, port = null, database = null } = settings
+  const { store, url = null, project = null, region = null, host = null, port = null, database = null, texts } = settings
   const { title } = aboutStore(store)
+  const asked = async <T>(work: Promise<T>): Promise<T> => {
+    try {
+      return await work
+    } catch (error) {
+      if (error instanceof IndexAway && error.code === 'sign_in_needed') await onNoSignIn?.()
+      throw error
+    }
+  }
+  const notWritten = (): StoreProblem => new StoreProblem('cannot', `The Runtime does not write into ${title}.`)
   return {
-    connection, title, names: ownNamesOf(store)!,
-    whose: `${title} at ${url ?? host}${database === null ? '' : `, database "${database}"`}`,
-    place: createHash('sha256').update(JSON.stringify([store, url, host?.toLowerCase() ?? null, port, database])).digest('hex'),
-    async run(asked, work) {
-      try {
-        return await lines.with(store, around(asked), (its, line, signal) => {
-          if (!its.own) throw new StoreProblem('cannot', `The Runtime does not write into ${title}.`)
-          return work(its.own, line, signal)
-        })
-      } catch (error) {
-        if (error instanceof IndexAway && error.code === 'sign_in_needed') await onNoSignIn?.()
-        throw error
-      }
-    },
+    connection, title, names: ownNamesOf(store)!, texts: texts !== undefined,
+    whose: project === null ? `${title} at ${url ?? host}${database === null ? '' : `, database "${database}"`}` : `${title} in the project "${project}", region "${region}"`,
+    place: createHash('sha256').update(JSON.stringify([store, url, host?.toLowerCase() ?? null, port, database, ...(project === null ? [] : [project, region])])).digest('hex'),
+    run: (how, work) => asked(lines.with(store, around(how), (its, line, signal) => {
+      if (!its.own) throw notWritten()
+      return work(its.own, line, signal)
+    })),
+    ...(keepsFiles(store) && { files: (how, work) => asked(lines.with(store, around(how), (its, line, signal) => {
+      if (!its.ownFiles) throw notWritten()
+      return work(its.ownFiles, line, signal)
+    })) } satisfies Pick<OwnIndexPlace, 'files'>),
   }
 }

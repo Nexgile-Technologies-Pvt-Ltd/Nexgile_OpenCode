@@ -117,7 +117,7 @@ export class TeamsService {
   }
 
   /** One call to the Bot Connector. Every answer that is no yes ends with a `ChannelProblem`. */
-  async call(method: 'POST' | 'PUT' | 'GET', address: string, body?: object): Promise<Record<string, unknown>> {
+  async call(method: 'POST' | 'PUT' | 'GET' | 'DELETE', address: string, body?: object): Promise<Record<string, unknown>> {
     const { tenantId } = await this.tenant()
     const ask = async (): Promise<Response> => {
       const authorization = `Bearer ${await this.token(tenantId, BOT_SCOPE)}`

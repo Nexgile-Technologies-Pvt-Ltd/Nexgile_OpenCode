@@ -1,0 +1,8 @@
+id: names-the-sum
+title: Names the sum
+question: Does the letter say which sum comes back, and is it the sum of the invoice?
+scale: { levels: [It names another sum than the invoice., It names no sum., It names the sum without its currency., It names the sum of the invoice.] }
+good_from: 4
+# a missing currency is a small thing: what stands above all of them is low
+severity: { critical: 1, high: 2 }
+of: ${output.letter}

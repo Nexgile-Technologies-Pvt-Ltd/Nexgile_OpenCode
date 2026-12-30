@@ -215,6 +215,9 @@ test('a program that people wrote and one of an agent are told in words, with wh
     { type: 'file.written', step: 'letter', name: 'letter.docx', size: 34_001, file: 'f2', version: 1, isNew: true, drawn: null },
     { type: 'file.written', step: 'letter-again', name: 'letter.docx', size: 34_001, file: 'f2', version: 1, isNew: false },
     { type: 'file.written', step: 'draw', name: 'Shelf.png', size: 1_100_200, file: 'f3', version: 1, isNew: true, drawn: { connection: 'drawing', model: 'draws', width: 1536, height: 1024, words: 'A shelf.' } },
+    { type: 'sheet.made', step: 'analyst', sheet: 1, version: 1, kind: 'chart', basedOn: null, size: 2048 },
+    { type: 'sheet.made', step: 'analyst', sheet: 1, version: 2, kind: 'chart', basedOn: 1, size: 2100 },
+    { type: 'sheet.made', step: 'analyst', sheet: 2, version: 1, kind: 'code', basedOn: null, size: 90 },
     ended('broke_off', { limit: 'seconds' }),
     { type: 'answer.scored', step: 'reply', number: 1, round: 1, answer: { text: 'Hello' }, score: '3.8', most: '5', reason: 'It names no date.', judges: [] },
     { type: 'answer.scored', step: 'reply', number: 2, round: 1, answer: { text: 'Hi' }, score: '120', most: null, reason: '', judges: [] },
@@ -239,12 +242,49 @@ test('a program that people wrote and one of an agent are told in words, with wh
     'INV-1 letter: wrote the file letter.docx, version 1 (35 kB)',
     'INV-1 letter-again: the file letter.docx is as it was, version 1',
     'INV-1 draw: a model made the picture Shelf.png, version 1 (1536 × 1024 dots, 1,101 kB)',
+    'INV-1 analyst: put a chart beside the chat (sheet 1, version 1)',
+    'INV-1 analyst: changed a chart beside the chat (sheet 1, version 2)',
+    'INV-1 analyst: put code beside the chat (sheet 2, version 1)',
     'INV-1 analyst: the program was broken off (seconds)',
     'INV-1 reply: answer 1 has a score of 3.8 of 5: It names no date.',
     'INV-1 reply: answer 2 has a score of 120',
     'INV-1 reply: says nothing that needs a source',
     'INV-1 reply: 1 of 2 sentences have a source (50 %): a person is asked. No source says "You get a voucher."',
     'INV-1 reply: 0 of 2 sentences have a source (0 %): the answer goes on and says so. The model that compares the meaning was not there (unavailable). No source says "A-17 is paid.", "You get a voucher."',
+    'INV-1: done',
+  ])
+})
+
+test('whether what came in was something for the agent is told with the topics, who said so and what follows', async () => {
+  const fits = (topics: object | null, became: string, sense: object | null = null) => ({ type: 'fit.checked', step: 'answer', sense, topics: topics && { is: 'all', sure: '0.94', names: ['Network'], by: 'model', then: null, without: null, ...topics }, became })
+  const random = { sure: '0.97', why: 'random', then: 'ask_again' }
+  const events = [
+    began({}),
+    fits({}, 'goes_on'),
+    fits({ is: 'part' }, 'part'),
+    fits({ is: 'none', names: [], by: 'meaning' }, 'held'),
+    fits({ is: 'talk', names: [], sure: null, by: 'program' }, 'goes_on'),
+    fits({ is: 'unknown', names: [], sure: null, by: null, without: 'rate_limited' }, 'goes_on'),
+    fits({ is: 'unknown', names: [], sure: null, by: null, without: 'only_in_file' }, 'held'),
+    fits(null, 'held', random),
+    { type: 'run.finished', result: 'done', output: null, costUsd: '0', problem: null },
+  ]
+  const lines: string[] = []
+  const runs = new Runs(runtimeWith([{ id: 'r1', workflow: 'plan', parent: null, state: 'done', events }]), (line) => lines.push(line.replace(/, after [\d.]+ s/, '')), new Map(), () => {})
+  const stop = new AbortController()
+  const following = runs.follow(stop.signal)
+  while (lines.length < events.length) await Bun.sleep(5)
+  stop.abort()
+  await following
+  expect(lines).toEqual([
+    'INV-1: plan begins with {}',
+    'INV-1 answer: what came in is about Network (0.94, by model): the agent works on it',
+    'INV-1 answer: what came in is only in part about Network (0.94, by model): the agent answers this part alone',
+    'INV-1 answer: what came in is about none of its topics (0.94, by meaning): the agent does not begin',
+    'INV-1 answer: what came in is about the talk itself: the agent works on it',
+    'INV-1 answer: what came in could not be looked at (rate_limited): the agent works on it',
+    'INV-1 answer: what came in is only in a file that nobody could read here: the agent does not begin',
+    'INV-1 answer: what came in says nothing (random, 0.97): the agent does not begin',
     'INV-1: done',
   ])
 })
@@ -270,4 +310,34 @@ test('a rule is told with the row that decided, with all rows that fit, and with
   await following
   const says = lines.slice(1, -1).map((line) => line.slice('INV-1 points: the rule delay-points says'.length))
   expect(says).toEqual([' with the row late', '', ' with the row late', ' with the rows late, very-late', ' with the row late', ' without a row that fits'])
+})
+
+test('what a step does with a knowledge base is told with the documents, also when there was nothing to do', async () => {
+  const kept = (more: object) => ({ type: 'knowledge.kept', v: 1, step: 'keep', base: 'solutions', what: 'put', change: 7, documents: [{ key: 'ticket-7', title: 'Solution of ticket 7', wasThere: false }], ...more })
+  const many = Array.from({ length: 200 }, (_, at) => ({ key: `ticket-${at}`, title: null, wasThere: true }))
+  const events = [
+    began({}),
+    kept({}),
+    kept({ documents: [{ key: 'ticket-7', title: 'Solution of ticket 7', wasThere: true }] }),
+    kept({ change: null }),
+    kept({ what: 'remove', documents: many }),
+    kept({ what: 'remove', change: null, documents: many.slice(0, 1) }),
+    kept({ isTry: true, change: null }),
+    { type: 'run.finished', result: 'done', output: null, costUsd: '0', problem: null },
+  ]
+  const lines: string[] = []
+  const runs = new Runs(runtimeWith([{ id: 'r1', workflow: 'plan', parent: null, state: 'done', events }]), (line) => lines.push(line), new Map(), () => {})
+  const stop = new AbortController()
+  const following = runs.follow(stop.signal)
+  while (lines.length < events.length) await Bun.sleep(5)
+  stop.abort()
+  await following
+  expect(lines.slice(1, -1).map((line) => line.slice('INV-1 keep: '.length))).toEqual([
+    'brings "Solution of ticket 7" into the knowledge base solutions',
+    'brings "Solution of ticket 7" into the knowledge base solutions, as the next version',
+    'the knowledge base solutions has "Solution of ticket 7" as it is already',
+    'takes "ticket-0", "ticket-1", "ticket-2", "ticket-3", "ticket-4" and 195 more out of the knowledge base solutions',
+    'the knowledge base solutions has none of "ticket-0"',
+    'would put "Solution of ticket 7" into the knowledge base solutions. This is a try, so the base stays as it is',
+  ])
 })

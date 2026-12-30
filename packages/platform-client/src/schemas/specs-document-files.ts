@@ -92,12 +92,13 @@ export type CreateDocumentFileBody = z.input<typeof CreateDocumentFileBody>
 
 /**
  * The documents of one spec, or a page's, as "Download as one file" joins them; or the list of a parity plan
- * (RPL-1); or the plan for a switch-over, or a run of it (RPL-5).
+ * (RPL-1); or the plan for a switch-over, or a run of it (RPL-5); or the report of a long recovery run (WHL-5).
  */
 export const DocumentFileSet = z.union([
   z.strictObject({ specId: Id }),
   z.strictObject({ parityPlanId: Id }),
   z.strictObject({ cutoverPlanId: Id, runId: Id.optional() }),
+  z.strictObject({ recoveryRunId: Id }),
   z.strictObject({ module: z.enum(COMBINED_DOWNLOAD_MODULES), specIds: z.array(Id).min(1).max(REPO_SYNC_LIMITS.specsPerTransfer).optional(), folderId: Id.optional() }),
 ])
 export type DocumentFileSet = z.infer<typeof DocumentFileSet>
@@ -105,7 +106,7 @@ export type DocumentFileSet = z.infer<typeof DocumentFileSet>
 export const CreateDocumentFileSetBody = z
   .strictObject({ ...Options, of: DocumentFileSet })
   .refine(isVariantAlone, VARIANT_ALONE)
-  .refine((body) => !body.variant || !('parityPlanId' in body.of || 'cutoverPlanId' in body.of), { path: ['variant'], message: 'is for files of documents' })
+  .refine((body) => !body.variant || !('parityPlanId' in body.of || 'cutoverPlanId' in body.of || 'recoveryRunId' in body.of), { path: ['variant'], message: 'is for files of documents' })
 export type CreateDocumentFileSetBody = z.input<typeof CreateDocumentFileSetBody>
 
 export const SpecDocumentFile = z.strictObject({

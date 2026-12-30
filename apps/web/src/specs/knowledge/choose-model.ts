@@ -23,9 +23,9 @@ export const PAGE_PARTS = 20
 /** Who may choose what a connection copies: the organisation's Owners and Admins. */
 export const canConnectPlaces = (orgRole: OrgRole): boolean => roleAllows(orgRole, 'knowledge.connect')
 
-/** The connections a place can be chosen from now, by name. */
-export function choosable(connections: readonly KnowledgeConnection[], locale: string): KnowledgeConnection[] {
-  return connections.filter((c) => KNOWLEDGE_CHOOSABLE_KINDS.includes(c.kind)).sort((a, b) => a.name.localeCompare(b.name, locale))
+/** The connections a place can be chosen from now, by name. `isOff`: whether folders of that system are off, which each system is by itself (SWI-2). */
+export function choosable(connections: readonly KnowledgeConnection[], locale: string, isOff: (kind: string) => boolean = () => false): KnowledgeConnection[] {
+  return connections.filter((c) => KNOWLEDGE_CHOOSABLE_KINDS.includes(c.kind) && !isOff(c.kind)).sort((a, b) => a.name.localeCompare(b.name, locale))
 }
 
 const plain = (text: string) => text.normalize('NFC').toLowerCase().trim()

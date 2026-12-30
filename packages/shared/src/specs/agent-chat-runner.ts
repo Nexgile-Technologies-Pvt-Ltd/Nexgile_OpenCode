@@ -28,6 +28,10 @@
  *   what each one is doing, and a step of one carries its id. `specs:agentChatHelperStop(workspaceId, { chatId, messageId,
  *   helperId })` → `{ stopped }` ends one of them. A runner from before this refuses the field, and is then asked without it
  *   (`isOlderThanHelpers`).
+ * - TIM-1: with `part` the turn is one of several of the same answer. It does not end with words about what it did not get to:
+ *   shortly before its time or money is over it ends after the tool call that goes on (`done` with `partOver`), so that the call
+ *   is not lost, and the next part begins where it stopped. Its events carry the number, so that none is taken for a later part's.
+ *   A runner from before this refuses the field, and is then asked without it (`isOlderThanParts`).
  *
  * Pure, browser-safe. Tokens and texts are never logged by either side.
  */
@@ -87,7 +91,14 @@ export interface SpecAgentChatRequest {
   fresh?: true;
   /** LIV-3: the agent may have helpers. Only beside `mcp`, and never with `reads`. */
   helpers?: SpecAgentChatHelpers;
+  /** TIM-1: which part of a longer answer this turn is, from 1. Never with `reads`. */
+  part?: number;
 }
+
+/** TIM-1: more parts than an answer can have. */
+export const SPEC_AGENT_CHAT_PARTS_MAX = 1_000;
+/** TIM-1: whether a runner refused a request or new limits because it does not know `part` yet. */
+export const isOlderThanParts = (message: string): boolean => /unknown field: part\b/.test(message);
 
 /** LIV-3: whether a runner refused a request because it does not know its `helpers` yet: it is sent again without. */
 export const isOlderThanHelpers = (message: string): boolean => /unknown field: helpers\b/.test(message);
@@ -175,6 +186,10 @@ export interface SpecAgentChatEvent {
   error?: SpecAgentChatError;
   /** `error`: a short code, never text from the model or a document. */
   detail?: string;
+  /** The part of a longer answer that the turn is (TIM-1). */
+  part?: number;
+  /** `done`: the part ended because its time or money was nearly over, and not because the agent was done (TIM-1). */
+  partOver?: true;
   /** `done` and `error`; `usage`: what the turn used so far. */
   usage?: SpecAgentChatUsage;
   /** `done` and `error`: the turn ran without the Specs tools. */
@@ -210,6 +225,8 @@ export interface SpecAgentChatLimits {
   messageId: string;
   maxCostUsd: number;
   timeoutMs: number;
+  /** TIM-1: from now on the turn is this part of a longer answer. */
+  part?: number;
 }
 
 /** False: no turn of that answer runs here, or it is ending already. */
@@ -221,6 +238,8 @@ export interface SpecAgentChatStopped {
   stopped: boolean;
   /** What the turn used: of the one that was stopped, or of the named answer when its turn had ended already. */
   usage?: SpecAgentChatUsage;
+  /** TIM-1: the part of a longer answer that this was. */
+  part?: number;
 }
 
 export interface SpecAgentChatSteered {
@@ -235,7 +254,7 @@ const PATH_REPOSITORY = /^[A-Za-z0-9_.-]{1,100}(?:\/[A-Za-z0-9_.-]{1,100}){0,21}
  * `~name/repository`, a person's own at Bitbucket Data Center.
  */
 const isRepository = (name: string): boolean => (PATH_REPOSITORY.test(name) && !name.split('/').some((p) => p === '.' || p === '..')) || isAzureFullName(name) || isBitbucketFullName(name);
-const KNOWN = new Set(['chatId', 'messageId', 'prompt', 'promptWithoutTools', 'followUp', 'mcp', 'maxCostUsd', 'timeoutMs', 'workingDirectory', 'repositories', 'reads', 'llmConnection', 'model', 'idleMs', 'fresh', 'helpers']);
+const KNOWN = new Set(['chatId', 'messageId', 'prompt', 'promptWithoutTools', 'followUp', 'mcp', 'maxCostUsd', 'timeoutMs', 'workingDirectory', 'repositories', 'reads', 'llmConnection', 'model', 'idleMs', 'fresh', 'helpers', 'part']);
 
 function text(v: unknown, name: string, max: number): string {
   if (typeof v !== 'string' || !v.trim() || v.length > max) throw new TypeError(`${name} must be 1 to ${max.toLocaleString('en-US')} characters`);
@@ -257,11 +276,17 @@ export function checkSpecAgentChatSteer(value: unknown): SpecAgentChatSteer {
 export function checkSpecAgentChatLimits(value: unknown): SpecAgentChatLimits {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('agent chat limits must be an object');
   const v = value as Record<string, unknown>;
-  const extra = Object.keys(v).find((k) => k !== 'chatId' && k !== 'messageId' && k !== 'maxCostUsd' && k !== 'timeoutMs');
+  const extra = Object.keys(v).find((k) => k !== 'chatId' && k !== 'messageId' && k !== 'maxCostUsd' && k !== 'timeoutMs' && k !== 'part');
   if (extra) throw new TypeError(`agent chat limits have an unknown field: ${extra.slice(0, 40)}`);
   if (typeof v.chatId !== 'string' || !UUID.test(v.chatId)) throw new TypeError('chatId must be a UUID');
   if (typeof v.messageId !== 'string' || !UUID.test(v.messageId)) throw new TypeError('messageId must be a UUID');
-  return { chatId: v.chatId.toLowerCase(), messageId: v.messageId.toLowerCase(), ...checkLimits(v) };
+  return { chatId: v.chatId.toLowerCase(), messageId: v.messageId.toLowerCase(), ...checkLimits(v), ...checkPart(v) };
+}
+
+function checkPart(v: Record<string, unknown>): Pick<SpecAgentChatRequest, 'part'> {
+  if (v.part === undefined) return {};
+  if (typeof v.part !== 'number' || !Number.isInteger(v.part) || v.part < 1 || v.part > SPEC_AGENT_CHAT_PARTS_MAX) throw new TypeError('part must be a whole number from 1 to 1,000');
+  return { part: v.part };
 }
 
 /** A place inside a repository: never one that leads out of it. */
@@ -342,6 +367,8 @@ export function checkSpecAgentChatRequest(value: unknown): SpecAgentChatRequest 
   const helpers = v.helpers === undefined ? undefined : checkSpecAgentChatHelpers(v.helpers);
   if (helpers && !mcp) throw new TypeError('helpers need mcp');
   if (helpers && reads) throw new TypeError('helpers and reads do not go together');
+  const part = checkPart(v);
+  if (part.part !== undefined && reads) throw new TypeError('part and reads do not go together');
   return {
     chatId: v.chatId.toLowerCase(),
     messageId: v.messageId.toLowerCase(),
@@ -358,6 +385,7 @@ export function checkSpecAgentChatRequest(value: unknown): SpecAgentChatRequest 
     ...(v.idleMs !== undefined ? { idleMs: v.idleMs as number } : {}),
     ...(v.fresh === true ? { fresh: true as const } : {}),
     ...(helpers ? { helpers } : {}),
+    ...part,
   };
 }
 
@@ -367,15 +395,17 @@ export function specAgentChatEventOf(value: unknown): SpecAgentChatEvent | null 
   if (!v || typeof v !== 'object') return null;
   const e = v as Partial<SpecAgentChatEvent>;
   if (typeof e.chatId !== 'string' || typeof e.messageId !== 'string' || typeof e.seq !== 'number') return null;
+  if (e.part !== undefined && typeof e.part !== 'number') return null;
+  const ofPart = e.part === undefined ? {} : { part: e.part };
   if (e.kind === 'step' || e.kind === 'todo') {
-    const base = { chatId: e.chatId, messageId: e.messageId, kind: e.kind, seq: e.seq };
+    const base = { chatId: e.chatId, messageId: e.messageId, kind: e.kind, seq: e.seq, ...ofPart };
     const step = e.kind === 'step' ? specAgentChatStepOf(e.step) : null;
     const todo = e.kind === 'todo' ? specAgentChatTodoOf(e.todo) : null;
     return step ? { ...base, step } : todo ? { ...base, todo } : null;
   }
   if (e.kind === 'helper') {
     const helper = specAgentChatHelperOf(e.helper);
-    return helper ? { chatId: e.chatId, messageId: e.messageId, kind: e.kind, seq: e.seq, helper } : null;
+    return helper ? { chatId: e.chatId, messageId: e.messageId, kind: e.kind, seq: e.seq, ...ofPart, helper } : null;
   }
   if (e.kind !== 'delta' && e.kind !== 'rewind' && e.kind !== 'usage' && e.kind !== 'done' && e.kind !== 'error') return null;
   if (e.text !== undefined && typeof e.text !== 'string') return null;
@@ -470,6 +500,8 @@ export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = [
   'write_programme_week',
   // LRN-3: what an automation's next run has to know (its run, or a person who goes on with its chat)
   'note_for_next_run',
+  // SOU-1: what people promised and no code does (an answer of a long recovery run alone)
+  'note_only_on_paper',
   // LRN-4: what a night of Improve our skills found, and what it proposes for a person to decide
   'note_learning_patterns',
   'propose_improvement',

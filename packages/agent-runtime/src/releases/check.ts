@@ -8,8 +8,9 @@ import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { checkPackage, WAITS_FOR_A_PERSON } from '@nexgile/agent-spec/check'
 import type { OpenPackage } from '@nexgile/agent-spec/files'
 import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
+import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { MAIL_KINDS, type MailKind } from '@nexgile/agent-spec/mails'
-import { type Agent, type AgentPackage, agentsOfTeam, modelLabelsOf, needsApproval, OWN_KINDS, type Read, walkSteps } from '@nexgile/agent-spec/schema'
+import { type Agent, type AgentPackage, agentsOfTeam, modelLabelsOf, needsApproval, OWN_KINDS, type Read, walkSteps, type Workbench } from '@nexgile/agent-spec/schema'
 import { linksFiles, movesFiles } from '@nexgile/agent-spec/places'
 import { filesBeside } from '@nexgile/agent-spec/skills'
 import { levelsOf, otherCalls } from '@nexgile/agent-spec/others'
@@ -69,6 +70,9 @@ export function modelsOf(pkg: AgentPackage): { needed: string[]; reserves: strin
   return { needed: [...needed].sort(), reserves: [...new Set(reserves)].sort() }
 }
 
+/** Whether it names the topics that its agents speak about alone. The model `judge` sorts the texts, or the search by meaning, so an area needs one of the two. */
+export const sortsTopics = ({ manifest }: Pick<AgentPackage, 'manifest'>): boolean => manifest.content_rules?.only_topics !== undefined
+
 /**
  * The agents whose answers come from this role, or for whom it stands in, and that cannot do their work with a model that calls no tools: they read, act, ask
  * a rule or another agent, remember, open a skill or a file, calculate, or write files. All of these are tools for a model.
@@ -106,10 +110,13 @@ export const codeOf = ({ python, javascript, agents }: Pick<AgentPackage, 'pytho
 /** No name of the list `features`: a setting of its own, `areas.<id>.files.links`. */
 export const FILE_LINKS = 'files.links'
 
-/** What has to be written to the area in the settings, so that these parts are on. */
+/** How somebody turns these parts on. Links of files are no part of their own, and stand in the settings file alone. */
 export function onWith(names: readonly string[]): string {
   const parts = names.filter((name) => name !== FILE_LINKS)
-  return [...(parts.length > 0 ? [`"features: [${parts.join(', ')}]"`] : []), ...(names.includes(FILE_LINKS) ? ['"files: { links: { minutes: 10 } }"'] : [])].join(' and ')
+  return [
+    ...(parts.length > 0 ? [howToTurnOn(parts)] : []),
+    ...(names.includes(FILE_LINKS) ? ['Whoever runs the Runtime writes "files: { links: { minutes: 10 } }" to the area in its settings file.'] : []),
+  ].join(' ')
 }
 
 /**
@@ -119,14 +126,16 @@ export function onWith(names: readonly string[]): string {
 const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = {
   // the sentences of an answer are held against what was read (docs/agents/sources-of-answers.md)
   answer_sources: (pkg) => holdsSentences(pkg),
+  // its agents speak about their topics alone, or nobody asks them with a text without sense (docs/agents/only-these-topics.md)
+  organization_rules: (pkg) => sortsTopics(pkg) || pkg.manifest.content_rules?.sense !== undefined,
   // it asks agents of other platforms
   a2a: ({ connections }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'a2a'),
   // its reads compare what the question means, and not only its words, or search in a knowledge base of the area
   knowledge: ({ reads, connections }) => Object.values(reads).some(isByMeaning) || Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'knowledge'),
   // it asks the facts out of the documents of a knowledge base (docs/agents/knowledge-facts.md)
   knowledge_facts: ({ reads }) => Object.values(reads).some(({ call }) => 'ask_facts' in call),
-  // a ready connection, or a call that sends XML or reads something else than JSON (docs/agents/xml.md)
-  connections: ({ connections, reads, actions }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'app') || [...Object.values(reads), ...Object.values(actions)].some(({ call }) => 'xml' in call || 'soap' in call || ('answer' in call && call.answer?.kind !== 'file')),
+  // a ready connection, a server of Git repositories, or a call that sends XML or reads something else than JSON (docs/agents/xml.md)
+  connections: ({ connections, reads, actions }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'app' || kind === 'git') || [...Object.values(reads), ...Object.values(actions)].some(({ call }) => 'xml' in call || 'soap' in call || ('answer' in call && call.answer?.kind !== 'file')),
   // it uses flows or agents of other packages, lets others use its own, or has a team of more than two levels (docs/agents/other-packages.md)
   flows: (pkg) => usesOthers(pkg),
   // its steps or its agents write files (docs/agents/written-files.md), or a system gets one or gives one (docs/agents/http.md#files)
@@ -135,13 +144,20 @@ const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = 
   [FILE_LINKS]: ({ reads, actions }) => [...Object.values(reads), ...Object.values(actions)].some(linksFiles),
   // its agents work on a computer of their own (docs/agents/computer.md)
   computers: (pkg) => usesComputers(pkg),
+  // TOL-5: no area can turn this on until the Runtime itself puts repositories onto a workbench
+  repositories: (pkg) => benchesOf(pkg).some(({ repositories }) => repositories !== undefined),
+  // its agents work with a shell and files on one (docs/agents/workbench.md)
+  workbench: (pkg) => usesWorkbenches(pkg),
   // nobody could look at what they keep, or put it right
   memory: ({ workflows }) => Object.values(workflows).some(({ kept }) => kept !== undefined),
   // without it nobody has said which connection has a label, or how far an agent may go
   models: ({ agents }) => Object.values(agents).some((agent) => agent.model_labels !== undefined || agent.temperature !== undefined || agent.top_p !== undefined),
   // its agents ask about tables in plain language (docs/agents/questions.md)
   questions: ({ reads }) => Object.values(reads).some(({ call }) => 'question' in call),
-  sealed_box: (pkg) => codeOf(pkg) !== null,
+  // nobody would see the tries, or could stop them (docs/agents/tries.md)
+  schedules: ({ workflows }) => Object.values(workflows).some(({ triggers }) => triggers.some((trigger) => 'try_again' in trigger && trigger.try_again !== undefined)),
+  // a workbench is a sealed box too, whose image and whose limits are others
+  sealed_box: (pkg) => codeOf(pkg) !== null || usesWorkbenches(pkg),
 }
 const usesOthers = (pkg: AgentPackage): boolean =>
   otherCalls(pkg).length > 0 || [...Object.values(pkg.workflows), ...Object.values(pkg.agents)].some(({ open_to }) => open_to !== undefined) || Object.keys(pkg.agents).some((id) => levelsOf(pkg.agents, id) > 2)
@@ -162,6 +178,12 @@ function usesComputers({ workflows }: Pick<AgentPackage, 'workflows'>): boolean 
   for (const workflow of Object.values(workflows)) walkSteps(workflow, ({ kind }) => void (found ||= kind === 'computer'))
   return found
 }
+function benchesOf({ agents, workflows }: Pick<AgentPackage, 'agents' | 'workflows'>): Workbench[] {
+  const found = Object.values(agents).flatMap(({ workbench }) => workbench ?? [])
+  for (const workflow of Object.values(workflows)) walkSteps(workflow, (step) => void (step.kind === 'workbench' && found.push(step.workbench)))
+  return found
+}
+const usesWorkbenches = (pkg: Pick<AgentPackage, 'agents' | 'workflows'>): boolean => benchesOf(pkg).length > 0
 export const featuresOf = (pkg: AgentPackage): string[] => Object.entries(NEEDS_FEATURE).flatMap(([name, needs]) => (needs(pkg) ? [name] : []))
 
 /** Whether this read asks the index of the documents (docs/agents/search.md). */

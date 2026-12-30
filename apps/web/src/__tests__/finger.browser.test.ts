@@ -169,4 +169,31 @@ describe.skipIf(typeof browser === 'string')('a finger on a computer with a touc
       expect(await said(page)).toStartWith('taken moved up')
     })
   }, 60_000)
+
+  test('a mouse with something in its hand marks no words on its way, and lets go of those that were marked', async () => {
+    await open({}, async (page) => {
+      const marked = () => page.evaluate(() => getSelection()!.toString())
+      const over = async (fromY: number) => {
+        await page.mouse.move(20, fromY)
+        await page.mouse.down()
+        await page.mouse.move(60, fromY + 20, { steps: 4 })
+        await page.mouse.move(300, 330, { steps: 8 })
+      }
+      // Words that nobody takes are marked as ever
+      await over(230)
+      await page.mouse.up()
+      expect(await marked()).toContain('Below')
+      expect(await said(page)).toBe('')
+
+      await over(172)
+      expect(await marked()).toBe('')
+      await page.mouse.up()
+      expect(await marked()).toBe('')
+      expect(await said(page)).toBe('taken moved up')
+
+      await over(230)
+      await page.mouse.up()
+      expect(await marked()).toContain('Below')
+    })
+  })
 })

@@ -35,7 +35,10 @@ export async function startMeasuring(env: JudgeEnv, tx: OrgTx, by: Writer, proje
   const place = (await placesOf(env, tx)).find((one) => one.runtimeId === runtimeId && one.area === area)
   if (role !== null && place?.roles && !place.roles.includes(role)) throw conflict('model_unknown', `This area has no model for the role "${role}", which judges here. Its administrator names one in the settings of the Runtime.`, { role })
   const { orderId } = await makeOrder(env, tx, by, {
-    do: 'judge', runtimeId, projectId, version: project.version, area, judge: file, times, answers: answers.map(({ id: answerId, text, ...more }) => ({ id: answerId, answer: text, ...more })),
+    do: 'judge', runtimeId, projectId, version: project.version, area, judge: file, times, answers: answers.map(({ id: answerId, text, facts, talk, calls, searches, ...more }) => {
+      const seen = Object.fromEntries(Object.entries({ facts, talk, calls, searches }).filter(([, one]) => one !== undefined))
+      return { id: answerId, answer: text, ...more, ...(Object.keys(seen).length > 0 && { seen }) }
+    }),
   })
   await db.insertMeasurement(tx, of, { id: orderId, version, projectId, runtime: place?.name ?? '-', area, times, answers: answers.length, userId: by.userId, at: new Date(env.now()) }, L.measurements)
   await record(env, tx, by, 'studio.judge.measured', id, { measurementId: orderId, projectId, version, answers: answers.length, times })

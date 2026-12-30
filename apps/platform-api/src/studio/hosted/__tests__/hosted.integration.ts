@@ -8,6 +8,7 @@ import { FlagService } from '../../../flags/flags.ts'
 import { dbFlagSource } from '../../../flags/store.ts'
 import type { MockHostOp } from '../../../modules/runners/providers/mock-host.ts'
 import type { RunnerHostErrorCode } from '../../../modules/runners/providers/runner-host.ts'
+import { through } from '../../../../test/helpers/through.ts'
 import { stepTrial, watchTrials } from '../jobs.ts'
 import { TRIAL_RUNTIME_NAME } from '../service.ts'
 import { AFTER_END_MS, DAY, GIVE_UP_MS, workOnTrial } from '../steps.ts'
@@ -286,7 +287,7 @@ describe('the end', () => {
     const { org_id: orgId } = await rowOf(id)
     await w.t.admin`update studio_trials set state = 'ending', ended_why = 'asked', next_at = ${new Date(w.clock.now)} where id = ${id}`
     await all.run(id, 'ended')
-    const late = { orgId, trialId: id, machineId: Bun.randomUUIDv7(), secret: '{"door":"d","models":"m","code":null}', env: {} }
+    const late = { orgId, spaceId: id, machineId: Bun.randomUUIDv7(), secret: '{"door":"d","models":"m","code":null}', env: {} }
     await env.machines.makeSpace(late)
     await env.machines.make(late)
     expect(all.left().length).toBeGreaterThan(0)
@@ -380,7 +381,7 @@ describe('what goes wrong', () => {
   test('a machine that belongs to no trial is deleted, and those of the trials are not', async () => {
     const { env, host } = all
     const id = await all.ready()
-    const strange = { orgId: all.c.orgA.id, trialId: Bun.randomUUIDv7(), machineId: Bun.randomUUIDv7(), secret: '{"door":"d","models":"m","code":null}', env: {} }
+    const strange = { orgId: all.c.orgA.id, spaceId: Bun.randomUUIDv7(), machineId: Bun.randomUUIDv7(), secret: '{"door":"d","models":"m","code":null}', env: {} }
     await env.machines.makeSpace(strange)
     await env.machines.make(strange)
     expect(host.sandboxes.size).toBe(2)
@@ -405,6 +406,7 @@ describe('what goes wrong', () => {
     const pick = <T>(from: readonly T[]): T => from[random(from.length)]!
     const told: string[] = []
     let left = 0
+    let worked = 0
     for (let n = 0; n < 50; n++) {
       // the next minute, in which the people may press again
       w.clock.now += MINUTE
@@ -415,31 +417,30 @@ describe('what goes wrong', () => {
       // a program that is stopped in the middle: from then on it reaches neither the place nor the database
       let calls = 0
       let isStopped = false
-      const alive = <T extends object>(what: T): T =>
-        new Proxy(what, {
-          get(target, name) {
-            const value = Reflect.get(target, name)
-            if (typeof value !== 'function') return value
-            return async (...args: unknown[]) => {
-              if (isStopped) throw new Error('this program was stopped')
-              const isMoment = what === env.machines && calls++ === moment
-              if (isMoment && way === 'stops before') isStopped = true
-              if (isStopped) throw new Error('this program was stopped')
-              const answer = await value.apply(target, args)
-              if (isMoment && way === 'stops after') isStopped = true
-              if (isMoment && way === 'crashes') for (const name of host.sandboxes.keys()) host.crash(name)
-              if (isMoment && way === 'is ended') await w.call(c.members.A.owner, 'POST', `/api/v1/orgs/${c.orgA.id}/studio/trial/end`, { trialId: id })
-              return answer
-            }
+      const alive = <T extends object>(what: T, except: readonly (keyof T)[] = []): T =>
+        through(
+          what,
+          async (call) => {
+            if (isStopped) throw new Error('this program was stopped')
+            const isMoment = what === env.machines && calls++ === moment
+            if (isMoment && way === 'stops before') isStopped = true
+            if (isStopped) throw new Error('this program was stopped')
+            const answer = await call()
+            if (isMoment && way === 'stops after') isStopped = true
+            if (isMoment && way === 'crashes') for (const name of host.sandboxes.keys()) host.crash(name)
+            if (isMoment && way === 'is ended') await w.call(c.members.A.owner, 'POST', `/api/v1/orgs/${c.orgA.id}/studio/trial/end`, { trialId: id })
+            if (isStopped) throw new Error('this program was stopped')
+            return answer
           },
-        })
+          except,
+        )
       if (way === 'fails') host.failNext(op, pick(CODES), 1)
       if (way === 'fails often') for (let more = 0; more < 4; more++) host.failNext(pick(OPS), pick(CODES), 1 + random(3))
       if (way === 'hangs') host.hang(op)
-      const first = all.another({ machines: alive({ ...env.machines, refOf: env.machines.refOf }), db: alive(env.db) as typeof env.db })
+      const first = all.another({ machines: alive(env.machines, ['refOf']), db: alive(env.db) })
       // the first program, until it is stopped or the trial is ready or over
       for (let turn = 0; turn < 40 && !isStopped && !['ready', 'ended'].includes((await rowOf(id)).state); turn++) {
-        await workOnTrial(first, id, 0).catch(() => null)
+        if ((await workOnTrial(first, id, 0).catch(() => null)) !== null) worked++
         if (way === 'hangs') host.hang(op, false)
         w.clock.now = Math.max(w.clock.now, (await rowOf(id)).next_at?.getTime() ?? 0)
         await Bun.sleep(1)
@@ -456,6 +457,8 @@ describe('what goes wrong', () => {
     }
     if (left > 0) console.log(`seed ${seed}\n${told.join('\n')}`)
     expect(left).toBe(0)
+    // the program that is broken did its part, and was not stopped by the test itself
+    expect(worked).toBeGreaterThan(100)
   }, 180_000)
 })
 

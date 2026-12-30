@@ -27,6 +27,8 @@
  *   bun run admin oauth enable-client --client <client id> --reason "<text>" --operator <email>
  *   bun run admin knowledge reconvert --org <slug> | --all [--yes]
  *   bun run admin studio test-runtime [--org <slug>] | --runtime <id> | --off --reason "<text>" --operator <email>
+ *   bun run admin studio parts [--org <slug>] [--part <part>]
+ *   bun run admin studio open|close <part>|all --org <slug> | --environment <env> | --everybody --reason "<text>" --operator <email>
  *   bun run admin subprocessors list
  *   bun run admin subprocessors notify --provider "<name>" --purpose "<what it does>" --starts <YYYY-MM-DD> --operator <email> [--send]
  *
@@ -55,7 +57,10 @@
  * knowledge files an older converter read, then queues the job that reads them again in the organisation; with `--all`
  * it only counts, until `--yes` is there too. `studio test-runtime` (STU-10, studio/runtimes/ours.ts, docs/agents/try-a-draft.md) prints which
  * Runtime of ours every organisation may try its drafts in, and with `--org` the ids of the Runtimes there; with `--runtime` it is this one, which has to be paired and have areas for tests only,
- * and with `--off` none. Both write `admin.studio_test_runtime_changed`. `subprocessors notify` (OPS-14, legal/subprocessor-list.ts, docs/legal/publishing.md) tells the
+ * and with `--off` none. Both write `admin.studio_test_runtime_changed`. `studio parts` (RDY-1, studio/parts/operators.ts, docs/runbooks/kill-switches.md)
+ * lists the new parts of Studio: for how many organisations each is open, how many use it and how many ask for it; with `--org` or `--part` who has it, who
+ * turned it and why. `studio open` opens one, or `all`, for an organisation, an environment or everybody, whose Owners and Admins turn it on then, and tells
+ * those who had asked; `studio close` takes that back. They change the rules of `studio.gaps.<part>`, with the same rows as `flags set`. `subprocessors notify` (OPS-14, legal/subprocessor-list.ts, docs/legal/publishing.md) tells the
  * confirmed addresses of the subprocessor-change list that a new provider starts processing customer data on
  * `--starts`, which must be at least 30 days away; without `--send` it only says how many addresses would be told. It
  * writes `legal.subprocessor_notice_sent`, and the same provider and date are never sent twice. `subprocessors list`
@@ -65,7 +70,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { Db } from '@nexgile/db'
-import { isFlagKey, type FlagKey } from '@nexgile/platform-client'
+import { isFlagKey, STUDIO_GAPS_GROUPS, type FlagKey, type StudioGapsGroup } from '@nexgile/platform-client'
 import { createAuditSink } from '../audit/sink.ts'
 import { dbAuthorizer } from '../authz/authorize.ts'
 import {
@@ -94,6 +99,7 @@ import { BREACH_DATA_KINDS, BreachNoticeOrgNotFound, INCIDENT_REFERENCE, sendBre
 import { KNOWLEDGE_CONVERTER_VERSION } from '../knowledge/reading-report.ts'
 import { planReconvert, RECONVERT_BATCH, ReconvertOrgNotFound, startReconvert } from '../knowledge/reconvert.ts'
 import { changeClient } from '../modules/oauth/grants.ts'
+import { changeReach, describeParts, describeWho, isPart, tellThoseWhoAsked, whoHasWhat, type PartReach } from '../studio/parts/operators.ts'
 import { markedRuntimes, setTestRuntime, TestRuntimeError } from '../studio/runtimes/ours.ts'
 import { HandOverRefused, handOverPrivateArea, listPrivateAreas } from '../specs/private-areas/hand-over.ts'
 import { checkStartDate, describeList, sendNotice, SubprocessorNoticeError } from '../legal/subprocessor-list.ts'
@@ -126,6 +132,8 @@ export const ADMIN_USAGE = `Usage: bun run admin <command>
   oauth enable-client --client <client id> --reason "<text>" --operator <email>
   knowledge reconvert --org <slug> | --all [--yes]
   studio test-runtime [--org <slug>] | --runtime <id> | --off --reason "<text>" --operator <email>
+  studio parts [--org <slug>] [--part <part>]
+  studio open|close <part>|all --org <slug> | --environment <env> | --everybody --reason "<text>" --operator <email>
   subprocessors list
   subprocessors notify --provider "<name>" --purpose "<what it does>" --starts <YYYY-MM-DD> --operator <email> [--send]`
 
@@ -166,6 +174,9 @@ export type AdminCommand =
   | { kind: 'oauth.revoke-client'; clientId: string; disable: boolean; reason: string; operator: string }
   | { kind: 'oauth.enable-client'; clientId: string; reason: string; operator: string }
   | { kind: 'knowledge.reconvert'; org: string | null; yes: boolean }
+  | { kind: 'studio.parts'; org: string | null; part: StudioGapsGroup | null }
+  /** `reach` null: the organisations of `orgs`. */
+  | { kind: 'studio.open'; isOpen: boolean; parts: readonly StudioGapsGroup[]; orgs: string[]; reach: PartReach | null; reason: string; operator: string }
   | { kind: 'studio.test-runtime'; org: string | null; change: { runtimeId: string | null; reason: string; operator: string } | null }
   | { kind: 'subprocessors.list' }
   | { kind: 'subprocessors.notify'; provider: string; purpose: string; startsOn: string; operator: string; send: boolean }
@@ -454,7 +465,27 @@ export function parseAdminArgs(argv: readonly string[]): AdminCommand {
     return command === 'revoke-client' ? { kind: 'oauth.revoke-client', clientId, disable: o.flags.has('disable'), reason, operator } : { kind: 'oauth.enable-client', clientId, reason, operator }
   }
   if (area === 'studio') {
-    if (command !== 'test-runtime') throw new AdminUsageError(command ? `unknown studio command "${command.slice(0, 40)}"` : 'name a studio command (test-runtime)')
+    if (command === 'parts') {
+      const o = readOptions(rest, { org: 'one', part: 'one' })
+      if (o.positional.length > 0) throw new AdminUsageError('studio parts takes no arguments besides --org and --part')
+      const part = o.one.get('part')
+      return { kind: 'studio.parts', org: o.one.get('org')?.trim().toLowerCase() ?? null, part: part === undefined ? null : requirePart(part) }
+    }
+    if (command === 'open' || command === 'close') {
+      const o = readOptions(rest, { org: 'many', environment: 'one', everybody: 'flag', reason: 'one', operator: 'one' })
+      const [said] = o.positional
+      if (o.positional.length !== 1 || !said) throw new AdminUsageError(`studio ${command} needs one part, or all (studio parts shows them)`)
+      const parts = said === 'all' ? STUDIO_GAPS_GROUPS : [requirePart(said)]
+      const orgs = o.many.get('org') ?? []
+      const environment = o.one.get('environment')
+      if ([orgs.length > 0, environment !== undefined, o.flags.has('everybody')].filter(Boolean).length !== 1) throw new AdminUsageError(`studio ${command} needs one of --org <slug>, --environment <env> and --everybody`)
+      if (environment !== undefined && !(FLAG_ENVIRONMENTS as readonly string[]).includes(environment)) throw new AdminUsageError(`--environment is one of ${FLAG_ENVIRONMENTS.join(', ')}`)
+      return {
+        kind: 'studio.open', isOpen: command === 'open', parts, orgs, reach: environment !== undefined ? { environment: environment as FlagEnvironment } : orgs.length > 0 ? null : { everybody: true },
+        reason: requireReason(o.one), operator: requireOperator(o.one),
+      }
+    }
+    if (command !== 'test-runtime') throw new AdminUsageError(command ? `unknown studio command "${command.slice(0, 40)}"` : 'name a studio command (test-runtime, parts, open, close)')
     const o = readOptions(rest, { org: 'one', runtime: 'one', off: 'flag', reason: 'one', operator: 'one' })
     if (o.positional.length > 0) throw new AdminUsageError('studio test-runtime takes options only')
     const org = o.one.get('org')?.trim().toLowerCase() ?? null
@@ -478,6 +509,12 @@ export function parseAdminArgs(argv: readonly string[]): AdminCommand {
     return { kind: 'abuse.list', org: org === undefined ? null : org.trim().toLowerCase(), since, limit: limit ? Number(limit) : ABUSE_LIST_DEFAULT_LIMIT }
   }
   throw new AdminUsageError(area ? `unknown area "${area.slice(0, 40)}" (flags, beta, suspend, unsuspend, abuse, delete, restore, breach-notice, knowledge, oauth or studio)` : 'name an area: flags, beta, suspend, unsuspend, abuse, delete, restore, breach-notice, knowledge, oauth or studio')
+}
+
+function requirePart(value: string): StudioGapsGroup {
+  const part = value.trim().toLowerCase().replace(/^studio\.gaps\./, '')
+  if (!isPart(part)) throw new AdminUsageError(`unknown part "${value.slice(0, 40)}" (one of ${STUDIO_GAPS_GROUPS.join(', ')})`)
+  return part
 }
 
 /** The rules after a `flags set`: the stored ones (or `{ enabled: true }`) with the changes applied. */
@@ -512,9 +549,17 @@ export function describeRules(def: FlagDefinition, rules: FlagRules | undefined,
   if (!rules.enabled) return 'OFF everywhere (enabled false)'
   if (rules.environments && !rules.environments.includes(env)) return `OFF in ${env} (environments: ${rules.environments.join(', ')})`
   const parts: string[] = []
+  const { open } = rules
+  if (open?.everybody || open?.environments?.includes(env)) parts.push('open for every organisation')
+  if (open?.orgs?.length) parts.push(`open for ${open.orgs.length} named organisation(s)`)
   if (rules.denyOrgs?.length) parts.push(`off for ${rules.denyOrgs.length} denied organisation(s)`)
   if (rules.allowUsers?.length) parts.push(`on for ${rules.allowUsers.length} person(s)`)
   if (rules.allowOrgs?.length) parts.push(`on for ${rules.allowOrgs.length} allowed organisation(s)`)
+  for (const [place, rule] of Object.entries(rules.places ?? {})) {
+    const ids = Object.values(rule.orgs ?? {})
+    const [on, tried] = [ids.filter((o) => !o.isTry).length, ids.filter((o) => o.isTry).length]
+    parts.push(`${place}: ${[rule.everybody ? 'on for everyone' : on > 0 ? `on for ${on} organisation(s)` : '', tried > 0 ? 'tried in one' : ''].filter(Boolean).join(', ')}`)
+  }
   if (rules.percent !== undefined) parts.push(rules.percent >= 100 ? 'on for everyone (percent 100)' : `on for ${rules.percent}% of organisations`)
   const everyoneElse = evaluate(def, rules, env, {}) ? 'on' : 'off'
   parts.push(`${everyoneElse} otherwise${rules.percent === undefined || rules.percent < 100 ? ` (default ${def.defaultOn ? 'on' : 'off'})` : ''}`)
@@ -898,6 +943,30 @@ async function execute(cmd: AdminCommand, db: Db, config: PlatformConfig, logger
       if (r.isChanged) logger.info('The test Runtime for every organisation was changed', { event: 'studio.test_runtime_changed', runtime_id: runtimeId })
       if (!r.isChanged) io.out(runtimeId ? `Runtime ${runtimeId} is marked already; nothing was changed` : 'no Runtime is marked; nothing was changed')
       else io.out(runtimeId ? `every organisation may try its drafts in "${r.name}" of ${r.organization} now` : 'no organisation can try drafts in our Runtime any more; tries that run there end within five minutes')
+      return 0
+    }
+    case 'studio.parts': {
+      const [orgId = null] = await resolveOrgs(db, cmd.org === null ? [] : [cmd.org])
+      const found = await whoHasWhat(db, env, logger, { orgId, part: cmd.part })
+      for (const line of cmd.org === null && cmd.part === null ? describeParts(found) : describeWho(found, cmd.org !== null)) io.out(line)
+      if (cmd.part !== null && cmd.org === null) io.out(describeParts(found).join('\n') || 'there is no organisation')
+      return 0
+    }
+    case 'studio.open': {
+      // studio.part.opened carries no sensitive data, so its email is never encrypted (notify.ts encrypts only sensitive types).
+      const notifier = createNotifier({
+        authorizer: dbAuthorizer(db),
+        encryptForOrg: () => Promise.reject(new Error('admin: no notice of an opened part is encrypted')),
+        ...(now ? { now: () => now().getTime() } : {}),
+      })
+      const deps = { db, audit, notifier, logger, env, operator: cmd.operator, reason: cmd.reason, ...(now ? { now } : {}) }
+      const reach = cmd.reach ?? { orgs: await resolveOrgs(db, cmd.orgs) }
+      const [is, was] = cmd.isOpen ? ['open', 'opened'] : ['closed', 'closed']
+      for (const part of cmd.parts) io.out(`${part}\t${(await changeReach(deps, part, cmd.isOpen, reach)) ? was : `was ${is} already; nothing was changed`}`)
+      if (!cmd.isOpen) return 0
+      const told = await tellThoseWhoAsked(deps)
+      if (told > 0) io.out(`${told} ${told === 1 ? 'request was' : 'requests were'} answered: whoever asked gets a notice and an email`)
+      io.out('The Owners and Admins turn it on now, under Settings, New parts of Studio. Studio itself has to be on for them too (studio.enabled).')
       return 0
     }
     case 'subprocessors.list': {

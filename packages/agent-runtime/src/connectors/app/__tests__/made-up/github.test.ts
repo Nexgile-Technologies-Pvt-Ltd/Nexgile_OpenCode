@@ -3,10 +3,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { createHash } from 'node:crypto'
 import { APPS } from '@nexgile/agent-connectors/all'
 import { attemptOf } from '@nexgile/agent-connectors/testing'
-import { DEV_GITHUB, type FakeApps, githubToken, startFakeApps } from '../../../../../../../infra/dev/fake-apps.ts'
+import { DEV_GITHUB, type FakeApps } from '../../../../../../../infra/dev/fake-apps.ts'
 import type { AskedForStart, JsonObject, ToolOutcome } from '../../../../contracts/index.ts'
-import { type AppConnector, createAppConnector } from '../../index.ts'
+import type { AppConnector } from '../../index.ts'
 import { deskTests } from './desk-tests.ts'
+import { place } from './github-world.ts'
 import { lineTo } from './line.ts'
 
 const MINUTE = 60_000
@@ -15,12 +16,15 @@ const FAILS = 'acme/shop#2'
 const issuesOf = (state: any): any[] => state.issues
 const issue = (state: any, ref: string) => issuesOf(state).find((one) => one.issue === ref)
 
+/** `github-own-server.test.ts` lets all of this run once more at a server of the company, which has no statuses of issues. */
+const HERE = place()
+
 describe('the common list', () => {
   deskTests({
-    app: 'github', service: 'github', secret: githubToken('eddie'), account: 'eddie', searchKnowsMs: 2 * MINUTE,
+    app: 'github', service: HERE.service, fields: HERE.fields, secret: HERE.token('eddie'), account: 'eddie', searchKnowsMs: 2 * MINUTE,
     async readsOnly(apps) {
-      await apps.do('github', 'rights', { issues: 'read' })
-      return githubToken('eddie')
+      await apps.do(HERE.service as 'github', 'rights', { issues: 'read' })
+      return HERE.token('eddie')
     },
     find: (words) => ['find-issues', { words, repos: [SHOP] }],
     oneMore: (title) => ['issue', { title, person: 'mia' }],
@@ -29,8 +33,8 @@ describe('the common list', () => {
     number: 'issue', writesDown: true,
     count: (state, title) => issuesOf(state).filter((one) => one.title === title).length,
     read: () => ['read-issue', { issue: 2, repo: SHOP }],
-    change: () => ['change-issue', { issue: 2, repo: SHOP, status: 'In review' }],
-    meddle: (apps) => apps.do('github', 'comment', { issue: FAILS, text: 'It is gone.' }),
+    change: () => ['change-issue', { issue: 2, repo: SHOP, ...(HERE.isOwn ? { title: 'It fails again' } : { status: 'In review' }) }],
+    meddle: (apps) => apps.do(HERE.service as 'github', 'comment', { issue: FAILS, text: 'It is gone.' }),
     holdsVersion: true,
     answer: (_, text) => ['write-comment', { issue: 2, repo: SHOP, text }],
     sentOut: (state) => issue(state, FAILS).comments.map((one: any) => one.body),
@@ -52,9 +56,9 @@ describe('only GitHub', () => {
   let count = 0
   const kept = new Map<string, JsonObject>()
   let connector: AppConnector
-  beforeAll(async () => { apps = await startFakeApps({ port: 0, now: () => time }) })
+  beforeAll(async () => { apps = await HERE.apps(() => time) })
   afterAll(() => apps.stop())
-  const as = (person: string, url = apps.url) => createAppConnector({ now: () => time, connectionOf: async () => ({ settings: { app: 'github', sign_in: 'key', made_up: url }, secret: githubToken(person) }) })
+  const as = (person: string, url = apps.url) => HERE.connector({ now: () => time, connectionOf: async () => ({ settings: { app: 'github', sign_in: 'key', made_up: url, fields: HERE.fields }, secret: HERE.token(person) }) })
   beforeEach(() => {
     time = START
     apps.reset()
@@ -102,15 +106,15 @@ describe('only GitHub', () => {
   describe('a new issue', () => {
     test('has everything that was given, and its text comes back as it was written', async () => {
       const text = '# Printers\n\nThe new ones are **here**.\n\n- [x] Laser 300\n- [ ] Ink 20\n\n| Floor | Count |\n| --- | ---: |\n| 2 | 4 |\n\n```ts\nconst a = 1\n```\n\nAsk [Mia](mention:mia).'
-      const made = await done(write('make-issue', { repo: SHOP, title: ' New printers ', text, kind: 'task', labels: ['Checkout', 'urgent'], assignees: ['@Mia'], milestone: 'summer', status: 'todo', parent: '#1', more: { field_501: 'Low', field_503: '3.5', field_504: '2027-04-02', field_505: ['West'] } }))
+      const made = await done(write('make-issue', { repo: SHOP, title: ' New printers ', text, kind: 'task', labels: ['Checkout', 'urgent'], assignees: ['@Mia'], milestone: 'summer', ...(!HERE.isOwn && { status: 'todo' }), parent: '#1', more: { field_501: 'Low', field_503: '3.5', field_504: '2027-04-02', field_505: ['West'] } }))
       expect(made).toEqual({ repo: SHOP, issue: 6, link: 'https://github.com/acme/shop/issues/6' })
-      expect(there('acme/shop#6')).toMatchObject({ title: 'New printers', text: text.replace('[Mia](mention:mia)', '@mia'), type: 'Task', labels: ['checkout', 'urgent'], assignees: ['mia'], milestone: 'Summer', status: 'Todo', parent: 'acme/shop#1' })
+      expect(there('acme/shop#6')).toMatchObject({ title: 'New printers', text: text.replace('[Mia](mention:mia)', '@mia'), type: 'Task', labels: ['checkout', 'urgent'], assignees: ['mia'], milestone: 'Summer', ...(!HERE.isOwn && { status: 'Todo' }), parent: 'acme/shop#1' })
       expect(await read('read-issue', { repo: SHOP, issue: 6 })).toMatchObject({ text: text.replace('[Mia](mention:mia)', '@mia'), parent: 'acme/shop#1', author: 'eddie', state: 'open' })
     })
     test('that names something that is not there is told what is there, before anything is made', async () => {
       const before = everything()
       for (const [input, words] of [
-        [{ labels: ['Checkuot'] }, /"Checkuot".*"bug", "checkout"/], [{ kind: 'Story' }, /"Bug", "Feature", "Task"/], [{ status: 'Doing' }, /"In progress"/], [{ milestone: 'Autumn' }, /"Spring", "Summer"/], [{ assignees: ['otto'] }, /"otto" cannot have an issue/],
+        [{ labels: ['Checkuot'] }, /"Checkuot".*"bug", "checkout"/], [{ kind: 'Story' }, /"Bug", "Feature", "Task"/], [{ status: 'Doing' }, HERE.isOwn ? /acme\/shop has none/ : /"In progress"/], [{ milestone: 'Autumn' }, /"Spring", "Summer"/], [{ assignees: ['otto'] }, /"otto" cannot have an issue/],
         [{ title: 'Two\nlines' }, /one line/], [{ title: 'x'.repeat(257) }, /256/], [{ parent: 'one' }, /"#12"/], [{ more: { field_501: 'Huge' } }, /Low/], [{ more: { field_504: 'tomorrow' } }, /has to be a day/], [{ text: 'Hello [Mia](mention:mia:smith)' }, /mention/],
       ] as Array<[JsonObject, RegExp]>) await refused(write('make-issue', { repo: SHOP, title: 'x', ...input }), words)
       await refused(write('make-issue', { repo: '../acme', title: 'x' }), /name of a repository/)
@@ -173,7 +177,7 @@ describe('only GitHub', () => {
       expect(everything()).toBe(before)
     })
     test('whose answer is lost is known by what is there, and not when a part of it is missing', async () => {
-      const wanted = { repo: SHOP, issue: 2, title: 'It fails', labels: ['urgent'], assignees: ['adam'], status: 'Done', more: { field_503: '8', field_505: ['West', 'Nord'], field_501: null } }
+      const wanted = { repo: SHOP, issue: 2, title: 'It fails', labels: ['urgent'], assignees: ['adam'], ...(!HERE.isOwn && { status: 'Done' }), more: { field_503: '8', field_505: ['West', 'Nord'], field_501: null } }
       expect(await lost('change-issue', wanted, 'PATCH')).toMatchObject({ kind: 'not_found' })
       // "field_501" is emptied with a call of its own, which did not come any more. Once more does the rest
       await done(write('change-issue', wanted))
@@ -244,7 +248,7 @@ describe('only GitHub', () => {
       await refused(connector.read(call('find-issues', { repos: Array.from({ length: 7 }, (_, at) => `acme/r${at}`) })), /at most 6/)
       await refused(connector.read(call('find-issues', { repos: [SHOP], query: 'label:bug) OR (repo:acme/payroll' })), /bracket/)
       await refused(connector.read(call('find-issues', { repos: [SHOP], query: 'label:"bug' })), /quotation/)
-      await refused(connector.read(call('find-issues', { repos: [SHOP], status: 'a "b"' })), /quotation/)
+      await refused(connector.read(call('find-issues', { repos: [SHOP], status: 'a "b"' })), HERE.isOwn ? /a GitHub Enterprise Server has none/ : /quotation/)
       expect(await titles({ repos: [SHOP], query: 'label:bug OR type:Feature', state: 'open' })).toEqual(['Pay with an invoice', 'A payment over 1,000 € fails', 'Payments for shops'])
       expect(await titles({ owner: 'acme', words: 'salaries' })).toEqual([])
       connector = as('olivia')
@@ -269,7 +273,7 @@ describe('only GitHub', () => {
       expect([(some.output as any[]).length, some.more]).toEqual([120, true])
     })
     test('too often in a minute waits as long as GitHub says', async () => {
-      for (let more = 0; more < 30; more++) expect((await fetch(`${apps.url}/api.github.com/search/issues?q=${encodeURIComponent('is:issue user:acme')}`, { headers: { authorization: `Bearer ${githubToken('eddie')}`, 'user-agent': 'test' } })).status).toBe(200)
+      for (let more = 0; more < 30; more++) expect((await fetch(`${apps.url}/${HERE.address('api.github.com')}/search/issues?q=${encodeURIComponent('is:issue user:acme')}`, { headers: { authorization: `Bearer ${HERE.token('eddie')}`, 'user-agent': 'test' } })).status).toBe(200)
       const before = performance.now()
       const outcome = await connector.read(call('find-issues', { owner: 'acme', words: 'one more' }, { timeoutMs: 5_000 }))
       expect(outcome).toMatchObject({ kind: 'refused', code: 'too_many_calls' })
@@ -436,9 +440,9 @@ describe('only GitHub', () => {
 
   test('an app that is installed signs in with its key, and sees the repositories that it was given', async () => {
     const { private_key: key } = await apps.do('github', 'app_key', {}) as { private_key: string }
-    connector = createAppConnector({ now: () => time, connectionOf: async () => ({ settings: { app: 'github', sign_in: { certificate: { client_id: DEV_GITHUB.clientId, user: DEV_GITHUB.installation } }, made_up: apps.url }, secret: key }) })
+    connector = HERE.connector({ now: () => time, connectionOf: async () => ({ settings: { app: 'github', sign_in: { certificate: { client_id: DEV_GITHUB.clientId, user: DEV_GITHUB.installation } }, made_up: apps.url, fields: HERE.fields }, secret: key }) })
     expect(await connector.account('office', 'mine', null)).toMatchObject({ ok: true, name: 'acme-agents' })
-    expect((await read<any[]>('find-repositories', {})).map((one) => one.repo).sort()).toEqual(['acme/handbook', 'acme/shop'])
+    expect((await read<any[]>('find-repositories', {})).map((one) => one.repo).sort()).toEqual(['acme/handbook', 'acme/shop', 'acme/tools'])
     // GitHub does not say which role an app has, and it may set labels
     expect(await lost('make-issue', { repo: SHOP, title: 'From the app', labels: ['bug'] }, 'POST')).toMatchObject({ kind: 'found', times: 1 })
     expect(there('acme/shop#6')).toMatchObject({ labels: ['bug'], by: DEV_GITHUB.login })

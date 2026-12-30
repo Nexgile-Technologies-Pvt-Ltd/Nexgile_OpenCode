@@ -4,7 +4,7 @@
  *
  * - `api.bitbucket.org/2.0`: the repositories of a workspace (with `q=project.key="…"`, pages by an opaque address), one
  *   repository, commits by their id or its beginning, the last commit of a path, comparisons (`diffstat`, `diff`, `merge-base`), a commit
- *   from a form (`src`), branches, pull requests with their comments, reviewers and merge checks, merging one at once or as a
+ *   from a form (`src`), branches, a repository made in a workspace or a project (BLD-8), pull requests with their comments, reviewers and merge checks, merging one at once or as a
  *   task, and build statuses;
  * - `bitbucket.org/<workspace>/<repository>.git`: the repositories themselves over Git's smart HTTP.
  *
@@ -158,7 +158,10 @@ export interface FakeBitbucketToken {
 export interface FakeBitbucketWorkspace {
   readonly slug: string
   project(key: string): void
+  /** Whether its members may make repositories (they may). */
+  refuseCreation(refused: boolean): void
   repository(slug: string, options?: { project?: string; private?: boolean; mainBranch?: string | null; scm?: 'git' | 'hg'; updatedAt?: Date }): FakeBitbucketRepository
+  names(): string[]
   removeRepository(slug: string): void
   /** `count` empty repositories `r-0001`, … */
   fill(count: number, project?: string): void
@@ -186,6 +189,7 @@ interface Held extends FakeBitbucketToken {
 }
 
 const READ = 'repository'
+// `repository:admin` brings no other along: whoever has it alone cannot read a repository
 const IMPLIED: Record<string, string[]> = { 'repository:write': [READ], pullrequest: [READ], 'pullrequest:write': ['pullrequest', 'repository:write', READ] }
 const error = (status: number, message: string, detail?: object): SourceAnswer => ({ status, body: { type: 'error', error: { message, ...(detail ? { detail } : {}) } } })
 const noRepository = (name: string) => error(404, `Repository ${name} not found`)
@@ -277,7 +281,7 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
     }
     return join(root, crypto.randomUUID())
   }
-  const workspaces = new Map<string, { slug: string; projects: Set<string>; repositories: Repository[] }>()
+  const workspaces = new Map<string, { slug: string; projects: Set<string>; repositories: Repository[]; closed: boolean }>()
   const tokens = new Map<string, Held>()
   let ids = 1000
   let tells = true
@@ -411,6 +415,7 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
       const sorted = mine.filter((r) => only === undefined || r.project === only).sort((a, b) => b.updatedAt - a.updatedAt)
       return listOf(request, sorted.map(repositoryJson))
     }
+    if (method === 'POST' && parts.length === 3) return makeRepository(token, parts[1], parts[2], JSON.parse(Buffer.from(request.body).toString()))
     const r = workspace?.repositories.find((x) => x.slug === parts[2]!.toLowerCase() || `{${x.id}}` === parts[2])
     if (!r || !sees(token, r)) return noRepository(`${parts[1]}/${parts[2]}`)
     const [area, id, sub, third, fourth] = parts.slice(3)
@@ -463,6 +468,15 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
       return common ? { status: 200, body: commitJson(r, common) } : error(404, `The source or destination could not be found for spec: ${id}.`)
     }
     if (area === 'src' && method === 'POST' && !id) return upload(request, r, token)
+    if (area === 'refs' && id === 'branches' && method === 'GET' && !sub) return listOf(request, Object.entries(r.git.branches()).map(([name, sha]) => ({ type: 'branch', name, target: commitJson(r, sha) })))
+    if (area === 'refs' && id === 'branches' && method === 'DELETE') {
+      const name = parts.slice(5).join('/')
+      const head = r.git.head(name)
+      if (!head) return error(404, `Branch "${name}" not found.`)
+      if (name === r.mainBranch || r.guarded.has(name)) return error(400, `Branch "${name}" cannot be deleted.`)
+      r.git.setRef(`refs/heads/${name}`, null, head)
+      return { status: 204, body: '' }
+    }
     if (area === 'refs' && id === 'branches' && method === 'POST') {
       const { name, target } = body()
       const sha = commitOf(r, String(target?.hash ?? ''))
@@ -498,7 +512,22 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
     const sha = r.git.write(branch, files, { message: field.message, parent, at: new Date(now()), author: { name: token.account.displayName, email: `${token.account.uuid.slice(1, -1)}@bots.bitbucket.org` } })
     if (!sha) return error(409, 'The parent is not the head of the branch.')
     r.updatedAt = now()
+    r.mainBranch ??= branch
     return { status: 201, headers: { location: `${apiOf(r)}/commit/${sha}` }, body: '' }
+  }
+
+  function makeRepository(token: Held, workspaceName: string, name: string, wanted: { is_private?: boolean; project?: { key: string } }): SourceAnswer {
+    const refused = lacks(token, 'repository:admin')
+    if (refused) return refused
+    const workspace = workspaces.get(workspaceName.toLowerCase())
+    const [own, project] = token.target.toLowerCase().split('/')
+    if (!workspace || (token.kind === 'person' ? !token.target.split(',').includes(workspace.slug) : own !== workspace.slug)) return error(404, `No workspace with identifier '${workspaceName}'.`)
+    const key = wanted.project?.key ?? [...workspace.projects][0] ?? 'MAIN'
+    if (token.kind === 'repository' || (token.kind === 'project' && project !== key.toLowerCase()) || workspace.closed) return error(403, 'You do not have permission to create repositories in this workspace.')
+    if (wanted.project && !workspace.projects.has(key)) return error(400, 'Bad request', { project: [`Project with key ${key} does not exist.`] })
+    if (workspace.repositories.some((r) => r.slug === name.toLowerCase())) return error(400, 'Repository with this Slug and Owner already exists.')
+    workspaceHandle(workspace.slug).repository(name.toLowerCase(), { mainBranch: null, private: wanted.is_private ?? true, project: key })
+    return { status: 200, body: repositoryJson(workspace.repositories.at(-1)!) }
   }
 
   // ── pull requests ────────────────────────────────────────────────────────
@@ -661,11 +690,12 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
 
   function workspaceHandle(slug: string): FakeBitbucketWorkspace {
     const name = slug.toLowerCase()
-    if (!workspaces.has(name)) workspaces.set(name, { slug: name, projects: new Set(), repositories: [] })
+    if (!workspaces.has(name)) workspaces.set(name, { slug: name, projects: new Set(), repositories: [], closed: false })
     const w = workspaces.get(name)!
     const handle: FakeBitbucketWorkspace = {
       slug: name,
       project: (key) => void w.projects.add(key),
+      refuseCreation: (refused) => void (w.closed = refused),
       repository(repositorySlug, o = {}) {
         const known = w.repositories.find((r) => r.slug === repositorySlug)
         if (known) return known
@@ -710,6 +740,7 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
         w.repositories.push(repo)
         return repo
       },
+      names: () => w.repositories.map((r) => r.slug),
       removeRepository(repositorySlug) {
         w.repositories = w.repositories.filter((r) => r.slug !== repositorySlug)
       },

@@ -19,12 +19,12 @@ The Runtime decides whether a program may run at all, and writes down that it di
 
 | What a program tries | What holds it | Shown by |
 | --- | --- | --- |
-| Send data of the case out, or call home | The box has no network: in Docker none at all (`NetworkMode: none`), in a cluster the network rule of the chart and no name service. Sites that a call names go through a pipe to the service, which looks at the name, the port and the address behind the name each time. Names that are not on the list are not even asked for, because a question to a name server can carry data | 17 attacks in `attacks.ts`, among them the internet over both versions, DNS, ICMP, raw packets, vsock and abstract sockets |
+| Send data of the case out, or call home | The box has no network: in Docker none at all (`NetworkMode: none`), in a cluster the network rule of the chart and no name service. A box in a cluster takes in no program and no file before it has seen from the inside that its network is closed. Sites that a call names go through a pipe to the service, which looks at the name, the port and the address behind the name each time. Names that are not on the list are not even asked for, because a question to a name server can carry data | 17 attacks in `attacks.ts`, among them the internet over both versions, DNS, ICMP, raw packets, vsock and abstract sockets, and the test in a cluster whose rule comes only after the box |
 | Reach the company's systems from the inside | As above. An address in the company's network is refused also when an allowed name leads there, and the address that was looked at is the one that is called | the test of the named sites |
 | Get the rights of the machine or the cloud | No address of the metadata service, no rights file of the cluster (`automountServiceAccountToken: false`), no socket of Docker, a user of its own without any capability, `no-new-privileges`, a file system that is only read | attacks on files and rights |
 | Break the kernel of the machine | **gVisor:** the program speaks to a kernel of its own, written in a safe language, and that one speaks to the machine with few calls. **Container without rights:** a list of allowed kernel calls that is shorter than Docker's own: no new name spaces, no `bpf`, `io_uring`, `userfaultfd`, `ptrace`, keys or modules. Code of an agent never runs in this second way | attacks on rights, in both ways |
 | See another call or another case | One box for one call. Its folder lies in memory and goes with it. Nothing is used twice, also not a warm box | the test that looks for files of the call before |
-| Take everything: processors, memory, disk, processes | Limits of the kernel around each box, a clock outside of it, folders with a size, a limit for boxes at the same time, and a line with an end | 17 attacks on limits |
+| Take everything: processors, memory, disk, processes | Limits of the kernel around each box, a clock outside of it, folders with a size, a limit for boxes at the same time, and a line with an end | 19 attacks on limits, two of them with memory that only the limit around the box sees |
 | Fill the log or the record | Output and files are counted by the service, and the box ends at the limit. What a program prints is in no log | attacks on limits |
 | Lie about its end | Whatever comes out of a box counts as written by the program. Each length is looked at before anything is kept, each name of a file is looked at, and a word that no box says ends the call as lost. The program that starts the others in the box cannot be read or written by them, but nothing relies on it | tests of the keeper, attack on the first program |
 | Trick the Runtime with a file that comes out | A name that leads out of the folder, a link, a pipe or a device never comes out. The Runtime treats each file as text from outside | tests of names and files |
@@ -33,7 +33,11 @@ The Runtime decides whether a program may run at all, and writes down that it di
 
 **The walls are tried where they stand.** At each start and every day, our own program tries 20 of these ways from the inside, on this machine, before other code runs. One that is open turns all code off, and the service says which one it was.
 
-**What the attacks have found so far.** Every pod gets a folder for memory that programs share, `/dev/shm`, with 64 MB beside its limits. It was open in a cluster and is closed now. No other of the ways was open, in none of the three places: a container without rights, gVisor in Docker, and gVisor in a cluster.
+**What the attacks have found so far.** Every pod gets a folder for memory that programs share, `/dev/shm`, with 64 MB beside its limits. It was open in a cluster and is closed now.
+
+In a cluster of kind on GitHub's machines, three attacks on the network came through ([#2110](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2110)). The network of that cluster writes the list of the pods that it closes at most once a second, and lets every other pod through, so a new box was open for up to a second. Now each box tries to reach the cluster itself and two places of the trial, and is ready only when nothing has come through for two seconds. When its network is still open after 30 seconds, the service runs no code and says why.
+
+No other of the ways was open, in none of the three places: a container without rights, gVisor in Docker, and gVisor in a cluster.
 
 **What if the service itself is taken over?** Whoever controls it is an administrator of its machine, or can make pods in its name space. That is why it is a program of its own: it has no address of the database, no secret of a system, no case, and the Runtime believes it no more than a box. In a cluster its rights end at the name space of the boxes.
 
@@ -57,6 +61,24 @@ An agent can open pages of allowed sites in a browser ([web.md](../agents/web.md
 
 **What is left.** A mistake in gVisor and in Chromium at the same time can open the box. Chromium comes from Debian with its security updates, so take each release. A site on the list learns which pages are opened and what is filled in on `forms`, also with a picture or an address that it makes up itself: name only sites that may know. A button that costs money and does not say so is not known as one. There is no sign-in and no card behind it, so nobody can be charged.
 
+## The browser that reads websites for a knowledge base
+
+A source of a knowledge base can open the pages of a website in a browser ([knowledge-bases.md](../agents/knowledge-bases.md#websites-that-need-their-scripts)). It is the same browser in the same box. It stays open for many pages of one source, and its box has less than the others: no line out at all. Whatever a page asks for is told to the Runtime, and the Runtime fetches it. Read on 30 December 2026 against `infra/agent-runtime/browser/read.ts`, `packages/agent-runtime/src/box/readers.ts` and `packages/agent-runtime/src/knowledge-sources/site.ts`.
+
+**Who attacks:** the page of the website, or somebody who can write on it: in a comment, a forum, an advertisement.
+
+| What a page tries | What holds it | Shown by |
+| --- | --- | --- |
+| Reach the network of the company through the Runtime, which can reach more than the box | The Runtime fetches only from the hosts of the source and those that its owner has named. A name that leads into the own network counts only for the website itself, and the metadata address of a cloud for nobody. Each new address of a redirect is held to the same rule | pages that ask for other hosts, numbers, ports and names that lead inside, and a made-up site that counts what arrived |
+| Change something at the website with the sign-in of the source | Only `GET` and a question in GraphQL are sent. A form, a beacon and every other method are not | the page that tries each of them |
+| Read the sign-in | The Runtime adds it after the box has asked, and it is in no answer to the box. A cookie that the site sets with its answer is in the browser of this one page, as in every browser, and gone with it | the test with a page behind a sign-in |
+| Send out what stands on another page, in the address of a picture or a script | Only to the hosts of the source and those that its owner has named, and `robots.txt` holds there too | the same pages |
+| Leave something for the next page | Each page has a context of its own, without cookies and storage of the one before. Scripts are kept for the next page only as the site has given them | the page that counts its visits |
+| Take all the memory, never come to an end, open windows, ask for a place, a camera or a file | A limit for each page. One that breaks ends its own browser, and the page beside it goes on in the other one | pages that try each of them |
+| Give an order to the model that reads it later, in words that a person does not see | Hidden words do not become text. What looks like an order is marked in the report, and the content checks of the area look at it when an agent finds it | the page with white words and words beside the screen |
+
+**What is left.** A host that the owner has named under **Scripts may come from here too** can change the text of the pages: name only those that the website itself trusts. Whoever sets a source of the area can also try a page, and so make the Runtime ask a public website for something. It is held to the same pace, two at a time, and stands in the record (`base.source_tried`).
+
 ## The computer that stays open
 
 An agent can work on [a computer of its own](../agents/computer.md): the same browser in the same box, open for the time of a step, with a sign-in and with acts that change something at a site. Everything of the part before holds for it too. Read on 29 December 2026 against `infra/agent-runtime/browser/computer.ts` and `packages/agent-runtime/src/box/computers.ts`.
@@ -75,10 +97,31 @@ An agent can work on [a computer of its own](../agents/computer.md): the same br
 
 **What is left.** Whoever is signed in can do with a mere address what the site allows with one. Addresses with words such as `delete` or `cancel` are asked about, others are not known. A page can have other pages of the list fetched ahead (speculation rules), and Chromium asks nobody in the browser about it: only the list at the service holds these, so no other site gets one. A page can guess that a program works on it. A text inside of a picture of a page is not read, so nothing hides it from the people who watch.
 
+## The workbench
+
+An agent can work on [a workbench](../agents/workbench.md): a box with a shell that stays open for the time of a step, in which it may install packages and start what it has written. Read on 30 December 2026 against `infra/agent-runtime/workbench`, `packages/agent-runtime/src/box/benches.ts` and `packages.ts`.
+
+**Who attacks:** a command. A model may have been talked into it by a file or a page, and a package from outside may bring a program that starts while it is installed.
+
+| What is tried | What holds it | Shown by |
+| --- | --- | --- |
+| Send the folder somewhere: to a site that is not on the list, by a question to a name server, by an address in numbers | The box has no network. A door inside of it asks the service for each line, and the service opens only an allowed name, at port 443, to an address outside of the company, and hears which name the program says when it begins to encrypt | 21 ways in `attacks.ts`, and the made-up web counts what arrived outside of the list: nothing |
+| Hide another host behind an allowed one | A line whose name inside is another one, is missing, or is hidden (ECH) is refused | three of these ways |
+| Bring data out in the name of a package | The mirror hears only names of packages on the list and of what they need. A file of a package is asked for only when the mirror has named it itself | the ways about packages, and the made-up mirror counts the names that it heard |
+| Load a package that nobody has allowed, also by its address or from another place | Only the door leads to the mirror, and it looks at each name. A file that a mirror keeps at another host needs this host on the list | the same ways |
+| Get the login of the mirror | Only the service has it. It is in no variable, no file and no process of the box | the way that looks for it |
+| Get rights, or break the kernel | As above, and gVisor alone. The kernel of gVisor lets a program do more than in the other boxes, such as giving a file another owner and sharing memory, because package managers need it. The kernel of the machine is asked for nothing more | the ways about rights |
+| Change the program that looks after the commands | It lies in the image, which is only read, and its memory is closed to the commands. What it says is believed for the text of an output, and for nothing else: what was reached and loaded, the service writes down itself | the ways about others and lies |
+| Take everything, or go on after the end of a command | Limits for memory, processes, disk and time, each with its own word in the answer. What a command leaves running without having said so ends with it | seven ways about limits |
+| See what another agent has left | One box for one step. A folder that goes on in another box is kept by the Runtime, encrypted | the neighbour that attacks |
+
+**What is left.** A mistake in gVisor can open the box. An allowed site hears everything that a command sends it, and the service does not read it: allow only what may hear the data of the case. A package of the list can do harm inside of the folder, and can come out in what is handed out: the list is the decision which packages you trust. For a package of Maven that is allowed, the versions and the names of files that a program asks for reach the log of the mirror, so a few letters can leave in them. Whoever has the mirror can answer with another package.
+
 ## What is left
 
 - **A mistake in gVisor or in the kernel of the machine** can open the box. Keep both up to date. Run boxes on machines that do nothing else.
 - **Without gVisor**, one mistake in the kernel of the machine is enough. That way is for code of your own people. `boxes state` says which way is in use.
+- **A network that opens again.** A box in a cluster looks at its network before it takes a program, and not while the program runs. A network that lets packets through when it has too much to do, or that starts again without its rules, opens a box that is at work. Where that matters, take the way with Docker: there a box has no network.
 - **Side channels.** Two boxes on one processor can learn something about each other by measuring time. We do not hold that. Who needs more gives the boxes a machine of their own, or runs one at a time (`most: 1`).
 - **What a named site does with what it gets.** A program that may reach `prices.example.com` can send it everything that it has. Name only sites that may hear the data of the case.
 - **The result can be wrong.** The box holds a program back. It does not check that the program calculates what somebody wanted. Rules, limits and approvals stand behind it, as behind every other step.

@@ -10,8 +10,8 @@
  * Every change writes its audit row in its own transaction. No row and no log line holds a word of a judge or of an answer.
  */
 import { idFrom } from '@nexgile/agent-spec/edit'
-import { READY } from '@nexgile/agent-spec/judges'
-import { READY_JUDGES, type PackageJudge } from '@nexgile/agent-spec/schema'
+import { judgeOf, looksAt, READY, READY_SEVERITIES } from '@nexgile/agent-spec/judges'
+import { READY_JUDGES, type PackageJudge, type ReadyJudgeId } from '@nexgile/agent-spec/schema'
 import { forNobody, type OrgTx } from '@nexgile/db'
 import { STUDIO_JUDGE_LIMITS as L, type StudioJudge, type StudioJudgeAt, type StudioJudgeInfo, type StudioJudgeList, type StudioJudgeNew, type StudioJudgeWrite } from '@nexgile/platform-client'
 import type { z } from 'zod'
@@ -20,7 +20,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { StudioActor, StudioEnv } from '../projects/service.ts'
 import { person } from '../projects/store.ts'
 import { stopOrder } from '../runtimes/orders.ts'
-import { countsOf, countsOfReady, newVersionOf, readJudge, readyOf } from './file.ts'
+import { asksTheSame, countsOf, countsOfReady, newVersionOf, readJudge, readyOf } from './file.ts'
 import * as db from './store.ts'
 
 export interface Writer extends StudioActor {
@@ -46,6 +46,29 @@ export async function openJudge(tx: OrgTx, id: string): Promise<{ row: db.JudgeR
   return { row, name: row.name, version: row.version, file: readJudge(row.name, (await db.findVersion(tx, id, row.version))!.file)! }
 }
 
+/** The judge of the library that a file of a project is, by its name and its version. */
+export interface FromLibrary {
+  id: string
+  version: number
+  newest: number
+  /** It asks something else here. How bad its findings are is no question: a project may be stricter. */
+  changed: boolean
+  /** As the library has it in this version. Null: that version is not kept any more. */
+  theirs: PackageJudge | null
+}
+export async function fromLibrary(tx: OrgTx, name: string, file: PackageJudge | null): Promise<FromLibrary | null> {
+  if (!file?.version) return null
+  if (file.ready !== undefined) {
+    const ready = readyOf(file.ready)
+    return ready && file.version <= ready.version ? { id: file.ready, version: file.version, newest: ready.version, changed: false, theirs: { ...ready.file, version: file.version } } : null
+  }
+  const row = await db.findByName(tx, name)
+  if (!row || file.version > row.version) return null
+  const at = await db.findVersion(tx, row.id, file.version)
+  const theirs = at && readJudge(name, at.file)
+  return { id: row.id, version: file.version, newest: row.version, changed: theirs === null || !asksTheSame(theirs, file), theirs }
+}
+
 /** So many projects have it in this version. */
 type Has = Awaited<ReturnType<typeof db.countsInProjects>>[number]
 interface Numbers {
@@ -68,12 +91,18 @@ function infoOf(j: Omit<StudioJudgeInfo, 'agreement' | 'marked' | 'projects' | '
   }
 }
 
-const rowInfo = ({ id, name, title, about, version, kind, least, most, goodFrom, writtenBy, writtenByName, writtenAt }: db.JudgeRow) => ({
-  id, name, isReady: false, title, about, version, counts: { kind, least, most, goodFrom }, writtenBy: person(writtenBy, writtenByName), writtenAt: writtenAt.toISOString(),
+/** Of a version from before it was written down: its file says it. */
+function looksOf(name: string, file: string | null): string[] {
+  const judge = file === null ? null : readJudge(name, file)
+  const read = judge && judgeOf(judge)
+  return read ? looksAt(read) : ['answer']
+}
+const rowInfo = ({ id, name, title, about, version, kind, least, most, goodFrom, looksAt: looks, file, writtenBy, writtenByName, writtenAt }: db.JudgeRow) => ({
+  id, name, isReady: false, title, about, version, counts: { kind, least, most, goodFrom }, looksAt: looks ?? looksOf(name, file), writtenBy: person(writtenBy, writtenByName), writtenAt: writtenAt.toISOString(),
 })
 function readyInfo(id: string) {
   const { name, title, about, version, judge } = readyOf(id)!
-  return { id: name as StudioJudgeInfo['id'], name, isReady: true, title, about, version, counts: countsOf(judge), writtenBy: null, writtenAt: null }
+  return { id: name as StudioJudgeInfo['id'], name, isReady: true, title, about, version, counts: countsOf(judge), looksAt: looksAt(judge), writtenBy: null, writtenAt: null }
 }
 
 /** Those of the program first, in their own order, and then those of the organisation by their titles. */
@@ -90,6 +119,14 @@ export async function listJudges(tx: OrgTx): Promise<StudioJudgeList> {
   }
 }
 
+/** How bad its findings are, as every project gets it (EVA-2). */
+async function severityOfJudge(tx: OrgTx, id: string, file: PackageJudge): Promise<StudioJudge['severity']> {
+  if (!isReady(id)) return { now: file.severity ?? null, ready: null, isOwn: false, changedBy: null, changedAt: null }
+  const ready = READY_SEVERITIES[id as ReadyJudgeId]
+  const own = (await db.severities(tx)).get(id)
+  return { now: own?.severity ?? ready, ready, isOwn: own !== undefined, changedBy: own ? person(own.changedBy, own.changedByName) : null, changedAt: own?.changedAt.toISOString() ?? null }
+}
+
 export async function getJudge(tx: OrgTx, id: string): Promise<StudioJudge> {
   const { row, name, version, file } = await openJudge(tx, id)
   // a project can have a ready one under another name, so all files are looked at
@@ -100,6 +137,7 @@ export async function getJudge(tx: OrgTx, id: string): Promise<StudioJudge> {
     file,
     versions: row ? await db.versionsOf(tx, id) : [],
     uses: [...uses.filter((one) => one.version < version), ...uses.filter((one) => one.version === version)].map(db.useJson),
+    severity: await severityOfJudge(tx, id, file),
   }
 }
 
@@ -120,9 +158,9 @@ export async function createJudge(env: StudioEnv, tx: OrgTx, by: Writer, input: 
   // the title is looked at with the rest of the file
   const title = typeof input.file.title === 'string' ? input.file.title.slice(0, 200) : ''
   const name = input.name ?? idFrom(title, 'judge', new Set([...taken, ...READY_JUDGES]))
-  const { counts, file, title: said, about } = newVersionOf(name, 1, input.file)
+  const { counts, file, title: said, about, looksAt: looks } = newVersionOf(name, 1, input.file)
   const id = Bun.randomUUIDv7()
-  await db.insertJudge(tx, id, name, { ...counts, file, title: said, about, version: 1, note: input.note, userId: by.userId, at: new Date(env.now()) })
+  await db.insertJudge(tx, id, name, { ...counts, file, title: said, about, looksAt: looks, version: 1, note: input.note, userId: by.userId, at: new Date(env.now()) })
   await record(env, tx, by, 'studio.judge.written', id, { version: 1, kind: counts.kind })
   return getJudge(tx, id)
 }
@@ -131,13 +169,13 @@ export async function writeJudge(env: StudioEnv, tx: OrgTx, by: Writer, id: stri
   const held = await db.lockJudge(tx, id, 'change')
   if (!held) throw noJudge()
   const version = held.version + 1
-  const { counts, file, title, about } = newVersionOf(held.name, Math.min(version, L.versionNumber), sent)
+  const { counts, file, title, about, looksAt: looks } = newVersionOf(held.name, Math.min(version, L.versionNumber), sent)
   const newest = await openJudge(tx, id)
   // also a second click, or what somebody else wrote meanwhile in the same words
   if (Bun.deepEquals({ ...readJudge(held.name, file)!, version: held.version }, newest.file, true)) return getJudge(tx, id)
   if (base !== held.version) throw conflict('newer_version', 'Somebody wrote a newer version of this judge.', { base, currentVersion: held.version })
   if (held.version >= L.versionNumber) throw new ApiError('limit_reached', 'This judge was changed too often. Make a new one.', { details: { limit: 'studio_judge_versions', max: L.versionNumber } })
-  await db.addVersion(tx, id, held.name, { ...counts, file, title, about, version, note, userId: by.userId, at: new Date(env.now()) }, L.versions)
+  await db.addVersion(tx, id, held.name, { ...counts, file, title, about, looksAt: looks, version, note, userId: by.userId, at: new Date(env.now()) }, L.versions)
   await record(env, tx, by, 'studio.judge.written', id, { version, kind: counts.kind })
   return getJudge(tx, id)
 }

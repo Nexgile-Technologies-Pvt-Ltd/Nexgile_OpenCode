@@ -1,15 +1,17 @@
 /** Agents, skills, policies and the head of the package in code. */
+import type { SheetKind } from '@nexgile/agent-spec/schema'
 import type { ContentRulesSpec } from './content-rules.ts'
 import { objectOf, type Day, type Described, type Duration, type Shape } from './data.ts'
 import { DescriptionError, headOf, inWords, isEntry, isGroup, makeEntry, needs, only, said, type Compiler, type Entry, type Money, type Person, type Ref, type Role } from './entry.ts'
 import { describing, root, templateText, touch, type AnyExpr, type ObjectExpr } from './expr.ts'
 import type { ActionEntry, ObjectEntry, ReadEntry, RuleEntry } from './map.ts'
 import { isOther, writtenOther, type OtherAgent } from './others.ts'
+import { workbenchOf, type WorkbenchSpec } from './workbenches.ts'
 import { agentFilesOf, type WriteFilesSpec } from './agent-files.ts'
 import type { BuildProblem } from './build.ts'
 import type { CodePlace, NotedPlace } from './place.ts'
 
-export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'prompts', 'model', 'modelLabels', 'temperature', 'topP', 'mode', 'tools', 'knows', 'skills', 'alwaysRead', 'input', 'output', 'memory', 'calculate', 'writeFiles', 'sources', 'chat', 'team', 'openTo', 'budget', 'signOfLife', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
+export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'prompts', 'model', 'modelLabels', 'temperature', 'topP', 'mode', 'tools', 'knows', 'skills', 'alwaysRead', 'input', 'output', 'memory', 'calculate', 'workbench', 'writeFiles', 'sources', 'chat', 'team', 'openTo', 'budget', 'signOfLife', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
 export const PACKAGE_FIELDS = ['name', 'version', 'title', 'description', 'owner', 'contentRules', 'keepFiles', 'connections', 'models', 'contents'] as const
 export const CONNECTION_FIELDS = ['kind', 'app', 'base', 'testDocuments', 'sites', 'title', 'description', 'access'] as const
 export const MODEL_FIELDS = ['description', 'testedWith', 'reserve'] as const
@@ -98,6 +100,8 @@ export interface ChatSpec {
   knows?: readonly ('name' | 'email')[]
   /** At most three questions with which people can begin: "How do I send a chair back?". The page for employees offers them. */
   examples?: readonly string[]
+  /** What the agent may put beside the chat, with versions: `['chart', 'table', 'document']`. A program takes the numbers from what it has read. Without it, the agent answers in words. */
+  sheets?: readonly SheetKind[]
 }
 
 /** A question that changes nothing, and that is asked from time to time. Its answer says that the agent, its model and the key for it work. */
@@ -146,6 +150,8 @@ interface AgentBase<I extends Shape, O extends Shape> {
   memory?: MemorySpec<NoInfer<keyof I & string>>
   /** The agent may calculate with code: `{ seconds: 60 }`. The files of its input are in the box, and charts and tables become files of the case. */
   calculate?: CalculateSpec
+  /** The agent has a computer with a shell in every step of the kind `agent` that it does: `{ image: 'python', keep: '14d' }`. The step `workbench` gives one for one piece of work. */
+  workbench?: WorkbenchSpec
   /** The agent may write files into the case: a letter, a table, slides, a PDF. A program makes them, and fills a template of the package with values of the input. */
   writeFiles?: WriteFilesSpec<I>
   /** The shape of the answer. An answer of another shape is refused. */
@@ -231,7 +237,7 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
     }
     if (spec.chat !== undefined) {
       if (!isGroup(spec.chat)) throw new DescriptionError(`"chat" says who may talk with the agent, and how much: { openTo: [role('employee')], timeZone: 'Europe/Berlin', keep: '30d', maxTurns: 100, budget: { money: money('2.00', 'EUR') } }.`)
-      only(spec.chat, '"chat"', ['openTo', 'timeZone', 'keep', 'maxTurns', 'budget', 'history', 'knows', 'examples'])
+      only(spec.chat, '"chat"', ['openTo', 'timeZone', 'keep', 'maxTurns', 'budget', 'history', 'knows', 'examples', 'sheets'])
       if (!isGroup(spec.chat.budget)) throw new DescriptionError(`"chat.budget" says what one conversation may cost: { money: money('2.00', 'EUR') }.`)
       only(spec.chat.budget, '"chat.budget"', ['money', 'tokens'])
       if (spec.chat.history !== undefined) {
@@ -260,6 +266,7 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
         always_read: spec.alwaysRead && spec.alwaysRead.map((ref, index) => compiler.use(ref, `alwaysRead[${index}]`, 'skills').id),
         memory: spec.memory && memoryOf(spec.memory),
         calculate: spec.calculate && said({ seconds: spec.calculate.seconds, memory_mb: spec.calculate.memoryMb }),
+        workbench: spec.workbench === undefined ? undefined : workbenchOf(spec.workbench, '"workbench"'),
         write_files: spec.writeFiles && agentFilesOf(spec.writeFiles, spec.input, id, compiler),
         input: spec.input && objectOf(spec.input),
       }),
@@ -288,8 +295,8 @@ function promptsOf(prompts: readonly unknown[], input: Described<Shape> | undefi
 
 const memoryOf = ({ about, what, keep, propose }: MemorySpec) => said({ about, what, keep, propose: propose && said({ kinds: propose.kinds, ask: propose.ask, model: propose.model }) })
 
-const chatOf = ({ openTo, timeZone, keep, maxTurns, budget, history, knows, examples }: ChatSpec) =>
-  said({ open_to: openTo, time_zone: timeZone, keep, max_turns: maxTurns, budget: said({ money: budget.money && { ...budget.money }, tokens: budget.tokens }), history: history && said({ last: history.last, older: history.older, model: history.model }), knows: knows && [...knows], examples })
+const chatOf = ({ openTo, timeZone, keep, maxTurns, budget, history, knows, examples, sheets }: ChatSpec) =>
+  said({ open_to: openTo, time_zone: timeZone, keep, max_turns: maxTurns, budget: said({ money: budget.money && { ...budget.money }, tokens: budget.tokens }), history: history && said({ last: history.last, older: history.older, model: history.model }), knows: knows && [...knows], examples, sheets: sheets && [...sheets] })
 
 function teamOf(team: TeamSpec, compiler: Compiler, named: (refs: readonly Ref<Entry>[], list: string, ...parts: (keyof typeof TOOL_WORDS)[]) => string[]) {
   if (!isGroup(team) || !Array.isArray(team.helpers)) throw new DescriptionError('"team" says which agents this one can ask: { helpers: [reader, { agent: clerk, handsOver: [customer] }], tools: [getCustomer, writeNote] }.')
@@ -413,9 +420,9 @@ export interface ConnectionSpec {
   /**
    * How the system is reached. "worker" runs own functions of the company. "documents" are those of this package. "app" is a system of the
    * catalogue of ready connections. "tables" are those that came as files with this package. "knowledge" is a knowledge base of the area, which many agents share. "web" are the sites that the area
-   * allows, with a search, their pages and a browser.
+   * allows, with a search, their pages and a browser. "git" is a server of Git repositories.
    */
-  kind: 'http' | 'mcp' | 'a2a' | 'sql' | 'sharepoint' | 'servicenow' | 'worker' | 'documents' | 'app' | 'knowledge' | 'web' | 'sftp' | 'tables'
+  kind: 'http' | 'mcp' | 'a2a' | 'sql' | 'sharepoint' | 'servicenow' | 'worker' | 'documents' | 'app' | 'knowledge' | 'web' | 'sftp' | 'tables' | 'git'
   /** Only for "app": which system of the catalogue it is, such as "todoist". */
   app?: string
   /** Only for "knowledge": the name of the knowledge base in the area, such as "refund-rules". */

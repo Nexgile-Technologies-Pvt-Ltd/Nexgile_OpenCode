@@ -56,7 +56,7 @@ function Version({ rules: { version } }: { rules: Rules }) {
   const texts = useTexts()
   const { t, language } = texts
   if (version === null) return <p>{t('rules.none')}</p>
-  const { number, organization, approvedAt, approvedBy, writtenBy, reason, takenAt, through, models } = version
+  const { number, organization, approvedAt, approvedBy, writtenBy, reason, takenAt, through, models, memory } = version
   return (
     <div className="space-y-1">
       <p className="flex items-baseline gap-2 font-medium">
@@ -74,6 +74,7 @@ function Version({ rules: { version } }: { rules: Rules }) {
           {[...(models.names ? [t('rules.models.names', { names: listOf(texts, models.names.map(visible)) })] : []), ...(models.labels.length > 0 ? [t('rules.models.labels', { labels: listOf(texts, models.labels.map(visible)), count: models.labels.length })] : [])].join(' ')}
         </p>
       )}
+      {memory && <p className="text-label break-words">{memory.services.length === 0 ? t('rules.memory.nowhere') : t('rules.memory.only', { names: listOf(texts, memory.services.map(({ title }) => visible(title))) })}</p>}
     </div>
   )
 }
@@ -86,7 +87,7 @@ function NotHeld({ rules: { notHeld } }: { rules: Rules }) {
       <ul className="mt-1 list-disc space-y-1 ps-5">
         {notHeld.map(({ what, why }) => (
           <li key={what} className="wrap-anywhere">
-            <code>{visible(what)}</code>: {t(`rules.notHeld.${why}`)}
+            <code>{visible(what)}</code>: {t(`rules.notHeld.${why}`, { part: what === 'content.sources' ? 'answer_sources' : 'organization_rules' })}
           </li>
         ))}
       </ul>

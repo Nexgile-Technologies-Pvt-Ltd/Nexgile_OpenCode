@@ -6,7 +6,7 @@
  * `specs/components/print-sheet.css` are printed instead of their page and have rules of their own.
  */
 @media print {
-  :root:has(#main):not(:has(.print-sheet)) {
+  :root:has(#main):not(:has(.print-sheet), :has(> body > dialog[data-chat-sheet="over"])) {
     /* the browser paints the margin of a sheet, and picks its text colours, in the colour scheme of the page */
     color-scheme: light !important;
 
@@ -146,6 +146,35 @@
 
     & #main thead {
       display: table-header-group;
+    }
+  }
+}
+
+/* What an agent has made and what stands over the page (studio/try/chat/SheetPanel.tsx) is printed whole, without the page behind it */
+@media print {
+  :root:has(> body > dialog[data-chat-sheet="over"]) {
+    color-scheme: light !important;
+
+    & > body > :not(dialog[data-chat-sheet="over"]) {
+      display: none !important;
+    }
+
+    &,
+    & > body,
+    & dialog[data-chat-sheet="over"],
+    & dialog[data-chat-sheet="over"] :is(div, section):has(div[data-sheet-body]),
+    & [data-sheet-body] {
+      display: block !important;
+      position: static !important;
+      width: auto !important;
+      max-width: none !important;
+      height: auto !important;
+      max-height: none !important;
+      margin: 0 !important;
+      border: 0 !important;
+      overflow: visible !important;
+      box-shadow: none !important;
+      background: #fff !important;
     }
   }
 }

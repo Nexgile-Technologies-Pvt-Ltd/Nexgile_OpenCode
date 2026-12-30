@@ -98,6 +98,8 @@ export default defineConfig(({ command }): UserConfig => ({
     manifest: true,
     // Generated, uploaded nowhere (OPS-04 decides)
     sourcemap: true,
+    // A small font for letters that few pages have stays a file: written into the first stylesheet, everybody loads it
+    assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined),
     target: 'es2022',
     chunkSizeWarningLimit: 100_000,
     rollupOptions: {

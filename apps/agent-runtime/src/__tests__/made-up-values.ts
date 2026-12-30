@@ -91,7 +91,7 @@ class Maker {
     const id = `s${++this.count}`
     const gives = (field = 'text') => seen.push(`\${steps.${id}.output.${field}}`)
     const text = this.text(seen)
-    const kinds = ['read', 'read', 'read', 'act', 'act', 'lost', 'code', 'script', 'script', 'script', 'data', 'data', 'write', 'write', 'rule', 'rule', 'ask', 'wait', 'fails', 'agent', 'agent', 'keep', 'keep', 'find', 'find', 'decide', 'decide', 'sort', 'order', 'better', 'plan', 'plan', 'computer', 'computer', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat'] : []), ...(this.inner > 0 ? ['workflow'] : [])]
+    const kinds = ['read', 'read', 'read', 'act', 'act', 'lost', 'code', 'script', 'script', 'script', 'data', 'data', 'write', 'write', 'rule', 'rule', 'ask', 'wait', 'fails', 'agent', 'agent', 'keep', 'keep', 'find', 'find', 'shelve', 'shelve', 'shelve', 'shelf', 'decide', 'decide', 'sort', 'order', 'better', 'plan', 'plan', 'computer', 'computer', 'workbench', 'workbench', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat'] : []), ...(this.inner > 0 ? ['workflow'] : [])]
     const step: Step = { id, title: id }
     switch (random.pick(kinds)) {
       case 'read':
@@ -158,6 +158,22 @@ class Maker {
         const each = { id: `${id}e`, title: 'Each', kind: 'each', items: `\${steps.${id}r.output}`, at_once: 2, max: 10, steps: [{ id: `${id}l`, title: 'Last', kind: 'rule', rule: 'hands-on', with: { text: `\${item.${random.pick(['text', 'title', 'address'])}}` } }], output: { text: `\${steps.${id}l.output.text}` } }
         return { id, title: id, kind: 'parallel', branches: [{ id: `b${id}`, title: 'Documents', steps: [search, each] }] }
       }
+      case 'shelve':
+        // everybody who may search in the base reads it, so what somebody's own access has read may not come there
+        Object.assign(step, {
+          kind: 'keep-in-knowledge', connection: 'shelf', key: `\${input.case}-${id}${seen.includes('${item.text}') ? '-${index}' : ''}`, name: random.pick([text, `${id} of ${text}`, id]), text: `It says ${text}.`, fields: { from: random.pick([id, text]) }, ...random.pick([{ then: 'wait', deadline: '1h' }, { then: 'go_on' }]),
+          on_failure: 'continue',
+        })
+        gives('key')
+        break
+      case 'shelf': {
+        // the titles that others have written, in whichever run it was
+        const keys = { id: `${id}n`, title: 'Keys', kind: 'data', results: { all: `parse_csv("key\\n${this.shelved().join('\\n')}", "key")` } }
+        const look = { id: `${id}k`, title: 'Look', kind: 'keep-in-knowledge', connection: 'shelf', items: `\${steps.${id}n.output.all}`, key: '${item.key}', look: true }
+        const join = { id: `${id}d`, title: 'Join', kind: 'data', results: { text: `join(pick(\${steps.${id}k.output.documents}, "title"), " ")` } }
+        seen.push(`\${steps.${id}d.output.text}`)
+        return { id, title: id, kind: 'parallel', branches: [{ id: `b${id}`, title: 'Titles', steps: [keys, look, join] }] }
+      }
       case 'decide':
         Object.assign(step, { kind: 'agent', agent: 'decider', with: { text }, on_failure: 'continue' })
         gives()
@@ -197,6 +213,14 @@ class Maker {
         })
         gives('result.text')
         break
+      case 'workbench':
+        // what its commands say and print, what stands in its files and why it wants a package stand in the record, and Lea is asked for the package
+        Object.assign(step, {
+          kind: 'workbench', agent: 'surfer', goal: 'Look at all of it.', with: { text }, workbench: { image: 'general', network: { connection: 'portal', packages: { pypi: ['pandas'] } }, commands: 9, keep: '1d', ask: { to: 'role:shop-lead', deadline: '5d', stand_in: 'role:shop-lead' } },
+          budget: { money: { amount: '5.00', currency: 'EUR' } }, timeout: '30m', on_failure: 'continue',
+        })
+        gives('result.text')
+        break
       case 'wait':
         Object.assign(step, { kind: 'wait', event: 'something-came', key: "'all'", deadline: '5d', output: { type: 'object', properties: { text: { type: 'string', maxLength: 200_000 } }, required: ['text'] } })
         gives()
@@ -230,6 +254,13 @@ class Maker {
         break
     }
     return step
+  }
+
+  /** Keys that steps of a few cases have used. */
+  private shelved(): string[] {
+    const { random } = this
+    const keys = Array.from({ length: 5 }, () => `case-${random.below(WORKFLOWS)}-s${1 + random.below(8)}`)
+    return [...new Set(keys)]
   }
 
   /** Whatever the seed: what every seed has to have. */
@@ -275,6 +306,22 @@ const ON_COMPUTER: Readonly<Record<string, (text: string) => object>> = {
   'go-back': (text) => ({ why: `Because of ${text}.` }),
   'look-again': (text) => ({ why: `Because of ${text}.` }),
   'change-tab': (text) => ({ tab: 1, why: `Because of ${text}.` }),
+}
+
+/** And to those of a workbench. The marks are letters, digits and dots. */
+const ON_WORKBENCH: Readonly<Record<string, (text: string) => object>> = {
+  run: (text) => ({ command: `echo "${text}" | tee -a notes.txt "${text}.txt"`, seconds: 20 }),
+  start_in_background: (text) => ({ command: `echo "${text}"; sleep 5` }),
+  look_at: () => ({ command: 1 }),
+  stop: () => ({ command: 1 }),
+  read_file: () => ({ path: 'notes.txt' }),
+  write_file: (text) => ({ path: 'notes.txt', content: `${text}\n` }),
+  change_file: (text) => ({ path: 'notes.txt', old: 'and', new: text }),
+  list: () => ({}),
+  find: (text) => ({ text }),
+  bring_in: (text) => ({ files: [text] }),
+  hand_out: () => ({ paths: ['notes.txt'] }),
+  ask_for_package: (text) => ({ from: 'pypi', name: 'tabulate', why: `Because of ${text}.` }),
 }
 
 /** The text of a message, which can come in parts. */
@@ -471,15 +518,18 @@ export class MadeUpValues {
     if (part === 'the plan') return answerOf({ content: JSON.stringify(this.plans(said.includes('What has come of the plan'), text)) }, 'stop')
     const asked = messages.filter(({ role }) => role === 'tool').length
     const names = tools.map(({ function: { name } }) => name)
+    const isOnBench = names.includes('ask_for_package')
     const isDecider = said.includes('You decide.')
     // it guesses, until it hears what the approved documents say
     const days = [...said.matchAll(/- days: (\d+), because/g)].at(-1)?.[1] ?? 7
-    const isDone = tools.length === 0 || asked >= 5 || (isDecider ? asked > 0 && random.below(2) === 0 : random.below(4) === 0)
+    const isDone = tools.length === 0 || asked >= 5 || (isOnBench && asked === 0 ? false : isDecider ? asked > 0 && random.below(2) === 0 : random.below(4) === 0)
     // of so many tools it would seldom calculate
     if (names.includes('calculate') && random.below(3) === 0) names.splice(0, names.length, 'calculate')
+    // so that there is something in the folder of each workbench
+    if (isOnBench && asked === 0) names.splice(0, names.length, 'run')
     if (isDecider && asked === 0) names.splice(0, names.length, ...names.filter((name) => name.includes('find-approved')))
     const delta = isDone ? { content: JSON.stringify(part === 'one job' ? { result: text, ...(random.below(3) === 0 && { missing: [`More of ${text}`] }) } : { text, ...(isDecider && { days: Number(days) }) }) } : { tool_calls: [{ index: 0, id: `call_${++this.calls}`, type: 'function', function: { name: random.pick(names), arguments: '' } }] }
-    for (const call of delta.tool_calls ?? []) call.function.arguments = JSON.stringify(call.function.name === 'calculate' ? { code: `print(${JSON.stringify(text)})` } : (ON_COMPUTER[call.function.name]?.(text) ?? { text, ...(call.function.name.startsWith('act-') && { n: `a${this.calls}` }) }))
+    for (const call of delta.tool_calls ?? []) call.function.arguments = JSON.stringify(call.function.name === 'calculate' ? { code: `print(${JSON.stringify(text)})` } : ((isOnBench ? ON_WORKBENCH : ON_COMPUTER)[call.function.name]?.(text) ?? { text, ...(call.function.name.startsWith('act-') && { n: `a${this.calls}` }) }))
     return answerOf(delta, isDone ? 'stop' : 'tool_calls')
   }
 
@@ -499,7 +549,7 @@ export class MadeUpValues {
     const files: Record<string, string> = {
       'tests/comes-back.yaml': 'id: comes-back\ntitle: Somebody looks\nworkflow: flow-0\ninput: { case: A-1, text: a }\nmust: true\nexpect: { result: over }\n',
       'models.yaml': 'models:\n  main: { description: Hands on. }\n',
-      'connections.yaml': `connections:\n  mine: { kind: http, title: Mine, access: person }\n  ours: { kind: http, title: Ours, access: itself }\n  far: { kind: worker, title: Far, access: itself }\n  portal: { kind: web, title: Portal, access: itself, sites: [${PORTAL}] }\n  books: { kind: sharepoint, title: Books, access: person }\n`,
+      'connections.yaml': `connections:\n  mine: { kind: http, title: Mine, access: person }\n  ours: { kind: http, title: Ours, access: itself }\n  far: { kind: worker, title: Far, access: itself }\n  portal: { kind: web, title: Portal, access: itself, sites: [${PORTAL}] }\n  books: { kind: sharepoint, title: Books, access: person }\n  shelf: { kind: knowledge, title: Shelf, access: itself, base: shelf }\n`,
       'scripts/hands-on.py': 'def run(input):\n    return input\n',
       'scripts/hands-on.js': 'export const run = (input) => input\n',
       'policies/all.cedar': 'permit (principal is Person, action, resource);\npermit (principal is Workflow, action, resource);\npermit (principal is Agent, action, resource);\n',

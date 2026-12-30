@@ -10,9 +10,9 @@ import { all, sqlOf, type AreaTx } from './internal.ts'
 
 /**
  * What needs a key. Encrypted with it: the key of a `case`, a `hidden_value`, a `secret` that an administrator gave or that signs the calls to an address, the `account` of a person or of
- * the area at a business system, the `worker_call` of a function, a `channel_text` that waits, the key of a `file`, the `outside_link` of somebody who is asked by email, a `run_question` of a person, the key of an `event_message`, the `source_marker` where a listing of a document system goes on, the `session` of a person and the key for `studio`. A `setting` of the Console and what people decided about Studio (`studio_trust`) are sealed with it, and a `forgotten_action` is known only with it.
+ * the area at a business system, the `worker_call` of a function, a `channel_text` that waits, the key of a `file`, the `outside_link` of somebody who is asked by email, a `run_question` of a person, the key of a `run_file` that somebody saves, the key of an `event_message`, the `source_marker` where a listing of a document system goes on, the `session` of a person and the key for `studio`. A `setting` of the Console and what people decided about Studio (`studio_trust`) are sealed with it, and a `forgotten_action` is known only with it.
  */
-export type KeyUse = 'case' | 'hidden_value' | 'secret' | 'account' | 'worker_call' | 'channel_text' | 'file' | 'outside_link' | 'run_question' | 'source_marker' | 'session' | 'studio' | 'studio_trust' | 'setting' | 'event_message' | 'forgotten_action'
+export type KeyUse = 'case' | 'hidden_value' | 'secret' | 'account' | 'worker_call' | 'channel_text' | 'file' | 'outside_link' | 'run_question' | 'run_file' | 'connection_check' | 'source_marker' | 'session' | 'studio' | 'studio_trust' | 'setting' | 'event_message' | 'forgotten_action'
 
 export interface KeyUseRow {
   keyId: string
@@ -58,6 +58,8 @@ export async function countKeyUses(tx: AreaTx): Promise<KeyUseRow[]> {
         union all select key_id, 'file' from files where area_id = ${tx.area} and key_id is not null
         union all select key_id, 'setting' from area_settings where area_id = ${tx.area}
         union all select key_id, 'run_question' from run_questions where area_id = ${tx.area}
+        union all select key_id, 'run_file' from run_files where area_id = ${tx.area}
+        union all select key_id, 'connection_check' from connection_checks where area_id = ${tx.area}
         union all select marker_key, 'source_marker' from knowledge_sources where area_id = ${tx.area} and marker_key is not null
         union all select marker_key, 'source_marker' from knowledge_readings where area_id = ${tx.area} and marker_key is not null
         union all select key_id, 'outside_link' from outside_people where area_id = ${tx.area} and key_id is not null
@@ -109,11 +111,11 @@ export async function takeHiddenValues(tx: AreaTx, { keys, after, limit }: TakeO
     order by case_id, kind, number limit ${limit} for update skip locked`)
 }
 
-/** `digest` finds the same value again. The old one stays when the case has the value a second time, with the new one: then that one is found. */
-export async function putHiddenValues(tx: AreaTx, values: ReadonlyArray<EncryptedValue & { digest: string }>): Promise<void> {
+/** `digest` finds the same value again. The old one stays when the case has the value a second time, with the new one: then that one is found. Null: nobody keeps the value, and the old one stays. */
+export async function putHiddenValues(tx: AreaTx, values: ReadonlyArray<EncryptedValue & { digest: string | null }>): Promise<void> {
   await sqlOf(tx)`
     update hidden_values h set ciphertext = decode(n.bytes, 'hex'), key_id = n."keyId",
-      digest = case when exists (select from hidden_values o where o.area_id = h.area_id and o.case_id = h.case_id and o.kind = h.kind and o.digest = n.digest) then h.digest else n.digest end
+      digest = case when n.digest is null or exists (select from hidden_values o where o.area_id = h.area_id and o.case_id = h.case_id and o.kind = h.kind and o.digest = n.digest) then h.digest else n.digest end
     from jsonb_to_recordset(${JSON.stringify(values.map(({ ciphertext, ...value }) => ({ ...value, bytes: hex(ciphertext) })))}::text::jsonb) as n ("caseId" text, kind text, number int, digest text, bytes text, "keyId" text)
     where h.area_id = ${tx.area} and h.case_id = n."caseId" and h.kind = n.kind and h.number = n.number`
 }

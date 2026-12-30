@@ -15,6 +15,7 @@ import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../activit
 import { allowedSpecsActions, findLiveProject, isReadOnly, projectPeople, type SpecsAction, type SpecsProjectRef } from '../authz.ts'
 import { catchUpDocumentFacts } from '../document-facts.ts'
 import { documentLink } from '../document-link.ts'
+import { fullDepthOn } from '../full-depth.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { answersOf, hiddenOf, hideAlert, lockAlert, notHidden, rememberTold, showAgain, TOLD_CHARS, toldOf } from './answers.ts'
 import { syncFeatureRules } from '../feature-rules.ts'
@@ -66,7 +67,7 @@ async function pageOf(tx: OrgTx, env: PageAlertsEnv, { actor, documentId }: Aler
   const project = doc && (await findLiveProject(tx, doc.projectId))
   if (!doc || !project) throw new ApiError('not_found')
   const { role, allowed, areas, guest } = await allowedSpecsActions(tx, actor, project)
-  return { project, specId: doc.specId, isReadOnly: await isReadOnly(tx, project.id), allowed: new Set(allowed), isGuest: role === null || guest === true, reader: alertsReader(env.deps, tx.orgId, { userId: actor.userId, seesPart: areas === true }) }
+  return { project, specId: doc.specId, isReadOnly: await isReadOnly(tx, project.id), allowed: new Set(allowed), isGuest: role === null || guest === true, reader: { ...alertsReader(env.deps, tx.orgId, { userId: actor.userId, seesPart: areas === true }), hasValuePanel: fullDepthOn(env.deps.flags, tx.orgId, actor.userId) } }
 }
 
 const mayDo = (page: Page, kind: PageAlertKind) => RIGHTS[kind].some((action) => page.allowed.has(action))

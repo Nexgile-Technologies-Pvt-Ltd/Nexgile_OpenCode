@@ -138,6 +138,73 @@ runners within seconds; it takes the organisation's limit lock first, the lock e
 before it reads the suspension, so a start either sees it or is stopped by it. Rate limits: creates 10 an hour per person, starts and stops 30 an hour per workspace
 (counted after authorization), other writes 60 a minute and reads 300 a minute per person.
 
+## The line
+
+Behind `specs.full_depth` (TIM-4, `line/`). When every workspace is busy, a request is not refused: it waits in the line of its
+organisation and begins by itself. A request is a question to an agent, a job, a part of a run, a run of the test agent, a session with a
+lost program, a question to Studio's assistant, or a start of a workspace in Cowork. Each is one row of `workspace_line`
+from the moment it is asked for until its work is over; its `subject` (`chat:<answer>`, `job:<job>`, `workspace:<workspace>`) makes the
+same request twice one.
+
+**Who begins.** One transaction decides, under the organisation's limit lock (`round` in `line/line.ts`): it puts everybody who waits in
+order (`line/order.ts`, a pure function) and starts as many workspaces as there are places. The order:
+
+1. Questions of people come first (rank 1), then work that somebody waits for (2), then work in the background (3). Each 15 minutes of waiting
+   moves a request up by one rank, so nothing waits for ever.
+2. Among equal ranks people take turns: who had the fewest workspaces since the oldest of these requests came goes first.
+3. Then the oldest first.
+
+A request whose workspace runs already needs no place and begins at once, unless somebody has waited for more than 2 minutes: then it takes
+its turn, so that the parts of a long run let the questions of others in between.
+
+**How many run.** `runners.running.max` of the plan, and `PLATFORM_MAX_RUNNING_RUNNERS` for the environment. A workspace that was asked to
+stop counts until its machine is gone (`runner_capacity.draining` for the environment), so that there is never one more than allowed. A plan
+that allows none at all refuses, as without the line. So do the hours of the plan, a suspension, a workspace that failed or was deleted.
+
+**A place becomes free** when a workspace stops, fails or is deleted: the reconciler queues `runners.line_advance` in the same transaction.
+While somebody waits, the workspace of an agent goes to sleep as soon as it rests (`line/room.ts`): no open connection, no request at
+work in it, and the runner said that it is not busy, around or after the end of its last work. Without such a word it has to be quiet for 45
+seconds. A workspace of a person is never stopped for somebody else. One that hangs is given up: its runner said nothing for 10
+minutes, or says "busy" 10 minutes after its last work ended for a reason other than a clone, a terminal, a person or a script.
+
+**Who goes on with the work.** The row holds the job that does (`resume`: a kind and ids, never a text). It is queued in the transaction that
+gives the place, so a server that stops loses nothing. Work that has its place and did not begin within 90 seconds is begun again. A
+request without such a job (a page that reads a file) leaves when nobody asked again for 60 seconds. When a person left the organisation, their
+work is begun without waiting, so that its own check ends it.
+
+**How long it takes** (`line/estimate.ts`): the running work ends after the usual time of its kind, out of the last 500 pieces of work of the
+organisation (with fewer than 5 of a kind a fixed value counts), and the line is played through from there. In the
+evaluation 91 of 100 estimates were right within a factor of two.
+
+### Who is busy
+
+`GET /api/v1/orgs/:orgId/workspace-line` and `GET /api/v1/orgs/:orgId/spec-projects/:projectId/workspace-line` (the same answer, also for
+people who are only in that project, such as guests) say how many workspaces run and may run, how many requests wait, the person's own
+requests with their place and about how long it takes, and the workspaces that are in use (`line/who.ts`). What the list says about others:
+
+- Work that a project shows its people anyway (jobs, long runs, tests, sessions with lost programs, cloud runs) comes with the name of its person,
+  for whoever may open that project. For everybody else it is only "an agent, since 14:05". Only own work has a title: not everybody in a project
+  may read every page of it.
+- A question to an agent and an answer of Studio's assistant belong to one person. Others see that one is answered, never whose, about what
+  or its id. A workspace of Cowork shows its name and owner to whoever may see it in the list of workspaces.
+- A guest gets the numbers and their own requests, not the list.
+
+Own work names what it is (`work`), and is stopped with the route that this kind of work has already. For the work of others,
+`POST .../workspace-line/workspaces/:workspaceId/ask` tells its people that somebody waits (`workspace.asked_for`): once an hour for each
+workspace, only while a request of the asking person waits, and it stops nothing.
+
+A question that waits is changed with `PATCH /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId` (`specs/agent-chat/in-line.ts`). It
+keeps its place. `was` is the text the person saw: another text in the meantime answers 409, and so does a question whose answer began.
+
+The worker looks at every line each 5 seconds as well (`runners.line`), for what no transaction said: a runner that went away, a limit
+that was raised. Rows are deleted 30 days after their work ended.
+
+With the switch off nobody joins a line: a start past the limit is refused as before. Who waits already goes on.
+
+**In the web app** one store for each organisation or project reads the line (`apps/web/src/cloud/line/line-store.ts`): each 5 seconds while something of the
+person waits, otherwise each half minute, and only while the page is in front. `useWorkInLine` and `useProjectWorkInLine` give a page the card for its
+work, or nothing.
+
 ## Idle stop and scheduled wakes
 
 **Idle stop** (`idle.ts`, job `runner.idle_check` every minute). A `running` workspace (desired `running`) is stopped
@@ -368,7 +435,8 @@ yet, from being removed. Volumes are never orphans: they go only through `runner
 `RUNNER_RECONCILE_INTERVAL_SECONDS` (default 15; scheduled wakes first, then every workspace that needs a step; logs
 `runner_reconcile_pass` with the count, the woken and the duration), `runner.reconcile` for one workspace (queued by
 the API and `ensureRunning`), `runner.idle_check` every minute (`runner_idle_check`), `runner.orphans` every 10
-minutes (`runner_orphan_sweep`) and `runner.volume_delete` after the retention time. One pass over 1,000 workspaces
+minutes (`runner_orphan_sweep`), `runners.line` every 5 seconds and `runners.line_advance` for one organisation ([the line](#the-line),
+`runner_line_pass`, `runner_line_failed`), and `runner.volume_delete` after the retention time. One pass over 1,000 workspaces
 with the fake provider takes well under 5 s (`test/reconciler-scale.integration.ts` prints it).
 
 **Logs:** `workspace_state_changed`, `runner_provider_error` (method, workspace, message after
@@ -379,7 +447,8 @@ and, with Docker, `runner_dev_gh_ca_missing` and `runner_docker_internal_host_lo
 
 **Metrics:** `runners_running{resource_class}`, `runner_start_seconds` (first instance to running),
 `runner_wake_seconds` (wake or crash restart to running), `runner_failures_total{reason}`, `runner_restarts_total`,
-`runner_orphans_removed_total` and `runner_provider_errors_total{method}`.
+`runner_orphans_removed_total` and `runner_provider_errors_total{method}`; of the line `runners_line_waiting`,
+`runners_line_oldest_wait_seconds` and `runners_line_wait_seconds{kind}` (from the request to its place).
 
 **Audit events** (catalogue in [audit-log.md](audit-log.md)): `workspace.created`, `workspace.updated`,
 `workspace.started` and `workspace.stopped` (with the reason), `workspace.deleted`, `workspace.volume_deleted`,

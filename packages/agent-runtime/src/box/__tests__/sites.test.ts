@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { createServer } from 'node:net'
-import { isOf, SITE, SiteLines } from '../sites.ts'
+import { isOf, SITE, type SiteAsk, SiteLines } from '../sites.ts'
 
 describe('the sites of a call', () => {
   test('how one is written', () => {
@@ -40,6 +40,85 @@ describe('the sites of a call', () => {
     const LIST = 'This site is not on the list.'
     expect(said).toEqual([LIST, LIST, 'Only the port 443 can be reached.', 'There is no such site.'].map((why, line) => ({ do: 'site', line, open: false, why })))
     expect(lines.asked.map(({ allowed }) => allowed)).toEqual([false, false, false, true])
+  })
+})
+
+describe('a line that has to say whom it means', () => {
+  /** The first words of an encrypted line, with this name or none. */
+  const hello = (name: string | null): Buffer => {
+    const two = (value: number) => Buffer.from([value >> 8, value & 255])
+    const sized = (bytes: Buffer) => Buffer.concat([two(bytes.length), bytes])
+    const names = name === null ? Buffer.alloc(0) : Buffer.concat([two(0), sized(sized(Buffer.concat([Buffer.from([0]), sized(Buffer.from(name))])))])
+    const body = Buffer.concat([two(0x0303), Buffer.alloc(32), Buffer.from([0]), sized(two(0x1301)), Buffer.from([1, 0]), sized(names)])
+    return Buffer.concat([Buffer.from([22, 3, 1]), sized(Buffer.concat([Buffer.from([1, 0]), two(body.length), body]))])
+  }
+
+  async function sent(host: string, words: Buffer[], more: ConstructorParameters<typeof SiteLines>[1] = { inside: [] }) {
+    const heard: Buffer[] = []
+    const site = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data: (_socket, piece) => void heard.push(Buffer.from(piece)) } })
+    const said: Array<Record<string, unknown>> = []
+    const asked: Array<SiteAsk & { why: string | null }> = []
+    const lines = new SiteLines(['*.example.com'], { ...more, inside: ['*.example.com'], ports: [site.port], resolve: async () => ['127.0.0.1'], readsNames: true, asked: (one) => void asked.push(one) }, async (head) => void said.push(head as Record<string, unknown>))
+    await lines.open(1, host, site.port)
+    for (const piece of words) lines.data(1, piece)
+    await Bun.sleep(30)
+    lines.close()
+    site.stop(true)
+    return { heard: Buffer.concat(heard), said: said.map((one) => one.do), asked: asked.map(({ host: name, allowed, why }) => [name, allowed, why]) }
+  }
+
+  test('it goes through as it is, also in small pieces', async () => {
+    const words = hello('shop.example.com')
+    const { heard, said, asked } = await sent('shop.example.com', [words.subarray(0, 3), words.subarray(3, 50), words.subarray(50), Buffer.from('and more')])
+    expect(heard).toEqual(Buffer.concat([words, Buffer.from('and more')]))
+    expect([said, asked]).toEqual([['site'], [['shop.example.com', true, null]]])
+  })
+
+  test('nothing goes through that is meant for somebody else', async () => {
+    for (const [words, host, why] of [
+      [hello('evil.example.org'), 'evil.example.org', 'The line was opened for another host.'], [hello('other.example.com'), 'other.example.com', 'The line was opened for another host.'],
+      [hello(null), 'shop.example.com', 'The line does not say for which host it is.'], [Buffer.from('POST /secret HTTP/1.1\r\n\r\n'), 'shop.example.com', 'Only encrypted lines (https) are let through.'],
+    ] as const) expect(await sent('shop.example.com', [words as Buffer, Buffer.from('more')])).toEqual({ heard: Buffer.alloc(0), said: ['site', 'site_end'], asked: [[host, false, why]] })
+  })
+})
+
+describe('a box that stays open', () => {
+  test('what an administrator changes holds for the next line', async () => {
+    let now = { sites: ['a.example.com'], never: [] as string[] }
+    const asked: unknown[] = []
+    const lines = new SiteLines(['b.example.com'], { inside: [], now: () => now, resolve: async () => [], asked: ({ host, allowed, why }) => void asked.push([host, allowed, why]) }, async () => {})
+    await lines.open(1, 'a.example.com', 443)
+    await lines.open(2, 'b.example.com', 443)
+    now = { sites: ['*.example.com'], never: ['a.example.com'] }
+    await lines.open(3, 'a.example.com', 443)
+    await lines.open(4, 'b.example.com', 443)
+    const [LIST, NONE] = ['This site is not on the list.', 'There is no such site.']
+    expect(asked).toEqual([['a.example.com', true, NONE], ['b.example.com', false, LIST], ['a.example.com', false, LIST], ['b.example.com', true, NONE]])
+  })
+
+  test('a host of the service itself answers without a line to the outside', async () => {
+    const said: Array<[string, string | null]> = []
+    let ended = 0
+    const lines = new SiteLines([], { inside: [], ownHosts: { 'packages.box': (say, end) => ({ take: (bytes) => void say(Buffer.from(`you said ${Buffer.from(bytes)}`)).then(end), end: () => void ended++ }) } }, async (head, body) => void said.push([(head as { do: string }).do, body ? Buffer.from(body).toString() : null]))
+    await lines.open(1, 'PACKAGES.box.', 80)
+    lines.data(1, Buffer.from('hello'))
+    await Bun.sleep(5)
+    expect(said).toEqual([['site', null], ['site_data', 'you said hello'], ['site_end', null]])
+    // a long answer goes in pieces that the box takes
+    const sizes: number[] = []
+    const long = new SiteLines([], { inside: [], ownHosts: { 'packages.box': (say, end) => ({ take: () => void say(new Uint8Array(2_500_000)).then(end), end: () => {} }) } }, async (_head, body) => void (body && sizes.push(body.byteLength)))
+    await long.open(1, 'packages.box', 80)
+    long.data(1, Buffer.from('x'))
+    await Bun.sleep(5)
+    expect(sizes).toEqual([1_048_576, 1_048_576, 402_848])
+    // at another port, and as a name of every object, it is a host like any other
+    await lines.open(2, 'packages.box', 443)
+    await lines.open(3, 'constructor', 80)
+    await lines.open(4, 'packages.box', 80)
+    lines.end(4)
+    await lines.open(5, 'packages.box', 80)
+    lines.close()
+    expect([lines.asked, ended]).toEqual([[{ host: 'packages.box', port: 443, allowed: false }, { host: 'constructor', port: 80, allowed: false }], 2])
   })
 })
 

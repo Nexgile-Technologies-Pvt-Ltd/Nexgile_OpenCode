@@ -183,6 +183,29 @@ export const PLAN_TABLE_FILES: Record<string, TableFile> = {
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },
+  // the cases that every requirement goes through (DPH-3), and how the requirements stand with them
+  requirement_case_lists: {
+    columns: ['id', 'org_id', 'project_id', 'entries', 'deleted', 'revision', 'updated_by', 'created_at', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_requirement_case_lists')<Row>`
+        select t.id, t.org_id, t.project_id, t.entries, t.deleted, t.revision, t.updated_by, t.created_at, t.updated_at
+        from requirement_case_lists t
+        where t.org_id = ${tx.orgId}
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  requirement_case_states: {
+    columns: [
+      'id', 'org_id', 'project_id', 'document_id', 'anchor', 'anchor_text', 'anchor_gone_at', 'gone_sha', 'case_id', 'state', 'criteria', 'reason', 'thread_id',
+      'source', 'text_sha', 'decided_by', 'decided_at', 'created_at',
+    ],
+    page: (tx, after, limit) => tx.named('privacy.export_t_requirement_case_states')<Row>`
+        select t.id, t.org_id, t.project_id, t.document_id, t.anchor, t.anchor_text, t.anchor_gone_at, t.gone_sha, t.case_id, t.state, t.criteria, t.reason, t.thread_id,
+          t.source, t.text_sha, t.decided_by, t.decided_at, t.created_at
+        from requirement_case_states t
+        where t.org_id = ${tx.orgId}
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
   requirement_needs: {
     columns: ['org_id', 'requirement_id', 'needs_id', 'created_by', 'created_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_requirement_needs')<Row>`

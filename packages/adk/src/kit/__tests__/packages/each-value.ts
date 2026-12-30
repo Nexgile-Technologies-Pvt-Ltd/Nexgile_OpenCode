@@ -8,7 +8,7 @@ import { CONTENT_HARMS, CONTENT_SHAPES } from '@nexgile/agent-spec/content-rules
 import { action, agent, agentPackage, askTables, date, dateTime, document, email, example, fields, file, fromPerson, judge, kept, link, list, money, number, object, optional, otherAgent, read, role, rule, sql, testCase, text, time, wish, workflow } from '@nexgile/adk'
 import type { ColumnSpec, Language, RuleSpec, Shape } from '@nexgile/adk'
 import { LANGUAGE_NAMES } from '@nexgile/agent-spec/expr'
-import { COLUMN_TYPES, JUDGE_LANGUAGES, READY_JUDGES } from '@nexgile/agent-spec/schema'
+import { COLUMN_TYPES, JUDGE_LANGUAGES, JUDGE_PERSONAL, READY_JUDGES } from '@nexgile/agent-spec/schema'
 
 const LEAD = role('store-lead')
 const OWNED = { owner: LEAD, valid: { from: '2027-01-01', until: null } } as const
@@ -146,13 +146,22 @@ const COMMON = {
   ...OWNED,
 } as const
 
-export const putPart = action('put-part', { ...COMMON, call: ({ input }) => ({ method: 'PUT', path: '/parts/{partId}', answer: { kind: 'file', name: `Label ${input.partId}.pdf` } }), output: { file: file({ title: 'The label for the box' }) }, approval: { when: 'always', by: LEAD, people: 1, deadline: '1d', standIn: role('store-head') }, source: [FOUND, { kind: 'person', ref: 'The lead of the store' }] })
+export const putPart = action('put-part', { ...COMMON, call: ({ input }) => ({ method: 'PUT', path: '/parts/{partId}', answer: { kind: 'file', name: `Label ${input.partId}.pdf` } }), output: { file: file({ title: 'The label for the box' }) }, approval: { when: 'always', by: LEAD, people: 1, deadline: '1d', mail: { texts: { en: { subject: 'May we store it?', text: 'Please look.' } } }, outside: { people: [{ email: 'store@partner.test' }], enough: 1 }, standIn: role('store-head') }, source: [FOUND, { kind: 'person', ref: 'The lead of the store' }] })
 export const boxPart = action('box-part', { ...COMMON, call: ({ input }) => ({ method: 'PATCH', path: '/boxes', xml: `<Box>${input.partId}</Box>`, answer: { kind: 'xml', namespaces: { stock: 'urn:stock' } } }), approval: { when: 'never', reason: 'It can be put back.' }, source: FOUND })
 export const dropPart = action('drop-part', { ...COMMON, input: { ...PART_ID, by: fromPerson('name'), number: optional(fromPerson('id')) }, call: { method: 'DELETE', path: '/parts/{partId}' }, approval: { when: 'never', reason: 'It can be put back.' }, source: FOUND })
 export const notePart = action('note-part', { ...COMMON, connection: 'desk', call: ({ input }) => ({ table: 'incident', change: 'create', values: { part: input.partId } }), approval: { when: 'never', reason: 'It is only a note.' }, source: FOUND })
 // the one word for a name that is there already that the package of the contracts does not write
 export const filePart = action('file-part', { ...COMMON, connection: 'manuals', input: { ...PART_ID, sheet: file() }, call: ({ input }) => ({ put: input.sheet, into: `Parts/${input.partId}`, whenThere: 'refuse' }), approval: { when: 'never', reason: 'Nothing that is there is changed.' }, source: FOUND })
 export const tellCarrier = action('tell-carrier', { ...COMMON, connection: 'carrier', call: ({ input }) => ({ skill: 'fetch', ...CARRIER, message: input.partId, asksBack: 'nobody' }), approval: { when: 'never', reason: 'They only fetch what is ready.' }, source: FOUND })
+// a branch of its own for a server without pull requests, and what a server says of a commit
+const REPOSITORY = { repository: 'text', branch: 'text', commit: 'text' } as const
+export const readChecks = read('read-checks', { connection: 'code', call: { git: 'checks', limit: 20 }, input: REPOSITORY, output: list({ name: 'text', state: 'text' }, { maxItems: 20 }), state: 'approved', ...OWNED, source: FOUND })
+export const pushBranch = action('push-branch', { ...COMMON, connection: 'code', input: { ...PART_ID, ...REPOSITORY }, call: { git: 'push', newBranch: true }, approval: { when: 'never', reason: 'It is a branch of its own.' }, source: FOUND })
+/** An agent with repositories wherever it works. */
+export const mender = agent('mender', {
+  role: 'You repair.', instructions: 'Look first.', model: 'main', mode: 'act', tools: [pushBranch], input: PART_ID, output: { done: 'boolean' }, budget: { money: money('0.10', 'EUR') }, maxModelCalls: 2,
+  workbench: { image: 'general', repositories: [{ connection: 'code', repository: 'acme/shop', from: 'main', branch: 'agent/${input.partId}' }], checks: { within: '1h', tries: 1 }, keep: '1d' },
+})
 
 /** An agent of another package that may change something, as a helper of an agent that may too. */
 const elsewhere = otherAgent('store-room', 'packer', { release: '~2', input: { part: 'text' }, output: { done: 'boolean' }, changes: true })
@@ -182,11 +191,12 @@ export const store = workflow(
     case: { key: ({ input }) => input.partId },
     triggers: [
       { id: 'by-event', kind: 'event', proof: 'signature' },
-      { id: 'at-night', kind: 'schedule', cron: '0 3 * * *', whenMissed: 'never', input: { partId: 'all' } },
+      { id: 'at-night', kind: 'schedule', cron: '0 3 * * *', whenMissed: 'never', input: { partId: 'all' }, tryAgain: { times: 1, errors: ['any'], longer: false } },
     ],
     input: PART_ID,
     kept: [counted],
     deadline: '1d',
+    safeAgain: 'from_start',
   },
   (w) => {
     const with_ = { partId: w.input.partId }
@@ -197,6 +207,7 @@ export const store = workflow(
     w.action('put', putPart, with_, { onFailure: 'stop' })
     w.action('drop', dropPart, with_, { onFailure: 'continue' })
     w.action('note', notePart, with_)
+    w.workbench('mended', mender, with_, { goal: 'It runs.', workbench: { image: 'general', repositories: [{ connection: 'code', repository: 'acme/shop', from: 'main' }], keep: '1d' }, budget: { money: money('0.10', 'EUR') }, timeout: '5m' })
     w.data('rows', (data) => {
       const columns: Record<string, ColumnSpec> = Object.fromEntries(COLUMN_TYPES.map((type, at) => [type, { type, ...(at % 2 ? { column: 'A' } : { heading: 'Part', optional: true }) }]))
       for (const [at, language] of LANGUAGE_NAMES.entries()) data.rows(`in_${at}`, '${input.photo}', columns, { language: language as Language, header: 1, sheet: at || 'Parts' })
@@ -206,6 +217,12 @@ export const store = workflow(
       mail: { texts: { en: { subject: 'Is the part there?', text: 'Please look.', fields: { there: { label: 'Is it there?', help: 'In your store.', options: { yes: 'Yes, it is' } } } } }, allow: ['amount', 'person', 'text'] },
       outside: { people: [{ email: 'store@partner.test' }], files: ['${input.photo}'] },
     })
+    for (const enough of ['one', 'all', 'each_group'] as const) {
+      w.ask(`ask-${enough.replace('_', '-')}`, {
+        to: LEAD, question: 'Is the part there?', form: [{ id: 'there', label: 'There', kind: 'date' }], deadline: '1d', mail: { texts: { en: { subject: 'Is the part there?', text: 'Please look.' } } },
+        outside: { people: [{ email: 'store@partner.test', group: 'Store' }], enough },
+      })
+    }
     w.remember('count', counted, { put: 7 })
     for (const as of ['docx', 'pdf', 'pptx', 'md', 'txt'] as const) w.writeFile(`text-${as}`, { name: 'Part', content: 'The part {{partId}}.', with: with_, as })
     for (const as of ['xlsx', 'csv'] as const) w.writeFile(`table-${as}`, { name: 'Parts', rows: '${steps.find.output}', as })
@@ -241,6 +258,7 @@ export const judged = testCase('judged', {
       ...(['all', 'any', 'none'] as const).map((how) => ({ check: { kind: 'contains', words: ['true'], how } as const })),
       ...(['characters', 'words'] as const).map((of) => ({ check: { kind: 'length', of, max: 9 } as const })),
       ...JUDGE_LANGUAGES.map((language) => ({ check: { kind: 'language', language } as const })),
+      { check: { kind: 'personal_data', only: JUDGE_PERSONAL } },
     ],
   },
 })
@@ -262,8 +280,10 @@ export default agentPackage({
     ],
     topics: (['note', 'approval', 'refuse'] as const).map((then) => ({ name: `What to ${then}`, about: `Something that this package wants to ${then}.`, then })),
     harm: (['low', 'medium', 'high'] as const).map((level, index) => ({ kinds: CONTENT_HARMS, level, then: (['note', 'ask', 'refuse'] as const)[index]! })),
+    onlyTopics: { topics: [{ name: 'Parts', about: 'Parts, boxes and shelves' }], sure: 'loose', several: 'allowed_part', then: 'note', says: 'I can help you with parts.', away: 'go_on' },
+    sense: { then: 'refuse', says: { en: 'Pardon?', any: '?' } },
   },
-  connections: { stock: { kind: 'http', access: 'itself' }, carrier: { kind: 'a2a', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' }, papers: { kind: 'documents', access: 'itself' }, rules: { kind: 'knowledge', base: 'parts', access: 'itself' } },
+  connections: { stock: { kind: 'http', access: 'itself' }, carrier: { kind: 'a2a', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, code: { kind: 'git', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' }, papers: { kind: 'documents', access: 'itself' }, rules: { kind: 'knowledge', base: 'parts', access: 'itself' } },
   models: { main: { testedWith: 'maker/model-large-1' } },
-  contents: [store, boxes, howManyBoxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, byFields, fieldsOfText, askParts, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, filePart, tellCarrier, waits, judged, rowsBack, sameForAll, asker, ...manyRows, ...wishes],
+  contents: [store, boxes, howManyBoxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, byFields, fieldsOfText, askParts, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, filePart, readChecks, tellCarrier, waits, judged, rowsBack, sameForAll, asker, ...manyRows, ...wishes],
 })

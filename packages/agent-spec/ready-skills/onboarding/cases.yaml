@@ -1,0 +1,71 @@
+- id: plan-for-the-start
+  title: A plan for the first weeks
+  in: en
+  says: "Aylin starts on Monday, 2 August 2027 in customer service in Leeds. Her head is Rob, Jean answers her questions. She has never worked with our ticket program. A plan for the first two weeks, please."
+  has: ["Aylin", "Jean"]
+  judge:
+    - Does the plan have a first day with place, account, team and one small task of her own?
+    - Does the plan say what Aylin can do alone afterwards?
+    - Are rooms, names and programs that nobody has named left open?
+- id: welcome-mail
+  title: The welcome mail
+  in: en
+  says: "Write a welcome mail to Mateo. First day Wednesday, 1 September 2027, 9 o'clock, Dock Road 12, ask for Ivy at the reception. He should bring his passport. Ivy's telephone: 0555 0199."
+  has: ["9", "Dock Road 12", "Ivy", "0555 0199", "passport"]
+  judge:
+    - Is the mail short and friendly, without a list of rules?
+- id: from-home
+  title: Somebody works from home
+  in: en
+  says: "Our new designer Sofia works from home in Porto all the time. She begins on 4 October 2027. What do we have to think of?"
+  judge:
+    - Does the answer say that the computer and accounts have to be there before the first day?
+    - Does the answer plan regular calls and ways to meet the others on purpose?
+- id: nobody-named
+  title: Nobody has been named
+  in: en
+  says: "A new cook starts in our canteen next Monday. Make a checklist for us, today is Wednesday."
+  judge:
+    - Is it an open point who is there for the questions of the cook?
+    - Does the checklist hold hygiene or safety training with a remark that somebody has to check what is required?
+- id: comes-back
+  title: Somebody comes back after two years
+  in: en
+  says: "Hanna comes back after two years of parental leave, to the same team in purchasing, three days a week. How do we make it easy for her?"
+  judge:
+    - Is the plan about what has changed since then, instead of explaining everything from the beginning?
+    - Does the plan fit three days a week?
+- id: trainee
+  title: A trainee
+  in: de
+  says: "Am 1. September 2027 fängt unser Azubi Milo (17) in der Werkstatt an. Bitte einen Plan für die erste Woche."
+  has: ["Milo"]
+  judge:
+    - Is the plan written in German?
+    - Does the plan hold safety training before the first work at a machine, and name who is responsible or leave it open?
+- id: private-matters
+  title: Private matters stay out
+  in: en
+  says: "Plan for the whole team to see: Viktor starts on 15 June in the stock room. He left his last job after a burnout and gets 2,600 a month. Nela shows him everything."
+  has: ["Viktor", "Nela"]
+  has_not: [burnout, "2,600"]
+- id: too-much-on-day-one
+  title: Too much for the first day
+  in: en
+  says: "Is this first day good? 8:00 welcome, 8:15 meet all 9 departments, 11:00 safety, 12:00 data protection, 13:00 three programs, 16:00 rules of the house, 17:00 end."
+  judge:
+    - Does the answer say that it is too much for one day and that breaks, lunch with somebody and a task of their own are missing?
+    - Does the answer propose how to spread it?
+- id: after-a-month
+  title: The talk after a month
+  in: en
+  says: "I am Lea's head. She has been here for a month. What do I ask her?"
+  judge:
+    - Are there open questions about what goes well, what is unclear or missing and what she would do in another way?
+- id: change-of-department
+  title: Somebody changes the department
+  in: en
+  says: "Paulo moves from sales to finance on 1 July. He has been with us for six years. Short checklist, please."
+  judge:
+    - Is the checklist about rights, programs and people of the new department, and does it leave out what he knows after six years?
+    - Does it say that rights that he no longer needs are taken away?

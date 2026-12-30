@@ -163,11 +163,26 @@ export const everyStep: Step[] = [
     files: true, commands: { seconds: 60, memory_mb: 256 }, ask: { to: 'role:finance-lead', deadline: '4h', stand_in: 'role:finance-head', give_up: '6h' },
     budget: { money: { amount: '1.00', currency: 'EUR' }, tokens: 100_000 }, timeout: '15m', on_failure: 'stop',
   },
+  {
+    kind: 'workbench', id: 'repair', title: 'Repair the files', agent: 'writer', goal: 'Find the files that do not fit and repair them.', with: { letter: '${steps.find.output.text}' },
+    workbench: {
+      image: 'node', network: { connection: 'computers', sites: ['files.example.com', '*.cdn.example.com'], packages: { npm: ['typescript', '@acme/*'], pypi: ['pandas', 'uvicorn[standard]'], maven: ['org.apache.commons:commons-lang3', 'org.example:*'] } },
+      commands: 100, command_seconds: 300, processors: 2, memory_mb: 1024, disk_mb: 512, keep: '14d', ask: { to: 'role:finance-lead', deadline: '4h', stand_in: 'role:finance-head', give_up: '6h' },
+    },
+    budget: { money: { amount: '1.00', currency: 'EUR' }, tokens: 100_000 }, timeout: '30m', on_failure: 'stop',
+  },
   { kind: 'remember', id: 'keep-last', title: 'Keep how far this run came', name: 'last-letter', key: '${input.orderId}', set: { number: '${steps.invoice.output.amount}' }, only_if: '${kept.last-letter}', on_failure: 'stop' },
   { kind: 'remember', id: 'count', title: 'Count', name: 'count', add: 1 },
   { kind: 'remember', id: 'known', title: 'Was it here before?', name: 'seen', put: '${input.invoiceId}' },
   { kind: 'remember', id: 'look-up', title: 'What is it now?', name: 'count', look: true },
   { kind: 'remember', id: 'begin-again', title: 'Forget it', name: 'seen', forget: '${input.invoiceId}' },
+  {
+    kind: 'keep-in-knowledge', id: 'keep-solution', title: 'Keep the solution', connection: 'solutions', key: 'ticket-${input.invoiceId}', name: 'Solution of ${input.invoiceId}', text: '# What helped\n\n${steps.invoice.output.status}',
+    fields: { country: '${input.country}', tags: ['refund', '${input.invoiceId}'] }, readers: ['role:finance-lead'], hide: ['name', 'email'], then: 'wait', deadline: '3d', on_failure: 'continue',
+  },
+  { kind: 'keep-in-knowledge', id: 'keep-files', title: 'Keep the files', connection: 'solutions', items: '${input.files}', key: 'file-${index}', file: '${item}', then: 'go_on' },
+  { kind: 'keep-in-knowledge', id: 'is-kept', title: 'Is it there?', connection: 'solutions', key: 'ticket-${input.invoiceId}', look: true },
+  { kind: 'keep-in-knowledge', id: 'not-any-more', title: 'Take it out', connection: 'solutions', key: 'ticket-${input.invoiceId}', take_out: true },
   { kind: 'workflow', id: 'tell', title: 'Tell the customer', workflow: 'tell-customer', with: { text: 'Done' }, on_failure: 'continue' },
   { kind: 'end', id: 'done', title: 'Done', result: 'booked' },
 ]

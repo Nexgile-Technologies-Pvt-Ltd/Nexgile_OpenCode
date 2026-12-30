@@ -23,7 +23,7 @@ import { Problem } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { useGap } from '../gaps'
-import { studioPath, studioTrialPath } from '../paths'
+import { studioHostedPath, studioPath, studioTrialPath } from '../paths'
 import { studioProblem } from '../studio-errors'
 import { ConnectDialog, RuntimeDialog, type RuntimeAction } from './dialogs'
 import { RuntimeCard } from './RuntimeCard'
@@ -41,6 +41,8 @@ export interface RuntimesViewProps {
   mayManage: boolean
   /** Nexgile runs one for a first try (HST-1). */
   offersTrial: boolean
+  /** Nexgile runs one for real work (RDY-6), or offers to. */
+  offersHosted?: boolean
   /** The list of everything that a Runtime sends here (FIN-3). */
   saysWhatIsSent?: boolean
   now: number
@@ -49,12 +51,18 @@ export interface RuntimesViewProps {
   onAction(runtime: StudioRuntime, action: RuntimeAction): void
 }
 
-export function RuntimesView({ list, error, client, orgId, orgSlug, mayManage, offersTrial, saysWhatIsSent = false, now, onRetry, onConnect, onAction }: RuntimesViewProps) {
+export function RuntimesView({ list, error, client, orgId, orgSlug, mayManage, offersTrial, offersHosted = false, saysWhatIsSent = false, now, onRetry, onConnect, onAction }: RuntimesViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   useShellTitle('studio.runtimes.title')
   const connect = mayManage && <PrimaryButton onClick={onConnect} className={HEADER_ACTION} data-connect-runtime=""><Cable className="size-4" aria-hidden="true" />{t('studio.runtimes.connect')}</PrimaryButton>
-  const trial = offersTrial && <ShellLink href={studioTrialPath(orgSlug)} className="inline-flex min-h-10 items-center text-label font-medium text-accent hover:text-foreground" data-trial-link="">{t('studio.trial.title')}</ShellLink>
+  const link = 'inline-flex min-h-10 items-center text-label font-medium text-accent hover:text-foreground'
+  const byUs = (offersTrial || offersHosted) && (
+    <>
+      {offersHosted && <ShellLink href={studioHostedPath(orgSlug)} className={link} data-hosted-link="">{t('studio.hosted.title')}</ShellLink>}
+      {offersTrial && <ShellLink href={studioTrialPath(orgSlug)} className={link} data-trial-link="">{t('studio.trial.title')}</ShellLink>}
+    </>
+  )
   return (
     <div className={STUDIO_PAGE} data-studio-runtimes={list?.runtimes.length} data-ready={list ? '' : undefined}>
       <header className="flex min-w-0 flex-col items-start gap-3">
@@ -66,7 +74,7 @@ export function RuntimesView({ list, error, client, orgId, orgSlug, mayManage, o
             <h1 ref={heading} tabIndex={-1} className={PAGE_TITLE}>{t('studio.runtimes.title')}</h1>
             <p className={PAGE_DESCRIPTION}>{t('studio.runtimes.intro')}</p>
           </div>
-          {list && list.runtimes.length > 0 && (connect || trial) && <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">{trial}{connect}</div>}
+          {list && list.runtimes.length > 0 && (connect || byUs) && <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">{byUs}{connect}</div>}
         </div>
         {saysWhatIsSent && <div className="mt-4"><WhatIsSent /></div>}
       </header>
@@ -78,7 +86,7 @@ export function RuntimesView({ list, error, client, orgId, orgSlug, mayManage, o
           <h2 id="studio-no-runtimes" className="text-label-lg font-semibold">{t('studio.runtimes.emptyTitle')}</h2>
           <p className="max-w-md text-label text-muted-foreground">{mayManage ? t('studio.runtimes.emptyManage') : t('studio.runtimes.emptyView')}</p>
           {connect}
-          {trial && <p className="flex max-w-md flex-col items-center text-label text-muted-foreground">{t('studio.runtimes.noServer')}{trial}</p>}
+          {byUs && <p className="flex max-w-md flex-col items-center text-label text-muted-foreground">{t('studio.runtimes.noServer')}{byUs}</p>}
         </section>
       )}
       {list && list.runtimes.length > 0 && (
@@ -90,9 +98,18 @@ export function RuntimesView({ list, error, client, orgId, orgSlug, mayManage, o
   )
 }
 
+/** What Nexgile runs for this organisation. The switch is one for both kinds, and an installation can have a place for one of them, for both or for none. */
+function useByUs(client: StudioClient, orgId: string): { trial: boolean; hosted: boolean } {
+  const isOn = useGap('hst', orgId)
+  const trial = useCallback((signal: AbortSignal) => client.call('studio.trial.get', { params: { orgId } }, { signal }), [client, orgId])
+  const hosted = useCallback((signal: AbortSignal) => client.call('studio.hosted.get', { params: { orgId } }, { signal }), [client, orgId])
+  const [one, other] = [useRead(isOn ? trial : null), useRead(isOn ? hosted : null)]
+  return { trial: one.value !== null, hosted: other.value !== null && (other.value.hosted !== null || other.value.offer.regions.length > 0) }
+}
+
 function Runtimes({ client }: { client: StudioClient }) {
   const org = useCurrentOrg()
-  const offersTrial = useGap('hst', org.orgId)
+  const { trial: offersTrial, hosted: offersHosted } = useByUs(client, org.orgId)
   const saysWhatIsSent = useGap('org', org.orgId)
   const read = useCallback((signal: AbortSignal) => client.call('studio.runtimes.list', { params: { orgId: org.orgId } }, { signal }), [client, org.orgId])
   const { value, error, reading, again } = useRead(read)
@@ -115,7 +132,7 @@ function Runtimes({ client }: { client: StudioClient }) {
   return (
     <>
       <RuntimesView
-        {...kept} {...common} orgSlug={org.slug} mayManage={roleAllows(org.role, 'studio.runtime.manage')} offersTrial={offersTrial} saysWhatIsSent={saysWhatIsSent} now={kept.at} onRetry={again}
+        {...kept} {...common} orgSlug={org.slug} mayManage={roleAllows(org.role, 'studio.runtime.manage')} offersTrial={offersTrial} offersHosted={offersHosted} saysWhatIsSent={saysWhatIsSent} now={kept.at} onRetry={again}
         onConnect={() => setOpen('connect')} onAction={(runtime, action) => setOpen({ runtime, action })}
       />
       {open === 'connect' && <ConnectDialog {...common} runtimes={kept.list?.runtimes ?? []} />}

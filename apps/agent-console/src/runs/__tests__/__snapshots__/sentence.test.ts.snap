@@ -229,9 +229,95 @@ exports[`every event has a sentence in every language en 1`] = `
     Model: atelier-1"
 ,
   
+"sheet.made: “Read the letter” put a chart beside the chat (2 kB). What stands in it lies with the conversation.
+    (good)
+    Number beside the chat: 1"
+,
+  
+"sheet.made: “Read the letter” changed a document beside the chat: version 3 (90 B). What stands in it lies with the conversation.
+    (good)
+    Number beside the chat: 1
+    Made from version: 2"
+,
+  
 "file.written: “Read the letter” wrote a file: Text file, 900 B, version 1. Nobody looked for viruses in it.
     (good)
     File: Letter to Ada Example.txt"
+,
+  
+"knowledge.kept: “Read the letter” gave a document to the knowledge base “solutions”.
+    (good)
+    Documents: Letter 0 of Ada Example (the next version)"
+,
+  
+"knowledge.kept: “Read the letter” gave 2 documents to the knowledge base “solutions”.
+    (good)
+    Documents: Letter 0 of Ada Example (the next version) · ticket-1"
+,
+  
+"knowledge.kept: “Read the letter” gave 12 documents to the knowledge base “solutions”.
+    (good)
+    Documents: Letter 0 of Ada Example (the next version) · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
+,
+  
+"knowledge.kept: “Read the letter” found the same document in the knowledge base “solutions” already, so nothing changed there.
+    (plain)
+    Documents: Letter 0 of Ada Example"
+,
+  
+"knowledge.kept: “Read the letter” found the same 2 documents in the knowledge base “solutions” already, so nothing changed there.
+    (plain)
+    Documents: Letter 0 of Ada Example · ticket-1"
+,
+  
+"knowledge.kept: “Read the letter” found the same 12 documents in the knowledge base “solutions” already, so nothing changed there.
+    (plain)
+    Documents: Letter 0 of Ada Example · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
+,
+  
+"knowledge.kept: “Read the letter” took a document out of the knowledge base “solutions”.
+    (good)
+    Documents: Letter 0 of Ada Example"
+,
+  
+"knowledge.kept: “Read the letter” took 2 documents out of the knowledge base “solutions”.
+    (good)
+    Documents: Letter 0 of Ada Example · ticket-1"
+,
+  
+"knowledge.kept: “Read the letter” took 12 documents out of the knowledge base “solutions”.
+    (good)
+    Documents: Letter 0 of Ada Example · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
+,
+  
+"knowledge.kept: “Read the letter” wanted to take a document out of the knowledge base “solutions”, and it was not there.
+    (plain)
+    Documents: Letter 0 of Ada Example"
+,
+  
+"knowledge.kept: “Read the letter” wanted to take 2 documents out of the knowledge base “solutions”, and none of them was there.
+    (plain)
+    Documents: Letter 0 of Ada Example · ticket-1"
+,
+  
+"knowledge.kept: “Read the letter” wanted to take 12 documents out of the knowledge base “solutions”, and none of them was there.
+    (plain)
+    Documents: Letter 0 of Ada Example · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
+,
+  
+"knowledge.kept: This is a try, so “Read the letter” changed nothing in the knowledge base “solutions”.
+    (plain)
+    Documents: Letter 0 of Ada Example"
+,
+  
+"knowledge.kept: This is a try, so “Read the letter” changed nothing in the knowledge base “solutions”.
+    (plain)
+    Documents: Letter 0 of Ada Example · ticket-1"
+,
+  
+"knowledge.kept: This is a try, so “Read the letter” changed nothing in the knowledge base “solutions”.
+    (plain)
+    Documents: Letter 0 of Ada Example · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
 ,
   
 "answer.scored: Answer 1 of the step “Read the letter” has a score of 3.85 of 5.
@@ -621,6 +707,215 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)"
 ,
   
+"workbench.opened: A workbench with a shell is ready for “Read the letter”.
+    (plain)"
+,
+  
+"workbench.opened: The box of “Read the letter” had ended, and another one goes on with the same folder.
+    (plain)
+    Sites that it may reach: files.example.test
+    Packages: pypi (pypi.example.test): pandas, numpy, npm (npm.example.test)"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench: run a command.
+    (plain)
+    Command: grep "Ada Example" letters.csv
+    Folder: /work/letters
+    What came out: Ada Example;Exampletown"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench: start a command.
+    (plain)
+    Command: grep "Ada Example" letters.csv
+    Folder: /work/letters
+    What came out: Ada Example;Exampletown"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench: look at a command.
+    (plain)
+    What it was: letters/ada-example.txt
+    What came out: Ada Example;Exampletown"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench: stop a command.
+    (plain)
+    What it was: letters/ada-example.txt
+    What came out: Ada Example;Exampletown"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench: read a file.
+    (plain)
+    What it was: letters/ada-example.txt
+    What came out: Ada Example;Exampletown"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench: write a file.
+    (plain)
+    What it was: letters/ada-example.txt
+    Text: Ada Example wants it.
+    What came out: Ada Example;Exampletown"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench: change a file.
+    (plain)
+    What it was: letters/ada-example.txt
+    What came out: Ada Example;Exampletown"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench: list a folder.
+    (plain)
+    What it was: letters/ada-example.txt
+    What came out: Ada Example;Exampletown"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench: search the folder.
+    (plain)
+    What it was: letters/ada-example.txt
+    What came out: Ada Example;Exampletown"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench: bring in files of the case.
+    (plain)
+    What it was: letters/ada-example.txt
+    What came out: Ada Example;Exampletown"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench: hand out files.
+    (plain)
+    What it was: letters/ada-example.txt
+    What came out: Ada Example;Exampletown"
+,
+  
+"workbench.did: “Letter reader” may load another package on the workbench.
+    (plain)
+    What it was: letters/ada-example.txt
+    Reason: Ada Example wants it.
+    What came out: Ada Example;Exampletown"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench: run a command.
+    (plain)
+    Command: grep "Ada Example" letters.csv
+    Folder: /work/letters
+    To know about it: Ada Example says no.
+    What came out: Ada Example;Exampletown
+    Sites that it reached: files.example.test
+    Refused: ada.example.test: It is not on the list.
+    Files: file-7, file-9"
+,
+  
+"workbench.did: “Letter reader” did this on the workbench, and it did not work: run a command.
+    (plain)
+    Command: grep "Ada Example" letters.csv
+    Folder: /work/letters
+    Code at its end: 1
+    To know about it: Ada Example says no.
+    What came out: Ada Example;Exampletown
+    Sites that it reached: files.example.test
+    Refused: ada.example.test: It is not on the list.
+    Files: file-7, file-9"
+,
+  
+"workbench.did: “Letter reader” started this on the workbench, and it goes on in the background: run a command.
+    (plain)
+    Command: grep "Ada Example" letters.csv
+    Folder: /work/letters
+    To know about it: Ada Example says no.
+    What came out: Ada Example;Exampletown
+    Sites that it reached: files.example.test
+    Refused: ada.example.test: It is not on the list.
+    Files: file-7, file-9"
+,
+  
+"workbench.did: This was stopped on the workbench of “Read the letter”: run a command.
+    (plain)
+    Command: grep "Ada Example" letters.csv
+    Folder: /work/letters
+    To know about it: Ada Example says no.
+    What came out: Ada Example;Exampletown
+    Sites that it reached: files.example.test
+    Refused: ada.example.test: It is not on the list.
+    Files: file-7, file-9"
+,
+  
+"workbench.did: “Letter reader” wanted to do this on the workbench, and it was not allowed: run a command.
+    (bad)
+    Command: grep "Ada Example" letters.csv
+    Folder: /work/letters
+    To know about it: Ada Example says no.
+    What came out: Ada Example;Exampletown
+    Sites that it reached: files.example.test
+    Refused: ada.example.test: It is not on the list.
+    Files: file-7, file-9"
+,
+  
+"workbench.did: The box of “Read the letter” ended in the middle of this: run a command.
+    (bad)
+    Command: grep "Ada Example" letters.csv
+    Folder: /work/letters
+    To know about it: Ada Example says no.
+    What came out: Ada Example;Exampletown
+    Sites that it reached: files.example.test
+    Refused: ada.example.test: It is not on the list.
+    Files: file-7, file-9"
+,
+  
+"workbench.did: “Letter reader” asks for a package that is not on the list of the workbench, and a person says yes or no first.
+    (waiting)
+    Command: grep "Ada Example" letters.csv
+    Folder: /work/letters
+    To know about it: Ada Example says no.
+    What came out: Ada Example;Exampletown
+    Sites that it reached: files.example.test
+    Refused: ada.example.test: It is not on the list.
+    Files: file-7, file-9"
+,
+  
+"workbench.did: Olivia Owner did this on the workbench: run a command.
+    (plain)
+    Command: grep "Ada Example" letters.csv
+    Folder: /work/letters"
+,
+  
+"workbench.loaded: 1 package came to the workbench of “Read the letter”.
+    (plain)
+    Packages: pandas 2.3.0 (pypi)"
+,
+  
+"workbench.loaded: 2 packages came to the workbench of “Read the letter”.
+    (plain)
+    Packages: pandas 2.3.0 (pypi), numpy 2.1.0 (pypi)"
+,
+  
+"workbench.taken: Olivia Owner took over the workbench of “Read the letter”.
+    (plain)"
+,
+  
+"workbench.given_back: Olivia Owner gave the workbench of “Read the letter” back, and the agent went on.
+    (plain)"
+,
+  
+"workbench.given_back: Olivia Owner did nothing on the workbench of “Read the letter” for a while, so the agent went on.
+    (plain)"
+,
+  
+"workbench.given_back: The step “Read the letter” was over while Olivia Owner had its workbench.
+    (plain)"
+,
+  
+"workbench.ended: The workbench of “Read the letter” was closed after 1 act.
+    (plain)"
+,
+  
+"workbench.ended: The workbench of “Read the letter” was closed after 12 acts.
+    (plain)
+    Its folder is kept until: 20 Dec 2026, 10:00"
+,
+  
+"workbench.folder_deleted: The folder of the workbench of “Read the letter” was deleted, because its time is over.
+    (plain)"
+,
+  
 "code.kept: What this program of the agent “Letter reader” gave is kept, so that a decision can rest on it.
     (plain)"
 ,
@@ -774,6 +1069,32 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)
     With: customer Ada Example
     May change during this call: invoice, refund"
+,
+  
+"run.tried_again: This run is tried again. Try 2 is a new run and begins at the beginning.
+    (plain)"
+,
+  
+"run.tried_again: This run is tried again. Try 2 is a new run and begins at the beginning.
+    (plain)
+    Somebody did not wait for its time: Olivia Owner"
+,
+  
+"run.tried_again: This run is tried again. Try 2 is a new run and goes on from “Read the letter”.
+    (plain)"
+,
+  
+"run.tried_again: This run is tried again. Try 2 is a new run and goes on from “Read the letter”.
+    (plain)
+    Somebody did not wait for its time: Olivia Owner"
+,
+  
+"run.tried_again: The run before failed. This is try 2, from the beginning.
+    (plain)"
+,
+  
+"run.tried_again: The run before failed. This is try 2, from “Read the letter” on.
+    (plain)"
 ,
   
 "run.repeated: Olivia Owner repeated this run from “Read the letter”. The new run does its work now.
@@ -1394,6 +1715,82 @@ exports[`every event has a sentence in every language en 1`] = `
     Has a source: Refund rules, page 3 and What the step was given You get EUR 129.00 back, Ada Example."
 ,
   
+"fit.checked: What came in is about the talk itself, such as a greeting or a yes, so “Letter reader” answers it.
+    (plain)
+    Who said it: A program, which knows the usual short words"
+,
+  
+"fit.checked: What came in is about a topic of “Letter reader”: Network.
+    (plain)
+    How sure: 94 %
+    Who said it: The model that judges"
+,
+  
+"fit.checked: Only a part of what came in is about a topic of “Letter reader”: Network and Rights. The agent answers this part alone.
+    (plain)
+    How sure: 94 %
+    Who said it: The model that judges"
+,
+  
+"fit.checked: What came in is about none of the topics of “Letter reader”, so “Letter reader” did not begin.
+    (plain)
+    How sure: 94 %
+    Who said it: The search by meaning, which is less exact
+    Why the model for it did not say it: It did not answer (model_unavailable)."
+,
+  
+"fit.checked: What came in is about something else than the topics of “Letter reader”. The rule only notes it, so “Letter reader” works on it.
+    (plain)
+    How sure: 94 %
+    Who said it: The model that judges"
+,
+  
+"fit.checked: Nobody could say what the text is about. The rule lets “Letter reader” answer it all the same.
+    (plain)
+    Why the model for it did not say it: The settings of the area name no model “judge”."
+,
+  
+"fit.checked: Nobody could say what came in is about. The rule wants to know it, so “Letter reader” did not begin.
+    (plain)
+    Why the model for it did not say it: Only a file says what it is about, and nobody could read that one here."
+,
+  
+"fit.checked: What came in says nothing (random letters), so “Letter reader” did not begin.
+    (plain)
+    How sure: 97 %"
+,
+  
+"fit.checked: What came in says nothing (the same again and again). The rule only notes it, so “Letter reader” works on it.
+    (plain)
+    How sure: 97 %"
+,
+  
+"fit.checked: What came in says nothing (letters broken by a wrong encoding). The rule only notes it, so “Letter reader” works on it.
+    (plain)
+    How sure: 97 %"
+,
+  
+"fit.checked: What came in says nothing (only signs). The rule only notes it, so “Letter reader” works on it.
+    (plain)
+    How sure: 97 %"
+,
+  
+"fit.checked: What came in says nothing (only little pictures). The rule only notes it, so “Letter reader” works on it.
+    (plain)
+    How sure: 97 %"
+,
+  
+"fit.checked: What came in is about a topic of “Letter reader”: Network.
+    (plain)
+    What it says: random letters
+    How sure: 94 %
+    Who said it: The model that judges"
+,
+  
+"fit.checked: What came in is something for “Letter reader”.
+    (plain)"
+,
+  
 "sentences.checked: The answer of “Letter reader” claims nothing that needs a source.
     (plain)
     No source says this: “It comes in 2 days.” (no source says: 2 days)
@@ -1454,6 +1851,18 @@ exports[`every event has a sentence in every language en 1`] = `
   
 "model.called: The model for “reasoning” gave no answer (no_model).
     (bad)"
+,
+  
+"model.called: The call of the model model-a was broken off before its answer was there.
+    (plain)"
+,
+  
+"model.called: The call of the model model-a was broken off before its answer was there.
+    (plain)"
+,
+  
+"model.called: The call of the model model-a was broken off before its answer was there.
+    (plain)"
 ,
   
 "model.called: The model model-a, which is there for easy requests, answered.
@@ -1868,6 +2277,42 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)"
 ,
   
+"model.called: The model model-a answered.
+    (plain)"
+,
+  
+"model.called: The model model-a gave no answer (rate_limited).
+    (bad)"
+,
+  
+"model.called: The model model-a, which is there for hard requests, answered.
+    (plain)"
+,
+  
+"model.called: The model model-a answered.
+    (plain)"
+,
+  
+"model.called: The model model-a (models) answered, because the limit of model-a (house) was used up.
+    (plain)"
+,
+  
+"model.thought: The model thought before it answered.
+    (plain)
+    What it thought: Ada Example asks for her money."
+,
+  
+"model.thought: The model thought before it answered.
+    (plain)
+    What it thought: Ada Example asks for her money.
+    Not all of it: It was longer. Only its beginning is kept."
+,
+  
+"model.thought: The model thought before it answered.
+    (plain)
+    What it thought: The rules of the area do not let it be shown."
+,
+  
 "model.called: The model model-a answered, because model-b has not answered since 4 Dec 2026, 09:12.
     (plain)"
 ,
@@ -1967,6 +2412,50 @@ exports[`every event has a sentence in every language en 1`] = `
 "action.done: “Refund to the customer” had been done already and was not done a second time. Receipt: R-1.
     (good)
     With: customer Ada Example · amount 300.00"
+,
+  
+"action.done: “Invoice” was read.
+    (plain)
+    With: customer Ada Example · amount 300.00
+    Result: Ada Example
+    Stays in this record: Until the run is over"
+,
+  
+"action.done: “Invoice” was read.
+    (plain)
+    With: customer Ada Example · amount 300.00
+    Result: Ada Example
+    Stays in this record: For 24 hours after the run"
+,
+  
+"action.done: “Invoice” was read.
+    (plain)
+    With: customer Ada Example · amount 300.00
+    Result: Ada Example
+    Stays in this record: For 48 hours after the run"
+,
+  
+"action.done: “Invoice” was read.
+    (plain)
+    With: customer Ada Example · amount 300.00
+    Result: Ada Example
+    Stays in this record: For 30 days after the run"
+,
+  
+"action.done: “Refund to the customer” was done. Receipt: R-1.
+    (good)
+    With: customer Ada Example · amount 300.00"
+,
+  
+"results.left: What Google Maps and Trade fairs answered left this record after the run, because the terms do not allow to keep it.
+    (plain)
+    What left: Answers 2 · Entries without their values 3 · Results of steps “read” and “pay” · Files 1
+    What stays of it: place-of-ada-example"
+,
+  
+"results.left: What Google Maps answered left this record after the run, because the terms do not allow to keep it.
+    (plain)
+    What left: Entries without their values 1"
 ,
   
 "action.done: “Invoice” was read.
@@ -2198,6 +2687,38 @@ exports[`every event has a sentence in every language en 1`] = `
     Address: jonas@weber.test
     Subject: Our offer 4711
     Text: Dear Jonas Weber"
+,
+  
+"outside.sent: Somebody outside the company: an email was sent that it is settled.
+    (plain)
+    Address: jonas@weber.test
+    Subject: Our offer 4711
+    Text: Dear Jonas Weber"
+,
+  
+"outside.asked: Somebody outside the company was asked too, by Eddie Editor, and can answer until 6 Dec 2026, 10:00.
+    (waiting)
+    Address: eva@weber.test
+    Group: Quality"
+,
+  
+"outside.answered: Somebody outside the company said yes.
+    (good)
+    Answer: fits yes
+    What stood on the page: Is our offer right for you?"
+,
+  
+"outside.answered: Somebody outside the company said no.
+    (bad)
+    Reason: We do not sell it any more.
+    What stood on the page: Is our offer right for you?"
+,
+  
+"approval.asked: An action needed an approval, because “over-250” asks for one. “finance lead” had until 6 Dec 2026, 10:00 to answer.
+    (waiting)
+    Request: Pay back 300 EUR
+    People outside who have to say yes: 3
+    Version: refund 1.4.0"
 ,
   
 "outside.sent: An email to Somebody outside the company may have been sent: the program ended while it sent it.
@@ -2803,9 +3324,95 @@ exports[`every event has a sentence in every language de 1`] = `
     Modell: atelier-1"
 ,
   
+"sheet.made: „Read the letter“ hat ein Diagramm neben das Gespräch gelegt (2 kB). Der Inhalt liegt beim Gespräch.
+    (good)
+    Nummer neben dem Gespräch: 1"
+,
+  
+"sheet.made: „Read the letter“ hat ein Dokument neben dem Gespräch geändert: Version 3 (90 B). Der Inhalt liegt beim Gespräch.
+    (good)
+    Nummer neben dem Gespräch: 1
+    Aus Version: 2"
+,
+  
 "file.written: „Read the letter“ hat eine Datei geschrieben: Textdatei, 900 B, Version 1. Niemand hat darin nach Viren gesucht.
     (good)
     Datei: Letter to Ada Example.txt"
+,
+  
+"knowledge.kept: „Read the letter“ hat der Wissensbasis „solutions“ ein Dokument gegeben.
+    (good)
+    Dokumente: Letter 0 of Ada Example (die nächste Version)"
+,
+  
+"knowledge.kept: „Read the letter“ hat der Wissensbasis „solutions“ 2 Dokumente gegeben.
+    (good)
+    Dokumente: Letter 0 of Ada Example (die nächste Version) · ticket-1"
+,
+  
+"knowledge.kept: „Read the letter“ hat der Wissensbasis „solutions“ 12 Dokumente gegeben.
+    (good)
+    Dokumente: Letter 0 of Ada Example (die nächste Version) · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
+,
+  
+"knowledge.kept: „Read the letter“ hat dasselbe Dokument schon in der Wissensbasis „solutions“ gefunden. Dort hat sich also nichts geändert.
+    (plain)
+    Dokumente: Letter 0 of Ada Example"
+,
+  
+"knowledge.kept: „Read the letter“ hat dieselben 2 Dokumente schon in der Wissensbasis „solutions“ gefunden. Dort hat sich also nichts geändert.
+    (plain)
+    Dokumente: Letter 0 of Ada Example · ticket-1"
+,
+  
+"knowledge.kept: „Read the letter“ hat dieselben 12 Dokumente schon in der Wissensbasis „solutions“ gefunden. Dort hat sich also nichts geändert.
+    (plain)
+    Dokumente: Letter 0 of Ada Example · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
+,
+  
+"knowledge.kept: „Read the letter“ hat ein Dokument aus der Wissensbasis „solutions“ genommen.
+    (good)
+    Dokumente: Letter 0 of Ada Example"
+,
+  
+"knowledge.kept: „Read the letter“ hat 2 Dokumente aus der Wissensbasis „solutions“ genommen.
+    (good)
+    Dokumente: Letter 0 of Ada Example · ticket-1"
+,
+  
+"knowledge.kept: „Read the letter“ hat 12 Dokumente aus der Wissensbasis „solutions“ genommen.
+    (good)
+    Dokumente: Letter 0 of Ada Example · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
+,
+  
+"knowledge.kept: „Read the letter“ wollte ein Dokument aus der Wissensbasis „solutions“ nehmen, und es war nicht dort.
+    (plain)
+    Dokumente: Letter 0 of Ada Example"
+,
+  
+"knowledge.kept: „Read the letter“ wollte 2 Dokumente aus der Wissensbasis „solutions“ nehmen, und keines davon war dort.
+    (plain)
+    Dokumente: Letter 0 of Ada Example · ticket-1"
+,
+  
+"knowledge.kept: „Read the letter“ wollte 12 Dokumente aus der Wissensbasis „solutions“ nehmen, und keines davon war dort.
+    (plain)
+    Dokumente: Letter 0 of Ada Example · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
+,
+  
+"knowledge.kept: Dies ist ein Versuch. „Read the letter“ hat in der Wissensbasis „solutions“ nichts geändert.
+    (plain)
+    Dokumente: Letter 0 of Ada Example"
+,
+  
+"knowledge.kept: Dies ist ein Versuch. „Read the letter“ hat in der Wissensbasis „solutions“ nichts geändert.
+    (plain)
+    Dokumente: Letter 0 of Ada Example · ticket-1"
+,
+  
+"knowledge.kept: Dies ist ein Versuch. „Read the letter“ hat in der Wissensbasis „solutions“ nichts geändert.
+    (plain)
+    Dokumente: Letter 0 of Ada Example · ticket-1 · Letter 2 of Ada Example · Letter 3 of Ada Example · Letter 4 of Ada Example · Letter 5 of Ada Example · Letter 6 of Ada Example · Letter 7 of Ada Example"
 ,
   
 "answer.scored: Antwort 1 des Schritts „Read the letter“ hat die Punktzahl 3,85 von 5.
@@ -3195,6 +3802,215 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)"
 ,
   
+"workbench.opened: Eine Werkbank mit einer Shell ist für „Read the letter“ bereit.
+    (plain)"
+,
+  
+"workbench.opened: Die Box von „Read the letter“ war beendet, und eine andere macht mit demselben Ordner weiter.
+    (plain)
+    Seiten, die es erreichen darf: files.example.test
+    Pakete: pypi (pypi.example.test): pandas, numpy, npm (npm.example.test)"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: einen Befehl ausführen.
+    (plain)
+    Befehl: grep "Ada Example" letters.csv
+    Ordner: /work/letters
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: einen Befehl starten.
+    (plain)
+    Befehl: grep "Ada Example" letters.csv
+    Ordner: /work/letters
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: einen Befehl ansehen.
+    (plain)
+    Was es war: letters/ada-example.txt
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: einen Befehl anhalten.
+    (plain)
+    Was es war: letters/ada-example.txt
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: eine Datei lesen.
+    (plain)
+    Was es war: letters/ada-example.txt
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: eine Datei schreiben.
+    (plain)
+    Was es war: letters/ada-example.txt
+    Text: Ada Example wants it.
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: eine Datei ändern.
+    (plain)
+    Was es war: letters/ada-example.txt
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: einen Ordner auflisten.
+    (plain)
+    Was es war: letters/ada-example.txt
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: den Ordner durchsuchen.
+    (plain)
+    Was es war: letters/ada-example.txt
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: Dateien des Falls holen.
+    (plain)
+    Was es war: letters/ada-example.txt
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: Dateien herausgeben.
+    (plain)
+    Was es war: letters/ada-example.txt
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: „Letter reader“ darf an der Werkbank ein weiteres Paket laden.
+    (plain)
+    Was es war: letters/ada-example.txt
+    Begründung: Ada Example wants it.
+    Was herauskam: Ada Example;Exampletown"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan: einen Befehl ausführen.
+    (plain)
+    Befehl: grep "Ada Example" letters.csv
+    Ordner: /work/letters
+    Dazu zu wissen: Ada Example says no.
+    Was herauskam: Ada Example;Exampletown
+    Seiten, die es erreicht hat: files.example.test
+    Abgelehnt: ada.example.test: It is not on the list.
+    Dateien: file-7, file-9"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank getan, und es hat nicht geklappt: einen Befehl ausführen.
+    (plain)
+    Befehl: grep "Ada Example" letters.csv
+    Ordner: /work/letters
+    Code am Ende: 1
+    Dazu zu wissen: Ada Example says no.
+    Was herauskam: Ada Example;Exampletown
+    Seiten, die es erreicht hat: files.example.test
+    Abgelehnt: ada.example.test: It is not on the list.
+    Dateien: file-7, file-9"
+,
+  
+"workbench.did: „Letter reader“ hat das an der Werkbank gestartet, und es läuft im Hintergrund weiter: einen Befehl ausführen.
+    (plain)
+    Befehl: grep "Ada Example" letters.csv
+    Ordner: /work/letters
+    Dazu zu wissen: Ada Example says no.
+    Was herauskam: Ada Example;Exampletown
+    Seiten, die es erreicht hat: files.example.test
+    Abgelehnt: ada.example.test: It is not on the list.
+    Dateien: file-7, file-9"
+,
+  
+"workbench.did: Das wurde an der Werkbank von „Read the letter“ angehalten: einen Befehl ausführen.
+    (plain)
+    Befehl: grep "Ada Example" letters.csv
+    Ordner: /work/letters
+    Dazu zu wissen: Ada Example says no.
+    Was herauskam: Ada Example;Exampletown
+    Seiten, die es erreicht hat: files.example.test
+    Abgelehnt: ada.example.test: It is not on the list.
+    Dateien: file-7, file-9"
+,
+  
+"workbench.did: „Letter reader“ wollte das an der Werkbank tun, und es war nicht erlaubt: einen Befehl ausführen.
+    (bad)
+    Befehl: grep "Ada Example" letters.csv
+    Ordner: /work/letters
+    Dazu zu wissen: Ada Example says no.
+    Was herauskam: Ada Example;Exampletown
+    Seiten, die es erreicht hat: files.example.test
+    Abgelehnt: ada.example.test: It is not on the list.
+    Dateien: file-7, file-9"
+,
+  
+"workbench.did: Die Box von „Read the letter“ endete mitten darin: einen Befehl ausführen.
+    (bad)
+    Befehl: grep "Ada Example" letters.csv
+    Ordner: /work/letters
+    Dazu zu wissen: Ada Example says no.
+    Was herauskam: Ada Example;Exampletown
+    Seiten, die es erreicht hat: files.example.test
+    Abgelehnt: ada.example.test: It is not on the list.
+    Dateien: file-7, file-9"
+,
+  
+"workbench.did: „Letter reader“ bittet um ein Paket, das nicht auf der Liste der Werkbank steht, und ein Mensch sagt erst Ja oder Nein.
+    (waiting)
+    Befehl: grep "Ada Example" letters.csv
+    Ordner: /work/letters
+    Dazu zu wissen: Ada Example says no.
+    Was herauskam: Ada Example;Exampletown
+    Seiten, die es erreicht hat: files.example.test
+    Abgelehnt: ada.example.test: It is not on the list.
+    Dateien: file-7, file-9"
+,
+  
+"workbench.did: Olivia Owner hat das an der Werkbank getan: einen Befehl ausführen.
+    (plain)
+    Befehl: grep "Ada Example" letters.csv
+    Ordner: /work/letters"
+,
+  
+"workbench.loaded: 1 Paket kam an die Werkbank von „Read the letter“.
+    (plain)
+    Pakete: pandas 2.3.0 (pypi)"
+,
+  
+"workbench.loaded: 2 Pakete kamen an die Werkbank von „Read the letter“.
+    (plain)
+    Pakete: pandas 2.3.0 (pypi), numpy 2.1.0 (pypi)"
+,
+  
+"workbench.taken: Olivia Owner hat die Werkbank von „Read the letter“ übernommen.
+    (plain)"
+,
+  
+"workbench.given_back: Olivia Owner hat die Werkbank von „Read the letter“ zurückgegeben, und der Agent hat weitergemacht.
+    (plain)"
+,
+  
+"workbench.given_back: Olivia Owner hat an der Werkbank von „Read the letter“ eine Weile nichts getan, darum hat der Agent weitergemacht.
+    (plain)"
+,
+  
+"workbench.given_back: Der Schritt „Read the letter“ war zu Ende, während Olivia Owner seine Werkbank hatte.
+    (plain)"
+,
+  
+"workbench.ended: Die Werkbank von „Read the letter“ wurde nach 1 Handgriff geschlossen.
+    (plain)"
+,
+  
+"workbench.ended: Die Werkbank von „Read the letter“ wurde nach 12 Handgriffen geschlossen.
+    (plain)
+    Der Ordner bleibt bis: 20. Dez. 2026, 10:00"
+,
+  
+"workbench.folder_deleted: Der Ordner der Werkbank von „Read the letter“ wurde gelöscht, weil seine Zeit um ist.
+    (plain)"
+,
+  
 "code.kept: Was dieses Programm des Agenten „Letter reader“ ergeben hat, wird aufbewahrt, damit eine Entscheidung darauf beruhen kann.
     (plain)"
 ,
@@ -3348,6 +4164,32 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Mit: customer Ada Example
     Darf in diesem Aufruf ändern: invoice, refund"
+,
+  
+"run.tried_again: Dieser Lauf wird noch einmal versucht. Versuch 2 ist ein neuer Lauf und beginnt von vorn.
+    (plain)"
+,
+  
+"run.tried_again: Dieser Lauf wird noch einmal versucht. Versuch 2 ist ein neuer Lauf und beginnt von vorn.
+    (plain)
+    Nicht auf die Zeit gewartet hat: Olivia Owner"
+,
+  
+"run.tried_again: Dieser Lauf wird noch einmal versucht. Versuch 2 ist ein neuer Lauf und geht ab „Read the letter“ weiter.
+    (plain)"
+,
+  
+"run.tried_again: Dieser Lauf wird noch einmal versucht. Versuch 2 ist ein neuer Lauf und geht ab „Read the letter“ weiter.
+    (plain)
+    Nicht auf die Zeit gewartet hat: Olivia Owner"
+,
+  
+"run.tried_again: Der Lauf davor ist fehlgeschlagen. Das ist Versuch 2, von vorn.
+    (plain)"
+,
+  
+"run.tried_again: Der Lauf davor ist fehlgeschlagen. Das ist Versuch 2, ab „Read the letter“.
+    (plain)"
 ,
   
 "run.repeated: Olivia Owner hat diesen Lauf ab „Read the letter“ wiederholt. Die Arbeit macht jetzt der neue Lauf.
@@ -3968,6 +4810,82 @@ exports[`every event has a sentence in every language de 1`] = `
     Hat eine Quelle: Refund rules, Seite 3 und Was der Schritt bekommen hat You get EUR 129.00 back, Ada Example."
 ,
   
+"fit.checked: Was hereinkam, gehört zum Gespräch selbst, wie ein Gruß oder ein Ja, deshalb antwortet „Letter reader“ darauf.
+    (plain)
+    Wer es gesagt hat: Ein Programm, das die üblichen kurzen Worte kennt"
+,
+  
+"fit.checked: Was hereinkam, handelt von einem Thema von „Letter reader“: Network.
+    (plain)
+    Wie sicher: 94 %
+    Wer es gesagt hat: Das Modell, das urteilt"
+,
+  
+"fit.checked: Nur ein Teil von dem, was hereinkam, handelt von einem Thema von „Letter reader“: Network und Rights. Der Agent beantwortet nur diesen Teil.
+    (plain)
+    Wie sicher: 94 %
+    Wer es gesagt hat: Das Modell, das urteilt"
+,
+  
+"fit.checked: Was hereinkam, handelt von keinem Thema von „Letter reader“, deshalb hat „Letter reader“ nicht begonnen.
+    (plain)
+    Wie sicher: 94 %
+    Wer es gesagt hat: Die Suche nach der Bedeutung, die weniger genau ist
+    Warum das Modell dafür es nicht gesagt hat: Es hat nicht geantwortet (model_unavailable)."
+,
+  
+"fit.checked: Was hereinkam, handelt von etwas anderem als den Themen von „Letter reader“. Die Regel vermerkt es nur, deshalb arbeitet „Letter reader“ daran.
+    (plain)
+    Wie sicher: 94 %
+    Wer es gesagt hat: Das Modell, das urteilt"
+,
+  
+"fit.checked: Niemand konnte sagen, wovon der Text handelt. Die Regel lässt „Letter reader“ trotzdem antworten.
+    (plain)
+    Warum das Modell dafür es nicht gesagt hat: Die Einstellungen des Bereichs nennen kein Modell „judge“."
+,
+  
+"fit.checked: Niemand konnte sagen, worum es in der Eingabe geht. Die Regel will das wissen, deshalb hat „Letter reader“ nicht begonnen.
+    (plain)
+    Warum das Modell dafür es nicht gesagt hat: Nur eine Datei sagt, worum es geht, und die konnte hier niemand lesen."
+,
+  
+"fit.checked: Was hereinkam, sagt nichts (zufällige Buchstaben), deshalb hat „Letter reader“ nicht begonnen.
+    (plain)
+    Wie sicher: 97 %"
+,
+  
+"fit.checked: Was hereinkam, sagt nichts (immer wieder dasselbe). Die Regel vermerkt es nur, deshalb arbeitet „Letter reader“ daran.
+    (plain)
+    Wie sicher: 97 %"
+,
+  
+"fit.checked: Was hereinkam, sagt nichts (Buchstaben, die eine falsche Kodierung zerstört hat). Die Regel vermerkt es nur, deshalb arbeitet „Letter reader“ daran.
+    (plain)
+    Wie sicher: 97 %"
+,
+  
+"fit.checked: Was hereinkam, sagt nichts (nur Zeichen). Die Regel vermerkt es nur, deshalb arbeitet „Letter reader“ daran.
+    (plain)
+    Wie sicher: 97 %"
+,
+  
+"fit.checked: Was hereinkam, sagt nichts (nur kleine Bilder). Die Regel vermerkt es nur, deshalb arbeitet „Letter reader“ daran.
+    (plain)
+    Wie sicher: 97 %"
+,
+  
+"fit.checked: Was hereinkam, handelt von einem Thema von „Letter reader“: Network.
+    (plain)
+    Was es sagt: zufällige Buchstaben
+    Wie sicher: 94 %
+    Wer es gesagt hat: Das Modell, das urteilt"
+,
+  
+"fit.checked: Was hereinkam, ist etwas für „Letter reader“.
+    (plain)"
+,
+  
 "sentences.checked: Die Antwort von „Letter reader“ behauptet nichts, was eine Quelle braucht.
     (plain)
     Das sagt keine Quelle: „It comes in 2 days.“ (keine Quelle sagt: 2 days)
@@ -4028,6 +4946,18 @@ exports[`every event has a sentence in every language de 1`] = `
   
 "model.called: Das Modell für „reasoning“ hat nicht geantwortet (no_model).
     (bad)"
+,
+  
+"model.called: Der Aufruf des Modells model-a wurde abgebrochen, bevor die Antwort da war.
+    (plain)"
+,
+  
+"model.called: Der Aufruf des Modells model-a wurde abgebrochen, bevor die Antwort da war.
+    (plain)"
+,
+  
+"model.called: Der Aufruf des Modells model-a wurde abgebrochen, bevor die Antwort da war.
+    (plain)"
 ,
   
 "model.called: Das Modell model-a für einfache Anfragen hat geantwortet.
@@ -4442,6 +5372,42 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)"
 ,
   
+"model.called: Das Modell model-a hat geantwortet.
+    (plain)"
+,
+  
+"model.called: Das Modell model-a hat nicht geantwortet (rate_limited).
+    (bad)"
+,
+  
+"model.called: Das Modell model-a für schwere Anfragen hat geantwortet.
+    (plain)"
+,
+  
+"model.called: Das Modell model-a hat geantwortet.
+    (plain)"
+,
+  
+"model.called: Das Modell model-a (models) hat geantwortet, weil das Limit von model-a (house) aufgebraucht war.
+    (plain)"
+,
+  
+"model.thought: Das Modell hat nachgedacht, bevor es geantwortet hat.
+    (plain)
+    Was es gedacht hat: Ada Example asks for her money."
+,
+  
+"model.thought: Das Modell hat nachgedacht, bevor es geantwortet hat.
+    (plain)
+    Was es gedacht hat: Ada Example asks for her money.
+    Nicht alles: Es war länger. Nur der Anfang ist aufbewahrt."
+,
+  
+"model.thought: Das Modell hat nachgedacht, bevor es geantwortet hat.
+    (plain)
+    Was es gedacht hat: Die Regeln des Bereichs lassen nicht zu, dass es gezeigt wird."
+,
+  
 "model.called: Das Modell model-a hat geantwortet, weil model-b seit 4. Dez. 2026, 09:12 nicht mehr antwortet.
     (plain)"
 ,
@@ -4541,6 +5507,50 @@ exports[`every event has a sentence in every language de 1`] = `
 "action.done: „Refund to the customer“ war schon ausgeführt worden und geschah kein zweites Mal. Beleg: R-1.
     (good)
     Mit: customer Ada Example · amount 300.00"
+,
+  
+"action.done: „Invoice“ wurde gelesen.
+    (plain)
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: Ada Example
+    Bleibt in diesem Protokoll: Bis der Lauf vorbei ist"
+,
+  
+"action.done: „Invoice“ wurde gelesen.
+    (plain)
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: Ada Example
+    Bleibt in diesem Protokoll: 24 Stunden nach dem Lauf"
+,
+  
+"action.done: „Invoice“ wurde gelesen.
+    (plain)
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: Ada Example
+    Bleibt in diesem Protokoll: 48 Stunden nach dem Lauf"
+,
+  
+"action.done: „Invoice“ wurde gelesen.
+    (plain)
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: Ada Example
+    Bleibt in diesem Protokoll: 30 Tage nach dem Lauf"
+,
+  
+"action.done: „Refund to the customer“ wurde ausgeführt. Beleg: R-1.
+    (good)
+    Mit: customer Ada Example · amount 300.00"
+,
+  
+"results.left: Die Antworten von Google Maps und Trade fairs haben dieses Protokoll nach dem Lauf verlassen, weil die Bedingungen das Aufbewahren nicht erlauben.
+    (plain)
+    Was gegangen ist: Antworten 2 · Einträge ohne ihre Werte 3 · Ergebnisse von Schritten „read“ und „pay“ · Dateien 1
+    Was davon bleibt: place-of-ada-example"
+,
+  
+"results.left: Die Antworten von Google Maps haben dieses Protokoll nach dem Lauf verlassen, weil die Bedingungen das Aufbewahren nicht erlauben.
+    (plain)
+    Was gegangen ist: Einträge ohne ihre Werte 1"
 ,
   
 "action.done: „Invoice“ wurde gelesen.
@@ -4772,6 +5782,38 @@ exports[`every event has a sentence in every language de 1`] = `
     Adresse: jonas@weber.test
     Betreff: Our offer 4711
     Text: Dear Jonas Weber"
+,
+  
+"outside.sent: Jemand außerhalb der Firma: Eine E-Mail wurde gesendet, dass es erledigt ist.
+    (plain)
+    Adresse: jonas@weber.test
+    Betreff: Our offer 4711
+    Text: Dear Jonas Weber"
+,
+  
+"outside.asked: Jemand außerhalb der Firma wurde von Eddie Editor zusätzlich gefragt und kann bis 6. Dez. 2026, 10:00 antworten.
+    (waiting)
+    Adresse: eva@weber.test
+    Gruppe: Quality"
+,
+  
+"outside.answered: Jemand außerhalb der Firma hat Ja gesagt.
+    (good)
+    Antwort: fits yes
+    Was auf der Seite stand: Is our offer right for you?"
+,
+  
+"outside.answered: Jemand außerhalb der Firma hat Nein gesagt.
+    (bad)
+    Begründung: We do not sell it any more.
+    Was auf der Seite stand: Is our offer right for you?"
+,
+  
+"approval.asked: Eine Aktion brauchte eine Freigabe, weil „over-250“ das verlangt. „finance lead“ hatte bis 6. Dez. 2026, 10:00 Zeit für eine Antwort.
+    (waiting)
+    Anfrage: Pay back 300 EUR
+    Personen außerhalb, die Ja sagen müssen: 3
+    Version: refund 1.4.0"
 ,
   
 "outside.sent: Eine E-Mail an Jemand außerhalb der Firma wurde vielleicht gesendet: Das Programm endete, während es sie sendete.

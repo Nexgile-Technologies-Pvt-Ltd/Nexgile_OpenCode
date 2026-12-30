@@ -3,6 +3,9 @@
  * live, which open specs change it, in which releases it is, who looks after it, how it works inside, how much code belongs to it, how far its rules can be
  * relied on, and what is still open. Each is read once, and again on the project's events.
  *
+ * EAS-1 (`specs.full_depth`): the page begins with its text. Only what whoever reads the text has to know stays above it, such as the feature's end; all of
+ * the facts stand open at the top of **Connections** in the panel beside it.
+ *
  * Whoever has a part of the project only is told nothing of the rest of it, so there is no line for them.
  */
 import { useCallback } from 'react'
@@ -10,13 +13,13 @@ import { useTranslation } from 'react-i18next'
 import type { FeatureConnected, FeatureRetirement, ProjectDocumentSummary, Release, SpecProjectDetail } from '@nexgile/platform-client'
 import { rulesIn } from '@nexgile/spec-model/rule-certainty'
 import { formatNumber } from '../../format'
-import { useFlag } from '../../shell/flags'
+import { useFlag, useSetFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
 import { ShellLink } from '../components/parts'
 import { SPECS_LINK_ACTION } from '../components/specs-styles'
 import { useLookedAfter } from '../differences/LooksAfterThis'
-import { useDocumentFrame } from '../editor/DocumentFrame'
-import { FactsLine, type Fact } from '../editor/FactsLine'
+import { InFrame, useDocumentFrame } from '../editor/DocumentFrame'
+import { FactsBeside, FactsLine, type Fact } from '../editor/FactsLine'
 import { useWorksInside } from '../feature-designs/HowItWorksInside'
 import { countsWords, markedCounts } from '../feature-rules/certainty'
 import { useRules } from '../feature-rules/rule-list'
@@ -75,6 +78,7 @@ export function FeatureFacts({ client, orgId, orgSlug, project, document, retire
   const me = useSession().session?.user.id ?? null
   const { id: documentId } = document
   const releasesOn = useFlag('specs.releases', orgId)
+  const isBeside = useSetFlag('specs.full_depth', orgId) && frame !== null
 
   const readConnected = useCallback((): Promise<FeatureConnected> => client.call('specs.features.connected', { params: { orgId, documentId } }), [client, orgId, documentId])
   const connected = useQuietRead(readConnected, orgId, project.id).state
@@ -155,7 +159,8 @@ export function FeatureFacts({ client, orgId, orgSlug, project, document, retire
   ]
   return (
     <div className="flex min-w-0 flex-col gap-2" data-feature-facts="">
-      <FactsLine facts={facts} isReading={isReading} />
+      <FactsLine facts={isBeside ? facts.filter((fact) => fact && fact.isWarning) : facts} isReading={isReading && !isBeside} />
+      {isBeside && <InFrame part="facts" isLazy><FactsBeside title={t('specs.features.depth.facts')} facts={facts} isReading={isReading} /></InFrame>}
       {places.answer && <ShownForPlace orgSlug={orgSlug} projectKey={project.key} answer={places.answer} chosen={places.chosen} />}
     </div>
   )

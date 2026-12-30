@@ -40,6 +40,24 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 {{- end }}
 {{- end }}
 
+{{- /* The images of the workbenches, by their names. One without a repository is not offered to agents */ -}}
+{{- define "agents.workbenchImages" -}}
+{{- $images := dict }}
+{{- range $name, $image := .Values.workbenches.images }}
+{{- if $image.repository }}
+{{- if $image.digest }}
+{{- $_ := set $images $name (printf "%s@%s" $image.repository $image.digest) }}
+{{- else }}
+{{- $_ := set $images $name (printf "%s:%s" $image.repository (required (printf "workbenches.images.%s.digest is missing: \"sha256:…\" from the list of images of the release. For a trial, workbenches.images.%s.tag is enough." $name $name) $image.tag)) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- if not $images }}
+{{- fail "workbenches.images names no repository: the address of an image \"agent-workbench-…\", from the list of images of the release or in your own registry." }}
+{{- end }}
+{{- toYaml $images }}
+{{- end }}
+
 {{- /* The image of the Runtime with LibreOffice in it, for the service that opens files of old Office programs */ -}}
 {{- define "agents.officeImage" -}}
 {{- $image := .Values.office.image }}

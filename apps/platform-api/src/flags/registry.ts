@@ -14,7 +14,7 @@
  * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
  * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
  */
-import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_ALL_RUNTIMES_ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_DECISION_TABLE_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_CLASS_ROUTES, STUDIO_GIVEN_ROUTES, STUDIO_PACKAGES_ROUTES, STUDIO_IMPROVE_ROUTES, STUDIO_NOTE_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_SYSTEMS_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TOUR_ROUTES, STUDIO_TRIAL_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, type FlagKey, type RouteTable, type StudioGapsGroup } from '@nexgile/platform-client'
+import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_ALL_RUNTIMES_ROUTES, STUDIO_BRANCH_ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_DECISION_TABLE_ROUTES, STUDIO_MAIL_DESIGN_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_CLASS_ROUTES, STUDIO_GIVEN_ROUTES, STUDIO_HOSTED_ROUTES, STUDIO_HOSTED_WATCH_ROUTES, STUDIO_PACKAGES_ROUTES, STUDIO_IMPROVE_ROUTES, STUDIO_NOTE_ROUTES, STUDIO_RULE_SETS_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_RULES_PERIOD_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_SKILL_SOURCE_ROUTES, STUDIO_READY_SKILL_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_SYSTEMS_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TOUR_ROUTES, STUDIO_TRIAL_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, type FlagKey, type RouteTable, type StudioGapsGroup } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 export interface FlagGates {
@@ -88,7 +88,7 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
   mdl: { about: 'More models: more makers of models, and what an agent does when one fails. The Console of a Runtime leads to the chat of Studio with the models that somebody compares there.', routes: [], enforcedIn: 'studio/tries/place.ts (the way from the models of a Runtime to the chat)' },
   saf: {
     about: 'Safe content: rules for texts that hold for everybody. While it is off, nobody writes content rules for the organisation, no Runtime hears of a new version, and each one keeps the version that it has.',
-    routes: [...Object.keys(STUDIO_CONTENT_RULES_ROUTES), ...Object.keys(STUDIO_RULE_TRY_ROUTES)],
+    routes: [...Object.keys(STUDIO_CONTENT_RULES_ROUTES), ...Object.keys(STUDIO_RULE_TRY_ROUTES), ...Object.keys(STUDIO_RULE_SETS_ROUTES), ...Object.keys(STUDIO_RULES_PERIOD_ROUTES)],
     enforcedIn: 'studio/content-rules/for-runtimes.ts (what a connected Runtime hears)',
   },
   qua: {
@@ -96,7 +96,7 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
     routes: [
       'studio.judges.list', 'studio.judges.create', 'studio.judges.get', 'studio.judges.write', 'studio.judges.version', 'studio.judges.delete',
       'studio.judges.answers', 'studio.judges.addAnswers', 'studio.judges.answer', 'studio.judges.mark', 'studio.judges.deleteAnswer',
-      'studio.judges.ofProject', 'studio.judges.use', 'studio.judges.measure', 'studio.judges.stop',
+      'studio.judges.ofProject', 'studio.judges.use', 'studio.judges.takeAll', 'studio.judges.setSeverity', 'studio.judges.severity', 'studio.judges.measure', 'studio.judges.stop',
       'studio.caseTests.list', 'studio.caseTests.get', 'studio.caseTests.take', 'studio.caseTests.decline',
       'studio.testReports.list', 'studio.testReports.get', 'studio.testReports.file',
       ...Object.keys(STUDIO_ROUND_ROUTES), ...Object.keys(STUDIO_IMPROVE_ROUTES),
@@ -117,13 +117,13 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
     tokenRoutes: STUDIO_TOKEN_ROUTE_IDS,
     enforcedIn: 'modules/api-tokens/handlers.ts (a new token with a right for Studio)',
   },
-  flw: { about: 'Flows: new steps, new starts and new ways to repair a flow, a project as a file, notes on the picture, flows that call another project, and decision tables that several projects use.', routes: ['studio.versions.download', ...Object.keys(STUDIO_NOTE_ROUTES), ...Object.keys(STUDIO_TRY_PIN_ROUTES), ...Object.keys(STUDIO_CLASS_ROUTES), ...Object.keys(STUDIO_PACKAGES_ROUTES), ...Object.keys(STUDIO_DECISION_TABLE_ROUTES)], enforcedIn: 'studio/tries/routes.ts (the pinned answers of a try)' },
+  flw: { about: 'Flows: new steps, new starts and new ways to repair a flow, a project as a file, notes on the picture, flows that call another project, decision tables that several projects use, and the design of emails to people outside. While it is off, no Runtime hears of a new design.', routes: ['studio.versions.download', ...Object.keys(STUDIO_NOTE_ROUTES), ...Object.keys(STUDIO_TRY_PIN_ROUTES), ...Object.keys(STUDIO_CLASS_ROUTES), ...Object.keys(STUDIO_PACKAGES_ROUTES), ...Object.keys(STUDIO_DECISION_TABLE_ROUTES), ...Object.keys(STUDIO_MAIL_DESIGN_ROUTES)], enforcedIn: 'studio/tries/routes.ts (the pinned answers of a try)' },
   sbx: { about: 'Sealed box: code and a computer in a closed place.', routes: [] },
-  lib: { about: 'Library: finding, sharing and beginning with agents, skills and ready projects. The list of all agents says who answers for each one, with folders, tags, kept views, how each one does in the Runtimes, and the agents of other platforms. The library of skills holds folders with files and small programs, taken in from a zip or from Git, whose versions a second person approves. Short tours show the first project and the larger new parts. The app store has ready projects for six industries, one list of all projects and a search in the words of people.', routes: [...Object.keys(STUDIO_REGISTRY_ROUTES), ...Object.keys(STUDIO_SKILL_ROUTES), ...Object.keys(STUDIO_TOUR_ROUTES), ...Object.keys(STUDIO_GIVEN_ROUTES)], enforcedIn: 'studio/texts (a new version of a shared text waits for its approval only while it is on), studio/store/routes.ts (the ready projects for one industry, and those that other organisations gave)' },
+  lib: { about: 'Library: finding, sharing and beginning with agents, skills and ready projects. The list of all agents says who answers for each one, with folders, tags, kept views, how each one does in the Runtimes, and the agents of other platforms. The library of skills holds folders with files and small programs, taken in from a zip, from Git or from the address of a public repository, whose versions a second person approves. 25 ready skills come with the service. Short tours show the first project and the larger new parts. The app store has ready projects for six industries, one list of all projects and a search in the words of people. A project has branches, on which people work side by side, each with the one of its name in the repository; and a new repository can be made for it.', routes: [...Object.keys(STUDIO_REGISTRY_ROUTES), ...Object.keys(STUDIO_SKILL_ROUTES), ...Object.keys(STUDIO_SKILL_SOURCE_ROUTES), ...Object.keys(STUDIO_READY_SKILL_ROUTES), ...Object.keys(STUDIO_TOUR_ROUTES), ...Object.keys(STUDIO_GIVEN_ROUTES), ...Object.keys(STUDIO_BRANCH_ROUTES), 'studio.git.owners', 'studio.git.make'], enforcedIn: 'studio/git (the branches of the repository, and a first commit for an empty one), studio/texts (a new version of a shared text waits for its approval only while it is on), studio/store/routes.ts (the ready projects for one industry, and those that other organisations gave)' },
   mem: { about: 'Memory: what agents remember, and the pages that show it.', routes: [] },
   hst: {
-    about: 'Hosted Runtime: a first try on a Runtime that nobody has to install. It also needs a place where the trials run, which the settings of the installation name (STUDIO_TRIALS_PROVIDER). While it is off, nobody asks for a trial or opens one, and one that is there sleeps until its last day, when it is deleted.',
-    routes: Object.keys(STUDIO_TRIAL_ROUTES),
+    about: 'Hosted Runtime: a first try on a Runtime that nobody has to install, and one for real work that Nexgile runs. Each also needs a place to run, which the settings of the installation name (STUDIO_TRIALS_PROVIDER, STUDIO_HOSTED_REAL). While it is off, nobody asks for a trial or opens one, and one that is there sleeps until its last day, when it is deleted; and nobody orders or changes a Runtime for real work, while one that is there goes on.',
+    routes: [...Object.keys(STUDIO_TRIAL_ROUTES), ...Object.keys(STUDIO_HOSTED_ROUTES), ...Object.keys(STUDIO_HOSTED_WATCH_ROUTES)],
     enforcedIn: 'studio/hosted (the address of a trial, and the jobs)',
   },
 }
@@ -2537,7 +2537,7 @@ export const FLAGS = [
     defaultOn: true,
     needsAi: true,
     created: '2026-12-23',
-    gates: { routes: ['specs.recovery.create', 'specs.recovery.setBudget', 'specs.recovery.start', 'specs.recovery.pause', 'specs.recovery.continue', 'specs.recovery.stop', 'specs.recovery.updateArea', 'specs.recovery.splitArea', 'specs.recovery.mergeAreas'] },
+    gates: { routes: ['specs.recovery.create', 'specs.recovery.setBudget', 'specs.recovery.start', 'specs.recovery.pause', 'specs.recovery.continue', 'specs.recovery.stop', 'specs.recovery.updateArea', 'specs.recovery.splitArea', 'specs.recovery.mergeAreas', 'specs.recovery.tree.change', 'specs.recovery.tree.undo', 'specs.recovery.tree.ask', 'specs.recovery.tree.approve', 'specs.recovery.report.weigh'] },
     enforcedIn: 'the route gates above, specs/recovery/routes.ts (the answers say that nothing may be changed) and specs/recovery/jobs.ts (the plan)',
   },
   {
@@ -2708,6 +2708,20 @@ export const FLAGS = [
     created: '2026-12-28',
     gates: { routes: ['specs.wordChanges.look', 'specs.wordChanges.create', 'specs.wordChanges.make', 'specs.wordChanges.put', 'specs.wordChanges.follow', 'specs.wordChanges.decide'] },
     enforcedIn: 'the route gates above, specs/word-changes/service.ts (what the answers let a person do), specs/word-changes/work.ts (each job), specs/word-changes/kind.ts (the agent job and its answer) and specs/word-changes/put.ts (the writing)',
+  },
+  {
+    key: 'specs.full_depth',
+    description:
+      'Specs in full depth (#2219): stories and numbered criteria on feature pages, the list of cases, one run over the whole product from one approval, sources and flags at each sentence, and each automation offered at the moment when it would have helped. Off: pages, runs, offers and the agent work as before; what was written with it stays readable.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-30',
+    expires: '2027-06-25',
+    gates: { routes: ['specs.requirementCases.put', 'specs.requirementCases.reset', 'specs.orgRequirementCases.put', 'specs.orgRequirementCases.reset', 'specs.caseStates.put', 'specs.features.numbers', 'specs.recovery.tree.change', 'specs.recovery.tree.undo', 'specs.recovery.tree.ask', 'specs.recovery.tree.approve', 'specs.valueChanges.list', 'specs.valueChanges.get', 'specs.valueChanges.change', 'specs.valueChanges.flag', 'specs.valueChanges.other', 'specs.valueChanges.item', 'specs.recovery.report.get', 'specs.recovery.report.decide', 'specs.recovery.report.ask', 'specs.recovery.report.order', 'specs.recovery.report.change', 'specs.recovery.report.weigh', 'specs.automations.answerOffer', 'specs.automations.tryOffer', 'specs.automations.closeOffer', 'specs.pastWork.start', 'specs.pastWork.correct', 'specs.pastWork.takeOver', 'specs.pastWork.makeItems', 'workspaces.line', 'specs.projects.workspaceLine', 'workspaces.line.ask', 'specs.agentChats.changeWaiting', 'specs.pagesToTake.ofChat', 'specs.pagesToTake.ofRun', 'specs.pagesToTake.get'] },
+    enforcedIn:
+      'the route gates above (DPH-3: the list of cases; EAS-1: how complete each feature is; WHL-2: the tree of a run; WHL-5: its report; BIG-2: the pages that wait for a person; TIM-4: who is busy, asking them, changing a question that waits; SOU-3: a value that changed), `fullDepthOn` of specs/full-depth.ts, which the pages and the agent ask, specs/templates.ts and specs/project-docs.ts (DPH-2: the template of a feature and what a new one starts with), specs/agent-chat/turns.ts, specs/agent-chat/recovery-turn.ts and mcp/tools/propose.ts (what the agent is told of it, and the form of the page it proposes), knowledge/private/service.ts (a page that becomes a feature), specs/recovery/routes.ts and reading.ts (WHL-1: a new run reads the whole product and begins with one tree of its features), specs/recovery/routes.ts and tree-ask.ts (WHL-2: the tree of a run says that nothing may be changed, and an answer of the agent changes nothing any more), specs/recovery/service.ts, notices.ts and report-weigh.ts (WHL-5: the end of a run has its report ordered, and its message says what is in it), specs/agent-chat/service.ts, turns.ts and go-on.ts (TIM-1: a request to write goes on over several parts of its answer), specs/design-map/routes.ts ("Update from the code": the names, the words of the arrows, and arrows between repositories), modules/runners/line/line.ts (TIM-4: requests wait in line for a workspace), and SWI-1: automations/offers/service.ts (`offersOn`: nothing is offered) and automations/triggers/index.ts (no moment of a push is noted), and specs/recovery (SOU-1: what a long run reads beside the code), specs/agent-chat/turns.ts (the same order of trust in the chat), and specs/past-work (PAS-1: what the answers let a person do, each repository, each agent job and its answer; PAS-2: it is not corrected and no work item is made of it, and what was made can go back), and specs/agent-chat/with-text.ts (BIG-2: Create makes a page with its text), and specs/value-changes/notice.ts, work.ts and kind.ts (SOU-3: no change is noticed, a job stops, no agent is asked)',
   },
   {
     key: 'specs.submodules',

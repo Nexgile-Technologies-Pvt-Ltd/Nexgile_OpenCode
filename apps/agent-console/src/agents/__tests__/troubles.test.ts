@@ -18,7 +18,8 @@ test('each entry that the Runtime writes has a title here, so nobody reads a cod
   const root = resolve(import.meta.dir, '../../../../../packages/agent-runtime/src')
   const sources = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((path) => path.endsWith('.ts') && !/__tests__|^(testing|telemetry)\W/.test(path)).map((path) => readFileSync(join(root, path), 'utf8')).filter((source) => /rouble/.test(source))
   const named = new Map(sources.flatMap((source) => [...source.matchAll(/const ([A-Z_]+)(?:: \w+)? = '([a-z_]+\.[a-z_]+)'/g)].map(([, name, code]) => [name!, code!] as const)))
-  const written = new Set(sources.flatMap((source) => [...source.matchAll(/\bcode: ?(?:'([a-z_]+\.[a-z_]+)'|([A-Z_]+)\b)/g)].flatMap(([, code, name]) => code ?? named.get(name!) ?? [])))
+  // `code: 'a.b'`, `code: NAME`, and one of two: `code: isIt ? NAME : OTHER`
+  const written = new Set(sources.flatMap((source) => [...source.matchAll(/\bcode: ?(?:[^,}'?]+\? ?)?((?:(?:'[a-z_]+\.[a-z_]+'|[A-Z_]+\b)(?: : )?)+)/g)].flatMap(([, codes]) => codes!.split(' : ')).flatMap((code) => (code.startsWith("'") ? code.slice(1, -1) : (named.get(code) ?? [])))))
   expect(written.size).toBeGreaterThan(30)
   expect([...written, 'outside.closed', 'outside.not_delivered'].filter((code) => !(TROUBLES as readonly string[]).includes(code))).toEqual([])
 })
@@ -29,14 +30,17 @@ test('the page on which it is repaired is one of the Console', () => {
   expect(page('release.taken_back', { release: 'r1' })).toEqual(['releases', 'r1'])
   expect(page('release.refused', { file: 'a.tar.gz' })).toEqual(['releases'])
   expect(page('record.wrong', { run: 'run-1' })).toEqual(['runs', 'run-1'])
+  expect([page('tries.asks', { run: 'run-1', trigger: 'a.b.c' }), page('tries.over', { run: 'run-1' })]).toEqual([['runs', 'run-1'], ['runs', 'run-1']])
   expect(page('model.not_allowed')).toEqual(['models'])
   expect([page('record.wrong'), page('mail.not_sent'), page('secret.unreadable')]).toEqual([null, null, null])
   // whatever is wrong with a connection, its own page is the place, also when only its new secret does not work
   for (const code of ['connection.refused', 'connection.secret_ends', 'connection.certificate_ends', 'connection.account', 'connection.day_used_up', 'worker.missing']) expect(page(code, { connection: 'crm' })).toEqual(['connections', 'all', 'crm'])
   expect(page('secret.new_refused', { secret: 'crm' })).toEqual(['connections', 'all', 'crm'])
+  // one with a name of its own has a page of its own
+  expect(page('secret.renew_soon', { named: 'shop-key', days: '7' })).toEqual(['secrets', 'shop-key'])
   expect([pageOf({ code: 'connection.refused', about: { connection: 'crm' } })?.feature, pageOf({ code: 'tools.changed', about: { connection: 'crm' } })?.feature]).toEqual(['connections', undefined])
   expect([page('alert.not_sent', { alert: 'runs-fail' }), pageOf({ code: 'alert.not_sent', about: {} })?.feature]).toEqual([['alerts'], 'alerts'])
   expect([page('outside.not_asked', { why: 'domain', domain: 'weber.test' }), page('outside.not_asked', { why: 'account' }), page('outside.closed')]).toEqual([['outside'], null, null])
-  expect([page('budget.near'), page('budget.used_up')]).toEqual([['cost', 'budgets'], ['cost', 'budgets']])
+  expect([page('budget.near'), page('budget.used_up')]).toEqual([['limits'], ['limits']])
   expect([page('map.stopped'), page('tools.changed'), page('start.refused'), page('pages.nobody'), page('key.ends_soon'), page('release.key_ends_soon')]).toEqual([['sources'], ['tools'], ['starts'], ['pages'], ['access'], ['releases']])
 })

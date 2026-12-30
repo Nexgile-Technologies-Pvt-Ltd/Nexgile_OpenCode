@@ -2,7 +2,7 @@
 import { CHAT_STEP } from '../chats/index.ts'
 import { closest } from '../expr/problem.ts'
 import { callsFrom } from '../others/calls.ts'
-import { agentOfStep, PACKAGE_PARTS, filePath, toolOf, type ActionCall, type ConnectionKind, isFileCall, type PackageTest, type PartName, type ProblemPath, type ReadCall, saidInTest, type ScriptLanguage, type Step, testedBy, WAYS_OF_KIND, workflowsOf } from '../schema/index.ts'
+import { agentOfStep, PACKAGE_PARTS, filePath, toolOf, type ActionCall, type ConnectionKind, isFileCall, type PackageTest, type PartName, type ProblemPath, type ReadCall, saidInTest, type ScriptLanguage, type Step, testedBy, WAYS_OF_KIND, type Workbench, workflowsOf } from '../schema/index.ts'
 import { HERE, listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 
@@ -80,8 +80,24 @@ export function checkNames(known: Known, add: Add): void {
     })
   }
 
+  /** The connections over which a workbench reaches something, and from which its repositories come. */
+  const workbench = (from: string, path: ProblemPath, { network, repositories = [] }: Workbench) => {
+    repositories.forEach(({ connection }, index) => {
+      const at = [...path, 'repositories', index, 'connection']
+      const kind = inside(from, at, 'connections', connection)
+      if (kind === null || kind === 'git') return
+      add({ code: 'WRONG_CONNECTION', file: from, path: at, message: `Repositories come over a connection of the kind "git", and "${connection}" is of the kind "${kind}".`, fix: `Name a connection of the kind "git" ${HERE}. Its settings say in which repositories agents may work.` })
+    })
+    if (!network) return
+    const at = [...path, 'network', 'connection']
+    const kind = inside(from, at, 'connections', network.connection)
+    if (kind === null || kind === 'web') return
+    add({ code: 'WRONG_CONNECTION', file: from, path: at, message: `A workbench reaches sites and packages by a connection of the kind "web", and "${network.connection}" is of the kind "${kind}".`, fix: `Name a connection of the kind "web" ${HERE}. Its settings say what programs may reach.` })
+  }
+
   for (const [id, agent] of Object.entries(pkg.agents)) {
     const from = filePath('agents', id)
+    if (agent.workbench) workbench(from, ['workbench'], agent.workbench)
     inside(from, ['model'], 'models', agent.model)
     if (agent.chat?.history?.model !== undefined) inside(from, ['chat', 'history', 'model'], 'models', agent.chat.history.model)
     if (agent.memory?.propose?.model !== undefined) inside(from, ['memory', 'propose', 'model'], 'models', agent.memory.propose.model)
@@ -125,12 +141,19 @@ export function checkNames(known: Known, add: Add): void {
           add({ code: 'WRONG_CONNECTION', file: from, path: [...path, 'browser', 'connection'], message: `A computer opens pages with a connection of the kind "web", and "${step.browser.connection}" is of the kind "${kind}".`, fix: `Name a connection of the kind "web" ${HERE}. Its settings say which sites may be opened.` })
         }
       }
+      if (step.kind === 'workbench') workbench(from, [...path, 'workbench'], step.workbench)
       if (step.kind === 'improve') {
         if ('rule' in step.score) file(from, [...path, 'score', 'rule'], 'rules', step.score.rule)
         else step.score.judges.forEach((name, index) => file(from, [...path, 'score', 'judges', index], 'judges', name))
       }
       if (step.kind === 'script') file(from, [...path, 'script'], step.language, step.script)
       if (step.kind === 'write-file' && step.template !== undefined) file(from, [...path, 'template'], 'templates', step.template)
+      if (step.kind === 'keep-in-knowledge') {
+        const kind = inside(from, [...path, 'connection'], 'connections', step.connection)
+        if (kind !== null && kind !== 'knowledge') {
+          add({ code: 'WRONG_CONNECTION', file: from, path: [...path, 'connection'], message: `A step of the kind "keep-in-knowledge" needs a connection of the kind "knowledge", and "${step.connection}" is of the kind "${kind}".`, fix: `Name a connection of the kind "knowledge" ${HERE}, or add one to connections.yaml. It names the base.` })
+        }
+      }
       if (step.kind !== 'code') continue
       const kind = inside(from, [...path, 'connection'], 'connections', step.connection)
       if (kind !== null && kind !== 'worker') {
@@ -324,7 +347,8 @@ export function usedBy(step: Step): { part: 'agents' | 'reads' | 'rules' | 'acti
     case 'agent':
     case 'improve':
     case 'plan':
-    case 'computer': return { part: 'agents', id: step.agent, field: 'agent' }
+    case 'computer':
+    case 'workbench': return { part: 'agents', id: step.agent, field: 'agent' }
     case 'read': return { part: 'reads', id: step.read, field: 'read' }
     case 'rule': return { part: 'rules', id: step.rule, field: 'rule' }
     case 'action': return { part: 'actions', id: step.action, field: 'action' }
@@ -337,6 +361,7 @@ export function usedBy(step: Step): { part: 'agents' | 'reads' | 'rules' | 'acti
 /** The kinds of connections for which a call is written (the table in `../schema/calls.ts`). */
 function kindsFor(call: ReadCall | ActionCall): ConnectionKind[] {
   if (isFileCall(call)) return Object.keys(WAYS_OF_KIND) as ConnectionKind[]
+  if ('git' in call) return ['git']
   if ('method' in call) return ['http']
   if ('tool' in call || 'resource' in call || 'prompt' in call) return ['mcp']
   if ('skill' in call) return ['a2a']
@@ -359,6 +384,7 @@ const CALL_OF: Record<ConnectionKind, string> = {
   sql: '"table" with "columns", "query" or "question"',
   sharepoint: '"search", "files_in" or "fetch" for a read, or "put", "make_folder" or "remove_file" for an action,',
   sftp: '"files_in" or "fetch" for a read, or "put", "make_folder" or "remove_file" for an action,',
+  git: '"git" with what is read or done, such as { git: open_pull_request },',
   servicenow: '"table" with "columns", "files_in" or "fetch" for a read, or "table" with "change" and "values", "put" or "remove_file" for an action,',
   worker: '"function" and "version"',
   documents: '"search" or "facts"',

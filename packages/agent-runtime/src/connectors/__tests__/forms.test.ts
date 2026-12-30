@@ -12,6 +12,7 @@ import { problemIn } from '../settings.ts'
 import { sharePointSettingsProblem, SharePointSettingsSchema } from '../sharepoint/index.ts'
 import { webSettingsProblem, WebSettingsSchema } from '../web/index.ts'
 import { sftpSettingsProblem, SftpSettingsSchema } from '../sftp/index.ts'
+import { gitSettingsProblem, GitSettingsSchema } from '../git/index.ts'
 import { settingsProblem, SqlSettingsSchema } from '../sql/index.ts'
 
 const formsOf = (kind: ConnectionForm['kind']): ConnectionForm[] => connectionForms().forms.filter((one) => one.kind === kind)
@@ -92,7 +93,7 @@ const placesOfForm = ({ fields, account, signIn }: ConnectionForm): string[] => 
 ]
 
 describe('a page can set up every kind completely', () => {
-  const SCHEMAS = { http: HttpSettingsSchema, servicenow: ServiceNowSettingsSchema, sharepoint: SharePointSettingsSchema, sftp: SftpSettingsSchema, mcp: McpSettingsSchema, app: appSettingsSchema(), web: WebSettingsSchema, worker: WorkerSettingsSchema }
+  const SCHEMAS = { http: HttpSettingsSchema, servicenow: ServiceNowSettingsSchema, sharepoint: SharePointSettingsSchema, sftp: SftpSettingsSchema, git: GitSettingsSchema, mcp: McpSettingsSchema, app: appSettingsSchema(), web: WebSettingsSchema, worker: WorkerSettingsSchema }
   /** What a page does not ask for, and why. */
   const LEFT_OUT: Partial<Record<string, string[]>> = {
     // the Runtime as its own machine: only whoever runs the machine says that
@@ -100,6 +101,7 @@ describe('a page can set up every kind completely', () => {
     // from the description of the system, which the page shows
     app: ['app', 'fields', 'only'],
     // a card of its own on the page
+    git: ['hide'],
     web: ['hide'],
   }
   test.each(Object.entries(SCHEMAS))('%s: each field and each way of the settings is in the form', (kind, schema) => {
@@ -118,7 +120,7 @@ describe('a page can set up every kind completely', () => {
     }
   })
   test('there is a form for each kind that the settings file knows', () => {
-    expect([...new Set(connectionForms().forms.map(({ kind }) => kind))].sort()).toEqual(['app', 'document_system', 'http', 'mcp', 'servicenow', 'sftp', 'sharepoint', 'sql', 'web', 'worker'])
+    expect([...new Set(connectionForms().forms.map(({ kind }) => kind))].sort()).toEqual(['app', 'document_system', 'git', 'http', 'mcp', 'servicenow', 'sftp', 'sharepoint', 'sql', 'web', 'worker'])
   })
 })
 
@@ -128,6 +130,19 @@ describe('a form that is filled in is right', () => {
     const given = way.isOne ? (way.fields[0]!.choices?.[0] ?? valueOf(way.fields[0]!)) : of(way.fields)
     return { ...of(form.fields), ...of(form.account), ...(!way.isUsual && { sign_in: way.isBeside || way.fields.length === 0 ? way.way : { [way.way]: given } }), ...(way.isBeside && of(way.fields)) }
   }
+  test('each Git server, with a token, with an account, with an app and without anything', () => {
+    const [form] = formsOf('git')
+    for (const server of ['github', 'gitlab', 'bitbucket', 'bitbucket_server', 'azure_devops', 'other']) {
+      const values = { server, url: 'https://git.acme.test', repositories: ['acme/shop'], branches: 'agent/', never: ['*.pem'], author_email: 'agents@acme.test', app_id: '4711', installation_id: '15', user: 'agents' }
+      for (const way of form!.signIn) {
+        const settings = some(form!, values, way, true)
+        const problem = gitSettingsProblem(settings)
+        // only one of them has such apps
+        expect([server, way.way, way.way === 'app' && server !== 'github' ? problem?.includes('Only GitHub') : problem]).toEqual([server, way.way, way.way === 'app' && server !== 'github' ? true : null])
+        expect(partsOfKind('git', settings).map(({ name }) => name)).toEqual(({ token: ['token'], basic: ['password'], app: ['key'], none: [] } as Record<string, string[]>)[way.way]!)
+      }
+    }
+  })
   test('a server for files, with a password and with a key', () => {
     const [form] = formsOf('sftp')
     const values = { host: 'files.acme.test', port: 2222, user: 'agents', host_key: `SHA256:${'A'.repeat(43)}`, next_host_key: `SHA256:${'B'.repeat(43)}`, folder: '/claims' }
@@ -163,17 +178,18 @@ describe('a form that is filled in is right', () => {
   test('the web: only a search needs a key, and each site where an agent signs in a password', () => {
     const [form] = formsOf('web')
     expect(form!.signIn).toEqual([])
-    const values: Record<string, unknown> = { search: 'openai', url: 'https://search.example.com/v1', sites: ['*.example.com', 'customs.example.net'], never: ['old.example.com'], inside: ['wiki.example.com'], forms: ['customs.example.net'], sign_ins: { 'customs.example.net': { name: 'clerk' } }, country: 'DE', language: 'de' }
+    const values: Record<string, unknown> = { search: 'openai', url: 'https://search.example.com/v1', sites: ['*.example.com', 'customs.example.net'], never: ['old.example.com'], inside: ['wiki.example.com'], forms: ['customs.example.net'], sign_ins: { 'customs.example.net': { name: 'clerk' } }, country: 'DE', language: 'de', packages: { npm: { address: 'https://registry.npmjs.org', only: ['left-pad'], login: { name: 'robot' } } } }
     const whole = Object.fromEntries(form!.fields.map((one) => [one.name, values[one.name] ?? valueOf(one)]))
     expect(webSettingsProblem(whole)).toBeNull()
     expect(webSettingsProblem({ sites: ['customs.example.net'] })).toBeNull()
-    expect([partsOfKind('web', whole), partsOfKind('web', { sites: ['customs.example.net'] })]).toEqual([[{ name: 'key', isRequired: true, isLong: false }, { name: 'customs.example.net', isRequired: true, isLong: false }], []])
+    expect([partsOfKind('web', whole), partsOfKind('web', { sites: ['customs.example.net'] })]).toEqual([[{ name: 'key', isRequired: true, isLong: false }, { name: 'customs.example.net', isRequired: true, isLong: false }, { name: 'packages.npm', isRequired: true, isLong: false }], []])
   })
   test('without a browser nobody is asked about one, without computers not about the sign-ins of their agents, and nothing else is missing', () => {
-    const goneFrom = (hasBrowser: boolean) => {
-      const [whole, less] = [connectionForms(), formsOfArea({ hasFiles: true, hasBrowser, hasKnowledge: true, hasComputers: false })]
+    const goneFrom = (hasBrowser: boolean, hasWorkbench = true) => {
+      const [whole, less] = [connectionForms(), formsOfArea({ hasFiles: true, hasBrowser, hasKnowledge: true, hasComputers: false, hasWorkbench })]
       return whole.forms.flatMap(({ kind, fields }, at) => fields.filter(({ name }) => !less.forms[at]!.fields.some((one) => one.name === name)).map(({ name }) => `${kind}.${name}`))
     }
+    expect(goneFrom(true, false)).toEqual(['web.sign_ins', 'web.programs', 'web.packages'])
     expect([goneFrom(false), goneFrom(true)]).toEqual([['web.browser', 'web.forms', 'web.sign_ins'], ['web.sign_ins']])
   })
   /** Of the secret of a way, where it is not called like the way. */
@@ -194,8 +210,11 @@ describe('a form that is filled in is right', () => {
   test('a ready connection with what its description asks for, and a worker with the secrets of its functions', () => {
     const [app] = formsOf('app')
     expect(app!.signIn.map(({ way }) => way)).toEqual(['key', 'channel', 'program', 'certificate', 'area', 'person', 'service_account'])
-    expect(app!.fields.map(({ name, type }) => `${name} ${type}`)).toEqual(['actions list', 'starts list', 'at_once number', 'per_second number', 'made_up text', 'tls choice'])
-    expect(appSettingsProblem({ app: 'todoist', ...some(app!, { actions: ['find-tasks'], starts: ['task-finished'], made_up: 'http://127.0.0.1:4154' }, app!.signIn[0]!, true) })).toBeNull()
+    expect(app!.fields.map(({ name, type }) => `${name} ${type}`)).toEqual(['actions list', 'starts list', 'asks_nobody list', 'at_once number', 'per_second number', 'made_up text', 'tls choice'])
+    expect(appSettingsProblem({ app: 'todoist', ...some(app!, { actions: ['find-tasks'], starts: ['task-finished'], made_up: 'http://127.0.0.1:4154' }, app!.signIn[0]!, true), asks_nobody: undefined })).toBeNull()
+    // only what waits for a person in the catalogue can be let go without one
+    const github = (asks_nobody: string[]) => appSettingsProblem({ app: 'github', ...some(app!, { actions: ['find-issues', 'publish-release'], starts: ['issue-made'], made_up: 'http://127.0.0.1:4154', asks_nobody }, app!.signIn[0]!, true) })
+    expect([github(['publish-release']), github(['find-issues'])]).toEqual([null, expect.stringContaining('Nobody is asked before "find-issues" anyway')])
     const [worker] = formsOf('worker')
     expect(worker!.fields).toEqual([{ name: 'functions', type: 'entries', isRequired: false, fields: [{ name: 'secrets', type: 'list', isRequired: true, least: 1, most: 20 }] }])
     const settings = { functions: { 'send-tax': { secrets: ['tax-key'] }, 'look-up': { secrets: ['tax-key', 'map-key'] } } }

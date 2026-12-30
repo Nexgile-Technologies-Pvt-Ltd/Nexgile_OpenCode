@@ -882,6 +882,67 @@ customer before the steps for RPO-9 in [#1104](https://github.com/Nexgile-Techno
 - **Command and back on**: `kill specs.word_changes`, then `set specs.word_changes --enabled true`. What was made goes on when somebody presses the
   button again. Guide: [../specs/terms.md](../specs/terms.md#change-a-word-everywhere).
 
+### specs.full_depth
+
+Not a kill switch: the rollout of the plan "Specs in full depth" (#2219), off by default. While it is on for an organisation:
+
+- **Update from the code** on the map of a project's system gives parts the names that people use, says what goes over an arrow, joins parts of
+  several repositories, and says which repositories the person may not open and which build files do not read
+  ([../specs/design-documents.md](../specs/design-documents.md#in-full-depth)).
+- **The templates** under Settings, Templates have tabs in the order of the work, and a feature's page has a template of its own
+  ([../specs/templates.md](../specs/templates.md#the-page-of-a-feature)): a new feature starts with it, also one that the agent proposes or a run makes.
+  Off, new features start with the sections of before and the page shows the list of before; a saved template is kept and counts again later.
+- **The list of cases** that every requirement goes through is offered under Settings, Templates, and the agent writes by it
+  ([../specs/templates.md](../specs/templates.md#the-cases)). Off, changing it, or saying that a case is not needed, is refused
+  (403 `feature_disabled`), and the database goes on following the text, so nothing is missing when the switch is on again.
+- **How complete each feature is** ([../specs/features.md](../specs/features.md#how-complete-a-page-is)): the page Features shows it, with what is open, the state
+  of the work and filters. Off, that page is the tree of before and the numbers are refused (403 `feature_disabled`); they go on being kept beside each page.
+- **The line for a workspace** ([../cloud/workspaces-and-runners.md](../cloud/workspaces-and-runners.md#the-line)): a question, a job or a run that finds all
+  workspaces busy waits and begins by itself. Off, a start past the limit of the plan or of the environment is refused at once, as before. What waits at that
+  moment keeps its place and still begins by itself; nothing new joins it.
+- **The tree of the product** ([../specs/recovery-runs.md](../specs/recovery-runs.md#the-tree-of-the-product)): a long recovery run shows the whole
+  product as one tree that a person changes and approves. Off, nobody changes or approves it (403 `feature_disabled`), and what the agent
+  still answers to a change in words changes nothing; the tree can be read. A run that works goes on; [`specs.recovery_runs`](#specsrecovery_runs) pauses it.
+- **A new long recovery run reads the whole product first** ([../specs/recovery-runs.md](../specs/recovery-runs.md#how-the-tree-is-made)): agents read the
+  code and the documents by themselves, as soon as somebody plans a run, and one of them makes that tree. Off, a new run is cut by folders as before. A run
+  that began to read goes on until its tree is there; stop it on its page, or pause all with [`specs.recovery_runs`](#specsrecovery_runs).
+- **Requirements in full depth** on the page of a feature: agents may propose a feature whose requirements have a story and numbered criteria
+  ([../specs/features.md](../specs/features.md#a-requirement-in-full-depth)), people insert one from the page's menu, and numbers come by themselves
+  (log line `specs.rule_numbers.given`). A finished spec suggests its requirements on its features word for word
+  ([../specs/features.md](../specs/features.md#its-requirements-come-word-for-word), log line `specs.finished_requirements.suggested`); off, the agent
+  writes them into the page as before, and what waits can still be accepted. **Bring this page to the new form** has the agent write the rules of an older
+  page in that form, as suggestions ([../specs/features.md](../specs/features.md#bring-a-page-to-the-new-form)); off, the entry is gone and the job
+  `requirement_form` is refused (403 `feature_disabled`); one that is at work still makes its suggestions, which a person decides. Off, such a proposal is refused as before, and nothing is inserted or numbered. A page that has
+  the form is read as one with and without the switch, and keeps its numbers and what hangs on them.
+- **Each automation is offered** on the project's home at the moment when it would have helped
+  ([../specs/automations.md](../specs/automations.md#offered-at-the-right-moment)); the question about the comparison of code and documents then
+  comes there with the others, at most one new offer a day for each person. Off, the offers from before the plan stand at their places again. An
+  automation that was switched on from an offer stays on: it is an ordinary one, and **Pause all automations** stops it. The answers of a project
+  (**Never here**, **Not now**) are kept.
+- **A request to write** in Ask the agent takes the time it needs, up to an hour, in parts that follow each other, and what it wrote stays
+  ([../specs/ask-the-agent.md](../specs/ask-the-agent.md#longer-work)). Off, a new request has one answer of 3 minutes, as before. Work that goes on at
+  that moment ends with its part; what is on its cards stays and can be created.
+- **A page that the agent proposed** is made with its text in one step, and the pages of a chat or a run are listed with their flags before
+  ([../specs/ask-the-agent.md](../specs/ask-the-agent.md#take-over-pages-that-the-agent-wrote)). Off, **Create** makes the page with its title, and its text
+  arrives as suggestions, as before; the three lists are refused (403 `feature_disabled`). Pages that were made with their text stay as they are.
+- **A long recovery run** reads Knowledge and the copied tickets beside the code, each criterion says where it comes from, and what no code does stands under
+  "Only on paper" ([../specs/recovery-runs.md](../specs/recovery-runs.md#what-a-run-reads)). Off, a run that began with it reads the code alone from its next
+  answer on, and its page shows nothing of what it read.
+- **The work that is already done**: who edits the documents has the history of the code read into phases and finished items
+  ([../specs/work-items.md](../specs/work-items.md#the-work-that-is-already-done)). Off, nobody starts it (403 `feature_disabled`), a reading that
+  runs pauses before its next step (`agent_unavailable`), and what an agent at work answers then is not used; what was read can be read, stopped and
+  deleted. Nothing of it is corrected or becomes a work item then (403 `feature_disabled`). Work items that were made of it stay, with their mark, and can be taken back.
+- A value, a name or a rule that changed in a page is noticed, and the panel **A value changed** lists every other place of the project that still
+  has the old one ([../specs/value-changes.md](../specs/value-changes.md)). While it is off nothing is kept of a text before its change, the routes
+  below `/value-changes` answer 403 `feature_disabled`, no agent job of the kind `same_value` starts, and writing that is under way ends after the
+  page at hand. What was changed everywhere can still be taken back (`specs.valueChanges.back`). What changed while it was off is not looked at
+  afterwards.
+
+- **For one organisation**: `set specs.full_depth --enabled true --allow-org <slug>`. It is off as well where `cloud.ai` is.
+- **When to take it away**: what it adds is wrong, or costs more than it should: `--remove-allow-org <slug>`, or `kill specs.full_depth` for all.
+- **What people see**: pages, runs and the agent work as before the plan. **Keeps working**: what was written with it stays readable.
+- **Back on**: `set specs.full_depth --enabled true --allow-org <slug>`.
+
 ### specs.gitlab_code
 
 - **When**: reading the files of GitLab repositories (RPO-2.1) goes wrong: link checks give wrong statuses for them, their
@@ -1207,7 +1268,8 @@ the inbox.
   ([subprocessors.md](../privacy/subprocessors.md)), and the steps of SRC-13 in
   [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1104) were tried with real mail servers.
 - **To offer it**: to one organisation, `set specs.knowledge_mail --allow-org <slug>`; to everyone,
-  `set specs.knowledge_mail --enabled true --percent 100`.
+  `set specs.knowledge_mail --enabled true --percent 100`, which is refused until every system behind it was tried with a real account. The page
+  [Connections to other systems](../specs/connection-tries.md) leads through that try, and switches each system on by itself.
 - **When to take it away**: emails come in that nobody meant to send, or a forged sender got through (then for everyone, at once).
   `kill specs.knowledge_mail`, or `--remove-allow-org <slug>` for one organisation.
 - **What people see**: **Forwarded emails** is gone from the page of Knowledge, and **Email** from the page Connect of Feedback, after a reload, and every email is refused for good, so its sender
@@ -1222,7 +1284,8 @@ for an organisation, its Owners and Admins can connect a Slack workspace or Team
 - **Before it is on for anybody**: the steps of SRC-13 in
   [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1104) were tried with a real workspace and a real tenant.
 - **To offer it**: to one organisation, `set specs.knowledge_threads --allow-org <slug>`; to everyone,
-  `set specs.knowledge_threads --enabled true --percent 100`.
+  `set specs.knowledge_threads --enabled true --percent 100`, which is refused until every system behind it was tried with a real account. The page
+  [Connections to other systems](../specs/connection-tries.md) leads through that try, and switches each system on by itself.
 - **When to take it away**: threads arrive that nobody meant to send, or Slack or Microsoft asks us to stop. `kill specs.knowledge_threads`, or
   `--remove-allow-org <slug>` for one organisation.
 - **What people see**: Slack and Microsoft Teams are gone from **Settings**, **Connections**, **Connect a system** after a reload, and
@@ -1240,7 +1303,8 @@ their meetings come to a project.
   [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1104) were tried with a real account at each of the three, and
   whoever runs the service has looked at what recording people means under the law of its customers.
 - **To offer it**: to one organisation, `set specs.arriving_meetings --allow-org <slug>`; to everyone,
-  `set specs.arriving_meetings --enabled true --percent 100`.
+  `set specs.arriving_meetings --enabled true --percent 100`, which is refused until every system behind it was tried with a real account. The page
+  [Connections to other systems](../specs/connection-tries.md) leads through that try, and switches each system on by itself.
 - **When to take it away**: meetings arrive that nobody chose, the places are asked too often, or one of them asks us to stop.
   `kill specs.arriving_meetings`, or `--remove-allow-org <slug>` for one organisation.
 - **What stops**: no meeting is looked for or taken, within a minute; no place is connected, nobody signs in there or chooses a meeting (403
@@ -1261,7 +1325,8 @@ down on our own servers and then deleted.
   what recording people means under the law of its customers; and the steps of DRD-14 in
   [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1104) were tried with a real recording.
 - **To offer it**: to one organisation, `set specs.knowledge_recordings --allow-org <slug>`; to everyone,
-  `set specs.knowledge_recordings --enabled true --percent 100`.
+  `set specs.knowledge_recordings --enabled true --percent 100`, which is refused until every system behind it was tried with a real account. The page
+  [Connections to other systems](../specs/connection-tries.md) leads through that try, and switches each system on by itself.
 - **When to take it away**: recordings take too much of the service, their text is nonsense, or people upload recordings that
   they should not. `kill specs.knowledge_recordings`, or `--remove-allow-org <slug>` for one organisation.
 - **What people see**: an `.mp3`, `.m4a`, `.wav` or `.mp4` file is refused like any type that is not read (415
@@ -1956,7 +2021,8 @@ otherwise (SRC-6); of Google Drive we do not read that yet, so nobody reads such
 SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1104) were tried with a real SharePoint and a real Confluence.
 
 - **To offer it**: to one organisation, `set specs.knowledge_connected_sources --allow-org <slug>`; to everyone,
-  `set specs.knowledge_connected_sources --enabled true --percent 100`.
+  `set specs.knowledge_connected_sources --enabled true --percent 100`, which is refused until every system behind it was tried with a real account. The page
+  [Connections to other systems](../specs/connection-tries.md) leads through that try, and switches each system on by itself.
 - **When to take it away**: people choose places they should not, or finding and counting places troubles a customer's
   document system. `kill specs.knowledge_connected_sources`, or `--remove-allow-org <slug>` for one organisation.
 - **What people see**: the buttons **Connect a place** and **Change what is copied** are gone after a reload (at most a minute
@@ -2899,8 +2965,8 @@ Not kill switches: the rollout of the new parts of Studio, one flag for each epi
 [ADR 0037](../adr/0037-studio-without-gaps.md), [what each one is](../agents/new-parts.md#the-switches-of-studio)). Off by default
 everywhere, until the test walk of the epic. Each counts only where `studio.enabled` is on too. The groups: `cht`, `chn`, `kbs`, `dat`, `cnx`, `fil`, `mdl`, `saf`, `qua`, `obs`, `org`, `opn`, `flw`, `sbx`, `lib`, `mem`, `hst`.
 
-- **To offer one**: to one organisation, `set studio.gaps.cht --enabled true --allow-org <slug>`; to everyone,
-  `set studio.gaps.cht --enabled true --percent 100`.
+- **To offer one**: open it, and the Owners and Admins of the organisation turn it on ([below](#the-new-parts-of-studio)). To turn it on for them:
+  to one organisation, `set studio.gaps.cht --enabled true --allow-org <slug>`; to everyone, `set studio.gaps.cht --enabled true --percent 100`.
 - **When to take it away**: the new part harms data or people. `kill studio.gaps.cht` for everyone, or
   `set studio.gaps.cht --remove-allow-org <slug>` for one organisation.
 - **What people see**: the buttons and pages of the group are gone within a minute, its routes answer 403
@@ -2912,6 +2978,9 @@ everywhere, until the test walk of the epic. Each counts only where `studio.enab
   is not set. Take it away when trials cost too much, or when somebody gets into one that is not theirs. Every trial closes for everybody within seconds, its machine is
   stopped within a minute, and its models answer nothing. **Keeps working**: each trial still ends on its day and is deleted, and the operators
   still see and end them all. To delete them at once, end each on the operators' card ([how](../agents/trial-runtime-operators.md#switch-it-off)).
+  It also offers a Runtime for real work ([hosted-runtime.md](../agents/hosted-runtime.md)), where `STUDIO_HOSTED_REAL` allows the organisation. Taken away, nobody orders one
+  or changes one, and its page is gone. **Keeps working**: every Runtime that is there, with all its work, because a customer's business runs in it
+  ([how to stop one](../agents/hosted-runtime-operators.md#switch-it-off)).
 - **`studio.gaps.cnx`** (epic CNX, #1966) gates the routes `studio.map.serviceFile` and `studio.map.source`, every route whose id begins with
   `studio.systems.` ([the fields of the company](../agents/connect-studio.md#the-fields-of-the-company)), and `studio.map.compare` as long as
   `studio.gaps.dat` is off too. The web app shows "Take in a service" in the business map and the ready connections only while it is on. Take it away
@@ -2945,10 +3014,34 @@ everywhere, until the test walk of the epic. Each counts only where `studio.enab
   [units](../agents/units.md)), and making a project
   that only some people see. Take it away when changing who sees a project goes wrong, or when locks hold up work and nobody can
   end them. **Keeps working**: a project that only some people see stays shut for everybody else, with the same people and groups
-  as before, and what belongs to a unit stays shut for everybody outside it. The database keeps the rule, and no switch opens a project. **Rests**: locks hold nothing while it is off, because
-  nobody could unlock, and hold again when it is on and their time is not over.
+  as before, and what belongs to a unit stays shut for everybody outside it. The database keeps the rule, and no switch opens a project. **Rests**: locks hold nothing while you have it off, because
+  nobody could unlock, and hold again when it is on and their time is not over. When the organisation turned the part off itself, its locks still hold: whoever wants to end one turns it on again.
 
 The flags expire on 2027-06-20: the issue that opens a group for everyone removes its flag, and the last one this section.
+
+### The new parts of Studio
+
+The groups above, as an organisation has them (RDY-1, [what its people see](../agents/new-parts.md#new-parts-of-an-organisation)). To **open** a group is
+not to turn it on: its Owners and Admins do that on the page **New parts of Studio**, under Settings. Studio itself has to be on for them (`studio.enabled`).
+
+```bash
+bun run admin studio parts                                  # each group: for how many organisations it is open, how many use it, how many ask for it
+bun run admin studio parts --part cnx                       # who has one group, since when, who turned it and why, and who asks for it
+bun run admin studio parts --org <slug>                     # every group of one organisation
+bun run admin studio open cnx --org <slug> --reason "<text>" --operator <your email>              # for one organisation, or several: --org again
+bun run admin studio open all --environment staging --reason "<text>" --operator <your email>     # every group, for everybody in one environment
+bun run admin studio open cnx --everybody --reason "<text>" --operator <your email>
+bun run admin studio close cnx --org <slug> --reason "<text>" --operator <your email>             # and the same three for whom
+```
+
+- **When somebody asks for a group**: `studio parts` counts them, and `studio parts --part <group>` shows what they want to do with it. Opening it answers
+  them: whoever asked gets a notice and an email, once. If they have left, the Owners and Admins get it.
+- **To take it away from one organisation**: `studio close <group> --org <slug>`. It is off within seconds, whoever turned it on. Where everybody has the group,
+  the organisation is named as the one that has not (`denyOrgs`). What they chose is kept, and holds again once it is open.
+- **To take it away from everybody at once**: `flags kill studio.gaps.<group>`. It wins over everything here, and `studio open` refuses until
+  `flags set studio.gaps.<group> --enabled true`.
+- **What is written down**: each command writes the rules, a `feature_flag_changes` row and `admin.flag_changed`; the audit log of an organisation that was named says
+  it too (`studio.part.opened`). What its own people do stands there as `studio.part.turned` and `studio.part.asked`.
 
 ### studio.given_projects
 

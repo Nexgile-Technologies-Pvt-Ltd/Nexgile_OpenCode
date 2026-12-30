@@ -5,6 +5,7 @@
  */
 import { RULES_FILE_MOST_BYTES, RULES_REFUSALS, RULES_TYPE } from '@nexgile/agent-spec/content-rules'
 import type { RulesNow } from '@nexgile/agent-runtime/organization-rules'
+import { memoryServiceKind } from '@nexgile/agent-runtime/agent-memory'
 import { getStudioLink, ROLES } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
@@ -33,6 +34,8 @@ const Rules = z.object({
     through: Through,
     /** The models that the organisation allows, by their names (`*` stands for any characters), and the labels that a connection needs. Null: it says nothing about models. */
     models: z.object({ names: z.array(z.string()).nullable(), labels: z.array(z.string()) }).nullable(),
+    /** The memory services that it allows, by their ids. An empty list: what agents remember stays in the network. Null: it says nothing about them. */
+    memory: z.object({ services: z.array(z.object({ id: z.string(), title: z.string() })) }).nullable(),
   }).nullable(),
   /** What of the version does not hold: everywhere, or in this area. `not_known`: this program is too old for it. `no_server`, `no_places`: the server that has to check is not set up. `no_judge`: no model of the area looks for topics. */
   notHeld: z.array(z.object({ what: z.string(), why: z.enum(['not_known', 'no_server', 'no_places', 'no_judge', 'no_part']) })),
@@ -70,6 +73,7 @@ async function rulesIn(runtime: Runtime, area: string, caller: Caller): Promise<
     version: held && taken && {
       number: held.version.number, organization: held.version.organization.name, approvedAt: new Date(held.version.time), reason: held.version.reason, writtenBy: held.version.written_by, approvedBy: held.version.approved_by,
       digest: held.version.digest, takenAt: taken.at, through: throughOf(taken.by, names), models: held.models ? { names: held.models.names ?? null, labels: held.models.labels ?? [] } : null,
+      memory: held.memory ? { services: held.memory.services.map((id) => ({ id, title: memoryServiceKind(id)?.title ?? id })) } : null,
     },
     notHeld: organizationRules.notHeldIn(area).map(({ what, why }) => ({ what, why })),
     takes: now.takes, isLocked: now.isLocked, choice: choice && { by: throughOf(choice.by, names), at: choice.at, reason: choice.reason },

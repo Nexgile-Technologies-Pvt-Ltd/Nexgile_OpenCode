@@ -20,3 +20,11 @@ export function lengthIn(language: Texts['language'], ms: number): string {
 /** `USD 0.05` */
 export const amountIn = (language: Texts['language'], usd: string): string =>
   new Intl.NumberFormat(tagOf(language), { style: 'currency', currency: 'USD', currencyDisplay: 'code', minimumFractionDigits: 2, maximumFractionDigits: Number(usd) > 0 && Number(usd) < 0.0001 ? 6 : Number(usd) < 1 ? 4 : 2 }).format(Number(usd))
+
+/** `2:14`, as a clock counts, and `1:02:14` from an hour on. */
+export function clockOf(ms: number): string {
+  const seconds = Math.floor(ms / 1000)
+  const [hours, minutes, rest] = [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), seconds % 60]
+  const two = (value: number): string => String(value).padStart(2, '0')
+  return hours > 0 ? `${hours}:${two(minutes)}:${two(rest)}` : `${minutes}:${two(rest)}`
+}

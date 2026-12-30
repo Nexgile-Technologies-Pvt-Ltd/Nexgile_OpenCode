@@ -57,4 +57,5 @@ test(`${2 * PAGES} pages and ${KILLS} kills: each page is kept once, and the cha
     for (const one of programs) one.kill('SIGKILL')
     await w.drop()
   }
-}, 110_000)
+  // 40 programs begin one after the other: about a minute here, and more than 110 seconds on GitHub's machines
+}, 300_000)

@@ -2,24 +2,39 @@
  * RPO-7.2: what an answer that works on a long recovery run gets, in place of what turns.ts `prepare` reads for a
  * person's question: the Reverse engineering skill (the project's copy, else the one of this release), the places of its
  * area, and the run's common list, all as data but the skill (recovery/prompt.ts). It gets neither the project's
- * documents nor another area's chat, and its runner lets it read only the places of its area (`reads`).
+ * documents nor another area's chat, and its runner lets it read only the places of its area (`reads`). A run that reads what people
+ * wrote (SOU-1) also gets the list of these files and tickets with the rules for them (recovery/sources.ts, source-lines.ts).
  */
 import type { OrgTx } from '@nexgile/db'
 import { AGENT_CHAT_LIMITS, RECOVERY_LIMITS } from '@nexgile/platform-client'
-import { agentChatLanguageLines, renderAgentChatQuestions, type AgentChatPromptChosenSkill, type AgentChatTurnMessage, type AgentChatWriteLimits } from '@nexgile/shared/specs/agent-chat-prompt'
+import { agentChatFeatureTemplateLines, agentChatLanguageLines, renderAgentChatQuestions, type AgentChatPromptChosenSkill, type AgentChatTurnMessage, type AgentChatWriteLimits } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
+import { featureTemplateLines } from '@nexgile/spec-model/feature-template'
 import { skillInstructionsOf } from '@nexgile/spec-model/skills'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import { shippedSkillOf } from '../builtin-skills.ts'
 import { CODE_SORTS_FLAG } from '../code-sorts/events.ts'
 import { technicalCode, type TechnicalFile } from '../code-sorts/store.ts'
+import { projectRepositories } from '../design-docs/coverage.ts'
+import { buildMap } from '../design-map/build.ts'
+import { answersOf, boxesOfParts } from '../design-map/from-code/propose.ts'
+import { readMap } from '../design-map/read.ts'
+import { FULL_DEPTH_FLAG } from '../full-depth.ts'
+import { branchLines, branchPrompt } from '../recovery/branch-prompt.ts'
+import { keptFeatures } from '../recovery/cut.ts'
 import { AREA_WITHOUT_TOOLS, areaPromptLines, mergePromptLines, type AreaPrompt, type ListedDocument, type MergeCandidate } from '../recovery/prompt.ts'
 import { areaFinder } from '../recovery/plan.ts'
-import { readAreas } from '../recovery/store.ts'
+import { mapFor, mapPromptLines, systemLines } from '../recovery/run-map.ts'
+import { sourcesPromptLines, type SourcesPrompt } from '../recovery/source-lines.ts'
+import { leftToRead } from '../recovery/source-state.ts'
+import { sourcesOfArea } from '../recovery/sources.ts'
+import { readAreas, readRunMap } from '../recovery/store.ts'
+import { readFeatures } from '../recovery/tree-store.ts'
 import { readDocuments, type RecoveryTurn } from '../recovery/work-store.ts'
-import { projectWritingStandard } from '../templates.ts'
+import { featureTemplateOf, projectWritingStandard } from '../templates.ts'
 import { UNUSED_CODE_FLAG, unusedFiles } from '../unused-code/service.ts'
+import { uuidArray } from '../work-items/rules.ts'
 import type { AgentChatEnv } from './service.ts'
 import { projectSkill, promptChosenSkill } from './skills.ts'
 import type { AgentChatMessageRow } from './store.ts'
@@ -84,6 +99,18 @@ async function technicalOf(env: Pick<AgentChatEnv, 'flagEnabled'>, tx: OrgTx, wo
   return technicalCode(tx, area.repositoryId, (path) => isHere(path) !== null && !leftOut.has(path))
 }
 
+/** What an answer is told of the branch it writes (WHL-1); undefined: its area is a part of the code. */
+async function linesOfBranch(tx: OrgTx, work: RecoveryTurn): Promise<string[] | undefined> {
+  const branch = work.area?.branch
+  if (!branch) return undefined
+  // what a person left out of the tree is in no word of the prompt, also not as the one above
+  const rows = keptFeatures(await readFeatures(tx, work.runId))
+  const ids = rows.flatMap((r) => r.documentId ?? [])
+  const pages = await tx.named('specs.recovery.branch_pages')<{ id: string; name: string }>`
+    select id, name from spec_documents where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) and deleted_at is null`
+  return branchLines(branchPrompt(branch, rows, work.area!.repositoryId, new Map(pages.map((p) => [p.id, p.name]))))
+}
+
 export interface RecoveryPromptInput {
   work: RecoveryTurn
   /** Whom the answer works for. */
@@ -98,7 +125,20 @@ export interface RecoveryPromptInput {
   writes: boolean
   questions: boolean
   securityFindings: boolean
+  /** DPH-2: the features it writes start with the project's template (`specs.full_depth`). */
+  fullDepth: boolean
+  /** SOU-1: what the switches leave of what people wrote. */
+  sources: SourceSwitches
   maxChars: number
+}
+
+/** SOU-1: what of Knowledge and of the copied tickets the tools of an answer can read. */
+export interface SourceSwitches {
+  knowledge: boolean
+  tickets: boolean
+  outline: boolean
+  trust: boolean
+  validity: boolean
 }
 
 export interface RecoveryTurnPrompts {
@@ -111,6 +151,8 @@ export interface RecoveryTurnPrompts {
   writes: boolean
   questions: boolean
   securityFindings: boolean
+  /** DPH-2: what the page of a feature starts with (`featureTemplateLines`), behind what it is told. */
+  featureTemplate?: readonly string[]
   /** What the answer is told (recovery/prompt.ts); `continued`: its session holds the chat already. */
   lines(continued: boolean): string[]
   maxChars: number
@@ -118,7 +160,8 @@ export interface RecoveryTurnPrompts {
 
 /** The prompts of an answer that works on a run: its own lines, and nothing else of the project. Pure. */
 export function recoveryTurnPrompts(o: RecoveryTurnPrompts) {
-  const language = agentChatLanguageLines({ project: o.language, document: null })
+  const template = agentChatFeatureTemplateLines(o.featureTemplate ?? [])
+  const language = agentChatLanguageLines({ project: o.language, document: null, featureTemplate: template.length > 0 })
   return agentChatTurnPrompts({
     base: { ...o.base, ...o.repositories, context: null, documents: [], knowledgeAvailable: false, attachmentsAvailable: false, skills: [], writingRules: [], webSearch: 'off', feedbackAvailable: false, securityFindingsAvailable: o.securityFindings },
     writes: o.writes,
@@ -127,8 +170,8 @@ export function recoveryTurnPrompts(o: RecoveryTurnPrompts) {
     testCases: false,
     itemChanges: false,
     messages: o.messages,
-    skill: () => [...language, ...o.lines(false)],
-    followUpSkill: [...language, ...o.lines(true)],
+    skill: () => [...language, ...o.lines(false), ...template],
+    followUpSkill: [...language, ...o.lines(true), ...template],
     references: () => [],
     contextNow: null,
     maxChars: Math.min(o.maxChars, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS),
@@ -140,19 +183,53 @@ type RecoveryPrompt = Pick<SpecAgentChatRequest, 'prompt' | 'promptWithoutTools'
   skillId?: string | null
 }
 
+type PromptsOf = (o: { writes: boolean; questions: boolean; repositories: Pick<AgentChatTurnBase, 'repositories' | 'repositoriesOnDemand'>; lines: (continued: boolean) => string[] }) => Pick<SpecAgentChatRequest, 'prompt' | 'promptWithoutTools' | 'followUp'>
+
+/** DGN-1: the answer that looks for the parts which no build file shows reads all of the project's code that its person may open, and writes nothing. */
+async function mapPrompt(env: AgentChatEnv, tx: OrgTx, { work, repositoryNames, readingNames }: RecoveryPromptInput, prompts: PromptsOf): Promise<RecoveryPrompt | null> {
+  const found = await readRunMap(tx, work.runId)
+  if (found?.state !== 'found') return null
+  // a fork of another one of the project's has the same parts (RPO-15)
+  const own = new Set((await projectRepositories(tx, work.projectId)).filter((r) => !r.forkOf).map((r) => r.fullName.toLowerCase()))
+  const [repositories, onDemand] = [repositoryNames, readingNames].map((names) => names.filter((n) => own.has(n.toLowerCase()))) as [string[], string[]]
+  if (repositories.length + onDemand.length === 0) return null
+  const map = mapFor(found, [...repositories, ...onDemand])
+  const now = buildMap(await readMap(tx, work.projectId, { integrations: env.flagEnabled('specs.integration_sheets', { orgId: tx.orgId }), oddities: false }))
+  const boxes = boxesOfParts(map.parts, now)
+  const taken = new Set(boxes.values())
+  const { rejectedNames } = await answersOf(tx, work.projectId)
+  const lines = mapPromptLines({
+    // by the names that the map has for them, which people may have given
+    map: { broken: map.broken, parts: map.parts.map((p) => ({ ...p, name: boxes.get(p.key)?.name ?? p.name })) },
+    known: now.boxes.filter((b) => b.level === 'part' && !taken.has(b)).map((b) => b.name),
+    rejected: rejectedNames,
+    repositories,
+    onDemand,
+  })
+  return { ...prompts({ writes: false, questions: false, repositories: { repositories, ...(onDemand.length > 0 ? { repositoriesOnDemand: onDemand } : {}) }, lines: () => lines }), workingDirectory: REPOSITORY_MOUNT_ROOT, repositories }
+}
+
 /** The prompts of the answer and what its runner lets it read; null: the area or its repository is gone, or the person may not read it. */
 export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: RecoveryPromptInput): Promise<RecoveryPrompt | null> {
   const { work, messages } = input
   const said: AgentChatTurnMessage[] = messages.map((m) => ({ role: m.role, text: m.questions ? [m.text.trim(), renderAgentChatQuestions(m.questions)].filter(Boolean).join('\n\n') : m.text }))
   const { language } = await projectWritingStandard(tx, work.projectId)
   const writeLimits = { suggestions: env.config.chatSuggestionsPerTurn, documents: env.config.chatDocumentsPerTurn, comments: env.config.chatCommentsPerTurn, proposals: AGENT_CHAT_LIMITS.proposalsPerMessage, mentions: AGENT_CHAT_LIMITS.mentionsPerComment }
-  const prompts = (o: { writes: boolean; questions: boolean; repositories: Pick<AgentChatTurnBase, 'repositories' | 'repositoriesOnDemand'>; lines: (continued: boolean) => string[] }) =>
+  const prompts = (o: { writes: boolean; questions: boolean; repositories: Pick<AgentChatTurnBase, 'repositories' | 'repositoriesOnDemand'>; featureTemplate?: readonly string[]; lines: (continued: boolean) => string[] }) =>
     recoveryTurnPrompts({ ...o, base: input.base, language, messages: said, writeLimits, securityFindings: input.securityFindings, maxChars: input.maxChars })
 
   if (work.kind === 'merge') {
     const features = await mergeCandidates(tx, work.runId)
     // it reads no code at all: the list is all it judges by
     return { ...prompts({ writes: false, questions: false, repositories: { repositories: [] }, lines: () => mergePromptLines(features) }), reads: { places: [] } }
+  }
+  if (work.kind === 'map') return mapPrompt(env, tx, input, prompts)
+  const on = input.sources
+  const who = { userId: input.userId, projectId: work.projectId, knowledge: on.knowledge, tickets: on.tickets }
+  if (work.kind === 'sources') {
+    const { files, moreFiles, tickets, moreTickets, promises } = await leftToRead(tx, who, work.runId)
+    const p: SourcesPrompt = { ...on, files, moreFiles, tickets, moreTickets, promises, features: await mergeCandidates(tx, work.runId), onDemand: input.readingNames }
+    return prompts({ writes: false, questions: false, repositories: { repositories: [...input.repositoryNames], ...(input.readingNames.length > 0 ? { repositoriesOnDemand: [...input.readingNames] } : {}) }, lines: () => sourcesPromptLines(p) })
   }
   const { area } = work
   if (!area) return null
@@ -163,7 +240,11 @@ export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: Recove
   if (!name) return null
   const unused = await unusedOf(env, tx, work, input.userId)
   const technical = await technicalOf(env, tx, work, input.userId, unused)
-  const p: AreaPrompt = { area, severalRepositories: input.several, onDemand: kept === undefined, questions: input.questions, unused, technical, list: await commonList(tx, work) }
+  const sources = work.withSources ? { ...on, ...(await sourcesOfArea(tx, env.retriever, who, area.words)) } : undefined
+  const map = env.flagEnabled(FULL_DEPTH_FLAG, { orgId: tx.orgId, userId: input.userId }) ? await readRunMap(tx, work.runId) : null
+  const system = map ? systemLines(mapFor(map, [...input.repositoryNames, ...input.readingNames]), { repository: area.repositoryName, places: area.paths.map((x) => x.path) }) : []
+  const branch = await linesOfBranch(tx, work)
+  const p: AreaPrompt = { system, area, severalRepositories: input.several, onDemand: kept === undefined, questions: input.questions, unused, technical, list: await commonList(tx, work), ...(sources ? { sources } : {}), ...(branch ? { branch } : {}) }
   const skill = await recoverySkill(tx, work.projectId)
   return {
     skillId: skill.ownId,
@@ -171,6 +252,7 @@ export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: Recove
       writes: input.writes,
       questions: input.questions,
       repositories: kept ? { repositories: [name] } : { repositories: [], repositoriesOnDemand: [name] },
+      ...(input.fullDepth ? { featureTemplate: featureTemplateLines((await featureTemplateOf(tx, work.projectId)).markdown) } : {}),
       lines: (continued) => areaPromptLines(p, skill.words, { continued }),
     }),
     // without the tools nothing it writes would be kept, so it does not read the area for nothing
@@ -178,6 +260,7 @@ export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: Recove
     workingDirectory: REPOSITORY_MOUNT_ROOT,
     // the commit it read is reported for this repository, also when it is opened first
     repositories: [name],
-    reads: { repository: name, places: area.paths.map((x) => x.path).slice(0, RECOVERY_LIMITS.filesPerAreaMax) },
+    // a branch of the tree says what it writes; what it needs for that may be anywhere in the repository
+    reads: { repository: name, places: branch ? ['/'] : area.paths.map((x) => x.path).slice(0, RECOVERY_LIMITS.filesPerAreaMax) },
   }
 }

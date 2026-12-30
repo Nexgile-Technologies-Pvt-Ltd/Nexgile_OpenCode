@@ -2,7 +2,7 @@
 
 The Runtime tells people itself, without a system for monitoring: by email, in Microsoft Teams or Slack, and with a signed call to another program such as an on-call service. An administrator says on a page of the Console when, whom, and by which way. Everybody else in the area sees what was told, and one of them says "I take it".
 
-This part is off until the settings file names it for an area:
+This part is off until an administrator [turns it on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or the settings file names it for an area:
 
 ```yaml
 areas:
@@ -10,7 +10,7 @@ areas:
     features: [alerts, settings]   # "settings": administrators change alerts in the Console
 ```
 
-Nobody is told anything before the first alert is there. The page proposes six that are useful in most areas, and **Turn on all 6** makes them. For customers with Prometheus there are also [rules](telemetry.md#charts-and-alerts). Where both ask the same, both have the same numbers.
+Nobody is told anything before the first alert is there. The page proposes seven that are useful in most areas, and **Turn on all 7** makes them. For customers with Prometheus there are also [rules](telemetry.md#charts-and-alerts). Where both ask the same, both have the same numbers.
 
 ## Setting one up on the page
 
@@ -36,19 +36,34 @@ A form that nobody has kept yet stays while you look at another page of the Cons
 | `cost` | The models have cost more than `usd` US dollars on this day or in this month (`per`) | [`usage`](usage.md) |
 | `budget` | A budget, or any of them, is used up to `percent` | [`budgets`](budgets.md) |
 | `score` | The score of an agent is under `under`, on average of the last days with enough judged runs | [`quality`](quality.md) |
+| `finding` | A [judge](judges.md#how-bad-a-finding-is) finds something in the real work of an agent that is at least as bad as `from`: `critical`, `high`, `medium` or `low`, which is what counts without it. [More below](#a-judge-finds-something-bad) | [`quality`](quality.md) |
 | `connection_away` | A [connection](connections.md) does not answer, or does not take our sign-in | [`connections`](connections.md) |
 | `model_away` | A model that somebody has asked [does not answer](models.md#when-a-model-does-not-answer), is too slow, takes no more requests, does not take our key, or is not there any more. Runs do not fail then, they [wait](agent-step.md#a-model-that-is-away): without this alert nobody hears of it | |
 | `approval_waits` | An [approval](approvals.md) waits for a person | |
 | `schedule_late` | A schedule should have started a run | |
+| `tries_over` | A run that [is tried again](tries.md) went well at no try, or a person has to go on with it. It is told once. An area that has no alert of this kind sends its operators an email | [`schedules`](schedules.md) |
 | `queue_long` | More than `runs` runs wait for their turn | |
-| `ends_soon` | A certificate, a secret, a key, [a model that agents work with](models.md#when-a-model-ends) or an agent has its last day within `days`, at most 14 | |
+| `ends_soon` | A certificate, a secret, a key, [a model that agents work with](models.md#when-a-model-ends) or an agent has its last day within `days`, at most 14. Of a [secret with a name of its own](named-secrets.md#before-the-day) you hear 30, 7 and 1 days before, whatever `days` says | |
 | `action_unknown` | Nobody can say whether an action happened in a business system | |
 
-`runs_failed`, `run_slow`, `cost` and `score` can ask about one package (`package`), or about one of its agents (`package` and `agent`). Test runs never count.
+`runs_failed`, `run_slow`, `cost`, `score` and `finding` can ask about one package (`package`), or about one of its agents (`package` and `agent`). Test runs never count.
+
+`score` and `finding` can ask about one kind of [real work](quality.md#whole-conversations-single-answers-and-calls-of-tools) with `work`: `run`, `answer`, `talk` for whole conversations, or `call` for calls of tools. Without it `score` asks about runs and answers, as it always did, and `finding` about every kind. Of calls, each tool has its own average, and the alert names the tool.
 
 `forMinutes` says how long the cause has to last. For `connection_away`, `model_away`, `approval_waits`, `schedule_late` and `action_unknown` it is the question itself: "waits for longer than a day".
 
 The Runtime asks every 15 seconds, and a connection once a minute. So somebody hears of it within two minutes, or two minutes after the time in `forMinutes`. It asks no model for an alert, because that costs money: what counts is what the calls of the runs find out. So one that was away for a single call and was never asked again tells nobody, and one that nobody has asked for two hours counts as over. A person who has [stopped](stops.md) the whole area knows that runs wait, so `queue_long` says nothing then.
+
+### A judge finds something bad
+
+Not every finding is worth a message at 3 o'clock at night, and one of them is. So `finding` tells in two ways:
+
+- **What is critical is told at once**, one alert for each agent and judge, with the number of runs. It lasts until this judge has found nothing critical in this agent for 36 hours: judges look at the work of a day in the night after it, so two nights in a row are one alert. Somebody takes it like any other.
+- **Everything else is told once a day**, in one message for the area, from 8 o'clock in its time zone. It says how many runs have a finding that is high, medium or low, and of which agents. A day without one is quiet.
+
+With `from: critical` there is no daily message, and with `from: high` it has only what is high. The daily message comes once: nobody is reminded, and nobody hears that it is over. When the Runtime was off for some days, one message has what was found meanwhile, at most of seven days.
+
+A message names the agent, the judge and the numbers, and never what the judge has written. Whoever may read that finds it behind the link. `forMinutes` has no meaning here and is refused.
 
 ## Who is told, and how
 
@@ -56,7 +71,7 @@ The Runtime asks every 15 seconds, and a connection once a minute. So somebody h
 
 | Way | Whom it reaches |
 | --- | --- |
-| `{ by: email, roles: [operator] }` | Everybody with this role in the area, each in an email of their own. Also `people` with addresses (that of somebody who has [left](runtime.md#when-somebody-leaves) is left out), `owner: true` for whoever answers for the agent it is about, and `group: true` for those who may decide about the approval that waits |
+| `{ by: email, roles: [operator] }` | Everybody with this role in the area, each in an email of their own. Also `people` with addresses (that of somebody who has [left](runtime.md#when-somebody-leaves) is left out), `owner: true` for whoever answers for the agent it is about, or for the role that looks after the secret it is about, and `group: true` for those who may decide about the approval that waits |
 | `{ by: teams, name: Finance agents }` | A channel or a chat in Microsoft Teams. [How to get its address](#a-chat-in-teams-or-slack) |
 | `{ by: slack, name: "#agents" }` | A channel in Slack |
 | `{ by: webhook, address: https://on-call.example.com/agents }` | A program, with a [signed call](#for-the-program-that-is-called) |
@@ -71,7 +86,7 @@ A message can come twice, when a program is killed at the moment at which it sen
 
 - **Once for each cause.** The same cause opens an alert once, however often it is found, and however many programs run.
 - **Again.** When nobody takes it, it is told again after `againMinutes`, which is 240. `null` tells it once.
-- **A budget that is used up.** Whoever heard that a budget is at 80 % hears of it once more, at once, when nothing is left. The message says what the budget does now: new runs wait or are refused, and until when. When somebody gives more and that is used up too, it is told again.
+- **A budget that is used up.** Whoever heard that a budget is at 80 % hears of it once more, at once, when nothing is left. The message says what the budget does now: what comes waits, goes one at a time or is refused, and until when. When somebody gives more and that is used up too, it is told again.
 - **"I take it"** on its page: nobody hears of it again before the end, and everybody sees who looks after it. Whoever has it can give it back, and so can an operator or an administrator. When they [leave](runtime.md#when-somebody-leaves), it is given back by itself and told again at once, also when it is told only once.
 - **Over.** When the cause is gone for five minutes, everybody who was told hears that it is over and how long it lasted. A cause that comes back within two hours has to be gone for half an hour the next time, so one that comes and goes is not told every few minutes.
 - **Many at once.** When a network is down, a hundred connections are away. The first five are told one by one, and all others together in one message.
@@ -100,6 +115,8 @@ areas:
         againMinutes: 1440
         quiet: { from: "18:00", to: "08:00", weekends: true }
 ```
+
+A [budget](budgets.md#what-a-budget-says) can say itself who gets an email when it is used up (`tell`). That is an alert too, with the name `limit:<name of the budget>`: it stands in the list of what was told, somebody can take it, and its page leads to the limit. It is changed at the budget and not among the alerts, and does not count among the 100.
 
 An area has at most 100 alerts. A change counts at the next look, within 15 seconds. When a budget, a connection, an agent or a package that an alert names is gone, the page says so, because the alert never comes then. For an agent or a package the page [Problems](releases.md#when-an-agent-is-gone) says it too.
 

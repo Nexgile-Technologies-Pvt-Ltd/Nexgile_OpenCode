@@ -22,9 +22,32 @@ const textsOf = (value: unknown): string[] => (typeof value === 'string' ? [valu
 const isOptional = ({ optional = false }: { optional?: boolean }, name: string, { key, program }: AppDescription['sign_in'], way: SignInWay): boolean =>
   optional && !referencesIn(way === 'key' ? key?.as : way === 'program' ? program?.extra : null).some(([, field]) => field === name)
 
+type OfServer = Pick<AppDescription, 'sign_in' | 'rights_page' | 'own_server'>
+const isFilledIn = (value: string | undefined): boolean => value !== undefined && value !== ''
+
+/** Whether these fields name a server of the company, in place of the system of the vendor. */
+export const isOwnServer = ({ own_server: own }: Pick<AppDescription, 'own_server'>, fields: Readonly<Record<string, string>>): boolean =>
+  own !== undefined && Object.hasOwn(fields, own.setting) && isFilledIn(fields[own.setting])
+
+/**
+ * The description as it holds for the server that these fields name: the addresses, the pages and the way to sign in of a server that the company runs
+ * itself, or those of the vendor. The actions and starts are the same.
+ */
+export function forServer<App extends OfServer & Partial<Pick<AppDescription, 'addresses' | 'stores' | 'headers' | 'account'>>>(app: App, fields: Readonly<Record<string, string>>): App {
+  const { own_server: own, sign_in } = app
+  if (!own || !isOwnServer(app, fields)) return app
+  const { key, consent, certificate, account, headers, stores = [], rights_page } = own
+  const addresses = Object.fromEntries(Object.entries(own.addresses).filter(([, address]) => referencesIn(address).every(([root, field]) => root !== 'settings' || isFilledIn(fields[field!]))))
+  return {
+    ...app, addresses, rights_page, stores: stores.filter((one) => Object.hasOwn(addresses, one)),
+    ...(headers && { headers: { ...app.headers, ...headers } }), ...(account && app.account && { account: { ...app.account, request: account } }),
+    sign_in: { ...sign_in, ...(key && { key: { ...sign_in.key!, ...key } }), ...(consent && { consent: { ...sign_in.consent!, ...consent } }), ...(certificate && { certificate: { ...sign_in.certificate!, ...certificate } }) },
+  }
+}
+
 /** What is wrong with these fields for this system, each with its name. */
-export function fieldProblems({ name, settings = {}, addresses, sign_in }: Pick<AppDescription, 'name' | 'settings' | 'addresses' | 'sign_in'>, fields: Readonly<Record<string, string>>, way: SignInWay): FieldProblem[] {
-  const texts = textsOf([addresses, sign_in.consent, sign_in.program, sign_in.certificate, sign_in.service_account])
+export function fieldProblems({ name, settings = {}, addresses, sign_in, own_server: ownServer }: Pick<AppDescription, 'name' | 'settings' | 'addresses' | 'sign_in' | 'own_server'>, fields: Readonly<Record<string, string>>, way: SignInWay): FieldProblem[] {
+  const texts = textsOf([addresses, sign_in.consent, sign_in.program, sign_in.certificate, sign_in.service_account, ownServer?.addresses, ownServer?.consent, ownServer?.certificate])
   const inAddress = new Set(referencesIn(texts).map(([, field]) => field))
   const problems: FieldProblem[] = Object.keys(fields).filter((field) => !Object.hasOwn(settings, field)).map((field) => ({ field, message: `${name} has no such field.${Object.keys(settings).length === 0 ? ' It needs none.' : ` There ${Object.keys(settings).length === 1 ? 'is' : 'are'} ${Object.keys(settings).map((one) => `"${one}"`).join(', ')}.`}` }))
   for (const [field, setting] of Object.entries(settings)) {
@@ -87,8 +110,10 @@ export function exampleSettings({ id, sign_in, settings = {}, acts_for }: Pick<A
  * The page of the system on which somebody makes a key, or registers a program and gives it its rights. At some systems it is one of the
  * company's own (`isExample`): before anybody has said the name of the site, its address can only be shown with an example.
  */
-export const setUpPage = (app: Pick<AppDescription, 'sign_in' | 'settings' | 'rights_page'>, way: SignInWay, own?: Readonly<Record<string, string>>): PageThere =>
-  pageThere(app, (way === 'key' ? app.sign_in.key?.from : way === 'service_account' ? app.sign_in.service_account?.page : way === 'certificate' ? app.sign_in.certificate?.page : null) ?? app.rights_page, own)
+export function setUpPage(app: Pick<AppDescription, 'settings'> & OfServer, way: SignInWay, own: Readonly<Record<string, string>> = {}): PageThere {
+  const { sign_in, rights_page } = forServer(app, own)
+  return pageThere(app, (way === 'key' ? sign_in.key?.from : way === 'service_account' ? sign_in.service_account?.page : way === 'certificate' ? sign_in.certificate?.page : null) ?? rights_page, own)
+}
 export interface PageThere {
   address: string
   isExample: boolean

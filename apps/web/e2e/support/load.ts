@@ -12,7 +12,7 @@
  *
  * Plain module (Playwright's types only), so `bun test` checks it with a stand-in page.
  */
-import type { ConsoleMessage, Frame, Locator, Page, Request } from '@playwright/test'
+import type { ConsoleMessage, Frame, Locator, Page, Request, Response } from '@playwright/test'
 
 export const NETWORK_CHANGED = 'net::ERR_NETWORK_CHANGED'
 /** The same moment, for a request that had just been given one of the open connections that the change closed. */
@@ -81,9 +81,44 @@ function interruptedByItself(error: unknown): boolean {
   return ours !== undefined && ours === other
 }
 
+/** The same while `page.reload()` waits: the load that Chromium began by itself ends ours. The page has its time to show, and then loads once more. */
+const endedByAnother = (error: unknown): boolean => error instanceof Error && error.message.includes('net::ERR_ABORTED')
+
+/** How long Safari's engine has until the server's answer for the page itself is there. */
+const UNANSWERED_MS = 30_000
+class Unanswered extends Error {}
+
+/**
+ * `page.goto(url)`. Safari's engine sometimes leaves the request for the first page of a new window open for ever, while the same server
+ * answers the other windows (seen twice on GitHub's machines): then this throws `Unanswered`. A page that was answered has all the
+ * time of the test.
+ */
+async function gotoAnswered(page: Page, url: string, ms: number): Promise<void> {
+  if (page.context?.().browser()?.browserType().name() !== 'webkit') return void await page.goto(url)
+  let isAnswered = false
+  const onResponse = (response: Response) => {
+    if (response.request().isNavigationRequest() && response.frame() === page.mainFrame()) isAnswered = true
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  page.on('response', onResponse)
+  try {
+    const goes = page.goto(url)
+    // the next load ends this one, and nobody waits for it any more
+    goes.catch(() => {})
+    await Promise.race([goes, new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => isAnswered || reject(new Unanswered(`${url} had no answer after ${ms / 1000} s`)), ms)
+    })])
+  } finally {
+    clearTimeout(timer)
+    page.off('response', onResponse)
+  }
+}
+
 export interface GotoReadyOptions {
   /** Further loads after the first, when a load was cut short (default 2). */
   reloads?: number
+  /** How long Safari's engine has for the answer to the page itself (default 30 s). */
+  unansweredMs?: number
   /** Where a new load is announced (default `console.log`). */
   log?: (line: string) => void
 }
@@ -92,8 +127,8 @@ export interface GotoReadyOptions {
  * `page.goto(url)`, then `ready()`: the test's own check that the page shows, which throws when it does not. When the
  * load fails, or `ready()` throws, and a request of the page failed with `net::ERR_NETWORK_CHANGED` since that load
  * began, the page is loaded again, at most `reloads` times; each new load is logged with the first address cut short.
- * The same when `ready()` passes although a module of the page was cut short. Any other failure throws at once, as
- * does the last one.
+ * The same when `ready()` passes although a module of the page was cut short, and when Safari's engine never had an answer for the page
+ * itself (`gotoAnswered`). Any other failure throws at once, as does the last one.
  */
 export async function gotoReady(page: Page, url: string, ready: () => Promise<unknown>, options: GotoReadyOptions = {}): Promise<void> {
   const reloads = options.reloads ?? 2
@@ -115,7 +150,7 @@ export async function gotoReady(page: Page, url: string, ready: () => Promise<un
       moduleCut = false
       let documentCut = false
       try {
-        await page.goto(url)
+        await gotoAnswered(page, url, options.unansweredMs ?? UNANSWERED_MS)
         await ready()
         // Without one of its modules the page may show the shell's "This page could not be loaded", which has a heading too
         if (!moduleCut || load >= reloads) return
@@ -123,6 +158,10 @@ export async function gotoReady(page: Page, url: string, ready: () => Promise<un
         if (load > 0 && itself < 2 && interruptedByItself(error)) {
           itself++
           load--
+          continue
+        }
+        if (error instanceof Unanswered && load < reloads) {
+          log(`[web-e2e] ${error.message}, so it loads again`)
           continue
         }
         documentCut = loadCut(error)
@@ -180,8 +219,8 @@ export async function loadUntilShown(page: Page, load: () => Promise<unknown>, r
   const onFailed = (request: Request) => {
     if (wasCut(request)) cut.push({ url: request.url(), module: request.resourceType() === 'script', at: Date.now() })
   }
-  const run = (step: () => Promise<unknown>) => step().catch((error: unknown) => {
-    if (!loadCut(error)) throw error
+  const run = (step: () => Promise<unknown>, isAgain = false) => step().catch((error: unknown) => {
+    if (!loadCut(error) && !(isAgain && endedByAnother(error))) throw error
     cut.push({ url: page.url(), module: true, at: Date.now() })
   })
   page.on('requestfailed', onFailed)
@@ -203,7 +242,7 @@ export async function loadUntilShown(page: Page, load: () => Promise<unknown>, r
       log(`[web-e2e] ${page.url()}: ${cut.length} request(s) failed with ${NETWORK_CHANGED} (${cut[0]!.url}), so it loads again`)
       ;(options.guard ?? guards.get(page))?.allow(CUT_IMPORT)
       cut.length = 0
-      await run(() => page.reload())
+      await run(() => page.reload(), true)
     }
   } finally {
     page.off('requestfailed', onFailed)

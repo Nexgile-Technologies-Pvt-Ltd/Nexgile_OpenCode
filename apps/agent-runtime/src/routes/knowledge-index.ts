@@ -2,9 +2,10 @@
  * Where a knowledge base is searched (KBS-7, #2000): in the database of the Runtime, or in an index that the company has already. An administrator
  * says it, because the index then decides who sees which part. docs/agents/company-index.md is the page.
  */
-import { indexForms, STORE_NAMES, WAYS } from '@nexgile/agent-runtime/connectors/company-index'
+import { DOES, indexForms, STORE_NAMES, WAYS } from '@nexgile/agent-runtime/connectors/company-index'
 import { connectionForms, partsOf } from '@nexgile/agent-runtime/connectors'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import { readerOf } from '@nexgile/agent-runtime/knowledge-bases'
 import { OUR_FIELDS } from '@nexgile/agent-runtime/search'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
@@ -15,7 +16,7 @@ import type { IndexTest } from '../index-desk.ts'
 import type { Runtime } from '../runtime.ts'
 import { asInTheRequest, ConnectionForms, onlyInFile, Part, Fields, Settings, ShownSettings, shownSettings, ToSave, WasSaved, wrongSecret } from './connections.ts'
 import { settingRefusal } from './area-settings.ts'
-import { asked, at, BasePath, type Context, ONE } from './knowledge-bases.ts'
+import { asked, askerOf, at, BasePath, type Context, ONE } from './knowledge-bases.ts'
 import { personOf } from './people.ts'
 
 const INDEX = `${ONE}/index`
@@ -27,6 +28,7 @@ const KINDS = ['text', 'texts', 'number', 'day', 'yes', 'vector', 'other', 'unkn
 const Kind = z.enum(KINDS)
 const RightsIn = z.enum(['groups', 'emails', 'roles'])
 
+const Of = z.enum(['files', 'website', 'rows'])
 const Test = z.object({
   /** It can be kept like this. */
   ok: z.boolean(),
@@ -38,9 +40,19 @@ const Test = z.object({
     .object({
       /** Null: the store does not say it. */
       parts: z.number().nullable(),
+      /** How many documents its parts belong to. Null: the store does not say it. */
+      documents: z.number().nullable(),
+      /** What they come from: documents that were read, pages of the web, or a table. Null: the store does not say it. */
+      of: Of.nullable(),
+      /** The store shows each person only what they may see there. */
+      isPersonal: z.boolean(),
+      /** What works otherwise than in the database of the Runtime. `text`: whole sentences, and `code` for whoever says it in other words. */
+      notes: z.array(z.object({ code: z.string(), text: z.string() })),
+      /** Up to three of its documents by their titles, only of those that this person may see. */
+      examples: z.array(z.object({ title: z.string(), /** Such as `Page 3`. */ place: z.string().nullable() })),
       /** All fields of the index, for whoever matches them. */
       fields: z.array(z.object({ name: z.string(), kind: Kind, /** Of a vector, how many numbers it has. */ size: z.number().nullable() })),
-      /** So many parts were read. Nothing of what stands in them is in this answer. */
+      /** So many parts were read. Nothing of what stands in them is in this answer but the titles in `examples`. */
       read: z.int(),
       matched: z.array(
         z.object({
@@ -62,7 +74,7 @@ const Test = z.object({
       /** Of the different groups, addresses or roles that stand in the parts, how many somebody has who works in this area. */
       readers: z.object({ read: z.int(), known: z.int() }).nullable(),
       /** `words`: whether the store looks for words, and `ranked` when it says which part fits best. */
-      can: z.object({ words: z.enum(['ranked', 'found']).nullable(), meaning: z.boolean() }),
+      can: z.object({ words: z.enum(['ranked', 'found']).nullable(), meaning: z.boolean(), /** It takes the whole question, and puts what it finds in an order of its own. */ question: z.boolean() }),
       /** Whether the model makes the same vectors as the one that filled the index. Null: no vectors are compared. */
       model: z
         .object({
@@ -82,13 +94,27 @@ const Test = z.object({
     })
     .nullable(),
   /** With `use: write`: a small index was made, three vectors were written, found, and taken out, and the index was deleted. Null: that did not work, or was not asked for. */
-  wrote: z.object({ /** For all of it. */ ms: z.int(), /** Until a search found what was written. */ foundAfterMs: z.int() }).nullable(),
+  wrote: z.object({ /** For all of it. */ ms: z.int(), /** Until a search found what was written. */ foundAfterMs: z.int().nullable() }).nullable(),
+  /** After a test that went well: rights of the account that the Runtime does not need here, in the words of the vendor. Null: the store does not say it. */
+  tooMuch: z.array(z.string()).nullable(),
 })
+
+const There = z.object({
+  ok: z.boolean(),
+  /** Why the store said nothing, as in the answer of a test. */
+  code: z.string().nullable(),
+  message: z.string().nullable(),
+  there: z.array(z.object({ /** As the settings write it. */ index: z.string(), /** What people call it there. */ title: z.string(), of: Of.nullable(), /** Null: the store says it only about a single one, or never. */ documents: z.number().nullable(), parts: z.number().nullable() })),
+  /** False: there are more than stand here. */
+  isWhole: z.boolean(),
+})
+
+const Doing = z.object({ words: z.enum(DOES), meaning: z.enum(DOES), /** By the conditions of a search. */ filter: z.enum(DOES), /** Leaves out what a person may not see. */ rights: z.enum(DOES) })
 
 /** The index that a base keeps for itself in a store of the company. */
 const Own = z.object({
-  /** `empty`: no document has a vector yet. `begins`: the store is asked to make it. `fills`: the base is searched in the database of the Runtime until all is there. `ready`: searches ask it. */
-  state: z.enum(['empty', 'begins', 'fills', 'ready']),
+  /** `empty`: no document has a vector yet. `begins`: the store is asked to make it. `fills`: the base is searched in the database of the Runtime until all is there. `settles`: all is written, and the store needs its time until a search finds it. `ready`: searches ask it. */
+  state: z.enum(['empty', 'begins', 'fills', 'settles', 'ready']),
   /** That it has in the store. */
   name: z.string().nullable(),
   /** When it came into this state. */
@@ -105,6 +131,7 @@ const ToTry = z.strictObject({
   /** As the settings file writes them, and without `base`. A test may leave out `fields`, `rights` and `open_to_all`: the likeliest ones are looked for then. */
   settings: Settings.refine((settings) => !Object.hasOwn(settings, 'base'), 'must not name "base": the address says which knowledge base it is'),
   secret: ToSave.shape.secret,
+  named: ToSave.shape.named,
   replaces: ToSave.shape.replaces,
 })
 
@@ -164,6 +191,14 @@ export const knowledgeIndexRoutes = [
           isOnlyMadeUp: z.boolean(),
           /** The Runtime can make an index of its own there. */
           writes: z.boolean(),
+          /** Who does what: the store itself (`there`), the Runtime because the store cannot (`here`), or nobody (`no`). `read`: with an index that is there already. `write`: with one that the Runtime makes, whose older one answers until the new one is whole. */
+          does: z.object({ read: Doing, write: Doing.nullable() }),
+          /** It says which indexes it has: `knowledge_bases.list_indexes`. */
+          lists: z.boolean(),
+          /** It can be asked in the name of each person: `ask_as_person`. */
+          asPerson: z.boolean(),
+          byQuestion: z.boolean(),
+          texts: z.enum(['may', 'must']).nullable(),
           fields: Fields,
           /** The usual one first. */
           signIn: z.array(z.object({ way: z.enum(WAYS), /** The settings name the account as `user`. */ hasUser: z.boolean(), /** What stands behind the name of the way. */ fields: Fields, /** What a person gives as its secret. */ parts: z.array(Part) })),
@@ -194,7 +229,7 @@ export const knowledgeIndexRoutes = [
     path: `${INDEX}/test`,
     who: administrators,
     feature,
-    summary: 'Looks at an index of the company with settings and a secret that are not saved yet: how many parts it has, which field is which, whether the model of the area made its vectors, and whether three questions find something. It reads ten parts and shows none of them, and changes nothing there. With `use: write`, it makes a small index of its own, writes three made-up vectors into it, looks for them, and deletes it again. Nothing is kept.',
+    summary: 'Looks at an index of the company with settings and a secret that are not saved yet: how many parts it has, which field is which, whether the model of the area made its vectors, and whether three questions find something. It reads ten parts, names up to three of them by their titles, and changes nothing there. With `use: write`, it makes a small index of its own, writes three made-up vectors into it, looks for them, and deletes it again. Nothing is kept.',
     params: BasePath,
     body: ToTry,
     errors: ['conflict', 'too_large'],
@@ -203,13 +238,37 @@ export const knowledgeIndexRoutes = [
       const { runtime, area, caller, params: { base }, body } = ctx
       await mayConnect(ctx)
       const by = personOf(caller).id
-      const answer = await runtime.indexDesk.test(area, base, { ...body, settings: body.settings as JsonObject, by })
+      const answer = await runtime.indexDesk.test(area, base, { ...body, settings: body.settings as JsonObject, by, reader: readerOf(askerOf(caller, area)) })
       if (answer.kind === 'has_documents') throw hasDocuments()
       if (answer.kind === 'wrong_secret') throw wrongSecret(answer.field, answer.message)
       if (answer.kind === 'refused') throw asInTheRequest(settingRefusal(answer))
       const { ok, code } = answer.test
       runtime.log.info('index_tested', { area, base, by, ok, ...(code !== null && { code }) })
       return answer.test
+    },
+  }),
+  route({
+    id: 'knowledge_bases.list_indexes',
+    method: 'POST',
+    path: `${INDEX}/there`,
+    who: administrators,
+    feature,
+    summary: 'Which indexes an account sees in a store of the company, with settings and a secret that are not saved yet, so that a person can choose one in place of writing its name. Only for a store that says it (`lists`). Nothing in them is read, and nothing is kept.',
+    params: BasePath,
+    body: ToTry,
+    errors: ['conflict', 'too_large'],
+    answer: There,
+    async handle(ctx) {
+      const { runtime, area, caller, params: { base }, body } = ctx
+      await mayConnect(ctx)
+      const by = personOf(caller).id
+      const answer = await runtime.indexDesk.there(area, base, { ...body, settings: body.settings as JsonObject, by, reader: readerOf(askerOf(caller, area)) })
+      if (answer.kind === 'has_documents') throw hasDocuments()
+      if (answer.kind === 'wrong_secret') throw wrongSecret(answer.field, answer.message)
+      if (answer.kind === 'refused') throw asInTheRequest(settingRefusal(answer))
+      const { ok, code, there } = answer.seen
+      runtime.log.info('indexes_listed', { area, base, by, ok, there: there.length, ...(code !== null && { code }) })
+      return answer.seen
     },
   }),
   route({
@@ -227,7 +286,7 @@ export const knowledgeIndexRoutes = [
       const { runtime, area, caller, params: { base }, body: { secretEndsAt = null, ...body } } = ctx
       await mayConnect(ctx)
       const by = personOf(caller).id
-      const answer = await runtime.indexDesk.save(area, base, { ...body, settings: body.settings as JsonObject, secretEndsAt, by })
+      const answer = await runtime.indexDesk.save(area, base, { ...body, settings: body.settings as JsonObject, secretEndsAt, by, reader: readerOf(askerOf(caller, area)) })
       if (answer.kind === 'has_documents') throw hasDocuments()
       if (answer.kind === 'wrong_secret') throw wrongSecret(answer.field, answer.message)
       if (answer.kind === 'refused') throw asInTheRequest(settingRefusal(answer))

@@ -9,8 +9,8 @@ import { startIn } from '@nexgile/agent-connectors/calls'
 import { APPS } from '@nexgile/agent-connectors/all'
 import { lengthOf } from '../interpreter/index.ts'
 import { pause } from '../clock/index.ts'
-import { type AppEntry, type AppStartWanted, type AskedForStart, type AskForStart, type Clock, DAY_USED_UP } from '../contracts/index.ts'
-import { addTrouble, type AppStartRow, deleteTrouble, dueAppStarts, endAppAsk, findTriggers, hasTrouble, holdAppStart, hurryAppStarts, listAppStarts, listTriggers, type NewTrouble, type ReadyTrigger, settleTroubles, type Store, takeAppStart } from '../store/index.ts'
+import { type AppEntry, type AppStartWanted, type AskedForStart, type AskForStart, type Clock, DAY_USED_UP, type JsonObject } from '../contracts/index.ts'
+import { addTrouble, type AppStartRow, deleteTrouble, dueAppStarts, endAppAsk, findTriggers, hasTrouble, holdAppStart, hurryAppStarts, listAppStarts, listTriggers, type NewTrouble, type ReadyTrigger, settleTroubles, type Store, takeAppStart, type TakenAppStart } from '../store/index.ts'
 import { coveringStop, type StoredStops } from '../stops/index.ts'
 import { nameOfError } from './keeper.ts'
 import { appStartOf } from './rows.ts'
@@ -77,6 +77,8 @@ function nextAfter(everyMs: number, behindMs: number | undefined, eventAt: Date 
 interface Looked {
   nextMs: number
   askedUntil?: Date
+  /** For the next look, when its system does not say when something came. */
+  remember?: JsonObject
   problem: AppStartRow['problem']
 }
 
@@ -166,7 +168,7 @@ export class AppAsker {
     const isWell = looked.problem === null
     const failed = isWell ? 0 : looked.problem === taken.problem ? taken.failed : taken.failed + 1
     const isMine = await store.inArea(areaId, (tx) => endAppAsk(tx, { ...taken, nextAt: lease.until }, {
-      nextAt: new Date(at.getTime() + looked.nextMs), askedUntil: looked.askedUntil, askedAt: looked.askedUntil && at, failed, problem: looked.problem,
+      nextAt: new Date(at.getTime() + looked.nextMs), askedUntil: looked.askedUntil, askedAt: looked.askedUntil && at, remember: looked.remember, failed, problem: looked.problem,
     }), 'app_starts.end')
     if (!isMine) return
     if (!isWell || taken.problem !== null) await this.tell(areaId)
@@ -187,21 +189,25 @@ export class AppAsker {
     const end = clock.now()
     let from = new Date(Math.max(taken.since.getTime(), taken.askedUntil.getTime() - OVERLAP_MS))
     let longest = LONGEST_WINDOW_MS
-    let known: { askedUntil?: Date } = {}
+    let known: Pick<Looked, 'askedUntil' | 'remember'> = {}
     const key = JSON.stringify([areaId, trigger.id])
     for (;;) {
-      const until = new Date(Math.min(end.getTime(), from.getTime() + longest))
+      let until = new Date(Math.min(end.getTime(), from.getTime() + longest))
       await lease.hold()
       // what the system says about it during this look is for the next one
       const renew = this.toRenew.delete(key)
-      const asked = await happened({ areaId, ...wanted, since: from, until, ...(renew && { renew }) }, signal).catch((error: unknown) => {
+      const asked = await happened({ areaId, ...wanted, since: from, until, remembered: known.remember ?? taken.remembered, ...(renew && { renew }) }, signal).catch((error: unknown) => {
         if (renew) this.toRenew.add(key)
         throw error
       })
       if (!asked.ok && renew) this.toRenew.add(key)
       if (!asked.ok) return { ...known, nextMs: Math.min(LONGEST_REST_MS, every * 2 ** taken.failed), problem: { code: asked.code, message: asked.message } }
       const length = until.getTime() - from.getTime()
-      if (asked.more && asked.hasUntil && length > SHORTEST_WINDOW_MS) {
+      const { remember } = asked
+      // it sees what is there now, whatever the time is, and tells the rest when it is asked again
+      const hasRest = remember !== undefined && asked.more && asked.entries.length > 0
+      if (remember !== undefined) until = end
+      else if (asked.more && asked.hasUntil && length > SHORTEST_WINDOW_MS) {
         // too much for one look: the first half of this time alone
         longest = Math.ceil(length / 2)
         continue
@@ -212,12 +218,12 @@ export class AppAsker {
       const stands = await this.startAll(areaId, trigger.id, await starts.newOf(areaId, trigger.id, entries), lease, signal)
       if (stands) return { ...known, nextMs: Math.min(every, 60_000 * 2 ** Math.min(taken.failed, 5)), problem: stands }
       if (asked.toldByItself !== undefined) await this.tellOfEvents(areaId, trigger.id, asked.system, asked.toldByItself, clock.now())
-      await this.tellLost(areaId, trigger.id, asked, clock.now())
-      known = { askedUntil: until }
-      if (until >= end) return { ...known, nextMs: nextAfter(every, asked.behindMs, taken.eventAt, clock.now()), problem: null }
-      from = until
+      await this.tellLost(areaId, trigger.id, { ...asked, more: asked.more && !hasRest }, clock.now())
+      known = { ...known, ...(remember !== undefined && { remember }), ...(!hasRest && { askedUntil: until }) }
+      if (until >= end && !hasRest) return { ...known, nextMs: nextAfter(every, asked.behindMs, taken.eventAt, clock.now()), problem: null }
+      if (!hasRest) from = until
       longest = Math.min(LONGEST_WINDOW_MS, longest * 2)
-      await store.inArea(areaId, (tx) => lease.moveOn(tx, until, clock.now()), 'app_starts.move_on')
+      await store.inArea(areaId, (tx) => lease.moveOn(tx, known, clock.now()), 'app_starts.move_on')
       if (signal?.aborted || !lease.isHeld) return { ...known, nextMs: 0, problem: null }
     }
   }
@@ -268,7 +274,7 @@ class Lease {
   isHeld = true
   private last: number
 
-  constructor(private readonly store: Store, private readonly areaId: string, readonly taken: AppStartRow, private readonly clock: Clock) {
+  constructor(private readonly store: Store, private readonly areaId: string, readonly taken: TakenAppStart, private readonly clock: Clock) {
     this.until = taken.nextAt
     this.last = clock.now().getTime()
   }
@@ -284,9 +290,9 @@ class Lease {
   }
 
   /** What is known now stays known, also when the program stops before the end. */
-  async moveOn(tx: Parameters<typeof endAppAsk>[0], askedUntil: Date, at: Date): Promise<void> {
+  async moveOn(tx: Parameters<typeof endAppAsk>[0], { askedUntil, remember }: Pick<Looked, 'askedUntil' | 'remember'>, at: Date): Promise<void> {
     const until = new Date(at.getTime() + LEASE_MS)
-    this.isHeld = await endAppAsk(tx, { ...this.taken, nextAt: this.until }, { nextAt: until, askedUntil, askedAt: at, failed: this.taken.failed, problem: this.taken.problem })
+    this.isHeld = await endAppAsk(tx, { ...this.taken, nextAt: this.until }, { nextAt: until, askedUntil, askedAt: at, remember, failed: this.taken.failed, problem: this.taken.problem })
     if (this.isHeld) [this.until, this.last] = [until, at.getTime()]
   }
 }

@@ -1,6 +1,6 @@
 /** What every page of the Console works with: the Runtime, the address, the language. Made once in `main.tsx`, and by tests for themselves. */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { createClient, createOpenStream, type Answer, type CallInput, type Client, type ClientOptions, type OpenStream } from '../api/client.ts'
+import { createClient, createFetchFile, createOpenStream, type Answer, type CallInput, type Client, type ClientOptions, type FetchFile, type OpenStream } from '../api/client.ts'
 import { API_ROUTES, type RouteId } from '../api/routes.ts'
 import { languageOf, LANGUAGES, loadTexts, textsOf, type Language, type Texts } from '../i18n/index.ts'
 import { Address, type AddressOptions, type Place } from './address.ts'
@@ -8,11 +8,14 @@ import { Answers, type Known } from './answers.ts'
 import { Connection, type ConnectionOptions, type ConnectionState } from './connection.ts'
 import { createMemory, languageCookie, type Memory } from './storage.ts'
 import { Voice } from './voice.ts'
+import { watchUse } from './last-use.ts'
 
 export interface Console {
   client: Client
   /** For what is shown while it happens, such as an answer that is being written. */
   openStream: OpenStream
+  /** For a file that the Runtime makes when somebody asks for it. */
+  fetchFile: FetchFile
   connection: Connection
   answers: Answers
   address: Address
@@ -36,7 +39,7 @@ export function createConsole({ base, build, memory = createMemory(), ...options
   const isStranger = address.get().kind === 'outside'
   /** The first one that the Runtime named: this page is theirs until it is loaded anew. */
   let person: string | null = null
-  const asks: Omit<ClientOptions, 'timeoutMs'> = { base, fetch: options.fetch, person: () => person, onAnswer: (answer) => connection.heard(isStranger ? { ...answer, signedOut: false } : answer) }
+  const asks: Omit<ClientOptions, 'timeoutMs'> = { base, fetch: options.fetch, person: () => person, idleSeconds: watchUse(), onAnswer: (answer) => connection.heard(isStranger ? { ...answer, signedOut: false } : answer) }
   const send = createClient(asks)
   const ask: Client = async (id, ...rest) => {
     const answer = await send(id, ...rest)
@@ -48,7 +51,7 @@ export function createConsole({ base, build, memory = createMemory(), ...options
   const connection = new Connection({ build, probe: () => client('me.get'), ...options.connection })
   const voice = new Voice()
   const answers = new Answers(client, options.connection?.now, isStranger, () => voice.hold())
-  return { client, openStream: createOpenStream(asks), connection, answers, address, memory, voice }
+  return { client, openStream: createOpenStream(asks), fetchFile: createFetchFile(asks), connection, answers, address, memory, voice }
 }
 
 /** The one that somebody has chosen in this browser, else that of the browser. */
@@ -158,11 +161,11 @@ export interface Shown<T> extends Known<T> {
 /**
  * What a route answers, asked again every 30 seconds while somebody looks at the page, and at once when the Runtime answers again. While it
  * does not answer, `data` stays with its age in `at`. For what changes something, call `useConsole().client`. `every`: how often instead, also by what
- * the last answer says.
+ * the last answer says. `waits`: something else has to be known first, and until then nobody asks.
  */
-export function useAnswer<Id extends RouteId>(id: Id, input?: CallInput<Id>, options: { every?: number | ((last: Answer<Id> | undefined) => number); timeoutMs?: number } = {}): Shown<Answer<Id>> {
+export function useAnswer<Id extends RouteId>(id: Id, input?: CallInput<Id>, options: { every?: number | ((last: Answer<Id> | undefined) => number); timeoutMs?: number; waits?: boolean } = {}): Shown<Answer<Id>> {
   const { answers, connection } = useConsole()
-  const { timeoutMs } = options
+  const { timeoutMs, waits = false } = options
   const key = Answers.key(id, input)
   const ask = useCallback(() => answers.ask(id, input, timeoutMs), [answers, key, timeoutMs]) // `key` has the route and the input in it
   const known = useSyncExternalStore(
@@ -172,6 +175,7 @@ export function useAnswer<Id extends RouteId>(id: Id, input?: CallInput<Id>, opt
   ) as Known<Answer<Id>>
   const every = typeof options.every === 'function' ? options.every(known.data) : (options.every ?? EVERY_MS)
   useEffect(() => {
+    if (waits) return
     if (!answers.isFresh(key, FRESH_MS)) void ask()
     const timer = setInterval(() => {
       const { awaySince, signedOut } = connection.get()
@@ -189,7 +193,7 @@ export function useAnswer<Id extends RouteId>(id: Id, input?: CallInput<Id>, opt
       document.removeEventListener('visibilitychange', seen)
       off()
     }
-  }, [answers, connection, key, ask, every])
+  }, [answers, connection, key, ask, every, waits])
   return { ...known, refresh: ask }
 }
 

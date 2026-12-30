@@ -6,13 +6,12 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { z } from 'zod'
-import { AREA_FEATURES } from '../features.ts'
 import type { Route } from '../http/routes.ts'
 import type { Program } from '../program.ts'
 import { ROUTES } from '../routes/index.ts'
 import { addKey, addPerson, NOBODY, type TestCaller } from './callers.ts'
 import { madeUpChannels } from './made-up-channels.ts'
-import { ROUTE_FIXTURES, withPeopleInMemory } from './route-fixtures.ts'
+import { PARTS_IN_FILE, ROUTE_FIXTURES, withPeopleInMemory } from './route-fixtures.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 import { GRANT, workerConnection } from './worker-calls.ts'
 
@@ -78,7 +77,7 @@ let program: Program
 let people: Record<'person' | 'worker' | 'outside_agent' | 'anyone', TestCaller>
 beforeAll(async () => {
   // a database of this machine can be tried: the settings file allows it
-  t = await createInstallation((text) => withPeopleInMemory(withFeatures(...AREA_FEATURES)(text)).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n'))
+  t = await createInstallation((text) => withPeopleInMemory(withFeatures(...PARTS_IN_FILE)(text)).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n'))
   program = await t.start({ connectionsIn: 'database', channels: madeUpChannels() })
   await workerConnection(program, 'finance')
   people = {

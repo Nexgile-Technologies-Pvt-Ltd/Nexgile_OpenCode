@@ -33,8 +33,8 @@ function placeOf(address: string): string {
 export class TestPages {
   private readonly open = new Map<string, Open>()
 
-  /** `sites`: those of the package. Without them, every site that a page of the test has. */
-  shelf({ areaId, connection, pages, sites }: { areaId: string; connection: string; pages: readonly TestPage[]; sites: readonly string[] | undefined }): Shelf {
+  /** `sites`: those of the package. Without them, every site that a page of the test has. `programs`: agents with a workbench can use it, too. */
+  shelf({ areaId, connection, pages, sites, programs = null }: { areaId: string; connection: string; pages: readonly TestPage[]; sites: readonly string[] | undefined; programs?: { packages?: JsonObject } | null }): Shelf {
     const key = keyOf(areaId, connection)
     const faults = new FaultsOfReads(connection, 'Pages')
     const hosts = [...new Set(pages.map(({ address }) => new URL(address).hostname))]
@@ -44,7 +44,7 @@ export class TestPages {
     return {
       kind: 'web',
       system: { state: () => Promise.resolve({}), settle: () => Promise.resolve(), fault: (order) => faults.order(order) },
-      settings: { search: 'tavily', url: `${SEARCH}/${key}`, sites: [...allowed], browser: true },
+      settings: { search: 'tavily', url: `${SEARCH}/${key}`, sites: [...allowed], browser: true, ...(programs && { programs: true, ...programs }) },
       accountOf: () => null,
       approved: () => [],
       close: () => void this.open.delete(key),

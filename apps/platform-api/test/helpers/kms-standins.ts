@@ -78,6 +78,7 @@ export interface GcpKmsStandIn extends Faults {
   /** A new primary version of `name`; the old ones still decrypt. Answers the version's name. */
   rotate(name: string): string
   disableVersion(versionName: string): void
+  enableVersion(versionName: string): void
   /** Calls to Cloud KMS (not the metadata server). */
   calls: number
   /** The next encrypt answer carries a wrong `ciphertextCrc32c` (an answer changed on the way). */
@@ -191,6 +192,11 @@ export function startGcpKmsStandIn(): GcpKmsStandIn {
       const v = versionOf(versionName)
       if (!v) throw new Error('no such version')
       v.enabled = false
+    },
+    enableVersion(versionName) {
+      const v = versionOf(versionName)
+      if (!v) throw new Error('no such version')
+      v.enabled = true
     },
     corruptNextAnswer() {
       corrupt = true

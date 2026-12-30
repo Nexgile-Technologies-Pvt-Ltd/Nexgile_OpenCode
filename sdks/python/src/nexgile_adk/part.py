@@ -233,6 +233,22 @@ class Given(Requested):
         return RunReference()
 
 
+class Entry(Given):
+    """For each entry of a list: the input, the run, the entry and its place."""
+
+    __slots__ = ()
+
+    @property
+    def item(self) -> Reference:
+        """The entry: ``c.item.number``, or ``c.item`` when the list holds texts or numbers."""
+        return Reference("item")
+
+    @property
+    def index(self) -> Reference:
+        """Its place in the list, from 0."""
+        return Reference("index")
+
+
 class Found(Given):
     """After something was read: the input, the run, and what was found."""
 

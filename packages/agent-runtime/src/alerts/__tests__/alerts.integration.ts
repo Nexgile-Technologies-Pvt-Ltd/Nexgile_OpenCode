@@ -1,11 +1,13 @@
 /** Alerts with the real tables: who hears of one and how often, by which way, and what happens when a way, a person or a program is gone (OBS-4). */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import type { Budget } from '../../budgets/index.ts'
 import { MailDelayed, MailRefused } from '../../people/mail/mailer.ts'
 import { isSigned } from '../../programs/testing/index.ts'
 import { addAreaEvent } from '../../record/index.ts'
+import { tellSecretsToRenew } from '../../secrets/index.ts'
 import { sealSecret } from '../../secrets/stored.ts'
 import { type EndedRole, giveRole, listAlertMessages, listAreaEvents, listLastAlerts, listToldAlerts, listTroubles, putAlertSecret, takeAlertMessages, takeEveryRole, takeRole } from '../../store/index.ts'
-import { ALERT_TIMES, type AlertDesk, type AlertWay, NOT_SENT, wayKey, writeAlert } from '../index.ts'
+import { ALERT_TIMES, type AlertDesk, alertsOfBudgets, type AlertWay, NOT_SENT, wayKey, writeAlert } from '../index.ts'
 import { AlertsWorld, DAY, HOUR, KEYS, MINUTE, SECOND, SECRET } from './world.ts'
 
 let w: AlertsWorld
@@ -71,7 +73,7 @@ describe('one trouble', () => {
   test('of a budget is told at once again when nothing is left, also after somebody gave more, and to nobody when it is taken', async () => {
     const DAY_BUDGET = { for: 'area', per: 'day', money: '1.00', atEnd: 'wait' } as const
     const used = (usd: string, limit = '1.00'): void => {
-      w.budgets = [{ id: 'area-day', budget: DAY_BUDGET, what: 'money', window: { start: new Date('2026-11-30T23:00:00Z'), end: new Date('2026-12-01T23:00:00Z') }, all: { subject: '', used: usd, limit } as never, each: null }]
+      w.budgets = [{ id: 'area-day', budget: DAY_BUDGET, what: 'money', window: { start: new Date('2026-11-30T23:00:00Z'), end: new Date('2026-12-01T23:00:00Z') }, rolls: false, asksCalls: false, all: { subject: '', used: usd, limit } as never, each: null }]
     }
     const said = (from = 0) => w.receiver.got.slice(from).map(({ body }) => [body.type, body.data.title, (body.data.says as string[])[0]])
     const AT_END = 'New runs wait until 2026-12-02 at 00:00 (Europe/Berlin), or until an administrator gives more.'
@@ -109,8 +111,32 @@ describe('one trouble', () => {
     expect(said(3).map(([type]) => type)).toEqual(['alert.over'])
   })
 
+  test('that stands in the budget itself is told once by email when nothing is left, says when there is room, and is over with it', async () => {
+    const rolls: Budget = { for: 'area', per: 'any_24_hours', tokens: 500_000, atEnd: 'slow', tell: { roles: ['operator'], people: ['desk@acme.test'] } }
+    const closed: Budget = { for: 'package', package: 'refunds', per: 'month', money: '0', atEnd: 'refuse', says: 'Closed until the audit is over' }
+    const used = (tokens: string, roomAt: string | null): void => {
+      w.rules = alertsOfBudgets({ 'all-day': rolls, closed })
+      w.budgets = [{ id: 'all-day', budget: rolls, what: 'tokens', window: { start: w.clock.now(), end: w.clock.now() }, rolls: true, asksCalls: true, all: { subject: '', used: tokens, limit: '500000', roomAt: roomAt && new Date(roomAt) } as never, each: null }]
+    }
+    used('499999', null)
+    expect(Object.keys(w.rules)).toEqual(['limit:all-day'])
+    await w.goOn(desk, 10 * MINUTE)
+    expect(w.mails).toEqual([])
+    used('500000', '2026-12-01T14:10:00Z')
+    await w.goOn(desk, 5 * HOUR)
+    // everybody once, however long it lasts
+    expect(w.mails.map(({ to }) => to).toSorted()).toEqual(['desk@acme.test', w.person('otto').email!])
+    expect(w.mails[0]!.text).toContain('The budget "all-day" is used up, at 100 %')
+    expect(w.mails[0]!.text).toContain('New runs and questions to models go one at a time until 2026-12-01 at 15:10 (Europe/Berlin), or until an administrator gives more.')
+    const told = w.mails.length
+    used('490000', null)
+    await w.goOn(desk, 10 * MINUTE)
+    expect(w.mails).toHaveLength(2 * told)
+    expect(w.mails.at(-1)!.text).toContain('It lasted ')
+  })
+
   test('of a budget that is used up at once is told once, and by a new day in quiet times nobody is woken', async () => {
-    const budget = (usd: string, day: string) => void (w.budgets = [{ id: 'area-day', budget: { for: 'area', per: 'day', money: '1.00', atEnd: 'refuse' }, what: 'money', window: { start: new Date(`${day}T00:00:00Z`), end: new Date(`${day}T23:00:00Z`) }, all: { subject: '', used: usd, limit: '1.00' } as never, each: null }])
+    const budget = (usd: string, day: string) => void (w.budgets = [{ id: 'area-day', budget: { for: 'area', per: 'day', money: '1.00', atEnd: 'refuse' }, what: 'money', window: { start: new Date(`${day}T00:00:00Z`), end: new Date(`${day}T23:00:00Z`) }, rolls: false, asksCalls: false, all: { subject: '', used: usd, limit: '1.00' } as never, each: null }])
     w.rule('budget', { when: { kind: 'budget', percent: 80 }, tell: [hook()], quiet: { from: '10:00', to: '12:00' } })
     await w.secret('budget')
     budget('1.00', '2026-12-01')
@@ -542,6 +568,26 @@ describe('an email', () => {
     expect(w.mails.filter(({ subject }) => subject.includes('approval')).map(({ to }) => to).toSorted()).toEqual(['desk@acme.test', 'fia@acme.test', 'otto@acme.test'])
     expect(w.mails.filter(({ subject }) => subject.includes('ends on')).map(({ to, subject }) => [to, subject])).toEqual([['sam@acme.test', '[Finance] The time of the agent "clerk" of "refunds" ends on 2026-12-11']])
     expect(w.mails.find(({ to }) => to === 'desk@acme.test')!.subject).toBe('[Finance] 1 approval for "finance-lead" waits, the first one for 1 hour')
+  })
+
+  test('about a named secret goes 30, 7 and 1 days before to the role that looks after it, once each, whatever the alert says of other things', async () => {
+    w.rule('ends', { when: { kind: 'ends_soon', days: 2 }, tell: [{ by: 'email', owner: true }], againMinutes: null })
+    let renewBy = '2026-12-31'
+    const day = async (days: number) => {
+      w.later(days * 24 * 60 * MINUTE)
+      await tellSecretsToRenew({ store: w.t.store, clock: w.clock, settingsOf: () => ({ 'shop-key': { place: 'stored', owner: 'finance-lead', renewBy } }) }, 'finance')
+      await w.goOn(desk, 2 * MINUTE)
+      return w.mails.splice(0).map(({ to, subject }) => [to, subject])
+    }
+    const mail = [['fia@acme.test', '[Finance] The time of the secret "shop-key" ends on 2026-12-31']]
+    // it begins on the 1st of December
+    expect([await day(0), await day(1), await day(21), await day(2), await day(5), await day(1)]).toEqual([mail, [], [], mail, mail, []])
+    renewBy = '2027-12-31'
+    expect(await day(0)).toEqual([])
+    // it was renewed: whoever was told hears that once, and not at each step before
+    await w.goOn(desk, HOUR)
+    expect(w.mails.map(({ to, subject }) => [to, subject])).toEqual([['fia@acme.test', '[Finance] Over: The time of the secret "shop-key" ends on 2026-12-31']])
+    expect((await w.told()).filter(({ alert, over }) => alert === 'ends' && over === null)).toEqual([])
   })
 
   test('to somebody who has lost their access meanwhile is not sent', async () => {

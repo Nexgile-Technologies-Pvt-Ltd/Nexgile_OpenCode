@@ -106,6 +106,101 @@ open (AGT-9), and its button becomes two:
   off while an answer is written, as before. Messages already waiting are then not asked: they show **Not asked:** and
   can be removed.
 
+## When all workspaces are busy
+
+The agent works in a workspace, and your plan says how many of them run at once. With the rollout switch `specs.full_depth` on (TIM-4) a question
+that finds all of them busy is not refused. It **waits in line and begins by itself**; nobody has to ask again, and you can close the page.
+
+In the place of the answer stands a card: **Your request waits in line: place 2**, how many workspaces are busy, and about when yours begins.
+
+- **Who is busy?** lists what runs now and for how long, and your own requests with their place. You see the name of a project only when you may open
+  it, and never whose question to an agent it is or what it says. **Ask to stop it** tells the people of that work, in the bell, that you wait. They
+  decide. You can ask once an hour for each workspace. Guests see the numbers and their own requests.
+- **Change** gives your question other words while it waits. It keeps its place. When somebody changed it in another tab, or the agent began
+  meanwhile, the page says so and nothing is overwritten.
+- **Take it out of the line** ends it. The question stays in the chat and can be asked again.
+
+When you ask in one chat and look at another one, **Your other request waits in line** stands above the question box there.
+
+**The order.** Questions of people come first, then work that somebody waits for (a draft, a check, a test run), then work in the background (a part
+of a long run, an automation). People take turns: ten requests of one person do not hold up the first one of another. After 15 minutes any request
+moves up. Asking the same thing again does not move it.
+
+**Making room.** An agent's workspace that only rests goes to sleep at once when somebody waits. A workspace with a person in it, an open terminal
+or work that is not saved is left alone.
+
+The same card stands wherever an agent's work waits: on drafts, checks and comparisons, long runs (**Pause the run** in place of the last button), test
+runs, walks through old programs, [Studio's assistant](../cloud/home.md), tasks in the cloud, automations, and in
+[Cowork](../cloud/home.md#when-all-workspaces-are-busy). How the line works inside is in
+[workspaces and runners](../cloud/workspaces-and-runners.md#the-line).
+
+## Longer work
+
+A question gets a short answer: 3 minutes and 0.50 USD. A request to write something, such as "Write a complete specification of the matching of
+invoices", needs longer. With the rollout switch `specs.full_depth` on (TIM-1) such a request takes the time it needs:
+
+- **Which requests.** What you wrote says so, in any language of the app, or the agent begins to write or plans to. The runs that read a lot, such as
+  reverse engineering or a review, work the same way. A question stays a question, as fast and as cheap as before. It is for people who may suggest
+  changes in the project.
+- **It goes on by itself.** The answer is made in parts of at most 15 minutes, one after the other, up to an hour in all. You see one answer and one
+  card for each new page.
+- **What is written stays.** The agent hands a long page in piece by piece, and says first which requirements or parts it will have. Each piece is on
+  the card, or among the suggestions of a page that exists, the moment it is made. When the server, the workspace or the line fails, the next part
+  goes on with what is there. When the AI model does not answer, the agent waits and tries again, for about eight minutes.
+- **You can see how far it is.** Over the answer stands for how long it has been writing, what it cost so far, its list of steps, and how many of the planned
+  requirements are there. The page it writes in says so too.
+- **You can close the page.** When the work is done, stopped or needs an answer from you, you get a message in the bell and by email. You get none when
+  you saw the end yourself.
+- **Meanwhile you can ask something else**: [it waits, or goes into the work](#asking-while-the-agent-answers).
+- **Nothing counts until a person says so.** A new page waits on its card until you press **Create**, and a change of a page that exists is a
+  suggestion, however long the agent worked.
+
+The work ends when all that was planned is there. It ends earlier, and says why, when:
+
+| What | What you can do |
+|---|---|
+| you press **Stop** | **Go on** writes the rest |
+| the hour is over | **Go on** begins another one |
+| one request may not cost more (10 USD, or what your organisation set) | the answer says about how much the rest needs. An owner or admin allows more under Settings, AI ([what agents may spend](../cloud/organisation-ai.md#what-agents-may-spend)); then **Go on** |
+| the agents of the organisation may not cost more today, or the plan has nothing left this month | the same, or wait for the next day |
+| you may no longer write in the project, or signed out on all devices | sign in again, or ask an admin of the project |
+| nothing new came of it, twice in a row | say what it should do differently |
+| the AI model or the workspace did not answer several times | **Go on** later |
+
+**Go on** keeps the pages: the agent reads what is there and writes what is missing on the same card.
+
+## Take over pages that the agent wrote
+
+With the rollout switch `specs.full_depth` on (BIG-2) a page that the agent wrote is one thing to decide, not one decision for each of its sections:
+
+- **Create makes the page with its text**, its sources, its links to code and its first version, in one step. Either all of it is there or nothing: a
+  page without its text never exists. It has the same text, letter by letter, as if you had accepted every section one by one.
+- **You read it first.** The page is shown as it will be, with what each place rests on. You can change a sentence or leave a requirement out before it
+  is made; the page then has your words, and the history says that a person changed them. What you leave out leaves no trace in the project.
+  What you changed and did not accept yet stays with this tab, also when you reload it or your sign-in ends.
+- **A flag says where to look.** A page has one when it rests on a contradiction or an assumption that nobody settled, when an agent that read a rule
+  beside its code could not agree with it, when nothing is written under a heading, when a source is gone since or you may not open it, or when a long run
+  found a second page of the same thing. The most important one is on top. Whoever creates the page with a flag has seen it.
+- **Where.** The page **Take over** (`/specs/<KEY>/take-over`) lists all pages of an answer or a chat, or of a long run: first those with a flag, **Wait for
+  you**, then the ones without, and beside them what is in the project already. **Accept** (**Accept with the flag**) takes one over from the list;
+  **Decide** and **Read** open it, with the other pages beside it and **Accept this page** always in reach at the foot. After it the next page that
+  waits opens. The way there: **Read the page** on the card of a proposal, **Read all … pages** at the end of an answer, **Read the pages and take them
+  over** on a long run.
+- **Somebody was faster.** Two people, two tabs or two presses make one page. Whoever changed words on it that did not go in is told, and can copy them.
+- **Who may.** Whoever may create a page in the project (Editors and above). Everybody else reads, and is told who may.
+- **What changed since.** The page is checked at the moment when you press: a name taken in the meantime is refused, a source that is gone is left out and
+  counted, and a rule that a long run corrected since has its new words.
+- **The history** of the page begins with one entry, "Written by the agent, taken over by …", which leads you to your chat. **What happened** says the same.
+
+This is for the pages of a chat and for those of a [long run](recovery-runs.md). A page that was made before the switch was on keeps its text as
+suggestions; taking its text over accepts them all. A change of a page that exists stays a [suggestion](suggestions.md): there you see it in its place,
+between what was there. A new design that an [automation](automations.md) makes has its text as suggestions too, because nobody pressed **Create** for it.
+
+The routes are `GET /api/v1/orgs/:orgId/agent-chats/:chatId/pages` (`?messageId=` for one answer), `GET …/spec-projects/:projectId/recovery-runs/:runId/pages`
+and `GET …/agent-chats/:chatId/messages/:messageId/pages/:proposalId`, for the person of the chat only. A page in an answer to somebody else is in the
+list of a run by its title. They write nothing; the page is made by `…/messages/:messageId/apply`, with `text` when you changed it. They are described in
+[`specs-pages-to-take.ts`](../../packages/platform-client/src/schemas/specs-pages-to-take.ts).
+
 ## Your chat history
 
 The list of your chats (AGT-5) is the same in the drawer and on the **Agent** page.
@@ -231,9 +326,10 @@ the question box's **Model**, beside **Ask**:
 - The project's other documents you read come with the question too, so the agent can answer even when its tools are
   not reachable. When that happens the answer says so ("The Specs tools were not reachable for this answer…"). The
   project's own documents and the specs' come first, and the project's skills last, so the skills' text never leaves
-  out a steering document's or a spec's. A project with more than 200 documents sends some of each kind: its product,
-  steering and design documents, its features from the top of their tree down, and the specs that changed last. The agent is
-  told how many are not among them and lists or searches the rest itself.
+  out a steering document's or a spec's. A project with more than 200 documents sends 60, some of each kind: its product,
+  steering and design documents, its features from the top of their tree down, and the specs that changed last. Each feature says how
+  many below it are not among them, and the agent lists those below one, or searches, when it needs them. So a question in a project
+  with 1,000 features and 1,000 designs costs no more than one in a small project.
 - **Confidentiality labels** can keep a knowledge file from the AI model that answers
   ([confidentiality-labels.md](confidentiality-labels.md#what-the-agent-gets)). The answer then says how many files were left out, and never which.
   When a rule gets stricter, or the chat goes on with another connection that may not get what the last one got, the agent no
@@ -542,18 +638,20 @@ With the `specs.agent_writes` switch on, the agent also proposes through its too
 only. Each proposal shows under the answer once the answer ends, and nothing happens until you press its button:
 
 - **A new document** (a spec, a product, steering, system design or [feature](features.md) document, or a knowledge
-  note): **Create** makes it as you, with its usual starter text, and the agent's text arrives in it as **Spec agent**
-  suggestions, one per top-level section, and one for each requirement of a spec's requirements, that you accept or reject like any other. A spec gets the text in its first
-  document (the design of a design-first spec, the bug report of a bugfix spec, else the requirements), which starts
-  with its title only (GRN-1.2): the agent's sections are its sections once you accept them, without the starter's
-  placeholders beside them; the spec's other documents start as usual. A system design document starts with its
-  title only too (a decision keeps its status and its day when the agent's text does not say them). So does a feature
+  note): **Create** makes it as you, with the agent's text, its sources and its links to code, in one step. **Read the page** beside it shows the
+  page whole before that, and **Read all … pages** at the end of the answer shows all of them:
+  [Take over pages that the agent wrote](#take-over-pages-that-the-agent-wrote). A spec gets the text in its first
+  document (the design of a design-first spec, the bug report of a bugfix spec, else the requirements), without the starter's
+  placeholders beside it (GRN-1.2); the spec's other documents start as usual. A system design document has the agent's text only
+  too (a decision keeps its status and its day when the agent's text does not say them). So does a feature
   document, and its name must differ from the project's other features' only. It goes under the feature the
   agent named when the project has it by then (BRN-1.2: create the parent first), else last at the top of the
   Features page. A knowledge note is made with the text as it is. Open **The proposed text** on the card to read it
   first; **Open it** leads to what was made. A name
   taken in the meantime is refused, and the proposal stays for you to press again later. When the agent proposes a
   document again in the same answer, the new proposal replaces the earlier one.
+  While the rollout switch `specs.full_depth` is off (the default), the page starts with its title, and the agent's text waits on it one
+  section at a time, to be accepted or rejected there.
 - **New work items** (GRN-1.3), in a spec or the backlog: **Create** makes them as you. A proposal may name the phase
   they go in, which the card says: "In the phase …", or "In a new phase, …, made when you press Create" (a phase of
   that name made in the meantime is used instead of a second one). An item may name the person who takes it, "(for
@@ -942,6 +1040,8 @@ The rules:
 | Answers at a time | one per chat; while it is written, up to 3 more messages wait (**Queue**) or go into it (**Steer**, text only), [AGT-9](#asking-while-the-agent-answers) |
 | One answer's model cost | 0.50 USD, then it stops with "The answer stopped at its cost limit." |
 | One answer's time | 3 minutes. An agent that still looks things up in the last quarter of it (at most a minute) is stopped there and asked for its answer, so the answer has what it found and says what it did not get to. One that has written none by the end stops with "The answer took too long and was stopped. Ask for one part at a time. To have a whole document written, open it and choose Draft with agent." (a draft may run 10 minutes). |
+| A request to write, with `specs.full_depth` (TIM-1) | an hour and 10 USD for all parts of its answer together, or what the organisation set; each part at most 15 minutes and 5 USD, and at most a third of what is left of the day's agent cost. See [Longer work](#longer-work). A new page holds at most 200,000 characters. |
+| A page that you changed before it was made (BIG-2) | 300,000 characters. A list of pages names 1,000, and 200 flags of one page. |
 | The answer of an [automation](automations.md) | 15 minutes, because nobody waits for it, and the cost limit of its run. |
 | An answer that runs a workflow skill (BRN-1.1), or asks [helpers](#helpers) | 5 USD and 15 minutes in place of the two above, for a question that chooses the Get started, Reverse engineering or Prototype to product skill (or one of a few others that read a lot, such as Review requirements, Review design, Requirements and design in step and Link design to code) and the questions after it in that chat (until another skill is chosen); also from the moment when the agent takes such a skill by itself, because of what you wrote ("continue reverse engineering"), or starts work that goes through a whole project: the list for [closing an old system](close-old-system.md), the steps of a [switch-over](switch-over.md), the reasons for [different results](parallel-runs.md), what a [platform upgrade](platform-upgrades.md) touches, or [products that become one](merge-products.md) (the button on its page gives the answer this time from the start); and for an answer of [Plan first](#plan-first), the one that makes the plan and the one that carries out the option you picked; only for people who may suggest, and only while today's agent cost has room for the 5 USD, else the answer has the usual limits. See [Reverse engineering](reverse-engineering.md#cost-and-limits). |
 | Answers per person | 60 a day (UTC); deleted chats count. The next question is refused with "You used your 60 answers of today. A new day starts at midnight UTC. An Owner or Admin can raise the number under Settings, AI." ([what agents may spend](../cloud/organisation-ai.md#what-agents-may-spend)) |
@@ -963,7 +1063,7 @@ The rules:
 | Web search (AGT-8) | 8 searches and 20 pages an answer; 60,000 characters of a page; 12 seconds to open one |
 
 The project's agent runs in a workspace of its own, which counts toward the workspaces that run at once in your plan.
-When that limit is reached, the agent of another project that has rested for 2 minutes makes room by itself. The answer
+When that limit is reached, [the question waits in line](#when-all-workspaces-are-busy) with `specs.full_depth`. Without that switch the agent of another project that has rested for 2 minutes makes room by itself. The answer
 "as many workspaces are running as the plan allows" means that all of them work or belong to people: stop one under
 **Agents**, or ask again later.
 

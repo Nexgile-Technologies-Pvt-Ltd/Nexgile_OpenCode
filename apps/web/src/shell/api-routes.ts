@@ -8,7 +8,7 @@
  * the ticket of the live connection that brings its text (`collab-ticket.ts`). The schemas of the first three are in the
  * first JavaScript in any case, since the session names projects and specs; that of the ticket is five fields.
  */
-import { AUTH_ROUTES, FLAGS_ROUTES, GUEST_ROUTES, LEGAL_ROUTES, ME_ROUTES, SETUP_HANDOVER_ROUTES, SPECS_COLLAB_ROUTES, SPECS_ROUTES } from '@nexgile/platform-client'
+import { AUTH_ROUTES, FLAGS_ROUTES, GUEST_ORGS_ROUTES, LEGAL_ROUTES, ME_ROUTES, SETUP_HANDOVER_ROUTES, SPECS_COLLAB_ROUTES, SPECS_ROUTES } from '@nexgile/platform-client'
 
 const DOCUMENT_PAGE_ROUTES = {
   'specs.projects.getByKey': SPECS_ROUTES['specs.projects.getByKey'],
@@ -18,5 +18,5 @@ const DOCUMENT_PAGE_ROUTES = {
 } as const
 
 export const SHELL_API_ROUTES = {
-  ...AUTH_ROUTES, ...FLAGS_ROUTES, ...GUEST_ROUTES, ...LEGAL_ROUTES, ...ME_ROUTES, ...SETUP_HANDOVER_ROUTES, ...DOCUMENT_PAGE_ROUTES,
+  ...AUTH_ROUTES, ...FLAGS_ROUTES, ...GUEST_ORGS_ROUTES, ...LEGAL_ROUTES, ...ME_ROUTES, ...SETUP_HANDOVER_ROUTES, ...DOCUMENT_PAGE_ROUTES,
 } as const

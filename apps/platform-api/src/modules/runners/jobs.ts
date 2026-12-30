@@ -12,6 +12,8 @@
  *   gateways of workspaces with none, after RUNNER_ORPHAN_GRACE_SECONDS (logs `runner_orphan_sweep`).
  * - `runners.capacity`, every minute (OPS-13): counts the workspaces of every organisation that hold a runner again,
  *   under the counter row's lock, and sets `capacity_running_runners` (logs `runner_capacity_recount`);
+ * - `runners.line`, every 5 seconds, and `runners.line_advance`, queued by the transaction that makes a place free (TIM-4): who waits for a workspace
+ *   gets the next one that is free (line/line.ts; logs `runner_line_pass` while somebody waits);
  * - `runner.control_cleanup`, daily (PLT-15): deletes runner events received more than 30 days ago, runner
  *   credentials expired or revoked more than a day ago and delivery records older than 30 days (control-cleanup.ts;
  *   logs `runner_control_cleanup`; the credential count is `bootstrap_and_session_rows_deleted`, since the logger redacts
@@ -27,7 +29,12 @@ import { CAPACITY_JOB, CAPACITY_RECOUNT_SECONDS, recountCapacity } from './capac
 import { cleanupRunnerControl, CONTROL_CLEANUP_JOB } from './control-cleanup.ts'
 import type { RunnerServices } from './index.ts'
 import { IDLE_CHECK_SECONDS } from './idle.ts'
+import { forgetOldRows, LINE_ADVANCE_JOB } from './line/store.ts'
 import { IDLE_CHECK_JOB, ORPHAN_SWEEP_SECONDS, ORPHANS_JOB, RECONCILE_ALL_JOB, RECONCILE_JOB, RECONCILER_ACTOR, VOLUME_DELETE_JOB } from './reconciler.ts'
+
+/** TIM-4: how often the line is looked at when no transaction said that a place is free. */
+export const LINE_JOB = 'runners.line'
+export const LINE_SECONDS = 5
 
 const SAMPLE_ID = '01934f5e-7a1b-7c3d-8e9f-00000000000b'
 
@@ -90,7 +97,7 @@ export function registerRunnerJobs(registry: JobRegistry, deps: RunnerJobDeps): 
       maxAttempts: 3,
       async handler(_payload, ctx) {
         const r = await cleanupRunnerControl(ctx.db, ctx.now())
-        ctx.log.info('Runner control channel cleaned up', { event: 'runner_control_cleanup', events_deleted: r.events, bootstrap_and_session_rows_deleted: r.credentials, deliveries_deleted: r.deliveries, watches_deleted: r.watches })
+        ctx.log.info('Runner control channel cleaned up', { event: 'runner_control_cleanup', events_deleted: r.events, bootstrap_and_session_rows_deleted: r.credentials, deliveries_deleted: r.deliveries, watches_deleted: r.watches, line_rows_deleted: await forgetOldRows(ctx.db, ctx.now()) })
       },
     })
   }
@@ -107,6 +114,26 @@ export function registerRunnerJobs(registry: JobRegistry, deps: RunnerJobDeps): 
     })
   }
   if (!runners.reconciler) return
+  if (!registry.has(LINE_JOB)) {
+    registry.register(LINE_JOB, {
+      samplePayload: {},
+      schedule: { everySeconds: LINE_SECONDS },
+      maxAttempts: 1,
+      async handler(_payload, ctx) {
+        const r = await runners.line.pass()
+        if (r.lines > 0) ctx.log.info('The lines for a workspace were looked at', { event: 'runner_line_pass', lines: r.lines, waiting: r.waiting })
+      },
+    })
+  }
+  if (!registry.has(LINE_ADVANCE_JOB)) {
+    registry.register(LINE_ADVANCE_JOB, {
+      samplePayload: {},
+      maxAttempts: 2,
+      async handler(_payload, ctx) {
+        if (ctx.orgId) await runners.line.advance(ctx.orgId)
+      },
+    })
+  }
   if (!registry.has(RECONCILE_ALL_JOB)) {
     registry.register(RECONCILE_ALL_JOB, {
       samplePayload: {},

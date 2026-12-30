@@ -14,7 +14,7 @@ setupI18n()
 const { t } = i18n
 
 describe('the address', () => {
-  const NO_JUDGE = { judge: null, file: null, isProject: false, proposal: null, report: null, round: null, talk: null, group: null, workflow: null, step: null, measure: null, span: 12 as const }
+  const NO_JUDGE = { judge: null, file: null, isProject: false, isSeverity: false, proposal: null, report: null, round: null, talk: null, group: null, workflow: null, step: null, measure: null, span: 12 as const }
   const search = (place: Parameters<typeof queryOf>[0]) => `?${new URLSearchParams(Object.entries(queryOf(place)).filter((one): one is [string, string] => one[1] !== null))}`
   test('names the set, a page of it and a list, and comes back the same', () => {
     for (const place of [

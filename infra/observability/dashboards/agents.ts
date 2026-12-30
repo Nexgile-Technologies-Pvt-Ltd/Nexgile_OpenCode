@@ -78,6 +78,7 @@ export const AGENTS_DASHBOARD: DashboardDef = {
       panels: [
         { title: 'Calls by error', targets: [{ expr: inHour('nexgile_model_calls_total', 'gen_ai_request_model, error_type'), legend: '{{gen_ai_request_model}} {{error_type}}' }], unit: 'short', min: 0 },
         { title: 'Duration of a call, p95', targets: [{ expr: agentP95('nexgile_model_duration_seconds', 'gen_ai_request_model'), legend: '{{gen_ai_request_model}}' }], unit: 's', min: 0 },
+        { title: 'Until the first word, p95', description: 'From the request to the first word that a person could read, in areas with the part "models". A model that only calls a tool has none.', targets: [{ expr: agentP95('nexgile_model_first_word_duration_seconds', 'gen_ai_request_model'), legend: '{{gen_ai_request_model}}' }], unit: 's', min: 0 },
         { title: 'Tokens', targets: [{ expr: inHour('nexgile_model_tokens_total', 'gen_ai_request_model, gen_ai_token_type'), legend: '{{gen_ai_request_model}} {{gen_ai_token_type}}' }], unit: 'short', min: 0 },
         { title: 'Cost in US dollars', targets: [{ expr: inHour('nexgile_model_cost_usd_total', 'nexgile_workflow'), legend: '{{nexgile_workflow}}' }], unit: 'currencyUSD', min: 0 },
       ],

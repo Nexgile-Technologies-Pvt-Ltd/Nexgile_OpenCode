@@ -5,6 +5,7 @@
 import { CALLED_FOR, type Changed, type WebhookRefusal, type WebhookRefused } from '@nexgile/agent-runtime/programs'
 import type { ListedCall, ListedWebhook } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
+import { hasFeature } from '../features.ts'
 import type { Caller } from '../http/caller.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
 import { wantsStream } from '../http/event-streams.ts'
@@ -161,7 +162,7 @@ export const programRoutes = [
       if (from === null) throw new HttpError('unavailable', 'The events of this area are not noted yet. Try again in a moment.', { headers: { 'retry-after': '5' } })
       if (from === 'gone') throw goneAway()
       const what = whatOf(area, caller, query)
-      if (wantsStream(request)) return (await runtime.streams.answer(request, caller, async (out) => followArea(runtime, what, from, caller, out)))!
+      if (wantsStream(request)) return (await runtime.streams.answer(request, caller, async (out) => followArea(runtime, what, from, caller, out), { isOn: () => hasFeature(runtime.settings, area, FEATURE.feature) }))!
       const { events, end } = await nextInArea(runtime, what, from, caller)
       return Response.json({ events: events.map(({ place, type, data }) => AreaEvent.parse({ ...data, id: place, type, at: new Date(data.at) })), last: placeOf(from.state, end), more: end < from.state.last })
     },

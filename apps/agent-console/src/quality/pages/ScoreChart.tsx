@@ -7,7 +7,8 @@ import { daysOf } from '../../agents/cost.ts'
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { dayIn, shortDayIn } from '../../ui/time.ts'
-import { gapsOf, HIGHEST, LOWEST, problemText, type ScoreDay, type ScoreDays, scoreIn, spanIn } from '../words.ts'
+import { nounsOf, type WorkKind } from '../kinds.ts'
+import { countOf, gapsOf, HIGHEST, LOWEST, problemText, type ScoreDay, type ScoreDays, scoreIn, spanIn } from '../words.ts'
 
 const LINES = [1, 2, 3, 4, 5]
 /** Up to here each day has its name below it. */
@@ -22,7 +23,7 @@ interface OneRelease {
   at: number
 }
 
-export function ScoreChart({ data }: { data: ScoreDays }) {
+export function ScoreChart({ data, kind }: { data: ScoreDays; kind: WorkKind }) {
   const texts = useTexts()
   const { t, language } = texts
   const { from, to, timeZone, warnUnder } = data
@@ -33,7 +34,7 @@ export function ScoreChart({ data }: { data: ScoreDays }) {
   const judged = data.days.filter(({ average }) => average !== null)
   const releases = data.releases.map(({ version, day, at }): OneRelease => ({ version, at: Math.max(0, (days.indexOf(day) + shareOfDay(at, timeZone)) / days.length) }))
   const label = judged.length === 0
-    ? t('quality.chart.none', { from: dayIn(language, from), to: dayIn(language, to) })
+    ? t('quality.chart.none', { ...nounsOf(texts, kind), from: dayIn(language, from), to: dayIn(language, to) })
     : judged.length === 1
       ? t('quality.chart.day', { day: dayIn(language, judged[0]!.day), score: scoreIn(language, judged[0]!.average!) })
       : t('quality.chart', { from: dayIn(language, judged[0]!.day), to: dayIn(language, judged.at(-1)!.day), first: scoreIn(language, judged[0]!.average!), last: scoreIn(language, judged.at(-1)!.average!), count: data.releases.length })
@@ -86,7 +87,7 @@ export function ScoreChart({ data }: { data: ScoreDays }) {
               <div key={day} data-day={day} onPointerEnter={() => setOver(index)} onPointerDown={() => setOver(index)} className="min-w-0 flex-1" />
             ))}
           </div>
-          {over !== null && <Tip day={days[over]!} known={byDay.get(days[over]!)} releases={data.releases.filter(({ day }) => day === days[over]).map(({ version }) => version)} at={dayAt(over)} />}
+          {over !== null && <Tip kind={kind} day={days[over]!} known={byDay.get(days[over]!)} releases={data.releases.filter(({ day }) => day === days[over]).map(({ version }) => version)} at={dayAt(over)} />}
         </div>
         <Days days={days} />
       </div>
@@ -146,29 +147,30 @@ function Days({ days }: { days: readonly string[] }) {
 }
 
 /** Moved back by the same share as it stands from the left, it never leaves the chart. */
-function Tip({ day, known, releases, at }: { day: string; known: ScoreDay | undefined; releases: readonly string[]; at: number }) {
+function Tip({ kind, day, known, releases, at }: { kind: WorkKind; day: string; known: ScoreDay | undefined; releases: readonly string[]; at: number }) {
   const texts = useTexts()
   const { t, language } = texts
   return (
     <div className="pointer-events-none absolute bottom-full z-10 mb-1 w-max max-w-64 rounded-md border bg-paper px-2 py-1 shadow-elev-1" style={{ left: `${at}%`, transform: `translateX(-${at}%)` }}>
       <p>{dayIn(language, day)}</p>
       <p className="font-semibold text-foreground">{known?.average == null ? t('quality.day.none') : t('quality.score', { score: scoreIn(language, known.average) })}</p>
-      <p>{dayText(texts, known)}</p>
+      <p>{dayText(texts, known, kind)}</p>
       {releases.map((version) => (
         <p key={version} className="wrap-anywhere">{t('quality.chart.release', { version: visible(version) })}</p>
       ))}
+      {known !== undefined && known.critical > 0 && <p className="font-medium text-destructive">{t('quality.judges.critical', { ...nounsOf(texts, kind, known.critical), count: known.critical })}</p>}
       {known?.warned != null && <p>{t('quality.day.warned')}</p>}
     </div>
   )
 }
 
 /** `20 of 412 runs judged`, or why there is no score. */
-export function dayText(texts: ReturnType<typeof useTexts>, day: ScoreDay | undefined): string {
+export function dayText(texts: ReturnType<typeof useTexts>, day: ScoreDay | undefined, kind: WorkKind): string {
   const { t } = texts
-  if (!day || day.runs === 0) return t('quality.day.noRuns')
-  if (day.judged > 0) return t('quality.day.judged', { count: day.judged, runs: day.runs })
-  if (day.chosen === 0) return t('quality.day.notChosen', { count: day.runs })
-  return day.waits > 0 && day.problem === null ? t('quality.day.waits', { count: day.waits }) : problemText(texts, day.problem)
+  if (!day || day.runs === 0) return t(`quality.day.noRuns.${kind}`)
+  if (day.judged > 0) return countOf(texts, 'quality.day.judged', kind, day)
+  if (day.chosen === 0) return t('quality.day.notChosen', { ...nounsOf(texts, kind, day.runs), count: day.runs })
+  return day.waits > 0 && day.problem === null ? t('quality.day.waits', { ...nounsOf(texts, kind, day.waits), count: day.waits }) : problemText(texts, day.problem)
 }
 
 /** Below the chart, for whoever does not point at it. The newest first. */

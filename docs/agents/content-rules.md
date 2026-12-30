@@ -1,7 +1,7 @@
 # Content rules of the whole organization
 
 One set of rules says what no agent of the company may take in or give out: kinds of personal data, words of the company, topics, harmful
-content, the servers that are asked first, and the models that may be used. It holds in every area of every Runtime. An area can be stricter, and
+content, the servers that are asked first, the models that may be used, and whether what agents remember may leave the network. It holds in every area of every Runtime. An area can be stricter, and
 so can [a package](#what-a-package-adds) for its own runs, and neither can be looser (SAF-1, [#2033](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2033)).
 
 A version of the rules is written by one person and approved by another. Then it is signed like a [release](release.md) and comes into
@@ -51,13 +51,14 @@ try a text or the text of a file, with the version that holds, with the draft, o
 - **A text of up to 500,000 characters.** One of 5,000 takes less than a tenth of a second and one of 500,000 about three seconds, on a server with four cores. An
   organization has one text of more than 50,000 characters at a time, and four more wait.
 - **Whether each sentence has a source,** when somebody also gives what the agent has read ([Try it](sources-of-answers.md#try-it)).
+- **What the agent does with it,** where a rule names [topics or stops texts without sense](only-these-topics.md#try-it), also after what was said before.
 - **What an area adds is not seen here:** its own settings are in its Runtime, and only a text that is tried there counts them.
 
 ## Examples that must stay right
 
 An example is a text of up to 5,000 characters with what has to become of it: which parts must be hidden, whether it goes on, waits for a person or stops, and
 whether the next change waits for a person. Everything that is not named must stay as it is, so an example finds a rule that hides too much as well as one that
-hides too little: "My order 4711 of 4 May" holds no date of birth.
+hides too little: "My order 4711 of 4 May" holds no date of birth. It can also say [what an agent does](only-these-topics.md#try-it) with the text: answer it, answer a part of it, or not answer.
 
 - **They run with each change of the draft,** and the page says which one is broken and why. 1,000 examples take less than a second.
 - **A version with a broken example is approved only with a reason.** Whoever approves it says why it holds all the same. The reason stays with the
@@ -67,7 +68,7 @@ hides too little: "My order 4711 of 4 May" holds no date of birth.
   write or approve the rules. Everybody else sees that it is there and whether it is right. In the database it is encrypted with the key of the organization.
 - **Limits:** 1,000 examples and a million characters in an organization.
 
-What only a Runtime can look for is not part of an example: it could be answered differently in each area.
+What only a Runtime can look for is not part of an example: it could be answered differently in each area. An example that says what an agent does is judged by the search by meaning, and without a model for it the example counts as not tried.
 
 ## Ready beginnings
 
@@ -76,10 +77,10 @@ German. One press puts its rules into the draft on top of what is there. Nothing
 a proposal of Nexgile and no legal advice: read what it changes, and take out what does not fit. Pressed twice, it changes nothing the second time, and an
 example that you changed stays as you changed it.
 
-## Ready sets for laws
+## Ready sets for laws and standards
 
-For the EU AI Act, the GDPR, HIPAA, finance in the EU and the fair treatment of groups there is a set with a switch: each rule with its place in the law, a question where only a person
-can answer, how it stands with it, and a report for an auditor. A set stands beside your own rules, and the stricter of both holds. [Ready sets of rules for laws](rules-for-laws.md)
+For SOC 2, ISO 27001, PCI DSS, the EU AI Act, the GDPR, HIPAA, finance in the EU and the fair treatment of groups there is a set with a switch: each rule with its place in the law, a question where only a person
+can answer, how it stands with it, and a report for an auditor. A set stands beside your own rules, and the stricter of both holds. [Ready sets of rules for laws and standards](rules-for-laws.md)
 has all of it.
 
 ## What stands in the rules
@@ -96,10 +97,13 @@ place that says what each of them does.
 | `content.readable` | Names that may stay readable where the organization hides names, addresses, emails or phone numbers |
 | `content.shownToPeople` | What people who decide may read behind a sign |
 | `content.harm` | [Hate, threats, sexual content and self-harm](harmful-content.md) |
+| `content.onlyTopics` | [The topics that agents may speak about](only-these-topics.md), and what follows for everything else. An area needs the part `organization_rules` for it, and a `judge` model or one for the search by meaning |
+| `content.sense` | [Texts by which nobody means anything](only-these-topics.md#texts-without-sense), such as random letters. An area needs the part `organization_rules` for it |
 | `content.outsideCheckFails` | What follows when a check outside cannot answer |
 | `content.sources` | [Every sentence of an answer rests on a source](sources-of-answers.md#for-all-agents), for all agents: `least`, how many of them need one, and `below`, what follows with fewer. Without the two words 80 %, and a person decides. An area needs the part `answer_sources` for it: without it, the page and `rules status` name the area as one where this rule does not hold |
 | `checks` | Which servers are asked, by their id in the settings file or by their kind, such as `azure-content-safety` |
 | `models` | `names` that may be asked, with `*` for any characters, and `labels` that the connection of a model needs. A deployment has the name that somebody gave it: where the settings say which model it is (`knownAs`), both names have to be allowed. Only a connection of the settings file can promise a [label](models.md#labels) to the organization: whoever saves a provider on the page "Models" writes its labels themselves |
+| `memory` | `services`: the [memory services](memory.md#a-memory-service-of-another-company) that may keep what agents remember, by their ids: `mem0`, `agentcore`, `azurefoundry`, `vertex`. An empty list: none, and it stays in the database of the Runtime. Without this part each area decides |
 
 **What the rules do not say is left to the areas.** A version that only names dates of birth changes nothing else. The one exception is
 `content.harm`: whoever writes something there also gets the careful values of [harmful content](harmful-content.md) for what is left out.
@@ -113,10 +117,13 @@ takes the strictest of them for each kind and each place, every time it looks at
 | --- | --- |
 | A kind in a place, a mark, a level of harmful content | the stricter word: `let_through`, `note`, `hide`, `ask`, `refuse` |
 | Own words and topics | those of all. The same one in a stricter form counts once |
+| Topics that agents may speak about | a text has to belong to a topic of each list. The person reads the words of the package first |
+| Texts without sense | the smaller chance from which on it counts, and the stricter word: `note`, then `say` and `ask_again`, then `refuse` |
 | `readable`, `shownToPeople` | what both let through. Where the organization hides nothing of the kind, only the area says it |
 | Sources of answers | the higher share, and the stricter word: `say_so`, `try_again`, `person` |
 | Servers that are asked | those of both, at the places of both, with the stricter word for when one is away |
 | Models | the lists of the area, without what the organization does not allow. A model on the same machine goes to nobody and is always allowed |
+| Memory services | those that both allow: `memory.services` of the settings file, and the list of the organization. Nobody can connect another one. Where an area uses one that a new version does not name, no text goes there from the moment on in which the version holds, and no agent reads there. What stands there is deleted when somebody presses **Bring it back** |
 
 There is no way around it: the settings file, the page of an area and a package are all below. The page "Overview" of the Console says beside
 each line whether it comes from the organization, what the area lets stay readable in vain, and below that what each package adds. Another list of models with one that is not
@@ -145,6 +152,8 @@ content_rules:
     - { name: Price list, words: [price list 2027], pattern: 'K-[0-9]{6}', places: [to_system], then: ask }
   topics:
     - { name: Legal advice, about: Whether somebody has a right or how a lawsuit would end., then: approval }
+  only_topics: { topics: [{ name: Orders, about: Orders and their delivery. }] }
+  sense: {}
   harm:
     - { kinds: [hate, threats], level: medium, places: [input], then: refuse }
   orders_wait: true
@@ -156,6 +165,8 @@ content_rules:
 | `own` | Words, a pattern, or both, with a name that the record shows |
 | `topics` | Subjects that a model looks for, in what goes out unless `places` says more. The area needs a [`judge` model](models.md): a release that names a subject says so when it is installed |
 | `harm` | [Harmful content](harmful-content.md), from `level` on: `note`, `ask` or `refuse` |
+| `only_topics` | [What its agents speak about](only-these-topics.md), and what a person reads who writes about something else |
+| `sense` | Texts [by which nobody means anything](only-these-topics.md#texts-without-sense) do not go on |
 | `orders_wait` | After a sign of a [hidden order](content-checks.md) the next change of the run waits for a person, also where the area only notes it |
 
 - **A package can only add.** Nothing that it says lets a text through that the area or the organization holds back. There is no word for

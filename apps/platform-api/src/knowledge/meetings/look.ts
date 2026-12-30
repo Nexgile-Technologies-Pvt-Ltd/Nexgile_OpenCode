@@ -123,7 +123,7 @@ export async function lookFor(deps: LookDeps, who: Who, signal: AbortSignal): Pr
     orgId,
     async (tx) => {
       const [connection, look, choices] = [await findConnection(tx, connectionId), await lookOf(tx, connectionId, userId), await choicesOf(tx, userId, { connectionId })]
-      const off = !connection || !isMeetingKind(connection.kind) || !deps.connections.enabled(orgId) || deps.connections.meetings?.(orgId) !== true
+      const off = !connection || !isMeetingKind(connection.kind) || !deps.connections.enabled(orgId) || deps.connections.meetings?.(orgId, connection.kind) !== true
       const result = !look?.signedIn ? ('signed_out' as const) : off || connection.state === 'paused' ? ('paused' as const) : null
       const waiting = result ? [] : await waitingArrivals(tx, userId, connectionId, begun, PER_LOOK)
       // whoever stopped the last choice is looked for no more, except for what is on its way

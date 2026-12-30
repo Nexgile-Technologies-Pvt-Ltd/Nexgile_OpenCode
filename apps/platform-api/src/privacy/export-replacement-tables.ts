@@ -302,13 +302,14 @@ export const REPLACEMENT_TABLE_FILES: Record<string, TableFile> = {
   recovery_runs: {
     columns: [
       'id', 'org_id', 'project_id', 'state', 'files_per_area', 'with_covered', 'with_tests', 'repository_ids', 'repositories', 'budget_usd',
-      'spent_usd', 'created_by', 'started_by', 'created_at', 'planned_at', 'started_at', 'ended_at', 'with_unused', 'kind', 'area_max_usd',
+      'spent_usd', 'created_by', 'started_by', 'created_at', 'planned_at', 'started_at', 'ended_at', 'with_unused', 'kind', 'area_max_usd', 'tree',
+      'model_word', 'with_sources', 'map', 'way', 'read_at',
     ],
     pageRows: 10,
     page: (tx, after, limit) => tx.named('privacy.export_t_recovery_runs')<Row>`
         select t.id, t.org_id, t.project_id, t.state, t.files_per_area, t.with_covered, t.with_tests, to_json(t.repository_ids) as repository_ids,
         t.repositories, t.budget_usd, t.spent_usd, t.created_by, t.started_by, t.created_at, t.planned_at, t.started_at, t.ended_at, t.with_unused,
-        t.kind, t.area_max_usd
+        t.kind, t.area_max_usd, t.tree, t.model_word, t.with_sources, t.map, t.way, t.read_at
         from recovery_runs t
         where t.org_id = ${tx.orgId}
           and exists (select 1 from spec_projects p where p.org_id = t.org_id and p.id = t.project_id)
@@ -318,15 +319,55 @@ export const REPLACEMENT_TABLE_FILES: Record<string, TableFile> = {
   recovery_areas: {
     columns: [
       'id', 'org_id', 'project_id', 'run_id', 'position', 'repository_id', 'repository_name', 'name', 'paths', 'files', 'state', 'reason',
-      'commit_sha', 'cost_usd', 'documents', 'changed_files', 'started_at', 'finished_at', 'created_at', 'questions',
+      'commit_sha', 'cost_usd', 'documents', 'changed_files', 'started_at', 'finished_at', 'created_at', 'questions', 'branch',
     ],
     pageRows: 50,
     page: (tx, after, limit) => tx.named('privacy.export_t_recovery_areas')<Row>`
         select t.id, t.org_id, t.project_id, t.run_id, t.position, t.repository_id, t.repository_name, t.name, t.paths, t.files, t.state, t.reason,
-        t.commit_sha, t.cost_usd, t.documents, t.changed_files, t.started_at, t.finished_at, t.created_at, t.questions
+        t.commit_sha, t.cost_usd, t.documents, t.changed_files, t.started_at, t.finished_at, t.created_at, t.questions, t.branch
         from recovery_areas t
         where t.org_id = ${tx.orgId}
           and exists (select 1 from spec_projects p where p.org_id = t.org_id and p.id = t.project_id)
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  // WHL-2: the tree of features that people changed and approved, and what they asked the agent for; not of a page that is closed to who asks
+  recovery_features: {
+    columns: [
+      'id', 'org_id', 'project_id', 'run_id', 'parent_id', 'position', 'code', 'name', 'sentence', 'places', 'sources', 'differences', 'files',
+      'requirements', 'state', 'reason', 'document_id', 'approved_at', 'created_at',
+    ],
+    pageRows: 50,
+    page: (tx, after, limit) => tx.named('privacy.export_t_recovery_features')<Row>`
+        select t.id, t.org_id, t.project_id, t.run_id, t.parent_id, t.position, t.code, t.name, t.sentence, t.places, t.sources, t.differences, t.files,
+        t.requirements, t.state, t.reason, t.document_id, t.approved_at, t.created_at
+        from recovery_features t
+        where t.org_id = ${tx.orgId}
+          and exists (select 1 from spec_projects p where p.org_id = t.org_id and p.id = t.project_id)
+          and (t.document_id is null or exists (select 1 from spec_documents d where d.org_id = t.org_id and d.id = t.document_id and (d.kind <> 'knowledge' or exists (select 1 from knowledge_files f where f.org_id = d.org_id and f.document_id = d.id))))
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  recovery_tree_changes: {
+    columns: ['id', 'org_id', 'project_id', 'run_id', 'user_id', 'ask', 'answer', 'state', 'created_at', 'ended_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_recovery_tree_changes')<Row>`
+        select t.id, t.org_id, t.project_id, t.run_id, t.user_id, t.ask, t.answer, t.state, t.created_at, t.ended_at
+        from recovery_tree_changes t
+        where t.org_id = ${tx.orgId}
+          and exists (select 1 from spec_projects p where p.org_id = t.org_id and p.id = t.project_id)
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  // WHL-5: what people decided in the report of a run, and what a line of it costs; not of a file that is closed to who asks
+  recovery_report_lines: {
+    columns: ['id', 'org_id', 'project_id', 'score', 'costs', 'reason', 'weighed_by', 'point_id', 'asked_at', 'choice', 'decision', 'why', 'decided_by', 'decided_in', 'decided_at', 'created_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_recovery_report_lines')<Row>`
+        select t.id, t.org_id, t.project_id, t.score, to_json(t.costs) as costs, t.reason, t.weighed_by, t.point_id, t.asked_at, t.choice, t.decision, t.why, t.decided_by,
+        t.decided_in, t.decided_at, t.created_at
+        from recovery_report_lines t
+        where t.org_id = ${tx.orgId}
+          and exists (select 1 from spec_projects p where p.org_id = t.org_id and p.id = t.project_id)
+          and not exists (select 1 from unnest(t.files) x(id) where not exists (select 1 from knowledge_files f where f.org_id = t.org_id and f.id = x.id))
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },
@@ -340,17 +381,30 @@ export const REPLACEMENT_TABLE_FILES: Record<string, TableFile> = {
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },
+  // SOU-1: what a file or a ticket promises and no code does; the words of a file only for who may read it
+  recovery_promises: {
+    columns: ['id', 'org_id', 'run_id', 'area_id', 'says', 'file_id', 'file_version', 'tracker_id', 'ticket_key', 'comment', 'label', 'heading_path', 'quote', 'found_at', 'created_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_recovery_promises')<Row>`
+        select t.id, t.org_id, t.run_id, t.area_id, t.says, t.file_id, t.file_version, t.tracker_id, t.ticket_key, t.comment, t.label, to_json(t.heading_path) as heading_path,
+        t.quote, t.found_at, t.created_at
+        from recovery_promises t
+        where t.org_id = ${tx.orgId}
+          and exists (select 1 from recovery_runs r join spec_projects p on p.org_id = r.org_id and p.id = r.project_id where r.org_id = t.org_id and r.id = t.run_id)
+          and (t.file_id is null or exists (select 1 from knowledge_files f where f.org_id = t.org_id and f.id = t.file_id))
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
   // Features: their rules with who confirmed them and why one left, where a feature is live, and which are retired (IMP-3, IMP-11, RUL-2, RPL-7)
   feature_rules: {
     columns: [
       'id', 'org_id', 'project_id', 'document_id', 'ref', 'text', 'section', 'heading', 'position', 'live_since', 'live_spec_id', 'gone_at',
       'retired_at', 'retired_reason', 'retired_spec_id', 'replaced_by', 'created_at', 'updated_at', 'confirmed_at', 'confirmed_by', 'confirmed_text',
-      'unconfirmed_at', 'read_text',
+      'unconfirmed_at', 'read_text', 'kind', 'requirement_id', 'has_criteria',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_feature_rules')<Row>`
         select t.id, t.org_id, t.project_id, t.document_id, t.ref, t.text, t.section, t.heading, t.position, t.live_since, t.live_spec_id, t.gone_at,
         t.retired_at, t.retired_reason, t.retired_spec_id, t.replaced_by, t.created_at, t.updated_at, t.confirmed_at, t.confirmed_by,
-        t.confirmed_text, t.unconfirmed_at, t.read_text
+        t.confirmed_text, t.unconfirmed_at, t.read_text, t.kind, t.requirement_id, t.has_criteria
         from feature_rules t
         where t.org_id = ${tx.orgId}
           and exists (select 1 from spec_projects p where p.org_id = t.org_id and p.id = t.project_id)

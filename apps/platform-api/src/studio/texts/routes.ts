@@ -1,10 +1,14 @@
 /**
  * The routes of the shared texts (#1771, `STUDIO_TEXT_ROUTES`; docs/agents/shared-texts.md). Every member reads them. Whoever may change packages
  * writes them and takes them into projects.
+ *
+ * With the library of skills a new version waits for a second person. An organisation that turned the library off again (RDY-1) has no page on
+ * which somebody approves one, so nobody writes a version there until it is on again: otherwise it would be a way around the approval.
  */
 import type { STUDIO_TEXT_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
+import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { studioEnv } from '../env.ts'
@@ -20,11 +24,16 @@ const OWN_ROWS = { none: 'writes its own studio.* audit row in the transaction o
 
 export function studioTextHandlers(deps: AppDeps): Handlers<typeof STUDIO_TEXT_ROUTES> {
   const env: TextsEnv = { ...studioEnv(deps), library: (who) => deps.flags.isEnabled('studio.gaps.lib', who) }
+  const mayWrite = (ctx: RequestContext) => {
+    const who = { orgId: orgScope(ctx).orgId, userId: actorOf(ctx).userId }
+    if (env.library(who) || !deps.flags.holds('studio.gaps.lib', who)) return
+    throw new ApiError('feature_disabled', 'A new version needs somebody to approve it in the library, and your organisation has turned the library off. An Owner or Admin turns it on under Settings, New parts of Studio.', { details: { flag: 'studio.gaps.lib' } })
+  }
   return {
     'studio.texts.list': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx) => listTexts(env, orgScope(ctx).tx, actorOf(ctx)) },
-    'studio.texts.create': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { body }) => createText(env, orgScope(ctx).tx, actorOf(ctx), body) },
+    'studio.texts.create': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: async (ctx, { body }) => (mayWrite(ctx), createText(env, orgScope(ctx).tx, actorOf(ctx), body)) },
     'studio.texts.get': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params }) => getText(orgScope(ctx).tx, params.textId) },
-    'studio.texts.write': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => writeText(env, orgScope(ctx).tx, actorOf(ctx), params.textId, body) },
+    'studio.texts.write': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: async (ctx, { params, body }) => (mayWrite(ctx), writeText(env, orgScope(ctx).tx, actorOf(ctx), params.textId, body)) },
     'studio.texts.version': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params }) => getVersion(orgScope(ctx).tx, params.textId, params.version) },
     'studio.texts.delete': {
       authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS,

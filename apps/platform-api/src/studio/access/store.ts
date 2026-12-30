@@ -33,6 +33,9 @@ export const entryOf = (tx: OrgTx) => tx.fragment`(e.user_id = m.user_id
     select dm.group_id from org_directory_people dp join org_directory_members dm on dm.org_id = dp.org_id and dm.person_id = dp.id
     where dp.org_id = m.org_id and dp.user_id = m.user_id and dp.active))`
 
+/** Who sees a project and who may do what in it is said once, for all its branches (BLD-8): its entries are those of the main one. */
+const mainOne = (tx: OrgTx, projectId: string) => tx.fragment`(select studio_main_project(${projectId}::uuid))`
+
 /**
  * Which rows of `memberships m` have at least this right on the project: everybody where it is for everybody, and in a unit (ORG-3) those who
  * have it there, with Owners and Admins. For lists of people who may approve something.
@@ -41,7 +44,7 @@ export const reaches = (tx: OrgTx, projectId: string, right: StudioProjectRight)
   not exists (select 1 from studio_projects sp where sp.org_id = m.org_id and sp.id = ${projectId} and (sp.access = 'people' or sp.unit_id is not null))
   or exists (select 1 from studio_projects sp where sp.org_id = m.org_id and sp.id = ${projectId} and sp.access = 'everyone' and sp.unit_id is not null
     and (m.role in ('owner', 'admin') or m.user_id in (select org_unit_reached_by(sp.org_id, sp.unit_id, ${STUDIO_PROJECT_RIGHTS.indexOf(right) + 1}::smallint))))
-  or exists (select 1 from studio_project_people e where e.org_id = m.org_id and e.project_id = ${projectId}
+  or exists (select 1 from studio_project_people e where e.org_id = m.org_id and e.project_id = ${mainOne(tx, projectId)}
     and e.may = any(${textList(tx, STUDIO_PROJECT_RIGHTS.slice(STUDIO_PROJECT_RIGHTS.indexOf(right)))}) and ${entryOf(tx)}))`
 
 /** Something that is about to go: an entry of a project, a group, or a person's place in a group. */
@@ -56,14 +59,14 @@ export async function managersOf(tx: OrgTx, projectId: string, without: Without 
   const rows = await tx.named('studio.access.managers')<{ id: string }>`
     select m.user_id as id from memberships m
     where m.org_id = ${tx.orgId} and m.role = any(${textList(tx, SHARERS)}) and (m.ends_at is null or m.ends_at > now())
-      and exists (select 1 from studio_project_people e where e.org_id = m.org_id and e.project_id = ${projectId} and e.may = 'manage'
+      and exists (select 1 from studio_project_people e where e.org_id = m.org_id and e.project_id = ${mainOne(tx, projectId)} and e.may = 'manage'
         and e.id is distinct from ${without.entryId ?? null}::uuid and (e.group_id is null or e.group_id is distinct from ${without.group ?? null}::uuid)
         and (e.user_id = m.user_id
           or e.group_id in (select gm.group_id from org_group_members gm where gm.org_id = m.org_id and gm.user_id = m.user_id
             and not (gm.group_id is not distinct from ${without.place?.groupId ?? null}::uuid and gm.user_id is not distinct from ${without.place?.userId ?? null}::uuid))
           or e.directory_group_id in (select dm.group_id from org_directory_people dp join org_directory_members dm on dm.org_id = dp.org_id and dm.person_id = dp.id
             where dp.org_id = m.org_id and dp.user_id = m.user_id and dp.active)))
-    order by exists (select 1 from studio_project_people e where e.org_id = m.org_id and e.project_id = ${projectId} and e.may = 'manage' and e.user_id = m.user_id) desc, m.created_at, m.user_id
+    order by exists (select 1 from studio_project_people e where e.org_id = m.org_id and e.project_id = ${mainOne(tx, projectId)} and e.may = 'manage' and e.user_id = m.user_id) desc, m.created_at, m.user_id
     limit ${limit}`
   return rows.map(({ id }) => id)
 }
@@ -286,7 +289,7 @@ interface ShutRow {
 
 /** The projects that are shut to `userId`, by title. Runs for nobody (`forNobody`), because `userId` does not see them. */
 export async function listShut(tx: OrgTx, userId: string, { q, offset }: { q: string; offset: number }, since: Date): Promise<{ projects: StudioShutProject[]; total: number }> {
-  const of = tx.fragment`p.org_id = ${tx.orgId} and p.access = 'people' and (p.deleted_at is null or p.deleted_at >= ${since}) and p.title ilike ${like(q)}
+  const of = tx.fragment`p.org_id = ${tx.orgId} and p.branch_of is null and p.access = 'people' and (p.deleted_at is null or p.deleted_at >= ${since}) and p.title ilike ${like(q)}
     and p.id not in (select r.project_id from studio_project_rights(${tx.orgId}, ${userId}) r)`
   const rows = await tx.named('studio.access.shut')<ShutRow>`
     select p.id, p.title, p.created_at as "createdAt", p.updated_at as "updatedAt", p.deleted_at as "deletedAt", count(*) over ()::int as total,

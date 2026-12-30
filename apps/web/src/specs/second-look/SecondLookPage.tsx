@@ -16,6 +16,7 @@ import type { ProjectDocumentSummary, SecondLook, SecondLookResult, SpecProjectD
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatDate, formatList, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useJobInLine } from '../../cloud/line/JobInLine'
 import { useLoaded } from '../../settings/components/use-loaded'
 import { nameProps } from '../../shell/display'
 import NotFoundPage from '../../shell/NotFoundPage'
@@ -50,6 +51,7 @@ export function SecondLookView({ look, place, busy, onTake, onStart, onStop }: S
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const { state, result, mayStart, mayStop } = look
+  const waits = useJobInLine({ projectId: place.projectId, jobId: state === 'reading' ? look.jobId : null })
   if (state === 'none' && !result) {
     return (
       <ProjectEmpty icon={ScanSearch} data-look-none="">
@@ -62,9 +64,11 @@ export function SecondLookView({ look, place, busy, onTake, onStart, onStop }: S
   return (
     <div className="flex min-w-0 flex-col gap-6" data-look={state}>
       <section className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4`} aria-label={t('specs.secondLook.result')}>
-        {state !== 'done' && (
+        {waits.card}
+        {waits.live}
+        {state !== 'done' && (!waits.card || result) && (
           <div className="flex min-w-0 flex-col gap-1.5" role="status">
-            <p className="min-w-0 text-label wrap-anywhere">{state === 'reading' ? t('specs.secondLook.run.reading') : <>{t('specs.secondLook.run.failed')} {t(failedKey(look.errorCode))}</>}</p>
+            {!waits.card && <p className="min-w-0 text-label wrap-anywhere">{state === 'reading' ? t('specs.secondLook.run.reading') : <>{t('specs.secondLook.run.failed')} {t(failedKey(look.errorCode))}</>}</p>}
             {result && <p className="text-label-sm text-foreground/70">{t('specs.secondLook.run.before')}</p>}
           </div>
         )}
@@ -72,9 +76,9 @@ export function SecondLookView({ look, place, busy, onTake, onStart, onStop }: S
         {result && <Found result={result} by={state === 'done' ? look.startedBy : null} locale={locale} />}
         {look.costUsd > 0 && <p className="text-label-sm text-foreground/70" data-look-cost={look.costUsd}>{t('specs.secondLook.cost', { cost: costWords(look.costUsd, locale) })}</p>}
         {look.approved && result && <p className="text-label-sm" data-look-approved="">{t('specs.secondLook.approved')}</p>}
-        {(mayStart || mayStop) && (
+        {(mayStart || (mayStop && !waits.card)) && (
           <div className="flex min-w-0 flex-wrap gap-2">
-            {mayStop && <SecondaryButton disabled={busy} onClick={onStop} data-look-stop="">{t('specs.secondLook.stop')}</SecondaryButton>}
+            {mayStop && !waits.card && <SecondaryButton disabled={busy} onClick={onStop} data-look-stop="">{t('specs.secondLook.stop')}</SecondaryButton>}
             {mayStart && <SecondaryButton disabled={busy} onClick={onStart} data-look-start="">{t('specs.secondLook.again')}</SecondaryButton>}
           </div>
         )}

@@ -92,6 +92,7 @@ test('somebody else was faster: both changes stay, a deleted project is deleted,
   const about = page.getByRole('dialog', { name: en('studio.project.about.heading') })
   await about.getByLabel(en('studio.project.about.description'), { exact: true }).fill('For the hotels in Graz')
   await about.getByRole('button', { name: en('studio.project.about.save') }).click()
+  await expect(about).toHaveCount(0)
   await expect(heading(page, 'Refund a guest')).toBeVisible()
   expect(await client.call('studio.projects.get', { params })).toMatchObject({ title: 'Refund a guest', description: 'For the hotels in Graz' })
 

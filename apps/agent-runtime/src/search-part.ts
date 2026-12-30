@@ -5,7 +5,7 @@
  * remember in areas that have the part `memory` (#2081).
  */
 import { MemoryReader, MemorySearch, type MemoryServices } from '@nexgile/agent-runtime/agent-memory'
-import { CheckAway, type ContentChecksOptions, createContentChecks, forgottenValues, mayLeave, type MeaningFinder, MeaningsAway, type OutsideCheck } from '@nexgile/agent-runtime/content-checks'
+import { CheckAway, type ContentChecksOptions, createContentChecks, forgottenValues, mayLeave, type MeaningFinder, MeaningsAway, type OutsideCheck, TopicsInSearch } from '@nexgile/agent-runtime/content-checks'
 import { shelvedDocuments } from '@nexgile/agent-runtime/connectors'
 import type { Clock, Json, Stops } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
@@ -87,17 +87,18 @@ export interface SearchInProgram {
   questions: QuestionVectors
   /** Reads the best parts again. */
   second: SecondReader
+  /** Says to which topics a text belongs where the area has no model that judges (GRD-5). */
+  topics: TopicsInSearch
   /** There is another release: look now, and not only at the next round. */
   ring(): void
-  /** Null: no area has it switched on, and then nothing works in the background. */
-  part: Part | null
+  part: Part
 }
 
 export function createSearch({ settings, areaSettings, secrets, network, azure, store, releases, stops, policyOf, whyNot, meanings, labelsOf, memoryServices, rules, outside, ownIndexes, isElsewhere, onVectors, clock, machineClock, log }: Base, { models: given, here, sortsHere, neverPgvector = false }: SearchOptions = {}): SearchInProgram {
   const isOn = (area: string): boolean => hasFeature(settings, area, 'knowledge')
   const remembers = (area: string): boolean => hasFeature(settings, area, 'memory')
-  const memories = settings.areas.map(({ id }) => id).filter(remembers)
-  const areas = settings.areas.map(({ id }) => id).filter((area) => isOn(area) || remembers(area))
+  const memories = (): string[] => settings.areas.map(({ id }) => id).filter(remembers)
+  const areas = (): string[] => settings.areas.map(({ id }) => id).filter((area) => isOn(area) || remembers(area))
   const models = given ?? createVectorModels({
     connectionsOf: (area) => areaSettings.of(area, 'modelConnections'), choiceOf: (area) => areaSettings.of(area, 'models')[EMBEDDING_ROLE], sortingChoiceOf: (area) => areaSettings.of(area, 'models')[SORTING_ROLE],
     whyNot, secrets, network, azure, clock: machineClock, ...(here && { here }), ...(sortsHere && { sortsHere }),
@@ -140,7 +141,7 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
   }
   const second = new SecondReader({ clock, models, forVendor, onNotSorted: (area, why, details) => log.info('search_not_sorted', { area, why, details }) })
   const search = new DocumentSearch({ store, clock, models, forVendor, neverPgvector, questions, second, onWithout, ...(ownIndexes && { ownIndexes }) })
-  const isStopped = async (areaId: string): Promise<boolean> => (await stops.covering({ areaId })) !== null
+  const isStopped = async (areaId: string): Promise<boolean> => !areas().includes(areaId) || (await stops.covering({ areaId })) !== null
   const counted = settings.telemetry.openTelemetry?.metrics && {
     onTokens: (areaId: string, model: string, tokens: number) =>
       void store
@@ -149,7 +150,7 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
   }
   const indexer = new SearchIndexer({
     store, clock, models, forVendor, log, isStopped, hasDocuments: isOn,
-    areas: () => areas,
+    areas,
     releases: toSearch,
     hasPgvector: (areaId) => search.hasPgvector(areaId),
     ...(isElsewhere && { isElsewhere }),
@@ -160,7 +161,7 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
   const modelOf = (areaId: string): VectorModel | null => models.of(areaId)?.model ?? null
   const reader = new MemoryReader({
     store, clock, forVendor, modelOf, isStopped,
-    areas: () => memories,
+    areas: memories,
     isPaused: (areaId) => indexer.isPaused(areaId),
     onAway: (areaId, problem) => indexer.notAnswering(areaId, problem.message),
     onError: (areaId, error) => log.warn('memory_not_read', { area: areaId, ...errorWords(error) }),
@@ -170,7 +171,7 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
 
   /** The model that sorts takes half a gigabyte of memory, so only a base that wants it has it there before the first question. */
   const warmSorting = async (): Promise<void> => {
-    for (const area of areas.filter(isOn)) {
+    for (const area of areas().filter(isOn)) {
       const bases = await store.inArea(area, (tx) => listBases(tx), 'search.sorts').catch(() => [])
       if (bases.some(({ settings }) => settings?.sort)) models.sorting(area)?.warm?.()
     }
@@ -183,31 +184,44 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
     search,
     indexer,
     memory,
-    memoryWritten: () => memories.length > 0 && reader.ring(),
+    memoryWritten: () => memories().length > 0 && reader.ring(),
     models,
     connectionsOf: (areaId) => Object.entries(areaSettings.of(areaId, 'modelConnections')).flatMap(([name, { kind }]) => (kind === 'anthropic' ? [] : [name])).sort(),
     forModel,
     forSystem: (areaId, what, release) => forOther('to_system', areaId, what, release),
     questions,
     second,
+    topics: new TopicsInSearch({ modelOf, questions }),
     documents: {
       async ask({ release, ...question }) {
         return isOn(question.areaId) ? search.ask({ ...question, shelf: { kind: 'release', owner: release } }) : null
       },
     },
-    ring: () => areas.length > 0 && indexer.ring(),
-    part: areas.length === 0 ? null : {
+    ring: () => areas().length > 0 && indexer.ring(),
+    part: {
       name: 'search',
       async start() {
+        let isAtWork = false
+        // until an area searches or remembers something, nothing works in the background
+        const begin = (): void => {
+          if (areas().length === 0) return
+          // the first question does not wait until the model is in the memory
+          for (const area of areas()) models.of(area)?.model.warm?.()
+          void warmSorting()
+          if (isAtWork) {
+            indexer.ring()
+            reader.ring()
+          } else working = Promise.all([indexer.run(over.signal), reader.run(over.signal)])
+          isAtWork = true
+        }
+        begin()
         forgetChanges = areaSettings.onChange(({ names }) => {
-          if (!names.includes(`models.${EMBEDDING_ROLE}`)) return
-          indexer.ring()
-          reader.ring()
+          if (names.some((name) => name.startsWith('parts.'))) begin()
+          else if (isAtWork && names.includes(`models.${EMBEDDING_ROLE}`)) {
+            indexer.ring()
+            reader.ring()
+          }
         })
-        // the first question does not wait until the model is in the memory
-        for (const area of areas) models.of(area)?.model.warm?.()
-        void warmSorting()
-        working = Promise.all([indexer.run(over.signal), reader.run(over.signal)])
       },
       async stop() {
         forgetChanges()

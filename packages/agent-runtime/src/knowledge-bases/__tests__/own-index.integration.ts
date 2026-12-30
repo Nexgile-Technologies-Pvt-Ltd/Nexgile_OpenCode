@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { DocumentSearch, OwnIndexSearch, type OwnIndexPlace, OwnIndexWriter, type OwnWriterParts, type SearchQuestion } from '../../search/index.ts'
 import { MadeUpOwn, placesOf } from '../../search/__tests__/made-up-own.ts'
 import { IndexAway } from '../../search/stores/index.ts'
-import { fillOwnIndexesAgain, listOwnIndexes, listTroubles } from '../../store/index.ts'
+import { fillOwnIndexesAgain, listOwnIndexes, listTroubles, setOwnIndexState } from '../../store/index.ts'
 import { madeUpModels, madeUpVectorModel, randomFrom } from '../../testing/index.ts'
 import type { GivenDocument } from '../index.ts'
 import { ADA, AREA, type BasesWorld, basesWorld, DAY, EDDIE, OLGA, RULES } from './world.ts'
@@ -29,7 +29,7 @@ let count = 0
 const held = new Set<string>()
 
 const write = (more: Partial<OwnWriterParts> = {}) =>
-  new OwnIndexWriter({ store: w.t.store, clock: w.clock, places: placesOf(places), areas: () => [AREA], isStopped: async (area) => w.stopped.has(area), isHeld: async (_, connection) => held.has(connection), log: { info: () => {}, warn: () => {} }, ...more })
+  new OwnIndexWriter({ store: w.t.store, clock: w.clock, places: placesOf(places), areas: () => [AREA], isStopped: async (area) => w.stopped.has(area), isHeld: async (_, connection) => held.has(connection), mayLeave: (_, value) => Promise.resolve(value), log: { info: () => {}, warn: () => {} }, ...more })
 
 beforeAll(async () => {
   w = await basesWorld({ models })
@@ -43,7 +43,7 @@ beforeEach(async () => {
   made = new MadeUpOwn()
   places = new Map([[base, made.place()]])
   writer = write()
-  own = new OwnIndexSearch({ store: w.t.store, clock: w.clock, places: placesOf(places), isHeld: async (_, connection) => held.has(connection), log: { info: () => {}, warn: () => {} }, onProblem: (area, its) => writer.notAnswering(area, its), withinMs: 1_000 })
+  own = new OwnIndexSearch({ store: w.t.store, clock: w.clock, places: placesOf(places), isHeld: async (_, connection) => held.has(connection), mayLeave: (_, value) => Promise.resolve(value), log: { info: () => {}, warn: () => {} }, onProblem: (area, its) => writer.notAnswering(area, its), withinMs: 1_000 })
   search = new DocumentSearch({ store: w.t.store, clock: w.clock, models, forVendor: async (_, text) => text, ownIndexes: own })
   await w.bases.make(AREA, ADA, { id: base, ...RULES })
 })
@@ -100,7 +100,8 @@ describe('What is written over there', () => {
     expect([...made.indexes.keys()][0]).toMatch(new RegExp(`^nexgile-finance-${base}-[a-z0-9]{10}$`))
     expect(over().length).toBeGreaterThan(5)
     const there = JSON.stringify(over().map(({ vector: _, ...one }) => one))
-    for (const word of ['refund', 'euros', 'clerk', 'finance-head', 'pump', 'DE']) expect([word, there.includes(word)]).toEqual([word, false])
+    // the short one as a value only: the readers are letters by chance
+    for (const word of ['refund', 'euros', 'clerk', 'finance-head', 'pump', '"DE"']) expect([word, there.includes(word)]).toEqual([word, false])
     expect(new Set(over().map(({ readers }) => readers.join())).size).toBe(3)
     nothingWrong()
   })
@@ -308,6 +309,47 @@ describe('Whatever somebody does to the store', () => {
     await same({ edition: 2 })
   })
 
+  test('a store that works again: it is said while most of the documents are still to be written, and not only when all of them are there', async () => {
+    await bring(many(3, 1_200))
+    made.fault = () => new IndexAway('no_answer', 'The made-up store does not answer.', true)
+    for (const wait of [0, 6_000, 12_000]) {
+      w.later(wait)
+      await writer.round(AREA, signal)
+    }
+    expect([(await rows())[0], await troubles()]).toMatchObject([{ failures: 3, problem: 'The made-up store does not answer.' }, [{ code: 'index.own_away' }]])
+    made.fault = null
+    w.later(24_000)
+    const seen: unknown[] = []
+    // each request takes half a minute there
+    made.before = async (what) => {
+      if (what !== 'put') return
+      seen.push((await rows())[0]!.problem)
+      w.later(40_000)
+    }
+    await writer.round(AREA, signal)
+    expect(seen.length).toBeGreaterThan(3)
+    expect([seen[0], seen.at(-1)]).toEqual(['The made-up store does not answer.', null])
+    made.before = null
+    expect([await rows(), await troubles()]).toMatchObject([[{ state: 'ready', failures: 0, problem: null }], []])
+  })
+
+  test('somebody puts it right: what then does not work is tried again soon, as if it had never failed', async () => {
+    await bring([{ key: 'new', text: '# New\n\nThe refund of a day is 10 euros.' }])
+    made.fault = () => new IndexAway('no_settings', 'The connection has no secret yet.', false)
+    for (const wait of [0, 6_000, 12_000, 24_000]) {
+      w.later(wait)
+      await writer.round(AREA, signal)
+    }
+    expect((await rows())[0]!.failures).toBe(4)
+    await writer.hurry(AREA, base)
+    await writer.round(AREA, signal)
+    expect((await rows())[0]!.failures).toBe(1)
+    made.fault = null
+    w.later(6_000)
+    await writer.round(AREA, signal)
+    expect(await rows()).toMatchObject([{ state: 'ready', failures: 0, problem: null }])
+  })
+
   test('a store that is slow: the question waits a moment, and is answered here', async () => {
     made.before = (what) => (what === 'near' ? Bun.sleep(3_000) : undefined)
     const begun = performance.now()
@@ -397,7 +439,10 @@ describe('What people do', () => {
     await writer.round(AREA, signal)
     await same()
     expect(await writer.takeAway(AREA, base, signal)).toEqual({ dropped: 1 })
-    expect([made.indexes.size, await rows()]).toEqual([0, []])
+    expect([made.indexes.size, await rows()]).toMatchObject([0, [{ isGone: true }]])
+    places.clear()
+    await writer.round(AREA, signal)
+    expect(await rows()).toEqual([])
     expect(plain(await search.ask(asked()))).toEqual(plain(await w.search.ask(asked())))
     expect(await writer.takeAway(AREA, 'another-base', signal)).toEqual({ dropped: 0 })
     nothingWrong()
@@ -411,9 +456,43 @@ describe('What people do', () => {
     expect(await write().takeAway(AREA, base, signal)).toEqual({ dropped: 1 })
     places.clear()
     await writing
+    await writer.round(AREA, signal)
     expect([made.indexes.size, await rows()]).toEqual([0, []])
     nothingWrong()
   }, 60_000)
+
+  test('the way back while other programs still know the setting: none of them makes another index, which nobody could delete any more', async () => {
+    await bring(HANDBOOK)
+    await writer.round(AREA, signal)
+    const [other, begun] = [write(), made.calls.make]
+    // one looks while it is being taken away over there, twice are pressed at once, and one looks before it hears that the setting is gone
+    made.before = async (what) => { if (what === 'drop') await other.round(AREA, signal) }
+    expect((await Promise.all([writer.takeAway(AREA, base, signal), other.takeAway(AREA, base, signal)])).map(({ dropped }) => dropped)).toContain(1)
+    made.before = null
+    await other.round(AREA, signal)
+    expect([made.calls.make, made.indexes.size, await troubles()]).toEqual([begun, 0, []])
+    expect(plain(await search.ask(asked()))).toEqual(plain(await w.search.ask(asked())))
+    // whoever connects it again gets a new one a moment later
+    w.later(11_000)
+    await writer.round(AREA, signal)
+    expect([made.calls.make, (await rows()).map(({ state }) => state)]).toEqual([begun + 1, ['ready']])
+    await same()
+    nothingWrong()
+  })
+
+  test('the way back, and the program ends in the middle of it: the base keeps its index', async () => {
+    await bring(HANDBOOK)
+    await writer.round(AREA, signal)
+    const [one] = await rows()
+    await w.t.store.inArea(AREA, (tx) => setOwnIndexState(tx, one!.id, 'goes', w.clock.now()))
+    await writer.round(AREA, signal)
+    expect(await rows()).toMatchObject([{ id: one!.id, state: 'goes', isGone: false }])
+    w.later(130_000)
+    for (let i = 0; i < 2; i++) await writer.round(AREA, signal)
+    expect(await rows()).toMatchObject([{ id: one!.id, state: 'ready' }])
+    await same()
+    nothingWrong()
+  })
 
   test('another model for the vectors: the old index answers until the new one is whole, and then it goes', async () => {
     await bring(HANDBOOK)

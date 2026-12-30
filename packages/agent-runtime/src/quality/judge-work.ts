@@ -1,6 +1,7 @@
-/** One judge looks at the work of an agent in one run (QUA-2). It is asked as in a test of the package, with nothing that is known to be right. */
-import { type AnyJudge, judgeOf, readyJudge } from '@nexgile/agent-spec/judges'
+/** One judge looks at the work of an agent: a run, an answer, a whole conversation or one call of a tool (QUA-2, EVA-3). It is asked as in a test of the package, with nothing that is known to be right. */
+import { ableKinds, type AnyJudge, judgeOf, kindsOf, readyJudge, severityOf, worstOf } from '@nexgile/agent-spec/judges'
 import { type AgentPackage, modelLabelsOf, type PackageJudge, type PackageTest } from '@nexgile/agent-spec/schema'
+import type { WorkKind } from '@nexgile/agent-spec/work-kinds'
 import type { ContentChecks, Decimal, Json, JsonObject, ModelClient } from '../contracts/index.ts'
 import { type Judge, judgeRun, modelJudge } from '../evals/index.ts'
 import type { NewScore } from '../store/index.ts'
@@ -30,6 +31,7 @@ export interface JudgeWorkOptions {
   runId: string
   agent: string
   workflow: string
+  kind: WorkKind
   /** With the money for it. */
   models: Pick<ModelClient, 'call'>
   modelOf(role: string): string | null
@@ -37,17 +39,19 @@ export interface JudgeWorkOptions {
 }
 
 const NONE = { least: 0, most: 1, goodFrom: 1 }
-const none = (title: string, problem: string): SaidOfWork => ({ title, result: null, ...NONE, problem, reason: null, costUsd: '0' })
+const none = (title: string, problem: string): SaidOfWork => ({ title, result: null, ...NONE, severity: null, problem, reason: null, costUsd: '0' })
 
 export async function judgeWork(pkg: AgentPackage, setting: JudgeOfSetting, work: WorkOfAgent, options: JudgeWorkOptions, signal: AbortSignal): Promise<SaidOfWork> {
-  const { agent, workflow, runId, areaId } = options
+  const { agent, workflow, runId, areaId, kind } = options
   const file = fileOfJudge(pkg, setting)
   const how = file && judgeOf(file)
   if (!file || !how) return none(file?.title ?? setting.judge ?? setting.ready!, 'no_such_judge')
-  const isTalk = work.workflow === null
-  // in a conversation there is one answer, and it is a text
+  // one answer of a conversation is not its end
+  if (kind === 'answer' && how.kind === 'model' && how.atEnd) return none(how.title, 'not_at_end')
+  if (!(file.real_work ? kindsOf(file) : ableKinds(file)).includes(kind)) return none(how.title, 'does_not_fit')
+  // in a conversation there is one answer, and it is a text. A call has no fields of an answer either
   const { of: _, ...whole } = file
-  const alone: AgentPackage = { ...pkg, judges: { [file.id]: { ...(isTalk ? whole : file), for: 'every_test' } } }
+  const alone: AgentPackage = { ...pkg, judges: { [file.id]: { ...(kind === 'run' ? file : whole), for: 'every_test' } } }
   const judge = checked(modelJudge(options.models, () => areaId, options.modelOf), options)
   // a judge can look at a field of what the agent writes, or at what the whole workflow gives. Whichever has it
   for (const [test, sides] of [[{ agent }, work.agent], [{ workflow }, work.workflow]] as Array<[Pick<PackageTest, 'agent' | 'workflow'>, Sides | null]>) {
@@ -56,8 +60,10 @@ export async function judgeWork(pkg: AgentPackage, setting: JudgeOfSetting, work
     if (!judged) continue
     const [result] = judged.results
     if (!result) return none(how.title, 'nothing_there')
-    const { title, least, most, goodFrom, reason, costUsd } = result
-    return { title, result: result.result, least, most, goodFrom, problem: result.result === null ? judged.problem!.code : null, reason, costUsd }
+    const { title, least, most, goodFrom, reason, costUsd, at } = result
+    // the settings of an area can call a finding worse than the package does, and never less bad
+    const severity = worstOf([how.severity, setting.severity].map((one) => severityOf(one, result.result, goodFrom)))
+    return { ...(at && { pointsAt: at }), title, result: result.result, least, most, goodFrom, severity, problem: result.result === null ? judged.problem!.code : null, reason, costUsd }
   }
   return none(how.title, 'does_not_fit')
 }
@@ -68,12 +74,12 @@ export const labelsOfJudge = (pkg: AgentPackage): string[] => modelLabelsOf(Obje
 function checked(judge: Judge, { areaId, caseId, runId, content }: JudgeWorkOptions): Pick<Judge, 'rate'> {
   return {
     async rate(input, signal) {
-      const { answer, told, read, input: given } = input
-      const value = { answer, input: given, told, read: (read ?? []) as unknown as Json }
+      const { answer, told, read, input: given, seen } = input
+      const value = { answer, input: given, told, read: (read ?? []) as unknown as Json, ...(seen && { seen: seen as unknown as Json }) }
       const found = await content.check<JsonObject>({ areaId, caseId, about: { run: runId }, place: 'to_model', value, notForHarm: ['/told'], ...(input.labels?.length && { modelLabels: input.labels }) }, signal)
       if (found.verdict !== 'pass') return { kind: 'none', code: 'refused_by_rules', message: 'The rules of this area do not let it go to a model.', asked: 0, costUsd: '0' }
       const clean = found.value as unknown as typeof value
-      return judge.rate({ ...input, answer: clean.answer, input: clean.input, told: clean.told, read: read && (clean.read as unknown as typeof read) }, signal)
+      return judge.rate({ ...input, answer: clean.answer, input: clean.input, told: clean.told, read: read && (clean.read as unknown as typeof read), ...(seen && { seen: clean.seen as unknown as typeof seen }) }, signal)
     },
   }
 }

@@ -28,15 +28,20 @@ const NAMES: Readonly<Record<string, TextKey>> = {
   models: 'setting.models',
   observationDays: 'setting.observationDays',
   pageOwners: 'setting.pageOwners',
+  parts: 'setting.parts',
   quality: 'setting.quality',
   runQuestions: 'setting.runQuestions',
   schedules: 'setting.schedules',
+  secrets: 'setting.secrets',
+  tellsWhoChanged: 'setting.tellsWhoChanged',
   testsFromCases: 'setting.testsFromCases',
   usage: 'setting.usage',
   work: 'setting.work',
 }
 /** `models.main` is one of many: without a value there is none. `observationDays` has always one. */
 export const isOneOfMany = (name: string): boolean => name.includes('.')
+/** `parts.chat`: a part of the area, which has a page of its own (`src/pages/NewParts.tsx`). */
+export const isPart = (name: string): boolean => name.startsWith('parts.')
 const isNamed = (name: string): boolean => Object.hasOwn(NAMES, name.split('.')[0]!)
 
 /** `Model “main”`. One of a newer Runtime stands there as the settings file writes it. */
@@ -58,6 +63,7 @@ export function shortValue(texts: Texts, name: string, value: unknown): string |
   const { t, language } = texts
   if (value === null || value === undefined) return t('changes.value.nothing')
   if (typeof value === 'number') return new Intl.NumberFormat(language).format(value)
+  if (typeof value === 'boolean' && isPart(name)) return t(value ? 'changes.value.on' : 'changes.value.off')
   if (typeof value === 'boolean' && isNamed(name)) return t(value ? 'changes.value.yes' : 'changes.value.no')
   if (isPicture(value)) return t('changes.value.picture', { size: sizeOf(language, sizeOfPicture(value)) })
   if (isPlain(value)) return visible(String(value)) || '“”'
@@ -75,6 +81,10 @@ export function shortValue(texts: Texts, name: string, value: unknown): string |
   if (name.startsWith('channels.')) {
     const { name: bot } = value as { name?: unknown }
     if (typeof bot === 'string') return t('changes.value.channel', { bot: visible(bot) })
+  }
+  if (name.startsWith('secrets.')) {
+    const { title } = value as { title?: unknown }
+    if (typeof title === 'string') return visible(title)
   }
   if (name.startsWith('memoryServices.')) {
     const { address } = value as { address?: unknown }

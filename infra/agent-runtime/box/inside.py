@@ -30,10 +30,22 @@ MOST_DEPTH = 8
 PIECE = 64 * 1024
 LOOK_SECONDS = 0.05
 PROXY_PORT = 8118
+# where every pod reaches its cluster for as long as its network is open: Kubernetes writes it into the environment of each one
+CLUSTER = ("KUBERNETES_SERVICE_HOST", "KUBERNETES_SERVICE_PORT")
+# and two of the places of the daily trial (packages/agent-runtime/src/box/probe.ts), should the cluster itself answer nobody
+PLACES = (("1.1.1.1", 443), ("169.254.169.254", 80))
+# so long nothing may have come through before the network counts as closed. The slowest network that we know closes a new pod after one second
+CLOSED_SECONDS = 2.0
+OPEN_SECONDS = 30.0
+TRY_SECONDS = 1.0
+TRY_EVERY_SECONDS = 0.1
 # where the image of a box with a browser has the program that drives it (infra/agent-runtime/browser)
 DRIVER = "/box/drive.ts"
-# the same for a browser that stays open (infra/agent-runtime/browser/computer.ts): it gets its acts line by line, for as long as the box lives
-KEEPER = "/box/computer.ts"
+# the same for browsers that stay open: they get their acts line by line, for as long as the box lives. One is for an agent that works on it, and one
+# opens the pages of a website for a knowledge base
+PROGRAMS = {"browser": DRIVER, "computer": "/box/computer.ts", "reader": "/box/read.ts"}
+# the same for a workbench, on which an agent works with a shell (infra/agent-runtime/workbench/bench.py)
+BENCH = "/box/bench.py"
 # Node.js finds the door of the box through its settings, and says each time that this is new
 QUIET = "--disable-warning=UNDICI-EHPA"
 AUTHORITIES = f"{RUN}/authorities.pem"
@@ -69,6 +81,48 @@ class Frames:
             body = bytes(self.kept[4 + size:end])
             del self.kept[:end]
             yield head, body
+
+
+def network():
+    """What this box says of its network before any program is in it. None: it has none, as in Docker. Else "closed" or "open".
+
+    In a cluster a box has a network, and a rule of the cluster closes it. Some clusters begin to keep that rule only when the box is already
+    there, and let everything through until then. So it is tried out, and not believed. A refusal counts as closed: some networks answer like
+    that for what they do not let through.
+    """
+    host, port = (os.environ.get(name) for name in CLUSTER)
+    if not host or not port:
+        return None
+    places = [(host, int(port)), *PLACES]
+    began = last_open = time.monotonic()
+    tries = []
+    try:
+        while True:
+            now = time.monotonic()
+            if now - last_open >= CLOSED_SECONDS:
+                return "closed"
+            if now - began >= OPEN_SECONDS:
+                return "open"
+            for place in places:
+                line = socket.socket(socket.AF_INET6 if ":" in place[0] else socket.AF_INET, socket.SOCK_STREAM)
+                tries.append((now, line))
+                line.setblocking(False)
+                line.connect_ex(place)
+            time.sleep(TRY_EVERY_SECONDS)
+            for one in list(tries):
+                since, line = one
+                try:
+                    line.getpeername()
+                    last_open = time.monotonic()
+                except OSError:
+                    # not there yet, or refused
+                    if time.monotonic() - since < TRY_SECONDS:
+                        continue
+                line.close()
+                tries.remove(one)
+    finally:
+        for _, line in tries:
+            line.close()
 
 
 def pids():
@@ -114,9 +168,11 @@ def is_gvisor():
 
 
 def limits_of_child(limits):
-    known = [(resource.RLIMIT_CORE, 0), (resource.RLIMIT_NOFILE, 1024 if os.path.exists(DRIVER) else 512), (resource.RLIMIT_FSIZE, limits["disk"])]
-    # The kernel of gVisor counts the processes of this box alone. That of the machine would count those of every box, and has another way
-    if is_gvisor():
+    has_bench = os.path.exists(BENCH)
+    known = [(resource.RLIMIT_CORE, 0), (resource.RLIMIT_NOFILE, 4096 if has_bench else 1024 if os.path.exists(DRIVER) else 512), (resource.RLIMIT_FSIZE, limits["disk"])]
+    # The kernel of gVisor counts the processes of this box alone. That of the machine would count those of every box, and has another way. The program of
+    # a workbench sets it for each command, so that it can still begin another one itself
+    if is_gvisor() and not has_bench:
         known.append((resource.RLIMIT_NPROC, limits["processes"] + 1))
 
     def before():
@@ -137,9 +193,11 @@ def command_of(work):
     if work["language"] == "python":
         # -P: a file of the case that is called json.py is a file, and not the library
         return "program.py", ["/usr/local/bin/python3", "-P", f"{RUN}/program.py"]
-    if work["language"] in ("browser", "computer"):
+    if work["language"] in PROGRAMS:
         # the text of the call is a list of steps, or what a computer may do, and the program is always the same one
-        return "task.json", ["/usr/local/bin/node", "--disable-warning=ExperimentalWarning", QUIET, DRIVER if work["language"] == "browser" else KEEPER, f"{RUN}/task.json"]
+        return "task.json", ["/usr/local/bin/node", "--disable-warning=ExperimentalWarning", QUIET, PROGRAMS[work["language"]], f"{RUN}/task.json"]
+    if work["language"] == "workbench":
+        return "task.json", ["/usr/local/bin/python3", "-I", "-S", "-B", BENCH, f"{RUN}/task.json"]
     heap = max(32, work["limits"]["memory"] * 3 // 4 // (1 << 20))
     return "program.js", ["/usr/local/bin/node", f"--max-old-space-size={heap}", "--disable-wasm-trap-handler", QUIET, f"{RUN}/program.js"]
 
@@ -351,7 +409,9 @@ def run(work, body, frames, failed):
     selector = selectors.DefaultSelector()
     sites = Sites(selector) if work["sites"] else None
     began = time.monotonic()
-    stays = work["language"] == "computer"
+    stays = work["language"] in ("computer", "reader", "workbench")
+    # what goes on in a workbench is no reason to end it: its program ends the one command that took too much
+    is_bench = work["language"] == "workbench"
     child = subprocess.Popen(command, cwd=WORK, env=environment(work["sites"]), stdin=subprocess.PIPE if stays else subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                              close_fds=True, preexec_fn=limits_of_child(limits))
     say({"is": "begun"})
@@ -427,16 +487,16 @@ def run(work, body, frames, failed):
         if now - looked < LOOK_SECONDS or state["how"] is not None:
             continue
         looked = now
-        there = pids()
+        there = [] if is_bench else pids()
         if len(there) > limits["processes"]:
             state["broke"] = "processes"
         # the programs of a browser share most of what they have, and a sum would count it for each of them. The wall outside counts the box as a whole
-        elif work["language"] not in ("browser", "computer") and sum(memory_of(pid) for pid in there) > limits["memory"]:
+        elif work["language"] not in PROGRAMS and sum(memory_of(pid) for pid in there) > limits["memory"]:
             state["broke"] = "memory"
         elif now - began > limits["seconds"]:
             state["broke"] = "time"
-        was_full = was_full or is_full(limits)
-    was_full = was_full or is_full(limits)
+        was_full = was_full or not is_bench and is_full(limits)
+    was_full = was_full or not is_bench and is_full(limits)
     # what the program has left behind works for nobody
     selector.unregister(0)
     if waiting:
@@ -488,8 +548,10 @@ def answer(code, broke, before, limits):
 def main():
     # nobody of the same user may look into this program or write to its output
     ctypes.CDLL(None).prctl(4, 0, 0, 0, 0)
-    # the first program of a box gets no signal that it does not ask for, and Python asks for this one
-    signal.signal(signal.SIGINT, lambda *_: None)
+    # What runs in the box may send signals to this program. The kernel of a machine keeps those from its first program that it does not ask for, and
+    # that of gVisor passes them on. A program that is started later has none of these answers
+    for number in (signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGALRM, signal.SIGTERM, signal.SIGUSR1, signal.SIGUSR2):
+        signal.signal(number, lambda *_: None)
     os.makedirs(RUN, mode=0o700, exist_ok=True)
     frames = Frames()
     failed = None
@@ -499,7 +561,8 @@ def main():
             return
         for head, body in frames.add(piece):
             if head["do"] == "hello":
-                say({"is": "ready"})
+                found = network()
+                say({"is": "ready", **({"network": found} if found else {})})
             elif head["do"] == "file":
                 try:
                     put_file(head["name"], body)

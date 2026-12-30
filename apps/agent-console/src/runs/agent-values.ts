@@ -4,7 +4,7 @@ import { nameIn, type RunEventView } from './types.ts'
 import type { Words } from './words.ts'
 
 /** The kinds of steps whose result an agent gives. */
-const AGENTS: ReadonlySet<string> = new Set(['agent', 'improve', 'plan', 'computer'])
+const AGENTS: ReadonlySet<string> = new Set(['agent', 'improve', 'plan', 'computer', 'workbench'])
 
 export function valuesOfAgents(events: readonly RunEventView[], words: Words): Value[] {
   const agents = new Set<string>()

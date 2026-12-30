@@ -19,6 +19,18 @@ internal static class Api
         connections.test POST /api/v1/areas/{area}/connections/{connection}/test
         connections.uses GET /api/v1/areas/{area}/connections/{connection}/uses
         connections.changes GET /api/v1/areas/{area}/connections/{connection}/changes
+        secrets.list GET /api/v1/areas/{area}/secrets
+        secrets.make POST /api/v1/areas/{area}/secrets
+        secrets.choices GET /api/v1/areas/{area}/secret-choices
+        secrets.get GET /api/v1/areas/{area}/secrets/{secret}
+        secrets.change PUT /api/v1/areas/{area}/secrets/{secret}
+        secrets.delete DELETE /api/v1/areas/{area}/secrets/{secret}
+        secrets.history GET /api/v1/areas/{area}/secrets/{secret}/history
+        secrets.put_value POST /api/v1/areas/{area}/secrets/{secret}/value
+        secrets.test POST /api/v1/areas/{area}/secrets/{secret}/test
+        secrets.take POST /api/v1/areas/{area}/secrets/{secret}/take
+        secrets.drop POST /api/v1/areas/{area}/secrets/{secret}/drop
+        secrets.end_old POST /api/v1/areas/{area}/secrets/{secret}/end-old
         mcp_servers.list GET /api/v1/areas/{area}/mcp-servers
         other_agents.list GET /api/v1/areas/{area}/other-agents
         other_agents.get GET /api/v1/areas/{area}/other-agents/{connection}
@@ -41,11 +53,23 @@ internal static class Api
         alerts.told GET /api/v1/areas/{area}/told-alerts
         alerts.told_one GET /api/v1/areas/{area}/told-alerts/{id}
         usage.get GET /api/v1/areas/{area}/usage
+        usage.report GET /api/v1/areas/{area}/usage/report
         quality.list GET /api/v1/areas/{area}/quality
         quality.days GET /api/v1/areas/{area}/quality/days
         quality.runs GET /api/v1/areas/{area}/quality/runs
         quality.choices GET /api/v1/areas/{area}/quality/choices
         quality.run GET /api/v1/areas/{area}/runs/{run}/quality
+        quality.talk GET /api/v1/areas/{area}/conversations/{conversation}/quality
+        quality_rounds.look POST /api/v1/areas/{area}/quality/rounds/look
+        quality_rounds.start POST /api/v1/areas/{area}/quality/rounds
+        quality_rounds.list GET /api/v1/areas/{area}/quality/rounds
+        quality_rounds.get GET /api/v1/areas/{area}/quality/rounds/{round}
+        quality_rounds.change PATCH /api/v1/areas/{area}/quality/rounds/{round}
+        quality_rounds.delete DELETE /api/v1/areas/{area}/quality/rounds/{round}
+        quality_rounds.runs GET /api/v1/areas/{area}/quality/rounds/{round}/runs
+        quality_rounds.reasons GET /api/v1/areas/{area}/quality/rounds/{round}/reasons
+        quality_rounds.stop POST /api/v1/areas/{area}/quality/rounds/{round}/stop
+        quality_rounds.file GET /api/v1/areas/{area}/quality/rounds/{round}/file
         case_tests.list GET /api/v1/areas/{area}/case-tests
         case_tests.get GET /api/v1/areas/{area}/case-tests/{test}
         releases.list GET /api/v1/areas/{area}/releases
@@ -60,12 +84,23 @@ internal static class Api
         runs.failed GET /api/v1/areas/{area}/runs/failed
         runs.computers GET /api/v1/areas/{area}/runs/{run}/computers
         runs.computer_picture GET /api/v1/areas/{area}/runs/{run}/computers/pictures/{digest}
+        runs.workbenches GET /api/v1/areas/{area}/runs/{run}/workbenches
+        runs.workbench_acts GET /api/v1/areas/{area}/runs/{run}/workbenches/acts
+        runs.workbench_folder GET /api/v1/areas/{area}/runs/{run}/workbenches/folder
+        runs.workbench_file GET /api/v1/areas/{area}/runs/{run}/workbenches/folder/file
+        runs.tries GET /api/v1/areas/{area}/runs/{run}/tries
+        runs.try_now POST /api/v1/areas/{area}/runs/{run}/tries/now
+        runs.stop_tries POST /api/v1/areas/{area}/runs/{run}/tries/stop
         troubles.list GET /api/v1/areas/{area}/troubles
         stops.list GET /api/v1/areas/{area}/stops
         stops.set POST /api/v1/areas/{area}/stops
         stops.lift DELETE /api/v1/areas/{area}/stops/{stop}
         recovery.get GET /api/v1/areas/{area}/recovery
         organization_rules.get GET /api/v1/areas/{area}/organization-rules
+        evidence.get GET /api/v1/areas/{area}/evidence
+        evidence.exceptions GET /api/v1/areas/{area}/evidence/exceptions
+        evidence.changes GET /api/v1/areas/{area}/evidence/changes
+        evidence.files GET /api/v1/areas/{area}/evidence/files
         studio.page GET /api/v1/areas/{area}/studio
         studio.releases GET /api/v1/areas/{area}/studio/releases
         studio.install POST /api/v1/areas/{area}/studio/releases/{digest}/install
@@ -132,6 +167,7 @@ internal static class Api
         knowledge_facts.ask POST /api/v1/areas/{area}/knowledge-bases/{base}/facts/questions
         knowledge_bases.sources GET /api/v1/areas/{area}/knowledge-bases/{base}/sources
         knowledge_bases.add_source POST /api/v1/areas/{area}/knowledge-bases/{base}/sources
+        knowledge_bases.try_page POST /api/v1/areas/{area}/knowledge-bases/{base}/try-page
         knowledge_bases.source GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}
         knowledge_bases.set_source PATCH /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}
         knowledge_bases.delete_source DELETE /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}
@@ -157,6 +193,9 @@ internal static class Api
         settings.changes GET /api/v1/areas/{area}/settings/changes
         settings.get_change GET /api/v1/areas/{area}/settings/changes/{number}
         settings.proposals GET /api/v1/areas/{area}/settings/proposals
+        new_parts.list GET /api/v1/areas/{area}/new-parts
+        new_parts.changes GET /api/v1/areas/{area}/new-parts/changes
+        new_parts.stops GET /api/v1/areas/{area}/new-parts/{part}/stops
         models.list GET /api/v1/areas/{area}/models
         models.places_to_try GET /api/v1/areas/{area}/models/try
         models.catalogue GET /api/v1/areas/{area}/models/catalogue
@@ -215,13 +254,22 @@ internal static class Api
         runs.numbers GET /api/v1/areas/{area}/runs/numbers
         runs.uses GET /api/v1/areas/{area}/runs/uses
         runs.choices GET /api/v1/areas/{area}/runs/choices
+        runs.rows GET /api/v1/areas/{area}/runs/rows
+        run_files.list GET /api/v1/areas/{area}/run-files
+        run_files.make POST /api/v1/areas/{area}/run-files
+        run_files.get GET /api/v1/areas/{area}/run-files/{file}
+        run_files.delete DELETE /api/v1/areas/{area}/run-files/{file}
+        run_files.content GET /api/v1/areas/{area}/run-files/{file}/content
         runs.picture GET /api/v1/areas/{area}/runs/{run}/picture
         runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
+        runs.times GET /api/v1/areas/{area}/runs/{run}/times
+        models.times GET /api/v1/areas/{area}/models/times
         runs.decision GET /api/v1/areas/{area}/runs/{run}/decision
         runs.decision_page GET /api/v1/areas/{area}/runs/{run}/decision/page
         outside_rules.get GET /api/v1/areas/{area}/outside
         webhooks.list GET /api/v1/areas/{area}/webhooks
         webhook_calls.list GET /api/v1/areas/{area}/webhook-calls
+        libraries.get GET /api/v1/areas/{area}/libraries
         telemetry.content GET /api/v1/areas/{area}/telemetry/content
         worker.next POST /api/v1/worker/next
         worker.alive POST /api/v1/worker/calls/{ticket}/alive
@@ -241,6 +289,7 @@ public sealed record MeAreasSees
     [JsonPropertyName("bases")] public bool? Bases { get; init; }
     [JsonPropertyName("alerts")] public bool? Alerts { get; init; }
     [JsonPropertyName("studio")] public bool? Studio { get; init; }
+    [JsonPropertyName("help")] public bool? Help { get; init; }
 }
 
 /// <summary>Of <c>me.get</c>.</summary>
@@ -250,8 +299,9 @@ public sealed record MeAreas
     [JsonPropertyName("name")] public string Name { get; init; } = null!;
     [JsonPropertyName("roles")] public IReadOnlyList<string> Roles { get; init; } = null!;
     [JsonPropertyName("sees")] public MeAreasSees Sees { get; init; } = null!;
-    /// <summary>a2a, alerts, answer_sources, budgets, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, models, organization_rules, outside_index, programs, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web</summary>
+    /// <summary>a2a, alerts, answer_sources, budgets, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, models, organization_rules, outside_index, programs, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench</summary>
     [JsonPropertyName("features")] public IReadOnlyList<string>? Features { get; init; }
+    [JsonPropertyName("isCheck")] public JsonElement? IsCheck { get; init; }
 }
 
 /// <summary>Of <c>me.get</c>.</summary>
@@ -448,6 +498,20 @@ public sealed record StartRequestWebhook
 }
 
 /// <summary>Of <c>runs.start</c>.</summary>
+public sealed record StartRequestTryAgain
+{
+    [JsonPropertyName("times")] public long Times { get; init; }
+    [JsonPropertyName("pause")] public string? Pause { get; init; }
+    [JsonPropertyName("longer")] public bool? Longer { get; init; }
+    [JsonPropertyName("notAfter")] public string? NotAfter { get; init; }
+    /// <summary>system_away, time_up, any</summary>
+    [JsonPropertyName("errors")] public IReadOnlyList<string>? Errors { get; init; }
+    /// <summary>unchanged, from_start, from_failed_step</summary>
+    [JsonPropertyName("begins")] public string? Begins { get; init; }
+    [JsonPropertyName("tellEach")] public bool? TellEach { get; init; }
+}
+
+/// <summary>Of <c>runs.start</c>.</summary>
 public sealed record StartRequest
 {
     [JsonPropertyName("input")] public IReadOnlyDictionary<string, JsonElement> Input { get; init; } = null!;
@@ -456,6 +520,16 @@ public sealed record StartRequest
     [JsonPropertyName("inMyName")] public bool? InMyName { get; init; }
     [JsonPropertyName("trial")] public bool? Trial { get; init; }
     [JsonPropertyName("webhook")] public StartRequestWebhook? Webhook { get; init; }
+    [JsonPropertyName("tryAgain")] public StartRequestTryAgain? TryAgain { get; init; }
+}
+
+/// <summary>Of <c>runs.start</c>.</summary>
+public sealed record StartedWaitsForOwn
+{
+    /// <summary>tokens, runs</summary>
+    [JsonPropertyName("what")] public string What { get; init; } = null!;
+    [JsonPropertyName("limit")] public long Limit { get; init; }
+    [JsonPropertyName("left")] public long Left { get; init; }
 }
 
 /// <summary>Of <c>runs.start</c>.</summary>
@@ -466,10 +540,18 @@ public sealed record StartedWaitsFor
     [JsonPropertyName("package")] public string? Package { get; init; }
     [JsonPropertyName("agent")] public string? Agent { get; init; }
     [JsonPropertyName("unit")] public string? Unit { get; init; }
-    /// <summary>day, week, month</summary>
+    /// <summary>hour, day, week, month, any_60_minutes, any_24_hours, any_7_days</summary>
     [JsonPropertyName("per")] public string Per { get; init; } = null!;
     [JsonPropertyName("until")] public DateTimeOffset Until { get; init; }
     [JsonPropertyName("isHeld")] public bool IsHeld { get; init; }
+    [JsonPropertyName("isClosed")] public JsonElement? IsClosed { get; init; }
+    [JsonPropertyName("isCall")] public JsonElement? IsCall { get; init; }
+    [JsonPropertyName("isSlow")] public JsonElement? IsSlow { get; init; }
+    /// <summary>full, grows</summary>
+    [JsonPropertyName("share")] public string? Share { get; init; }
+    [JsonPropertyName("says")] public string? Says { get; init; }
+    [JsonPropertyName("own")] public StartedWaitsForOwn? Own { get; init; }
+    [JsonPropertyName("seconds")] public long? Seconds { get; init; }
     [JsonPropertyName("message")] public string Message { get; init; } = null!;
 }
 
@@ -954,6 +1036,32 @@ public sealed record RunInfoNames
 }
 
 /// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoKnowledgeDocuments
+{
+    [JsonPropertyName("name")] public string Name { get; init; } = null!;
+    [JsonPropertyName("title")] public string? Title { get; init; }
+    /// <summary>put, remove</summary>
+    [JsonPropertyName("what")] public string What { get; init; } = null!;
+    [JsonPropertyName("wasThere")] public bool WasThere { get; init; }
+    [JsonPropertyName("why")] public string? Why { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoKnowledge
+{
+    [JsonPropertyName("step")] public string Step { get; init; } = null!;
+    [JsonPropertyName("at")] public DateTimeOffset At { get; init; }
+    [JsonPropertyName("base")] public string Base { get; init; } = null!;
+    [JsonPropertyName("baseTitle")] public string? BaseTitle { get; init; }
+    /// <summary>reads, waits, answers, refused, unreadable, replaced, gone</summary>
+    [JsonPropertyName("state")] public string State { get; init; } = null!;
+    [JsonPropertyName("version")] public long? Version { get; init; }
+    [JsonPropertyName("count")] public long Count { get; init; }
+    [JsonPropertyName("documents")] public IReadOnlyList<RunInfoKnowledgeDocuments> Documents { get; init; } = null!;
+    [JsonPropertyName("mayOpen")] public bool MayOpen { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
 public sealed record RunInfoFactsTools
 {
     [JsonPropertyName("id")] public string Id { get; init; } = null!;
@@ -974,6 +1082,15 @@ public sealed record RunInfoFacts
 }
 
 /// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoBudgetOwn
+{
+    /// <summary>tokens, runs</summary>
+    [JsonPropertyName("what")] public string What { get; init; } = null!;
+    [JsonPropertyName("limit")] public long Limit { get; init; }
+    [JsonPropertyName("left")] public long Left { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
 public sealed record RunInfoBudget
 {
     /// <summary>unit, area, package, other_packages, agent, person, access_key</summary>
@@ -981,10 +1098,18 @@ public sealed record RunInfoBudget
     [JsonPropertyName("package")] public string? Package { get; init; }
     [JsonPropertyName("agent")] public string? Agent { get; init; }
     [JsonPropertyName("unit")] public string? Unit { get; init; }
-    /// <summary>day, week, month</summary>
+    /// <summary>hour, day, week, month, any_60_minutes, any_24_hours, any_7_days</summary>
     [JsonPropertyName("per")] public string Per { get; init; } = null!;
     [JsonPropertyName("until")] public DateTimeOffset Until { get; init; }
     [JsonPropertyName("isHeld")] public bool IsHeld { get; init; }
+    [JsonPropertyName("isClosed")] public JsonElement? IsClosed { get; init; }
+    [JsonPropertyName("isCall")] public JsonElement? IsCall { get; init; }
+    [JsonPropertyName("isSlow")] public JsonElement? IsSlow { get; init; }
+    /// <summary>full, grows</summary>
+    [JsonPropertyName("share")] public string? Share { get; init; }
+    [JsonPropertyName("says")] public string? Says { get; init; }
+    [JsonPropertyName("own")] public RunInfoBudgetOwn? Own { get; init; }
+    [JsonPropertyName("seconds")] public long? Seconds { get; init; }
     [JsonPropertyName("message")] public string Message { get; init; } = null!;
 }
 
@@ -1014,6 +1139,7 @@ public sealed record RunInfo
     [JsonPropertyName("goesOnFrom")] public RunInfoGoesOnFrom? GoesOnFrom { get; init; }
     [JsonPropertyName("repeats")] public RunInfoRepeats? Repeats { get; init; }
     [JsonPropertyName("repeatedBy")] public IReadOnlyList<RunInfoRepeatedBy> RepeatedBy { get; init; } = null!;
+    [JsonPropertyName("hasTries")] public bool? HasTries { get; init; }
     [JsonPropertyName("isSettled")] public bool IsSettled { get; init; }
     [JsonPropertyName("events")] public long Events { get; init; }
     [JsonPropertyName("lastEventAt")] public DateTimeOffset? LastEventAt { get; init; }
@@ -1024,6 +1150,7 @@ public sealed record RunInfo
     [JsonPropertyName("hasDecisionRecord")] public bool HasDecisionRecord { get; init; }
     [JsonPropertyName("names")] public RunInfoNames Names { get; init; } = null!;
     [JsonPropertyName("searches")] public IReadOnlyDictionary<string, string>? Searches { get; init; }
+    [JsonPropertyName("knowledge")] public IReadOnlyList<RunInfoKnowledge>? Knowledge { get; init; }
     [JsonPropertyName("facts")] public RunInfoFacts? Facts { get; init; }
     [JsonPropertyName("budget")] public RunInfoBudget? Budget { get; init; }
 }

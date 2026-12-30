@@ -24,7 +24,7 @@ export function endOf({ secret, functionSecrets, eventSecret }: Pick<Listed, 'se
   return ends.length === 0 ? null : Math.min(...ends)
 }
 
-const lacksSecret = ({ secret, functionSecrets }: Pick<Listed, 'secret' | 'functionSecrets'>): boolean => [secret, ...functionSecrets].some((one) => one?.source === 'stored' && one.kept === null)
+const lacksSecret = ({ secret, functionSecrets }: Pick<Listed, 'secret' | 'functionSecrets'>): boolean => [secret, ...functionSecrets].some((one) => (one?.source === 'named' && one.named?.isGiven === false) || (one?.source === 'stored' && one.kept === null))
 
 /** Whole days until then: 0 is today, and less than that is over. */
 export const daysUntil = (end: number, now: number): number => Math.floor((end - now) / DAY)

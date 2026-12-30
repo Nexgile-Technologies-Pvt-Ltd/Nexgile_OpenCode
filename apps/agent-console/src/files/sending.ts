@@ -16,7 +16,7 @@ export interface FileLimits {
 /** Why a file cannot be used. The first group is what the page itself finds, and the second what the Runtime says. */
 export type FileProblem =
   | 'empty' | 'too_large' | 'kind' | 'two_kinds' | 'unreadable' | 'name'
-  | 'virus' | 'changed' | 'not_looked_at' | 'not_taken' | 'lost' | 'used' | 'gone' | 'too_many' | 'full' | 'may_not' | 'way' | 'other'
+  | 'virus' | 'changed' | 'not_looked_at' | 'not_taken' | 'lost' | 'used' | 'gone' | 'too_many' | 'full' | 'runtime_full' | 'may_not' | 'way' | 'other'
 
 export interface SentFile {
   /** Its name in this page. The number that the Runtime gives it comes later. */
@@ -328,7 +328,7 @@ export const isOnItsWay = ({ state }: Pick<SentFile, 'state'>): boolean => state
 
 /** What a look of the Runtime has found, by the word of its API. */
 const WHY: Readonly<Record<string, FileProblem>> = { virus: 'virus', two_kinds: 'two_kinds', changed: 'changed', not_looked_at: 'not_looked_at', not_taken: 'not_taken', lost: 'lost' }
-const REASONS: Readonly<Record<string, FileProblem>> = { file_empty: 'empty', file_too_large: 'too_large', file_name: 'name', file_unknown: 'gone', file_used: 'used', too_many_files: 'too_many', area_full: 'full' }
+const REASONS: Readonly<Record<string, FileProblem>> = { file_empty: 'empty', file_too_large: 'too_large', file_name: 'name', file_unknown: 'gone', file_used: 'used', too_many_files: 'too_many', area_full: 'full', runtime_full: 'runtime_full' }
 
 /** Null: it can pass, so it is tried again. `place`: other bytes are there than the page thought. */
 function problemOf({ status, code, reason }: ApiError): FileProblem | 'place' | null {

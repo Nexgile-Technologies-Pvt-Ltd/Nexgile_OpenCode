@@ -25,7 +25,7 @@ describe('an answer', () => {
     expect(answerIn({ ...seen!, steps: more })).toMatchObject({ text: 'It is paid. [source 1]', by: 'agent', sources: [{ number: 1 }], firstWordMs: 800, waitedMs: 0, tools: [{ key: 'invoice' }], asks: [{ id: 'ask-1' }], files: { 'file-1': 'note.pdf' }, leftOut: 2 })
   })
   test('of a try that nobody has taken yet is empty', () => {
-    expect(answerIn(answer(null).seen!)).toEqual({ text: '', by: 'agent', sources: [], firstWordMs: null, waitedMs: 0, tools: [], asks: [], files: {}, leftOut: 0 })
+    expect(answerIn(answer(null).seen!)).toEqual({ text: '', by: 'agent', sources: [], firstWordMs: null, waitedMs: 0, tools: [], asks: [], files: {}, leftOut: 0, sheets: [] })
   })
   test('has the tools of its helpers too, and of a stopped one no question is open any more', () => {
     const { seen } = answer(talk('Let me'), { one: asked(1, 1, { state: 'stopped' }), more: { state: 'running', endedAt: null, tools: [INVOICE], asks: [question({ type: 'object', properties: {} })] } })

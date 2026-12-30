@@ -2,7 +2,8 @@
  * @nexgile/spec-model: the pure spec model shared by the desktop app, the web app and platform-api
  * (spec types, EARS, flows, the tasks.md format, starter documents, the workflow.json mapping and
  * the agent prompts). `@nexgile/shared/specs` re-exports everything here. The spec grammar is
- * `@nexgile/spec-model/grammar`, the steering front matter `@nexgile/spec-model/steering/front-matter`.
+ * `@nexgile/spec-model/grammar`, the steering front matter `@nexgile/spec-model/steering/front-matter`, and the prompt of the
+ * comparison of code and documents, which only the server needs, `@nexgile/spec-model/agent-jobs-drift`.
  */
 
 export * from './types.ts';
@@ -285,6 +286,7 @@ export {
   type SpecAgentReplyProblem,
   type SpecAgentReplyParse,
   type SpecAgentJobRequest,
+  type SpecAgentThinking,
   type SpecAgentJobError,
   type SpecAgentJobResult,
   LATER_RULE_WINS,
@@ -311,28 +313,5 @@ export {
   type AnalyzeRewriteDropped,
   type CheckItem,
 } from './agent-jobs-checks.ts';
-export {
-  DRIFT_DOCUMENTS,
-  DRIFT_EVIDENCE_MAX_CHARS,
-  DRIFT_EVIDENCE_SHOWN_CHARS,
-  DRIFT_ITEM_VERDICTS,
-  DRIFT_MAX_DIFFERENCES,
-  DRIFT_MAX_ITEMS,
-  DRIFT_MAX_SPEC_UPDATES,
-  DRIFT_MAX_UNEXPECTED,
-  DRIFT_PR_BODY_MAX_CHARS,
-  DRIFT_REASON_MAX_CHARS,
-  DRIFT_REPLY_SHAPE,
-  DRIFT_REPLY_SHAPE_WITH_DIFFERENCES,
-  DRIFT_SECTION_MAX_CHARS,
-  buildDriftCheckPrompt,
-  driftHeadingKey,
-  parseDriftCheckReply,
-  type DriftDifference,
-  type DriftDocument,
-  type DriftItem,
-  type DriftItemVerdict,
-  type DriftVerdict,
-} from './agent-jobs-drift.ts';
 export { specMetaFromWorkflowState, specFlowFromMeta } from './spec-meta.ts';
 export { ORDER_KEY_DIGITS, ORDER_KEY_MAX_CHARS, isOrderKey, keyBetween, spreadKeys } from './order-key.ts';

@@ -2,7 +2,8 @@
 
 import type { Askable } from '@nexgile/agent-spec/asked'
 import type { RunPerson } from '@nexgile/agent-spec/expr'
-import type { DocumentUse, ObjectData } from '@nexgile/agent-spec/schema'
+import type { DocumentUse, ObjectData, Workbench } from '@nexgile/agent-spec/schema'
+import type { SheetKind } from '@nexgile/agent-spec/sheets'
 import type {
   ActionGateway,
   AskedAsHelper,
@@ -10,6 +11,7 @@ import type {
   ContentChecks,
   Decimal,
   DurableContext,
+  FitRules,
   HarmFinding,
   HeldSentences,
   Json,
@@ -26,6 +28,7 @@ import type {
   ToolRef,
 } from '../contracts/index.ts'
 import type { Budgets, SharedBudget } from './budget.ts'
+import type { TopicsByMeaning } from './fitting-step.ts'
 import type { StepHelper } from './helper-step.ts'
 import type { AsksOther } from './other-helper.ts'
 import type { Places } from './places.ts'
@@ -51,8 +54,12 @@ import type { ToolOutcome } from './tool-step.ts'
 import type { StepWrites, WroteFile } from './write-step.ts'
 import type { LookedAt, StepSources } from './sentences-step.ts'
 import type { ReadThing } from './read-here.ts'
+import type { CallRoom } from './room.ts'
+import type { CallsAtWork } from './calls-at-work.ts'
 import type { PictureModels } from '../pictures/index.ts'
 import type { WrittenFiles } from '../written-files/index.ts'
+import type { TalkSheets } from '../sheets/types.ts'
+import type { StoredWorkbenches } from '../workbenches/desk.ts'
 
 /** A read or an action that the agent's file names. */
 export interface StepTool {
@@ -68,6 +75,8 @@ export interface StepTool {
   answersQuestions?: true
   /** As people call it. */
   title?: string
+  /** The connection, as people call it. */
+  place?: string
   /** For a question about tables: what it can be about. The model writes a query over it. */
   asks?: Askable
   /** It can be about the tables in the files of the person too. `taken`: what those are never called, because it means something else in the package. */
@@ -88,6 +97,8 @@ export interface ChatMessage {
   sentAt: string
   /** Who has written it, as the area knows them. Left out: the package does not ask for it, or nothing is known. */
   from?: MessageWriter
+  /** What stands beside the chat, and what the agent may put there (TLK-1). Left out: the package gives it nothing of that. */
+  sheets?: TalkSheets
 }
 export type MessageWriter = { name?: string; email?: string }
 
@@ -131,9 +142,12 @@ export interface StoredSummary {
 }
 
 /** What the step gives in a conversation. */
-/** `by`: the area has written it, and no model (SAF-4). A later answer does not hear of the message that it was for. */
+/**
+ * `by`: the area has written it, and no model (SAF-4). A later answer does not hear of the message that it was for. `why`: that one is about something
+ * else, or says nothing (GRD-5). Left out: it can hurt somebody.
+ */
 /** `held`: whether each of its sentences has a source, when the package wants that (SAF-5). */
-export type ChatAnswer = { text: string; sources: AnswerSource[]; by?: 'area'; held?: HeldInAnswer }
+export type ChatAnswer = { text: string; sources: AnswerSource[]; by?: 'area'; why?: 'off_topic' | 'no_sense'; held?: HeldInAnswer }
 /** `became`: a person has let it go, or has taken sentences out. */
 export type HeldInAnswer = SentenceShare & HeldSentences & { became: 'enough' | 'said' | 'let_go' | 'taken_out'; without: string | null }
 
@@ -174,10 +188,14 @@ export interface AgentStepRequest extends AskedAsHelper {
     memory?: StepMemory
     /** It may write programs to calculate, and how much one of them may use. */
     calculate?: StepCalculate
+    /** It has a computer of its own with a shell. In a step of the kind `workbench` the step gives it the tools in place of this. */
+    workbench?: Workbench
     /** One of its tools gives files, so it may open them. */
     opensFiles?: true
     /** It may write files into the case. */
     writes?: StepWrites
+    /** What it may put beside a chat. */
+    sheets?: readonly SheetKind[]
     /** Every sentence of its answer needs a source. Left out: nobody looks. */
     sources?: StepSources
     /** The agents that it may ask, and how many of them work side by side. */
@@ -217,6 +235,8 @@ export interface AgentStepRequest extends AskedAsHelper {
   documents: readonly SourceText[]
   /** The files that the input names. Their text stands below it, and is read when the step begins. */
   files: readonly InputFile[]
+  /** They lie on a workbench too, which the step has begun for its agent. */
+  onBench?: true
   /** What the input and the documents rest on. */
   observationIds: readonly string[]
   /** Who has seen which of them before the agent, as in `ActionRequest`. */
@@ -236,6 +256,10 @@ export interface AgentStepRequest extends AskedAsHelper {
   waitsForRepair?: readonly ToRepair[]
   /** What a person let through already for this run, before it began. */
   allowed?: readonly ContentAllowed[]
+  /** What the text of the person has to be before the agent works on it (GRD-5). Left out: anything. A helper has none, because an agent has written to it. */
+  fit?: FitRules
+  /** It was looked at before, and only this part of it is for the agent. */
+  onlyPart?: { topics: readonly string[]; says: string }
   /** A person waits for the answer at this moment: they hear early that a model does not answer. */
   isWatched?: boolean
   /** Reads the answer in a conversation while the model writes it, and hears of the tools, also of those of a helper. Left out: nobody does. */
@@ -288,6 +312,9 @@ export interface StepPart {
   last: string
 }
 
+/** What an agent with a workbench needs of `StoredWorkbenches`. */
+export type WorkbenchesOfAgent = Pick<StoredWorkbenches, 'whyNot' | 'act' | 'end'>
+
 /** A tool that a step gives its agent. What it does, the step itself keeps in its durable steps, under `key`. */
 export interface OwnTool {
   /** Under another name when the package has a tool that is called so. */
@@ -295,6 +322,8 @@ export interface OwnTool {
   title: string
   description: string
   input: JsonObject
+  /** What it gives is what a program of the agent has worked out, and no system has said it. Left out: it is read, as a page is. */
+  gives?: 'read' | 'calculation'
   /** Rejects when the step cannot go on at all. */
   call(key: string, input: JsonObject): Promise<OwnOutcome>
 }
@@ -326,16 +355,24 @@ export interface AgentStepServices {
   /** Who may change what in a case. An agent hands its right over to a helper for one call. */
   rights: Pick<WriteRights, 'give' | 'takeBack'>
   budgets: Budgets
+  /** The budgets of the area that are asked before each call of a model. Left out: none is. */
+  room?: CallRoom
+  /** Keeps each call of a model while it is on its way, so that a run that is canceled in its middle does not lose it. Left out: nobody does. */
+  callsAtWork?: CallsAtWork
   /** What people have said about approved sources that disagree. */
   sources: SourceAnswers
   /** The files that people gave with an answer in this case. */
   files: CaseFiles
   /** The same files as pictures, for a model that can see. Without it, and in an area that does not allow it, an agent reads only their text. */
   pictures?: CasePictures
+  /** Says by meaning to which topics a text belongs, for an area without a model `judge`. Left out: nobody can. */
+  topicsByMeaning?: TopicsByMeaning
   /** What agents remember from one case for the next one. */
   memory: AgentMemory
   /** The folder, the box and the place for the files of the programs that an agent writes. Left out: no program runs, and the model hears it. */
   calculations?: Calculations
+  /** For an agent with a computer of its own (TOL-4). Left out: its steps fail before a model is asked. */
+  workbenches?: WorkbenchesOfAgent
   /** The sealed boxes, for the programs of skills. Without them such a program can be read, and does not run. */
   code?: CodeDesk
   /** Makes the files that an agent writes, and keeps them for the case. Left out: none is written, and the model hears it. */
@@ -348,7 +385,7 @@ export interface AgentStepServices {
 
 export type AgentStepFailure =
   | LimitCode
-  | Exclude<ModelFailure, 'too_long' | 'stopped'>
+  | Exclude<ModelFailure, 'too_long' | 'stopped' | 'canceled'>
   /** The provider could not answer, also not after several tries over some minutes. Only of a step that does not wait for it (`waitsForModel`). */
   | 'model_unavailable'
   /** The messages are longer than the model can read. */
@@ -371,6 +408,14 @@ export type AgentStepFailure =
   | 'in_circles'
   /** Too few sentences of the answer have a source, and no person has let it go on (SAF-5). */
   | 'not_sourced'
+  /** What came in belongs to none of the topics that the agent speaks about (GRD-5). Its model was not asked. */
+  | 'off_topic'
+  /** By what came in nobody means anything: random letters, the same again and again (GRD-5). No model was asked. */
+  | 'no_sense'
+  /** The agent has a workbench, and here is none: the settings do not turn it on, no service makes its box, or the area does not allow what it would reach (TOL-4). */
+  | 'no_workbench'
+  /** The data of the case was deleted while the agent worked with it. */
+  | 'data_deleted'
   /** The time of the run was over. What was under way came to its end. */
   | 'overdue'
 
@@ -396,5 +441,6 @@ export type AgentStepResult = {
   | { kind: 'done'; output: Json; sentences?: LookedAt }
   /** `attemptId` is set for `action_unknown`. */
   /** `harms`: what can hurt people in the messages, when the area did not let them go to a model for that. */
-  | { kind: 'failed'; code: AgentStepFailure; message: string; attemptId: string | null; harms?: readonly HarmFinding[] }
+  /** `says`: with `off_topic` and `no_sense`, what whoever has written the text reads in place of an answer. Left out: that it was not taken. */
+  | { kind: 'failed'; code: AgentStepFailure; message: string; attemptId: string | null; harms?: readonly HarmFinding[]; says?: string }
 )

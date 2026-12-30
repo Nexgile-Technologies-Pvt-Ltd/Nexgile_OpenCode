@@ -36,7 +36,8 @@ describe('what an area can say about an address', () => {
     ['events of a system that does not say their name', { sign: { form: 'basic', user: 'shop' }, take: ['a'] }, /^event: is missing/],
     ['a larger message than is possible', { most: { kilobytes: 9_999 } }, /^most\.kilobytes: /],
     ['kept for longer than two weeks', { keepDays: 15 }, /^keepDays: /],
-    ['a secret', { secret: 'x' }, /^: /],
+    ['a secret itself', { secret: 'x' }, /^secret: is a secret, so it does not stand here/],
+    ['a secret of a name that no secret has', { secret: { named: 'Shop key' } }, /^secret\.named: is not the name of a secret/],
   ]
   test.each(WRONG)('%s', (_, value, message) => expect(problems(value)[0]).toMatch(message))
 

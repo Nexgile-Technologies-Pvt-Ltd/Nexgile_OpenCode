@@ -21,6 +21,14 @@ export function valuesOf(call: Pick<AppCall, 'action' | 'values'>, { input: sche
   return { ...fittedValues(call, schema, { ok: true, value: { ...others, [group]: {} } }, bad), [group]: ofCompany }
 }
 
+/** Whether a call names this field, whatever else it lacks. */
+export function isGiven(call: Pick<AppCall, 'action' | 'values'>, { input: schema }: Pick<ActionDescription, 'input'>, input: JsonObject, field: string): boolean {
+  const { [field]: value } = valuesFor(call, Object.keys(input), { input: schema })
+  if (value === undefined) return false
+  const filled = fillFromInput({ [field]: value }, input, { person: null })
+  return !filled.ok || ((filled.value as JsonObject)[field] ?? null) !== null
+}
+
 /** A field that may be null and is null in the input stays: "empty this" is another thing than "say nothing about it". */
 function withEmpty(all: Filled, values: Readonly<Record<string, Json>>, { properties }: ObjectData, input: JsonObject): Filled {
   if (!all.ok) return all
@@ -52,8 +60,10 @@ function possible(schema: DataSchema | undefined, value: unknown): string {
   const isTooLong = schema?.type === 'string' && schema.maxLength !== undefined && String(value).length > schema.maxLength
   if (schema?.type === 'string' && schema.format && !isTooLong && Object.hasOwn(FORMS, schema.format)) return `has to be ${FORMS[schema.format as keyof typeof FORMS]}`
   if (schema?.type === 'string' && schema.enum) return `has to be one of ${schema.enum.slice(0, 20).map((one) => `"${one}"`).join(', ')}`
-  if (schema?.type === 'string' && schema.maxLength !== undefined) return `${other}. It can have at most ${schema.maxLength} characters`
-  if (schema?.type === 'array' && schema.maxItems !== undefined) return `${other}. It can have at most ${schema.maxItems} entries`
+  const [size, least, most, one, things] =
+    schema?.type === 'string' ? [String(value).length, schema.minLength, schema.maxLength, 'character', 'characters'] : schema?.type === 'array' && Array.isArray(value) ? [value.length, schema.minItems, schema.maxItems, 'entry', 'entries'] : [0]
+  if (least !== undefined && size < least) return `${other}. It has to have at least ${least} ${least === 1 ? one : things}`
+  if (most !== undefined && size > most) return `${other}. It can have at most ${most} ${things}`
   return other
 }
 

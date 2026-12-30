@@ -1,0 +1,17 @@
+{
+  "Approvals": [
+    ["Amount of the invoice", "How many approve", "Who approves", "Since"],
+    ["up to 5000 euros", 1, "the person who ordered", "January 2025"],
+    ["up to 40000 euros", 2, "the person who ordered, the manager", "January 2025"],
+    ["above that", 3, "the person who ordered, the manager, the managing director", "January 2025"]
+  ],
+  "Cost centres": [
+    ["Number", "Name", "Place", "Also approves"],
+    [1000, "Production Norrin", "Norrin", ""],
+    [1100, "Production Velmark", "Velmark", ""],
+    [2000, "Sales", "Norrin", ""],
+    [3000, "Finance", "Norrin", ""],
+    [4100, "Research", "Norrin", "the head of research, whatever the amount"],
+    [5000, "Buildings", "Velmark", ""]
+  ]
+}

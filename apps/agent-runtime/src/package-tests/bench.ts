@@ -6,9 +6,10 @@
  */
 import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import { fillKept } from '@nexgile/agent-runtime/kept-values'
-import type { ModelClient } from '@nexgile/agent-runtime/contracts'
+import type { Benches, JsonObject, ModelClient } from '@nexgile/agent-runtime/contracts'
 import type { AroundCalls } from '@nexgile/agent-runtime/gateway'
 import { settingsAt } from '@nexgile/agent-runtime/connectors'
+import type { GitSettings } from '@nexgile/agent-runtime/connectors/git'
 import type { FollowTimes } from '@nexgile/agent-runtime/connectors/a2a'
 import { ANSWERS_OF_THE_TEST, type Bench, CannotTest, givenKept, type GivenFiles, type Judge, type JudgingPrices, modelJudge, OtherAnswers, type OtherInTest, RECORDED_AS, recordedConnections, RecordedSystems, type ReleaseBench, type Room } from '@nexgile/agent-runtime/evals'
 import { connectionsIn, modelsOfLevels, pricesFor, reportValuesOf } from '@nexgile/agent-runtime/models'
@@ -19,7 +20,7 @@ import { giveRole, putApprovedPage, putConnection, putPerson, sha256, usedBy } f
 import { functionsOf, withSystem } from '@nexgile/agent-runtime/workers'
 import { madeUpRows } from '@nexgile/agent-spec/own-tables'
 import type { LevelsPart } from '@nexgile/agent-spec/test-report'
-import { type AgentPackage, durationMs, type PackageTest, pathText, readPart, startSchemaOf, type TestDocument, TestPagesSchema, type TestStoredFile } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, durationMs, type PackageTest, pathText, readPart, startSchemaOf, type TestDocument, TestPagesSchema, type TestRepository, TestRepositoriesSchema, type TestStoredFile } from '@nexgile/agent-spec/schema'
 import type { ConnectionSettings } from '../connectors-part.ts'
 import { enginePart } from '../engine-part.ts'
 import { hasFeature } from '../features.ts'
@@ -33,6 +34,7 @@ import { basesOf, furnishBase, type TestBase } from './bases.ts'
 import { type Shelf, TestDocuments } from './documents.ts'
 import { OneWait } from './one-wait.ts'
 import { TestPages } from './pages.ts'
+import { TestRepositories } from './repositories.ts'
 import { type Tested, TestReleases, throwawayKey, type TestKey } from './release.ts'
 import { openRunsOf, ProgramRoom } from './room.ts'
 import { isShared, openSystems } from './systems.ts'
@@ -46,11 +48,15 @@ export interface ProgramBenchOptions extends Pick<ProgramOptions, 'log' | 'env' 
   workers?: TestWorkers | null
   /** Other packages whose flows and agents the tested ones may use, by their names. Without one, a test answers itself in its place. */
   others?: ReadonlyMap<string, AgentPackage>
+  /** How long the end of a test may take, once it is over. */
+  endRunsMs?: number
   /** Around every model that this program asks, such as the limit of money of a round (QUA-4). */
   around?(client: ModelClient): ModelClient
 }
 
 const ROOMS = 100
+/** Usually a moment. */
+const END_RUNS_MS = 30_000
 /** A made-up system gets links to files as the real one does, whatever the area allows. */
 const LINK_MINUTES = 10
 /** A test that says what time it is begins at most so much later, and later by what the start of the program took. */
@@ -149,14 +155,28 @@ async function endRuns({ store, workflows }: Runtime, areaId: string): Promise<v
   for (const { id, parentRunId } of open) await workflows.cancel({ areaId, runId: id, parentRunId, reason: 'The test is over.' })
 }
 
+/**
+ * The engine cancels a run as soon as its database is there, and waits for it without a limit (#1764). Until then the room would stay open, and
+ * the time of all others stand still. After the limit it goes on doing so by itself: nothing begins in an area whose test is over.
+ */
+async function inTime(ending: Promise<void>, ms: number): Promise<void> {
+  const late = Promise.withResolvers<never>()
+  const timer = setTimeout(() => late.reject(new Error(`its runs were not ended within ${Math.round(ms / 1000)} seconds, as when the database is away`)), ms)
+  try {
+    await Promise.race([ending, late.promise])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /** The parts without which nothing is missing in a test. What is due in the inbox is done by each room itself, at the moment when it is. */
-const partsOf = (base: PartsBase): Part[] => [releasesPart(base), base.actions, base.workers, enginePart(base.engine, base.clock), base.stopKeeper, base.otherAgents, base.startKeeper]
+const partsOf = (base: PartsBase): Part[] => [releasesPart(base), base.actions, base.workers, enginePart(base.engine, base.clock), base.stopKeeper, base.otherAgents, base.startKeeper, ...(base.knowledge ? [base.knowledge] : [])]
 
 /** The time of a test jumps from look to look, so a task that is never finished is given up after few of them. */
 const TASKS_IN_TESTS: Partial<FollowTimes> = { roundMs: 200, pausesMs: [5_000, 60_000, 3_600_000, 43_200_000] }
 
 /** What stands in the test itself: nothing is asked of the system behind such a connection. */
-const IN_TEST: ReadonlySet<string> = new Set(['sftp', 'sharepoint', 'web'])
+const IN_TEST: ReadonlySet<string> = new Set(['git', 'sftp', 'sharepoint', 'web'])
 
 /** Tests need an own database and a mode in which nobody works. The answer is the area whose connections and models they get. */
 export function areaIn({ development, areas }: Settings): AreaSettings {
@@ -169,12 +189,22 @@ export function areaIn({ development, areas }: Settings): AreaSettings {
   return area
 }
 
-/** The program closes every area that its settings do not name, and its engine goes on with every run that it finds. */
-async function assertDatabaseForTests({ database: { ownerUrl } }: Settings): Promise<void> {
-  if (!ownerUrl) return
-  const others = (await usedBy(ownerUrl)).areas.filter(({ id }) => !id.startsWith(AREAS))
-  if (others.length > 0) throw new SettingsError([{ field: 'database', message: `belongs to a Runtime with the area ${JSON.stringify(others[0]!.id)}. Tests take a database of their own` }])
+/**
+ * The program closes every area that its settings do not name, and its engine goes on with every run that it finds. So the database has to be one for
+ * tests. The answer: the areas of tests that are over and whose runs could not be ended. No program starts without them.
+ */
+async function areasLeftIn({ database: { ownerUrl } }: Settings): Promise<string[]> {
+  if (!ownerUrl) return []
+  const { areas } = await usedBy(ownerUrl)
+  const other = areas.find(({ id }) => !id.startsWith(AREAS))
+  if (other) throw new SettingsError([{ field: 'database', message: `belongs to a Runtime with the area ${JSON.stringify(other.id)}. Tests take a database of their own` }])
+  return areas.flatMap(({ id, isAtWork }) => (isAtWork ? [id] : []))
 }
+
+/** The boxes of the area do the work, as a script of the package is tested in them. What a command sends to a site would be done outside, so none is reached. */
+const reachingNothing = (benches: Benches): Benches => ({
+  open: (call, signal) => benches.open({ ...call, sites: [] }, signal), ask: (...asked) => benches.ask(...asked), net: (...asked) => benches.net(...asked), close: (id) => benches.close(id),
+})
 
 export class ProgramBench implements Bench {
   /** The models of the area, for whoever judges or plays beside the agents. A request names no area. */
@@ -192,6 +222,7 @@ export class ProgramBench implements Bench {
   private readonly connections: ConnectionSettings[]
   private readonly documents = new TestDocuments()
   private readonly pages = new TestPages()
+  private readonly repositories = new TestRepositories()
   private running: Running | null = null
   private key: Promise<{ key: TestKey; releases: TestReleases }> | null = null
   /** Of the rooms that are open, by their areas. */
@@ -240,13 +271,13 @@ export class ProgramBench implements Bench {
     return found ? found.test !== undefined : null
   }
 
-  /** The connections to documents and to the web. The settings of the area need not know one: then nobody has a SharePoint here, and tests run all the same. */
+  /** The connections to documents, to the web and to repositories. The settings of the area need not know one: then nobody has a SharePoint here, and tests run all the same. */
   private shelfNames(pkg: AgentPackage): string[] {
     const known = new Map(this.area.connections.map(({ name, kind }) => [name, kind]))
     return Object.entries(pkg.connections?.connections ?? {}).flatMap(([name, { kind }]) => (IN_TEST.has(kind) && (known.get(name) ?? kind) === kind ? [name] : []))
   }
 
-  /** The documents and the pages that the test names, one shelf for each connection to them. */
+  /** The documents, the pages and the repositories that the test names, one shelf for each connection to them. */
   private shelvesOf(pkg: AgentPackage, { start = {} }: PackageTest, areaId: string, now: () => Date): Map<string, Shelf> {
     const read = <T>(connection: string, what: string, schema: Parameters<typeof readPart<T>>[0], nothing: unknown = []): T => {
       const given = readPart(schema, start[connection] ?? nothing)
@@ -259,13 +290,25 @@ export class ProgramBench implements Bench {
       const { kind, sites } = pkg.connections!.connections[connection]!
       if (kind === 'web') {
         const pages = read(connection, 'pages', TestPagesSchema)
-        return [connection, () => this.pages.shelf({ areaId, connection, pages, sites })]
+        return [connection, () => this.pages.shelf({ areaId, connection, pages, sites, programs: this.forPrograms(connection) })]
+      }
+      if (kind === 'git') {
+        const { repositories } = start[connection] === undefined ? { repositories: [] } : read<{ repositories: TestRepository[] }>(connection, 'repositories', TestRepositoriesSchema)
+        const settings = this.area.connections.find(({ name }) => name === connection)?.settings as Partial<GitSettings> | undefined
+        return [connection, () => this.repositories.shelf({ areaId, connection, repositories, settings, now })]
       }
       const nothing = kind === 'sftp' ? { files: [] } : []
       const holds = read<TestDocument[] | { documents?: TestDocument[]; files?: TestStoredFile[] }>(connection, kind === 'sftp' ? 'files' : 'documents', startSchemaOf(kind, start[connection] ?? nothing) as Parameters<typeof readPart<TestDocument[] | { documents?: TestDocument[]; files?: TestStoredFile[] }>>[0], nothing)
       return [connection, () => this.documents.shelf({ areaId, connection, kind: kind as 'sftp' | 'sharepoint', ...(Array.isArray(holds) ? { documents: holds } : holds), sites: sitesOf(connection), now })]
     })
     return new Map(shelves.map(([connection, open]) => [connection, open()]))
+  }
+
+  /** What a workbench gets in a test: the packages come from where the area has them, and nothing says how somebody signs in there. Null: the area has no workbenches. */
+  private forPrograms(connection: string): { packages?: JsonObject } | null {
+    if (!this.area.features.includes('workbench')) return null
+    const given = this.area.connections.find(({ name }) => name === connection)?.settings.packages as Record<string, JsonObject> | undefined
+    return given ? { packages: Object.fromEntries(Object.entries(given).map(([from, { login: _, ...mirror }]) => [from, mirror])) } : {}
   }
 
   /** The first model of a role here. Null: the area has none. */
@@ -348,7 +391,7 @@ export class ProgramBench implements Bench {
           close: async () => {
             this.over.add(areaId)
             try {
-              await endRuns(runtime, areaId).finally(() => workers?.close()).finally(() => systems.close())
+              await inTime(endRuns(runtime, areaId), this.options.endRunsMs ?? END_RUNS_MS).finally(() => workers?.close()).finally(() => systems.close())
             } finally {
               this.writes.delete(areaId)
               leave()
@@ -467,15 +510,17 @@ export class ProgramBench implements Bench {
   }
 
   private async programAt(at: Date | null, waitForDatabaseMs: number): Promise<Running> {
-    const { rooms = ROOMS, workers, around: _, ...options } = this.options
+    const { rooms = ROOMS, workers, endRunsMs: _ms, around: _, ...options } = this.options
     const { settings, area } = this
     const areas = Array.from({ length: rooms + 1 }, () => `${this.prefix}${++this.areas}`)
     const [judgeArea, ...free] = areas as [string, ...string[]]
     const clock = new TestClock(at ?? undefined)
     const began = clock.now().getTime()
-    await assertDatabaseForTests(settings)
+    const left = await areasLeftIn(settings)
+    for (const id of left) this.over.add(id)
+    areas.push(...left)
     // a test can talk with an agent and begin with a file, and says what stands in a knowledge base and in the tables, whatever the area itself has. A script fails by itself where there is no box
-    const features = [...new Set([...area.features, 'chat' as const, 'files' as const, 'knowledge' as const, 'knowledge_facts' as const, 'sealed_box' as const, 'web' as const, 'flows' as const, 'questions' as const])]
+    const features = [...new Set([...area.features, 'chat' as const, 'connections' as const, 'files' as const, 'knowledge' as const, 'knowledge_facts' as const, 'sealed_box' as const, 'web' as const, 'flows' as const, 'questions' as const])]
     const own: Settings = {
       ...settings,
       listen: { host: '127.0.0.1', port: 0 },
@@ -487,8 +532,9 @@ export class ProgramBench implements Bench {
       models: { ...settings.models, areas: Object.fromEntries(areas.map((id) => [id, settings.models.areas[area.id] ?? {}])), areaConnections: Object.fromEntries(areas.map((id) => [id, settings.models.areaConnections?.[area.id] ?? {}])) },
       areas: areas.map((id) => ({ ...area, id, name: id, features, connections: this.connections, files: { ...area.files, linkMinutes: area.files.linkMinutes ?? LINK_MINUTES }, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
     }
-    const program = await startProgram(own, { ...options, waitForDatabaseMs, pictureModels: new MadeUpPictures(), computers: this.pages.computers, connectionsIn: 'database', clock, insteadOf: (id, name, connector) => this.shelves.get(id)?.get(name)?.around?.(connector) ?? connector, aroundCalls: this.aroundCalls, addressNow: () => `${this.running!.program.url}${settings.address.path}`, aroundFunctions: this.aroundFunctions, aroundRuns: this.aroundRuns, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, followTimes: TASKS_IN_TESTS, documentsFetch: this.documents.fetch, web: this.pages.web, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
+    const program = await startProgram(own, { ...options, waitForDatabaseMs, pictureModels: new MadeUpPictures(), computers: this.pages.computers, aroundBenches: reachingNothing, connectionsIn: 'database', clock, insteadOf: (id, name, connector) => this.shelves.get(id)?.get(name)?.around?.(connector) ?? connector, aroundCalls: this.aroundCalls, addressNow: () => `${this.running!.program.url}${settings.address.path}`, aroundFunctions: this.aroundFunctions, aroundRuns: this.aroundRuns, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, followTimes: TASKS_IN_TESTS, documentsFetch: this.documents.fetch, web: this.pages.web, git: { serverFor: this.repositories.serverFor }, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
     const { store, record, engine, content, log, outside } = program.runtime
+    for (const id of left) inTime(endRuns(program.runtime, id), this.options.endRunsMs ?? END_RUNS_MS).catch(() => {})
     return { program, judgeArea, free, startMs: clock.now().getTime() - began, people: new Map(), inbox: new InboxClockwork({ store, record, engine, content, clock, log, outside: outside.parts }, { mail: null }), time: new SharedTime(clock, () => (engine.clockWasSet(), workers?.timeWentOn())) }
   }
 
@@ -531,6 +577,7 @@ export class ProgramBench implements Bench {
     return {
       highestCost: (request) => client.highestCost(request),
       ...(client.takesPictures && { takesPictures: (request) => client.takesPictures!(request) }),
+      ...(client.hasModel && { hasModel: (request) => client.hasModel!(request) }),
       ...(client.levelsFor && { levelsFor: (request) => client.levelsFor!(request) }),
       call: async (request, signal, watch) => {
         // a run that is still open would hear so from its tools, and ask what to do now

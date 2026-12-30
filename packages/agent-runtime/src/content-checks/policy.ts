@@ -3,7 +3,7 @@
  * or not known gets the value of `DEFAULT_CONTENT_POLICY`, which is the careful one. The rules of an organisation have the same form.
  */
 
-import { MARK_RULES, type MarkRule, OUTSIDE_FAILS, type OutsideFails, SHAPES_FOR_PEOPLE, type SourcesRule, sourcesRuleOf, TOPIC_RULES, type TopicRule, USUAL_TOPIC_PLACES } from '@nexgile/agent-spec/content-rules'
+import { AllowedTopicSchema, FIT_AWAY, FIT_RULES, type FitWords, LanguageKey, MARK_RULES, type MarkRule, type OnlyTopics, onlyTopicsOf, OUTSIDE_FAILS, type OutsideFails, SenseLeastSchema, type SenseRule, senseRuleOf, SEVERAL_TOPICS, SHAPES_FOR_PEOPLE, type SourcesRule, sourcesRuleOf, SURENESS, TOPIC_RULES, type TopicRule, USUAL_TOPIC_PLACES } from '@nexgile/agent-spec/content-rules'
 import { BELOW, LeastSchema } from '@nexgile/agent-spec/schema'
 import { CONTENT_MEANINGS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS, type ContentPlace, type ContentRule, type ContentShape, type HarmRule, type OrderMark } from '../contracts/index.ts'
 import { type HarmPolicy, looksForHarm, parseHarmPolicy } from './harm/rules.ts'
@@ -30,12 +30,18 @@ export interface ContentPolicy {
   readable: readonly string[]
   /** Whoever decides about an approval or answers a question reads the true values of these kinds, and no signs. */
   shownToPeople: readonly ContentShape[]
+  /** What a rule hides of these kinds is kept nowhere, not encrypted either: the sign stays, and nobody can put the value back. */
+  notKept: readonly ContentShape[]
   /** Hate, threats, sexual content and self-harm. Null: nobody looks for them. */
   harm: HarmPolicy | null
   /** What follows when an outside check cannot be reached or takes too long. */
   outsideCheckFails: OutsideFails
   /** Every sentence of an answer needs a source, whatever the agent says of itself (SAF-5). Null: that is for each agent to say. */
   sources: SourcesRule | null
+  /** What the agents speak about (GRD-5): a text of a person has to belong to a topic of each list. Empty: about everything. */
+  onlyTopics: readonly OnlyTopics[]
+  /** What becomes of a text by which nobody means anything (GRD-5). Null: nobody looks. */
+  sense: SenseRule | null
 }
 
 /**
@@ -55,8 +61,11 @@ export const DEFAULT_CONTENT_POLICY: ContentPolicy = {
   readable: [],
   harm: null,
   shownToPeople: SHOWN_AT_FIRST,
+  notKept: [],
   outsideCheckFails: 'approval',
   sources: null,
+  onlyTopics: [],
+  sense: null,
 }
 
 /** What the rules of an organisation leave to its areas: everything that they do not name (SAF-1). */
@@ -67,6 +76,9 @@ export const NOTHING_ASKED: ContentPolicy = {
   marks: { speaks_to_model: 'note', invisible_characters: 'note', unseen_text: 'note', coded_part: 'note', foreign_sign: 'note' },
   outsideCheckFails: 'note',
 }
+
+/** The kinds of which the area keeps only the sign. One that it does nothing with, anywhere, stands in its texts as it came. */
+export const kindsNotKept = ({ notKept, places }: ContentPolicy): ContentShape[] => notKept.filter((kind) => CONTENT_PLACES.some((place) => places[place][kind] !== 'let_through' && places[place][kind] !== 'note'))
 
 /** Whether a text of the area is looked at for what can hurt people, somewhere. */
 export const asksForHarm = ({ harm }: ContentPolicy): boolean => CONTENT_PLACES.some((place) => looksForHarm(harm, place))
@@ -127,9 +139,36 @@ export function parseContentPolicy(stored: unknown, otherwise: Pick<ContentPolic
     readable: list(own(stored, 'readable')).filter((entry) => typeof entry === 'string'),
     harm: parseHarmPolicy(own(stored, 'harm')),
     shownToPeople: own(stored, 'shownToPeople') === undefined ? SHOWN_AT_FIRST : SHAPES_FOR_PEOPLE.filter((kind) => list(own(stored, 'shownToPeople')).includes(kind)),
+    notKept: CONTENT_SHAPES.filter((kind) => list(own(stored, 'notKept')).includes(kind)),
     outsideCheckFails: pick(own(stored, 'outsideCheckFails'), OUTSIDE_FAILS, otherwise.outsideCheckFails),
     sources: sourcesIn(own(stored, 'sources')),
+    onlyTopics: (Array.isArray(own(stored, 'onlyTopics')) ? list(own(stored, 'onlyTopics')) : [own(stored, 'onlyTopics')]).flatMap(onlyTopicsIn),
+    sense: senseIn(own(stored, 'sense')),
   }
+}
+
+/** The same for the topics: one that cannot be read lets nothing through, and the others stay. */
+function onlyTopicsIn(value: unknown): OnlyTopics[] {
+  if (value === undefined || value === null) return []
+  const topics = list(own(value, 'topics')).flatMap((topic) => {
+    const read = AllowedTopicSchema.safeParse(topic)
+    return read.success ? [read.data] : []
+  })
+  const one = <T extends string>(name: string, known: readonly T[]): { [key: string]: T } => {
+    const found = known.find((word) => word === own(value, name))
+    return found === undefined ? {} : { [name]: found }
+  }
+  return [onlyTopicsOf({ topics, ...one('sure', SURENESS), ...one('several', SEVERAL_TOPICS), ...one('then', FIT_RULES), ...one('away', FIT_AWAY), ...saysIn(value) })]
+}
+function senseIn(value: unknown): SenseRule | null {
+  if (value === undefined || value === null) return null
+  const [least, then] = [SenseLeastSchema.safeParse(own(value, 'least')), FIT_RULES.find((one) => one === own(value, 'then'))]
+  return senseRuleOf({ ...(least.success && { least: least.data }), ...(then && { then }), ...saysIn(value) })
+}
+function saysIn(value: unknown): { says?: FitWords } {
+  const says = own(value, 'says')
+  const texts = typeof says === 'string' ? { any: says } : Object.fromEntries(Object.entries(record(says)).filter(([language, text]) => LanguageKey.safeParse(language).success && typeof text === 'string' && text.trim() !== ''))
+  return Object.keys(texts).length === 0 ? {} : { says: texts as FitWords }
 }
 
 /** One that is there asks, also when a part of it cannot be read: then with the usual word. */

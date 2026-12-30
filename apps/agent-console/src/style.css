@@ -7,6 +7,7 @@
 @import "@nexgile/ui/styles/forced-colors.css";
 @source "./**/*.{ts,tsx}";
 @source "../../../packages/agent-picture/src/page/*.{ts,tsx}";
+@source "../../../packages/agent-picture/src/sheets/*.tsx";
 @source "../../../packages/ui/src/components/figures/*.tsx";
 @source "../../../packages/ui/src/components/tour/*.tsx";
 

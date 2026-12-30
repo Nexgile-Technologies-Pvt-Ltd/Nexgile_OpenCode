@@ -10,28 +10,66 @@
  * Each feature shows its unread comment threads for the person (a dot with the count) and, under it, the specs that
  * change it, open ones first, each with its state and unread threads. The page or rail owns the nodes and the move
  * request (`onMove`): it moves the row at once and puts it back when the server refuses.
+ *
+ * BIG-1: a long tree (`LONG_TREE`) opens with its first level only and says how many features stand below each, and of many rows
+ * only those in view are drawn. What a person opened and closed stays so in this tab, also after another page.
  */
-import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import { LineSearch } from '../components/ListSearch'
-import { ChevronDown, ChevronRight, FileText, Keyboard } from 'lucide-react'
+import { ChevronDown, ChevronRight, FileText, Keyboard, PanelRight } from 'lucide-react'
 import { FEATURE_TREE_MAX_DEPTH, type FeatureTreeNode, type MoveFeatureBody } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
+import { formatNumber } from '../../format'
+import { usePrinting } from '../../printing'
 import { nameProps } from '../../shell/display'
 import { navigateShell } from '../../shell/router'
+import { useListInPage } from '../components/long-list'
 import { ShellLink } from '../components/parts'
 import { SuggestionsMark } from '../components/SuggestionsMark'
 import { featurePath, specPath } from '../paths'
 import { RetireMark } from '../retirement/RetiredFeatures'
 import { useVersionTimes } from '../versions/parts'
+import { eachRow, withRow } from '../views/model/grid-nav'
 import { featureFile } from './model'
-import { applyMove, dropMove, dropZoneAt, featureKey, placeOf, shownInTree, treeKey, visibleRows, type DropZone, type FeatureView, type MovePlan, type MoveRefusal, type PlacedFeature, type TreeRow } from './tree-model'
+import { applyMove, closedAtFirst, countsBelow, dropMove, dropZoneAt, featureKey, LONG_TREE, placeOf, shownInTree, treeKey, visibleRows, type DropZone, type FeatureView, type MovePlan, type MoveRefusal, type PlacedFeature, type RowsView, type TreeRow } from './tree-model'
+
+/** Of more rows only those in view are drawn. */
+export const TREE_ROWS_AT_ONCE = 200
+/** A row of one line, before it is measured. */
+const ROW_HEIGHT = 36
+const DENSE_ROW_HEIGHT = 25
+
+/** What the person closed in the tree of each project, in this tab. */
+const closedIn = new Map<string, ReadonlySet<string>>()
 
 export type MoveOutcome = { ok: true } | { ok: false; message: string }
 
+/** EAS-1: what a row says in the calm list of features (`in-depth/`), in place of the file and the time. */
+export interface RowsInDepth {
+  /** The features that the title and the filters ask for; one that only stands above them is grey. Null: nothing is filtered. */
+  hits: ReadonlySet<string> | null
+  /** Names the filters beside the title: what was closed is kept for each. */
+  filters: string
+  /** The order of the view `open`. */
+  order: ((a: FeatureTreeNode, b: FeatureTreeNode) => number) | null
+  /** Lower rows, where there are many and a mouse points at them. */
+  isDense: boolean
+  row(feature: FeatureTreeNode, at: { isHit: boolean; isParent: boolean }): { /** Before the name. */ letters: ReactNode; /** Right after it. */ sentence: ReactNode; /** The columns at the end. */ cells: ReactNode; /** All of that in words. */ said: string[] }
+  /** Opens what else there is of a feature; the focus goes back to its row. */
+  onDetails(feature: FeatureTreeNode, row: HTMLElement | null): void
+  /** Names the row as what the open details belong to (`data-sheet-link`). */
+  detailsName(feature: FeatureTreeNode): string
+  /** The feature whose details are open. */
+  openId: string | null
+  /** What a move did, for the details that may lie over the tree. */
+  onSaid(text: string, tone: 'moved' | 'refused'): void
+}
+
 export interface FeatureTreeProps {
   nodes: FeatureTreeNode[]
-  view: FeatureView
+  view: RowsView
   filter: string
   orgSlug: string
   projectKey: string
@@ -55,6 +93,7 @@ export interface FeatureTreeProps {
   askMove?(feature: FeatureTreeNode, body: MoveFeatureBody): Promise<boolean>
   /** Set by the page's toolbar buttons: a move to make as if by Alt and an arrow. */
   request?: { plan: MovePlan; seq: number } | null
+  inDepth?: RowsInDepth
 }
 
 const REFUSAL_KEYS: Record<MoveRefusal, string | null> = {
@@ -90,26 +129,38 @@ function rowHref(row: TreeRow, orgSlug: string, projectKey: string): string {
 }
 
 export function FeatureTree(props: FeatureTreeProps) {
-  const { nodes, view, filter, orgSlug, projectKey, mayMove, label, now, compact = false, isBroughtInSight = compact, currentFeatureId = null, currentSpecId = null, selectedId = null, onSelect, onMove, askMove, request } = props
+  const { nodes, view, filter, orgSlug, projectKey, mayMove, label, now, compact = false, isBroughtInSight = compact, currentFeatureId = null, currentSpecId = null, selectedId = null, onSelect, onMove, askMove, request, inDepth } = props
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const { day } = useVersionTimes()
   const helpId = useId()
   // what the person closed, for the filter it was closed under: a new filter opens every feature again so that its
   // matches show
-  const filterKey = filter.trim()
-  const [closed, setClosed] = useState<{ filter: string; keys: ReadonlySet<string> }>(() => ({ filter: filterKey, keys: new Set() }))
-  const collapsed = useMemo(() => (closed.filter === filterKey ? closed.keys : new Set<string>()), [closed, filterKey])
+  const filterKey = inDepth?.filters ? `${filter.trim()}\n${inDepth.filters}` : filter.trim()
+  const hits = inDepth?.hits ?? null
+  const order = inDepth?.order ?? null
+  const isTree = view === 'tree' || view === 'open'
+  const project = `${orgSlug}/${projectKey}`
+  const isLongTree = nodes.length > LONG_TREE
+  const [closed, setClosed] = useState<{ filter: string; keys: ReadonlySet<string> }>(() => ({ filter: '', keys: (isLongTree ? closedIn.get(project) : undefined) ?? closedAtFirst(nodes, currentFeatureId ?? selectedId) }))
+  // the tree as it is without a filter, for when the filter goes
+  const unfiltered = useRef(closed.keys)
+  if (closed.filter === '') unfiltered.current = closed.keys
+  useEffect(() => {
+    if (closed.filter === '') closedIn.set(project, closed.keys)
+  }, [closed, project])
+  const collapsed = useMemo(() => (closed.filter === filterKey ? closed.keys : filterKey === '' ? unfiltered.current : new Set<string>()), [closed, filterKey])
   const setOpen = (key: string, open: boolean | 'toggle') =>
     setClosed((prev) => {
-      const next = new Set(prev.filter === filterKey ? prev.keys : [])
+      const next = new Set(prev.filter === filterKey ? prev.keys : filterKey === '' ? unfiltered.current : [])
       const close = open === 'toggle' ? !next.has(key) : !open
       if (close) next.add(key)
       else next.delete(key)
       return { filter: filterKey, keys: next }
     })
-  const rows = useMemo(() => visibleRows(nodes, { view, filter, collapsed, locale }), [nodes, view, filter, collapsed, locale])
-  const shown = useMemo(() => (view === 'tree' ? shownInTree(nodes, filter, locale) : null), [nodes, view, filter, locale])
+  const rows = useMemo(() => visibleRows(nodes, { view, filter, hits, order, collapsed, locale }), [nodes, view, filter, hits, order, collapsed, locale])
+  const shown = useMemo(() => (view === 'tree' ? shownInTree(nodes, filter, locale, hits) : null), [nodes, view, filter, hits, locale])
+  const below = useMemo(() => (isLongTree && isTree ? countsBelow(nodes) : null), [nodes, isLongTree, isTree])
   const initial = useMemo(() => {
     const current = rows.find((r) => (r.kind === 'feature' && r.feature.id === currentFeatureId) || (r.kind === 'spec' && r.spec.id === currentSpecId))
     const selected = rows.find((r) => r.kind === 'feature' && r.feature.id === selectedId)
@@ -122,9 +173,28 @@ export function FeatureTree(props: FeatureTreeProps) {
   const [drop, setDrop] = useState<{ key: string; zone: DropZone } | null>(null)
   const dragging = useRef<string | null>(null)
   const refusedAt = useRef<string | null>(null)
-  const items = useRef(new Map<string, HTMLLIElement>())
   const wantFocus = useRef(false)
-  const shownKey = focusKey !== null && rows.some((r) => r.key === focusKey) ? focusKey : (rows[0]?.key ?? null)
+  const focusAt = focusKey === null ? -1 : rows.findIndex((r) => r.key === focusKey)
+  const shownKey = rows[Math.max(0, focusAt)]?.key ?? null
+  const drawnRow = (index: number) => list.current?.querySelector<HTMLElement>(`:scope > [data-index="${index}"]`)
+
+  // the rows in view; that with the tab stop and the one that is dragged are drawn also out of sight
+  const list = useRef<HTMLUListElement>(null)
+  const isLong = rows.length > TREE_ROWS_AT_ONCE
+  const isPrinting = usePrinting()
+  const page = useListInPage(list, isLong)
+  const inView = useVirtualizer<HTMLElement, HTMLLIElement>({
+    count: rows.length,
+    enabled: isLong,
+    getScrollElement: page.scroller,
+    estimateSize: () => (inDepth?.isDense ? DENSE_ROW_HEIGHT : ROW_HEIGHT),
+    getItemKey: (index) => rows[index]!.key,
+    overscan: 14,
+    scrollMargin: page.margin,
+    rangeExtractor: (range: Range) =>
+      isPrinting ? eachRow(rows.length) : withRow(withRow(defaultRangeExtractor(range), Math.max(0, focusAt)), dragging.current === null ? null : rows.findIndex((r) => r.key === featureKey(dragging.current!))),
+  })
+  page.window.current = inView
 
   // the row with the focus is gone (filtered out, collapsed, deleted): the first one takes the tab stop
   useEffect(() => {
@@ -133,18 +203,27 @@ export function FeatureTree(props: FeatureTreeProps) {
   useEffect(() => {
     if (!wantFocus.current || shownKey === null) return
     wantFocus.current = false
-    items.current.get(shownKey)?.focus()
+    drawnRow(Math.max(0, focusAt))?.focus()
   })
   // the rail shows its page's row
   const scrolled = useRef(false)
   useEffect(() => {
     if (!isBroughtInSight || scrolled.current || !initial) return
     scrolled.current = true
-    items.current.get(initial)?.scrollIntoView?.({ block: 'nearest' })
+    const at = rows.findIndex((r) => r.key === initial)
+    if (isLong) inView.scrollToIndex(at, { align: 'auto' })
+    else drawnRow(at)?.scrollIntoView?.({ block: 'nearest' })
+    // once, when it comes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isBroughtInSight, initial])
 
   // the same sentence twice is said again (a screen reader skips a live region whose text did not change)
-  const say = (text: string, tone: 'moved' | 'refused' = 'moved') => setAnnouncement((prev) => ({ text: prev.text === text ? `${text}\u00a0` : text, tone }))
+  const say = (text: string, tone: 'moved' | 'refused' = 'moved') => {
+    inDepth?.onSaid(text, tone)
+    // open details say it, where the button is: once is enough
+    if (inDepth?.openId) return setAnnouncement({ text: '', tone })
+    setAnnouncement((prev) => ({ text: prev.text === text ? `${text}\u00a0` : text, tone }))
+  }
   const titleOf = (id: string) => nodes.find((n) => n.id === id)?.title ?? ''
 
   async function run(plan: MovePlan, focus = true) {
@@ -161,6 +240,8 @@ export function FeatureTree(props: FeatureTreeProps) {
     }
     // the moved row keeps the focus (a toolbar button that asked for the move keeps it instead)
     wantFocus.current = focus
+    // what goes under a closed feature is not lost from sight
+    if (plan.body.parentId !== null) setOpen(featureKey(plan.body.parentId), true)
     setFocusKey(featureKey(plan.featureId))
     say(movedText(t, applyMove(nodes, plan.featureId, plan.body), plan.featureId))
     const outcome = await onMove(plan.featureId, plan.body)
@@ -190,6 +271,12 @@ export function FeatureTree(props: FeatureTreeProps) {
 
   function onKeyDown(event: KeyboardEvent<HTMLUListElement>) {
     if (shownKey === null) return
+    const at = rows[Math.max(0, focusAt)]
+    if (inDepth && event.key === ' ' && at?.kind === 'feature' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      event.preventDefault()
+      inDepth.onDetails(at.feature, drawnRow(Math.max(0, focusAt)) ?? null)
+      return
+    }
     const result = treeKey(rows, shownKey, event, { view, mayMove, nodes, shown })
     if (!result) return
     event.preventDefault()
@@ -241,6 +328,137 @@ export function FeatureTree(props: FeatureTreeProps) {
   const dropClass = (key: string) =>
     drop?.key !== key ? '' : drop.zone === 'before' ? 'border-t-accent' : drop.zone === 'after' ? 'border-b-accent' : 'bg-accent/10 ring-1 ring-inset ring-accent'
   const unreadText = (count: number) => t('specs.features.tree.unread', { count })
+  const draw = (row: TreeRow, index: number, place?: { ref(element: HTMLLIElement | null): void; start: number }): ReactNode => {
+    const isFeature = row.kind === 'feature'
+    const title = row.kind === 'spec' ? row.spec.title : row.feature.title
+    const unread = row.kind === 'more' ? 0 : row.kind === 'spec' ? row.spec.unreadThreads : row.feature.unreadThreads
+    const suggestions = isFeature ? row.feature.suggestions : 0
+    const suggested = suggestions > 0 ? t('specs.tree.suggestions', { count: suggestions }) : ''
+    const state = row.kind === 'spec' ? t(row.spec.state === 'finished' ? 'specs.features.tree.finished' : 'specs.features.tree.open') : ''
+    // IMP-11: its end is approved
+    const retireOn = isFeature ? row.feature.retireOn : undefined
+    // what the marks beside the title show is said after it; a label of the whole row would leave out what else it shows
+    const inside = isFeature ? (below?.get(row.feature.id) ?? 0) : 0
+    const said = [...(inside > 0 ? [t('specs.features.tree.inside', { count: inside, number: formatNumber(inside, { locale }) })] : []), ...(row.kind === 'spec' ? [t('specs.features.tree.specState', { state })] : []), ...(retireOn ? [t('specs.retirement.tree.mark', { day: day(retireOn) })] : []), ...(suggested ? [suggested] : []), ...(unread > 0 ? [unreadText(unread)] : [])]
+    const current = (row.kind === 'feature' && row.feature.id === currentFeatureId) || (row.kind === 'spec' && row.spec.id === currentSpecId)
+    const selected = onSelect !== undefined && isFeature && row.feature.id === selectedId
+    const isHit = !isFeature || hits === null || hits.has(row.feature.id)
+    const more = inDepth && isFeature ? inDepth.row(row.feature, { isHit, isParent: row.hasChildren }) : null
+    if (more) said.push(...more.said)
+    const isShownBeside = inDepth !== undefined && isFeature && row.feature.id === inDepth.openId
+    return (
+      <li
+        key={row.key}
+        ref={place?.ref}
+        role="treeitem"
+        aria-level={row.level}
+        aria-posinset={row.posinset}
+        aria-setsize={row.setsize}
+        aria-expanded={isFeature && row.hasChildren ? row.expanded : undefined}
+        aria-selected={onSelect !== undefined && isFeature ? selected : undefined}
+        aria-current={current ? 'page' : undefined}
+        tabIndex={row.key === shownKey ? 0 : -1}
+        draggable={canDrag && isFeature}
+        onFocus={(event) => {
+          if (event.target !== event.currentTarget) return
+          if (row.key !== focusKey) setFocusKey(row.key)
+          if (onSelect) onSelect(isFeature ? row.feature : null)
+        }}
+        onClick={(event) => {
+          if ((event.target as HTMLElement).closest('a')) return
+          focusRow(row.key)
+        }}
+        onDragStart={(event) => {
+          if (!isFeature) return
+          dragging.current = row.feature.id
+          refusedAt.current = null
+          event.dataTransfer.effectAllowed = 'move'
+          event.dataTransfer.setData('text/plain', row.feature.title)
+        }}
+        onDragEnd={() => {
+          dragging.current = null
+          setDrop(null)
+        }}
+        onDragOver={(event) => onDragOver(event, row)}
+        onDragLeave={(event) => {
+          if (drop?.key === row.key && !event.currentTarget.contains(event.relatedTarget as Node | null)) setDrop(null)
+        }}
+        onDrop={(event) => onDrop(event, row)}
+        className={`group flex min-w-0 cursor-default items-center gap-2 rounded-sm border-y-2 border-transparent py-0.5 pr-2 outline-none focus-visible:ring-2 focus-visible:ring-accent ${selected || isShownBeside ? 'bg-accent/10' : ''} ${current ? 'font-semibold' : ''} ${inDepth ? `in-depth-row ${inDepth.isDense ? 'in-depth-dense' : ''}` : ''} ${dropClass(row.key)}`}
+        style={{ paddingLeft: `${(row.level - 1) * (compact ? 0.75 : 1.25) + 0.25}rem`, ...(place ? { position: 'absolute', insetInline: 0, top: 0, transform: `translateY(${place.start}px)` } : {}) }}
+        data-index={index}
+        data-feature-row={isFeature ? row.feature.name : undefined}
+        data-sheet-link={inDepth && isFeature ? inDepth.detailsName(row.feature) : undefined}
+        data-feature-above={isHit ? undefined : ''}
+        data-spec-row={row.kind === 'spec' ? row.spec.slug : undefined}
+        data-more-row={row.kind === 'more' ? row.count : undefined}
+        data-level={row.level}
+        data-unread={unread > 0 ? unread : undefined}
+        data-drop={drop?.key === row.key ? drop.zone : undefined}
+      >
+        <span
+          aria-hidden="true"
+          className={`inline-flex size-7 shrink-0 items-center justify-center rounded-md text-foreground/70 ${isFeature && row.hasChildren ? 'cursor-pointer transition-colors hover:bg-accent-tint hover:text-accent' : ''}`}
+          onClick={(event) => {
+            if (!isFeature || !row.hasChildren) return
+            event.stopPropagation()
+            toggle(row.key)
+            focusRow(row.key)
+          }}
+          data-feature-toggle={isFeature && row.hasChildren ? (row.expanded ? 'open' : 'closed') : undefined}
+        >
+          {isFeature && row.hasChildren
+            ? row.expanded ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4 rtl:rotate-180" />
+            : row.kind === 'spec' && <FileText aria-hidden="true" className="size-4 text-muted-foreground" />}
+        </span>
+        {more?.letters}
+        <ShellLink href={rowHref(row, orgSlug, projectKey)} tabIndex={-1} draggable={false} title={title} className={`min-w-0 hover:text-accent ${more ? 'in-depth-name' : 'flex-1'} ${compact ? 'line-clamp-2 wrap-anywhere' : 'wrap-anywhere md:truncate'} ${row.kind === 'more' ? 'text-foreground/70' : ''}`}>
+          {row.kind === 'more' ? t('specs.features.tree.more', { count: row.count }) : <span {...nameProps(title, compact ? 60 : 120)} />}
+        </ShellLink>
+        {more?.sentence}
+        {said.length > 0 && <span className="sr-only">{t('specs.features.tree.marks', { marks: said.join(', ') })}</span>}
+        {retireOn && <RetireMark day={retireOn} words={!compact} />}
+        {row.kind === 'spec' && (
+          <span aria-hidden="true" className={`max-w-[50%] shrink-0 truncate rounded-full px-1.5 text-label-sm ${row.spec.state === 'finished' ? 'bg-foreground/10 text-foreground/70' : 'bg-accent/10 text-accent'}`} data-spec-state={row.spec.state}>
+            {state}
+          </span>
+        )}
+        {inside > 0 && <span aria-hidden="true" className="shrink-0 rounded-full bg-foreground/5 px-1.5 text-label-sm font-medium text-foreground/70" data-features-below={inside}>{formatNumber(inside, { locale })}</span>}
+        <SuggestionsMark count={suggestions} words={suggested} />
+        {unread > 0 && (
+          <span aria-hidden="true" className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent-solid px-1.5 text-label-sm font-medium text-on-accent" data-unread-mark={unread} title={unreadText(unread)}>
+            <span className="size-1.5 rounded-full bg-current" />
+            {unread}
+          </span>
+        )}
+        {more?.cells}
+        {inDepth && isFeature && (
+          <button
+            type="button"
+            tabIndex={-1}
+            className="in-depth-details"
+            title={t('specs.features.depth.details')}
+            aria-label={t('specs.features.depth.detailsOf', { title })}
+            aria-expanded={isShownBeside}
+            onClick={(event) => {
+              event.stopPropagation()
+              setFocusKey(row.key)
+              inDepth.onDetails(row.feature, event.currentTarget.closest('li'))
+            }}
+            data-feature-details={row.feature.name}
+          >
+            <PanelRight aria-hidden="true" className="size-4" />
+          </button>
+        )}
+        {!compact && !more && isFeature && (
+          <span aria-hidden="true" className="hidden min-w-0 max-w-[50%] items-center gap-4 text-muted-foreground md:flex">
+            <span className="truncate font-mono" title={featureFile(row.feature.name)}>{featureFile(row.feature.name)}</span>
+            <time className="shrink-0" dateTime={row.feature.updatedAt}>{relativeTime(row.feature.updatedAt, now, locale) ?? ''}</time>
+          </span>
+        )}
+      </li>
+    )
+  }
   return (
     <div className="flex flex-col gap-2" data-feature-tree={view}>
       <p
@@ -250,115 +468,12 @@ export function FeatureTree(props: FeatureTreeProps) {
       >
         {announcement.text}
       </p>
-      <ul role="tree" aria-label={label} aria-describedby={helpId} className="flex flex-col text-label-sm" onKeyDown={onKeyDown} data-feature-tree-rows={rows.length}>
-        {rows.map((row) => {
-          const isFeature = row.kind === 'feature'
-          const title = row.kind === 'spec' ? row.spec.title : row.feature.title
-          const unread = row.kind === 'more' ? 0 : row.kind === 'spec' ? row.spec.unreadThreads : row.feature.unreadThreads
-          const suggestions = isFeature ? row.feature.suggestions : 0
-          const suggested = suggestions > 0 ? t('specs.tree.suggestions', { count: suggestions }) : ''
-          const state = row.kind === 'spec' ? t(row.spec.state === 'finished' ? 'specs.features.tree.finished' : 'specs.features.tree.open') : ''
-          // IMP-11: its end is approved
-          const retireOn = isFeature ? row.feature.retireOn : undefined
-          // what the marks beside the title show is said after it; a label of the whole row would leave out what else it shows
-          const said = [...(row.kind === 'spec' ? [t('specs.features.tree.specState', { state })] : []), ...(retireOn ? [t('specs.retirement.tree.mark', { day: day(retireOn) })] : []), ...(suggested ? [suggested] : []), ...(unread > 0 ? [unreadText(unread)] : [])]
-          const current = (row.kind === 'feature' && row.feature.id === currentFeatureId) || (row.kind === 'spec' && row.spec.id === currentSpecId)
-          const selected = onSelect !== undefined && isFeature && row.feature.id === selectedId
-          return (
-            <li
-              key={row.key}
-              ref={(el) => {
-                if (el) items.current.set(row.key, el)
-                else items.current.delete(row.key)
-              }}
-              role="treeitem"
-              aria-level={row.level}
-              aria-posinset={row.posinset}
-              aria-setsize={row.setsize}
-              aria-expanded={isFeature && row.hasChildren ? row.expanded : undefined}
-              aria-selected={onSelect !== undefined && isFeature ? selected : undefined}
-              aria-current={current ? 'page' : undefined}
-              tabIndex={row.key === shownKey ? 0 : -1}
-              draggable={canDrag && isFeature}
-              onFocus={(event) => {
-                if (event.target !== event.currentTarget) return
-                if (row.key !== focusKey) setFocusKey(row.key)
-                if (onSelect) onSelect(isFeature ? row.feature : null)
-              }}
-              onClick={(event) => {
-                if ((event.target as HTMLElement).closest('a')) return
-                focusRow(row.key)
-              }}
-              onDragStart={(event) => {
-                if (!isFeature) return
-                dragging.current = row.feature.id
-                refusedAt.current = null
-                event.dataTransfer.effectAllowed = 'move'
-                event.dataTransfer.setData('text/plain', row.feature.title)
-              }}
-              onDragEnd={() => {
-                dragging.current = null
-                setDrop(null)
-              }}
-              onDragOver={(event) => onDragOver(event, row)}
-              onDragLeave={(event) => {
-                if (drop?.key === row.key && !event.currentTarget.contains(event.relatedTarget as Node | null)) setDrop(null)
-              }}
-              onDrop={(event) => onDrop(event, row)}
-              className={`group flex min-w-0 cursor-default items-center gap-2 rounded-sm border-y-2 border-transparent py-0.5 pr-2 outline-none focus-visible:ring-2 focus-visible:ring-accent ${selected ? 'bg-accent/10' : ''} ${current ? 'font-semibold' : ''} ${dropClass(row.key)}`}
-              style={{ paddingLeft: `${(row.level - 1) * (compact ? 0.75 : 1.25) + 0.25}rem` }}
-              data-feature-row={isFeature ? row.feature.name : undefined}
-              data-spec-row={row.kind === 'spec' ? row.spec.slug : undefined}
-              data-more-row={row.kind === 'more' ? row.count : undefined}
-              data-level={row.level}
-              data-unread={unread > 0 ? unread : undefined}
-              data-drop={drop?.key === row.key ? drop.zone : undefined}
-            >
-              <span
-                aria-hidden="true"
-                className={`inline-flex size-7 shrink-0 items-center justify-center rounded-md text-foreground/70 ${isFeature && row.hasChildren ? 'cursor-pointer transition-colors hover:bg-accent-tint hover:text-accent' : ''}`}
-                onClick={(event) => {
-                  if (!isFeature || !row.hasChildren) return
-                  event.stopPropagation()
-                  toggle(row.key)
-                  focusRow(row.key)
-                }}
-                data-feature-toggle={isFeature && row.hasChildren ? (row.expanded ? 'open' : 'closed') : undefined}
-              >
-                {isFeature && row.hasChildren
-                  ? row.expanded ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4 rtl:rotate-180" />
-                  : row.kind === 'spec' && <FileText aria-hidden="true" className="size-4 text-muted-foreground" />}
-              </span>
-              <ShellLink href={rowHref(row, orgSlug, projectKey)} tabIndex={-1} draggable={false} title={title} className={`min-w-0 flex-1 hover:text-accent ${compact ? 'line-clamp-2 wrap-anywhere' : 'wrap-anywhere md:truncate'} ${row.kind === 'more' ? 'text-foreground/70' : ''}`}>
-                {row.kind === 'more' ? t('specs.features.tree.more', { count: row.count }) : <span {...nameProps(title, compact ? 60 : 120)} />}
-              </ShellLink>
-              {said.length > 0 && <span className="sr-only">{t('specs.features.tree.marks', { marks: said.join(', ') })}</span>}
-              {retireOn && <RetireMark day={retireOn} words={!compact} />}
-              {row.kind === 'spec' && (
-                <span aria-hidden="true" className={`max-w-[50%] shrink-0 truncate rounded-full px-1.5 text-label-sm ${row.spec.state === 'finished' ? 'bg-foreground/10 text-foreground/70' : 'bg-accent/10 text-accent'}`} data-spec-state={row.spec.state}>
-                  {state}
-                </span>
-              )}
-              <SuggestionsMark count={suggestions} words={suggested} />
-              {unread > 0 && (
-                <span aria-hidden="true" className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent-solid px-1.5 text-label-sm font-medium text-on-accent" data-unread-mark={unread} title={unreadText(unread)}>
-                  <span className="size-1.5 rounded-full bg-current" />
-                  {unread}
-                </span>
-              )}
-              {!compact && isFeature && (
-                <span aria-hidden="true" className="hidden min-w-0 max-w-[50%] items-center gap-4 text-muted-foreground md:flex">
-                  <span className="truncate font-mono" title={featureFile(row.feature.name)}>{featureFile(row.feature.name)}</span>
-                  <time className="shrink-0" dateTime={row.feature.updatedAt}>{relativeTime(row.feature.updatedAt, now, locale) ?? ''}</time>
-                </span>
-              )}
-            </li>
-          )
-        })}
+      <ul ref={list} role="tree" aria-label={label} aria-describedby={helpId} className={`text-label-sm ${isLong ? 'relative' : 'flex flex-col'}`} style={isLong ? { height: inView.getTotalSize() } : undefined} onKeyDown={onKeyDown} data-feature-tree-rows={rows.length}>
+        {isLong ? inView.getVirtualItems().map(({ index, start }) => draw(rows[index]!, index, { ref: inView.measureElement, start: start - page.margin })) : rows.map((row, index) => draw(row, index))}
       </ul>
       <p id={helpId} className={compact ? 'sr-only' : 'flex items-start gap-2 border-t border-border px-4 py-3 text-label-sm text-muted-foreground'}>
         {!compact && <Keyboard aria-hidden="true" className="mt-0.5 size-4 shrink-0" />}
-        {mayMove && view === 'tree' ? t('specs.features.tree.helpMove') : t('specs.features.tree.help')}
+        {inDepth ? t(mayMove && view === 'tree' ? 'specs.features.depth.helpMove' : 'specs.features.depth.help') : mayMove && view === 'tree' ? t('specs.features.tree.helpMove') : t('specs.features.tree.help')}
       </p>
     </div>
   )
@@ -371,7 +486,8 @@ const VIEW_KEYS: Record<FeatureView, string> = {
 }
 
 /** The view (Tree, A-Z, Recently edited) and the title filter, in the line of the page's tabs. */
-export function FeatureTreeControls({ view, filter, onView, onFilter }: { view: FeatureView; filter: string; onView(view: FeatureView): void; onFilter(filter: string): void }) {
+/** `among`: how many there are in a long tree. */
+export function FeatureTreeControls({ view, filter, among = 0, onView, onFilter }: { view: FeatureView; filter: string; among?: number; onView(view: FeatureView): void; onFilter(filter: string): void }) {
   const { t } = useTranslation()
   const id = useId()
   return (
@@ -392,7 +508,7 @@ export function FeatureTreeControls({ view, filter, onView, onFilter }: { view: 
         label={t('specs.features.tree.filter')}
         value={filter}
         maxLength={200}
-        placeholder={t('specs.features.tree.filter')}
+        placeholder={among > LONG_TREE ? t('specs.tree.findAmong', { number: formatNumber(among) }) : t('specs.features.tree.filter')}
         onChange={(event) => onFilter(event.target.value)}
         data-feature-filter=""
       />

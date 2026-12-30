@@ -107,8 +107,8 @@ let otherProjectId = ''
 const registry = new JobRegistry()
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'admin' | 'editor' | 'editor2' | 'viewer' | 'rate' | 'outsider', Person>
-const flag = { on: true, rules: true, terms: true }
-const DEFAULTS: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
+const flag = { on: true, rules: true, terms: true, fullDepth: false }
+const DEFAULTS: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatRequestTimeoutMs: 3_600_000, chatRequestMaxCostUsd: 10, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const cfg: SpecsAgentConfig = { ...DEFAULTS }
 /** SAG-07's `specs.code_index` for the code search of design drafts. */
 const codeIndexFlag = { on: true }
@@ -211,7 +211,7 @@ beforeAll(async () => {
   env = {
     ...agentJobsEnvOf(w.deps),
     config: cfg,
-    flagEnabled: (key) => (key === 'specs.skill_rules' ? flag.rules : key === 'specs.terms' ? flag.terms : flag.on),
+    flagEnabled: (key) => (key === 'specs.skill_rules' ? flag.rules : key === 'specs.terms' ? flag.terms : key === 'specs.full_depth' ? flag.fullDepth : flag.on),
     runnerCalls: runner.deps,
     // SAG-07: the real search, on this file's fake runner
     searchCode: (input) => searchCodeAcross({ ...codeIndexEnvOf(w.deps), runnerCalls: runner.deps, enabled: () => codeIndexFlag.on }, input),
@@ -821,12 +821,36 @@ describe("SSK-2.2: the team's writing rules in a job's prompt", () => {
       const untied = rulesSection(await promptOf({ target: 'requirements', specId: spec.specId }))
       expect(untied).toContain('<skill name="house-style"')
       expect(untied).not.toContain('<skill name="requirements-writing-rules"')
+      // DPH-3: the project's list of cases stands under the rules that hold, here the team's own
+      expect(untied).not.toContain("## This project's list of cases")
+      flag.fullDepth = true
+      expect(rulesSection(await promptOf({ target: 'requirements', specId: spec.specId }))).toMatch(/<skill name="house-style"[^]*## This project's list of cases[^]*`dates_languages`[^]*<\/skill>/)
     } finally {
+      flag.fullDepth = false
       await applyServerChange(A, rulesId, { kind: 'api', actorUserId: P.owner.userId }, ({ doc, adapter, kind }) =>
         adapter.applyMarkdown(doc, adapter.toMarkdown(doc, kind).replace(/^rules: \[\]$/m, 'rules: [requirements.write]'), kind, 'server'),
       )
       await until(async () => /^rules: \[requirements\.write\]$/m.test((await docRow(rulesId)).markdown), 'the rules tied again', 10_000)
       expect((await api.call(P.owner, 'DELETE', `/api/v1/orgs/${A}/spec-projects/${projectId}/skills/${made.body.id}`)).status).toBe(204)
+    }
+  })
+
+  test("DPH-3: with specs.full_depth a job reads the project's list of cases once, under the rules of requirements, and not as the team's own house rules", async () => {
+    flag.fullDepth = true
+    try {
+      script = () => ({ reply: DRAFT_REPLY })
+      const id = await created(P.admin, { kind: 'draft', target: 'requirements', specId: (await newSpec()).specId })
+      await dispatchAll()
+      const { prompt } = requestOf(id)!
+      expect(prompt.split("## This project's list of cases")).toHaveLength(2)
+      expect(rulesSection(prompt)).toMatch(/<skill name="requirements-writing-rules"[^]*## This project's list of cases[^]*13\. \*\*Dates and languages\*\*[^]*<\/skill>/)
+      const house = prompt.indexOf('## What the team added to its writing rules')
+      expect(prompt.indexOf('`dates_languages`', house)).toBe(-1)
+      const design = await created(P.admin, { kind: 'draft', target: 'design', specId: (await newSpec({ flow: 'design-first', designLevel: 'high-level', markdown: { design: '# Design Document: Rules\n\nOne service.\n' } })).specId })
+      await dispatchAll()
+      expect(requestOf(design)!.prompt).not.toContain('list of cases')
+    } finally {
+      flag.fullDepth = false
     }
   })
 
@@ -1713,7 +1737,7 @@ describe('cancel', () => {
 async function setAgentLimits(app: WorldApp, own: Record<string, number>): Promise<void> {
   const path = `/api/v1/orgs/${A}/agent-limits`
   const { version } = (await app.call(P.admin, 'GET', path)).body.agentLimits
-  const none = { specsDayUsd: null, recoveryDayUsd: null, runsDayUsd: null, runUsd: null, runsAtOnce: null, jobsAtOnce: null, answersPerPerson: null }
+  const none = { specsDayUsd: null, recoveryDayUsd: null, requestUsd: null, runsDayUsd: null, runUsd: null, runsAtOnce: null, jobsAtOnce: null, answersPerPerson: null }
   const res = await app.call(P.admin, 'PUT', path, { expectedVersion: version, own: { ...none, ...own } })
   if (res.status !== 200) throw new Error(`${res.status} ${res.text}`)
 }

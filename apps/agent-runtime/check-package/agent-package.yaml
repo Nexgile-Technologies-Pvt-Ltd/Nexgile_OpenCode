@@ -1,0 +1,8 @@
+# What a hosted Runtime does once a minute, so that it is known whether it works (docs/agents/hosted-runtime.md#uptime).
+# After a change: a new version, and `bun scripts/check-package.ts` in apps/agent-runtime.
+format: nexgile.agents/v1
+name: nexgile-check
+version: "1.0.0"
+title: Does this Runtime work?
+description: Nexgile starts one small run a minute and looks at its answer. It adds some numbers, asks no model, calls no system and reads nothing of yours. Without it, only the page of sign-in and the health are looked at.
+owner: role:operator

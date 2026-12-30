@@ -1,5 +1,5 @@
 /**
- * PGE-3: where each panel of a document stands in its frame. The four tabs are the same for every document, so a panel that is
+ * PGE-3: where each panel of a document stands in its frame. The tabs are the same for every document, so a panel that is
  * registered somewhere needs a line in `side-panel-places.ts`: one without it fails here, and so does a line for a panel that is gone.
  */
 import { describe, expect, test } from 'bun:test'
@@ -66,6 +66,8 @@ describe('the place of each panel', () => {
 
   test('a requirements document has them by what a person asks', () => {
     expect(tabsOf('requirements')).toEqual({
+      // SOU-3: it is there only while something changed, and draws its own panel
+      value: [],
       agent: ['agent'],
       comments: ['comments', 'suggestions', 'checks', 'agent-analyze'],
       connections: ['spec-rule-changes', 'sources', 'design-docs.links', 'design-docs.backlinks'],
@@ -84,11 +86,11 @@ describe('the place of each panel', () => {
 
 describe('who sees what', () => {
   test('a guest has the comments and no other panel', () => {
-    expect(tabsOf('guest')).toEqual({ agent: [], comments: ['comments'], connections: [], history: [] })
+    expect(tabsOf('guest')).toEqual({ value: [], agent: [], comments: ['comments'], connections: [], history: [] })
   })
 
   test('somebody the document was shared with has what is about the document alone', () => {
-    expect(tabsOf('shared')).toEqual({ agent: [], comments: ['comments', 'suggestions'], connections: ['sources'], history: ['history'] })
+    expect(tabsOf('shared')).toEqual({ value: [], agent: [], comments: ['comments', 'suggestions'], connections: ['sources'], history: ['history'] })
   })
 
   test('somebody with a role on a part of the project has every tab', () => {

@@ -195,6 +195,7 @@ export const SPEC_AGENT_STEP_TOOLS: Readonly<Record<string, StepTool>> = {
   create_knowledge_note: tool('write', 'Writing', 'Wrote', 'a knowledge note'),
   create_feedback_theme: tool('write', 'Creating', 'Created', 'a feedback theme'),
   note_for_next_run: tool('write', 'Writing', 'Wrote', 'a note for the next run'),
+  note_only_on_paper: tool('write', 'Noting', 'Noted', 'what is only on paper'),
   note_learning_patterns: tool('write', 'Noting', 'Noted', 'what people corrected again and again'),
   propose_improvement: tool('write', 'Proposing', 'Proposed', 'a better skill'),
   get_workflow_state: tool('other', 'Looking up', 'Looked up', 'how far the work is'),

@@ -179,11 +179,11 @@ const lies = (p: Place, below: Place): boolean => (p.repository?.toLowerCase() ?
 /** A path whose last word has an ending, or that is a member of a library on a mainframe; else it is a folder. */
 const isFile = (path: string): boolean => /[^/]\.[^./]+$/.test(path) || isMainframeSource(path)
 /** Where a place is opened on its host, on the default branch; an import shows files, and its folders are opened at its list. */
-function placeUrl(hosts: MapInput['hosts'], at: Place): string | null {
+function placeUrl(hosts: MapInput['hosts'], at: Place, line: number | null = null): string | null {
   const host = at.repository === null ? undefined : hosts?.get(at.repository.toLowerCase())
   if (!host) return null
   if (at.path === '' || (host.provider === 'import' && !isFile(at.path))) return host.htmlUrl !== null && /^https?:\/\//.test(host.htmlUrl) ? host.htmlUrl : null
-  return filePage(host, { path: at.path, commit: null, branch: host.branch })
+  return filePage(host, { path: at.path, commit: null, branch: host.branch, ...(line === null ? {} : { from: line }) })
 }
 
 /** A place as a block writes it: `services/checkout`, or `owner/name//services/checkout`. */
@@ -483,6 +483,20 @@ export function levelOf(map: SystemMap, level: string, known: KnownOfMap = known
   const inner = Map.groupBy(map.arrows.filter((a) => ids.has(a.from) && ids.has(a.to) && byId.get(a.from)!.parent !== null && byId.get(a.from)!.parent === byId.get(a.to)!.parent), (a) => byId.get(a.from)!.parent!)
   for (const [id, pieces] of inside) for (const [piece, place] of placesOf(pieces, inner.get(id) ?? [])) places.set(piece, place)
 
+  const documents = new Map(input.documents.map((d) => [d.id, d]))
+  /** DGN-1: an agent concluded that there is such a box, and nobody confirmed it yet. */
+  const concludedOf = (b: MapBox): Pick<DesignMapBox, 'concludedFrom'> => {
+    const from = b.block?.kind === 'component' ? (b.block.concludedFrom ?? []) : []
+    if (from.length === 0) return {}
+    return {
+      concludedFrom: from.slice(0, DESIGN_MAP_LIMITS.code).map((text) => {
+        const [, place, line] = /^(.*?)(?::(\d{1,7}))?$/s.exec(text)!
+        const at = placeOfText(place!, documents.get(b.blockIn ?? '')?.repository ?? null)
+        const n = Number(line ?? 0) || null
+        return { repository: shownRepository(at.repository)?.slice(0, 512) ?? null, path: at.path.slice(0, 1024), line: n, url: placeUrl(input.hosts, at, n) }
+      }),
+    }
+  }
   const pieceCount = new Map<string, number>()
   for (const b of map.boxes) if (b.parent !== null) pieceCount.set(b.parent, (pieceCount.get(b.parent) ?? 0) + 1)
   const boxJson = (b: MapBox): DesignMapBox => {
@@ -504,6 +518,7 @@ export function levelOf(map: SystemMap, level: string, known: KnownOfMap = known
       documents: b.documents.slice(0, DESIGN_MAP_LIMITS.documents).map(documentJson),
       component: b.component,
       code: b.code.slice(0, DESIGN_MAP_LIMITS.code).map((at) => ({ ...at, repository: shownRepository(at.repository), url: gone.has(placeKey(at)) ? null : placeUrl(input.hosts, at) })),
+      ...concludedOf(b),
       changes: changesOf(b),
       place: places.get(b.id)!,
     }

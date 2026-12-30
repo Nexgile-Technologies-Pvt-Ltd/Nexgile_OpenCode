@@ -14,7 +14,9 @@ import { SOUND } from './sound-settings.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
-setDefaultTimeout(90_000)
+/** More of them, to look for what happens seldom. */
+const KILLS = Number(process.env.KILLS ?? 5)
+setDefaultTimeout(90_000 + (KILLS - 5) * 8_000)
 
 const EXAMPLE = join(import.meta.dir, '../../../../packages/agent-runtime/examples/refund')
 const files = new Map([...new Bun.Glob('**/*').scanSync(EXAMPLE)].map((file) => [file.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(EXAMPLE, file)))]))
@@ -55,7 +57,7 @@ beforeAll(async () => {
         const { messages } = (await request.json()) as { messages: Array<{ role: string }> }
         const piece = (value: object) => `data: ${JSON.stringify({ id: 'c1', object: 'chat.completion.chunk', model: 'made-up', ...value })}\n\n`
         const delta = modelSays(messages)
-        const text = [{ choices: [{ index: 0, delta: { role: 'assistant', ...delta }, finish_reason: null }] }, { choices: [{ index: 0, delta: {}, finish_reason: 'content' in delta ? 'stop' : 'tool_calls' }] }, { choices: [], usage: { prompt_tokens: 1000, completion_tokens: 100, total_tokens: 1100 } }].map(piece).join('')
+        const text = [{ choices: [{ index: 0, delta: { role: 'assistant', ...delta }, finish_reason: null }] }, { choices: [{ index: 0, delta: {}, finish_reason: 'content' in delta ? 'stop' : 'tool_calls' }] }, { choices: [], usage: { prompt_tokens: 1000, completion_tokens: 100, total_tokens: 1100, prompt_tokens_details: { cached_tokens: 400 } } }].map(piece).join('')
         return new Response(`${text}data: [DONE]\n\n`, { headers: { 'content-type': 'text/event-stream' } })
       }
       reached.push(`${request.method} ${pathname}`)
@@ -66,13 +68,13 @@ beforeAll(async () => {
     },
   })
   const { origin } = outside.url
-  const model = (name: string) => `{ connection: own, model: ${name}, prices: { input: "3.00", output: "15.00" } }`
+  const model = (name: string) => `{ connection: own, model: ${name}, prices: { input: "3.00", cacheRead: "0.30", output: "15.00" } }`
   t = await createInstallation((text) =>
     (settings = `${text}models:\n  exchangeRates: { EUR: "1.10" }\n  connections:\n    own: { kind: openai-compatible, address: "${origin}/v1", key: none }\n  areas:\n    finance: { main: ${model('made-up')}, reserve: ${model('made-up-too')} }\nnetwork: { noProxy: [127.0.0.1] }\n`
       .replace('https://sign-in.example.com', `${origin}/issuer`)
       // nobody answers there
       .replace('https://studio.example.com', 'http://127.0.0.1:1')
-      .replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    connections:\n      ledgerly: { kind: http, settings: { url: "${origin}/ledgerly", sign_in: { header: X-Api-Key } }, secret: { env: LEDGERLY_KEY } }\n    roles:\n      administrator: { people: [owner@acme.test] }\n`)),
+      .replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    features: [models]\n    connections:\n      ledgerly: { kind: http, settings: { url: "${origin}/ledgerly", sign_in: { header: X-Api-Key } }, secret: { env: LEDGERLY_KEY } }\n    roles:\n      administrator: { people: [owner@acme.test] }\n`)),
   )
   t.env.LEDGERLY_KEY = DEV_LEDGERLY.apiKeys.clerk
   // what an administrator does once, in a program that ends before the first run begins
@@ -209,7 +211,7 @@ test('killed at any place while 50 runs work: what people find of them is what t
   for (let n = 1; n <= 50; n++) ids.push(await startRun(program, `killed-${n}`, 1 + (n % 3)))
   const pauses: number[] = []
   const working = async () => (await t.owner<{ id: string }[]>`select id from runs where id = any(${ids}) and state in ('queued', 'running')`).length
-  while (pauses.length < 5 && (await working()) > 0) {
+  while (pauses.length < KILLS && (await working()) > 0) {
     pauses.push(Math.round(Math.random() * 250))
     await Bun.sleep(pauses.at(-1)!)
     await kill(program)
@@ -218,13 +220,18 @@ test('killed at any place while 50 runs work: what people find of them is what t
   expect(pauses.length).toBeGreaterThan(0)
   await until(`all of them are over, or wait for a person, after ${pauses.join(', ')} ms`, async () => (await working()) === 0, 60_000)
   // two things that have to be the same are asked for each run in one look, because the program goes on
-  const compared = await t.owner<Array<{ id: string; isSame: boolean; models: number; foundModels: number; tools: number; foundTools: number }>>`
+  const compared = await t.owner<Array<{ id: string; isSame: boolean; models: number; foundModels: number; tools: number; foundTools: number; calls: number; measured: number; tokens: string; foundTokens: string; sums: string; foundSums: string }>>`
     select r.id, (f.state, f.cost_usd, f.error) is not distinct from (r.state, r.cost_usd + r.cost_rest, r.error ->> 'code') as "isSame",
       (select count(*)::int from run_events e where e.area_id = r.area_id and e.run_id = r.id and e.type = 'model.called') as models, (select sum(times)::int from run_uses u where u.area_id = r.area_id and u.run_id = r.id and u.kind = 'model') as "foundModels",
-      (select count(*)::int from run_events e where e.area_id = r.area_id and e.run_id = r.id and e.type in ('action.done', 'action.refused', 'action.failed')) as tools, (select sum(times)::int from run_uses u where u.area_id = r.area_id and u.run_id = r.id and u.kind <> 'model') as "foundTools"
+      (select count(*)::int from run_events e where e.area_id = r.area_id and e.run_id = r.id and e.type in ('action.done', 'action.refused', 'action.failed')) as tools, (select sum(times)::int from run_uses u where u.area_id = r.area_id and u.run_id = r.id and u.kind <> 'model') as "foundTools",
+      (select count(*)::int from model_calls c where c.area_id = r.area_id and c.run_id = r.id) as calls, (select count(*)::int from run_events e where e.area_id = r.area_id and e.run_id = r.id and e.type = 'model.called' and e.details -> 'measured' is not null) as measured,
+      concat_ws('/', f.tool_calls, f.person_ms, f.saved_usd) as "foundSums", (select concat_ws('/', count(*) filter (where e.type in ('action.done', 'action.refused', 'action.failed')), waited_for_people(r.area_id, r.id, r.ended_at), sum((e.details #>> '{measured,savedUsd}')::numeric)) from run_events e where e.area_id = r.area_id and e.run_id = r.id) as sums,
+      concat_ws('/', f.tokens_in, f.tokens_out) as "foundTokens", (select concat_ws('/', sum((e.details -> 'usage' ->> 'input')::bigint + (e.details -> 'usage' ->> 'cacheRead')::bigint + (e.details -> 'usage' ->> 'cacheWrite')::bigint), sum((e.details -> 'usage' ->> 'output')::bigint)) from run_events e where e.area_id = r.area_id and e.run_id = r.id and e.type = 'model.called') as tokens
     from runs r left join run_facts f on f.area_id = r.area_id and f.run_id = r.id where r.id = any(${ids})`
   expect(compared).toHaveLength(50)
-  for (const { id, isSame, models, foundModels, tools, foundTools } of compared) expect({ id, isSame, foundModels, foundTools }).toEqual({ id, isSame: true, foundModels: models, foundTools: tools })
+  for (const { id, isSame, models, foundModels, tools, foundTools, calls, measured, tokens, foundTokens, sums, foundSums } of compared) expect({ id, isSame, foundModels, foundTools, calls, measured, foundTokens, foundSums }).toEqual({ id, isSame: true, foundModels: models, foundTools: tools, calls: measured, measured: models, foundTokens: tokens, foundSums: sums })
   expect(compared.every(({ models, tools }) => models >= 2 && tools >= 2)).toBe(true)
+  // the cache has saved something, else the sum says nothing
+  expect(compared.every(({ sums }) => Number(sums.split('/')[2]) > 0)).toBe(true)
   await kill(program)
 })

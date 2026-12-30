@@ -14,11 +14,14 @@
  * - SSK-2.2: with a token bound to a turn, the call that returns the end of the skill's text (the whole skill in one
  *   page, or its last page) records the skill's revision as read on the turn's answer (agent-chat/skill-rules.ts), which
  *   the turn's writes of a kind the skill is tied to wait for (mcp/turn-rules.ts).
+ * - DPH-3: the project's list of cases stands under the writing rules of requirements (requirement-cases/agent.ts).
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { skillInstructionsOf } from '@nexgile/spec-model/skills'
-import { recordSkillRead } from '../../specs/agent-chat/skill-rules.ts'
+import { recordSkillRead, ruleSkillsOf } from '../../specs/agent-chat/skill-rules.ts'
 import { projectSkill, recordSkillUse } from '../../specs/agent-chat/skills.ts'
+import { fullDepthOn } from '../../specs/full-depth.ts'
+import { withCases } from '../../specs/requirement-cases/agent.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool } from './define.ts'
 import { requireSkills, requireTurnProject, skillOrganisations } from './list-skills.ts'
@@ -41,9 +44,11 @@ export const readSkillTool = defineSpecsTool('read_skill', async (deps, input, c
     if (!s) throw new McpToolFailure('not_found', `The project ${found.hit.key} has no skill ${input.skill}. list_skills lists its skills.`)
     // the turn's answer records the skills its agent read (the chosen one is recorded with the question)
     if (turn) await recordSkillUse(tx, turn, s.id)
-    const page = pageOf(skillInstructionsOf(s.markdown), Number(input.cursor ?? 0), SPECS_MCP_LIMITS.skillPageChars)
+    const rules = fullDepthOn(deps.app.flags, found.org.id, ctx.principal.userId) ? await ruleSkillsOf(tx, found.hit.id, true, 'requirements.write') : []
+    const cases = rules.find((r) => r.id === s.id)?.cases ?? null
+    const page = pageOf(withCases(skillInstructionsOf(s.markdown), cases), Number(input.cursor ?? 0), SPECS_MCP_LIMITS.skillPageChars)
     // SSK-2.2: the page that reaches the end of the text reads the skill's revision for the turn's rules
-    if (turn && !page.truncated) await recordSkillRead(tx, turn, { id: s.id, revision: s.revision })
+    if (turn && !page.truncated) await recordSkillRead(tx, turn, { id: s.id, revision: s.revision, cases })
     return { ...s, page }
   })
   const page = skill.page

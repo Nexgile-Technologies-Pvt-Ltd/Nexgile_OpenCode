@@ -63,6 +63,16 @@ answers:
   - { step: ask-customer, by: outside, value: { answer: "yes", note: The first part has to come by Friday. }, after: 3h }
 ```
 
+**When [enough of several outside](outside-answers.md#how-many-have-to-say-yes) have to say yes,** write one answer for each of them, in the order of the people in the package. The test ends the question with the answer that settles it, and an answer after that one makes the test fail. `answer: "no"` with a `reason` is somebody who does not answer the form. `answer: none` says that nobody else outside answers, and then a person of the area can:
+
+```yaml
+answers:
+  - { step: ask-suppliers, by: outside, value: { answer: "yes" } }
+  - { step: ask-suppliers, by: outside, answer: "no", reason: We do not make this part. }
+  - { step: ask-suppliers, by: outside, answer: none }
+  - { step: ask-suppliers, by: role:buyer, value: { answer: "yes" } }
+```
+
 **When the first one does not answer and the [stand-in](approvals.md#time) does**, write the answer of the stand-in with its role. The time goes on to the deadline by itself, and `after`
 counts from the moment when the stand-in is asked. You may say before it, in the role that was asked first or with `by: outside`, that nobody answers there:
 
@@ -429,6 +439,7 @@ start:
 - **A read with `ask_facts` needs `facts` beside the text** ([knowledge-facts.md](knowledge-facts.md#in-the-tests-of-a-package)). Nothing is taken out of the text of a
   test by a model, so a test costs the same each time.
 - Its owner has approved all of it, so agents may decide by it.
+- **A step [`keep-in-knowledge`](knowledge-bases.md#a-step-that-keeps-a-document) works in this base** as in a real one, and what it has kept a later read of the test finds. A document with a `key` counts as one that this package has brought before, so the step finds it, replaces it and takes it out: `{ key: ticket-7, title: Solution of ticket 7, text: Clean the glass. }`. One without a `key` was brought by a person, and the step leaves it alone.
 - Two connections to the same base find the same documents. So only one of them stands below `start`.
 - **There are no faults.** The base stands in the Runtime itself.
 
@@ -563,7 +574,7 @@ nexgile-agents sign refund --report refund.report.json --released-by person:mia@
 
 - The log of the Runtime is `.nexgile/test/runtime.log`, and each failure names the id of its run. The next start begins it anew.
 - Ctrl+C ends everything and writes no report. When something killed the command, the next start deletes the database that it left. `nexgile-agents dev --forget` deletes it too.
-- When the database lets nobody in, for example because all its connections are taken, the tests wait for it for a minute, all of them together. Then they could not run (`no_database`), and the command ends with 1. Run them again when it is back.
+- When the database lets nobody in, for example because all its connections are taken, the tests wait for it for a minute, all of them together. Then they could not run (`no_database`), and the command ends with 1. Run them again when it is back. When it goes away while a test runs, the end of the test takes 30 seconds at most, and the report says that its area was not taken away.
 - `nexgile-agents tests make` [writes the tests that follow from your rules and limits](make-tests.md).
 
 In the code: the comparison is in `packages/agent-runtime/src/evals`, where it knows neither HTTP nor a database. `apps/agent-runtime/src/package-tests` gives each test an area of a real Runtime. All of them install the same release, in which nothing starts by itself, and each area adds the start of its test (`release.ts`). So a large package is written, checked and read once: one with 13 MB and 735 tests needs about 30 seconds before the first test, and then about a second for each. `apps/agent-runtime/src/test-command.ts` is what the command starts.

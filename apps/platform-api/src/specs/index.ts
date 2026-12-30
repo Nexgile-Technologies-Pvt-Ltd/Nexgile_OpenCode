@@ -7,6 +7,7 @@ import type {
   CODE_REPOSITORIES_ROUTES,
   MODEL_WORDS_ROUTES,
   SPECS_AGENT_CHAT_ROUTES,
+  SPECS_PAGES_TO_TAKE_ROUTES,
   SPECS_AGENT_JOB_ROUTES,
   SPECS_APPROVAL_ROUTES,
   SPECS_APPROVAL_TEMPLATE_ROUTES,
@@ -29,6 +30,7 @@ import type {
   SPECS_DESIGN_MAP_ROUTES,
   SPECS_FEATURE_ROUTES,
   SPECS_RETIREMENT_ROUTES,
+  SPECS_ROOM_ROUTES,
   SPECS_FINDING_ROUTES,
   SPECS_NEW_CODE_ROUTES,
   SPECS_OFFER_ROUTES,
@@ -74,6 +76,8 @@ import type {
   SPECS_TRANSITION_ROUTES,
   SPECS_CUTOVER_ROUTES,
   SPECS_RECOVERY_ROUTES,
+  SPECS_RECOVERY_TREE_ROUTES,
+  SPECS_RECOVERY_REPORT_ROUTES,
   SPECS_PARITY_RUN_ROUTES,
   SPECS_LOST_PROGRAM_ROUTES,
   SPECS_MEASUREMENT_ROUTES,
@@ -85,8 +89,10 @@ import type {
   SPECS_RECHECK_ROUTES,
   SPECS_OLD_SPECS_ROUTES,
   SPECS_CODE_SORTS_ROUTES,
+  SPECS_PAST_WORK_ROUTES,
   SPECS_RULE_VERDICT_ROUTES,
   SPECS_RULE_SAMPLE_ROUTES,
+  SPECS_VALUE_CHANGE_ROUTES,
   SPECS_WORD_CHANGE_ROUTES,
   SPECS_OLD_SYSTEM_FILE_ROUTES,
   SPECS_OLD_SYSTEM_ROUTES,
@@ -101,6 +107,8 @@ import type {
   SPECS_CONTROL_ROUTES,
   SPECS_DEMAND_ROUTES,
   SPECS_TOPIC_ROUTES,
+  SPECS_REQUIREMENT_CASE_ROUTES,
+  SPECS_PAGE_DEPTH_ROUTES,
   SPECS_QUESTION_SET_ROUTES,
   SPECS_SCOPE_ROUTES,
   SPECS_GOALS_ROUTES,
@@ -120,6 +128,7 @@ import { approvalTemplateHandlers } from './approval-templates.ts'
 import { approvalHandlers } from './approvals.ts'
 import { attachmentHandlers } from './attachments.ts'
 import { agentChatHandlers } from './agent-chat/handlers.ts'
+import { pagesToTakeHandlers } from './agent-chat/pages-to-take-routes.ts'
 import { agentJobHandlers } from './agent-jobs/handlers.ts'
 import { statusProposalHandlers } from './agent-jobs/status-proposal-handlers.ts'
 import { checksHandlers } from './checks/handlers.ts'
@@ -193,8 +202,10 @@ import { transitionHandlers } from './parity/transition/routes.ts'
 import { cutoverHandlers } from './cutover/routes.ts'
 import { recheckHandlers } from './feature-rechecks/routes.ts'
 import { codeSortsHandlers } from './code-sorts/routes.ts'
+import { pastWorkHandlers } from './past-work/routes.ts'
 import { ruleVerdictsHandlers } from './rule-verdicts/routes.ts'
 import { oldSystemFileHandlers } from './old-system-files/routes.ts'
+import { valueChangesHandlers } from './value-changes/routes.ts'
 import { wordChangesHandlers } from './word-changes/routes.ts'
 import { ruleSampleHandlers } from './rule-samples/routes.ts'
 import { oldSystemHandlers } from './old-system/routes.ts'
@@ -204,6 +215,7 @@ import { comparisonHandlers } from './comparisons/routes.ts'
 import { recoveryHandlers } from './recovery/routes.ts'
 import { closingHandlers } from './parity/closing/routes.ts'
 import { retirementHandlers } from './retirement/routes.ts'
+import { roomHandlers } from './room-routes.ts'
 import { productMergeHandlers } from './product-merges/routes.ts'
 import { parityRunHandlers } from './parity/runs/routes.ts'
 import { lostProgramHandlers } from './lost-programs/routes.ts'
@@ -220,6 +232,8 @@ import { qualityHandlers } from './quality.ts'
 import { controlHandlers } from './controls/handlers.ts'
 import { demandHandlers } from './demands/handlers.ts'
 import { topicHandlers } from './topics/routes.ts'
+import { requirementCaseHandlers } from './requirement-cases/routes.ts'
+import { pageDepthHandlers } from './depth/routes.ts'
 import { variantHandlers } from './variants/routes.ts'
 import { questionSetHandlers } from './question-sets/routes.ts'
 import { scopeHandlers } from './scope/routes.ts'
@@ -257,6 +271,7 @@ export function specsHandlers(
     typeof SPECS_CONNECTION_ROUTES &
     typeof SPECS_DESIGN_MAP_ROUTES &
     typeof SPECS_RETIREMENT_ROUTES &
+    typeof SPECS_ROOM_ROUTES &
     typeof SPECS_CONTRACT_ROUTES &
     typeof SPECS_FEATURE_RULE_ROUTES &
     typeof SPECS_RULE_ID_ROUTES &
@@ -267,6 +282,7 @@ export function specsHandlers(
     typeof SPECS_AGENT_JOB_ROUTES &
     typeof SPECS_STATUS_PROPOSAL_ROUTES &
     typeof SPECS_AGENT_CHAT_ROUTES &
+    typeof SPECS_PAGES_TO_TAKE_ROUTES &
     Pick<typeof MODEL_WORDS_ROUTES, 'specs.modelWords.get'> &
     typeof SPECS_CHECKS_ROUTES &
     typeof SPECS_APPROVAL_ROUTES &
@@ -291,6 +307,8 @@ export function specsHandlers(
     typeof SPECS_TRANSITION_ROUTES &
     typeof SPECS_CUTOVER_ROUTES &
     typeof SPECS_RECOVERY_ROUTES &
+    typeof SPECS_RECOVERY_TREE_ROUTES &
+    typeof SPECS_RECOVERY_REPORT_ROUTES &
     typeof SPECS_PARITY_RUN_ROUTES &
     typeof SPECS_MEASUREMENT_ROUTES &
     typeof SPECS_RESULT_ROUTES &
@@ -302,9 +320,11 @@ export function specsHandlers(
     typeof SPECS_RECHECK_ROUTES &
     typeof SPECS_OLD_SPECS_ROUTES &
     typeof SPECS_CODE_SORTS_ROUTES &
+    typeof SPECS_PAST_WORK_ROUTES &
     typeof SPECS_RULE_VERDICT_ROUTES &
     typeof SPECS_RULE_SAMPLE_ROUTES &
     typeof SPECS_WORD_CHANGE_ROUTES &
+    typeof SPECS_VALUE_CHANGE_ROUTES &
     typeof SPECS_OLD_SYSTEM_FILE_ROUTES &
     typeof SPECS_OLD_SYSTEM_ROUTES &
     typeof SPECS_FORK_ROUTES &
@@ -317,6 +337,8 @@ export function specsHandlers(
     typeof SPECS_DEMAND_ROUTES &
     typeof SPECS_CONTROL_ROUTES &
     typeof SPECS_TOPIC_ROUTES &
+    typeof SPECS_REQUIREMENT_CASE_ROUTES &
+    typeof SPECS_PAGE_DEPTH_ROUTES &
     typeof SPECS_SCOPE_ROUTES &
     typeof SPECS_GOALS_ROUTES &
     typeof SPECS_VARIANT_ROUTES &
@@ -383,6 +405,7 @@ export function specsHandlers(
     ...agentJobHandlers(deps),
     ...statusProposalHandlers(deps),
     ...agentChatHandlers(deps),
+    ...pagesToTakeHandlers(deps),
     ...checksHandlers(deps),
     ...approvalHandlers(deps),
     ...approvalTemplateHandlers(deps),
@@ -416,11 +439,14 @@ export function specsHandlers(
     ...signatureHandlers(deps),
     ...closingHandlers(deps),
     ...retirementHandlers(deps),
+    ...roomHandlers(deps),
     ...recheckHandlers(deps),
     ...oldSpecsHandlers(deps),
     ...codeSortsHandlers(deps),
+    ...pastWorkHandlers(deps),
     ...ruleVerdictsHandlers(deps),
     ...wordChangesHandlers(deps),
+    ...valueChangesHandlers(deps),
     ...oldSystemFileHandlers(deps),
     ...ruleSampleHandlers(deps),
     ...oldSystemHandlers(deps),
@@ -434,6 +460,8 @@ export function specsHandlers(
     ...demandHandlers(deps),
     ...controlHandlers(deps),
     ...topicHandlers(deps),
+    ...requirementCaseHandlers(deps),
+    ...pageDepthHandlers(deps),
     ...scopeHandlers(deps),
     ...goalHandlers(deps),
     ...variantHandlers(deps),

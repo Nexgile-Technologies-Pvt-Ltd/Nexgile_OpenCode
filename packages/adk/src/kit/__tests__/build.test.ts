@@ -186,6 +186,19 @@ describe('build', () => {
     expect(problems([invoice], { contentRules: {} })).toMatchObject([{ file: 'agent-package.yaml', path: ['content_rules'] }])
   })
 
+  test('what the agents speak about, and texts without sense, in the order of the format', () => {
+    const rules = { sense: {}, onlyTopics: { then: 'say', topics: [{ examples: ['Where is it?'], about: 'Where a parcel is', name: 'Parcels' }] } } as const
+    const { content_rules: written } = built([invoice], { contentRules: rules }).package.manifest
+    expect(JSON.stringify(written)).toBe('{"only_topics":{"topics":[{"name":"Parcels","about":"Where a parcel is","examples":["Where is it?"]}],"then":"say"},"sense":{}}')
+    const wrong = (contentRules: unknown) => messages([invoice], { contentRules })
+    expect(wrong({ onlyTopics: ['Parcels'] })[0]).toStartWith('"contentRules.onlyTopics" holds what the agents speak about')
+    expect(wrong({ onlyTopics: { topics: ['Parcels'] } })).toEqual(['"contentRules.onlyTopics.topics[0]" is a topic with "name", "about" and "examples".'])
+    expect(wrong({ onlyTopics: { topics: [{ name: 'Parcels', abuot: 'x' }] } })[0]).toContain('"contentRules.onlyTopics.topics[0]" has no field "abuot"')
+    expect(wrong({ sense: true })[0]).toStartWith('"contentRules.sense" says what becomes of a text without sense')
+    expect(wrong({ sense: { level: '0.8' } })[0]).toContain('"contentRules.sense" has no field "level"')
+    expect(problems([invoice], { contentRules: { sense: { least: '0.2' } } })).toMatchObject([{ file: 'agent-package.yaml', path: ['content_rules', 'sense', 'least'] }])
+  })
+
   test('the models and the connections are written with the words of the format', () => {
     const result = built([invoice], { models: { main: { description: 'Reads.', testedWith: 'a-model-1', reserve: 'reserve' }, reserve: {} }, connections: { ledgerly: { kind: 'http', title: 'Ledgerly', description: 'Finance.', access: 'itself' }, crm: { kind: 'mcp', access: 'person' } } })
     expect(result.package.models).toEqual({ models: { main: { description: 'Reads.', tested_with: 'a-model-1', reserve: 'reserve' }, reserve: {} } })

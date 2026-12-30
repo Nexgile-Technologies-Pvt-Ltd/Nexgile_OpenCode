@@ -25,6 +25,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { RoomLeft } from './specs-room.ts'
 import { Spec, SpecDesignLevelSchema, SpecDocumentKindSchema, SpecFlowSchema, SPEC_STARTER_TEMPLATES, SpecTypeSchema } from './specs.ts'
 
 /** The first five are those of `@nexgile/spec-model/spec-contents`; a test keeps them equal. */
@@ -107,6 +108,8 @@ export const SpecContents = z.strictObject({
   tree: ContentsTree,
   specs: z.array(ContentsSpec),
   documents: z.array(ContentsDocument),
+  /** BIG-1: how much room the project has left for features; only once little is left, and never when `partial`. */
+  room: RoomLeft.optional(),
 })
 export type SpecContents = z.infer<typeof SpecContents>
 

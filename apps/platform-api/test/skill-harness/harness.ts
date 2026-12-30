@@ -3907,6 +3907,8 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       t !== 'propose_difference_reasons' &&
       // LRN-3: nor runs of an automation
       t !== 'note_for_next_run' &&
+      // SOU-1: nor a long recovery run
+      t !== 'note_only_on_paper' &&
       !['read_learning_places', 'note_learning_patterns', 'propose_improvement'].includes(t) &&
       // RPL-5: the harness's project has no plan for a switch-over
       t !== 'propose_cutover' &&

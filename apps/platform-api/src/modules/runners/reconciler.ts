@@ -36,6 +36,7 @@ import { AGENT_NETWORK_REST_MINUTES, idleVerdict, workspaceActivitySource, type 
 import { imageChoice, readRunnerImageSetting } from './image.ts'
 import { afterCrash, CRASH_WINDOW_MS, nextStep, providerBackoffSeconds, STOP_FORCE_MS } from './lifecycle.ts'
 import type { RunnerProvider, RunnerStatus } from './provider.ts'
+import { plainRequest, type Line } from './line/line.ts'
 import type { ReadinessChecks } from './readiness.ts'
 import {
   activeInstance,
@@ -134,6 +135,8 @@ export interface ReconcilerOptions {
    * scheduled wakes use it. Without it no scheduled wake happens.
    */
   requestRunning?: (tx: OrgTx, ws: WorkspaceRow, reason: 'scheduled') => Promise<boolean>
+  /** TIM-4: whoever waits for a workspace hears of each one that has no machine any more. */
+  line?: () => Pick<Line, 'isOn' | 'ask' | 'freed'>
   /** Called in the transaction that makes a workspace `failed` (PLT-12 tells its owner and the organisation's admins). */
   onFailed?: (tx: OrgTx, ws: WorkspaceRow, reason: WorkspaceFailureReason, at: Date) => Promise<void>
 }
@@ -246,6 +249,12 @@ export class Reconciler {
             await lockWorkspace(tx, w.id)
             const ws = await getWorkspace(tx, w.id, { forUpdate: true })
             if (!ws || ws.state !== 'stopped' || ws.desiredState !== 'stopped' || !ws.nextWakeAt || ws.nextWakeAt.getTime() > at.getTime()) return 'skipped' as const
+            const line = this.o.line?.()
+            if (line?.isOn(w.orgId)) {
+              // While all are busy it waits in line, and its time stays: it is woken once.
+              const answer = await line.ask(tx, ws, plainRequest(ws, 'scheduled', RECONCILER_ACTOR))
+              return answer.state === 'started' && answer.isNew ? ('woken' as const) : ('skipped' as const)
+            }
             if (!(await requestRunning(tx, ws, 'scheduled'))) return 'skipped' as const
             await this.o.auditSink.record(
               { action: 'workspace.started', orgId: w.orgId, actor: { type: 'system', id: RECONCILER_ACTOR.id }, target: { type: 'workspace', id: ws.id }, outcome: 'success', details: { reason: 'scheduled', from_state: ws.state } },
@@ -464,6 +473,8 @@ export class Reconciler {
 
   private async move(tx: OrgTx, ws: WorkspaceRow, to: Parameters<typeof transition>[2], reason: string | null, at: Date, extra: Parameters<typeof transition>[6] = {}): Promise<WorkspaceRow> {
     const next = await transition(tx, ws, to, reason, RECONCILER_ACTOR, at, extra)
+    // Work that asked for it again after it was told to stop goes on once it runs.
+    if (to === 'stopped' || to === 'failed' || to === 'deleted') await this.o.line?.().freed(tx, ws, to === 'failed' ? at : ws.stateChangedAt)
     this.log(ws, to, reason)
     return next
   }

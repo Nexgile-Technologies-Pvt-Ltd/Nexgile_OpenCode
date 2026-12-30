@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { AI_CONNECTION_STOP_REASONS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_HOSTED_USES, STUDIO_GAPS_GROUPS, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS, WORKSPACE_WORK_KINDS } from '@nexgile/platform-client'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
@@ -60,6 +60,7 @@ const Id = z.uuid()
 const Display = z.string().max(200)
 const Role = z.enum(['admin', 'editor', 'viewer'])
 const Counted = z.number().int().min(0)
+const Moment = z.iso.datetime({ offset: true })
 const Dollars = z.string().regex(/^\d{1,15}(?:\.\d{1,6})?$/)
 
 /**
@@ -169,8 +170,25 @@ const Money = z.number().min(0).max(1_000_000)
 export const RecoveryAreasReadyPayload = RecoveryRunRef.extend({ areas: Many, documents: Many, questions: Many, name: Display.nullable() })
 export const RecoveryBudgetPayload = RecoveryRunRef.extend({ spentUsd: Money, budgetUsd: Money })
 export const RecoveryPausedPayload = RecoveryRunRef.extend({ reason: z.enum(RECOVERY_PAUSES) })
-/** `documents`: those that nobody created yet. `rules` (OLD-3): how many say what the code does, and for how many a person decides. */
-export const RecoveryEndedPayload = RecoveryRunRef.extend({ state: z.enum(['done', 'stopped']), done: Many, failed: Many, documents: Many, rules: z.strictObject({ agree: Many, person: Many, /** New words for rules wait in the documents. */ toAccept: Many.optional() }).optional() })
+/** WHL-5: what the report of a run has: pages with their requirements and criteria, and what a person has to decide (`differs`: documents and code do not agree; `nobody`: nobody could say). */
+const RecoveryReportSummary = z.strictObject({ pages: Many, requirements: Many, criteria: Many, minutes: Many.nullable(), costUsd: z.number().min(0).nullable(), differs: Many, nobody: Many })
+/** `documents`: those that nobody created yet. `rules` (OLD-3): how many say what the code does, and for how many a person decides. `report` (WHL-5): it opens that. */
+export const RecoveryEndedPayload = RecoveryRunRef.extend({ state: z.enum(['done', 'stopped']), done: Many, failed: Many, documents: Many, rules: z.strictObject({ agree: Many, person: Many, /** New words for rules wait in the documents. */ toAccept: Many.optional() }).optional(), report: RecoveryReportSummary.optional() })
+/**
+ * TIM-1: longer work of Ask the agent ended, for the link `/o/:orgSlug/specs/:projectKey/ask?chat=…`. `why`: how it ended, or `asks`: it asked the
+ * person something. `pages`: those it wrote, `written` and `left`: their requirements and parts that are there, and that it planned and did not write;
+ * `waiting`: its cards that nobody applied. Never the name of a page.
+ */
+export const AgentWorkEndedPayload = z.strictObject({
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  chatId: Id,
+  why: z.enum([...AGENT_WORK_ENDS, 'asks']),
+  pages: Many,
+  written: Many,
+  left: Many,
+  waiting: Many,
+})
 /** RPL-9: a later date of a system that was switched off, for the link `/o/:orgSlug/specs/:projectKey/parity?plan=…&view=closing`. `system`: the old one's name; never what is kept or deleted. */
 export const ClosingDuePayload = z.strictObject({
   projectId: Id,
@@ -586,6 +604,13 @@ export const NOTIFICATION_TYPES = {
     owner: 'PLT-07',
     payload: z.strictObject({ workspaceId: Id, workspaceName: Display, byName: Display }),
     defaults: { inApp: true, email: true },
+  },
+  // TIM-4: somebody whose request waits for a free workspace asks the people whose work keeps one busy. name: the project or the workspace; byName: who waits.
+  'workspace.asked_for': {
+    category: 'agents',
+    owner: 'TIM-4',
+    payload: z.strictObject({ name: Display, work: z.enum(WORKSPACE_WORK_KINDS), byName: Display }),
+    defaults: { inApp: true, email: false },
   },
   // PLT-11: a monthly limit of the plan reached 80% or 100%, or passed 100% plus the grace (workspaces stop at stopsAt).
   'quota.warning': {
@@ -1037,6 +1062,14 @@ export const NOTIFICATION_TYPES = {
     category: 'specs',
     owner: 'RPO-7',
     payload: RecoveryEndedPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // TIM-1: a request to write that took a while is done, or stopped; to whoever asked, unless they saw it
+  'specs.agent_work.ended': {
+    category: 'specs',
+    owner: 'TIM-1',
+    payload: AgentWorkEndedPayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
@@ -1817,12 +1850,79 @@ export const NOTIFICATION_TYPES = {
     payload: z.strictObject({ unitId: Id, name: Display, personName: Display.nullable() }),
     defaults: { inApp: true, email: true },
   },
+  // RDY-1 (#2127): Nexgile opened a new part of Studio for which somebody had asked: to them, or to the Owners and Admins when they are gone, once.
+  'studio.part.opened': {
+    category: 'agents',
+    owner: 'RDY-1',
+    payload: z.strictObject({ part: z.enum(STUDIO_GAPS_GROUPS), name: Display }),
+    defaults: { inApp: true, email: true },
+  },
   // HST-1 (#2085): the trial of the organisation ends in three days, and everything in it is deleted: to whoever asked for it, and to the Owners and Admins, once.
   'studio.trial.ends': {
     category: 'agents',
     owner: 'HST-1',
     payload: z.strictObject({ trialId: Id, endsAt: z.iso.datetime({ offset: true }) }),
     defaults: { inApp: true, email: true },
+  },
+  // RDY-6 (#2132): something about the hosted Runtime of the organisation waits for a person: to the Owners and Admins, and to whoever ordered it, once each time.
+  'studio.hosted.needs_you': {
+    category: 'agents',
+    owner: 'RDY-6',
+    payload: z.strictObject({ hostedId: Id, why: z.enum([...STUDIO_HOSTED_PROBLEMS, ...STUDIO_HOSTED_STOPS, 'certificate']) }),
+    defaults: { inApp: true, email: true },
+  },
+  // RDY-6 (#2132): the export of the hosted Runtime can be downloaded, until everything is deleted: to the same people, once.
+  'studio.hosted.export_ready': {
+    category: 'agents',
+    owner: 'RDY-6',
+    payload: z.strictObject({ hostedId: Id, deletesAt: z.iso.datetime({ offset: true }) }),
+    defaults: { inApp: true, email: true },
+  },
+  // RDY-8 (#2134): the hosted Runtime is not there, and it is there again: to the Owners and Admins, once each. `until` is null at the beginning.
+  'studio.hosted.break': {
+    category: 'agents',
+    owner: 'RDY-8',
+    payload: z.strictObject({ hostedId: Id, breakId: Id, from: Moment, until: Moment.nullable(), minutes: Counted }),
+    defaults: { inApp: true, email: true },
+  },
+  // RDY-8 (#2134): the same, and planned work, to the address that the customer gave for it. It names the Runtime by its address. `test`: somebody tried the address.
+  'studio.hosted.elsewhere': {
+    category: 'agents',
+    owner: 'RDY-8',
+    payload: z.strictObject({ runtime: Display, what: z.enum(['began', 'ended', 'planned', 'test']), from: Moment, until: Moment.nullable(), minutes: Counted }),
+    defaults: { inApp: false, email: true },
+    mandatory: true,
+    allowExternalRecipient: true,
+  },
+  // RDY-8 (#2134): work on the hosted Runtime is announced, at least three days before: to the Owners and Admins.
+  'studio.hosted.planned': {
+    category: 'agents',
+    owner: 'RDY-8',
+    payload: z.strictObject({ hostedId: Id, from: Moment, until: Moment }),
+    defaults: { inApp: true, email: true },
+  },
+  // RDY-8 (#2134): the hosted Runtime has used 80 or 100 percent of one of its limits: to the Owners.
+  'studio.hosted.limit': {
+    category: 'agents',
+    owner: 'RDY-8',
+    payload: z.strictObject({ hostedId: Id, what: z.enum(STUDIO_HOSTED_USES), level: z.union([z.literal(80), z.literal(100)]) }),
+    defaults: { inApp: true, email: true },
+  },
+  // RDY-8 (#2134): the person of the support can look inside now, or does not any more: to the Owner who asked for it.
+  'studio.hosted.help': {
+    category: 'agents',
+    owner: 'RDY-8',
+    payload: z.strictObject({ hostedId: Id, doorId: Id, name: Display, what: z.enum(['open', 'refused', 'unanswered', 'ended']), until: Moment.nullable() }),
+    defaults: { inApp: true, email: true },
+  },
+  // RDY-8 (#2134): to the person of the support of Nexgile: they can look into this hosted Runtime now. They need not be a member there.
+  'studio.hosted.help_open': {
+    category: 'agents',
+    owner: 'RDY-8',
+    payload: z.strictObject({ organization: Display, until: Moment }),
+    defaults: { inApp: false, email: true },
+    mandatory: true,
+    allowExternalRecipient: true,
   },
   // LIB-4 (#2079): what somebody at Nexgile did with a project that the organisation gives to others: to whoever sent it, and when it was taken down also to the Owners and Admins. The reason is read on
   // its page.

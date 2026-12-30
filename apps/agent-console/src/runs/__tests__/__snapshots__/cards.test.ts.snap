@@ -1,0 +1,29 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`what the cards ask for what the time before is called 1`] = `"Runs: 40, 10 more than in the 24 hours before, 33%"`;
+
+exports[`what the cards ask for what the time before is called 2`] = `"Runs: 40, 10 more than on the day before, 33%"`;
+
+exports[`what the cards ask for what the time before is called 3`] = `"Runs: 40, 10 more than in the 7 days before, 33%"`;
+
+exports[`what the cards ask for what the time before is called 4`] = `"Runs: 40, 10 more than in the month before, 33%"`;
+
+exports[`what the cards ask for what the time before is called 5`] = `"Runs: 40, 10 more than in the 3 months before, 33%"`;
+
+exports[`what the cards ask for what the time before is called 6`] = `"Runs: 40, 10 more than in the time before, 33%"`;
+
+exports[`what the cards ask for what the time before is called 7`] = `"Runs: 40, 10 more than in the same days a year ago, 33%"`;
+
+exports[`what the cards ask for what the time before is called 8`] = `"Läufe: 40, 10 mehr als in den 24 Stunden davor, 33 %"`;
+
+exports[`what the cards ask for what the time before is called 9`] = `"Läufe: 40, 10 mehr als am Tag davor, 33 %"`;
+
+exports[`what the cards ask for what the time before is called 10`] = `"Läufe: 40, 10 mehr als in den 7 Tagen davor, 33 %"`;
+
+exports[`what the cards ask for what the time before is called 11`] = `"Läufe: 40, 10 mehr als im Monat davor, 33 %"`;
+
+exports[`what the cards ask for what the time before is called 12`] = `"Läufe: 40, 10 mehr als in den 3 Monaten davor, 33 %"`;
+
+exports[`what the cards ask for what the time before is called 13`] = `"Läufe: 40, 10 mehr als in der Zeit davor, 33 %"`;
+
+exports[`what the cards ask for what the time before is called 14`] = `"Läufe: 40, 10 mehr als in den gleichen Tagen vor einem Jahr, 33 %"`;

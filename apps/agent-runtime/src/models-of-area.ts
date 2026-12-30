@@ -189,6 +189,7 @@ export async function rolesOfArea(runtime: AreaBase, area: string) {
         const levelsSince = levels?.on ? (settingsDesk.one(area, `models.${role}`)?.change?.row.at ?? null) : null
         return {
           role, writes, thinking, slowAfter,
+          keepsThinking: choice?.keepsThinking === true,
           pictures: choice?.pictures ? { price: choice.pictures.price, quality: choice.pictures.quality ?? null, mostAtOnce: choice.pictures.mostAtOnce } : null,
           agents: users.reduce((sum, { agents }) => sum + agents.length, 0),
           agentIds: [...new Set(users.flatMap(({ agents }) => agents.map(({ id }) => id)))].toSorted().slice(0, MOST_AGENTS),

@@ -86,7 +86,7 @@ export function useSpecsProjects(orgId: string, client?: SpecsClient): { snapsho
   const snapshot = useListStore(store)
   usePeriodicRefresh(() => void store.refresh(), PROJECTS_REFRESH_MS)
   // somebody was given a role: the project is there at once
-  useSpecsNotices(orgId, true, (type) => type === 'specs.member.added' && void store.refresh())
+  useSpecsNotices(orgId, true, (type) => (type === null || type === 'specs.member.added') && void store.refresh())
   return { snapshot, store }
 }
 

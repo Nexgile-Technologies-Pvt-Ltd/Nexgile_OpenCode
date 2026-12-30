@@ -7,26 +7,28 @@
  * Names other people chose (workspace, owner, repositories) are React text, cut by `nameProps`, never HTML.
  */
 import { LoadingRows } from '../../shell/LoadingState'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, FolderGit2, Plus } from 'lucide-react'
 import type { OrgRole, Workspace } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
-import { useFlag } from '../../shell/flags'
+import { useFlag, useSetFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { PAGE_DESCRIPTION, PAGE_TITLE } from '../../pages/page-headings'
 import { ShellLink } from '../../shell/ShellLink'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { currentPath, navigateShell, useShellSearch } from '../../shell/router'
 import type { ShellPageProps } from '../../shell/routes'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
 import { canCreateWorkspace, coworkPath, groupWorkspaces, newWorkspacePath, openWorkspacePath, takeGoneNotice, workspaceActions, type WorkspaceAction } from './agents-model'
+import { placeWords, waitsAt } from '../line/line-words'
+import { WhoIsBusyDialog } from '../line/WhoIsBusy'
 import { DeleteWorkspaceDialog } from './DeleteWorkspaceDialog'
 import { ProblemNotice } from './ProblemNotice'
 import { relativeTime } from './relative-time'
-import { isPassingState, shownState, WORKSPACE_STATE_KEYS, workspaceErrorKey, workspaceReasonKey } from './state-labels'
+import { isInLine, isPassing, shownState, stateKeyOf, workspaceErrorKey, workspaceReasonKey } from './state-labels'
 import { WorkspaceSettingsDialog } from './WorkspaceSettingsDialog'
 import { useWorkspaces, type AgentsClient } from './workspaces-store'
 import { serverNow } from '../../server-clock'
@@ -76,16 +78,18 @@ export function NewWorkspaceButton({ orgSlug, enabled }: { orgSlug: string; enab
 }
 
 function StateBadge({ ws }: { ws: Workspace }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const state = shownState(ws)
-  const reason = state === 'failed' ? workspaceErrorKey(ws.stateReason) : workspaceReasonKey(state, ws.stateReason, ws.owner)
-  const tone = STATE_TONES[state] ?? (isPassingState(state) ? 'bg-accent-tint text-accent' : 'bg-sunken text-muted-foreground')
+  const waits = isInLine(ws)
+  const reason = waits ? null : state === 'failed' ? workspaceErrorKey(ws.stateReason) : workspaceReasonKey(state, ws.stateReason, ws.owner)
+  const tone = waits ? 'bg-info-tint text-foreground' : (STATE_TONES[state] ?? (isPassing(ws) ? 'bg-accent-tint text-accent' : 'bg-sunken text-muted-foreground'))
   return (
     <div className="flex flex-col gap-0.5">
-      <span className={`inline-flex w-fit max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-label-sm font-medium ${tone}`} data-state={state}>
+      <span className={`inline-flex w-fit max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-label-sm font-medium ${tone}`} data-state={waits ? 'in-line' : state}>
         <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />
-        {t(WORKSPACE_STATE_KEYS[state])}
+        {t(stateKeyOf(ws))}
       </span>
+      {waits && <span className="text-label-sm text-muted-foreground" data-line-place={ws.line!.place}>{placeWords(waitsAt(ws.line!), t, i18n.language)}</span>}
       {reason && <span className="text-label-sm text-muted-foreground">{t(reason)}</span>}
     </div>
   )
@@ -149,7 +153,7 @@ function WorkspaceRow({ ws, orgSlug, orgRole, now, busy, onAction }: RowProps) {
                 aria-describedby={nameId}
                 onClick={() => (action === 'open' ? navigateShell(openWorkspacePath(orgSlug, ws)) : onAction(ws, action))}
               >
-                {t(ACTION_KEYS[action])}
+                {t(action === 'stop' && isInLine(ws) ? 'cloud.line.outShort' : ACTION_KEYS[action])}
               </Button>
             )
           })}
@@ -195,6 +199,17 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
   const items = workspaces.filter(ws => !ws.cowork)
   const createOn = useFlag('cloud.workspace.create', org.orgId)
   const usesAi = useFlag('cloud.ai', org.orgId)
+  const hasLine = useSetFlag('specs.full_depth', org.orgId)
+  // `?busy` opens the list: the link of the notification that somebody waits for a workspace
+  const search = useShellSearch()
+  const [isAsking, setAsking] = useState(false)
+  const isLinked = new URLSearchParams(search).has('busy')
+  const whoIsBusy = useRef<HTMLButtonElement>(null)
+  const closeList = () => {
+    setAsking(false)
+    if (isLinked) navigateShell(currentPath(), { replace: true })
+    requestAnimationFrame(() => whoIsBusy.current?.focus())
+  }
   const [busyId, setBusyId] = useState<string | null>(null)
   const [problem, setProblem] = useState<AgentsProblem | null>(null)
   const [deleting, setDeleting] = useState<Workspace | null>(null)
@@ -249,7 +264,10 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
               </h1>
               <p className={PAGE_DESCRIPTION}>{t('cloud.agents.description')}</p>
             </div>
-            {mayCreate && items.length > 0 && <NewWorkspaceButton orgSlug={org.slug} enabled={createOn} />}
+            <div className="flex flex-wrap items-start gap-3">
+              {hasLine && <SecondaryButton ref={whoIsBusy} className="min-h-11" aria-haspopup="dialog" onClick={() => setAsking(true)} data-line-who="">{t('cloud.line.who')}</SecondaryButton>}
+              {mayCreate && items.length > 0 && <NewWorkspaceButton orgSlug={org.slug} enabled={createOn} />}
+            </div>
           </div>
         </header>
         {goneNotice && <div role="status"><Notice>{t('cloud.workspace.gone')}</Notice></div>}
@@ -278,6 +296,7 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
         <WorkspaceTable group="yours" title={t(GROUP_KEYS.yours)} items={groups.yours} {...tableProps} />
         <WorkspaceTable group="shared" title={t(GROUP_KEYS.shared)} items={groups.shared} {...tableProps} />
         <WorkspaceTable group="other" title={t(GROUP_KEYS.other)} items={groups.other} {...tableProps} />
+        {hasLine && (isAsking || isLinked) && <WhoIsBusyDialog place={{ client, orgId: org.orgId, projectId: null }} onClose={closeList} onStopped={() => void store.refresh()} />}
         {changing && (
           <WorkspaceSettingsDialog
             workspace={changing}

@@ -53,6 +53,7 @@ function Page() {
       <nav data-keeps-place="menu" style={{ position: 'fixed', insetInlineEnd: 0, bottom: 0, height: 60, overflow: 'auto' }}>
         <ShellLink href={`${HOME}/SHOP-30`}>Last seen</ShellLink><div style={{ height: 300 }} />
       </nav>
+      <div id="below-the-bar" data-page-scroll="" style={{ position: 'fixed', insetInlineStart: 0, bottom: 0, width: 60, height: 60, overflow: 'auto' }}><div style={{ height: 300 }} /></div>
       {path === HOME ? <List /> : path.startsWith(HOME) ? <Item name={path.slice(HOME.length + 1)} /> : null}
     </main>
   )

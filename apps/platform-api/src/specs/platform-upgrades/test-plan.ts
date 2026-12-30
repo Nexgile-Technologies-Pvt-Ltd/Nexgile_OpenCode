@@ -11,7 +11,7 @@ import { linksCovering } from '../design-docs/linking.ts'
 import { syncProjectRules } from '../feature-rules.ts'
 import type { TouchedFiles } from '../impact/join.ts'
 import { RULE_PLACES, rulesTouched, testCasesOf } from '../impact/nexgile.ts'
-import { RULES } from '../rule-certainty.ts'
+import { HOLDS, RULES } from '../rule-certainty.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import * as store from './store.ts'
 
@@ -79,7 +79,7 @@ export async function testPlanOf(tx: OrgTx, projectId: string, of: store.Objects
 
   // ── their rules and cases ─────────────────────────────────────────────────
   const rules = await tx.named('specs.platform_upgrades.rules')<{ id: string; documentId: string; ref: string | null; text: string }>`
-    select r.id, r.document_id as "documentId", r.ref, r.text from (${RULES(tx, tx.fragment`f.document_id = any(${uuidArray([...features.keys()])}::uuid[])`)}) r order by r.document_id, r.position, r.id`
+    select r.id, r.document_id as "documentId", r.ref, r.text from (${RULES(tx, tx.fragment`f.document_id = any(${uuidArray([...features.keys()])}::uuid[])`)}) r where ${HOLDS(tx, tx.fragment`r`)} order by r.document_id, r.position, r.id`
   const ruleOf = new Map(rules.map((r) => [r.id, r]))
   const cases = new Map<string, { id: string; number: number; title: string; near: Near; ownRule: boolean; documentId: string }>()
   const checked = new Set<string>()

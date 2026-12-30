@@ -18,6 +18,8 @@ export interface ValueToHide {
   /** Two spellings of one value have the same key (`sameValueKey`). */
   key: string
   value: string
+  /** False: only its sign is given, and what stood there is kept nowhere. The same value has the same sign all the same. */
+  isKept?: boolean
 }
 
 export interface HiddenValues {
@@ -57,7 +59,7 @@ export class MemoryHiddenValues implements HiddenValues {
     let known = this.cases.get(this.key(ref))
     if (!known) this.cases.set(this.key(ref), (known = { tag: this.tag(), counts: new Map(), signs: new Map(), values: new Map(), people: new People([], 0) }))
     const { tag, counts, signs, values: kept } = known
-    return values.map(({ kind, key, value }) => {
+    return values.map(({ kind, key, value, isKept = true }) => {
       const id = `${kind}:${key}`
       const old = signs.get(id)
       if (old) return old
@@ -66,7 +68,7 @@ export class MemoryHiddenValues implements HiddenValues {
       const sign = signOf(kind, number, tag)
       counts.set(kind, last)
       signs.set(id, sign)
-      kept.set(sign, value)
+      if (isKept) kept.set(sign, value)
       return sign
     })
   }

@@ -1,0 +1,66 @@
+/** SWI-2: the words of the pages that lead through the try of a connection: each place, each state, each thing that goes wrong. */
+import { describe, expect, test } from 'bun:test'
+import { CONNECTION_TRY_COSTS, CONNECTION_TRY_WRONGS, TRY_PLACES, TRY_STEP_STATES, type ConnectionTry } from '@nexgile/platform-client'
+import { en, i18n } from '../../__tests__/fixtures'
+import { theirWords } from '../their-words'
+import { costKey, nameKey, placeOf, pressKey, SEEN, seenKey, stateWords, stepStateKey, systemKey, tryProblem, whyKeys, wrongKey } from '../tries-model'
+
+const one = (over: Partial<ConnectionTry> = {}): ConnectionTry => ({ place: 'zoom_meetings', switch: 'specs.arriving_meetings', state: 'not_tried', steps: 6, done: 0, minutes: 30, cost: 'paid_plan', needs: ['zoom_cloud'], proof: null, trying: null, organizations: 0, everybodySince: null, isOffByHand: false, ...over })
+const words = (over: Partial<ConnectionTry>) => {
+  const { key, values, tone } = stateWords(one(over))
+  return [en(key, values), tone]
+}
+const refusal = (status: number, reason?: string) => ({ status, code: 'conflict', body: { error: { code: 'conflict', message: '', details: reason ? { reason } : undefined } }, details: reason ? { reason } : undefined })
+
+test('each place, what it costs and each number of a step has words', () => {
+  for (const place of TRY_PLACES) for (const key of [nameKey(place), systemKey(place)]) expect([key, i18n.exists(key)]).toEqual([key, true])
+  for (const cost of CONNECTION_TRY_COSTS) for (const short of [true, false]) expect([cost, i18n.exists(costKey(cost, short))]).toEqual([cost, true])
+  for (const what of SEEN) for (const count of [1, 2]) expect([what, i18n.exists(seenKey(what), { count })]).toEqual([what, true])
+  expect(seenKey('from_a_newer_platform')).toBe('specs.tries.seen.other')
+  for (const state of TRY_STEP_STATES) for (const isQuestion of [true, false]) expect(i18n.exists(stepStateKey({ state, isQuestion }))).toBe(true)
+  expect(stepStateKey({ state: 'passed', isQuestion: true })).not.toBe(stepStateKey({ state: 'passed', isQuestion: false }))
+})
+
+test('whatever goes wrong at whichever place has its sentence and three usual reasons, and no sentence shows a gap', () => {
+  for (const wrong of [...CONNECTION_TRY_WRONGS, 'from_a_newer_platform']) {
+    for (const place of TRY_PLACES) {
+      const sentence = en(wrongKey(wrong, place))
+      expect([wrong, place, sentence.length > 10, /\{\{|^specs\.|^web\./.test(sentence)]).toEqual([wrong, place, true, false])
+    }
+    const why = whyKeys(wrong)
+    expect([wrong, why.length, why.every((key) => i18n.exists(key)), new Set(why.map((key) => en(key))).size]).toEqual([wrong, 3, true, 3])
+  }
+})
+
+test('the words of the other system stand only where it says some, and never an answer of it', () => {
+  expect(theirWords('teams_meetings', 'credential_refused')).toContain('AADSTS')
+  expect(theirWords('zoom_meetings', 'nothing_chosen')).toBeNull()
+  expect(theirWords('zoom_meetings', null)).toBeNull()
+})
+
+test('where it stands, in one chip', () => {
+  const organization = { id: '00000000-0000-4000-8000-000000000001', slug: 'acme', name: 'Acme' }
+  expect(words({})).toEqual(['To be tried with a real account: 6 steps, about 30 minutes', 'waits'])
+  expect(words({ state: 'trying', done: 2, trying: { organization, since: '2026-12-30T10:00:00.000Z', by: null } })[0]).toMatch(/Acme.*2 of 6/)
+  expect(words({ state: 'on_for_some', organizations: 1 })).toEqual(['On for 1 organisation', 'good'])
+  expect(words({ state: 'on_for_some', organizations: 1200 })).toEqual(['On for 1,200 organisations', 'good'])
+  expect(words({ state: 'on_for_all' })[1]).toBe('good')
+  // off by hand wins: nothing is on, whatever the places say
+  expect(words({ state: 'on_for_all', isOffByHand: true })[1]).toBe('quiet')
+  const old = { at: '2026-12-01T10:00:00.000Z', by: 'Olivia', version: '1.0.0', isOld: true }
+  expect(words({ state: 'tried', proof: old })).not.toEqual(words({ state: 'tried', proof: { ...old, isOld: false } }))
+  for (const state of ['not_tried', 'trying', 'tried', 'on_for_some', 'on_for_all'] as const) for (const key of Object.values(pressKey({ state }))) expect(i18n.exists(key)).toBe(true)
+})
+
+describe('why a press did nothing', () => {
+  test('each reason of the platform in its own words', () => {
+    for (const reason of ['tried_elsewhere', 'not_trying', 'off_by_hand', 'no_proof', 'old_proof', 'switch_refused', 'no_organization']) {
+      const { key } = tryProblem(refusal(reason === 'no_organization' ? 404 : 409, reason))
+      expect([reason, i18n.exists(key), key.startsWith('specs.tries.')]).toEqual([reason, true, true])
+    }
+  })
+})
+
+test('an address that is no place is none', () => {
+  expect([placeOf('zoom_meetings'), placeOf('zoom'), placeOf('constructor'), placeOf(undefined)]).toEqual(['zoom_meetings', null, null, null])
+})

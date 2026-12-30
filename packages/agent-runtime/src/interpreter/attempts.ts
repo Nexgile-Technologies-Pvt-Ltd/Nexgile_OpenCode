@@ -1,7 +1,7 @@
 /** What the steps that ask a model have in common: whether their input fits before anything is paid, and whether a second attempt can go better. */
 import { type AnswerSources, checkData, type ObjectData, type Retry } from '@nexgile/agent-spec/schema'
 import type { AgentStepRequest, AgentStepResult } from '../agent-step/index.ts'
-import type { ActionRequest, JsonObject, SentencesRule } from '../contracts/index.ts'
+import type { ActionRequest, FitRules, JsonObject, SentencesRule } from '../contracts/index.ts'
 import { knownValues } from './hidden.ts'
 import { StepProblem } from './problems.ts'
 import type { RunStart } from './services.ts'
@@ -10,7 +10,7 @@ import type { WorkflowRun } from './workflow-run.ts'
 
 /** Failures of an agent that a second attempt would only meet again, or must not. */
 export const FINAL_FOR_AGENTS: ReadonlySet<string> = new Set([
-  'content_refused', 'action_unknown', 'not_wanted', 'budget_reached', 'too_many_tokens', 'too_many_calls', 'price_unknown', 'not_allowed', 'not_set_up', 'model_gone', 'not_for_agent', 'step_too_large', 'filtered', 'in_circles', 'not_known', 'not_sourced',
+  'content_refused', 'off_topic', 'no_sense', 'action_unknown', 'not_wanted', 'budget_reached', 'too_many_tokens', 'too_many_calls', 'price_unknown', 'not_allowed', 'not_set_up', 'model_gone', 'not_for_agent', 'step_too_large', 'filtered', 'in_circles', 'not_known', 'no_workbench', 'data_deleted', 'not_sourced',
 ])
 
 /**
@@ -39,19 +39,28 @@ export const later = (time: Date, ms: number): Date => new Date(time.getTime() +
 /** For the gateway: what the systems of a try say without being asked. */
 export const pinnedReads = ({ trial }: RunStart): Pick<ActionRequest, 'pinned'> => (trial?.pins && { pinned: trial.pins.reads }) ?? {}
 
+/** What the rules of the area ask of an attempt: of the text that comes in, and of the sentences of the answer. */
+export type AskedByRules = {
+  sourcesRule: SentencesRule | null
+  /** `FitRules`, as they are kept. Left out also in what a version before GRD-5 has kept: then nothing is asked. */
+  fitRules?: JsonObject | null
+}
 /**
- * What the rules of the area ask of the sentences of an answer now. Ask in the durable step in which an attempt begins, and hand the answer to
- * `agentRequest`: a program that goes on with the run then holds the answer to the same, whatever has changed meanwhile.
+ * What the rules ask now. Ask in the durable step in which an attempt begins, and hand the answer to `agentRequest`: a program that goes on with the run
+ * then holds the text and the answer to the same, whatever has changed meanwhile.
  */
-export const askedOfAnswers = async ({ services: { content }, scope: { areaId, caseId, runId }, start: { workflow } }: WorkflowRun): Promise<{ sourcesRule: SentencesRule | null }> =>
-  ({ sourcesRule: (await content.sourcesRule?.({ areaId, caseId, about: { run: runId, workflow } })) ?? null })
+export const askedByRules = async ({ services: { content }, scope: { areaId, caseId, runId }, start: { workflow } }: WorkflowRun): Promise<AskedByRules> => {
+  const of = { areaId, caseId, about: { run: runId, workflow } }
+  const [sourcesRule, fitRules] = await Promise.all([content.sourcesRule?.(of), content.fitRules?.(of)])
+  return { sourcesRule: sourcesRule ?? null, ...(fitRules && { fitRules: fitRules as unknown as JsonObject }) }
+}
 
 /** What an agent of this run works on. `key`: its place in the run. */
-export function agentRequest(run: WorkflowRun, { id: stepId, title, agent: agentId, sources }: { id: string; title: string; agent: string; sources?: AnswerSources | undefined }, key: string, input: JsonObject, rests: readonly string[], sourcesRule: SentencesRule | null = null): AgentStepRequest {
+export function agentRequest(run: WorkflowRun, { id: stepId, title, agent: agentId, sources }: { id: string; title: string; agent: string; sources?: AnswerSources | undefined }, key: string, input: JsonObject, rests: readonly string[], { sourcesRule, fitRules = null }: AskedByRules): AgentStepRequest {
   const { services, scope, start, checked: { pkg } } = run
   const { workflow: workflowId, forPerson, startedAt, repeats, trial } = start
   return services.agents.requestFor({
     pkg, agentId, key, stepTitle: title, scope, workflowId, forPerson, input, observationIds: rests, ...run.seen(rests), startedAt, ...(run.run.person && { person: run.run.person }),
-    ...(repeats && { origin: repeats.origin }), ...(run.checked.isDeciding(stepId) && { decides: true as const }), ...(trial && { isTrial: true as const }), ...(trial?.model !== undefined && { model: trial.model }), ...pinnedReads(start), ...(sources && { sources }), sourcesRule,
+    ...(repeats && { origin: repeats.origin }), ...(run.checked.isDeciding(stepId) && { decides: true as const }), ...(trial && { isTrial: true as const }), ...(trial?.model !== undefined && { model: trial.model }), ...pinnedReads(start), ...(sources && { sources }), sourcesRule, fitRules: fitRules as unknown as FitRules | null,
   })
 }

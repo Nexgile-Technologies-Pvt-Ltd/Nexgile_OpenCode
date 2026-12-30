@@ -49,11 +49,16 @@ function plainPath(file: string): string {
   }
 }
 
-/** The folder of the kit, or the one file that holds it when it was bundled. Frames from there are the kit's own. */
-const OWN = ((): string => {
-  const own = framesOf(new Error().stack)[0]?.file ?? ''
-  return /[\\/]kit[\\/]place\.[cm]?[jt]s$/.test(own) ? own.replace(/place\.[cm]?[jt]s$/, '') : own
-})()
+/**
+ * Where the kit itself is, from the place of this very file. Frames from there are the kit's own.
+ *
+ * In the repository that is the folder `kit`, and in the package of npm its folder `dist`, over which the code is spread. Whoever bundles the kit into a
+ * program of their own has it in one file.
+ */
+export function folderOfKit(here: string): string {
+  return /^.*[\\/](?:kit(?=[\\/]place\.[cm]?[jt]s$)|@nexgile[\\/]adk[\\/]dist(?=[\\/]))[\\/]/.exec(here)?.[0] ?? here
+}
+const OWN = folderOfKit(framesOf(new Error().stack)[0]?.file ?? '')
 
 const isOwn = (file: string): boolean => OWN !== '' && file.startsWith(OWN) && !/[\\/]__tests__[\\/]/.test(file)
 

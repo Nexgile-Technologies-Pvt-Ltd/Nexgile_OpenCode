@@ -86,7 +86,7 @@ export interface Observations {
    * - Restart: call it again.
    * - Cancel: it only reads.
    */
-  answers(scope: RunScope, observationIds: readonly string[]): Promise<Array<{ tool: SeenThrough; output: Json } | null>>
+  answers(scope: RunScope, observationIds: readonly string[]): Promise<Array<{ tool: SeenThrough; output: Json; /** When it was read. */ at: Time } | null>>
 
   /**
    * Compares what a run has read with what `readAgain` gives now. An observation of another run counts as gone.

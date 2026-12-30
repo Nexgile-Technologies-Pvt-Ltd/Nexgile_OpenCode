@@ -9,7 +9,7 @@ Four rules hold everywhere on this page, whatever a model says:
 3. **What leaves the area is looked at first.** The words of a search, the address of a page and what a browser types go through the [content checks](content-checks.md). What must not leave is not hidden and sent: nothing is sent at all, and the agent asks again in general words.
 4. **What stands on a page comes from outside.** Anybody can have written it. It can explain something with its address as the source, and it is never an approved source for a decision.
 
-It is off at first. `features: [web]` in the area switches it on ([new parts](runtime.md#new-parts-of-an-area)).
+It is off at first. An administrator [turns it on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or `features: [web]` in the settings of the area does ([new parts](runtime.md#new-parts-of-an-area)).
 
 ## Connect it
 
@@ -54,6 +54,7 @@ areas:
 | `country`, `language` | For whom the search looks: `DE` and `de`. A search service prefers such pages, and does not leave out others |
 | `browser` | `true`: pages may be opened in a browser. See [below](#a-page-in-a-browser) |
 | `forms` | Only on these sites a browser may send what somebody filled in |
+| `programs`, `packages` | For agents with a [workbench](workbench.md#turn-it-on): whether their commands may reach `sites` too, and from where the packages come that they may install |
 | `hide` | What never goes out, whatever the rules of the area say: `card`, `iban`, `us_ssn`, `email`, `secret`, `phone` and the other [shapes](content-checks.md). Without this field, the first five. An empty list leaves it to the rules of the area alone |
 | `at_once`, `per_second` | How many searches run at the same time and begin within a second |
 
@@ -158,6 +159,7 @@ browser:
 | `image` | The image, with its digest |
 | `most` | So many browsers work at the same time (4). Another call waits for one, as long as `waitSeconds` of the service says |
 | `warm` | So many wait for the next call (1) |
+| `readers` | So many browsers read websites for [knowledge bases](knowledge-bases.md#websites-that-need-their-scripts) at the same time (2), beside `most`. Each stays open for many pages and has the same `processors` and `limits`, but 20 minutes in place of `seconds`. `0`: none, and such a website is not offered |
 | `processors` | So much of a processor each of them has (2) |
 | `limits` | What one call may have: `seconds` (80), `memoryMb` (1536), `processes` (400), `diskMb` (300), `outputKb` (256) and `files` (50) |
 

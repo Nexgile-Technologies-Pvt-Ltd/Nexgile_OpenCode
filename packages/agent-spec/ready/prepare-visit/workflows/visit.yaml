@@ -1,0 +1,275 @@
+id: visit
+title: Prepare a visit
+time_zone: Europe/Berlin
+case:
+  key: ${input.visitId}
+  keep: 30d
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-calendar, kind: api, limit: { at_once: 10 } }
+input:
+  type: object
+  properties:
+    visitId: { type: string, minLength: 1, maxLength: 80, title: Number of the visit }
+    company: { type: string, minLength: 2, maxLength: 200, title: The company }
+    domain: { type: string, minLength: 3, maxLength: 200, title: "Its domain, such as northwind.test" }
+    address: { type: string, minLength: 3, maxLength: 500, title: Where the visit is }
+    begins: { type: string, format: date-time, title: When it begins }
+    from: { type: string, minLength: 3, maxLength: 500, title: Where you leave }
+    by: { type: string, enum: [car, train_and_bus], title: By what }
+    page: { type: string, minLength: 2, maxLength: 300, title: "The address of its page at LinkedIn, when you have it" }
+  required: [visitId, company, domain, address, begins, from, by]
+steps:
+  - id: look
+    title: Ask the three systems
+    kind: parallel
+    branches:
+      - id: customer
+        title: The company
+        steps:
+          - { id: saved, title: Is it saved in Apollo?, kind: read, read: saved-companies, with: { name: "${input.company}" }, retry: { attempts: 3, wait: 10s } }
+          # Two companies can have the same name. The domain says which one it is.
+          - id: ours
+            title: The one with this domain
+            kind: data
+            results:
+              companies: 'first(where(${steps.saved.output}, "domain", "==", lower(trim(${input.domain}))), 1)'
+      - id: place
+        title: The place
+        steps:
+          - { id: spot, title: Where is it?, kind: read, read: address, with: { address: "${input.address}" }, retry: { attempts: 3, wait: 10s } }
+      - id: linkedin
+        title: Its page
+        steps:
+          - id: page
+            title: Read its page at LinkedIn
+            when: not is_missing(${input.page})
+            kind: read
+            read: page-of-company
+            with: { company: "${input.page}", withFollowers: true }
+            on_failure: continue
+  - id: places
+    title: Is the address clear?
+    kind: data
+    results:
+      count: len(${steps.spot.output})
+      # "Berlin" alone is a place too, and nobody wants to drive to the middle of it
+      exact: len(where(${steps.spot.output}, "exactness", "==", "building")) + len(where(${steps.spot.output}, "exactness", "==", "between_two_buildings"))
+      found: 'join(pick(first(${steps.spot.output}, 1), "address"), "")'
+      all: 'join(pick(${steps.spot.output}, "address"), "; ")'
+  - id: which
+    title: Which address is meant?
+    when: ${steps.places.output.count} != 1 or ${steps.places.output.exact} != 1
+    kind: ask
+    to: role:sales-team
+    question: "Where is the visit at ${input.company}? The address “${input.address}” is not clear. Google Maps has found ${steps.places.output.count} places for it. ${steps.places.output.all}"
+    form:
+      - { id: address, label: "The whole address, with its town", kind: text, required: true, max_length: 500 }
+    deadline: 4h
+    stand_in: role:sales-lead
+    give_up: 1d
+    on_failure:
+      steps:
+        - { id: nobody-said, title: Nobody has said which one, kind: end, result: open, message: "Nobody has said which address is meant for the visit at ${input.company}." }
+      then: stop
+  - { id: goal, title: This is the address, kind: rule, rule: where-to, with: { found: "${steps.places.output.found}", told: "${steps.which.output.address}" } }
+  - { id: be-there, title: How long before?, kind: rule, rule: be-there, with: { by: "${input.by}" } }
+  - id: when
+    title: When to be there
+    kind: data
+    results:
+      at: date_add(${input.begins}, 0 - ${steps.be-there.output.before}, "minutes")
+  - id: more
+    title: Learn the rest
+    kind: parallel
+    branches:
+      - id: known
+        title: What is saved about the company
+        steps:
+          - id: company
+            title: What is saved about it
+            kind: each
+            items: ${steps.ours.output.companies}
+            at_once: 1
+            max: 1
+            steps:
+              - { id: read, title: Read the company, kind: read, read: company, with: { account: "${item.account}" }, retry: { attempts: 3, wait: 10s } }
+              - { id: deals, title: Which deals are open?, kind: read, read: open-deals, with: { account: "${item.account}", isClosed: false }, retry: { attempts: 3, wait: 10s } }
+              - { id: people, title: Who works there?, kind: read, read: saved-people, with: { words: "${steps.read.output.name}" }, retry: { attempts: 3, wait: 10s } }
+              # People of another company with the same name are not from here
+              - { id: ours-only, title: Those of this company, kind: data, results: { people: 'where(${steps.people.output}, "account", "==", ${item.account})' } }
+            output:
+              name: ${steps.read.output.name}
+              about: ${steps.read.output.about}
+              industry: ${steps.read.output.industry}
+              employees: ${steps.read.output.employees}
+              deals: ${steps.deals.output}
+              people: ${steps.ours-only.output.people}
+      - id: new
+        title: A company that is not saved
+        steps:
+          - id: learn
+            title: Ask Apollo about it
+            when: len(${steps.ours.output.companies}) == 0
+            kind: action
+            action: learn-about-company
+            with: { domain: "${input.domain}" }
+            on_failure: continue
+          - id: others
+            title: Who works there?
+            when: len(${steps.ours.output.companies}) == 0
+            kind: read
+            read: people-over-there
+            with: { domains: ["${input.domain}"] }
+            on_failure: continue
+      - id: way-there
+        title: The way
+        steps:
+          - id: way
+            title: Find the way
+            kind: read
+            read: way
+            with: { from: "${input.from}", to: "${steps.goal.output.address}", by: "${input.by}", arriveAt: "${steps.when.output.at}" }
+            retry: { attempts: 3, wait: 10s }
+            on_failure: continue
+          - id: map
+            title: Draw it on a map
+            when: not is_missing(${steps.way.output}) and ${steps.way.output.isFound}
+            kind: read
+            read: map
+            with: { places: ["${input.from}", "${steps.goal.output.address}"], line: "${steps.way.output.line}" }
+            on_failure: continue
+          - id: hours
+            title: When to leave
+            when: not is_missing(${steps.way.output}) and not is_missing(${steps.way.output.leavesAt}) and not is_missing(${steps.way.output.minutes})
+            kind: data
+            results:
+              leave: format_date(${steps.way.output.leavesAt}, "HH:mm", "Europe/Berlin")
+              minutes: round(${steps.way.output.minutes})
+              arrive: format_date(${steps.when.output.at}, "HH:mm", "Europe/Berlin")
+  - id: short
+    title: Only what fits on a page
+    kind: data
+    results:
+      deals: 'first(flatten(${steps.company.output}, "deals"), 3)'
+      people: 'first(flatten(${steps.company.output}, "people"), 6)'
+      # The agent gets no names of people and no amounts
+      deals_to_talk_about: { each: "${steps.short.output.deals}", fields: { name: "${item.name}" }, only: true }
+      jobs: 'pick(where(${steps.short.output.people}, "title"), "title")'
+      about: 'join(pick(where(${steps.company.output}, "about"), "about"), " ")'
+      day: format_date(${input.begins}, "EEEE, d MMMM yyyy", "Europe/Berlin", "en")
+      hour: format_date(${input.begins}, "HH:mm", "Europe/Berlin")
+  - id: points
+    title: What to talk about
+    kind: agent
+    agent: talk-writer
+    with:
+      company: ${input.company}
+      about: ${steps.short.output.about}
+      learnt: ${steps.learn.output.about}
+      deals: ${steps.short.output.deals_to_talk_about}
+      jobs: ${steps.short.output.jobs}
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: write
+    title: Write the page
+    kind: write-file
+    name: Visit at ${input.company}
+    content: |
+      # Visit at {{company}}
+
+      {{day}}, {{hour}}, {{address}}
+
+      ## What to talk about
+
+      {{#points}}
+      - {{.}}
+      {{/points}}
+
+      ## The company
+
+      {{#known}}
+      {{#about}}
+      {{about}}
+      {{/about}}
+      {{#employees}}
+      - {{employees}} people work there
+      {{/employees}}
+      {{#industry}}
+      - Industry: {{industry}}
+      {{/industry}}
+      {{/known}}
+      {{#learnt}}
+      {{#about}}
+      {{about}}
+      {{/about}}
+      {{#employees}}
+      - {{employees}} people work there
+      {{/employees}}
+      {{#industry}}
+      - Industry: {{industry}}
+      {{/industry}}
+      {{^isFound}}
+      - Apollo does not know this company
+      {{/isFound}}
+      {{/learnt}}
+      {{#deals}}
+      - Open deal: {{name}}{{#amount}}, {{amount}}{{/amount}}{{#currency}} {{currency}}{{/currency}}{{#stage}}, {{stage}}{{/stage}}
+      {{/deals}}
+      {{^deals}}
+      - No deal is open
+      {{/deals}}
+      {{#page}}
+      - Its page at LinkedIn, with its last posts: {{link}}{{#followers}} ({{followers}} people follow it){{/followers}}
+      {{/page}}
+
+      ## Who works there
+
+      {{#people}}
+      - {{name}}{{#title}}, {{title}}{{/title}}{{#phones}}, {{number}}{{/phones}}
+      {{/people}}
+      {{#others}}
+      - {{#firstName}}{{firstName}} {{/firstName}}{{#lastNameHidden}}{{lastNameHidden}}{{/lastNameHidden}}{{#title}}, {{title}}{{/title}}
+      {{/others}}
+
+      ## How to get there
+
+      {{#hours}}
+      Leave at {{leave}}. The way takes {{minutes}} minutes with the traffic of that day, and you are there by {{arrive}}.
+      {{/hours}}
+      {{^hours}}
+      Google Maps gives no way for this day. It knows trains and buses for the next 100 days only.
+      {{/hours}}
+      {{#ferry}}
+      A ferry is on the way.
+      {{/ferry}}
+      {{#warnings}}
+      - {{.}}
+      {{/warnings}}
+      {{#link}}
+      The way at Google Maps: {{link}}
+      {{/link}}
+    language: en
+    with:
+      company: ${input.company}
+      day: ${steps.short.output.day}
+      hour: ${steps.short.output.hour}
+      address: ${steps.goal.output.address}
+      points: ${steps.points.output.points}
+      known: ${steps.company.output}
+      learnt: ${steps.learn.output}
+      deals: ${steps.short.output.deals}
+      page: ${steps.page.output}
+      people: ${steps.short.output.people}
+      others: ${steps.others.output}
+      hours: ${steps.hours.output}
+      ferry: ${steps.way.output.hasFerry}
+      warnings: ${steps.way.output.warnings}
+      link: ${steps.way.output.link}
+  - { id: ready, title: The visit is prepared, kind: end, result: ready, message: "The visit at ${input.company} is prepared." }
+output:
+  page: ${steps.write.output.file}
+  map: ${steps.map.output.picture}
+  points: ${steps.points.output.points}
+  address: ${steps.goal.output.address}
+deadline: 2d
+budget: { money: { amount: "0.10", currency: EUR } }

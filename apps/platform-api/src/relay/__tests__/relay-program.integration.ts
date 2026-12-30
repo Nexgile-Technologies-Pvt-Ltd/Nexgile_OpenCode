@@ -89,6 +89,8 @@ function configured(name: string, over: object = {}): string {
   return path
 }
 async function stopped(program: Bun.Subprocess): Promise<void> {
+  // one that was started a moment ago does not listen to the signal yet: the system ends it, with another number
+  await until('the relay started', () => programs.logOf(program).includes('"relay.started"'))
   expect(await programs.stop(program)).toBe(0)
 }
 

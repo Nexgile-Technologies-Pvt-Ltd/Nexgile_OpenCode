@@ -1,6 +1,6 @@
 # Secrets of connections
 
-A connection to a business system needs a password, a token or a key. This page says where such a secret can lie, how the Runtime reads it, and what happens when it cannot. The code is in `packages/agent-runtime/src/secrets`.
+A connection to a business system needs a password, a token or a key. A secret that several of them share has [a page of its own](named-secrets.md). This page says where such a secret can lie, how the Runtime reads it, and what happens when it cannot. The code is in `packages/agent-runtime/src/secrets`.
 
 These rules do not depend on a model:
 
@@ -34,6 +34,8 @@ areas:
 | `{ vault: secret/data/finance/ledger#key }` | HashiCorp Vault or OpenBao: the path and the field. With version 2 of the engine, `data/` stands behind the name of the engine. `#*` gives all fields together, for a [sign-in with several parts](sign-ins.md#the-secret) such as a key and its certificate | once a minute |
 | `{ aws: finance/ledger }` | AWS Secrets Manager. `finance/ledger#key` is one field of a secret with JSON | once a minute |
 | `{ azure: finance-ledger }` | Azure Key Vault | once a minute |
+| `{ google: finance-ledger }` | Google Secret Manager: the newest version. `finance-ledger#key` is one field of a secret with JSON | once a minute |
+| `{ named: shop-key }` | [A secret of the area with a name of its own](named-secrets.md), which several places share. With the switch `connections` | as where that one lies |
 | `stored` | The Runtime's database, encrypted with a key of `encryptionKeys`. An administrator of the area [gives the value to the Runtime](#give-a-secret-to-the-runtime) | at each call |
 
 - A changed secret works without a restart and without a new release.
@@ -74,8 +76,9 @@ PUT /api/v1/areas/finance/connections/ledger/secret
 | `secrets.vault` | `{ kubernetesRole: … }` for the account of the pod, `{ roleId: …, secretId: { env: … } }` for AppRole, or `{ token: { file: … } }`. `mount` when the method is mounted under another name. `namespace` stands beside `access` |
 | `secrets.aws` | `machine` for the role of the container, the pod or the machine, or `{ accessKeyId: { env: … }, secretAccessKey: { env: … } }`. `region` stands beside it, and `address` for a private endpoint |
 | `secrets.azure` | `machine` for the managed identity, `{ tenant: …, clientId: …, tokenFile: … }` for the identity of the pod, or `{ tenant: …, clientId: …, secret: { env: … } }`. `address` is the one of the vault. `signInAddress` and `audience` only for another cloud of Azure |
+| `secrets.google` | `machine` for the service account of the machine or the pod, or `{ serviceAccount: { file: … } }` for a key. `project` stands beside it, `location` for secrets that stay in one region, and `address` for a private endpoint |
 
-- Give the Runtime the right to read, and only the paths that its connections need. It never writes there.
+- Give the Runtime the right to read, and only the paths that its connections need. It writes there only when somebody renews a [secret with a name of its own](named-secrets.md#where-a-secret-can-lie) that lies there, and needs the right for that.
 - What it signs in with is read again when it is needed, so a changed one works without a restart.
 - The calls go through the proxy and with the certificates of [`network`](models.md#proxy-and-certificates). Only the machine is asked directly for its own identity.
 
@@ -98,5 +101,5 @@ When the secret can be read and the business system does not take it, the operat
 - `localSecrets` reads what the installation itself needs, such as the key of a model: `{ env: NAME }` or `{ file: /path }`.
 - `withoutSecrets(text, secrets)` takes secrets out of a text that came from outside. Call it before a text is cut: nobody finds half of a secret.
 - `apps/agent-runtime/security/secrets.integration.ts` lets ten runs fail in ten ways, and then searches for the secrets in everything that the Runtime wrote or sent. A new place where the Runtime writes something belongs into its list.
-- `packages/agent-runtime/src/testing/key-services.ts` holds a made-up Vault, AWS Secrets Manager and Azure Key Vault that answer as their documentation says.
+- `packages/agent-runtime/src/testing/key-services.ts` holds a made-up Vault, AWS Secrets Manager, Azure Key Vault and Google Secret Manager that answer as their documentation says.
 - Tests: `bun test ./packages/agent-runtime/src/secrets` and `bun run test:platform agent-runtime/src/secrets`.

@@ -1,0 +1,136 @@
+/**
+ * A whole night, counted (MSR-3): what rules count (`count.ts`) and what a second model judges (`judge.ts`), over one run
+ * or several. The result is the JSON that the page of numbers (MSR-4) is made of.
+ */
+import { claimsOf, countByRules, depthNumber, openQuestionsOf, readPages, runKeys, withoutStarters, type Counted, type DepthNumber, type Evidence } from './count.ts'
+import { Asking, casesAskedOf, casesOfPage, casesOfSheet, counted, each, judgeMistakes, judgeSentences, sample, SAMPLE_SIZE, type Judge, type SentenceJudgement } from './judge.ts'
+import type { AnswerSheet, RunExport, RunPage } from './shape.ts'
+import { TARGETS, type NumberId, type Target } from './targets.ts'
+
+/** When more than this share of a number's judgements was thrown away or not given, the number has no value. */
+export const NOT_JUDGED_MAX = 0.1
+
+export interface CountOptions {
+  /** The second model; without one the numbers that need it say "not judged" */
+  judge?: Judge | null
+  /** The answer sheet of a run's product, or null */
+  sheet?: (run: RunExport) => AnswerSheet | null
+  /** At most so many US dollars for judging */
+  budgetUsd?: number
+  targets?: readonly Target[]
+  sampleSize?: number
+}
+
+/** One judgement as a number counts it. */
+interface Row {
+  /** Which run it is of */
+  r: number
+  judged: boolean
+  evidence: Evidence
+}
+
+const placeOf = (run: string, page: RunPage, line: number) => ({ run, page: page.id, pageName: page.name, line })
+const rests = (where: string, words: string): Pick<Evidence, 'restsOn'> => (words ? { restsOn: { where, words } } : {})
+
+async function caseRows(asking: Asking, runs: readonly RunExport[], keys: readonly string[], sheets: ReadonlyArray<AnswerSheet | null>): Promise<Row[]> {
+  const pages = runs.flatMap((run, r) => {
+    const questions = openQuestionsOf(run)
+    const cases = casesAskedOf(run)
+    return readPages(run)
+      .filter((p) => p.requirements.length > 0)
+      .map((p) => casesOfPage(asking, p, questions.filter((q) => q.page?.id === p.page.id), cases).map((judge) => async () => ({ r, names: new Map(cases.map((c) => [c.id, c.name])), ...(await judge()) })))
+  })
+  return (await each(pages)).flatMap(({ r, names, page, requirement, cases }) => {
+    const applies = casesOfSheet(sheets[r]!, page.name, requirement.title)
+    return cases.flatMap((c): Row[] => {
+      const as = counted(c, requirement, applies)
+      if (as === 'not_needed') return []
+      const why = c.state === 'open' ? 'an open question asks it' : c.state === 'answered' ? 'a criterion answers it' : c.why || 'nothing says it'
+      return [{ r, judged: as !== null, evidence: { counts: as === 'covered', words: `${requirement.title}: ${names.get(c.case)}`, id: c.case, ...placeOf(keys[r]!, page, requirement.line), why, ...rests(c.where, as === null ? '' : c.words) } }]
+    })
+  })
+}
+
+/** The planted mistakes, and the traps among them on their own. */
+async function mistakeRows(asking: Asking, runs: readonly RunExport[], keys: readonly string[], sheets: ReadonlyArray<AnswerSheet | null>): Promise<{ mistakes: Row[]; traps: Row[] }> {
+  const all = await Promise.all(runs.map(async (run, r) => (await judgeMistakes(asking, run, sheets[r]?.mistakes ?? [])).map((j) => ({ r, j }))))
+  const rows = all.flat().map(({ r, j }) => ({
+    isTrap: j.mistake.expected === 'nothing',
+    row: { r, judged: j.found !== null, evidence: { counts: j.found === true, words: j.mistake.what, run: keys[r]!, id: String(j.mistake.number), ...(j.why ? { why: j.why } : {}), ...rests(j.where, j.words) } } satisfies Row,
+  }))
+  return { mistakes: rows.filter((x) => !x.isTrap).map((x) => x.row), traps: rows.filter((x) => x.isTrap).map((x) => x.row) }
+}
+
+async function sentenceRows(asking: Asking, runs: readonly RunExport[], keys: readonly string[], commit: string, size: number): Promise<{ unsupported: Row[]; contradicted: Row[] }> {
+  const drawn = sample(
+    runs.flatMap((run, r) => run.pages.flatMap((page) => claimsOf(page).map((s) => ({ run: keys[r]!, page, ...s })))),
+    commit,
+    size,
+  )
+  const judged = (await Promise.all(runs.map(async (run, r) => (await judgeSentences(asking, drawn.filter((s) => s.run === keys[r]), run.material)).map((j) => ({ r, j }))))).flat()
+  const why = (j: SentenceJudgement) => j.why || (j.verdict === 'contradicts' ? 'the material says something else' : 'the material says so')
+  const rows = (counts: (j: SentenceJudgement) => boolean) =>
+    judged.map(({ r, j }): Row => ({ r, judged: j.verdict !== null, evidence: { counts: counts(j), words: j.sentence.text, ...placeOf(keys[r]!, j.sentence.page, j.sentence.line), why: why(j), ...rests(j.where, j.verdict === null ? '' : j.words) } }))
+  return { unsupported: rows((j) => j.verdict === 'not_said' || j.verdict === 'contradicts'), contradicted: rows((j) => j.verdict === 'contradicts') }
+}
+
+/** Why a number has no value, when too much of it was not judged. */
+function notJudged(rows: readonly Row[]): string | undefined {
+  const lost = rows.filter((x) => !x.judged)
+  if (rows.length === 0 || lost.length / rows.length <= NOT_JUDGED_MAX) return undefined
+  const reasons = lost.map((x) => (x.evidence.why ?? '').replace(/^not judged: /, ''))
+  const times = (reason: string) => reasons.filter((r) => r === reason).length
+  const most = [...new Set(reasons)].sort((a, b) => times(b) - times(a))[0]
+  return `not judged: ${lost.length} of ${rows.length} judgements are missing${most ? ` (${most})` : ''}`
+}
+
+/** Everything that is counted of a night: the numbers by rules, and those that a second model judges. */
+export async function countRuns(all: readonly RunExport[], options: CountOptions = {}): Promise<Counted> {
+  const runs = all.map(withoutStarters)
+  const started = performance.now()
+  const targets = options.targets ?? TARGETS
+  const rules = countByRules(runs, targets)
+  const keys = runKeys(runs)
+  const commit = runs[0]?.commit ?? ''
+  const at = runs.map((r) => r.at).sort()[0] ?? ''
+
+  const without = (id: NumberId, why: string): DepthNumber => depthNumber(id, keys.map((run) => ({ run, n: 0, of: 0 })), [], { why: `not judged: ${why}`, targets })
+  const number = (id: NumberId, rows: readonly Row[], as: 'share' | 'count' = 'share'): DepthNumber => {
+    const why = notJudged(rows)
+    const counts = (r: number) => rows.filter((x) => x.r === r && x.judged && x.evidence.counts).length
+    return depthNumber(
+      id,
+      keys.map((run, r) => ({ run, n: counts(r), of: as === 'count' ? null : rows.filter((x) => x.r === r && x.judged).length })),
+      rows.map((x) => x.evidence),
+      { targets, ...(why === undefined ? {} : { why }) },
+    )
+  }
+  const result = (judged: Record<'casesAnswered' | 'mistakesFound' | 'unsupported' | 'wrongStatements', DepthNumber>, judge: Counted['judge']): Counted => ({ format: 1, commit, at, runs: rules.runs, numbers: { ...rules.numbers, ...judged }, orders: rules.orders, judge })
+
+  if (!options.judge) {
+    const why = 'no second model was asked'
+    return result({ casesAnswered: without('casesAnswered', why), mistakesFound: without('mistakesFound', why), unsupported: without('unsupported', why), wrongStatements: without('wrongStatements', why) }, null)
+  }
+
+  const asking = new Asking(options.judge, options.budgetUsd)
+  const sheets = runs.map((run) => options.sheet?.(run) ?? null)
+  const cases = await caseRows(asking, runs, keys, sheets)
+  const { mistakes, traps } = await mistakeRows(asking, runs, keys, sheets)
+  const { unsupported, contradicted } = await sentenceRows(asking, runs, keys, commit, options.sampleSize ?? SAMPLE_SIZE)
+  const wrong = [...traps, ...contradicted]
+  return result(
+    {
+      casesAnswered: number('casesAnswered', cases),
+      mistakesFound: sheets.some((s) => s !== null) ? number('mistakesFound', mistakes) : without('mistakesFound', 'there is no answer sheet for this run'),
+      unsupported: number('unsupported', unsupported),
+      wrongStatements: number('wrongStatements', wrong, 'count'),
+    },
+    {
+      model: asking.judge.model,
+      usd: asking.usd,
+      requests: asking.requests,
+      seconds: (performance.now() - started) / 1000,
+      notJudged: [...cases, ...mistakes, ...traps, ...unsupported].filter((x) => !x.judged).length,
+    },
+  )
+}

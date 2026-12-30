@@ -38,7 +38,7 @@ import { typesForFilesOf } from '@nexgile/agent-spec/places'
 import { filesBeside } from '@nexgile/agent-spec/skills'
 import { checkRule } from '@nexgile/agent-spec/tables'
 import { answeredBy, ANSWERS_QUESTION, ANSWERS_QUESTION_SCHEMA } from '@nexgile/agent-spec/a2a'
-import type { Decimal, Json, JsonObject, RunScope, SeenBy, SentencesRule, Time } from '../contracts/index.ts'
+import type { Decimal, FitRules, Json, JsonObject, RunScope, SeenBy, SentencesRule, Time } from '../contracts/index.ts'
 import { spelled } from '../ledger/key.ts'
 import { dayOf } from '../ledger/window.ts'
 import { formProblem } from '../people/form.ts'
@@ -98,6 +98,8 @@ export interface AgentRequestInput {
   sources?: AnswerSources
   /** What the rules of the area and of the organisation ask of each answer. What a helper says goes to the agent that asks it, and not on: so not of helpers. */
   sourcesRule?: SentencesRule | null
+  /** What the text of a person has to be. Not for helpers: an agent writes to them. */
+  fitRules?: FitRules | null
 }
 
 export interface AgentRequestOptions {
@@ -138,6 +140,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
     packageName: pkg.manifest.name,
     forPerson: input.forPerson,
     ...(input.person && { person: input.person }),
+    ...(input.fitRules && { fit: input.fitRules }),
     input: input.input,
     about,
     observationIds: input.observationIds,
@@ -166,6 +169,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       skills,
       ...(agent.memory && { memory: memoryOf(pkg, agent, agent.memory, about) }),
       ...(agent.calculate && { calculate: { seconds: agent.calculate.seconds, ...(agent.calculate.memory_mb !== undefined && { memoryMb: agent.calculate.memory_mb }) } }),
+      ...(agent.workbench && { workbench: agent.workbench }),
       ...(agent.write_files && {
         writes: {
           kinds: (agent.write_files.kinds ?? []).filter((kind) => kind !== PICTURE_KIND),
@@ -174,11 +178,12 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
           ...(agent.write_files.language !== undefined && { language: agent.write_files.language }),
         },
       }),
+      ...(agent.chat?.sheets && { sheets: agent.chat.sheets }),
       ...sourcesOf(agent, input),
       ...(agent.team && {
         team: {
           helpers: helpers.map(({ helper, ref }) => helper.package === undefined
-            ? helperOf(pkg, pkg.agents[helper.agent]!, names.get(ref)!, helper.hands_over ?? [], (call) => requestFor({ ...input, sources: undefined, sourcesRule: null, about, ...call, agentId: helper.agent, modelLabels }, dollarsFor))
+            ? helperOf(pkg, pkg.agents[helper.agent]!, names.get(ref)!, helper.hands_over ?? [], (call) => requestFor({ ...input, sources: undefined, sourcesRule: null, fitRules: null, about, ...call, agentId: helper.agent, modelLabels }, dollarsFor))
             : otherHelperOf(helper, names.get(ref)!)),
           atOnce: agent.team.at_once ?? DEFAULTS.helpersAtOnce,
         },
@@ -398,6 +403,7 @@ function toolsOf(pkg: AgentPackage, agent: Agent, names: ReadonlyMap<string, str
       continue
     }
     const entry = kind === 'read' ? pkg.reads[id]! : pkg.actions[id]!
+    const place = pkg.connections?.connections[entry.connection]?.title
     const does = kind === 'read' ? 'It only reads.' : 'It changes something in a business system.'
     const use = kind === 'read' ? useOf(pkg.reads[id]!) : null
     const answersQuestions = kind === 'read' && pkg.connections?.connections[entry.connection]?.kind === 'a2a' && answeredBy({ kind, input: entry.input, call: entry.call }) === 'agent'
@@ -406,7 +412,7 @@ function toolsOf(pkg: AgentPackage, agent: Agent, names: ReadonlyMap<string, str
     const asks = kind === 'read' ? askableAtStart(pkg, pkg.reads[id]!, day) : null
     if (asks) input.properties = { ...(input.properties as JsonObject), query: { ...((input.properties as JsonObject).query as JsonObject), description: QUERY_INPUT } }
     if (answersQuestions) input.properties = { ...(input.properties as JsonObject), [ANSWERS_QUESTION]: ANSWERS_QUESTION_SCHEMA }
-    tools.push({ ref: { kind, id }, name, title: entry.title, description: sentences(entry.title, entry.description, does, isForPerson ? TELLS_PERSON : undefined), input, ...(answersQuestions && { answersQuestions }), ...(use && { documents: { use, connection: entry.connection } }), ...(asks && { asks }), ...(asks && asksGiven(pkg.reads[id]!) && { asksGiven: { taken: namesInMap(pkg) } }) })
+    tools.push({ ref: { kind, id }, name, title: entry.title, ...(place !== undefined && { place }), description: sentences(entry.title, entry.description, does, isForPerson ? TELLS_PERSON : undefined), input, ...(answersQuestions && { answersQuestions }), ...(use && { documents: { use, connection: entry.connection } }), ...(asks && { asks }), ...(asks && asksGiven(pkg.reads[id]!) && { asksGiven: { taken: namesInMap(pkg) } }) })
   }
   return { tools, rules }
 }

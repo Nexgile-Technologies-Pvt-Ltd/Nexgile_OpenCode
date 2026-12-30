@@ -7,9 +7,11 @@ import type { JsonSchema, Validator } from '@earendil-works/pi-schema'
 import { compileSchema, readAnswer } from '../agent-step/answer.ts'
 import type { Budgets, SharedBudget } from '../agent-step/budget.ts'
 import { CallRecord } from '../agent-step/call-record.ts'
-import { askPerson, checkAnswer, checkForModel, kindsWith, looksAtAnswers, whyHeld } from '../agent-step/content-step.ts'
+import { askPerson, checkAnswer, checkForModel, cleanAnswer, kindsWith, looksAtAnswers, whyHeld } from '../agent-step/content-step.ts'
 import { emptyUse } from '../agent-step/limits.ts'
 import { callModel, type ToRepair } from '../agent-step/model-step.ts'
+import type { CallsAtWork } from '../agent-step/calls-at-work.ts'
+import type { CallRoom } from '../agent-step/room.ts'
 import type { AgentStepFailure } from '../agent-step/types.ts'
 import type { ContentAbout, ContentAllowed, ContentChecks, DurableContext, Json, ModelAnswer, ModelClient, ModelMessage, ModelRequest, Questions, RunRecord, RunScope, Stops } from '../contracts/index.ts'
 
@@ -23,6 +25,10 @@ export interface AskServices {
   content: ContentChecks
   questions: Questions
   budgets: Budgets
+  /** The budgets of the area that are asked before each call. Left out: none is. */
+  room?: CallRoom
+  /** Keeps each call while it is on its way. Left out: nobody does. */
+  callsAtWork?: CallsAtWork
   record: Pick<RunRecord, 'append'>
 }
 
@@ -74,11 +80,11 @@ const OVERDUE: NotAsked = { kind: 'failed', code: 'overdue', message: 'The time 
 
 /** One question. `key`: its place in the run, for its durable steps. */
 export async function askModel(key: string, { role, instructions, text, before, form, mostTokens, modelLabels, chances: wanted }: Asking, of: Asker, services: AskServices): Promise<Asked> {
-  const { ctx, content, record, questions } = services
+  const { ctx, content, record, questions, callsAtWork } = services
   const { scope, workflowId, step, until, allowed } = of
   const about: ContentAbout = { run: scope.runId, workflow: workflowId }
   const actor = { kind: 'workflow', id: workflowId } as const
-  const written = new CallRecord({ ctx, record, scope, step, actor })
+  const written = new CallRecord({ ctx, record, scope, step, actor, thoughts: { content, about, ...(modelLabels?.length && { modelLabels }) }, ...(callsAtWork && { atWork: callsAtWork }) })
   const messages: ModelMessage[] = [{ role: 'user', text }, ...(before ? [{ role: 'assistant' as const, text: before.answer, toolCalls: [], vendor: null }, { role: 'user' as const, text: before.message }] : [])]
   const use = emptyUse()
   let counted = { messages: 0, tokens: 0 }
@@ -89,10 +95,12 @@ export async function askModel(key: string, { role, instructions, text, before, 
     const result = await callModel({
       ...services,
       key: `${key}/model-${asked}`,
+      step,
       scope,
       who: { agentIds: [], workflowId },
       request,
       check: (one, signal) => checkForModel(content, scope, one, allowed, signal, about),
+      clean: (answer, signal) => cleanAnswer(content, scope, answer, signal, about),
       ask: async (callKey, note) => {
         const isAllowed = await askPerson({ ctx, questions }, { scope, key: callKey, agent: null, step: of.title, note, until })
         if (isAllowed) allowed.push(...kindsWith(note, 'ask'))
@@ -107,7 +115,8 @@ export async function askModel(key: string, { role, instructions, text, before, 
       isWatched: false,
       use,
       counted,
-      report: (callKey, answer, note, shown) => written.call(callKey, request, answer, note, shown),
+      atWork: written,
+      report: (callKey, answer, note, more) => written.call(callKey, request, answer, note, more),
     })
     switch (result.kind) {
       case 'limit': return { kind: 'failed', ...result.hit }

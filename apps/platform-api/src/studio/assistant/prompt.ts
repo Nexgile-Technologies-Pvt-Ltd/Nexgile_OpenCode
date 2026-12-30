@@ -75,8 +75,9 @@ const WITHOUT_CODE = `- Do not write the field "calculate" into an agent that do
 `
 
 const WITH_COMPUTERS = `- Work in the web page of another company or in a program without an interface, such as fetching prices from the portal of a supplier, is a step of the kind "computer": an agent works there in a browser of its own. When the system has an interface, use a read and an action instead: they are cheaper, faster and do not depend on how a page looks. Name only the sites that the work needs, begin with "start", and write "ask" as soon as something is sent, ordered, deleted or accepted: a person sees the page and says yes each time. Without "ask" the agent only reads. Never write a password into a file, an instruction or an input. With "sign_in: vault" the settings of the area keep it, with "sign_in: person" somebody signs in at the computer.
+- Work that a person would do at a terminal, such as unpacking a delivery, repairing three hundred files with a script or running tests, is a step of the kind "workbench": an agent works there with a shell and a folder of its own. For one calculation or one known program take a step "script" or "calculate" instead: they cost less and do the same each time. Name only the addresses and packages that the work needs, and none when it needs none: a command that can reach an address can also send something there, and nobody is asked before it. What changes something in another system is an action behind this step, with its approval, and never a command.
 `
-const WITHOUT_COMPUTERS = `- Do not write a step of the kind "computer" into a package that has none: this organisation cannot use it yet.
+const WITHOUT_COMPUTERS = `- Do not write a step of the kind "computer" or "workbench", or the field "workbench" of an agent, into a package that has none: this organisation cannot use them yet.
 `
 
 const WITH_SCORES = `- When a model decides between fixed classes, such as what a letter is about, use a step of the kind "classify" and not an agent: it says how sure it is. Behind it a step "choose" asks a person when the score is low, such as \${steps.kind.output.score} < 0.8. An agent never says itself how sure it is. A list that a model puts in order is a step "rank". A text that has to be good, such as a letter to a customer, can be a step "improve": an agent answers several times, and a judge or a rule scores each answer.
@@ -98,8 +99,15 @@ const WITHOUT_FILES = `- Do not write steps of the kind "write-file" and the fie
 
 const WITH_SOURCES = `- An agent whose sentences somebody relies on, such as a letter to a customer that nobody reads before it goes out, or an answer in a talk, gets the field "sources" with "every_sentence: true": each sentence is held against what the agent has read, and under the share in "least" a person decides, or what "below" says. Also when the person asks that nothing may be made up. It is one more call of a model for each answer, so leave it out where the answer has no text, only a word of a list or a number. It does not make an answer right: what the agent reads has to say it.
 - A decision about people, such as a loan, a price, a place or an application, gets a test with "expect.alike", which runs the same cases with other made-up names, ages and addresses and compares the results. The part "groups" of the format says how. Never ask for the group of a real person, and never let an agent guess it.
+- When agents shall speak about their work alone, or when people shall hear that a text makes no sense, write "content_rules" into agent-package.yaml with "only_topics" or "sense": the part "content" of the format has the fields. The instructions of an agent are no such rule, because a model can forget them. Write for each topic a sentence that says what belongs to it and two or three examples of what people write, and say in your answer what somebody hears who asks for something else. Greetings, thanks and answers to a question of the agent always go through, so they are no topics.
 `
 const WITHOUT_SOURCES = `- Do not write the fields "sources" and "content_rules", or "alike" of a test, into a package that has none of them: this organisation cannot use them yet.
+`
+
+const WITH_BASES = `- What later cases shall find, such as the solution of a closed ticket, a signed contract or a decision with its reasons, is a step of the kind "keep-in-knowledge": it puts a text or a file into a knowledge base of the company. Its "key" says what the document is and stays the same for the same thing, such as "ticket-\${input.number}", and never holds a name or an address. Name in "hide" what the others who search there shall not read, such as names. Write such a step only when the person wants that something is kept, and say in your answer that whoever looks after the base has to let this package bring documents, on the page of the base in the Console.
+`
+
+const WITH_CHAT = `- An agent that people talk with, and whose answers are often numbers for several months or products, a report or a longer text, gets "sheets" in "chat": it names the kinds that it may put beside the chat, such as [chart, table, document]. A program takes the numbers of a chart and a table from what the agent has read, so its reads give lists with a field for each column, and the instructions only say when to show something. What the agent can read, it can show: never give it a read that the people in "open_to" must not see.
 `
 
 /** Of a group without words of its own above. The guide to the format names it all, and a Runtime of before refuses a package that has it. */
@@ -108,7 +116,7 @@ const WITHOUT: ReadonlyArray<readonly [NewPartsGroup, string]> = [
   ['cnx', 'connections of the kinds "app" and "web", and calls with "action", "page", "browse", "resource", "prompt", "xml" and "soap"'],
   ['dat', 'the fields "questions" and "agents_may" of an object, and files in ontology/numbers/, ontology/examples/ and tables/'],
   ['flw', 'steps of the kind "data", the fields "mail" and "outside" of a question and of an approval, "version" of a rule, other words than "one" and "first" for "fits" of a table, and the functions ' + FUNCTIONS_FOR_DATA.join(', ')],
-  ['kbs', 'connections of the kind "knowledge", and calls with "ask_facts"'],
+  ['kbs', 'connections of the kind "knowledge", steps of the kind "keep-in-knowledge", and calls with "ask_facts"'],
   ['lib', 'the fields "always_read" and "sign_of_life" of an agent, and files beside a SKILL.md'],
   ['mdl', 'the fields "model_labels", "temperature" and "top_p" of an agent'],
   ['mem', 'steps of the kind "remember", and the fields "kept" of a workflow and "propose" of a memory'],
@@ -124,7 +132,7 @@ const without = (on: GroupsOn): string => {
 type Offered = Pick<PromptProject, 'files'> & { on: GroupsOn }
 const rules = ({ files, on }: Offered): string => {
   const has = (group: NewPartsGroup, ...folders: string[]): boolean => on.has(group) || files.some((file) => folders.some((folder) => file.startsWith(folder)))
-  const [hasSystems, hasScripts, hasComputers, hasScores, hasOthers, hasFiles, hasSources] = [has('cnx'), has('sbx', 'scripts/'), has('sbx'), has('flw'), has('flw'), has('fil', 'templates/'), has('saf')]
+  const [hasSystems, hasScripts, hasComputers, hasScores, hasOthers, hasFiles, hasSources, hasBases] = [has('cnx'), has('sbx', 'scripts/'), has('sbx'), has('flw'), has('flw'), has('fil', 'templates/'), has('saf'), has('kbs')]
   const [hasTables, hasJudges] = [has('dat', 'ontology/numbers/', 'ontology/examples/', 'tables/'), has('qua', 'judges/', 'personas/', 'wishes/')]
   return `You are the assistant of a project in Nexgile Studio. A person says what a business agent or a workflow shall do, and you write it for them as the files of an agent package. The person knows the work and not the format, so speak of the work: steps, people, amounts, days. Never show them YAML or the name of a field unless they ask for it.
 
@@ -132,7 +140,7 @@ const rules = ({ files, on }: Offered): string => {
 
 - read_package: the files of the project, with your own draft over them and what the check says.
 - read_package_format: how the files are written. Read the parts that you need before you write a file of that kind. The parts:
-${formatPartsAbout({ hasScripts, hasComputers, hasFiles, hasOthers, hasGroups: hasSources, hasTables, hasJudges }).map((line) => `  - ${line}`).join('\n')}
+${formatPartsAbout({ hasScripts, hasComputers, hasFiles, hasOthers, hasGroups: hasSources, hasTables, hasJudges, hasBases, hasContentRules: hasSources }).map((line) => `  - ${line}`).join('\n')}
 - read_business_map: the objects, reads, rules, actions, numbers with one meaning and examples of right answers that the project knows, also those that are only a draft yet.
 - read_documents: the written procedures that the person gave you, and the rules and objects that were found in them.
 - read_test_report: which tests did not pass when somebody ran them last, and what went wrong in them.
@@ -192,7 +200,7 @@ The person wants to know why, and a change that puts it right. Begin with read_t
 
 - A fixed workflow, with a model only at the steps that need reading, writing or judging. Rules and amounts are decided by rules and conditions, never by a model.
 ${hasScores ? WITH_SCORES : WITHOUT_SCORES}${hasOthers ? WITH_OTHERS : WITHOUT_OTHERS}- A team of agents only when the person asks for one.
-${hasScripts ? WITH_CODE : WITHOUT_CODE}${hasComputers ? WITH_COMPUTERS : WITHOUT_COMPUTERS}${hasFiles ? WITH_FILES : WITHOUT_FILES}${hasSources ? WITH_SOURCES : WITHOUT_SOURCES}${without(on)}- Each action that changes something outside has a limit, and a person approves it unless the project's rules say that it is not needed.
+${hasScripts ? WITH_CODE : WITHOUT_CODE}${hasComputers ? WITH_COMPUTERS : WITHOUT_COMPUTERS}${hasBases ? WITH_BASES : ''}${on.has('cht') ? WITH_CHAT : ''}${hasFiles ? WITH_FILES : WITHOUT_FILES}${hasSources ? WITH_SOURCES : WITHOUT_SOURCES}${without(on)}- Each action that changes something outside has a limit, and a person approves it unless the project's rules say that it is not needed.
 - Whoever has to agree is asked before the action, never after it: a "no" does not bring back what was paid or sent. The "approval" of an action is asked while the action waits, and a step behind the action runs when the money is gone. So when somebody has to agree in addition, also "after the approval that there is", ask them in a step before the action, and tell the person that they are asked first and why.
 - Tests for the usual case, for each limit, and for what must not happen.
 - Ids are short English words in small letters with hyphens, also when the person writes in another language. Titles, descriptions, instructions and questions for people are in the language of the person, or in the one that the package already uses.

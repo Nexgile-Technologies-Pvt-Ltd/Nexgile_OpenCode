@@ -12,7 +12,9 @@ import { createGraph, createPeople, DOCS, GRAPH_HOST, GraphError, tooMany } from
 import { CALENDAR_FOLLOWS, CALENDAR_REFUSALS, createCalendar } from './microsoft/calendar.ts'
 import { createLists, LISTS_FOLLOWS, LISTS_REFUSALS } from './microsoft/lists.ts'
 import { createMail, MAIL_FOLLOWS, MAIL_REFUSALS, type MailArea } from './microsoft/mail.ts'
+import { createMeetings, MEETINGS_FOLLOWS, MEETINGS_REFUSALS } from './microsoft/meetings.ts'
 import { createTalk, TALK_FOLLOWS, TALK_REFUSALS } from './microsoft/talk.ts'
+import { createTeamsArea, TEAMS_FOLLOWS, TEAMS_REFUSALS } from './microsoft/teams.ts'
 import { createTasks, TASKS_FOLLOWS, TASKS_REFUSALS } from './microsoft/tasks.ts'
 import { createWorkbook, WORKBOOK_FOLLOWS, WORKBOOK_REFUSALS } from './microsoft/workbook.ts'
 import { createSubscriptions, type Subscriptions } from './microsoft/subscriptions.ts'
@@ -38,6 +40,8 @@ const REFUSALS: readonly Refusal[] = [
   ...LISTS_REFUSALS,
   ...TASKS_REFUSALS,
   ...TALK_REFUSALS,
+  ...TEAMS_REFUSALS,
+  ...MEETINGS_REFUSALS,
 ]
 
 export function createMicrosoft(around: Around): MicrosoftService {
@@ -56,6 +60,8 @@ export function createMicrosoft(around: Around): MicrosoftService {
     base => createLists(base, drives, subscriptions),
     createTasks,
     createTalk,
+    base => createTeamsArea(base, () => drives),
+    createMeetings,
   ])
 
   return {
@@ -80,9 +86,9 @@ export function createMicrosoft(around: Around): MicrosoftService {
     state: () => ({ entra: entra.state(), ...Object.assign({}, ...graph.areas.map(area => area.state())) }),
     signIns: () => entra.signIns(),
     guide: {
-      follows: [...ENTRA_FOLLOWS, `${DOCS}/errors`, `${DOCS}/permissions-reference`, `${DOCS}/query-parameters`, `${DOCS}/json-batching`, ...MAIL_FOLLOWS, ...CALENDAR_FOLLOWS, ...FILES_FOLLOWS, ...WORKBOOK_FOLLOWS, ...LISTS_FOLLOWS, ...TASKS_FOLLOWS, ...TALK_FOLLOWS],
+      follows: [...ENTRA_FOLLOWS, `${DOCS}/errors`, `${DOCS}/permissions-reference`, `${DOCS}/query-parameters`, `${DOCS}/json-batching`, ...MAIL_FOLLOWS, ...CALENDAR_FOLLOWS, ...FILES_FOLLOWS, ...WORKBOOK_FOLLOWS, ...LISTS_FOLLOWS, ...TASKS_FOLLOWS, ...TALK_FOLLOWS, ...TEAMS_FOLLOWS, ...MEETINGS_FOLLOWS],
       read: '2026-12-28',
-      notPlayed: ['a password, a second factor or a rule of conditional access', 'an app of several tenants, an app without a secret, a credential of another sign-in service (federated)', 'code_challenge_method plain, response_mode form_post', 'the addresses below /beta', 'an error for a name in $select that Graph does not know', 'a mail in MIME format from the app, an item or a link as an attachment, delta queries, rules, focused inbox', 'findMeetingTimes, a series such as "the first Monday of a month", files at an event, more than one calendar of a person', 'hashes, versions, copies and check-out of a file, a file as PDF, formulas that calculate, colours, charts and whole columns of Excel, OneDrive for private persons', 'the files of a library as lines of a list, columns with people, links or several choices, a new list over Graph', 'a new plan or a new part of a plan in Planner, files and steps of a task in To Do', 'a message of Teams that is changed or deleted over Graph, reactions, pictures in a message, private and shared channels', 'resource data in a notification, and the slow and drop states of an endpoint'],
+      notPlayed: ['a password, a second factor or a rule of conditional access', 'an app of several tenants, an app without a secret, a credential of another sign-in service (federated)', 'code_challenge_method plain, response_mode form_post', 'the addresses below /beta', 'an error for a name in $select that Graph does not know', 'a mail in MIME format from the app, an item or a link as an attachment, delta queries, rules, focused inbox', 'findMeetingTimes, a series such as "the first Monday of a month", files at an event, more than one calendar of a person', 'hashes, versions, copies and check-out of a file, a file as PDF, OneDrive for private persons', 'in Excel: functions beside about 70 usual ones, pivot tables, borders, conditional formats, filters by colour, charts beside columns, bars, lines, areas, pies and points', 'the files of a library as lines of a list, columns with people, links or several choices, a new list over Graph', 'a new plan or a new part of a plan in Planner, files and steps of a task in To Do', 'a message of Teams that is changed or deleted over Graph, reactions, pictures in a message, private and shared channels', 'resource data in a notification, and the slow and drop states of an endpoint'],
       refusals: REFUSALS,
     },
     commands: Object.assign({}, entra.commands, ...graph.areas.map(area => area.commands)),

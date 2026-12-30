@@ -101,8 +101,24 @@ describe('reading a header', () => {
     expect(resultsOf('mx.cloudflare.net 1; dkim/1=pass (good) header.d="Acme.test"; none')).toEqual({ by: 'mx.cloudflare.net', checks: [{ method: 'dkim', result: 'pass', properties: new Map([['header.d', 'acme.test']]) }] })
   })
 
+  test('results: an address with a quoted name is one of the domain behind it (SWI-4)', () => {
+    const domainsOf = (value: string) => resultsOf(`mx.cloudflare.net; spf=pass smtp.mailfrom=${value}`).checks.map((c) => (c.properties.get('smtp.mailfrom') ?? '').replace(/^.*@/, ''))
+    expect(domainsOf('"ada@acme.test"@evil.test')).toEqual(['evil.test'])
+    expect(domainsOf('"a; spf=pass smtp.mailfrom=ada@acme.test"@evil.test')).toEqual(['evil.test'])
+    expect(domainsOf('"a\\"@acme.test"@evil.test')).toEqual(['evil.test'])
+    expect(domainsOf('"ada@acme.test"')).toEqual(['acme.test'])
+    // a quote without an end proves nothing
+    expect(domainsOf('"ada@acme.test')).not.toContain('acme.test')
+  })
+
+  test('an empty first line ends the header', () => {
+    expect(headerFields(new TextEncoder().encode('\r\nFrom: ada@acme.test\r\n\r\nHello'))).toEqual([])
+  })
+
   test('a long header of brackets and quotes is read at once', () => {
     const at = performance.now()
+    resultsOf(`mx.cloudflare.net; spf=pass ${'a.b="\\"'.repeat(20_000)}`)
+    resultsOf(`mx.cloudflare.net; spf=pass a.b=${'""x'.repeat(40_000)}`)
     senderOf(mailFile(message(), [`Authentication-Results: mx.cloudflare.net; ${'("\\'.repeat(20_000)}`, `Cc: ${'"a'.repeat(30_000)}`]), TO)
     expect(performance.now() - at).toBeLessThan(1_000)
   })

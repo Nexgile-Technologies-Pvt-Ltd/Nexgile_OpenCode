@@ -380,6 +380,28 @@ describe('one approval', () => {
     ])
   })
 
+  test('what would come of a yes stands there as the system says it, without what only the system reads, and what is different in it later', async () => {
+    const { role, mia } = await approver()
+    const run = await openRun(program)
+    const letter = { to: 'Kim Example', title: 'Your offer', text: 'Dear Kim Example,', raw: { html: '<p>Dear Kim Example,</p>', id: '003-kim' } }
+    const shows = { parts: [letter], people: 1, leftOut: [{ name: 'Mo Muster', why: 'wants_none' as const }], facts: [{ kind: 'written_down_at' as const, value: 'Opportunity 1182' }] }
+    const first = await askApproval(program, { run, role, input: { template: 'offer' }, shows })
+    const { body } = await get(mia, `/approvals/${first}`)
+    expect(body.shows).toEqual({
+      as: null, parts: [{ to: 'Kim Example', title: 'Your offer', text: 'Dear Kim Example,', files: [] }], others: [], people: 1, records: null,
+      leftOut: [{ name: 'Mo Muster', why: 'wants_none' }], facts: [{ kind: 'written_down_at', value: 'Opportunity 1182' }],
+    })
+    expect(JSON.stringify(body)).not.toContain('003-kim')
+    const second = await askApproval(program, { run, role, input: { template: 'offer', to: '2' }, shows: { ...shows, parts: [{ ...letter, text: 'Dear Kim,' }] } })
+    expect((await get(mia, `/approvals/${second}`)).body.changes).toEqual([{ in: 'input', source: null, path: ['to'], now: '2' }, { in: 'shows', source: null, path: ['parts', '0', 'text'], before: 'Dear Kim Example,', now: 'Dear Kim,' }])
+    // whoever may not see the values sees nothing of the letter, and a request without one says so
+    const head = newRole()
+    const dora = await person('Dora', 'approver', head)
+    const later = await askApproval(program, { role, standIn: head, shows })
+    expect((await get(dora, `/approvals/${later}`)).body).toMatchObject({ values: 'not_yet', shows: null })
+    expect((await get(mia, `/approvals/${await askApproval(program, { role })}`)).body.shows).toBeNull()
+  })
+
   test('after a no with "what I want instead", the new request shows both, and who wanted it cannot approve it', async () => {
     const { role, mia } = await approver()
     const bob = await person('Bob', 'approver', role)

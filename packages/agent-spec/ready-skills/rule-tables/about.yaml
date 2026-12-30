@@ -1,0 +1,7 @@
+version: "1.0"
+areas: [it, finance]
+en: { title: Writing a rule as a table, line: "From a text of rules", when: "A policy or a law in sentences has to become a table that decides" }
+de: { title: Eine Regel als Tabelle, line: "Aus einem Text mit Regeln", when: "Aus einer Richtlinie in Sätzen soll eine Tabelle werden, die entscheidet" }
+words: decision table rule rules policy conditions approve limit dmn criteria regel regeln entscheidungstabelle richtlinie bedingung grenze freigabe
+changes:
+  - { version: "1.0", what: The first version }

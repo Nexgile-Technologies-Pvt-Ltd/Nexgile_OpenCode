@@ -125,7 +125,8 @@ describe('the guide that says where everything is', () => {
     rows.push({ group: plain(cells[0]!) || rows.at(-1)?.group || '', name: plain(cells[1]!), says: cells[2]!, address: plain(cells[3]!) })
   }
   const project = { key: 'KEY', kind: 'project', allowed: [], myRole: 'owner' } as unknown as Parameters<(typeof PLACES)[number]['path']>[1]
-  const behind = (path: string) => path.slice(projectPath('org', 'KEY').length)
+  /** The end of an address of the project; of a page above the projects the whole of it. */
+  const behind = (path: string) => (path.startsWith(projectPath('org', 'KEY')) ? path.slice(projectPath('org', 'KEY').length) : path.replace('/o/org/', '/o/<organisation>/').replace('KEY', '<KEY>'))
 
   it('has every place of the menu and every tool, in its group, with its address', () => {
     const wanted = [

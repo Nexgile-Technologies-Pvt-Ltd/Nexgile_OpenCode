@@ -1,0 +1,7 @@
+version: "1.0"
+areas: [people, letters]
+en: { title: Job advertisements, line: "Clear, honest, open to everybody", when: "A position has to be filled and people have to feel spoken to" }
+de: { title: Stellenanzeigen, line: "Klar, ehrlich, offen für alle", when: "Eine Stelle soll besetzt werden, und Menschen sollen sich angesprochen fühlen" }
+words: job advertisement vacancy hiring recruiting position apply candidate stellenanzeige stelle bewerbung ausschreibung einstellen personal suchen
+changes:
+  - { version: "1.0", what: The first version }

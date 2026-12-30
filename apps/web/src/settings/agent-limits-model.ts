@@ -11,13 +11,14 @@ export type AgentLimitProblems = Partial<Record<AgentLimitName, { key: string; v
 
 /** The numbers as the page groups them. */
 export const LIMIT_GROUPS: ReadonlyArray<{ titleKey: string; names: readonly AgentLimitName[] }> = [
-  { titleKey: 'web.settings.ai.limits.groupCost', names: ['specsDayUsd', 'recoveryDayUsd', 'runsDayUsd', 'runUsd'] },
+  { titleKey: 'web.settings.ai.limits.groupCost', names: ['specsDayUsd', 'requestUsd', 'recoveryDayUsd', 'runsDayUsd', 'runUsd'] },
   { titleKey: 'web.settings.ai.limits.groupWork', names: ['runsAtOnce', 'jobsAtOnce', 'answersPerPerson'] },
 ]
 
 export const LIMIT_KEYS: Readonly<Record<AgentLimitName, { label: string; hint: string }>> = {
   specsDayUsd: { label: 'web.settings.ai.limits.specsDay', hint: 'web.settings.ai.limits.specsDayHint' },
   recoveryDayUsd: { label: 'web.settings.ai.limits.recoveryDay', hint: 'web.settings.ai.limits.recoveryDayHint' },
+  requestUsd: { label: 'web.settings.ai.limits.request', hint: 'web.settings.ai.limits.requestHint' },
   runsDayUsd: { label: 'web.settings.ai.limits.runsDay', hint: 'web.settings.ai.limits.runsDayHint' },
   runUsd: { label: 'web.settings.ai.limits.run', hint: 'web.settings.ai.limits.runHint' },
   runsAtOnce: { label: 'web.settings.ai.limits.runsAtOnce', hint: 'web.settings.ai.limits.runsAtOnceHint' },

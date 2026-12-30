@@ -11,21 +11,24 @@
  * - It has a title placeholder (selected, so typing replaces it), the user story's placeholders, and an Acceptance
  *   Criteria list with one event-driven EARS criterion; the checks list each placeholder until it is filled in.
  * - LNG-3: its words are those of the document's language (`languageOfDocument`).
+ *
+ * DPH-1: on the page of a feature it has no ID at first (`featureRequirementPlace`): the platform writes the number a moment later.
  */
 import { TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { requirementBlocks, requirementHeading, type RequirementPlace } from '@nexgile/spec-editor/requirement-place'
 import { getEarsPattern } from '@nexgile/spec-model/ears'
 import { EARS_LANGUAGES, type SpecLanguage } from '@nexgile/spec-model/ears-languages'
 
-export { languageOfDocument, requirementIdsOf, requirementPlace, type RequirementPlace } from '@nexgile/spec-editor/requirement-place'
+export { featureRequirementPlace, languageOfDocument, requirementIdsOf, requirementPlace, type RequirementPlace } from '@nexgile/spec-editor/requirement-place'
 
 export const REQUIREMENT_TITLE_PLACEHOLDER = '<requirement title>'
 
 /** The transaction that inserts the requirement at `place` in `language`, its title placeholder selected. */
 export function insertRequirement(state: EditorState, place: RequirementPlace, language: SpecLanguage = 'en'): Transaction {
   const { requirementTitle: title, userStory: story } = EARS_LANGUAGES[language]
-  const tr = state.tr.insert(place.insertAt, requirementBlocks(state.schema, place, language, { title, story, criteria: [getEarsPattern('event', language).template] }))
+  const blocks = requirementBlocks(state.schema, place, language, { title, story, criteria: [getEarsPattern('event', language).template] })
+  const tr = state.tr.insert(place.insertAt, blocks)
   // the heading's text starts one step inside it
-  const from = place.insertAt + 1 + requirementHeading(place.id, title, language).indexOf(title)
+  const from = place.insertAt + (place.section === undefined ? 0 : blocks[0]!.nodeSize) + 1 + requirementHeading(place.id, title, language).indexOf(title)
   return tr.setSelection(TextSelection.create(tr.doc, from, from + title.length)).scrollIntoView()
 }

@@ -17,6 +17,8 @@ export type AttemptNote = {
   /** The person of the run, when the action speaks of them and `forPerson` is somebody else: in a channel, and of what an operator takes back. */
   worksFor?: string
   allowedBy: string[]
+  /** The approval that holds what its system had shown before (`ApprovalRequest.shows`). Whoever sends the call once more sends exactly that. */
+  agreedIn?: string
   /** The version that the record must still have. */
   version: string | null
   /** The observations with which this version was seen. Absent in the notes of older programs. */
@@ -74,7 +76,7 @@ export function endOf(requestKey: string, a: Pick<LedgerAttempt, 'attemptId' | '
   const { allowedBy = [] } = a.note
   switch (a.state) {
     case 'done':
-      return { type: 'action.done', v: 5, requestKey, receipt: a.attemptId, output: a.output, allowedBy, saw: a.settledBy?.saw ?? (a.note.foundAfter === undefined ? null : FOUND), notes: a.notes, documents: [], used: null, before }
+      return { type: 'action.done', v: 6, requestKey, receipt: a.attemptId, output: a.output, allowedBy, saw: a.settledBy?.saw ?? (a.note.foundAfter === undefined ? null : FOUND), notes: a.notes, documents: [], used: null, before, leaves: null }
     case 'unknown':
       return { type: 'action.unknown', v: 2, requestKey, attemptId: a.attemptId, problem: recordedProblem(problem), allowedBy }
     case 'failed':

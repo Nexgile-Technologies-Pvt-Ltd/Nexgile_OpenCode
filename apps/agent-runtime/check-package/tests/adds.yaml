@@ -1,0 +1,8 @@
+id: adds
+title: The answer is the sum
+workflow: check
+input: { look: one, numbers: [3, 4, 35] }
+expect:
+  result: added
+  output:
+    - ${output.total} == 42

@@ -1,0 +1,16 @@
+id: one-of-three
+title: One of three files does not fit
+workflow: check-delivery
+at: 2027-02-01T09:00:00Z
+input:
+  number: D-1
+  archive:
+    name: delivery.zip
+    files:
+      - { name: delivery/north.csv, text: "article,place,price\nA-1,North,12.50\nA-2,North,3.10\n" }
+      - { name: delivery/south.csv, text: "article;place;price\nA-1;South;12.50\nA-2;South;3.10\n" }
+      - { name: delivery/west.csv, text: "article,place,price\nA-1,West,11.90\nA-2,West,2.95\n" }
+expect:
+  result: ready
+  output:
+    - ${output.repaired} == 1

@@ -10,7 +10,7 @@
  * The project and what is there already are made ready here, and the project's page **New change** goes on with the
  * words and the files that were read (HLP-2): the agent proposes the page there, and none is made before the person agrees.
  */
-import { ArrowRight, Check, LoaderCircle } from 'lucide-react'
+import { ArrowRight, ClipboardList, GitMerge, Layers, ListChecks, LoaderCircle, Rocket, UserCheck } from 'lucide-react'
 import { Suspense, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from '@/lib/host-toast'
@@ -53,10 +53,10 @@ import './spec-start.css'
 const ChoosePlaceDialog = lazyPart(() => import('../knowledge/ChoosePlaceDialog').then(module => ({ default: module.ChoosePlaceDialog })))
 
 const NEXT = [
-  { name: 'specs.start.next.requirements', does: 'specs.start.next.requirementsDoes', person: 'specs.start.next.approves' },
-  { name: 'specs.start.next.design', does: 'specs.start.next.designDoes', person: 'specs.start.next.approves' },
-  { name: 'specs.start.next.tasks', does: 'specs.start.next.tasksDoes', person: 'specs.start.next.approves' },
-  { name: 'specs.start.next.build', does: 'specs.start.next.buildDoes', person: 'specs.start.next.merges' },
+  { name: 'specs.start.next.requirements', does: 'specs.start.next.requirementsDoes', person: 'specs.start.next.approves', Icon: ClipboardList },
+  { name: 'specs.start.next.design', does: 'specs.start.next.designDoes', person: 'specs.start.next.approves', Icon: Layers },
+  { name: 'specs.start.next.tasks', does: 'specs.start.next.tasksDoes', person: 'specs.start.next.approves', Icon: ListChecks },
+  { name: 'specs.start.next.build', does: 'specs.start.next.buildDoes', person: 'specs.start.next.merges', Icon: Rocket },
 ] as const
 
 /** So long a file that is missing is told: long enough to read, and gone from the pages that the person goes on to. */
@@ -235,12 +235,16 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
     <>
       <p>{t('specs.start.next.title')}</p>
       <ol className="start-steps">
-        {NEXT.map(step => (
+        {NEXT.map(({ Icon, ...step }) => (
           <li key={step.name}>
+            <span className="spec-step-icon"><Icon aria-hidden="true" className="size-5" /></span>
             <div>
               <b>{t(step.name)}</b>
               <p>{t(step.does)}</p>
-              <small><Check aria-hidden="true" className="size-4" />{t(step.person)}</small>
+              <small>
+                {step.person === 'specs.start.next.merges' ? <GitMerge aria-hidden="true" className="size-4" /> : <UserCheck aria-hidden="true" className="size-4" />}
+                {t(step.person)}
+              </small>
             </div>
           </li>
         ))}
@@ -285,7 +289,7 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
               projectId={project?.id ?? null} onSignedIn={readSystems}
             />
           )}
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="spec-project-fields">
             {(projects.length > 0 || !isRead) && (
               <div className="start-field">
                 <label htmlFor={`${id}-project`}>{t('specs.start.project')}</label>

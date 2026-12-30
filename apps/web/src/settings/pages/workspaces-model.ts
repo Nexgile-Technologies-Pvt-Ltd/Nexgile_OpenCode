@@ -25,7 +25,7 @@ import { settingsProblem, type SettingsProblem } from '../settings-errors'
 export type WorkspaceControl = 'access' | 'secrets' | 'transfer' | 'codeIndex' | 'settings' | 'stop' | 'delete'
 
 /** The controls of a workspace's row, in the order the row shows them. */
-export function workspaceControls(ws: Pick<Workspace, 'kind' | 'myAccess' | 'state' | 'desiredState' | 'owner' | 'repositories'>, orgRole?: OrgRole): WorkspaceControl[] {
+export function workspaceControls(ws: Pick<Workspace, 'kind' | 'myAccess' | 'state' | 'desiredState' | 'owner' | 'repositories' | 'line'>, orgRole?: OrgRole): WorkspaceControl[] {
   const controls: WorkspaceControl[] = []
   const manager = managesWorkspace(ws, orgRole)
   const actions = workspaceActions(ws, orgRole)

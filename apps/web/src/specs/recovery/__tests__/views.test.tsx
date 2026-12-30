@@ -8,7 +8,7 @@ import { NO_OWNER, ownersOfRun } from '../../code-owners/model'
 import { AreaList, AREAS_SHOWN } from '../AreaList'
 import { Runs } from '../RecoveryPage'
 import { PlaceName } from '../parts'
-import { LeftOut, Merges, readAreas, refreshEvery, RESTING_REFRESH_MS, RunFacts, useStateText, WORKING_REFRESH_MS } from '../RunView'
+import { LeftOut, Merges, NoRoom, readAreas, refreshEvery, RESTING_REFRESH_MS, RunFacts, useStateText, WORKING_REFRESH_MS } from '../RunView'
 import { area, BANK, done, repository, run, SHOP } from './fixtures'
 
 const nothing = () => {}
@@ -80,10 +80,45 @@ describe('where a run is', () => {
     expect(facts({ timeLeft: null })).not.toContain('Time left')
   })
 
+  test('the map of the system: found with the plan, looked for, drawn, or not, and what may be missing (DGN-1)', () => {
+    const map = (over: Partial<NonNullable<RecoveryRun['map']>> = {}): NonNullable<RecoveryRun['map']> => ({ state: 'drawn', parts: 10, concluded: 0, suggested: 0, document: null, isDocumentNew: true, drawnAt: '2026-12-22T09:05:00.000Z', notRead: [], hidden: 0, broken: [], left: 0, ...over })
+    const shown = (over: Partial<RecoveryRun>) => render(createElement(RunFacts, { run: run(over), areas: [], mapHref: '/design', onReview: nothing }))
+    const planned = { state: 'planned' as const, startedAt: null, startedBy: null }
+    expect(facts({})).not.toContain('Map of the system')
+    expect(facts({ ...planned, map: map({ state: 'found', hidden: 1 }) })).toMatch(/Map of the system 10 parts are found\. They are drawn when the run starts\..*may not open 1 repository/)
+    expect(facts({ ...planned, map: map({ state: 'found', parts: 0 }) })).toContain('No file says how a part starts.')
+    expect(facts({ map: map({ state: 'found' }) })).toContain('The agent looks for parts that no file starts.')
+    expect(facts({ map: map({ state: 'drawing' }) })).toContain('being drawn on the map')
+    const drawn = shown({ map: map({ concluded: 2, suggested: 1, broken: [{ repository: 'acme/shop', path: 'pom.xml' }] }) })
+    expect(textOf(drawn)).toContain('10 parts of the system are found. The agent concluded 2 of them from the code. Confirm them on the map. 1 suggestion for the map waits for an answer. This file does not read, so what it starts may be missing: pom.xml Open the map')
+    expect(drawn).toContain('href="/design"')
+    expect(textOf(shown({ map: map({ parts: 0 }) }))).toContain('Nothing in the code says how a part starts, so there is no map yet.')
+    expect(shown({ map: map({ parts: 0 }) })).not.toContain('data-recovery-map-open')
+    expect(textOf(shown({ map: map({ state: 'failed' }) }))).toContain('It could not be drawn, and the run went on without it. Open the map and press “Update from the code”. Open the map')
+    // it was stopped before: nobody draws it any more
+    expect(textOf(shown({ state: 'stopped', allowed: [], map: map({ state: 'found' }) }))).toContain('It was not drawn before the run ended.')
+  })
+  test('while nothing but the map is worked on, the run says so; then the areas count again', () => {
+    const map = { state: 'found' as const, parts: 3, concluded: 0, suggested: 0, document: null, isDocumentNew: false, drawnAt: null, notRead: [], hidden: 0, broken: [], left: 0 }
+    const areas = { waiting: 6, running: 0, done: 0, failed: 0, left_out: 0 }
+    expect(said({ areas, map })).toStartWith('The agent looks for parts that no file starts.')
+    expect(said({ areas, map: { ...map, state: 'drawing' } })).toStartWith('The parts that start are being drawn on the map.')
+    expect(said({ areas, map, noMachine: true })).toBe(en('specs.recovery.now.noMachine'))
+    for (const now of [{ areas, map: { ...map, state: 'drawn' as const } }, { areas: { ...areas, running: 1 }, map }, { areas }]) expect(said(now)).not.toContain('the map')
+    expect(said({ areas, state: 'paused', pause: 'person', map })).not.toContain('looks for parts')
+  })
+
   test('a paused run counts from when it goes on, and one that waits for another day says why', () => {
     const text = facts({ state: 'paused', pause: 'person', timeLeft: { lowMinutes: 60 * 24, highMinutes: 60 * 60, areas: 4, dailyLimitUsd: 25 } })
     for (const words of ['1 to 3 days', 'Worked out from 4 finished areas.', 'Counted from when the run goes on.', 'may cost $25.00 a day']) expect(text).toContain(words)
     expect(facts({})).not.toContain('Counted from')
+  })
+
+  test('BIG-2: the way to the pages that it wrote, once there are some and the switch is on', () => {
+    const linked = (documents: number, pagesHref: string | null) => render(createElement(RunFacts, { run: run({ documents }), areas: [], onReview: nothing, pagesHref }))
+    expect(linked(3, '/o/acme/specs/SHOP/take-over?run=1')).toContain('href="/o/acme/specs/SHOP/take-over?run=1"')
+    expect(linked(0, '/o/acme/specs/SHOP/take-over?run=1')).not.toContain('take-over')
+    expect(linked(3, null)).not.toContain('take-over')
   })
 
   test('a model without a known price does not look like work that costs nothing', () => {
@@ -227,4 +262,16 @@ describe('the rest of the page', () => {
     expect(textOf(html)).toMatch(/Run of \w+ \d+, 2026, \d+:\d\d/)
     expect(textOf(render(createElement(Runs, { runs: [{ ...summary, startedAt: null } as never], hrefOf: () => '' })))).toContain('Discarded')
   })
+})
+
+test('BIG-1: a run that proposes more than fits says it, with how much room is left and where to make some', () => {
+  const words = (room: Partial<Parameters<typeof NoRoom>[0]['room']>) => render(createElement(NoRoom, { room: { features: 0, designs: 0, waitingFeatures: 0, waitingDesigns: 0, areas: 0, ...room }, featuresHref: '/features' }))
+  const many = words({ features: 50, designs: 400, areas: 70, waitingFeatures: 10, waitingDesigns: 10 })
+  expect(textOf(many)).toContain('The project has room for 50 more features, and this run proposes 80 or more.')
+  expect(textOf(many)).not.toContain('more design')
+  expect(many).toContain('href="/features"')
+  const both = textOf(words({ features: 1, designs: 0, areas: 2, waitingDesigns: 1_200 }))
+  expect(both).toContain('room for 1 more feature, and this run proposes 2 or more.')
+  expect(both).toContain('room for 0 more designs, and 1,200 are proposed.')
+  expect(both).toContain('What does not fit stays proposed until there is room')
 })

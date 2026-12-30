@@ -61,6 +61,9 @@ it('makes a link that is good for one date', async () => {
   expect(status).toBe(201)
   await apps.do('calendly', 'book', { link: body.resource.booking_url, guest: 'kim' })
   await expect(apps.do('calendly', 'book', { link: body.resource.booking_url, guest: 'kim' })).rejects.toThrow('one date')
+  const again = await api('/scheduling_links', { max_event_count: 1, owner, owner_type: 'EventType' })
+  const { uri } = await apps.do('calendly', 'book', { link: again.body.resource.booking_url, guest: 'otto', as: 'Nexgile check' }) as { uri: string }
+  expect((await api(`${new URL(uri).pathname}/invitees`)).body.collection).toMatchObject([{ name: 'Nexgile check' }])
   expect((await api('/scheduling_links', { max_event_count: 2, owner, owner_type: 'EventType' })).status).toBe(400)
 })
 it('cancels a date once, writes to the guests, and leaves alone what is over', async () => {

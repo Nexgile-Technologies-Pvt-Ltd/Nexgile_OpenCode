@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { Id, Time } from '../http/fields.ts'
 import { isTalkOfOther, othersDataOf } from '../runs/others-data.ts'
 import type { Runtime } from '../runtime.ts'
-import { nameOfOutside, OutsideView, outsideView } from './outside-view.ts'
+import { nameOfOutside, OutsideRuleView, OutsideView, outsideView } from './outside-view.ts'
 import { RunOf, runOf } from './run-of.ts'
 import { atTheirPlaces, sentencesOfQuestion, SentencesView } from './sentences-view.ts'
 import { mayAnswerNow, mayCare, sightOfQuestion } from './sight.ts'
@@ -45,8 +45,10 @@ export const QuestionView = z.object({
   standInAskedAt: Time.nullable(),
   /** The persons who are asked in place of a role. */
   to: z.array(z.string()),
-  /** People outside the company who were asked too. The first answer that fits counts, whoever gives it. Empty while the values are not `shown`. */
+  /** People outside the company who were asked too. The first answer that fits counts, whoever gives it, unless `outsideRule` wants several of them. Empty while the values are not `shown`. */
   outside: z.array(OutsideView),
+  /** How many of them have to say yes, and how it stands. Null: nobody outside was asked. */
+  outsideRule: OutsideRuleView.nullable(),
   /** The approval that somebody wants to know more about. `mayOpen`: this person can read it too. */
   about: z.object({ approval: Id, title: z.string(), askedBy: z.string() }).nullable(),
   /** The connection for which this person has to connect their own account, on the page `/connect`. Null: the question asks for something else, or not this person. */
@@ -103,7 +105,8 @@ export async function questionView(runtime: Runtime, area: string, personId: str
   const request = shows ? asked : null
   const isOpen = row.state === 'open'
   const answer = shows && row.answer ? ((await store.load(area, row.answer)) satisfies Json) : null
-  const outside = await store.inArea(area, (tx) => outsideView(tx, { kind: 'question', id, isOpen }, request?.outside, runtime.outside.parts.isOn(area) && (may.may || mayCare(person))), 'inbox.outside')
+  const isOutsideOn = runtime.outside.parts.isOn(area)
+  const { outside, outsideRule } = await outsideView(runtime, area, row, request?.outside, { may: isOutsideOn && (may.may || mayCare(person)), decides: isOutsideOn && may.may })
   const answeredBy = row.answeredBy && (nameOfOutside(outside, row.answeredBy.id) ?? row.answeredBy.name)
   // a file that was chosen by mistake and replaced before the answer is nobody's business
   const given = new Set<unknown>(answer === null ? [] : Object.values(answer))
@@ -112,7 +115,7 @@ export async function questionView(runtime: Runtime, area: string, personId: str
     answer, answeredBy, answeredIn: row.answeredIn,
     files: shows ? found.files.filter((file) => (isOpen ? file.personId === personId : given.has(file.id))).map(({ id, field, name, type, size, addedAt }) => ({ id, field, name, type, size, addedAt })) : [],
     role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, to: (row.toPeople ?? []).map((one) => names[one] ?? one),
-    outside,
+    outside, outsideRule,
     about: about && { approval: about.id, title: shows ? about.title : '', askedBy: row.askedByName ?? '' },
     connects: isOpen && may.may ? found.connects : null, computer: isOpen ? found.computer : null, system: request?.system ?? null,
     sentences: shows ? await sentencesOfQuestion(runtime, { area, runId: row.runId, person }, row.requestKey) : null,

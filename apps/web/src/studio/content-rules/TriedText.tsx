@@ -32,6 +32,7 @@ export function ReadsCard({ of, place, isOld }: { of: Answered | null; place: Co
           {ends.map(({ key, text, tone }) => <li key={key} className={`text-label-sm font-medium ${tone === 'stop' ? 'text-destructive' : ''}`} data-rules-end={key}>{text}</li>)}
         </ul>
       )}
+      {tried?.fit?.agent === 'none' && tried.verdict !== 'refuse' && <p className="text-label-sm font-medium" data-rules-end="fit">{t('studio.contentRules.fit.notRead')}</p>}
       {tried && tried.verdict !== 'refuse' && <Reads key={of.asked.text} reads={tried.reads} title={title} />}
       {tried && of.asked.place === 'to_system' && tried.verdict !== 'refuse' && <p className="text-label-sm text-secondary">{t('studio.contentRules.try.reads.goesOut')}</p>}
     </Card>
@@ -65,7 +66,7 @@ export function FoundCard({ of, place, children }: { of: Answered | null; place:
     <Card title={t('studio.contentRules.try.found.title')} name="found">
       {!tried && <p className="text-label-sm text-secondary">{t(place === 'to_system' ? 'studio.contentRules.try.found.laterOut' : 'studio.contentRules.try.found.later')}</p>}
       {of?.answer.rules === null && <p className="text-label-sm text-secondary" data-rules-no-version="">{t('studio.contentRules.try.found.noRules')}</p>}
-      {tried && lines.length === 0 && <p className="text-label-sm" data-rules-found-nothing="">{t(gaps.length > 0 ? 'studio.contentRules.try.found.noneOfRest' : 'studio.contentRules.try.found.none')}</p>}
+      {tried && lines.length === 0 && <p className="text-label-sm" data-rules-found-nothing="">{t(gaps.length > 0 ? 'studio.contentRules.try.found.noneOfRest' : tried.fit && tried.fit.agent !== 'all' ? 'studio.contentRules.fit.noneFound' : 'studio.contentRules.try.found.none')}</p>}
       {lines.length > 0 && (
         <div className="max-h-[32rem] min-w-0 overflow-y-auto rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent" role="region" aria-label={t('studio.contentRules.try.found.title')} tabIndex={0}>
           <table className="w-full border-collapse text-start text-label-sm" data-rules-found={lines.length}>

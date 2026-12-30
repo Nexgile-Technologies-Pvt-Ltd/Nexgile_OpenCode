@@ -22,9 +22,10 @@ With `--telemetry` the Runtime also sends its traces, numbers and log to a Grafa
 | Made-up MCP servers | http://127.0.0.1:4156/servers | `infra/dev/fake-oauth-mcp.ts`: servers with tools, texts and prompts, one for each way to sign in. The address lists them, with what to enter. With `--features=mcp,settings` an administrator of `finance` adds them on the page **Connections** ([mcp.md](mcp.md#add-a-server-on-the-page)) |
 | Made-up web, with `--features=web` | http://127.0.0.1:4158/_dev | `infra/dev/fake-web.ts`: four searches, and sites whose names end in `.example.test`, for which it is the proxy ([below](#the-made-up-web)) |
 | Made-up warehouses, with `--features=connections` | http://127.0.0.1:4160/_dev | `infra/dev/fake-warehouses.ts`: a Snowflake, a Databricks, a BigQuery and a Redshift on the five ports after it, and a DynamoDB on 4171, each with the same small shop. The page says what to type into the form of a database ([databases.md](databases.md)). With `--features=connections,settings` an administrator of `finance` connects them |
-| Made-up website, with `--features=knowledge` | http://127.0.0.1:4166 | `infra/dev/fake-website.ts`: a help site with guides, circles, odd addresses and a part behind a sign-in, which a knowledge base reads ([websites as a source](knowledge-bases.md#websites-as-a-source)). http://127.0.0.1:4166/_dev lists what to change on it, or how to switch it off |
+| Made-up website, with `--features=knowledge` | http://127.0.0.1:4166 | `infra/dev/fake-website.ts`: a help site with guides, circles, odd addresses and a part behind a sign-in, which a knowledge base reads ([websites as a source](knowledge-bases.md#websites-as-a-source)). Below `/app/`, `/parts/0`, `/shop` and `/odd/…` stand pages that show their text only after their scripts have run (`infra/dev/fake-drawn-site.ts`): with `--boxes`, gVisor and the image `nexgile/agent-browser:dev` a source opens them in a browser. http://127.0.0.1:4166/_dev lists what to change on it, or how to switch it off |
 | Made-up document systems, with `--features=knowledge` | http://127.0.0.1:4172/_dev | `infra/dev/fake-document-company.ts`: a SharePoint, a Google Drive, a Confluence and a Notion with the documents of an IT service, which a knowledge base reads ([document-systems.md](document-systems.md)). The area `finance` has a connection to each, and the test people have an account there ([below](#the-made-up-document-systems)) |
-| Made-up indexes, with `--features=knowledge,outside_index` | http://127.0.0.1:4167/_dev | `infra/dev/fake-indexes.ts`: a Qdrant, an Azure AI Search and an OpenSearch on the three ports after it, each with the handbook of a help desk that a company has cut into parts already. The page says what to type into **Where the index is kept** of a knowledge base ([company-index.md](company-index.md#connect-one-on-a-page)). With `--features=knowledge,outside_index,settings` an administrator of `finance` connects them |
+| Made-up memory services, with `--features=memory` | http://127.0.0.1:4173/_dev | `infra/dev/fake-memories.ts`: a Bedrock AgentCore, an Azure AI Foundry, a Vertex AI Memory Bank with its Sessions, and a Mem0, where an area can keep what its agents remember ([memory.md](memory.md#a-memory-service-of-another-company)). The page says what to type into **Where memories lie**. With `--features=memory,settings` an administrator of `finance` connects them ([below](#the-made-up-memory-services)) |
+| Made-up indexes, with `--features=knowledge,outside_index` | http://127.0.0.1:4180/_dev | `infra/dev/fake-indexes.ts`: a Qdrant, an Azure AI Search, an OpenSearch, a Vertex AI Search, a RAG Engine, a Neo4j, a SingleStore and an ArangoDB on the eight ports after it, each with the handbook of a help desk that a company has cut into parts already. The page says what to type into **Where the index of a knowledge base lies** ([company-index.md](company-index.md#connect-one-on-a-page)). With `--features=knowledge,outside_index,settings` an administrator of `finance` connects them |
 | Console | http://127.0.0.1:5182 | `apps/agent-console` in Vite's development mode: sign in here ([console.md](console.md)). It passes `/api`, `/sign-in` and `/sign-out` on to the Runtime |
 | Sealed boxes | http://127.0.0.1:4155 | With `--boxes` only: `apps/agent-runtime/src/main.ts boxes serve`, which has Docker make a box for each program. An administrator of the area allows code on the page **Sealed box** |
 | PostgreSQL | 127.0.0.1:5443 | A cluster of its own in `infra/.data/agents-pg`, with the Runtime's database `agent_runtime` and the made-up database `stockly` ([below](#stockly-a-made-up-database)) |
@@ -92,6 +93,18 @@ bun packages/adk/src/cli/main.ts sign packages/agent-runtime/examples/helpdesk -
 
 Ten seconds later it is installed. Sign in to the Console as Adam Admin and activate it under **Agents** of the area Finance. Then ask as Mia Member: "Is inv-1001 paid, and how long can the lamp go back?", "And the other one, inv-1002?", "Please pay inv-1001 back, it came broken".
 
+## A chart beside the chat
+
+`packages/agent-spec/fixtures/v1/turnover` is an agent that puts [charts, tables, documents and pages beside the chat](sheets.md). It reads the turnover of Ledgerly below, from January 2025 to December 2026, and the scripted model plays it in English and German.
+
+```sh
+bun run agents:dev --detach --features=chat,files
+bun packages/adk/src/cli/main.ts sign packages/agent-spec/fixtures/v1/turnover --released-by person:mia@acme.test \
+  --key-file infra/.data/agents-releases.pem --out infra/.data/agents-releases/finance/turnover.tar.gz
+```
+
+Activate it as the help desk above, and ask as Mia Member: "Make me a chart of the turnover by month.", "Make the bars blue and add January 2025", "Make the lamps orange", "Show only the bulbs", "Now as a line", "The turnover of 2025 and 2026 as a table", "Write a report about the turnover from January to March 2026", "Show me how you do it, as a flow". A pie of June 2026 is refused, because more bulbs came back than were sold.
+
 ## With Studio on the same machine
 
 Everything from an empty organisation to an answer in Teams can be done on one machine: Studio is [`bun run local:dev --local-db`](../cloud/local-stack.md#without-docker), and the Runtime this command.
@@ -102,7 +115,7 @@ bun run agents:dev --studio --features=chat,channels,knowledge,files,connections
 ```
 
 1. In Studio (http://localhost:5180), sign in as Olivia Owner, open **Studio**, **Runtimes** and press **Connect a Runtime**. It shows a code.
-2. In the Console (http://localhost:5182), sign in as the same person and enter the code on [the page **Studio**](connect-studio.md#the-page-studio). `bun run agents:dev pair <code>` does the same without a page, as `studio pair` does [on a server](connect-studio.md#pair-a-runtime). A few seconds later the page in Studio says that it is connected.
+2. In the Console (http://127.0.0.1:5182), sign in as the same person and enter the code on [the page **Studio**](connect-studio.md#the-page-studio). `bun run agents:dev pair <code>` does the same without a page, as `studio pair` does [on a server](connect-studio.md#pair-a-runtime). A few seconds later the page in Studio says that it is connected.
 3. Drafts are tried and tested in the area **Finance**, which is for tests, as **Support** is. A release for tests goes there with one press.
 4. With `--studio` there is a third area, **IT service**, for the real work, with the same people: it takes only a release that was tested, that a second person has approved and that is signed with a key that counts here: on the page **Studio**, one administrator asks for the key with which the organisation signs, and the other one agrees (Olivia Owner and Adam Admin). Its chat programs are connected on the page **Channels**.
 5. With `channels` and `knowledge` both on, such a bot reaches the made-up Teams, Slack and Telegram under their real names, as the [document systems](#the-made-up-document-systems) are reached. What the page **Channels** asks for (App ID, tenant, secret, tokens) stands at http://127.0.0.1:4154/_dev, under the sign-ins of each service. Then tell the made-up program where the bot is, as somebody does it on the pages of the real one, and write to it as in [the next section](#the-same-help-desk-in-teams-slack-and-telegram):
@@ -155,7 +168,7 @@ One program on port 4151 plays the systems of a company. Nothing in it is a real
 
 ### Ledgerly, a made-up finance system
 
-A REST API at `http://127.0.0.1:4151/ledgerly` with customers, invoices, refunds and supplier records. Its description in OpenAPI 3.1 is at `/ledgerly/openapi.json`, and `GET /_dev` lists its made-up sign-ins: two API keys (one may only read), a name with a password, and an OAuth client whose tokens last 300 seconds.
+A REST API at `http://127.0.0.1:4151/ledgerly` with customers, invoices, refunds and supplier records, and with a report of the turnover by month and product (`GET /ledgerly/turnover?from=2026-01&to=2026-12`). Its description in OpenAPI 3.1 is at `/ledgerly/openapi.json`, and `GET /_dev` lists its made-up sign-ins: two API keys (one may only read), a name with a password, and an OAuth client whose tokens last 300 seconds.
 
 A refund can be booked on two routes, and that is on purpose:
 
@@ -382,6 +395,25 @@ bun packages/adk/src/cli/main.ts sign packages/agent-spec/fixtures/v1/supplier-p
 
 `POST /_dev/portal` there changes the portal: `{ "isClosed": true }` puts the prices behind a sign-in, which the connection `portal` fills in for the agent, `{ "asksForCode": true }` asks a person for a code as well, and `{ "newLookFrom": 3 }` gives the site another look from the third page on. http://127.0.0.1:4158/_dev names the made-up account and the code.
 
+## An agent with a shell of its own
+
+`packages/agent-spec/fixtures/v1/data-delivery` lets an agent repair a delivery of files on a [workbench](workbench.md): it unpacks an archive, writes a script, runs it, looks at every file again, and hands out a table and the script. A second agent counts the files on a workbench of its own. The scripted model plays both. It needs Docker with gVisor and two images:
+
+```sh
+for one in general python; do docker build -f infra/agent-runtime/workbench/Dockerfile --build-arg TOOLS=$one -t nexgile/agent-workbench-$one:dev .; done
+bun run agents:dev --detach --boxes --features=files,web,workbench
+bun packages/adk/src/cli/main.ts sign packages/agent-spec/fixtures/v1/data-delivery --released-by person:mia@acme.test \
+  --key-file infra/.data/agents-releases.pem --out infra/.data/agents-releases/finance/data-delivery.tar.gz
+bun infra/dev/made-up-data-clerk.ts infra/.data/delivery.zip
+```
+
+1. The last command writes an archive with 300 tables, of which three do not fit.
+2. Sign in to the Console as Adam Admin, activate the release under **Releases**, and start "Check a delivery of files" under **Starts** with a number and the archive.
+3. Open the run, then **Workbench**: the commands and what they printed, the files in the folder, and what it wanted to reach. **Stop** and **Take over** are there while it works.
+4. At the end `table.csv` and `repair.py` are among the files of the run, and the folder stays with the case for 14 days.
+
+Nothing answers at the site `files.example.test` of its connection. Packages would come from the public place for Python, and only `charset-normalizer`. The example installs none.
+
 ## The made-up document systems
 
 `bun run agents:dev --features=knowledge` starts `infra/dev/fake-document-company.ts` on port 4172: a SharePoint, a Google Drive, a Confluence and a Notion with the documents of an IT service. The Runtime reaches them under their real names, such as `graph.microsoft.com`, through this program as a proxy (`otherProxies` of the [network](runtime.md)) and with the certificate of an authority of its own in `infra/.data/agents-documents`. So nothing goes to the real ones as long as this feature is on. With `channels` beside it, the same proxy leads to the made-up Teams, Slack and Telegram.
@@ -395,6 +427,22 @@ curl -H 'content-type: application/json' http://127.0.0.1:4172/_dev/file -d '{ "
 ```
 
 `"grants": null` gives them back, `"rename"`, `"moveTo"`, `"remove"` and `"content"` do what they say, and `/_dev/fail` makes a system fail. `GET /_dev/requests` shows what was asked and which other hosts somebody wanted. After a new start everything is there as in the beginning, with the same ids.
+
+## The made-up memory services
+
+`bun run agents:dev --features=memory,settings` starts `infra/dev/fake-memories.ts` on port 4173: a Bedrock AgentCore, an Azure AI Foundry, a Vertex AI Memory Bank and a Mem0. They refuse what the documentation of the real ones refuses. The Runtime reaches them under their real names, such as `bedrock-agentcore.eu-central-1.amazonaws.com`, through this program as a proxy and with the certificate of an authority of its own in `infra/.data/agents-memories`. So nothing goes to the real ones as long as this feature is on: every other address of Amazon's and Google's clouds and of Azure AI Foundry is refused too. Leave `memory` out to try something in a real one of them. With `chat` beside it, conversations go to Vertex AI Sessions too, when an administrator wants that ([conversations.md](conversations.md#kept-at-vertex-ai-sessions-too)).
+
+- **http://127.0.0.1:4173/_dev** says what to type into the form of each one, its made-up key among it, and lists the commands. Only the region `eu-central-1` of Amazon and `europe-west4` of Google have the service: with another one the page says that nobody answers there.
+- **http://127.0.0.1:4173/_dev/kept** shows what stands there, as somebody sees it in the pages of the cloud: every entry with its place, and every conversation. Look here after a deletion.
+- **A command changes something over there.** This one corrects an entry at the service, which the Runtime then notices:
+
+```sh
+curl -H 'content-type: application/json' http://127.0.0.1:4173/_dev/change -d '{ "service": "agentcore", "id": "mem-…", "text": "Prefers an e-mail in the afternoon" }'
+```
+
+`/_dev/delete` deletes one, and `/_dev/say` is another agent that adds a message to a conversation. `/_dev/does` makes a service behave otherwise: `{ "service": "vertex", "isAway": true }`, `"answersAfterMs": 5000`, `"showsLateMs": 60000`, `"isFull": true`, `"joins": true`. With `service` alone it does again what it should.
+
+After a new start everything is there as it was. `bun run agents:dev reset --yes` deletes it.
 
 ## Stockly, a made-up database
 
@@ -481,15 +529,16 @@ const reader = stocklyUrl('postgres://postgres@127.0.0.1:5433/my_stockly', 'read
 | 4158 | `NEXGILE_DEV_MADE_UP_WEB_PORT` |
 | 4160 | `NEXGILE_DEV_WAREHOUSES_PORT` |
 | 4166 | `NEXGILE_DEV_WEBSITE_PORT` |
-| 4167 | `NEXGILE_DEV_INDEXES_PORT` |
 | 4172 | `NEXGILE_DEV_DOCUMENT_COMPANY_PORT` |
+| 4173 | `NEXGILE_DEV_MEMORIES_PORT` |
+| 4180 | `NEXGILE_DEV_INDEXES_PORT` |
 | 5182 | `NEXGILE_DEV_AGENT_CONSOLE_PORT` |
 | 5443 | `NEXGILE_DEV_AGENTS_PG_PORT` |
 
 The shell comes first, then `infra/.env.local`, then the port of the table. When a port is taken, the command says which one and prints the settings for a second clone, ready to copy:
 
 ```sh
-NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_BUSINESS_TLS_PORT=4257 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENTS_BOXES_PORT=4255 NEXGILE_DEV_AGENTS_MCP_PORT=4256 NEXGILE_DEV_MADE_UP_WEB_PORT=4258 NEXGILE_DEV_WAREHOUSES_PORT=4260 NEXGILE_DEV_WEBSITE_PORT=4266 NEXGILE_DEV_INDEXES_PORT=4267 NEXGILE_DEV_DOCUMENT_COMPANY_PORT=4272 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev --detach
+NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_BUSINESS_TLS_PORT=4257 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENTS_BOXES_PORT=4255 NEXGILE_DEV_AGENTS_MCP_PORT=4256 NEXGILE_DEV_MADE_UP_WEB_PORT=4258 NEXGILE_DEV_WAREHOUSES_PORT=4260 NEXGILE_DEV_WEBSITE_PORT=4266 NEXGILE_DEV_DOCUMENT_COMPANY_PORT=4272 NEXGILE_DEV_MEMORIES_PORT=4273 NEXGILE_DEV_INDEXES_PORT=4280 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev --detach
 ```
 
 `stop` and `status` know the ports of the start that they belong to: they need the variables only for a new start. Each clone stops only what it started itself.

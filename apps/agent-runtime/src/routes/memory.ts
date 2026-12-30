@@ -421,7 +421,7 @@ export const memoryRoutes = [
       count: z.number(),
       held: z.number(),
       agents: z.number(),
-      /** The memory service of another company that has the entries too, by its name. Null: they are in the database of the Runtime alone. */
+      /** The memory service of another company that has the entries too, by its name, or two of them while the area moves from one to the other. Null: they are in the database of the Runtime alone. */
       alsoAt: z.string().nullable(),
       next: z.string().nullable(),
       /** Of the area. All times of the page stand in it. */
@@ -435,7 +435,7 @@ export const memoryRoutes = [
       const last = page.at(-1)
       const names = await namesIn(runtime, area, peopleIn(page))
       return {
-        foundBy: found.values, isSetUp: Object.keys(peopleOf(runtime, area)).length > 0, entries: page.map((one) => ownOf(one, names)), proposals: proposals.map(proposalOf), count: found.count, held: found.held, agents: found.agents, alsoAt,
+        foundBy: found.values, isSetUp: Object.keys(peopleOf(runtime, area)).length > 0, entries: page.map((one) => ownOf(one, names)), proposals: proposals.map(proposalOf), count: found.count, held: found.held, agents: found.agents, alsoAt: alsoAt.length === 0 ? null : alsoAt.join(', '),
         next: last && found.entries.length > LIMIT ? entryCursor(last.at, { memory: last.id, number: last.number }) : null, timeZone: zoneOf(runtime, area),
       }
     },

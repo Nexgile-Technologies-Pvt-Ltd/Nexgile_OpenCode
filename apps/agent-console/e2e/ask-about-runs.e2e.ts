@@ -12,7 +12,7 @@ const panel = (page: Page): Locator => main(page).getByRole('region', { name: 'A
 const field = (page: Page): Locator => panel(page).getByRole('textbox', { name: 'Your question about runs' })
 const button = (page: Page, name: string): Locator => panel(page).getByRole('button', { name, exact: true })
 const questions = (page: Page): Locator => panel(page).getByRole('region', { name: 'Questions and answers of today' }).locator('ol > li')
-const rows = (page: Page): Locator => main(page).getByRole('region', { name: 'List of runs' }).getByRole('listitem').filter({ has: page.getByRole('checkbox') })
+const rows = (page: Page): Locator => main(page).getByRole('region', { name: 'List of runs' }).getByRole('row').filter({ has: page.getByRole('checkbox') })
 /** So many the page says that there are: `257 runs`. */
 const shown = async (page: Page): Promise<string> => (await main(page).getByText(/^[\d,]+ runs?$/).textContent())!
 const noSideways = async (page: Page): Promise<void> => {

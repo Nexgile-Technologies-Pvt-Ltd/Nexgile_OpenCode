@@ -3,11 +3,13 @@
  * connected Runtime. Up to four models get the same message side by side. The models, the person who is played and the place belong to the
  * conversation, so another one of them begins a new conversation; the version is the newest one with each message.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { readOut } from '@nexgile/agent-spec/answer-text'
 import { talkNamesPerson } from '@nexgile/agent-spec/changes'
 import type { ReadResult } from '@nexgile/agent-spec/files'
+import { type SheetWords, titleOrKind } from '@nexgile/agent-picture/sheets/card'
+import type { TrySource } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_TRY_LIMITS, type StudioNewTry, type StudioRuntime, type StudioTry, type StudioTryMessageFile } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { Notice, SecondaryButton } from '../../../pages/page-parts'
@@ -24,6 +26,10 @@ import type { StudioClient } from '../../home-store'
 import { Segments } from '../../judges/parts'
 import { usePress, useStillAt } from '../../meanwhile'
 import { useKeptBar } from '../../kept-bar'
+import { activeLanguage } from '../../../format'
+import { lazyPage } from '../../../specs/components/lazy-page'
+import { PageCatch } from '../../../specs/components/PageCatch'
+import { useMedia } from '../../../specs/hooks/use-media'
 import { useOnce } from '../../once'
 import { studioProjectPath } from '../../paths'
 import { toldByPackage } from '../../edit/texts-known'
@@ -48,9 +54,13 @@ import { MarkDeskContext, useMarks } from './mark-desk'
 import { newestRating } from './rating'
 import { ADDRESS_FIELD, PlayedFields } from './Played'
 import { Choice, Compare, TwoWays } from './Setup'
-import { answerIn, asPlayed, isBusy, isNoAddress, isOpenTry, type PlayedAs, proposalsFor, rolesFor, talkersOf, turnsOf, type TurnOfModel } from './talk'
+import { readOf, type VersionHere } from './sheets'
+import { sheetWords } from './sheet-words'
+import { SourceDialog } from './SourceDialog'
+import { answerIn, asPlayed, isBusy, isNoAddress, isOpenTry, type PlayedAs, proposalsFor, rolesFor, talkersOf, toolOf, turnsOf, type TurnOfModel } from './talk'
 import { TestsCard } from './TestsCard'
 import { Instructions, ToldDialog } from './Told'
+import { type Sheets, useSheets } from './use-sheets'
 import { WasItRight } from './WasItRight'
 
 export interface ChatPageProps {
@@ -204,6 +214,18 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, withAgent, ta
   const title = isNew ? null : chat ? (chat.turns[0]!.text.replace(/\s+/g, ' ').trim().slice(0, STUDIO_TRY_LIMITS.chatTitle) || t('studio.try.chat.list.onlyFile')) : undefined
   useNameInTitle(title === null ? t('studio.try.chat.new') : title === undefined && error !== null ? null : title)
 
+  // --- What stands beside the conversation ------------------------------------------------------------------------------------------------------
+
+  const talks = useMemo(() => (chat ? chat.models.map((one) => ({ role: one, turns: turnsOf(chat, one) })) : []), [chat])
+  const isBeside = useMedia('(min-width: 70rem)')
+  const [heard, setHeard] = useState('')
+  const wordsOfSheets = useMemo(() => sheetWords(t, activeLanguage()), [t])
+  const onSheet = useCallback(({ title: of, kind, version: made }: VersionHere) => setHeard(t('studio.try.beside.arrived', { title: titleOrKind(of, kind, wordsOfSheets), version: made })), [t, wordsOfSheets])
+  const sheets = useSheets({ client, params, chatId, columns: talks, isBeside, onArrived: onSheet })
+  const { open: openSheet } = sheets
+  const turnsOfSheet = talks.find((one) => one.role === openSheet?.model)?.turns ?? []
+  const [source, setSource] = useState<TrySource | null>(null)
+
   // --- What the person does ---------------------------------------------------------------------------------------------------------------
 
   const box = useRef<HTMLTextAreaElement>(null)
@@ -226,9 +248,10 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, withAgent, ta
     const agent = isNew ? talker?.id : chat?.agent
     if (!at || agent === undefined || sending) return
     if (isNew && isNamed && isNoAddress(wish)) return document.getElementById(ADDRESS_FIELD)?.focus()
+    const beside = last ? sheets.forMessage(to) : undefined
     const body: StudioNewTry = {
       ...at, version, start: { kind: 'agent', id: agent }, models: [...to],
-      chat: { text: message.text, ...(message.files.length > 0 && { files: [...message.files] }), ...(last ? { after: last.group } : { as: { roles: [role], ...played } }) },
+      chat: { text: message.text, ...(message.files.length > 0 && { files: [...message.files] }), ...(last ? { after: last.group } : { as: { roles: [role], ...played } }), ...(beside && { sheets: beside }) },
     }
     const now = press()
     setSending({ ...message, models: to, of: chatId })
@@ -237,6 +260,7 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, withAgent, ta
     try {
       const { tries } = await once(body, (idempotencyKey) => client.call('studio.tries.start', { params, body }, { idempotencyKey }))
       const id = tries[0]!.chat!.id
+      if (beside) sheets.sent(to, tries)
       storeOf(id).sent(tries, { ...message, as: chat?.as ?? { roles: [role], ...played }, version })
       if (isOfBox) write({ text: '', files: [] })
       if (isNew && isStillThere()) navigateShell(hrefOf({ chat: id }))
@@ -344,7 +368,7 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, withAgent, ta
               )) : columns.map(({ role: one, title: of, turns }, index) => (
                 <Column
                   key={one ?? ''} client={client} params={params} model={model} title={of} role={one} turns={turns} error={error} mayEdit={mayEdit} isShown={index === column}
-                  sending={isOnItsWay && sending.models.includes(one) ? sending : null} onAsked={store?.now ?? (() => {})}
+                  sending={isOnItsWay && sending.models.includes(one) ? sending : null} onAsked={store?.now ?? noop} sheets={sheets.cardsOf(one)}
                   onAgain={mayTalk && !isWriting && sending === null && inTheWay === null ? (turn: TurnOfModel) => void send({ text: turn.text, files: turn.files }, [one], false) : null}
                 />
               ))}
@@ -363,6 +387,7 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, withAgent, ta
             )}
             {inTheWay !== null && <Notice tone="info"><span dir="auto" className="wrap-anywhere" data-in-the-way="">{inTheWay}</span></Notice>}
             {refused?.of === chatId && <Refused error={refused.error} />}
+            {(openSheet || sheets.waiting > 0) && <AlongWith sheets={sheets} words={wordsOfSheets} />}
             <Composer
               key={chatId} text={text} onText={(next) => write({ text: next })} files={files} onFiles={(next) => write({ files: next })} desk={area?.takesFiles ? desk : null} isWithoutFiles={desk !== null && area !== null && !area.takesFiles}
               who={roleWords(role)} notNow={inTheWay} isWriting={isWriting} isSending={isOnItsWay} isStopping={isStopping} box={box} onSend={() => void send({ text, files: filesToSend(files) }, models, true)} onStop={() => void stop()}
@@ -370,9 +395,21 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, withAgent, ta
           </div>
         )}
         <p className="sr-only" aria-live="polite" data-chat-live="">{announced}</p>
+        <p className="sr-only" aria-live="polite" data-sheet-live="">{heard}</p>
         {isNew && <ChatList client={client} params={params} model={model} refreshMs={REFRESH_MS} hrefOf={hrefOf} onMove={onMove} onRead={noop} />}
       </div>
-      {(mayTalk || chat) && (
+      {openSheet && sheets.isShown && (
+        <PageCatch address={`${chatId} ${openSheet.model ?? ''} ${openSheet.sheet}`} onFailed={noop}>
+          <Suspense fallback={isBeside ? <div className="min-[70rem]:w-[min(48%,46rem)] min-[70rem]:shrink-0 min-[70rem]:border-s min-[70rem]:border-border"><LoadingRows className="p-4" label={t('studio.try.beside.reading')} /></div> : null}>
+            <SheetPanel
+              sheets={sheets} chatId={chatId} open={openSheet} isBeside={isBeside} mayChange={mayTalk && inTheWay === null} isWriting={isOnItsWay || turnsOfSheet.some(({ answer }) => isOpenTry(answer.try))}
+              cited={(receipt) => readOf(receipt, turnsOfSheet)} onSource={setSource} onSay={setHeard}
+            />
+          </Suspense>
+        </PageCatch>
+      )}
+      {/* where there is no room for both, what somebody looks at has it */}
+      {(mayTalk || chat) && !(openSheet && sheets.isShown && isBeside) && (
         <aside aria-label={t('studio.try.chat.beside')} className="flex min-w-0 flex-col gap-5 border-border px-4 py-4 sm:px-8 max-[70rem]:border-t min-[70rem]:w-80 min-[70rem]:shrink-0 min-[70rem]:overflow-y-auto min-[70rem]:border-s min-[70rem]:px-5" data-chat-beside="">
           {isRated && (
             <>
@@ -434,6 +471,7 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, withAgent, ta
           {chat && <p className="text-label-sm text-secondary" data-chat-gone="">{t('studio.try.chat.gone', { count: STUDIO_TRY_LIMITS.days, time: goneOn(chat.turns[0]!.answers[0]!.try) })}</p>}
         </aside>
       )}
+      {source && <SourceDialog source={source} tool={toolOf(source, turnsOfSheet.flatMap(({ answer }) => (answer.seen ? [answerIn(answer.seen)] : [])))} model={model} onClose={() => setSource(null)} />}
       {isTold && chat && <ToldDialog client={client} params={params} chat={chat} model={models[column] ?? null} nameOf={nameOf} onClose={() => setTold(false)} />}
       {isTest && chat && <MakeChatTest client={client} params={params} read={read} version={version} chat={chat} model={models[column] ?? null} nameOf={nameOf} title={title ?? ''} onClose={() => setTest(false)} onMade={(path) => { setTest(false); onTestMade(path) }} />}
     </div>
@@ -441,7 +479,22 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, withAgent, ta
   )
 }
 
+/** The pane with its charts and tables: most people who try an agent never open it. */
+const SheetPanel = lazyPage(() => import('./SheetPanel').then((module) => ({ default: module.SheetPanel })))
 const PART = 'text-label font-semibold'
+
+/** What goes to the agent with the next message beside its words: the sheet that is open, and what the person has changed by hand. */
+function AlongWith({ sheets: { open, versions, leave, waiting }, words }: { sheets: Sheets; words: SheetWords }) {
+  const { t } = useTranslation()
+  const one = open && versions.find(({ version }) => version === open.version)
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-label-sm text-secondary" data-along-with="">
+      {one && <p dir="auto" className="min-w-0 wrap-anywhere" data-open-sheet={one.version}>{t('studio.try.beside.open', { title: titleOrKind(one.title, one.kind, words), version: one.version })}</p>}
+      {one && <button type="button" onClick={leave} className={LINK} data-leave-sheet="">{t('studio.try.beside.leave')}</button>}
+      {waiting > 0 && <p data-changes-wait={waiting}>{t('studio.try.beside.changes', { count: waiting })}</p>}
+    </div>
+  )
+}
 const noop = () => {}
 
 /** Says an answer once when it is whole, for somebody who does not see it. Those that were there when the page opened are not said. */

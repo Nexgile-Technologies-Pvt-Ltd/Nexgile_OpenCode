@@ -1,6 +1,6 @@
 /**
  * A test that waits while another worker times something alone does not lose its own time by it (`machineShare` in
- * support/fixtures.ts). Played with two workers of Playwright and without a browser: machine-share/.
+ * support/fixtures.ts), nor does a timing that waits for a long test beside it (`alone`). Played with two workers of Playwright and without a browser: machine-share/.
  */
 import { expect, it } from 'bun:test'
 import { spawn } from 'node:child_process'
@@ -16,7 +16,7 @@ interface Suite {
 }
 const specsOf = (suite: Suite): NonNullable<Suite['specs']> => [...(suite.specs ?? []), ...(suite.suites ?? []).flatMap(specsOf)]
 
-it.skipIf(!Bun.which('node'))('a test waits for a timing longer than its own time and passes; without a wait its time is as short as before', async () => {
+it.skipIf(!Bun.which('node'))('a test waits for a timing longer than its own time and passes, and the other way round; without a wait its time is as short as before', async () => {
   const results = mkdtempSync(join(tmpdir(), 'machine-share-'))
   const id = `unit-${randomUUID()}`
   try {
@@ -31,9 +31,11 @@ it.skipIf(!Bun.which('node'))('a test waits for a timing longer than its own tim
     const status = Object.fromEntries((JSON.parse(out) as Suite).suites!.flatMap(specsOf).map((s) => [s.title, s.tests[0]!.results.map((r) => r.status)]))
     expect(status).toEqual({
       'a timing of seven seconds': ['passed'],
+      'a timing that waits longer than its own time': ['passed'],
       'runs until the timing asks for the machine': ['passed'],
       'waits for the timing, and has its own time after it': ['passed'],
       'has no more than its own time': ['timedOut'],
+      'runs on for six seconds beside a timing that waits for it': ['passed'],
     })
   } finally {
     rmSync(results, { recursive: true, force: true })

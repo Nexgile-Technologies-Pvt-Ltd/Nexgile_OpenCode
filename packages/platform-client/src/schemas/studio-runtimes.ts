@@ -30,6 +30,8 @@ export const STUDIO_RUNTIME_LIMITS = {
   silentMinutes: 5,
   /** Days of the numbers that one request answers with, and for which they are kept. */
   numberDays: 400,
+  /** Days for which it is kept what proved the rules of a standard on each day: two years, and a little to look back at them. */
+  proofDays: 800,
   /** Packages in areas that one answer with numbers names. */
   packages: 500,
 } as const
@@ -120,6 +122,8 @@ export const StudioRuntime = z.strictObject({
   areas: z.array(StudioRuntimeArea).max(200),
   /** It is the one of the trial (`StudioTrial`), which ends with it: it keeps its name and its key, and nobody removes it here. */
   isTrial: z.literal(true).optional(),
+  /** One for real work that Nexgile runs (RDY-6). */
+  isHosted: z.literal(true).optional(),
   unit: StudioUnitOfThing.optional(),
 })
 export type StudioRuntime = z.infer<typeof StudioRuntime>

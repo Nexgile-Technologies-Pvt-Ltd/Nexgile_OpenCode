@@ -162,7 +162,7 @@ export function newProjectDocMarkdown(kind: ProjectDocKind, title: string, templ
 // ---- system design documents (SPC-09) ----
 
 /** Most live system design documents one project may hold. */
-export const MAX_DESIGN_DOCS_PER_PROJECT = 200;
+export const MAX_DESIGN_DOCS_PER_PROJECT = 1_000;
 
 /**
  * What a system design document describes: the whole system, one service, one module inside a service, one decision

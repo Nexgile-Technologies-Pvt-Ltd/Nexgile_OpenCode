@@ -3,14 +3,18 @@
  * of its areas holds the run's row.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { RecoveryAreaState, RecoveryError, RecoveryPath, RecoveryPause, RecoveryRepository, RecoveryRunKind, RecoveryRunState } from '@nexgile/platform-client'
+import type { ModelWord, RecoveryAreaState, RecoveryError, RecoveryPath, RecoveryPause, RecoveryRepository, RecoveryRunKind, RecoveryRunState, RecoveryRunWay } from '@nexgile/platform-client'
+import { textArray } from '../../modules/oauth/clients.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import type { RunMap } from './run-map.ts'
 
 export interface RunRow {
   id: string
   projectId: string
   /** OLD-3: `check` writes nothing, and checks rules that are there. */
   kind: RecoveryRunKind
+  /** WHL-1: `tree`: its work is cut along one tree of features, which is made first. */
+  way: RecoveryRunWay
   state: RecoveryRunState
   pause: RecoveryPause | null
   error: RecoveryError | null
@@ -18,6 +22,8 @@ export interface RunRow {
   withCovered: boolean
   withTests: boolean
   withUnused: boolean
+  /** SOU-1: its answers read what people wrote too (sources.ts). */
+  withSources: boolean
   /** The connections a person chose; null: all. */
   repositoryIds: string[] | null
   budgetUsd: number | null
@@ -33,9 +39,29 @@ export interface RunRow {
   readyToldAt: Date | null
   budgetToldUsd: number | null
   dayTold: boolean
+  /** WHL-2: one higher with each change of the tree (tree-store.ts); 0: the run has none, and works through areas. */
+  treeVersion: number
+  /** How hard the work is, as the person who approved the tree said it. */
+  modelWord: ModelWord | null
+  /** DGN-1: how far it is with the map of the system (`readRunMap` has all of it); null: it draws none. */
+  mapState: RunMap['state'] | null
   createdAt: Date
+  /** WHL-1: when the reading was over and the tree was there. A run that is paused before that goes on reading. */
+  readAt: Date | null
   startedAt: Date | null
   endedAt: Date | null
+}
+
+/** Whether the run is still at its reading: it reads, or it was paused while it did. */
+export const isReading = (run: Pick<RunRow, 'way' | 'state' | 'readAt'>): boolean => run.way === 'tree' && run.readAt === null && (run.state === 'reading' || run.state === 'paused')
+
+/** WHL-1: the branch of the tree that an area is (cut.ts). */
+export interface AreaBranch {
+  /** The features it writes, each behind the one above it, and those beside it that its pages link to: ids of the tree's rows. */
+  features: string[]
+  neighbours: string[]
+  /** Its places in other repositories than the area's own. */
+  others: Array<{ repositoryId: string; repositoryName: string; commitSha: string | null; paths: RecoveryPath[] }>
 }
 
 export interface AreaRow {
@@ -55,14 +81,18 @@ export interface AreaRow {
   documents: number
   questions: number
   changedFiles: number | null
+  /** SOU-1: what its files are about, of a run that reads what people wrote. */
+  words: string[]
   startedAt: Date | null
   finishedAt: Date | null
   version: number
+  /** Of a run whose work is cut along its tree. */
+  branch: AreaBranch | null
 }
 
 const RUN = (tx: OrgTx) => tx.fragment`
-  id, project_id as "projectId", kind, state, pause, error, files_per_area as "filesPerArea", with_covered as "withCovered", with_tests as "withTests", with_unused as "withUnused", repository_ids::text[] as "repositoryIds",
-  budget_usd::float8 as "budgetUsd", area_max_usd::float8 as "areaMaxUsd", spent_usd::float8 as "spentUsd", created_by as "createdBy", started_by as "startedBy", failures, ready_told_at as "readyToldAt", budget_told_usd::float8 as "budgetToldUsd", day_told as "dayTold", created_at as "createdAt", started_at as "startedAt", ended_at as "endedAt"`
+  id, project_id as "projectId", kind, way, state, pause, error, files_per_area as "filesPerArea", with_covered as "withCovered", with_tests as "withTests", with_unused as "withUnused", with_sources as "withSources", repository_ids::text[] as "repositoryIds",
+  budget_usd::float8 as "budgetUsd", area_max_usd::float8 as "areaMaxUsd", spent_usd::float8 as "spentUsd", created_by as "createdBy", started_by as "startedBy", failures, ready_told_at as "readyToldAt", budget_told_usd::float8 as "budgetToldUsd", day_told as "dayTold", tree_version as "treeVersion", model_word as "modelWord", map ->> 'state' as "mapState", created_at as "createdAt", read_at as "readAt", started_at as "startedAt", ended_at as "endedAt"`
 
 /** The runs of a project, the newest first. */
 export async function readRuns(tx: OrgTx, projectId: string, limit: number): Promise<RunRow[]> {
@@ -86,20 +116,20 @@ export async function readRun(tx: OrgTx, runId: string, opts: { projectId?: stri
 }
 
 /** Adds the run unless the project has one that has not ended. */
-export async function insertRun(tx: OrgTx, run: Partial<Pick<RunRow, 'kind' | 'state'>> & Pick<RunRow, 'id' | 'projectId' | 'filesPerArea' | 'withCovered' | 'withTests' | 'withUnused' | 'repositoryIds' | 'budgetUsd' | 'createdAt'> & { createdBy: string }): Promise<boolean> {
+export async function insertRun(tx: OrgTx, run: Partial<Pick<RunRow, 'kind' | 'way' | 'state'>> & Pick<RunRow, 'id' | 'projectId' | 'filesPerArea' | 'withCovered' | 'withTests' | 'withUnused' | 'repositoryIds' | 'budgetUsd' | 'createdAt'> & { createdBy: string; withSources?: boolean }): Promise<boolean> {
   const rows = await tx.named('specs.recovery.run_insert')<{ id: string }>`
-    insert into recovery_runs (id, org_id, project_id, kind, state, files_per_area, with_covered, with_tests, with_unused, repository_ids, budget_usd, created_by, created_at, updated_at)
-    values (${run.id}, ${tx.orgId}, ${run.projectId}, ${run.kind ?? 'write'}, ${run.state ?? 'planning'}, ${run.filesPerArea}, ${run.withCovered}, ${run.withTests}, ${run.withUnused}, ${run.repositoryIds === null ? null : uuidArray(run.repositoryIds)}::uuid[], ${run.budgetUsd}, ${run.createdBy}, ${run.createdAt}, ${run.createdAt})
+    insert into recovery_runs (id, org_id, project_id, kind, way, started_by, state, files_per_area, with_covered, with_tests, with_unused, with_sources, repository_ids, budget_usd, created_by, created_at, updated_at)
+    values (${run.id}, ${tx.orgId}, ${run.projectId}, ${run.kind ?? 'write'}, ${run.way ?? 'areas'}, ${run.way === 'tree' ? run.createdBy : null}, ${run.state ?? 'planning'}, ${run.filesPerArea}, ${run.withCovered}, ${run.withTests}, ${run.withUnused}, ${run.withSources ?? false}, ${run.repositoryIds === null ? null : uuidArray(run.repositoryIds)}::uuid[], ${run.budgetUsd}, ${run.createdBy}, ${run.createdAt}, ${run.createdAt})
     on conflict (org_id, project_id) where ended_at is null do nothing
     returning id`
   return rows.length > 0
 }
 
-/** Writes what of a run changes while it goes on. */
+/** Writes what of a run changes while it goes on; the version of its tree is counted where the tree changes (tree-store.ts). */
 export async function writeRun(tx: OrgTx, run: RunRow, at: Date): Promise<void> {
   await tx.named('specs.recovery.run_update')`
     update recovery_runs set state = ${run.state}, pause = ${run.pause}, error = ${run.error}, budget_usd = ${run.budgetUsd}, area_max_usd = ${run.areaMaxUsd}, spent_usd = ${run.spentUsd}, started_by = ${run.startedBy}, failures = ${run.failures}, ready_told_at = ${run.readyToldAt}, budget_told_usd = ${run.budgetToldUsd},
-      day_told = ${run.dayTold}, started_at = ${run.startedAt}, ended_at = ${run.endedAt}, updated_at = ${at}
+      day_told = ${run.dayTold}, model_word = ${run.modelWord}, read_at = ${run.readAt}, started_at = ${run.startedAt}, ended_at = ${run.endedAt}, updated_at = ${at}
     where org_id = ${tx.orgId} and id = ${run.id}`
 }
 
@@ -107,6 +137,35 @@ export async function writeRun(tx: OrgTx, run: RunRow, at: Date): Promise<void> 
 export async function writePlanned(tx: OrgTx, runId: string, repositories: readonly RecoveryRepository[], at: Date): Promise<void> {
   await tx.named('specs.recovery.planned')`
     update recovery_runs set repositories = (${{ v: repositories }}::jsonb) -> 'v', planned_at = ${at}, updated_at = ${at} where org_id = ${tx.orgId} and id = ${runId}`
+}
+
+/** DGN-1: what the run knows of the system; null: a run without a map. */
+export async function readRunMap(tx: OrgTx, runId: string): Promise<RunMap | null> {
+  const [row] = await tx.named('specs.recovery.map')<{ map: RunMap | null }>`select map from recovery_runs where org_id = ${tx.orgId} and id = ${runId}`
+  return row?.map ?? null
+}
+
+/** All of a run's map but its parts, which are many. */
+export type RunMapHead = Omit<RunMap, 'parts' | 'said'> & { found: number }
+const HEAD = (tx: OrgTx) => tx.fragment`(map - 'parts' - 'said') || jsonb_build_object('found', jsonb_array_length(map -> 'parts')) as map`
+
+export async function readRunMapHead(tx: OrgTx, runId: string): Promise<RunMapHead | null> {
+  const [row] = await tx.named('specs.recovery.map_head')<{ map: RunMapHead }>`select ${HEAD(tx)} from recovery_runs where org_id = ${tx.orgId} and id = ${runId} and map is not null`
+  return row?.map ?? null
+}
+
+/** The last run that drew the map of this project, and whether a run made one of these overviews. */
+export async function readDrawnMap(tx: OrgTx, projectId: string, overviews: readonly string[]): Promise<{ id: string; map: RunMapHead; madeMap: boolean } | null> {
+  const [row] = await tx.named('specs.recovery.map_drawn')<{ id: string; map: RunMapHead; madeMap: boolean }>`
+    select id, ${HEAD(tx)}, exists (
+      select 1 from recovery_runs m where m.org_id = ${tx.orgId} and m.project_id = ${projectId} and m.map -> 'drawn' ->> 'isNew' = 'true' and (m.map -> 'drawn' -> 'document' ->> 'id')::uuid = any(${uuidArray(overviews)}::uuid[])) as "madeMap"
+    from recovery_runs where org_id = ${tx.orgId} and project_id = ${projectId} and map ->> 'state' = 'drawn' order by map -> 'drawn' ->> 'at' desc, id desc limit 1`
+  return row ?? null
+}
+
+/** `writeRun` leaves it as it is. Whoever writes it holds the run's row. */
+export async function writeRunMap(tx: OrgTx, runId: string, map: RunMap, at: Date): Promise<void> {
+  await tx.named('specs.recovery.map_write')`update recovery_runs set map = (${{ v: map }}::jsonb) -> 'v', updated_at = ${at} where org_id = ${tx.orgId} and id = ${runId}`
 }
 
 export async function readRepositories(tx: OrgTx, runId: string): Promise<RecoveryRepository[]> {
@@ -117,7 +176,7 @@ export async function readRepositories(tx: OrgTx, runId: string): Promise<Recove
 
 const AREA = (tx: OrgTx) => tx.fragment`
   id, position, repository_id as "repositoryId", repository_name as "repositoryName", name, paths, files, state, reason, commit_sha as "commitSha", cost_usd::float8 as "costUsd", tries,
-  last_error as "lastError", documents, questions, changed_files as "changedFiles", started_at as "startedAt", finished_at as "finishedAt", version`
+  last_error as "lastError", documents, questions, changed_files as "changedFiles", words, started_at as "startedAt", finished_at as "finishedAt", version, branch`
 
 /** Areas in the order of the run, from the position after `after`. */
 export async function readAreas(tx: OrgTx, runId: string, opts: { state?: RecoveryAreaState; repositoryId?: string; after?: number; limit?: number } = {}): Promise<AreaRow[]> {
@@ -146,7 +205,7 @@ export async function writeOrder(tx: OrgTx, runId: string, ids: readonly string[
     where a.org_id = ${tx.orgId} and a.run_id = ${runId} and a.id = o.id and a.position <> o.n`
 }
 
-export type NewArea = Pick<AreaRow, 'id' | 'position' | 'repositoryId' | 'repositoryName' | 'name' | 'paths' | 'files' | 'state' | 'reason' | 'commitSha'>
+export type NewArea = Pick<AreaRow, 'id' | 'position' | 'repositoryId' | 'repositoryName' | 'name' | 'paths' | 'files' | 'state' | 'reason' | 'commitSha'> & Partial<Pick<AreaRow, 'words' | 'branch'>>
 
 /** Areas in one statement: a chunk with the many file names of flat folders stays a few megabytes. */
 const AREAS_AT_ONCE = 200
@@ -154,10 +213,10 @@ const AREAS_AT_ONCE = 200
 export async function insertAreas(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId'>, areas: readonly NewArea[], at: Date): Promise<void> {
   for (let i = 0; i < areas.length; i += AREAS_AT_ONCE) {
     await tx.named('specs.recovery.areas_insert')`
-      insert into recovery_areas (id, org_id, project_id, run_id, position, repository_id, repository_name, name, paths, files, state, reason, commit_sha, created_at, updated_at)
-      select w.id, ${tx.orgId}, ${run.projectId}, ${run.id}, w.position, r.id, w."repositoryName", w.name, w.paths, w.files, w.state, w.reason, w."commitSha", ${at}, ${at}
+      insert into recovery_areas (id, org_id, project_id, run_id, position, repository_id, repository_name, name, paths, files, state, reason, commit_sha, words, branch, created_at, updated_at)
+      select w.id, ${tx.orgId}, ${run.projectId}, ${run.id}, w.position, r.id, w."repositoryName", w.name, w.paths, w.files, w.state, w.reason, w."commitSha", coalesce(w.words, '{}'), nullif(w.branch, 'null'::jsonb), ${at}, ${at}
       from jsonb_to_recordset((${{ v: areas.slice(i, i + AREAS_AT_ONCE) }}::jsonb) -> 'v')
-        as w(id uuid, position int, "repositoryId" uuid, "repositoryName" text, name text, paths jsonb, files int, state text, reason text, "commitSha" text)
+        as w(id uuid, position int, "repositoryId" uuid, "repositoryName" text, name text, paths jsonb, files int, state text, reason text, "commitSha" text, words text[], branch jsonb)
       -- a repository that was disconnected while its files were read has no row any more
       left join spec_project_repositories r on r.org_id = ${tx.orgId} and r.id = w."repositoryId"`
   }
@@ -167,7 +226,7 @@ export async function insertAreas(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId
 export async function writeArea(tx: OrgTx, area: AreaRow, at: Date): Promise<void> {
   await tx.named('specs.recovery.area_update')`
     update recovery_areas set name = ${area.name}, paths = (${{ v: area.paths }}::jsonb) -> 'v', files = ${area.files}, state = ${area.state}, reason = ${area.reason}, commit_sha = ${area.commitSha},
-      cost_usd = ${area.costUsd}, tries = ${area.tries}, last_error = ${area.lastError}, documents = ${area.documents}, questions = ${area.questions}, started_at = ${area.startedAt}, finished_at = ${area.finishedAt},
+      cost_usd = ${area.costUsd}, tries = ${area.tries}, last_error = ${area.lastError}, documents = ${area.documents}, questions = ${area.questions}, words = ${textArray(area.words)}::text[], started_at = ${area.startedAt}, finished_at = ${area.finishedAt},
       version = version + 1, updated_at = ${at}
     where org_id = ${tx.orgId} and id = ${area.id}`
 }
@@ -176,6 +235,7 @@ export async function deleteArea(tx: OrgTx, areaId: string): Promise<void> {
   await tx.named('specs.recovery.area_delete')`delete from recovery_areas where org_id = ${tx.orgId} and id = ${areaId}`
 }
 
+/** All areas of a run that has not started. */
 /** How many files of each area changed since the run read them. */
 export async function writeChangedFiles(tx: OrgTx, counts: ReadonlyArray<{ id: string; files: number }>): Promise<void> {
   if (counts.length === 0) return

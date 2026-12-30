@@ -1,0 +1,23 @@
+id: page-of-company
+title: Read the page of a company
+description: LinkedIn gives everybody the name, the website and the places of a company. Its posts it gives only to those who look after the page.
+object: company
+connection: linkedin
+call: { action: read-company, version: "1" }
+input:
+  type: object
+  properties:
+    company: { type: string, title: "The address of its page, the last part of it such as northwind-lamps, or its number", minLength: 1, maxLength: 500 }
+    withFollowers: { type: boolean, title: Also how many people follow it }
+  required: [company]
+output:
+  type: object
+  properties:
+    name: { type: string, title: Name }
+    followers: { type: integer, title: People who follow it }
+    link: { type: string, title: Address of the page, format: uri }
+  required: [name, link]
+state: approved
+source: { kind: service, ref: linkedin, place: read-company }
+owner: role:sales-lead
+valid: { from: 2026-01-01, until: null }

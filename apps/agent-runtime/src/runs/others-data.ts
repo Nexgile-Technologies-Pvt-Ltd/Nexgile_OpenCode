@@ -71,6 +71,15 @@ export async function wordsFor(runtime: Runtime, area: string, runId: string, ca
   return (await othersDataOf(runtime, area, runId, readerOf(caller, area))).isThere ? 'others_data' : 'shown'
 }
 
+/** The same for many runs, with one look at all of them. */
+export async function wordsForAll(runtime: Runtime, area: string, runIds: readonly string[], caller: Caller): Promise<Map<string, (typeof WORDS)[number]>> {
+  const ids = [...new Set(runIds)]
+  if (ids.length === 0 || !maySeeValues(caller, area)) return new Map(ids.map((id) => [id, 'hidden']))
+  const reader = readerOf(caller, area)
+  const lookAt = await runtime.store.inArea(area, (tx) => firstLooks(tx, ids, reader), 'runs.others_data')
+  return new Map(await Promise.all(ids.map(async (id) => [id, (await othersDataOf(runtime, area, id, reader, lookAt(id))).isThere ? 'others_data' : 'shown'] as const)))
+}
+
 /** The conversation to whose message the run answers, or in which it was started, and whose it is. Null: it belongs to none. */
 export async function talkOf({ store }: Pick<Runtime, 'store'>, area: string, runId: string): Promise<{ id: string; personId: string } | null> {
   return store.inArea(area, (tx) => findConversationOfRun(tx, runId), 'runs.talk')
@@ -108,6 +117,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'file.placed':
     case 'file.taken_away':
     case 'file.deleted':
+    case 'results.left':
     case 'file.corrected':
     case 'helper.asked':
     case 'code.asked':
@@ -118,13 +128,18 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'rule.decided':
     case 'answer.scored':
     case 'sentences.checked':
+    // its topics are what they talked about
+    case 'fit.checked':
     case 'memory.used':
     case 'memory.proposed':
     case 'kept.found':
+    case 'knowledge.kept':
     case 'run.repeated':
     case 'sources.compared':
     case 'run.started':
     case 'run.finished':
+    // what a model thinks before it answers is about what was said
+    case 'model.thought':
     // with made-up data in the place of people, and still what they talked about
     case 'case.given_out':
     // a plan is made of what the run is about, and so is what a person says to it
@@ -134,11 +149,15 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'plan.ended':
     // what an agent fills in at a site, and what stands there, is about what was said
     case 'computer.acted':
+    // the same for the files and the commands on its workbench
+    case 'workbench.did':
       return true
     // how many words, and none of them
     case 'file.read':
     case 'file.rows':
     case 'file.shown':
+    // only that something stands beside the chat, and which kind
+    case 'sheet.made':
     case 'step.started':
     case 'step.retried':
     case 'steps.taken':
@@ -156,12 +175,19 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'conversation.heard':
     case 'run.stopped':
     case 'run.continued':
+    case 'run.tried_again':
     case 'case.kept_back':
     case 'job.stopped':
     case 'computer.opened':
     case 'computer.taken':
     case 'computer.given_back':
     case 'computer.ended':
+    case 'workbench.opened':
+    case 'workbench.loaded':
+    case 'workbench.taken':
+    case 'workbench.given_back':
+    case 'workbench.ended':
+    case 'workbench.folder_deleted':
       return false
     // whoever adds a kind of event decides here whether it says something of what was said
     default:
@@ -230,13 +256,19 @@ export async function othersReadsOf(runtime: Runtime, area: string, runId: strin
         // what an agent wanted to keep can hold what it has read
         case 'memory.used':
         case 'memory.proposed':
+        // and so can its thoughts
+        case 'model.thought':
         // and so can a program with its files, what it says about them, and what it writes
         case 'code.asked':
         case 'code.ended':
         case 'file.made':
         case 'file.written':
+        // and what a step has put into a knowledge base has a title and a key
+        case 'knowledge.kept':
         // what an agent has read goes into the forms of a site, and stands on its pages then
         case 'computer.acted':
+        // and into the files of its workbench
+        case 'workbench.did':
           return isAll(number) || (number > begun && !free.has(event.step))
         // a plan is written after its agent has seen what the workers have read, and does not say on what it rests
         case 'plan.made':
@@ -258,6 +290,7 @@ export async function othersReadsOf(runtime: Runtime, area: string, runId: strin
         case 'file.placed':
         case 'file.taken_away':
         case 'file.deleted':
+        case 'results.left':
         case 'file.corrected':
           return isShared
         default:
@@ -308,13 +341,13 @@ export async function ownDataOf(runtime: Runtime, area: string, runId: string, p
   const isBefore = (number: number) => !run.isInner && number < Math.min(before ?? Infinity, heard ?? Infinity)
   return {
     isIn(event, number) {
-      if (event.type === 'run.started' || event.type === 'file.given' || event.type === 'file.came' || event.type === 'file.sent' || event.type === 'file.fetched' || event.type === 'file.placed' || event.type === 'file.taken_away' || event.type === 'file.deleted' || event.type === 'file.corrected') return !run.isInner
+      if (event.type === 'run.started' || event.type === 'file.given' || event.type === 'file.came' || event.type === 'file.sent' || event.type === 'file.fetched' || event.type === 'file.placed' || event.type === 'file.taken_away' || event.type === 'file.deleted' || event.type === 'results.left' || event.type === 'file.corrected') return !run.isInner
       if (event.type === 'action.done') return receipts.has(event.receipt)
       // the query can repeat what was read before with an account of the application
       if (event.type === 'database.asked') return event.person === person && isBefore(number)
       if (event.type === 'question.answered' || event.type === 'plan.told') return event.person === person
       if (event.type === 'step.finished') return event.problem === null && ((isBefore(number) && steps.has(event.step)) || sentences.has(event.step.split('/')[0]!))
-      if (event.type === 'rule.decided' || event.type === 'answer.scored' || event.type === 'sentences.checked' || event.type === 'sources.compared' || event.type === 'file.written') return isBefore(number) && steps.has(event.step)
+      if (event.type === 'rule.decided' || event.type === 'answer.scored' || event.type === 'sentences.checked' || event.type === 'sources.compared' || event.type === 'file.written' || event.type === 'knowledge.kept') return isBefore(number) && steps.has(event.step)
       // a program names nothing on which it rests: it is theirs as long as nothing else has come into the run
       // and a plan neither
       if (event.type === 'plan.made' || event.type === 'job.asked' || event.type === 'plan.ended' || event.type === 'code.asked' || event.type === 'code.ended' || event.type === 'code.kept' || event.type === 'file.made' || event.type === 'computer.acted') return isBefore(number) && number < (foreign ?? Infinity)

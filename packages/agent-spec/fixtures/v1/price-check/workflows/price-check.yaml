@@ -1,0 +1,95 @@
+id: price-check
+title: Ask eight suppliers about a price
+time_zone: Europe/Berlin
+case: { key: "${input.number}", keep: 90d }
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    number: { type: string, title: Number of the order, minLength: 1, maxLength: 40 }
+    drawing: { type: string, title: The drawing of the part, format: file, types: [application/pdf] }
+  required: [number]
+steps:
+  - id: order
+    title: Look at the order
+    kind: read
+    read: get-order
+    with: { number: "${input.number}" }
+  - id: ask-suppliers
+    title: Is the new price right?
+    kind: ask
+    to: role:buyer
+    question: Is the price of order ${steps.order.output.number} right for a supplier of this part?
+    form:
+      - id: answer
+        label: Your answer
+        kind: choice
+        options: [{ value: "yes", label: "Yes, it is right" }, { value: "no", label: "No, something is wrong" }]
+        required: true
+      - { id: note, label: What do you want to tell us?, kind: text, max_length: 1000 }
+    deadline: 7d
+    mail:
+      design: suppliers
+      texts:
+        en:
+          subject: Is this price right?
+          text: Please check the new price, so that we can order.
+          facts:
+            - { label: Price, value: "${steps.order.output.price}" }
+            - { label: Order, value: "${steps.order.output.number}" }
+          button: Yes, it is right
+          no: No, something is wrong
+          page: Please check the new price for order ${steps.order.output.number}, so that we can order.
+        de:
+          subject: Stimmt dieser Preis?
+          text: Bitte prüfen Sie den neuen Preis, damit wir bestellen können.
+          facts:
+            - { label: Preis, value: "${steps.order.output.price}" }
+            - { label: Auftrag, value: "${steps.order.output.number}" }
+          button: Ja, er stimmt
+          no: Nein, etwas ist falsch
+          page: Bitte prüfen Sie den neuen Preis für den Auftrag ${steps.order.output.number}, damit wir bestellen können.
+          fields:
+            answer: { label: Ihre Antwort, options: { "yes": "Ja, er stimmt", "no": "Nein, etwas ist falsch" } }
+            note: { label: Was möchten Sie uns sagen? }
+      allow: [amount]
+    # Three of the eight are enough. The others hear that it is settled
+    outside:
+      people:
+        - { email: offers@supplier-1.test, name: Supplier 1 }
+        - { email: offers@supplier-2.test, name: Supplier 2 }
+        - { email: offers@supplier-3.test, name: Supplier 3 }
+        - { email: offers@supplier-4.test, name: Supplier 4 }
+        - { email: offers@supplier-5.test, name: Supplier 5 }
+        - { email: offers@supplier-6.test, name: Supplier 6 }
+        - { email: offers@supplier-7.test, name: Supplier 7 }
+        - { email: offers@supplier-8.test, name: Supplier 8 }
+      enough: 3
+      yes: { field: answer, is: "yes" }
+      remind: 2d
+      end: 5d
+      files: ["${input.drawing}"]
+  - id: what-now
+    title: What the suppliers said
+    kind: choose
+    branches:
+      - id: right
+        title: Three say that it is right
+        when: ${steps.ask-suppliers.output.reached}
+        steps:
+          - id: put-in
+            title: Put the price into the order
+            kind: action
+            action: set-price
+            with: { number: "${steps.order.output.number}", price: "${steps.order.output.price}" }
+            on_failure: stop
+          - id: priced
+            title: The price holds
+            kind: end
+            result: priced
+            message: The price of order ${steps.order.output.number} holds.
+    otherwise:
+      steps:
+        - { id: wrong, title: Too many say that it is wrong, kind: end, result: wrong }
+deadline: 20d

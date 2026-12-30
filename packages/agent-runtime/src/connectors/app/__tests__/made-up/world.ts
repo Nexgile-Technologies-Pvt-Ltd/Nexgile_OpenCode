@@ -109,6 +109,8 @@ export function madeUpWorld({ app: id, service, signIn, secretOf, person, fields
       return outcome.entries.map(({ output }) => output)
     },
     state: () => apps.state(service) as any,
+    /** From now on the connection has this key. */
+    withKey: (key: string) => connect('key', key),
     /** From now on the connection signs in as a program of the company. */
     asProgram: (client_id: string, secret: string) => connect({ program: { client_id } }, secret),
     /** The same with a certificate, as one account. */

@@ -14,7 +14,7 @@
  * Log: `drift.differences.checked` and `drift.differences.pull_request` with counts, never a path, a quote or a title.
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
-import type { DriftDifference, DriftDocument } from '@nexgile/spec-model'
+import type { DriftDifference, DriftDocument } from '@nexgile/spec-model/agent-jobs-drift'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
 import { HOST_PULL_REQUEST_EVENTS, hostPullRequestOf, saysPullRequests } from '../../modules/git/host-pull-requests.ts'

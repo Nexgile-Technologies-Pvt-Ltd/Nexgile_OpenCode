@@ -6,6 +6,7 @@ import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type FileBeside, type FileRefused, MOST_OF_A_FILE, MOST_WITH_A_START, USUAL_MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
 import { CALLED_FOR } from '@nexgile/agent-runtime/programs'
 import { SecretUnreadable } from '@nexgile/agent-runtime/secrets'
+import { tryAgainSchema, type TryAgainSetting } from '@nexgile/agent-runtime/series'
 import { type AreaTx, listConnections, listRunWebhooks, listSecrets, sha256 } from '@nexgile/agent-runtime/store'
 import { SIGN_FORMS } from '@nexgile/agent-runtime/event-addresses'
 import { type EventFromSender, listStarts, noSuchStart, noSuchWorkflow, type StartRefusal, type StartRefused, type StartToSee } from '@nexgile/agent-runtime/triggers'
@@ -14,7 +15,7 @@ import { addressOfEvents } from '../event-secrets.ts'
 import { MAX_BODY } from '../http/body.ts'
 import { MOST_OF_AN_EVENT, mostOfAnEvent } from '../http/event-size.ts'
 import { actorOf, type Caller, keyCaller } from '../http/caller.ts'
-import { HttpError, type HttpErrorCode, overBudget } from '../http/errors.ts'
+import { HttpError, type HttpErrorCode, limitHeaders, overBudget } from '../http/errors.ts'
 import { BudgetStop, Id, Time } from '../http/fields.ts'
 import { boundaryOf, type FormPart, partsOfForm } from '../http/multipart.ts'
 import { route, type RouteContext } from '../http/routes.ts'
@@ -43,6 +44,8 @@ const CODES: Record<StartRefusal, HttpErrorCode> = {
   busy: 'unavailable',
   files_wait: 'unavailable',
   budget_over: 'too_many',
+  tries_wrong: 'bad_request',
+  runtime_full: 'unavailable',
 }
 
 export const refusedStart = ({ reason, message, fields, stop, say }: StartRefused): HttpError =>
@@ -110,6 +113,8 @@ const ACK = '<?xml version="1.0" encoding="UTF-8"?>\n<soapenv:Envelope xmlns:soa
 /** At an address that people of the area look after (FLW-2). What the other system is told says nothing about what it does not know already. */
 async function takeAtAddress(runtime: Runtime, { areaId, trigger, headers, query, body }: { areaId: string; trigger: string; headers: Headers; query: Record<string, string | undefined>; body: Uint8Array }): Promise<Response> {
   const { clientCertificateHeader } = runtime.settings
+  runtime.whole?.askForCall()
+  let hasKey = false
   const certificate = clientCertificateHeader === null ? null : headers.get(clientCertificateHeader)
   const answer = await runtime.addressDoor.take({
     areaId, trigger,
@@ -118,6 +123,7 @@ async function takeAtAddress(runtime: Runtime, { areaId, trigger, headers, query
     async accessKey() {
       const key = await keyCaller(runtime, headers.get('authorization'))
       if (!key) return null
+      hasKey = true
       if (key.area !== areaId) throw notProven()
       if (!MAY_START.some((role) => role === key.role)) throw new HttpError('forbidden', `This needs an access key with the role ${MAY_START.join(' or ')}.`)
       const id = headers.get('webhook-id')
@@ -129,6 +135,7 @@ async function takeAtAddress(runtime: Runtime, { areaId, trigger, headers, query
     throw err
   })
   if (answer === null || answer.kind === 'not_proven') throw notProven()
+  if (!hasKey) runtime.whole?.countCall()
   if (answer.kind === 'too_many') throw new HttpError('too_many', 'More events came to this address than it takes in a minute. Send this one again later.', { headers: { 'retry-after': String(answer.seconds) } })
   if (answer.kind === 'question') return new Response(answer.text, { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8' } })
   const { status, form, events } = answer
@@ -151,24 +158,26 @@ interface StartFields {
   inMyName?: boolean
   trial?: boolean
   webhook?: z.output<typeof Webhook>
+  tryAgain?: TryAgainSetting
 }
 
-async function startRun({ runtime, request, caller, area, params }: StartContext, { input, package: name, trigger, inMyName, trial, webhook }: StartFields, filesBeside?: readonly FileBeside[]): Promise<Response> {
+async function startRun({ runtime, request, caller, area, params }: StartContext, { input, package: name, trigger, inMyName, trial, webhook, tryAgain }: StartFields, filesBeside?: readonly FileBeside[]): Promise<Response> {
   if (caller.kind === 'nobody') throw new HttpError('not_signed_in', 'Sign in first, or send an access key.')
   if (inMyName && caller.kind !== 'person') throw new HttpError('bad_request', 'An access key has no rights of a person. Leave out "inMyName".')
   const openTo = openFor(caller, area)
   if (openTo && trial) throw new HttpError('forbidden', `A trial needs the role ${MAY_START.join(' or ')} in this area.`)
+  if (openTo && tryAgain) throw new HttpError('forbidden', `To say how often a run is tried again needs the role ${MAY_START.join(' or ')} in this area.`)
   const at = trial && (await runtime.recording?.tape.timeOf(area, { workflow: params.workflow, input: input as JsonObject }))
   if (at) runtime.recording?.clock?.goOnTo(at)
   const called = webhook && (await calledFor(runtime, area, webhook))
   const result = await runtime.starts.start({
     areaId: area, workflow: params.workflow, package: name, trigger, input, idempotencyKey: idempotencyKey(request), headers: request.headers,
     by: { kind: caller.kind === 'person' ? 'person' : 'api', id: caller.id }, inTheirName: inMyName || openTo !== null, isTrial: trial,
-    ...(openTo && { openTo }), seesOnlyOwn: !seesAllRuns(caller, area), ...(filesBeside && filesBeside.length > 0 && { filesBeside }), ...(called && { alsoWrite: called.write }),
+    ...(openTo && { openTo }), seesOnlyOwn: !seesAllRuns(caller, area), ...(filesBeside && filesBeside.length > 0 && { filesBeside }), ...(called && { alsoWrite: called.write }), ...(tryAgain && { tryAgain }),
   })
   if (result.kind === 'refused') throw refusedStart(result.reason === 'not_open' && !seesAllRuns(caller, area) ? noSuchWorkflow(params.workflow) : result)
-  const { runId, isNew, waitsFor } = result
-  return Response.json(Started.parse({ runId, isNew, waitsFor, ...(called && { callsWebhook: isNew || (await called.isOf(runId)) }) }), { status: isNew ? 201 : 200 })
+  const { runId, isNew, waitsFor, own } = result
+  return Response.json(Started.parse({ runId, isNew, waitsFor, ...(called && { callsWebhook: isNew || (await called.isOf(runId)) }) }), { status: isNew ? 201 : 200, ...(own && { headers: limitHeaders(own) }) })
 }
 
 /** The address that a start names, looked at before anything begins. */
@@ -364,6 +373,7 @@ export const startRoutes = [
     errors: ['conflict'],
     async handle({ runtime, area, caller, params }) {
       const openTo = openFor(caller, area)
+      await runtime.areaSettings.look()
       const found = await runtime.starts.form(area, params.start, openTo ?? undefined)
       if ('reason' in found) throw refusedStart(found.reason === 'not_open' && !seesAllRuns(caller, area) ? noSuchStart() : found)
       return { ...found, input: { ...found.input }, isInYourName: openTo !== null, examples: hasFeature(runtime.settings, area, 'hosted') ? found.examples : [], files: runtime.files.isOn(area) ? { most: USUAL_MOST_OF_A_FILE, lookedBy: runtime.files.lookedBy(area) } : null }
@@ -388,6 +398,8 @@ export const startRoutes = [
       trial: z.boolean().optional(),
       /** The run calls this address when it waits for a person and when it is over. */
       webhook: Webhook.optional(),
+      /** When the run fails, it is tried again as a whole, as this says: docs/agents/tries.md. */
+      tryAgain: tryAgainSchema.optional(),
     }),
     anyText: 'the input goes into the run as it came, as that of an event does, and the key of its case is one that can be saved',
     answer: { own: '201: the run is new. 200: the case had this run already.', json: { 200: Started, 201: Started } },
@@ -456,6 +468,7 @@ export const startRoutes = [
       const { headers } = request
       const { areaId, trigger } = placeOfEvent(params.address)
       if (hasFeature(runtime.settings, areaId, 'event_addresses')) return takeAtAddress(runtime, { areaId, trigger, headers, query, body })
+      runtime.whole?.askForCall()
       const key = await keyCaller(runtime, headers.get('authorization'))
       if (key && key.area !== areaId) throw notProven()
       if (key && !MAY_START.some((role) => role === key.role)) throw new HttpError('forbidden', `This needs an access key with the role ${MAY_START.join(' or ')}.`)
@@ -469,6 +482,7 @@ export const startRoutes = [
         throw err
       })
       if (result.kind === 'not_proven') throw notProven()
+      if (!key) runtime.whole?.countCall()
       if (result.kind === 'refused') throw refusedStart(result)
       return Response.json(Started.parse(result), { status: 202 })
     },
@@ -498,8 +512,10 @@ export const startRoutes = [
         if (answer === null) throw notProven()
         return new Response(answer, { headers: { 'content-type': 'text/plain; charset=utf-8' } })
       }
+      runtime.whole?.askForCall()
       const result = await runtime.appEventDoor.take({ areaId: area, connection, body, address: addressOfEvents(runtime.settings, area, connection), headerOf: (name) => headers.get(name) }).catch(unread)
       if (result.kind === 'not_proven') throw notProven()
+      runtime.whole?.countCall()
       if (result.kind === 'not_json') throw new HttpError('bad_request', 'The body of the event is not JSON in UTF-8.')
       if (result.kind === 'later') throw later()
       return Response.json({ runs: result.runs.length })

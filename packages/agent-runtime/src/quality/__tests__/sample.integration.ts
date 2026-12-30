@@ -1,9 +1,10 @@
 /** Which runs are judged (QUA-2), in a database with 10,000 runs of one day. `SAMPLE_RUNS=100000` takes a day with so many. */
+import { severityOf } from '@nexgile/agent-spec/judges'
 import { SQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import {
-  type AreaTx, compareMarks, endJudging, forgetScores, holdJudgingMoney, judgingMoneySpent, letJudgingWait, listJudgedRuns, listJudgesOfDays, listJudgingCosts, listMarks, listQualityDays, noteWarned, payForJudging, putMark, putPerson, putScore, type RunToJudgeRow, takeRunToJudge, takeSample,
-  takeWrongRuns,
+  type AreaTx, compareMarks, endJudging, forgetScores, holdJudgingMoney, type JudgedRunRow, judgingMoneySpent, letJudgingWait, listFoundByJudges, listJudgedRuns, listJudgesOfDays, listJudgingCosts, listMarks, listQualityDays, noteWarned, payForJudging, putMark, putPerson, putScore, takeSample, takeWorkToJudge,
+  takeWrongRuns, type WorkToJudge,
 } from '../../store/index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../../store/testing/index.ts'
 
@@ -47,12 +48,14 @@ const size = (percent: number, atLeast = 0, atMost = 1_000) => ({ percent, atLea
 const sample = (percent: number, atLeast?: number, atMost?: number, day = DAY) => inArea((tx) => takeSample(tx, of, day, size(percent, atLeast, atMost), at))
 const chosen = async (): Promise<string[]> => ((await owner`select run_id as id from quality_runs order by place`) as Array<{ id: string }>).map(({ id }) => id)
 const PROGRAM = { program: 'one', today: '2026-12-11', at, until: new Date(at.getTime() + 60_000) }
-const take = (more: Partial<typeof PROGRAM> = {}, whose = of) => inArea((tx) => takeRunToJudge(tx, whose, { ...PROGRAM, ...more }))
-const score = (result: number | null, judge = 'judge:polite') => ({ judge, title: 'Polite', result, least: 1, most: 5, goodFrom: 4, problem: result === null ? 'judge_unclear' : null, model: 'large', reason: null, costUsd: '0.01' })
-async function judged(run: RunToJudgeRow, result: number | null): Promise<void> {
+const take = (more: Partial<typeof PROGRAM> = {}, whose = of) => inArea((tx) => takeWorkToJudge(tx, whose, { ...PROGRAM, ...more }))
+/** 1 is critical, 2 is high, and 3 is low. */
+const HOW_BAD = { critical: 1, high: 2 }
+const score = (result: number | null, judge = 'judge:polite') => ({ judge, title: 'Polite', result, least: 1, most: 5, goodFrom: 4, severity: severityOf(HOW_BAD, result, 4), problem: result === null ? 'judge_unclear' : null, model: 'large', reason: null, costUsd: '0.01' })
+async function judged(run: WorkToJudge, result: number | null): Promise<void> {
   await inArea(async (tx) => {
     expect(await putScore(tx, run, score(result), PROGRAM)).toBe(true)
-    expect(await endJudging(tx, run, { program: 'one', score: result === null ? null : String(result), scores: result === null ? [] : [{ judge: 'judge:polite', title: 'Polite', score: String(result), isLow: result < 4 }], problem: result === null ? 'judge_unclear' : null, at })).toBe(true)
+    expect(await endJudging(tx, run, { program: 'one', score: result === null ? null : String(result), scores: result === null ? [] : [{ judge: 'judge:polite', title: 'Polite', score: String(result), isLow: result < 4, severity: severityOf(HOW_BAD, result, 4) }], problem: result === null ? 'judge_unclear' : null, at })).toBe(true)
   })
 }
 
@@ -173,6 +176,48 @@ describe('a run that waits for its judges', () => {
   })
 })
 
+describe('how bad a finding is', () => {
+  test('stands at the judge and at the run, and the day counts the critical ones', async () => {
+    await sample(0, 6)
+    for (const result of [5, 3, 1, 2, 1, null]) await judged((await take())!, result)
+    const [day] = await inArea((tx) => listQualityDays(tx, { from: DAY, to: DAY, of }))
+    expect(day).toMatchObject({ judged: 5, low: 4, critical: 2 })
+    expect(await inArea((tx) => listJudgesOfDays(tx, of, { from: DAY, to: DAY }))).toMatchObject([{ judged: 5, low: 4, critical: 2 }])
+    const all = await inArea((tx) => listJudgedRuns(tx, {}))
+    expect(all.map(({ severity, scores }) => [scores[0]!.result, severity, scores[0]!.severity]).toSorted((a, b) => Number(a[0]) - Number(b[0]))).toEqual([[null, null, null], [1, 'critical', 'critical'], [1, 'critical', 'critical'], [2, 'high', 'high'], [3, 'low', 'low'], [5, null, null]])
+  })
+
+  test('puts the worst first when somebody asks for that, page by page, and leaves the others by their day', async () => {
+    await sample(0, 40)
+    const results = Array.from({ length: 40 }, (_, index) => [3, 1, 5, 2, 3, 2][index % 6]!)
+    for (const result of results) await judged((await take())!, result)
+    const paged = async (worstFirst: boolean, limit: number) => {
+      const found: JudgedRunRow[] = []
+      for (;;) {
+        const last = found.at(-1)
+        const page = await inArea((tx) => listJudgedRuns(tx, { of, low: true, worstFirst, limit, before: last && { day: last.day, runId: last.runId, agent: last.agent, severity: last.severity } }))
+        found.push(...page)
+        if (page.length < limit) return found
+      }
+    }
+    const worst = await paged(true, 7)
+    const low = results.filter((result) => result < 4)
+    expect(worst).toHaveLength(low.length)
+    expect(new Set(worst.map(({ runId }) => runId)).size).toBe(low.length)
+    expect(worst.map(({ severity }) => severity)).toEqual([...low.filter((one) => one === 1).map(() => 'critical' as const), ...low.filter((one) => one === 2).map(() => 'high' as const), ...low.filter((one) => one === 3).map(() => 'low' as const)])
+    const newest = await paged(false, 7)
+    expect(newest.map(({ runId }) => runId)).toEqual(newest.map(({ runId }) => runId).toSorted().toReversed())
+    expect(newest).toHaveLength(low.length)
+    // whoever asks for the words of one judge gets no word of a case
+    const found = await inArea((tx) => listFoundByJudges(tx, { from: new Date(at.getTime() - 1), to: at }))
+    expect(found.map(({ severity, findings }) => [severity, findings])).toEqual([['critical', low.filter((one) => one === 1).length], ['high', low.filter((one) => one === 2).length], ['low', low.filter((one) => one === 3).length]])
+    expect(found[0]).toEqual({ ...of, judge: 'judge:polite', title: 'Polite', severity: 'critical', findings: expect.any(Number), first: at, last: at })
+    expect(await inArea((tx) => listFoundByJudges(tx, { from: new Date(at.getTime() - 1), to: at, package: 'other' }))).toEqual([])
+    expect(await inArea((tx) => listFoundByJudges(tx, { from: at, to: new Date(at.getTime() + 1) }))).toEqual([])
+    expect(await inArea((tx) => listFoundByJudges(tx, { from: new Date(0), to: at }), 'shop')).toEqual([])
+  })
+})
+
 describe('the numbers of a day', () => {
   test('name a judge that never gave a result, also when another one judged the same runs', async () => {
     await sample(0, 2)
@@ -184,8 +229,8 @@ describe('the numbers of a day', () => {
     expect(await inArea((tx) => listQualityDays(tx, { from: DAY, to: DAY, of }))).toMatchObject([{ judged: 2, noResult: 0, problem: null }])
     const judges = (from: string) => inArea((tx) => listJudgesOfDays(tx, of, { from, to: '2026-12-12' }))
     expect(await judges(DAY)).toEqual([
-      { judge: 'judge:polite', title: 'Polite', judged: 2, low: 0, sum: 9, noResult: 0, problem: null },
-      { judge: 'ready:tone@1', title: 'Tone', judged: 0, low: 0, sum: 0, noResult: 2, problem: expect.stringMatching(/^judge_(away|unclear)$/) },
+      { judge: 'judge:polite', title: 'Polite', judged: 2, low: 0, critical: 0, sum: 9, noResult: 0, problem: null },
+      { judge: 'ready:tone@1', title: 'Tone', judged: 0, low: 0, critical: 0, sum: 0, noResult: 2, problem: expect.stringMatching(/^judge_(away|unclear)$/) },
     ])
     expect(await judges('2026-12-11')).toEqual([])
   })
@@ -196,7 +241,7 @@ describe('the numbers of a day', () => {
     const days = () => inArea((tx) => listQualityDays(tx, { from: DAY, to: DAY, of }))
     const [day] = await days()
     expect(day).toMatchObject({ ...of, chosen: 3, judged: 2, low: 1, sum: 7, squares: 29, noResult: 1, leftOut: 0, waits: 0, problem: 'judge_unclear', installedAt: expect.any(Date) })
-    expect(await inArea((tx) => listJudgesOfDays(tx, of, { from: DAY, to: DAY }))).toEqual([{ judge: 'judge:polite', title: 'Polite', judged: 2, low: 1, sum: 7, noResult: 1, problem: 'judge_unclear' }])
+    expect(await inArea((tx) => listJudgesOfDays(tx, of, { from: DAY, to: DAY }))).toEqual([{ judge: 'judge:polite', title: 'Polite', judged: 2, low: 1, critical: 0, sum: 7, noResult: 1, problem: 'judge_unclear' }])
     const runs = await inArea((tx) => listJudgedRuns(tx, {}))
     expect(runs).toHaveLength(3)
     await inArea((tx) => forgetScores(tx, runs.map(({ runId }) => runId)))
@@ -222,10 +267,10 @@ describe('the numbers of a day', () => {
 })
 
 describe('the money of a day', () => {
-  const hold = (run: RunToJudgeRow, most: string, limit = '1') => inArea((tx) => holdJudgingMoney(tx, run, { program: 'one', today: PROGRAM.today, most, limit, at }))
+  const hold = (run: WorkToJudge, most: string, limit = '1') => inArea((tx) => holdJudgingMoney(tx, run, { program: 'one', today: PROGRAM.today, most, limit }))
   test('is never more than its limit, also when ten ask at the same moment', async () => {
     await sample(0, 10)
-    const runs: RunToJudgeRow[] = []
+    const runs: WorkToJudge[] = []
     for (let number = 0; number < 10; number++) runs.push((await take())!)
     const held = await Promise.all(runs.map((run) => hold(run, '0.3')))
     expect(held.filter(Boolean)).toHaveLength(3)

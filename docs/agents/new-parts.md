@@ -4,63 +4,108 @@ For whoever builds something new for Studio, the Runtime or the kits. It says ho
 
 What was decided, and what stays as it is, stands in [ADR 0037](../adr/0037-studio-without-gaps.md). Where a new file goes, stands in [ADR 0033](../adr/0033-studio-runtime-and-adk.md#decision).
 
+## Turn a part on and off
+
+Administrators do it on the page **New parts** in the Console, the last one under **Set up**. Auditors see the same page without buttons. It lists every part with one sentence about it, how it was tried, what it needs and whether it is on.
+
+1. **Turn on …** asks for a reason and says before: which parts go on with it, what can leave the network, and what works better with something that is not there yet. A part that needs something that is missing cannot go on. Its row says what, with a link to where that is set up.
+2. Within five seconds the part is on in every running copy of the program. Its pages stand in the navigation, its routes answer, and its work in the background begins. Nothing is restarted, and runs that are open go on.
+3. The **switch** of a part that is on turns it off. The page first counts what works with it: open conversations, schedules, connections, packages. All of that waits. Nothing is deleted, and it goes on when the part is on again. When a rule becomes looser without the part, such as content checks that are stricter in the Console than in the file, a second administrator has to agree.
+4. Below the list stands who turned which part, when and why. The same stands in the [record of the area](record.md) as a change of the setting `parts.<name>`.
+
+| What you see | Why |
+| --- | --- |
+| "On, by the settings file" and no switch | The settings file names the part under `features`. Take it out there, and it goes off with the next start |
+| "The settings file lets no page turn it" | `locked: [parts]` or `locked: [parts.<name>]` |
+| "Goes on with …" | The part is turned on, and a part under it is off. It goes on by itself with that one |
+| "Waits for a second administrator" | `twoPeople: [parts]`, or a rule that would become looser: somebody else agrees or refuses on the same page |
+| Whoever writes to the bot of a channel hears that it is switched off | `channels` or `chat` is off. Each place hears it once an hour at the most |
+
+A program can do the same: `GET /api/v1/areas/<area>/new-parts` lists the parts and `POST` turns them, for people who administer the area and never for a key ([the API](runtime-openapi.json)). In an older Runtime there is no such page, and only `features` in the settings file turns a part on. While copies of the old and of the new release run beside each other during an update, a part that somebody turns on answers only where the new release runs. Turn it on when the last old copy is gone.
+
 ## The switches of an area
 
-A new part of the Runtime is off until the settings name it for an area, `features: [chat, files]`. The names, and what each one is, stand in [the settings of the Runtime](runtime.md#new-parts-of-an-area).
+A new part of the Runtime is off until an administrator turns it on, or the settings file names it for an area, `features: [chat, files]`. The names, and what each one is, stand in [the settings of the Runtime](runtime.md#new-parts-of-an-area).
 
-- What is not named is off. The program reads the file at its start. Until the next start nothing of a change holds, and the log says so (`settings_file_changed`).
+- What nobody turned on is off. The program reads the file at its start. Until the next start nothing of a change in the file holds, and the log says so (`settings_file_changed`). What is turned on the page holds within five seconds.
 - An unknown name, a name in capitals and a name that stands there twice are mistakes in the settings: the program does not start, and says the name, its line and the names that exist.
 - People with a role in the area see on its page **Overview** in the Console what is on. `GET /api/v1/areas/<area>` and `GET /api/v1/me` have it as `features`, and without the field nothing is on. Nobody else is told.
 - A Runtime from before does not know `features`. It does not start with it, and names the line. Take the line out, or bring the newer version.
 
-On a developer's machine: `bun run agents:dev --features=chat,files` switches both on for the area Finance, and Support has none ([local-stack.md](local-stack.md)).
+On a developer's machine: `bun run agents:dev --features=chat,files` switches both on for the area Finance, and Support has none ([local-stack.md](local-stack.md)). What is not named there, you turn on the page.
 
 **In code**, off means that nothing of the part is there:
 
 | Where | What to write |
 | --- | --- |
 | A route of the Runtime | `feature: 'chat'` in its line of the table (`apps/agent-runtime/src/http/routes.ts`). While it is off, people of the area get 404 as at an address that was never there, and everybody else the same answer as always. The description of the API names the switch |
-| Anything else in the Runtime | `hasFeature(settings, area, 'chat')` of `apps/agent-runtime/src/features.ts`. Work in the background asks it for each area, and does nothing for one that has it off |
+| Anything else in the Runtime | `hasFeature(settings, area, 'chat')` of `apps/agent-runtime/src/features.ts`, **each time** and never once at the start: the answer changes while the program runs. Work in the background asks it for each area and in each round, and does nothing for one that has it off. What an open stream shows ends with `StreamKind.isOn` (`src/events`) |
 | A page of the Console | `feature: 'chat'` in its line of `PAGES` (`apps/agent-console/src/pages/index.ts`). Its `group` says under which heading of the menu it stands, and it stands beside the other pages of that group. While it is off, the page is neither in the navigation nor behind its address. A part of a page looks at `area.features` |
 | A package that needs the part | The Runtime says at the installation which switch is missing, by its name, and does not activate the release |
-| A new name | `AREA_FEATURES` in `apps/agent-runtime/src/features.ts`, its line in the table of [runtime.md](runtime.md#new-parts-of-an-area), and its words in `apps/agent-console/src/pages/Overview.tsx` |
+| A new part | One entry in `packages/agent-spec/src/parts/area-parts.ts`: its name, one sentence in English and German, what it needs, the parts under it, what leaves the network, how it was tried and its guide. The Runtime, the page **New parts**, the page **Overview** and the table of [runtime.md](runtime.md#new-parts-of-an-area) take it from there. Then `cd packages/agent-spec && bun run docs`. A test says what is missing in it |
+| What stands still without it | A count in `apps/agent-runtime/src/new-parts/stops.ts`, when the part has work of its own, such as open conversations: whoever turns it off reads it first. A rule that holds only with the part belongs into `looser` in `area-settings-part.ts`, so that nobody loosens it alone |
 
 Test each part twice: switched on, and switched off. What was written while it was on stays when it is switched off, and is there again when it is on.
+
+## New parts of an organisation
+
+Studio has 17 groups of new parts, such as **Connect systems**. Nexgile opens a group for an organisation, and its Owners and Admins turn it on and off on the page **New parts of Studio**, under **Settings** of the organisation. Everybody else in the organisation sees the same page without buttons.
+
+1. A group that is open has a switch. **Turn on** asks for a reason, which stands in the audit log. The pages of the group are there at once for whoever turned it on, and within a minute for everybody else.
+2. A group that is not open has **Ask for it**. Write in a sentence what you want to do with it. Whoever asked gets a notice and an email when it is open. It is still off then.
+3. **Turn off** says before what stops, and how much of it there is: tokens of programs, a trial that runs, versions that wait for somebody. Nothing is deleted. All of it is there again when the group is on.
+4. Below each group stands who turned it, when and why.
+
+| What you see | Why |
+| --- | --- |
+| "These rules hold all the same" | Rules that somebody made with a part hold for everybody also while your organisation has it off: locks, rules of units, projects that only some people see, the approval of skills, the known answers that a release has to know. Otherwise one person could turn a part off to get around them. To change such a rule, turn the part on |
+| "Somebody turned it meanwhile" | Another Owner or Admin was faster. The page shows how it stands now, and nothing of yours was written |
+| No switch, and "This installation has no place where Runtimes of ours run" | **Runtimes hosted by us** needs a service that whoever runs Studio sets up ([trial-runtime-operators.md](trial-runtime-operators.md)) |
+| "Works once a Runtime is connected" | Most groups work in a Runtime. [Connect one](connect-studio.md), and turn on the parts of the same work there, on its own page [**New parts**](#turn-a-part-on-and-off) |
+| A group that was on is gone from one day to the next | Nexgile closed it. What you chose is kept, and holds again when it is open |
+
+`GET /api/v1/orgs/<id>/studio/parts` lists the groups, also for a program with a token that may read Studio. Only people turn them.
+
+How Nexgile opens a group, and who has what: [the runbook](../runbooks/kill-switches.md#the-new-parts-of-studio).
 
 ## The switches of Studio
 
 Each epic of [the plan](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1959) has a [flag](../cloud/feature-flags.md) of its own in Studio, `studio.gaps.<group>`, beside `studio.enabled`. The group is the three letters of the epic. All are off for everybody:
 
-| Group | What is in it |
-| --- | --- |
-| `cht` | Talking with an agent of a draft under [Try it](try-a-draft.md#talk-with-an-agent) and on the canvas, and what a package says about a chat |
-| `chn` | Agents in Teams, Slack and Telegram, as far as Studio sets them up |
-| `kbs` | Knowledge bases, and the pages that show what a search finds |
-| `dat` | Questions to databases in plain words |
-| `cnx` | The catalogue of systems, their pages, MCP and OpenAPI |
-| `fil` | Files that agents read and write |
-| `mdl` | More makers of models, what happens when one fails, and [the way from the models of a Runtime](models.md#choose-a-model) to a chat with them |
-| `saf` | Rules for texts that hold for everybody |
-| `qua` | Judges, marks and samples |
-| `obs` | What agents do and cost, and who hears of it: [all Runtimes on one page](all-runtimes.md) |
-| `org` | Units, rights for each project, budgets |
-| `opn` | Interfaces for programs, pipelines and agents of other makers: [tokens with rights](studio-for-programs.md), and [a package from a build server](build-server.md) |
-| `flw` | New steps, new starts, new ways to repair a flow, a project as a file, notes on the picture, all ways of a decision table and the library of tables |
-| `sbx` | Code and a computer in a closed place |
-| `lib` | Finding, sharing and beginning, and the [short tours](tours.md) |
-| `mem` | What agents remember |
-| `hst` | A Runtime that nobody has to install: [for a trial, hosted by Nexgile](trial-runtime.md). It also needs [a place where trials run](trial-runtime-operators.md) |
+<!-- groups -->
+| Group | What people get | What it needs | How it was tried |
+| --- | --- | --- | --- |
+| `cht` | **[Talk with an agent](try-a-draft.md)**. Write to an agent of a draft before it is released, with two models side by side, and say in the project who may talk with it. | A Runtime that is connected with Studio | Real account, 2026-12-28. With 20 whole conversations with real models of a vendor. |
+| `chn` | **[Teams, Slack and Telegram](channels.md)**. Agents answer where your people write already. The Console of the Runtime prepares the app of each chat program, and an administrator connects it there. | A Runtime that is connected with Studio | Made-up service, 2026-12-29. With made-up copies of Teams, Slack and Telegram that refuse what their documents refuse. Not with a real one yet. |
+| `kbs` | **[Knowledge bases](knowledge-bases.md)**. Agents search in collections of documents that a department keeps up to date by itself, and every answer names its place. | A Runtime that is connected with Studio | Made-up service, 2026-12-29. The search with a real model on our own machine. Document systems with made-up services, not with a real account yet. |
+| `dat` | **[Ask databases](questions.md)**. People ask your databases in plain words. You say what the columns mean and who sees which rows, and a program checks every query. | A Runtime that is connected with Studio | Real account, 2026-12-29. With 60 questions to two models of a vendor over a real account, and with six real databases in containers. The warehouses in the cloud were made up. |
+| `cnx` | **[Connect systems](ready-connections.md)**. A catalogue of business systems that are ready to use, MCP servers, and services taken in from a file, an address or a pasted command. | A Runtime that is connected with Studio | Made-up service, 2026-12-29. With made-up services that refuse what the documents of the vendors refuse. Not with a real account yet. |
+| `fil` | **[Files in and out](files.md)**. Agents read scans, photos, tables and emails, and write Word, PDF, Excel and PowerPoint files from your templates. | A Runtime that is connected with Studio | Real program, 2026-12-29. With real files and a real SFTP server. Drives in the cloud were made up. |
+| `mdl` | **[More models](models.md)**. Choose between the models of more makers by price and by your own tests, and say which one steps in when another is away. | A Runtime that is connected with Studio | Made-up service, 2026-12-29. With made-up vendors that fail in each way that the real ones document. Not with two real accounts yet. |
+| `saf` | **[Rules for contents](content-rules.md)**. Rules for every text of every agent, written in one place, approved by a second person and sent to all your Runtimes, with ready sets for laws. | A Runtime that is connected with Studio | Real program, 2026-12-29. With the real Studio and two real Runtimes on one machine. The checks of cloud vendors were made up. |
+| `qua` | **[Judges and simulated users](judges.md)**. Marks for what agents write, before a release and in real work, simulated users that talk with an agent, and proposals for what to improve. | A Runtime that is connected with Studio | Real account, 2026-12-29. The judges, the simulated users and the proposals with two models of a vendor, over a real account. |
+| `obs` | **[All Runtimes on one page](all-runtimes.md)**. What all your agents do and cost, who answers for each one, and an email on Monday for whoever wants it. | A Runtime that is connected with Studio | Real program, 2026-12-29. With the real Studio and real Runtimes on one machine. |
+| `org` | **[Large organisations](units.md)**. Units with their own people and budget, projects that only some people see, groups, and locks for what nobody should change. | Nothing | Real program, 2026-12-29. It asks nobody outside. It was tried with the real Studio and its database. |
+| `opn` | **[Open for programs](studio-for-programs.md)**. Tokens with exact rights for your build server and your scripts, and agents that work with agents of other makers. | Nothing | Real program, 2026-12-29. With programs in four languages, and with agents that were made with the kits of the protocol. No agent of another company was asked yet. |
+| `flw` | **[More for workflows](reshape-data.md)**. Steps that rank, plan and reshape data, all kinds of decision tables with a library, workflows that use another project, and a project as a file. | Nothing | Real program, 2026-12-29. With the real Studio and the real Runtime. Emails went to a made-up mail server. |
+| `sbx` | **[Code and computers](sealed-box.md)**. Agents calculate with code and work in a browser or at a shell of their own, in a closed place that people watch and stop. | A Runtime that is connected with Studio, with the service of the sealed boxes | Real account, 2026-12-29. With a real model of a vendor and real boxes, on made-up sites of ours. |
+| `lib` | **[Library](agents-list.md)**. Find every agent with its owner, share skills and texts between projects, begin with ready skills and with ready projects of your industry, and work on several branches of a project. | Nothing | Real program, 2026-12-29. With the real Studio and the real Runtime. The ready projects work with made-up business systems, and repositories were made on made-up Git servers. |
+| `mem` | **[Memory](memory.md)**. Say what an agent may remember from one case to the next, and what a workflow keeps for its next run. | A Runtime that is connected with Studio | Real program, 2026-12-28. With the real Studio, the real Runtime and its database. |
+| `hst` | **[Runtimes hosted by us](trial-runtime.md)**. Try a release at once on a Runtime that we run for you for a few days, with made-up business systems. Where we offer it, order one for real work too, which we run in the region that you choose. | A place where they run, which we set up | Real program, 2026-12-29. With the real program and its image on one computer. Neither a trial nor a Runtime for real work has run at a provider yet. |
+<!-- end -->
 
 | Where | What to write |
 | --- | --- |
 | A route of Studio | Its id under the group in `STUDIO_GAPS` (`apps/platform-api/src/flags/registry.ts`). While the group is off it answers 403 `feature_disabled` |
 | Other work of the platform | `flags.isEnabled('studio.gaps.cht', { orgId, userId })` |
+| A rule that somebody makes with the group, and that binds others: a lock, an approval by a second person | `flags.holds('studio.gaps.org', { orgId })` where it is enforced. It holds also while the organisation has the group off itself. Count it under `holds` in `apps/platform-api/src/studio/parts/stops.ts` |
+| Work of the group that rests while it is off | Count it under `stops` in the same file: whoever turns the group off reads it first |
 | A page or a button | `useGap('cht', orgId)` of `apps/web/src/studio/gaps.ts`. It is off until the platform has said that the group is on |
 | What the format of a package gets: a kind of file, a kind of step, a field, a word of a field, one of several forms of a place, a function of an expression | Its group in `packages/agent-spec/src/new-parts`. While the group is off, no list and no form of Studio offers it, the code editor neither, and the [assistant](assistant.md#what-is-not-switched-on) does not write it. Where a package has it already, it shows, and can be changed. A test compares the format with what it was before the plan, and names what has no group |
 | A ready project that begins with a new part | `needs: ['cht']` in `packages/agent-spec/src/app-store/ready.ts`. It stands in the store where all of these are on |
 | A test in the browser | `setFlag('studio.gaps.cht', '--allow-org', org.slug)`, as `apps/web/e2e/studio/support/studio.ts` does it for `studio.enabled` |
 
-To switch one on by hand: `bun run admin flags set studio.gaps.cht --enabled true --allow-org <slug> --reason "<text>" --operator <email>` ([the runbook](../runbooks/kill-switches.md)).
+To open one for an organisation, so that its Owners and Admins can turn it on: `bun run admin studio open cht --org <slug> --reason "<text>" --operator <email>`. To turn it on for them: `bun run admin flags set studio.gaps.cht --enabled true --allow-org <slug> --reason "<text>" --operator <email>` ([the runbook](../runbooks/kill-switches.md#the-new-parts-of-studio)).
 
 A flag says what Studio offers, and never what a package may hold: a package with a new step can be opened, checked, compared and released where the group is off.
 

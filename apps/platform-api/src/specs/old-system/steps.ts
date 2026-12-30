@@ -115,7 +115,7 @@ export interface WriteFacts {
   isOn: boolean
   rules: number
   features: number
-  run: { id: string; state: RecoveryRunState; pause: RecoveryPause | null; areas: { all: number; done: number; failed: number }; toReview: number; startedBy: OldSystemNumbers<'write'>['toReviewBy'] } | null
+  run: { id: string; state: RecoveryRunState; pause: RecoveryPause | null; /** WHL-2: its areas come with the approval of its tree. */ hasTree?: boolean; areas: { all: number; done: number; failed: number }; toReview: number; startedBy: OldSystemNumbers<'write'>['toReviewBy'] } | null
   /** Of the run's created documents, those whose text nobody accepted yet, and the rules that nobody accepted. */
   toAccept: Pick<OldSystemNumbers<'write'>, 'toAccept' | 'firstToAccept' | 'rulesWaiting'>
 }
@@ -129,9 +129,10 @@ export function writeStep({ isOn, rules, features, run, toAccept }: WriteFacts):
     case 'planning':
     case 'planned':
       // everything is described already, or left out
-      if (run.state === 'planned' && run.areas.all === 0) return rules > 0 ? step('done') : toRunAgain('no_areas')
+      if (run.state === 'planned' && run.areas.all === 0 && !run.hasTree) return rules > 0 ? step('done') : toRunAgain('no_areas')
       // a run for what is left, once there are rules
       return rules > 0 && run.state === 'planned' ? toRunAgain('planned') : step('not_begun', isOn ? run.state : 'switched_off')
+    case 'reading':
     case 'running':
       return step('going')
     case 'paused':

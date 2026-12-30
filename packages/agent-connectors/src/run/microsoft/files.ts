@@ -7,12 +7,12 @@
  * Graph knows no key against repeats, but nothing gets a name that is there already (`fail`). So the name is looked for first and written down, and
  * what has it in the next try is ours when we have made it.
  */
-import { BadInput, ChangedThere } from '../../calls/fill.ts'
+import { BadInput, ChangedThere, NotAllowed } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import type { AppFile, AppFunction, AskedAnswer, AskHow, FunctionParts } from '../index.ts'
-import { type Asks, got, isAddress, sent, timeIn } from '../asking.ts'
+import { type Asks, got, isAddress, refusalIn, sent, timeIn } from '../asking.ts'
 import { isText, squeezed } from '../common.ts'
-import { wholeOf } from '../files.ts'
+import { base64Of, wholeOf } from '../files.ts'
 import { listed, sentInParts, timeOf } from './common.ts'
 
 export interface Who { id?: string | null; displayName?: string; email?: string }
@@ -54,7 +54,7 @@ const MB = 1024 * 1024
 const MOST = 50 * MB
 /** Up to here a file goes in one request: https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession */
 const MOST_AT_ONCE = 4 * MB
-const LISTED = 'id,name,size,file,folder,package,remoteItem,webUrl,parentReference,lastModifiedBy,lastModifiedDateTime'
+export const LISTED = 'id,name,size,file,folder,package,remoteItem,webUrl,parentReference,lastModifiedBy,lastModifiedDateTime'
 
 // ── Where something lies ──────────────────────────────────────────────────────────────
 
@@ -90,12 +90,12 @@ async function itemAt(parts: Asks, place: Place, query: string | null = null): P
 }
 const isLibrary = (input: JsonObject): boolean => isText(input.library)
 const whereOf = (input: JsonObject): string => (isLibrary(input) ? 'This library' : 'The OneDrive of this account')
-async function itemIn(parts: Asks, input: JsonObject, what: Json | undefined): Promise<DriveItem> {
+export async function itemIn(parts: Asks, input: JsonObject, what: Json | undefined): Promise<DriveItem> {
   const item = await itemAt(parts, placeIn(input, what))
   if (item === null) throw new BadInput(`${whereOf(input)} has nothing at "${String(what).slice(0, 200)}". It can lie in a library, and then "library" says in which one.`)
   return item
 }
-async function folderIn(parts: Asks, input: JsonObject): Promise<DriveItem> {
+export async function folderIn(parts: Asks, input: JsonObject): Promise<DriveItem> {
   const folder = await itemIn(parts, input, input.folder)
   if (folder.folder === undefined) throw new BadInput(`"${folder.name}" is no folder.`)
   return folder
@@ -115,7 +115,7 @@ function pathIn(path: string | undefined): string | null {
     return inside
   }
 }
-function shown(item: DriveItem, input: JsonObject, folder = pathIn(item.parentReference?.path)): JsonObject {
+export function shown(item: DriveItem, input: JsonObject, folder = pathIn(item.parentReference?.path)): JsonObject {
   const isFolder = item.folder !== undefined
   return {
     file: item.id, name: item.root === undefined ? item.name : '', kind: kindOf(item), type: item.file?.mimeType ?? null, size: isFolder || item.size === undefined ? null : item.size,
@@ -213,9 +213,12 @@ const readFacts: AppFunction = async (parts) => {
   }
 }
 
-const readFile: AppFunction = async (parts) => {
-  const { input } = parts
-  const item = await itemIn(parts, input, input.file)
+/** The bytes of a file as they are there now, and what Graph says about it. */
+export async function fetched(parts: Asks, input: JsonObject, what: Json | undefined): Promise<{ item: DriveItem; bytes: Uint8Array }> {
+  const item = await itemIn(parts, input, what)
+  return { item, bytes: await bytesOf(parts, item) }
+}
+async function bytesOf(parts: Asks, item: DriveItem): Promise<Uint8Array> {
   const kind = kindOf(item)
   if (kind === 'folder') throw new BadInput(`"${item.name}" is a folder. Find the files in it, and read those.`)
   if (kind === 'shortcut') throw new BadInput(`"${item.name}" only leads to a place in another drive. Its link opens it.`)
@@ -226,14 +229,37 @@ const readFile: AppFunction = async (parts) => {
   const link = item['@microsoft.graph.downloadUrl']
   if (!isText(link)) throw new TypeError('Graph did not say where the file lies.')
   const { file } = await parts.ask({ method: 'GET', at: 'files', path: '/' }, {}, { link, asFile: MOST })
-  return { ...shown(item, input), version: item.eTag ?? null, content: parts.keep({ name: item.name, type: item.file?.mimeType ?? null, bytes: file!.bytes }) }
+  return file!.bytes
+}
+const readFile: AppFunction = async (parts) => {
+  const { item, bytes } = await fetched(parts, parts.input, parts.input.file)
+  return { ...shown(item, parts.input), version: item.eTag ?? null, content: parts.keep({ name: item.name, type: item.file?.mimeType ?? null, bytes }) }
+}
+/** https://learn.microsoft.com/en-us/graph/api/shares-get#encoding-sharing-urls */
+const sharedAt = (address: string): string => `u!${base64Of(new TextEncoder().encode(address)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')}`
+/** By its path or number in the OneDrive or a library, or by its address, as a message gives it. */
+const readFileAnywhere: AppFunction = async (parts) => {
+  const { file, library, address } = parts.input
+  if (isText(file) === isText(address)) throw new BadInput('Say either in "file" which file, or in "address" where it lies.')
+  if (!isText(address)) return readFile(parts)
+  if (isText(library)) throw new BadInput('An address says by itself in which library it is. Leave "library" out.')
+  const text = address.trim()
+  if (!/^https:\/\//i.test(text) || !URL.canParse(text) || !/\.sharepoint\.(?:com|us|cn)$/i.test(new URL(text).hostname)) throw new BadInput('This is no address of a file in OneDrive or SharePoint. It begins such as https://acme.sharepoint.com/.')
+  const { value } = await parts.ask({ method: 'GET', path: '/shares/{share}/driveItem' }, { share: sharedAt(text) }).catch((error: unknown) => {
+    if (refusalIn(error) === 'not_allowed') throw new NotAllowed('The account cannot open this file. Either it is not there any more, or nobody has let the account read it.')
+    throw error
+  })
+  const item = value as unknown as DriveItem
+  if (!isText(item?.id)) throw new TypeError('This is no file.')
+  const drive = item.parentReference?.driveId
+  return { ...shown(item, isText(drive) ? { library: drive } : {}), version: item.eTag ?? null, content: parts.keep({ name: item.name, type: item.file?.mimeType ?? null, bytes: await bytesOf(parts, item) }) }
 }
 
 // ── Making ────────────────────────────────────────────────────────────────────────────
 
 /** https://support.microsoft.com/en-us/office/restrictions-and-limitations-in-onedrive-and-sharepoint-64883a5d-228e-48f5-b3d2-eb39e07630fa */
 const FORBIDDEN = /["*:<>?/\\|]/
-function nameIn(name: Json | undefined, usual = ''): string {
+export function nameIn(name: Json | undefined, usual = ''): string {
   const wanted = (isText(name) ? name : usual).replace(/[\r\n\t]+/g, ' ').trim()
   if (wanted === '') throw new BadInput('It needs a name.')
   if (wanted.length > 255) throw new BadInput('A name has at most 255 signs here.')
@@ -292,12 +318,13 @@ const makeFolder: AppFunction = async (parts) => {
   return shown(madeOf(await sent(parts, 'POST', `${place.path}/children`, { values: place.values, body: { name, folder: {}, [FAIL]: 'fail' }, how: { takes: [409] } }), name), input)
 }
 
+type FileToPut = Pick<AppFile, 'name' | 'type' | 'size' | 'read'>
 const typeFor = ({ type }: Pick<AppFile, 'type'>): string => (/^[\w.+-]+\/[\w.+-]+$/.test(type) ? type : 'application/octet-stream')
 /**
  * The bytes of a file. A small one goes in one request, and a larger one in parts to an address that Graph gives: nobody sees it before its last byte is
  * there. `ifVersion`: it takes the place of what is there, while that still has this version.
  */
-async function uploaded(parts: FunctionParts, place: Place, content: AppFile, ifVersion?: string): Promise<AskedAnswer> {
+async function uploaded(parts: FunctionParts, place: Place, content: FileToPut, ifVersion?: string): Promise<AskedAnswer> {
   if (content.size > MOST) throw new BadInput(`"${content.name}" has ${Math.ceil(content.size / MB)} MB, and at most ${MOST / MB} MB go there from here.`)
   const conflict = ifVersion === undefined ? 'fail' : 'replace'
   // a new file that is locked means a site that is: Microsoft says so itself
@@ -314,13 +341,16 @@ async function uploaded(parts: FunctionParts, place: Place, content: AppFile, if
 }
 const isOpen = (name: string): BadInput => new BadInput(`Somebody has "${name}" open, and nobody else can change it as long. Try it again later.`)
 
-const putFile: AppFunction = async (parts) => {
+/** Puts a new file where the input says it: `folder`, `library`, `sameName`. `contentOf` is only asked when it is not there from the try before. */
+export async function placed(parts: FunctionParts, wanted: string, contentOf: () => FileToPut | Promise<FileToPut>): Promise<JsonObject> {
   const { input } = parts
-  const content = parts.file(input.content)
-  const wanted = nameIn(input.name, content.name)
   const { folder, name, made } = await roomFor(parts, wanted)
   if (made !== null) return shown(made, input)
-  return shown(madeOf(await uploaded(parts, inside(input, folder, name), content), name), input)
+  return shown(madeOf(await uploaded(parts, inside(input, folder, name), await contentOf()), name), input)
+}
+const putFile: AppFunction = async (parts) => {
+  const content = parts.file(parts.input.content)
+  return placed(parts, nameIn(parts.input.name, content.name), () => content)
 }
 
 /** Holds the version against the one that the agent has read, and gives the one that is there now. */
@@ -445,6 +475,6 @@ const unshareFile: AppFunction = async (parts) => {
 }
 
 export const RUN: Readonly<Record<string, AppFunction>> = {
-  'find-libraries': findLibraries, 'find-files': findFiles, 'read-file-facts': readFacts, 'read-file': readFile, 'make-folder': makeFolder, 'put-file': putFile, 'replace-file': replaceFile, 'delete-file': deleteFile, 'share-file': shareFile,
+  'find-libraries': findLibraries, 'find-files': findFiles, 'read-file-facts': readFacts, 'read-file': readFile, 'read-file-anywhere': readFileAnywhere, 'make-folder': makeFolder, 'put-file': putFile, 'replace-file': replaceFile, 'delete-file': deleteFile, 'share-file': shareFile,
   'share-file-with-company': shareWithCompany, 'unshare-file': unshareFile,
 }

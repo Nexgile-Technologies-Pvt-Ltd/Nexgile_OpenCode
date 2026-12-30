@@ -111,7 +111,7 @@ export async function lockOrgAgentJobs(tx: OrgTx): Promise<void> {
  * Studio's assistant (STU-3), the agent's walks through old programs, and its runs of test cases. A run of a hundred cases may cost 20 dollars, so it
  * holds what it spent and the cap of the case it works on (`testRunHolds`), not all of that: the day would be over with its start. Between two cases it
  * holds nothing: two runs that wait for room would else keep each other waiting.
- * RPO-7.2, OLD-3: but those that work on a long recovery run, or check its rules, which have a limit of their own; `withRecovery` counts them too
+ * RPO-7.2, OLD-3, WHL-1: but those that work on a long recovery run, check its rules or read the product for its tree, which have a limit of their own; `withRecovery` counts them too
  * (Nexgile's own model has one limit for all of an organisation's agent work).
  */
 export const agentSpendToday = async (tx: OrgTx, orgId: string, nowMs: number, opts: { withRecovery?: boolean } = {}): Promise<number> => (await agentDayCost(tx, orgId, nowMs, opts)).spentUsd
@@ -121,7 +121,7 @@ export async function agentDayCost(tx: OrgTx, orgId: string, nowMs: number, opts
   if (tx.orgId !== orgId) throw new Error('agentDayCost: the transaction is for another organisation')
   const { start, end } = utcDay(nowMs)
   const counted = opts.withRecovery ? tx.fragment`true` : tx.fragment`not exists (select 1 from recovery_jobs j where j.org_id = m.org_id and j.message_id = m.id)`
-  const jobs = opts.withRecovery ? tx.fragment`true` : tx.fragment`not exists (select 1 from rule_verdict_jobs v where v.agent_job_id = a.id)`
+  const jobs = opts.withRecovery ? tx.fragment`true` : tx.fragment`(a.kind not in ('read_product', 'product_tree') and not exists (select 1 from rule_verdict_jobs v where v.agent_job_id = a.id))`
   const rows = await tx.named('specs.agent_jobs.spend_today')<{ finished: string | null; reserved: string | null; chatFinished: string | null; chatReserved: string | null; studio: string | null; studioReserved: string | null; others: string | null; othersReserved: string | null }>`
     select
       (select coalesce(sum(coalesce(cost_usd, 0)), 0)::text from agent_jobs a

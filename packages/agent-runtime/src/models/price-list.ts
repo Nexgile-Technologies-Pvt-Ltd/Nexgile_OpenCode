@@ -13,7 +13,7 @@ import { type ConnectionSettings, isClaude, vertexModel, type WritingConnection 
  * Which list this is: the version of `@earendil-works/pi-ai` that the program comes with, and the day on which it was published
  * (https://www.npmjs.com/package/@earendil-works/pi-ai?activeTab=versions). Whoever takes a newer version writes both here; a test compares the version.
  */
-export const PRICE_LIST = { version: '1.11.0', day: '2026-12-21' } as const
+export const PRICE_LIST = { version: '1.12.0', day: '2026-12-25' } as const
 
 export interface ListedModel {
   prices: ModelPrices | null

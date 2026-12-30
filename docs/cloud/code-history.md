@@ -68,6 +68,28 @@ repository, a commit, a file and its lines there. The answer has the same commit
 of who wrote them, only so that they can be taken out of what else is read. A repository that is
 [opened on demand](code-index.md#repositories-opened-on-demand) is opened for the question and given back after it.
 
+## What was merged
+
+`codeHistory:merged` (`packages/protocol/src/merged-work.ts`, `merged.ts` of the service) tells platform-api what the default
+branch got, the newest first and at most 300 pieces of work in one answer: the work that is already done, from which Specs
+makes [phases and finished items](../specs/work-items.md#the-work-that-is-already-done) (PAS-1). A piece of work is a merge with the
+commits that it brought, a squashed pull request, or a commit right on the branch.
+
+- **Read from the clone.** The clone has every commit and folder, so an answer says which files a merge changed without asking
+  the Git host once for each merge, which a host limits. Only the first answer talks to the host: it fetches the branch and
+  the tags (kept apart, under `refs/nexgile/tags`).
+- **Branches of branches.** A merge that joined a branch of merges (a release, `develop`) is told as one that `joins`, and the
+  merges in it follow. Each commit belongs to the merge that brought it in first.
+- **Going on.** An answer that is not the last has a `next`, with which the following one begins, also in another runner.
+  `until` leaves out what a commit already had, `since` everything from before a day; ten older commits in a row end the
+  reading, so that one with a wrong clock does not.
+- **The same rules for texts** as above: credentials are masked, `Co-authored-by:` and the like are left out, and the names of
+  who wrote the commits come apart, only so that they can be taken out. A piece of work that changed only
+  [hidden files](#what-an-answer-has) is counted, and nothing is said of it.
+
+Measured on a made-up repository of 20,000 merges with 80,001 commits, in a clone without contents (30 December 2026, a machine
+with 4 cores, outside the Git sandbox): 67 answers in 30 seconds.
+
 ## Old contents
 
 The runner's clones have every commit but only the contents that were checked out. The contents of old versions are fetched
@@ -90,5 +112,6 @@ second to each command: a small repository's answer took 4.6 seconds in an agent
 ## Off
 
 `cloud.code_history` ([kill-switches.md](../runbooks/kill-switches.md#cloudcode_history)) takes the tool away within a
-heartbeat, and `codeHistory:lines` then answers `none` with `off`. Each answer is one log line, `code_history.answer`, with how it ended (`result`), `seconds`, `changes` and
-`fetched_kb`; never a file's name, a text or a commit.
+heartbeat, and `codeHistory:lines` and `codeHistory:merged` then answer `none` with `off`. Each answer is one log line,
+`code_history.answer` with how it ended (`result`), `seconds`, `changes` and `fetched_kb`, or `code_history.merged` with
+`result`, `seconds` and `works`; never a file's name, a text or a commit.

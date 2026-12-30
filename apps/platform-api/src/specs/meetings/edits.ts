@@ -6,11 +6,11 @@
  *   the decision was about other words (`changed`).
  * - Only the words that differ are marked, so that a new number is one word to accept (`rewordLine`).
  * - A new statement goes below the requirement it belongs to, with the next free number. A page without a fitting one gets a requirement
- *   of its own for it, and a feature a rule in the section where its others are.
+ *   of its own for it, and a feature a rule in the section where its others are, unless it belongs to a requirement in full depth there.
  */
 import { proposeSuggestion, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { EARS_LANGUAGES, type SpecLanguage } from '@nexgile/spec-model/ears-languages'
-import { featureRuleSectionOf, plainRuleText, ruleNames, type FeatureRuleSection } from '@nexgile/spec-model/feature-rules'
+import { featureRuleSectionOf, plainRuleText, ruleNames, statementsOf as statementsOfRules, type FeatureRuleSection } from '@nexgile/spec-model/feature-rules'
 import { criterionIdFor, requirementHeadingText, writtenCriterionId, type RequirementIdStyle } from '@nexgile/spec-model/requirement-ids'
 import { rulesWithValues } from '@nexgile/spec-model/rule-values'
 import { sameAnchorWords, sourceAnchorsOf, type SourceAnchor } from '@nexgile/spec-model/source-anchors'
@@ -40,7 +40,10 @@ export function statementsOf(markdown: string, kind: string): Statement[] {
   // its rules are lines of their own, with an id or without one
   const rules = rulesWithValues(markdown)
   const names = ruleNames(rules)
-  return [...anchors.filter((a) => a.kind === 'heading').map(statementOf), ...rules.map((r, i) => ({ id: names[i]!, text: r.text, isHeading: false, line: r.line }))].sort((a, b) => a.line - b.line)
+  // of a requirement in full depth its criteria are what it says
+  const says = new Set(statementsOfRules(rules))
+  const ruleLines = new Set(rules.map((r) => r.line + 1))
+  return [...anchors.filter((a) => a.kind === 'heading' && !ruleLines.has(a.line)).map(statementOf), ...rules.map((r, i) => ({ id: names[i]!, text: r.text, isHeading: !says.has(r), line: r.line }))].sort((a, b) => a.line - b.line)
 }
 
 /** The statement with this number and these words, or the only one with these words: a list is numbered anew when one is added above. */
@@ -106,7 +109,7 @@ export function pageEdit(live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDoc
   const statements = statementsOf(markdown, kind)
   const text = asStatement(change.text)
   if (change.kind !== 'remove' && saysIt(statements, text)) return 'there'
-  if (change.kind === 'add') return kind === 'feature' ? newRule(markdown, statements, change.at, text, style) : newStatement(live, adapter, kind, markdown, statements, { ...change, text }, style)
+  if (change.kind === 'add') return kind === 'feature' && !isInRequirement(markdown, change.at) ? newRule(markdown, statements, change.at, text, style) : newStatement(live, adapter, kind, markdown, statements, { ...change, text }, style)
   const statement = standing(statements, change.at, change.was)
   // one that is gone needs no taking out
   if (!statement) return change.kind === 'remove' && change.was !== null && !saysIt(statements, change.was) ? 'there' : 'changed'
@@ -137,6 +140,12 @@ export function pageEdit(live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDoc
   }
 }
 
+/** Whether a place of a feature is a requirement in full depth, or one of its criteria. */
+function isInRequirement(markdown: string, at: string | null): boolean {
+  const named = at === null ? undefined : sourceAnchorsOf(markdown, 'feature').find((a) => a.id === at)
+  return named !== undefined && (named.kind === 'criterion' || named.of !== undefined || (named.kind === 'requirement' && !named.isLine))
+}
+
 const sectionOfRule = (markdown: string, statements: readonly Statement[], at: string | null): FeatureRuleSection => {
   const rules = rulesWithValues(markdown)
   const named = statements.find((s) => s.id === at)
@@ -155,29 +164,32 @@ const asTitle = (text: string): string => text.replace(/^\p{Ll}/u, (c) => c.toUp
 function newStatement(live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDocumentKind, markdown: string, statements: readonly Statement[], change: PageChange, { requirementIds, language }: PageStyle): PageEdit | NotWritten {
   const { text } = change
   const anchors = sourceAnchorsOf(markdown, kind)
-  const requirements = anchors.filter((a) => a.kind === 'requirement')
-  const criteria = anchors.filter((a) => a.kind === 'criterion')
+  // in a feature a rule of one line is no requirement, and a criterion may have the id of the rule it was
+  const requirements = anchors.filter((a) => a.kind === 'requirement' && !a.isLine)
+  const criteria = anchors.filter((a) => a.kind === 'criterion' || a.of !== undefined)
   const named = change.at === null ? undefined : anchors.find((a) => a.id === change.at)
   // the requirement it names, the one of the statement it names, the first below the heading it names; the only one there is
   const holds = (r: SourceAnchor, line: number) => r.line <= line && line <= r.endLine
   const requirement = named ? (requirements.find((r) => holds(r, named.line)) ?? (named.kind === 'heading' ? requirements.find((r) => r.line > named.line && !anchors.some((a) => a.kind === 'heading' && a.line > named.line && a.line < r.line)) : undefined)) : requirements.length === 1 ? requirements[0] : undefined
-  const beside = kind === 'requirements' ? criteria.filter((c) => requirement && holds(requirement, c.line)) : named?.kind === 'criterion' ? [named] : criteria
+  const beside = kind !== 'bugfix' ? criteria.filter((c) => requirement && holds(requirement, c.line)) : named?.kind === 'criterion' ? [named] : criteria
   const last = beside.at(-1)
   const doc = adapter.read(live, kind)
   if (last) {
     const block = textBlocks(live, adapter, kind).of(last.line - 1)
     const line = block && lineAt(doc, block.pos)
     if (!line || line.letters.length === 0) return 'changed'
-    const written = markdown.split(/\r?\n/)[last.line - 1]!
+    const lines = markdown.split(/\r?\n/)
+    const written = lines[last.line - 1]!
     const bullet = /^\s*([-*+])\s/.exec(written)?.[1]
-    const item = Math.max(0, ...beside.map((c) => Number(/(?<!\d)(\d+)(?:~\d+)?$/.exec(c.id)?.[1] ?? 0))) + 1
+    const numberOf = (c: SourceAnchor) => Number((c.of === undefined ? /(?<!\d)(\d+)(?:~\d+)?$/.exec(c.id) : /^\s*(\d+)[.)]/.exec(lines[c.line - 1]!))?.[1] ?? 0)
+    const item = Math.max(0, ...beside.map(numberOf)) + 1
     const id = requirement ? criterionIdFor(requirement.id, item) : `${/^\D*/.exec(last.id)![0]}${item}`
     // a page that writes the id of each statement gets one here too, in the same signs
     const own = writtenCriterionId(written.replace(/^\s*(?:[-*+]|\d{1,9}[.)])\s+/, ''))
     const lead = own ? own.replace(/AC-[\w.-]*\d/i, id) : ''
     return { write: offerWriter({ change: 'insert', text: `\n${bullet ?? `${item}.`} ${lead}${text}` }, { from: line.start, to: line.letters.at(-1)!.pos + 1 }), source: { anchor: id, text } }
   }
-  if (kind !== 'requirements') return { write: blocksWriter((now) => ({ from: now.content.size, to: now.content.size, markdown: `- ${text}\n` })), source: null }
+  if (kind !== 'requirements' && !requirement) return { write: blocksWriter((now) => ({ from: now.content.size, to: now.content.size, markdown: `- ${text}\n` })), source: null }
   const heading = (level: number) => `${'#'.repeat(level)} ${EARS_LANGUAGES[language].headings.criteria.text}`
   if (requirement) {
     const section = sectionOf(doc, requirement.id)

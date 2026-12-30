@@ -59,7 +59,7 @@ describe('a table', () => {
 
   it('takes what is written as if a person typed it: numbers, formulas, and an apostrophe for text', async () => {
     await post('/tables/Payments/rows', { values: [['0042', '=SUM(B2:B3)'], ["'0042", '-1+2'], ['true', 'a & <b> "ü" 🧾\nx']] })
-    expect(await rows()).toEqual([['4711', 120], ['4712', 80.5], [42, 0], ['0042', 0], [true, 'a & <b> "ü" 🧾\nx']])
+    expect(await rows()).toEqual([['4711', 120], ['4712', 80.5], [42, 200.5], ['0042', 1], [true, 'a & <b> "ü" 🧾\nx']])
     expect((await get("/worksheets/Sheet1/range(address='B4:B6')")).body.formulas).toEqual([['=SUM(B2:B3)'], ['=-1+2'], ['a & <b> "ü" 🧾\nx']])
     // A column whose format is text keeps what looks like a number
     await patch("/worksheets/Sheet1/range(address='A4')", { numberFormat: '@' })
@@ -98,7 +98,7 @@ describe('a table', () => {
     await patch("/worksheets/Sheet1/range(address='A6:B7')", { values: [['x', 'y'], [1, 2]] })
     await post('/tables/add', { address: 'Sheet1!A6:B7', hasHeaders: true })
     expect(await refused(post('/tables/Payments/rows', { values: [['a', 1]] }))).toEqual([409, 'conflict', 'insertDeleteConflict'])
-    expect(await refused(get('/names'))).toEqual([501, 'notImplemented', 'notImplementedUncategorized'])
+    expect(await refused(get('/pivotTables'))).toEqual([501, 'notImplemented', 'notImplementedUncategorized'])
     expect(await refused(call(mia, 'DELETE', book('/tables')))).toEqual([405, 'methodNotAllowed', 'methodNotAllowed'])
   })
 })
@@ -106,7 +106,12 @@ describe('a table', () => {
 it('a sheet: what is used, a range, a new one', async () => {
   expect((await get('/worksheets/Sheet1/usedRange(valuesOnly=true)?$select=address,values')).body).toMatchObject({ address: 'Sheet1!A1:B3', values: [['Invoice', 'Amount'], ['4711', 120], ['4712', 80.5]] })
   expect((await get("/worksheets/Sheet1/range(address='B2:C3')")).body).toMatchObject({ values: [[120, ''], [80.5, '']], valueTypes: [['Double', 'Empty'], ['Double', 'Empty']], rowIndex: 1, columnIndex: 1, cellCount: 4 })
-  for (const address of ['nonsense', 'A0', 'A:B', 'ZZZ1']) expect(await refused(get(`/worksheets/Sheet1/range(address='${address}')`))).toEqual([400, 'badRequest', 'invalidArgument'])
+  for (const address of ['nonsense', 'A0', 'A:1', '0:3', 'ZZZ1']) expect(await refused(get(`/worksheets/Sheet1/range(address='${address}')`))).toEqual([400, 'badRequest', 'invalidArgument'])
+  // whole columns and rows: nothing of their cells, and no values for them
+  for (const [address, shown, count] of [['A:B', 'Sheet1!A:B', 2_097_152], ['2:3', 'Sheet1!2:3', 32_768], ['$A1:B1048576', 'Sheet1!A:B', 2_097_152]] as const) {
+    expect((await get(`/worksheets/Sheet1/range(address='${address}')`)).body).toMatchObject({ address: shown, cellCount: count, values: null, formulas: null, text: null, numberFormat: null })
+    expect(await refused(patch(`/worksheets/Sheet1/range(address='${address}')`, { values: 'Due Date' }))).toEqual([400, 'badRequest', 'invalidArgument'])
+  }
   expect(await refused(patch("/worksheets/Sheet1/range(address='A1:B2')", { values: [[1, 2]] }))).toEqual([400, 'badRequest', 'invalidArgument'])
   expect((await post('/worksheets/add', { name: "Q1 '27" })).status).toBe(201)
   expect(await refused(post('/worksheets', { name: 'sheet1' }))).toEqual([409, 'conflict', 'itemAlreadyExists'])
@@ -220,7 +225,7 @@ it('says what is wrong in a call', async () => {
   const locked = (await make({ path: 'Locked.xlsx' })).id
   await apps.do('microsoft', 'open', { in: 'mia', path: 'Locked.xlsx' })
   expect(await notRefused([
-    row('16 million cells', () => get("/worksheets/Second/range(address='A1:XFD1000')"), 'exceeded the maximum supported number'),
+    row('16 million cells', () => get("/worksheets/Second/range(address='B1:XFD1000')"), 'exceeded the maximum supported number'),
     row('a change of nothing', () => patch("/worksheets/Second/range(address='A1')", { colour: 'red' }), 'is what can be changed here'),
     row('a sheet with a sign that is not allowed', () => post('/worksheets', { name: 'a/b' }), 'A worksheet has a name of'),
     row('a table with a space in its name', () => patch('/tables/Payments', { name: 'All payments' }), 'A table has a name of'),

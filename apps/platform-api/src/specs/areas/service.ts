@@ -24,10 +24,10 @@ interface AreaProject {
   isOpen: boolean
 }
 
-/** The live project, locked against a change of its members at the same time. */
+/** The live project, locked against a change of its members at the same time, but not against the versions and pages that others write meanwhile. */
 async function requireAreaProject(tx: OrgTx, projectId: string, lock: boolean): Promise<AreaProject> {
   const rows = await tx.named('specs.areas.project')<{ id: string; visibility: string; kind: string }>`
-    select id, visibility, kind from spec_projects where org_id = ${tx.orgId} and id = ${projectId} and archived_at is null ${lock ? tx.fragment`for update` : tx.fragment``}`
+    select id, visibility, kind from spec_projects where org_id = ${tx.orgId} and id = ${projectId} and archived_at is null ${lock ? tx.fragment`for no key update` : tx.fragment``}`
   const project = rows[0]
   if (project?.kind !== 'project') throw new ApiError('not_found')
   return { id: project.id, isOpen: project.visibility === 'organisation' }

@@ -2,6 +2,9 @@
 import { type ReactNode, useId, useRef, useState } from 'react'
 import { ApiError } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
+import type { AreaOfMe } from '../../pages/index.ts'
+import { SHARED_SECRET } from '../../secrets/shared.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -16,18 +19,22 @@ import type { Address } from '../form.ts'
 import { nameOf } from '../words.ts'
 
 interface SecretPartProps {
-  area: string
+  area: AreaOfMe
   address: Address
   mayChange: boolean
   /** The form says another way of signing than the one that holds. */
   isOther?: boolean
+  /** Asks for a secret of its own again in the place of one of the area. Null: the page has no form for that now. */
+  own?: (() => void) | null
+  /** The form says so, and nobody has saved it yet. */
+  isOwnNext?: boolean
   /** When the page heard last what holds. */
   at: number | null
   refresh(): void
 }
 type Made = { secret: string } | { isLost: true } | { isEntered: true } | { hasEnded: true }
 
-export function SecretPart({ area, address, mayChange, isOther = false, at, refresh }: SecretPartProps) {
+export function SecretPart({ area, address, mayChange, isOther = false, own = null, isOwnNext = false, at, refresh }: SecretPartProps) {
   const texts = useTexts()
   const { t } = texts
   const [made, setMade] = useState<Made | null>(null)
@@ -35,11 +42,16 @@ export function SecretPart({ area, address, mayChange, isOther = false, at, refr
   const [isEnding, setEnding] = useState(false)
   const box = useRef<HTMLElement>(null)
   const focusOn = useFocusAfterDrawing()
-  const { madeBy, all, inFile } = address.secret
+  const { madeBy, all, inFile, named } = address.secret
   const [newest, ...before] = all
   if (isOther) return <Part>{t('addresses.secret.keepFirst')}</Part>
   if (address.form === 'access_key') return <Part>{t('addresses.secret.accessKey')}</Part>
   if (madeBy === 'none') return <Part>{t('addresses.secret.none')}</Part>
+  if (isOwnNext) return <Part>{t('addresses.secret.ownNext')}</Part>
+  const shared = (
+    <OpenPage page={SHARED_SECRET} area={area} place={`eventAddresses.${address.name}`} title={nameOf(address)} named={named} hasOwn={newest !== undefined} mayChange={mayChange} at={at} refresh={refresh} own={own} />
+  )
+  if (named !== null) return <section aria-label={t('addresses.secret')}>{shared}</section>
   return (
     <section ref={box} aria-label={t('addresses.secret')} className="min-w-0 space-y-2 text-label">
       {made && 'secret' in made && (
@@ -80,7 +92,7 @@ export function SecretPart({ area, address, mayChange, isOther = false, at, refr
             <p className={inFile ? '' : 'font-medium text-destructive'}>{t(inFile ? 'addresses.secret.inFile' : 'addresses.secret.missing')}</p>
           )}
         </div>
-        {mayChange && <NewSecret area={area} address={address} at={at} refresh={refresh} onMade={setMade} />}
+        {mayChange && <NewSecret area={area.id} address={address} at={at} refresh={refresh} onMade={setMade} />}
       </div>
       {before.map((one) => (
         <p key={one.number} className="text-secondary">
@@ -92,7 +104,7 @@ export function SecretPart({ area, address, mayChange, isOther = false, at, refr
       {newest && inFile && <p className="text-secondary">{t('addresses.secret.inFile.too')}</p>}
       {(before.length > 0 || isEnding) && mayChange && (
         <EndOld
-          area={area}
+          area={area.id}
           address={address}
           at={at}
           refresh={refresh}
@@ -106,6 +118,7 @@ export function SecretPart({ area, address, mayChange, isOther = false, at, refr
         />
       )}
       {mayChange && newest && before.length === 0 && <p className="text-secondary">{t(madeBy === 'there' ? 'addresses.secret.after.there' : 'addresses.secret.after')}</p>}
+      {shared}
     </section>
   )
 }
@@ -114,7 +127,7 @@ const Part = ({ children }: { children: ReactNode }) => <p className="text-label
 
 const WHY: Readonly<Record<string, TextKey>> = { too_short: 'addresses.secret.tooShort', too_long: 'addresses.secret.tooLong', same: 'addresses.secret.same', too_many: 'addresses.secret.tooMany', made_there: 'addresses.secret.madeThere' }
 
-function NewSecret({ area, address, at, refresh, onMade }: Omit<SecretPartProps, 'mayChange' | 'isOther'> & { onMade(made: Made): void }) {
+function NewSecret({ area, address, at, refresh, onMade }: Pick<SecretPartProps, 'address' | 'at' | 'refresh'> & { area: string; onMade(made: Made): void }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const id = useId()
@@ -219,7 +232,7 @@ function NotMade({ failure: { error, isHeard } }: { failure: Failure }) {
   return known ? <Notice kind="bad">{t(known)}</Notice> : <ErrorWords error={error} />
 }
 
-function EndOld({ area, address, at, refresh, onAsking, onEnded }: Omit<SecretPartProps, 'mayChange' | 'isOther'> & { onAsking(is: boolean): void; onEnded(): void }) {
+function EndOld({ area, address, at, refresh, onAsking, onEnded }: Pick<SecretPartProps, 'address' | 'at' | 'refresh'> & { area: string; onAsking(is: boolean): void; onEnded(): void }) {
   const { t } = useTexts()
   const { client } = useConsole()
   return (

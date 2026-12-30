@@ -67,7 +67,7 @@ describe('the page says no to the same as the Runtime', () => {
 describe('the table of who may do what', () => {
   const roles = ['administrator', 'approver', 'auditor', 'builder', 'operator', 'finance-head', 'clerk', 'editors', 'employee']
   const bases = roles.slice(0, 7).flatMap((owner) =>
-    [[], ['editors'], ['administrator', 'clerk'], ['finance-head', 'builder']].flatMap((editors) => [[], ['clerk', 'employee'], ['administrator', 'auditor', 'editors']].flatMap((searchers) => [[], ['*'], ['refunds']].map((agents) => ({ owner, editors, searchers, agents })))),
+    [[], ['editors'], ['administrator', 'clerk'], ['finance-head', 'builder']].flatMap((editors) => [[], ['clerk', 'employee'], ['administrator', 'auditor', 'editors']].flatMap((searchers) => [[], ['*'], ['refunds']].map((agents) => ({ owner, editors, searchers, agents, writers: agents.includes('*') ? [] : ['closed-tickets'] })))),
   )
 
   test('says for every role what the Runtime decides, whatever the base names', () => {
@@ -75,18 +75,19 @@ describe('the table of who may do what', () => {
       const table = allowedIn(one)
       for (const role of roles) {
         const rights: BaseRights = rightsOf(one, { kind: 'person', roles: new Set([role]) })
-        const lines = table.filter((line) => line.roles.includes(role) && line.who !== 'agents')
+        const lines = table.filter((line) => line.roles.includes(role) && line.who !== 'agents' && line.who !== 'writers')
         const { see, ...may } = rights
         expect({ one, role, lines: lines.map((line) => line.may) }).toEqual({ one, role, lines: see ? [may] : [] })
       }
     }
   })
 
-  test('says of agents only that some may search, and ends with everybody else', () => {
-    const table = (agents: string[]) => allowedIn({ owner: 'finance-head', editors: [], searchers: [], agents }).map(({ who, roles: named }) => [who, ...named])
+  test('says of agents only that some may search, of workflows that they bring documents, and ends with everybody else', () => {
+    const table = (agents: string[], writers: string[] = []) => allowedIn({ owner: 'finance-head', editors: [], searchers: [], agents, writers }).map(({ who, roles: named }) => [who, ...named])
     expect(table([])).toEqual([['owner', 'finance-head'], ['administrator', 'administrator'], ['watchers', 'builder', 'operator', 'auditor'], ['others']])
     expect(table(['*'])[1]).toEqual(['everyAgent'])
     expect(table(['refunds', 'goodwill'])[1]).toEqual(['agents', 'refunds', 'goodwill'])
+    expect(table(['*'], ['closed-tickets']).slice(1, 3)).toEqual([['everyAgent'], ['writers', 'closed-tickets']])
   })
 })
 

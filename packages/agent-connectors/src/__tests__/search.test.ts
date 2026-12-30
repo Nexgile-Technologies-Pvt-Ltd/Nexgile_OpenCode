@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { appIds, readApp, readExamples } from '../../scripts/read.ts'
 import { type AppSummary, CatalogueSearch, likeness, plain, SUMMARIES, wordsIn } from '../index.ts'
-import { missingRights, ofProgram, rightsFor, rightsNeeded, rightsOutOf } from '../rights/index.ts'
+import { missingRights, ofProgram, openIn, rightsFor, rightsNeeded, rightsOutOf } from '../rights/index.ts'
 import { isProgram } from '../settings/index.ts'
 
 const search = new CatalogueSearch(SUMMARIES)
@@ -67,7 +67,7 @@ test('over all systems, a task in the words of an office finds an action that do
     ['arrange a meeting with the customer', MEETING], ['Termin vereinbaren', MEETING], ['find a free time for three people', ['calendly/find-free-times', ...of(['google-workspace', 'microsoft-365'], 'find-free-times')]],
     ['put the contract into a folder', of(STORES, 'put-file')], ['Datei ablegen', of(STORES, 'put-file')], ['share the document with a colleague', of(STORES, 'share-file')], ['Dokument mit einer Kollegin teilen', of(STORES, 'share-file')],
     ['open a new ticket', of(TICKET, 'make-ticket')], ['close the ticket', of(TICKET, 'change-ticket')], ['hand the ticket to a colleague', of(TICKET, 'change-ticket')], ['write to the customer', of(TICKET, 'answer-customer')],
-    ['make a new contact', of(['dynamics', 'hubspot', 'salesforce'], 'make-contact')], ['close the deal', ['dynamics/close-opportunity', 'hubspot/change-deal', 'salesforce/change-opportunity']],
+    ['make a new contact', of(['apollo', 'dynamics', 'hubspot', 'salesforce'], 'make-contact')], ['close the deal', ['apollo/change-deal', 'dynamics/close-opportunity', 'hubspot/change-deal', 'salesforce/change-opportunity']],
     ['register a complaint', of(['dynamics', 'salesforce'], 'make-case')],
     ['look for the invoice', ['sap-s4hana/find-supplier-invoices', 'sap-s4hana/find-customer-invoices']], ['create a supplier invoice', ['sap-s4hana/post-supplier-invoice']], ['check the open orders', ['sap-s4hana/find-sales-orders', 'shopify/find-orders']],
     ['cancel the order', ['shopify/cancel-order']],
@@ -76,6 +76,11 @@ test('over all systems, a task in the words of an office finds an action that do
     ['open an issue for the bug', of(ISSUES, 'make-issue')],
     ['post a message into the channel', ['discord/send-message', 'slack/send-message', 'microsoft-365/post-in-channel']],
     ['write a page in the wiki', of(['notion', 'confluence', 'confluence-data-center'], 'make-page')],
+    ['how long does it take to drive to the customer', ['google-maps/find-way', 'google-maps/table-of-ways']], ['Anfahrt zum Kunden', ['google-maps/find-way']], ['Karte mit der Route zeichnen', ['google-maps/make-map-picture']],
+    ['write a post for our company page', ['linkedin/write-post']], ['Beitrag auf der Firmenseite veröffentlichen', ['linkedin/write-post']], ['answer a comment under our post', ['linkedin/answer-comment']], ['Kommentare unter einem Beitrag lesen', ['linkedin/read-comments']],
+    ['how many followers does our page have', ['linkedin/read-numbers-of-page']], ['wie viele Follower hat unsere Seite', ['linkedin/read-numbers-of-page']],
+    ['find out the mail address of somebody at this company', ['apollo/enrich-person', 'apollo/enrich-many']], ['Ansprechpartner bei einer Firma finden', ['apollo/find-people']], ['enrich the leads from the fair', ['apollo/enrich-many']], ['Leads anreichern', ['apollo/enrich-many']],
+    ['how many employees does this company have', ['apollo/enrich-company']], ['put these people into a mail sequence', ['apollo/add-to-sequence']], ['Personen in eine Sequenz aufnehmen', ['apollo/add-to-sequence']], ['how many credits are left', ['apollo/read-use']],
     ['add a row to the spreadsheet', ['google-workspace/add-rows']], ['remind me tomorrow', ['todoist/make-task']],
   ]
   for (const [, right] of tasks) for (const one of right) expect([one, Object.hasOwn(READ.get(one.split('/')[0]!)!.app.actions, one.split('/')[1]!)]).toEqual([one, true])
@@ -225,6 +230,18 @@ describe('rights', () => {
     expect([rightsFor(mail, {}), rightsFor(mail, { mailbox: null }), rightsFor(mail, { mailbox: '' })]).toEqual(Array(3).fill(['Mail.ReadWrite', 'Mail.Send']))
     expect(rightsFor(mail, { mailbox: 'invoices@example.com' })).toEqual(['Mail.ReadWrite.Shared', 'Mail.Send.Shared'])
     expect([ofProgram(office, 'Mail.Send.Shared'), ofProgram(office, 'Mail.Send'), ofProgram({ rights: { own: { title: { en: 'x', de: 'x' }, of_program: null } } }, 'own')]).toEqual(['Mail.Send', 'Mail.Send', null])
+  })
+  test('what has to be named is not open with everything, and asks for no right until it is', () => {
+    const office = readApp('microsoft-365')
+    const everything = { actions: null, starts: null }
+    const open = openIn(office, everything)
+    expect([open.actions!.has('read-meeting-notes'), open.actions!.size, open.starts]).toEqual([false, Object.keys(office.actions).length - 1, null])
+    expect(rightsNeeded(office)).not.toContain('OnlineMeetingTranscript.Read.All')
+    expect(rightsNeeded(office)).toContain('OnlineMeetings.ReadWrite')
+    const named = { actions: new Set(['read-meeting-notes']), starts: new Set<string>() }
+    expect([openIn(office, named), rightsNeeded(office, named)]).toEqual([named, ['OnlineMeetingTranscript.Read.All', 'OnlineMeetings.Read']])
+    // where nothing has to be named, everything stays everything
+    expect(openIn(app, everything)).toEqual(everything)
   })
   test('the bot of a channel is a program too: no page asks for what only a person can have', () => {
     const slack = readApp('slack')

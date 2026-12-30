@@ -19,6 +19,18 @@ export async function automationsForEvent(tx: OrgTx, projectId: string, types: r
 }
 
 /**
+ * SWI-1: whether switching the automation on has begun this message, or this push, already (`offers/service.ts`): it arrived in the
+ * moment of the press, so its event finds an automation that is on, and what it would start runs since a second ago.
+ */
+export async function begunBySwitch(tx: OrgTx, automationId: string, of: { objectId: string } | { deliveryId: string }): Promise<boolean> {
+  const [key, value] = 'objectId' in of ? ['objectId', of.objectId] : ['deliveryId', of.deliveryId]
+  const rows = await tx.named('automations.begun_by_switch')`
+    select 1 from automation_runs r where r.org_id = ${tx.orgId} and r.automation_id = ${automationId} and not r.test
+      and r.trigger_summary->>${key} = ${value} and r.trigger_summary->>'type' = ${'objectId' in of ? 'feedback_created' : 'code_push'} limit 1`
+  return rows.length > 0
+}
+
+/**
  * AUTO-3: when the automation's run for the creation of a document (or, TST-6, a test case) began, if it began at
  * `since` or later; null when there is none. That run's event names the document or case, or (a new spec's starter
  * documents) the document's spec, when one of the automation's `document_created` triggers takes the document's kind.

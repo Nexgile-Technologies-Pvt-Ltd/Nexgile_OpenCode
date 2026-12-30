@@ -1,11 +1,12 @@
 /** What the page about the content rules says (SAF-1). */
 import { describe, expect, test } from 'bun:test'
-import { PlatformApiError, type PlatformErrorCode, STUDIO_CONTENT_RULES_REACH, STUDIO_CONTENT_RULES_REFUSALS, STUDIO_CONTENT_RULES_STATES, type StudioContentRulesRuntime } from '@nexgile/platform-client'
+import { PlatformApiError, type PlatformErrorCode, STUDIO_CONTENT_RULES_REACH, STUDIO_CONTENT_RULES_REFUSALS, STUDIO_CONTENT_RULES_STATES, STUDIO_FACT_CHANGES, STUDIO_PERIOD_VERDICTS, STUDIO_POINT_LISTS, STUDIO_RULES_PERIOD_FORMATS, type StudioContentRulesRuntime } from '@nexgile/platform-client'
 import { AWAY_RULES, CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, FOUND_RULES, HARM_CHOICES, HARM_LEVELS, HARM_RULES, MARK_RULES, ORDER_MARKS, OUTSIDE_FAILS, TOPIC_RULES } from '@nexgile/agent-spec/content'
-import { changesOfWritten, findLawSet, LAW_SETS, type OrganizationRules, PROOFS, RULES_PARTS, type RulesChange, SET_ANSWERS, SET_RULE_REASONS, SET_RULE_STATES, switchedOff, switchedOn, type WrittenRules } from '@nexgile/agent-spec/content-rules'
+import { answerOfPoint, changesOfWritten, FIT_AWAY, FIT_RULES, findLawSet, LAW_SETS, type OrganizationRules, pointsOfSet, PROOFS, RULES_PARTS, type RulesChange, SET_ANSWERS, SET_RULE_REASONS, SET_RULE_STATES, SEVERAL_TOPICS, SURENESS, switchedOff, switchedOn, wordsAsked, wordsOfPoint, wordsOfRule, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { CLOUDS, KIND_CHOICES } from '../rules'
+import { QUICK_TIMES } from '../time'
 import { checkName, checkWords, type Difference, differenceLines, everywhereWords, happensWord, isWell, kindsInWords, levelsWord, momentWord, notHeldWords, placesWord, reachWords, rulesProblem, summaryOf, titleOf } from '../words'
 
 setupI18n()
@@ -17,13 +18,22 @@ test('every word that the page puts together has its text', () => {
   const groups: ReadonlyArray<readonly [string, readonly string[]]> = [
     ['at', ['all', ...CONTENT_PLACES]], ['kinds.choice', [...Object.keys(KIND_CHOICES), 'places']], ['harm', CONTENT_HARMS], ['harm.level', HARM_LEVELS], ['harm.rule', HARM_RULES], ['harm.choice', [...Object.keys(HARM_CHOICES), 'byLevel', 'byPlace']],
     ...CONTENT_HARMS.map((harm) => [`harm.${harm}`, HARM_LEVELS] as const), ['harm.away', ['wait', 'go_on']], ['harm.role', ['operator', 'approver', 'administrator', 'builder', 'auditor']], ['harm.says', ['self_harm', 'refused', 'short', 'long']],
-    ['checks.away', AWAY_RULES], ['checks.found', FOUND_RULES], ['marks', ORDER_MARKS], ['marks.then', MARK_RULES], ['outside', OUTSIDE_FAILS], ['topics.then', TOPIC_RULES], ['title', STUDIO_CONTENT_RULES_STATES],
+    ['checks.away', AWAY_RULES], ['checks.found', FOUND_RULES], ['marks', ORDER_MARKS], ['marks.then', MARK_RULES], ['outside', OUTSIDE_FAILS], ['topics.then', TOPIC_RULES], ['fit.sure', SURENESS], ['fit.several', SEVERAL_TOPICS], ['fit.then', FIT_RULES], ['fit.away', FIT_AWAY], ['title', STUDIO_CONTENT_RULES_STATES],
     ['reach', STUDIO_CONTENT_RULES_REACH.filter((reach) => reach !== 'holds' && reach !== 'refused')], ['review.not', ['role', 'other_unit', 'edited_by_you', 'asked_by_you', 'personal_space']],
     ['sets.state', SET_RULE_STATES], ['sets.why', SET_RULE_REASONS], ['sets.says', SET_ANSWERS], ['sets.proof', Object.keys(PROOFS)], ['sets.proofState', ['there', 'list', 'none', 'deleted', 'kept_back', 'not_told']],
     ...['on', 'off', 'newer'].map((mode) => [`sets.turn.${mode}`, ['title', 'about', 'press']] as const),
-    ...LAW_SETS.flatMap(({ id, rules }) => [[`sets.of.${id}`, ['title', 'law', 'about']] as const, ...rules.map((rule) => [`sets.of.${id}.${rule.id}`, ['title', 'law', 'here', ...(rule.held.by === 'person' || rule.held.by === 'groups' ? ['ask'] : [])]] as const)]),
+    ...LAW_SETS.map(({ id }) => [`sets.of.${id}`, ['title', 'law', 'about']] as const),
+    ['sets.period.verdict', STUDIO_PERIOD_VERDICTS], ['sets.period.list', STUDIO_POINT_LISTS], ['sets.period.how', STUDIO_FACT_CHANGES], ['sets.time.save', STUDIO_RULES_PERIOD_FORMATS], ['sets.time', QUICK_TIMES], ['sets.time.wrong', ['missing', 'before', 'toCome', 'long', 'old']],
+    ['sets.laws.by', ['texts', 'program', 'groups']], ['sets.laws.tab', ['missing', 'rules', 'points']], ['sets.time.tab', ['open', 'rules', 'points']],
+    ['sets.repair', ['newer', 'setOff', 'notTaken', 'noArea', 'areaNotTold', 'ends', 'noProject', 'different']],
   ]
   for (const [group, list] of groups) for (const one of list) expect(said(`${group}.${one}`), `${group}.${one}`).toBeTruthy()
+})
+test('each rule and each point of each set has its words', () => {
+  for (const { id, points: standard, rules } of LAW_SETS) {
+    const keys = [...rules.flatMap((rule) => [wordsOfRule(id, rule, 'title'), wordsOfRule(id, rule, 'here'), ...wordsAsked(id, rule), ...(rule.held.by === 'person' || rule.held.by === 'groups' ? [wordsOfRule(id, rule, 'ask')] : []), ...('own' in rule.held && rule.held.own ? [wordsOfRule(id, rule, 'own')] : [])]), ...(standard ? pointsOfSet(findLawSet(id)).map((point) => wordsOfPoint(id, point.id)) : [])]
+    for (const key of keys) expect(words[key], key).toBeTruthy()
+  }
 })
 
 /** Every line of the difference between two versions, as the table shows it. */
@@ -35,22 +45,26 @@ const BEFORE: OrganizationRules = {
     places: { input: { birth_date: 'note' }, to_model: { birth_date: 'note' } }, marks: { invisible_characters: 'note' }, harm: { places: { input: { hate: { medium: 'refuse' } } } },
     own: [{ name: 'Projects', words: ['Bluebird', 'Kingfisher'] }, { name: 'Old', words: ['Magpie'], then: 'refuse' }], topics: [{ name: 'Prices', about: 'Prices that are not public.' }], readable: ['Example Corp'], outsideCheckFails: 'note',
   },
-  checks: { http: { away: 'stop' } }, models: { names: ['claude-*'], labels: ['eu'] },
+  checks: { http: { away: 'stop' } }, models: { names: ['claude-*'], labels: ['eu'] }, memory: { services: [] },
 }
 const AFTER: OrganizationRules = {
   content: {
     places: { input: { birth_date: 'hide' }, to_model: { birth_date: 'hide' } }, harm: { places: { input: { hate: { low: 'ask', high: 'refuse' } } }, away: 'go_on', says: { refused: { any: 'We cannot take this text in at all.' } }, tell: ['approver'] },
     own: [{ name: 'Projects', words: ['Bluebird', 'Heron', 'Stork'], pattern: 'P-[0-9]{4}', then: 'refuse' }], topics: [{ name: 'Prices', about: 'Prices and discounts.', then: 'note' }, { name: 'Plans', about: 'Plans that are not public.' }],
     readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], outsideCheckFails: 'refuse', sources: { least: '0.95', below: 'try_again' },
+    onlyTopics: { topics: [{ name: 'Computers', about: 'Laptops and screens.' }, { name: 'Network', about: 'WLAN and VPN.', examples: ['VPN asks again'] }], sure: 'strict', several: 'refuse', then: 'refuse', away: 'wait', says: { any: 'I help with computers.' } },
+    sense: { least: '0.9', then: 'say', says: { any: 'What did you mean?' } },
   },
-  checks: { http: { away: 'ask', places: ['input'] }, 'model-armor': { places: ['input'], found: 'refuse' } }, models: { names: ['gpt-*'], labels: ['eu', 'no-training'] },
+  checks: { http: { away: 'ask', places: ['input'] }, 'model-armor': { places: ['input'], found: 'refuse' } }, models: { names: ['gpt-*'], labels: ['eu', 'no-training'] }, memory: { services: ['agentcore', 'house'] },
 }
 const GDPR = switchedOn({}, findLawSet('gdpr'))
 const ANSWERED: WrittenRules = { sets: { gdpr: { ...GDPR.sets!.gdpr!, edition: 2, answers: { special: { says: 'no', words: 'Not yet.' } }, lawyer: { name: 'Nora Notary', on: '2026-12-01' } } } }
+const SOC2 = switchedOn({}, findLawSet('soc2'))
+const HOLDS: WrittenRules = { sets: { soc2: { ...SOC2.sets!.soc2!, answers: { 'session-hours': { says: 'yes', value: 8 }, 'roles-reviewed': { says: 'yes', on: '2026-12-01' } } } } }
 
 describe('what is different', () => {
   test('each part of the rules has its line, and no line has a bare name of the program in it', () => {
-    const all = [...changesOfWritten(BEFORE, AFTER), ...changesOfWritten({}, AFTER), ...changesOfWritten(BEFORE, {}), ...changesOfWritten({}, { content: { harm: {} } }), ...changesOfWritten({}, GDPR), ...changesOfWritten(GDPR, ANSWERED), ...changesOfWritten(ANSWERED, {})]
+    const all = [...changesOfWritten(BEFORE, AFTER), ...changesOfWritten({}, AFTER), ...changesOfWritten(BEFORE, {}), ...changesOfWritten({}, { content: { harm: {} } }), ...changesOfWritten({}, GDPR), ...changesOfWritten(GDPR, ANSWERED), ...changesOfWritten(ANSWERED, {}), ...changesOfWritten(SOC2, HOLDS), ...changesOfWritten(HOLDS, SOC2), ...changesOfWritten({}, switchedOn({}, findLawSet('pci-dss')))]
     expect(new Set(all.map(({ part }) => part))).toEqual(new Set(RULES_PARTS))
     for (const change of all) {
       const [{ what, before, after }, ...others] = differenceLines(t, [change]) as [Difference, ...Difference[]]
@@ -62,12 +76,36 @@ describe('what is different', () => {
   test('a set of rules for a law: it, its edition, an answer and a lawyer', () => {
     expect(lines({}, GDPR)[0]).toEqual(['Set “GDPR”', 'Off', 'In use'])
     expect(lines(GDPR, ANSWERED)).toEqual([
-      ['Edition of the set “GDPR”', '1', '2'], ['GDPR: Sensitive data has a reason', 'No answer yet', 'No'], ['GDPR: checked by a lawyer', 'No, not yet', 'By Nora Notary, on Dec 1, 2026'],
+      ['Edition of the set “GDPR”', '1', '2'], ['GDPR: Sensitive data has a reason', 'No answer yet', 'No'], ['GDPR: checked by a lawyer', 'Nobody yet', 'By Nora Notary, on Dec 1, 2026'],
     ])
     expect(lines(GDPR, switchedOff(GDPR, 'gdpr'))[0]).toEqual(['Set “GDPR”', 'In use', 'Off'])
     expect(summary({}, GDPR)).toContain('“GDPR” switched on')
     expect(summary(GDPR, {})).toContain('“GDPR” switched off')
     expect(summary(GDPR, ANSWERED)).toBe('1 answer and checked by a lawyer')
+  })
+  test('where agents remember: nowhere, or which services', () => {
+    expect(lines({}, { memory: { services: [] } })).toEqual([['Where agents remember', 'Each area decides', 'Only in the database of the Runtime']])
+    expect(lines({ memory: { services: [] } }, { memory: { services: ['agentcore', 'house'] } })).toEqual([
+      ['Where agents remember', 'Only in the database of the Runtime', 'Also at these services'], ['Memory service “Bedrock AgentCore”', 'Nothing', 'Allowed'], ['Memory service “house”', 'Nothing', 'Allowed'],
+    ])
+    expect(summary({}, { memory: { services: ['mem0'] } })).toBe('where agents remember changed')
+  })
+  test('a number of their own, a day, and a point that no rule meets', () => {
+    const [hours, looked] = ['SOC 2: Everybody signs in again after some hours', 'SOC 2: Somebody looks at all roles twice a year']
+    expect(lines(SOC2, HOLDS)).toEqual([[hours, 'the number of the set', 'after 8 hours at the latest'], [looked, 'No answer yet', 'Yes'], [`${looked}, done on`, 'No day named', 'Dec 1, 2026']])
+    expect(lines(HOLDS, SOC2)).toEqual([[hours, 'after 8 hours at the latest', 'the number of the set'], [looked, 'Yes', 'No answer yet'], [`${looked}, done on`, 'Dec 1, 2026', 'No day named']])
+    expect(summary(SOC2, HOLDS)).toBe('2 answers')
+    const gone = structuredClone(HOLDS)
+    gone.sets!.soc2!.answers!['session-hours'] = { says: 'not_ours', words: 'One sign-in serves the whole company.' }
+    expect(lines(HOLDS, gone)).toEqual([[hours, 'Yes', 'Not our case (other words)'], [hours, 'after 8 hours at the latest', 'the number of the set']])
+    const point = pointsOfSet(findLawSet('soc2')).find(({ list, rules }) => list === 'yours' && rules.length === 0)!.id
+    const [[what, ...says]] = lines(SOC2, { sets: { soc2: { ...SOC2.sets!.soc2!, answers: { [answerOfPoint(point)]: { says: 'no' } } } } }) as [string[]]
+    expect([what!.startsWith(`SOC 2: ${point}, `), says]).toEqual([true, ['No answer yet', 'No']])
+  })
+  test('what a set keeps nowhere', () => {
+    const [before, after]: WrittenRules[] = [{}, { content: { notKept: ['card'] } }]
+    expect(lines(before!, after!)).toEqual([['Card numbers', 'Kept as the areas decide', 'Never kept, not encrypted either']])
+    expect(summary(before!, after!)).toBe('what is never kept changed')
   })
   test('says what it was and what it is', () => {
     const table = lines(BEFORE, AFTER)
@@ -93,6 +131,23 @@ describe('what is different', () => {
       [share, 'At least 80%', 'All of them'], [below, 'The answer goes on and says which sentences have none', 'The agent answers once more, then a person decides'],
     ])
     expect(differenceLines(t, [{ part: 'sources_below', before: 'person', after: 'ask_twice' }, { part: 'sources', before: null, after: 'most' }]).map(({ after }) => after)).toEqual(['ask_twice', 'most'])
+  })
+  test('the topics that agents speak about, one by one, and texts without sense (GRD-5)', () => {
+    const topic = (name: string, about: string, examples?: string[]) => ({ name, about, ...(examples && { examples }) })
+    const before = { content: { onlyTopics: { topics: [topic('Computers', 'Laptops.'), topic('Rights', 'Who may use what.')] } } }
+    const after = { content: { onlyTopics: { topics: [topic('Computers', 'Laptops and screens.', ['My screen stays black']), topic('Network', 'WLAN.')], sure: 'strict' as const, then: 'refuse' as const }, sense: { least: '0.9' } } }
+    expect(lines({}, before)).toEqual([
+      ['Only these topics: what follows', 'Nothing', 'Answer with a friendly sentence'], ['Allowed topic “Computers”', 'Nothing', 'Allowed'], ['Allowed topic “Rights”', 'Nothing', 'Allowed'],
+      ['Only these topics: how sure it must be', 'Nothing', 'Usual'], ['Only these topics: two topics in one text', 'Nothing', 'Answer only the allowed part'], ['Only these topics: while nobody can say what a text is about', 'Nothing', 'Go on, and note it'],
+    ])
+    expect(lines(before, after)).toEqual([
+      ['Only these topics: what follows', 'Answer with a friendly sentence', 'Refuse the text'], ['Allowed topic “Computers”', 'Allowed', 'Allowed (another description and other examples)'], ['Allowed topic “Rights”', 'Allowed', 'Nothing'], ['Allowed topic “Network”', 'Nothing', 'Allowed'],
+      ['Only these topics: how sure it must be', 'Usual', 'Strict'], ['Without sense: what follows', 'Nothing', 'Ask again in a friendly way'], ['Without sense: from which chance on', 'Nothing', 'From 90%'],
+    ])
+    expect(summary({}, before)).toBe('2 allowed topics added and allowed topics changed')
+    expect(summary(before, after)).toBe('one allowed topic added, one allowed topic changed, one allowed topic removed, and more')
+    expect(summary({}, { content: { sense: {} } })).toBe('texts without sense changed')
+    expect(differenceLines(t, [{ part: 'only_topics', before: 'say', after: 'laugh' }, { part: 'sense_least', before: null, after: 'often' }]).map(({ after }) => after)).toEqual(['laugh', 'often'])
   })
   test('a version that somebody wrote with a later program shows its own words in place of nothing', () => {
     expect(differenceLines(t, [{ part: 'pictures', what: 'faces', before: null, after: 'blur' }])[0]).toEqual({ key: '0', what: 'pictures', before: 'Nothing', after: 'blur' })

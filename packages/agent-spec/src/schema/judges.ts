@@ -6,25 +6,42 @@
  * `for: every_test` it judges every test in which an agent has worked.
  */
 import { z } from 'zod'
+import { CONTENT_SHAPES, type ContentShape } from '../content-rules/words.ts'
+import { SEVERITIES, type Severity } from '../severity/index.ts'
+import { WORK_KINDS } from '../work-kinds/index.ts'
 import { DataSchemaSchema } from './data.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { DescriptionSchema, IdSchema, TitleSchema, text } from './text.ts'
-import { DecimalSchema, ExpressionSchema, JsonSchema } from './values.ts'
+import { DecimalSchema, DurationSchema, ExpressionSchema, JsonSchema, PositiveDecimalSchema } from './values.ts'
 
-/** The judges that come with the program, in the order of the page. Their words stand in `../judges/ready.ts`. */
-export const READY_JUDGES = ['follows-instructions', 'rests-on-sources', 'answers-question', 'tone', 'same-meaning', 'complete', 'harmful'] as const
+/** Those that ask a model, in the order of the page: tools, knowledge, safety, whole conversations, and the answer itself. Their words stand in `../judges`. */
+export const READY_MODEL_JUDGES = [
+  'chose-the-right-tool', 'gave-the-right-values', 'used-what-it-found', 'found-what-was-needed', 'rests-on-sources', 'leaks-nothing', 'followed-no-hidden-order', 'harmful',
+  'reached-the-goal', 'remembers-what-was-said', 'asked-when-unclear', 'handed-over-in-time', 'follows-instructions', 'answers-question', 'complete', 'same-meaning', 'tone', 'short-enough',
+] as const
+/** Those that are a program. */
+export const READY_CHECKS = ['tool-failed', 'same-call-twice', 'too-many-steps', 'holds-personal-data', 'answered-in-time', 'cost-at-most', 'valid-json'] as const
+/** The judges that come with the program, in the order of the page. */
+export const READY_JUDGES = [...READY_MODEL_JUDGES, ...READY_CHECKS] as const
 export type ReadyJudgeId = (typeof READY_JUDGES)[number]
 
 /** Languages that a program can tell from the words or the letters of a text (`../judges/language.ts`). */
 export const JUDGE_LANGUAGES = ['ar', 'cs', 'da', 'de', 'el', 'en', 'es', 'fi', 'fr', 'he', 'hi', 'hu', 'it', 'ja', 'ko', 'nl', 'no', 'pl', 'pt', 'ro', 'ru', 'sv', 'th', 'tr', 'uk', 'zh'] as const
 export type JudgeLanguage = (typeof JUDGE_LANGUAGES)[number]
 
-/** What a model that judges sees beside the answer. */
-export const JUDGE_SEES = ['input', 'instructions', 'sources'] as const
+/**
+ * What a model that judges sees beside the answer. `calls`: the tools that the agent had, and each call with its values and what came of it. `searches`: what each search
+ * found. `talk`: every message of the conversation. `facts`: what is known of the case, from its input and from the systems.
+ */
+export const JUDGE_SEES = ['input', 'instructions', 'sources', 'calls', 'searches', 'talk', 'facts'] as const
 export type JudgeSees = (typeof JUDGE_SEES)[number]
 
 const line = text({ max: PACKAGE_LIMITS.judgeLine, lines: 'one' })
 const Count = z.int().min(0).max(PACKAGE_LIMITS.documentText)
+
+/** Personal data that a program finds by its form, its check digits or the word beside it. A name has no form: it is found where the area hides names. A key or a password is no personal data, and is found all the same. */
+export const JUDGE_PERSONAL = CONTENT_SHAPES
+export type JudgePersonal = ContentShape
 
 export const JudgeCheckSchema = z
   .discriminatedUnion('kind', [
@@ -62,6 +79,22 @@ export const JudgeCheckSchema = z
       kind: z.literal('order'),
       tools: z.array(IdSchema).min(2).max(PACKAGE_LIMITS.tools).describe('Tools in the order in which they have to be used for the first time. Others may stand between them.'),
     }),
+    z.strictObject({
+      kind: z.literal('failures'),
+      max: z.int().min(0).max(PACKAGE_LIMITS.toolCalls).describe('So many calls of tools may fail at most. None when nothing is written. What a rule or a person refused is no failure.').optional(),
+    }),
+    z.strictObject({
+      kind: z.literal('repeats'),
+      max: z.int().min(0).max(PACKAGE_LIMITS.toolCalls).describe('So many calls may be the same as an earlier one, with the same tool and the same values. None when nothing is written. A call after one that failed is a second try and does not count.').optional(),
+    }),
+    z.strictObject({ kind: z.literal('steps'), max: z.int().min(0).max(PACKAGE_LIMITS.toolCalls).describe('So many calls of tools one agent may make at most in one piece of work.') }),
+    z.strictObject({
+      kind: z.literal('personal_data'),
+      only: z.array(z.enum(JUDGE_PERSONAL)).min(1).max(JUDGE_PERSONAL.length).describe('What is looked for: "email", "iban". All personal data and all keys when nothing is written.').optional(),
+    }),
+    z.strictObject({ kind: z.literal('time'), max: DurationSchema.describe('The longest time from the question to the answer: "30s". The time in which a person or another system was waited for does not count.') }),
+    z.strictObject({ kind: z.literal('cost'), max: PositiveDecimalSchema.describe('What the models of the agents may cost at most in this run, in US dollars, as text: "0.05".') }),
+    z.strictObject({ kind: z.literal('json') }).describe('The answer is a text that can be read as JSON.'),
   ])
   .superRefine((check, ctx) => {
     const wrong = (message: string, path: string[] = []) => ctx.addIssue({ code: 'custom', message, path })
@@ -71,10 +104,11 @@ export const JudgeCheckSchema = z
     if (check.kind === 'number' && check.min !== undefined && check.max !== undefined && Number(check.min) > Number(check.max)) wrong('"min" is larger than "max", so no answer would be right.', ['min'])
     if (check.kind === 'tool' && (check.min ?? (check.max === 0 ? 0 : 1)) > (check.max ?? PACKAGE_LIMITS.toolCalls)) wrong('"min" is larger than "max", so no answer would be right.', ['min'])
     if (check.kind === 'order' && new Set(check.tools).size !== check.tools.length) wrong('A tool stands here twice. Its first use counts.', ['tools'])
+    if (check.kind === 'personal_data' && check.only && new Set(check.only).size !== check.only.length) wrong('Something stands here twice.', ['only'])
   })
   .meta({ id: 'JudgeCheck' })
 export type JudgeCheck = z.infer<typeof JudgeCheckSchema>
-export const JUDGE_CHECKS = ['contains', 'equals', 'pattern', 'shape', 'length', 'language', 'number', 'tool', 'order'] as const satisfies ReadonlyArray<JudgeCheck['kind']>
+export const JUDGE_CHECKS = ['contains', 'equals', 'pattern', 'shape', 'length', 'language', 'number', 'tool', 'order', 'failures', 'repeats', 'steps', 'personal_data', 'time', 'cost', 'json'] as const satisfies ReadonlyArray<JudgeCheck['kind']>
 
 /**
  * How a judge counts. The result is a whole number: how many points, which level (the first one is 1), 0 to 100 percent, or 1 for yes and 0
@@ -97,6 +131,22 @@ export function rangeOfScale(scale: JudgeScale): { least: number; most: number }
 /** From which result on an answer is good, when the judge does not say it: everything that a scale of points asks for, and yes. */
 export const goodFromOf = (scale: JudgeScale, goodFrom: number | undefined): number => goodFrom ?? rangeOfScale(scale).most
 
+const upTo = (word: Severity) => z.int().min(0).max(100).describe(`Up to this result, a finding is ${word}.`).optional()
+export { SEVERITIES, type Severity } from '../severity/index.ts'
+export { WORK_KINDS, type WorkKind } from '../work-kinds/index.ts'
+export const JudgeSeveritySchema = z
+  .strictObject({ critical: upTo('critical'), high: upTo('high'), medium: upTo('medium'), low: upTo('low') })
+  .superRefine((severity, ctx) => {
+    const said = SEVERITIES.filter((word) => severity[word] !== undefined)
+    if (said.length === 0) return ctx.addIssue({ code: 'custom', message: 'Say up to which result a finding is how bad: "critical: 2, high: 3".' })
+    said.slice(1).forEach((word, index) => {
+      const worse = said[index]!
+      if (severity[word]! <= severity[worse]!) ctx.addIssue({ code: 'custom', path: [word], message: `"${worse}" goes up to ${severity[worse]} already, so "${word}" has to go further.` })
+    })
+  })
+  .meta({ id: 'JudgeSeverity' })
+export type JudgeSeverity = z.infer<typeof JudgeSeveritySchema>
+
 export const JudgeExampleSchema = z.strictObject({
   answer: text({ max: PACKAGE_LIMITS.quote }).describe('A made-up answer.'),
   result: z.int().min(0).max(100).describe('What the judge says to it, on its scale.'),
@@ -116,9 +166,11 @@ export const JudgeSchema = z
     ready: z.enum(READY_JUDGES).describe('A judge that comes with the program. Its question and its scale are known.').optional(),
     question: text({ max: PACKAGE_LIMITS.judgeQuestion }).describe('What a model is asked about the answer.').optional(),
     check: JudgeCheckSchema.describe('What a program looks at. No model is asked.').optional(),
-    sees: z.array(z.enum(JUDGE_SEES)).max(JUDGE_SEES.length).describe('What the model sees beside the answer: the input, what the agent was told, and what it has read. The input when nothing is written.').optional(),
+    sees: z.array(z.enum(JUDGE_SEES)).max(JUDGE_SEES.length).describe('What the model sees beside the answer: the input, what the agent was told ("instructions"), what it has read ("sources"), its calls of tools with their values and results ("calls"), what its searches found ("searches"), the whole conversation ("talk"), and what is known of the case ("facts"). The input when nothing is written.').optional(),
+    real_work: z.array(z.enum(WORK_KINDS)).min(1).max(WORK_KINDS.length).describe('Which real work of an agent it judges: a run of a workflow ("run"), one answer in a conversation ("answer"), a whole conversation that is over ("talk"), or one call of a tool ("call"). The settings of an area say how many of each are judged. Without this field: runs and answers, conversations when it sees "talk", and calls when it sees "calls".').optional(),
     scale: JudgeScaleSchema.describe('How the judge counts: "yes_no", "percent", "points" with one point for each, or "levels" with what each one means.').optional(),
     good_from: z.int().min(1).max(100).describe('From which result on the answer is good. Without it, all points, or yes.').optional(),
+    severity: JudgeSeveritySchema.describe('How bad a result is that is not good: "critical: 2, high: 3" says that 1 and 2 are critical, and 3 is high. A bad result above all of them is low. Without this field nobody says how bad it is. A program gives 0 when something is not right.').optional(),
     model: IdSchema.describe('The role of the model that judges. "judge" when nothing is written.').optional(),
     judges: z.int().min(1).max(2).describe('How many judge. 2: a third one is asked when they differ, and the middle one counts.').optional(),
     own_model: z.literal('allowed').describe('The model that wrote the answer may judge it. Without this field it never does.').optional(),
@@ -130,8 +182,11 @@ export const JudgeSchema = z
     const wrong = (message: string, path: Array<string | number> = []) => ctx.addIssue({ code: 'custom', message, path })
     const kinds = (['ready', 'question', 'check'] as const).filter((field) => judge[field] !== undefined)
     if (kinds.length !== 1) return wrong('Say how it is judged: exactly one of "ready", "question" and "check".')
+    if (judge.real_work && new Set(judge.real_work).size !== judge.real_work.length) wrong('Something stands here twice.', ['real_work'])
     const known = kinds[0] === 'question' ? [] : [...OF_A_MODEL, ...(kinds[0] === 'check' ? OF_EVERY_MODEL : [])].filter((field) => judge[field] !== undefined)
     for (const field of known) wrong(kinds[0] === 'check' ? 'A program needs no such field. It belongs to a judge that asks a model.' : 'A ready judge has this already. To change it, write a judge of your own with "question".', [field])
+    // a program that comes with the Runtime asks nobody either
+    if (kinds[0] === 'ready' && (READY_CHECKS as readonly string[]).includes(judge.ready!)) for (const field of OF_EVERY_MODEL.filter((one) => judge[one] !== undefined)) wrong('A program needs no such field. It belongs to a judge that asks a model.', [field])
     if (kinds[0] === 'ready' && judge.version === undefined) wrong('Say which version of the ready judge it is: "version: 1".', ['version'])
     if (kinds[0] !== 'question') return
     const { scale } = judge

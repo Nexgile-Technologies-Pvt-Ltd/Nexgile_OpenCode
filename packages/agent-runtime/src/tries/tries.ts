@@ -12,24 +12,25 @@ import { WAITS_FOR_A_PERSON } from '@nexgile/agent-spec/check'
 import { chatWorkflowId, withChats } from '@nexgile/agent-spec/chats'
 import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectData, type Step, walkSteps } from '@nexgile/agent-spec/schema'
 import { inputOfStep } from '@nexgile/agent-spec/step-shapes'
-import { PIN_LIMITS, type PinProblem, problemOfPin, type StudioLinkFile, type StudioLinkOrder, TRY_LIMITS, type TryProgress, type TryResult, TrySaid, type TryStep } from '@nexgile/agent-spec/studio-link'
+import { PIN_LIMITS, type PinProblem, problemOfPin, type StudioLinkFile, type StudioLinkOrder, TRY_LIMITS, type TryAsk, type TryProgress, type TryResult, TrySaid, type TryStep, type TryValue } from '@nexgile/agent-spec/studio-link'
 import { whyInputHeld } from '../agent-step/index.ts'
 import { type BudgetDesk, OverBudget } from '../budgets/index.ts'
 import { saysSomething } from '../content-checks/note.ts'
 import type { StoredPolicies } from '../content-checks/stored-policies.ts'
 import { pause } from '../clock/index.ts'
 import type { Approvals, Clock, ContentChecks, Decimal, DurableEngine, Json, JsonObject, Problem, Questions } from '../contracts/index.ts'
-import { type CancelRequest, checkedWorkflow, eventSignal, goOnSignal, lookAtEvent, type Pins, PROGRAM, type RunStart } from '../interpreter/index.ts'
+import { type CancelRequest, checkedWorkflow, eventSignal, goOnSignal, lookAtEvent, type Pins, PROGRAM, type Releases, type RunStart } from '../interpreter/index.ts'
 import { type AnswerProblem, type PlayedPerson, PLAYED_WITH_NAME, playedPerson, type PostgresQuestions, TESTERS, whoOf } from '../people/index.ts'
 import { CaseIsOpen, type DeletionOptions, deletePersonalData } from '../record/index.ts'
 import { problemsInArchive, sayProblem } from '../releases/index.ts'
 import { openByDigest } from '../releases/releases.ts'
-import { addRun, addTryCase, forgetHiddenValues, forgetPlayedPeople, getRun, giveFilesToRun, isTryCase, type Kept, keepTries, listLeftTries, listOldTries, listTryWorlds, type RunRow, shareTryWorlds, startOfRun, type Store } from '../store/index.ts'
+import { addRun, addTryCase, forgetHiddenValues, forgetPlayedPeople, getRun, getRunFacts, giveFilesToRun, isTryCase, type Kept, keepTries, listLeftTries, listOldTries, listTryWorlds, type RunRow, shareTryWorlds, startOfRun, type Store } from '../store/index.ts'
 import { OrderFailed, OrderLeft, type OrderInput, type OrderRunner } from '../studio-link/orders.ts'
 import { runStart } from '../triggers/starts.ts'
-import { aloneId, aloneStepId, asTried, draftDigest } from './draft.ts'
+import { aloneCallId, aloneId, aloneStepId, asTried, draftDigest } from './draft.ts'
 import { type Draft, writeWithDraft } from './drafts.ts'
 import { bringIn, type FetchKept, fileOfAnswer, FileNotTaken, type TryFiles, withPlaces } from './given-files.ts'
+import { CALL_PACKAGE, type CallToTry, isCallOf } from './of-connection.ts'
 import { TrySteps, type StepsOptions, shown } from './steps.ts'
 import { type TalkOptions, TryTalks } from './talk.ts'
 
@@ -63,6 +64,7 @@ export interface TriesOptions extends StepsOptions {
   approvals: StepsOptions['approvals'] & Pick<Approvals, 'decide'>
   questions: StepsOptions['questions'] & Pick<Questions, 'answer'> & Pick<PostgresQuestions, 'addFile'>
   files: TryFiles
+  releases: Pick<Releases, 'open'>
   clock: Clock
   harm?: TalkOptions['harm']
   /** The areas of the settings that are for tests, with the roles of their models. `chat`: people can talk with agents there. */
@@ -72,7 +74,32 @@ export interface TriesOptions extends StepsOptions {
   cancel(request: CancelRequest): Promise<boolean>
 }
 
-type TryOrder = Extract<StudioLinkOrder, { do: 'try' }>
+type StudioOrder = Extract<StudioLinkOrder, { do: 'try' }>
+/** What Studio orders, or one call that a person tries on the page of a connection. */
+type TryOrder = Pick<StudioOrder, 'id' | 'area' | 'input'> & Partial<Omit<StudioOrder, 'start'>> & { start: StudioOrder['start'] | { call: Pick<CallToTry, 'kind' | 'id'> }; /** The person who tries it, when it is no made-up one. */ by?: string }
+
+/** One try of a ready connection. The same number once more is the same try. */
+export interface CallOrder {
+  id: string
+  area: string
+  call: CallToTry
+  input: JsonObject
+  /** Made-up ones, with a name and a text. */
+  files?: readonly StudioLinkFile[]
+  /** The person who tries it. It works in their name. */
+  by: string
+}
+/** How such a try stands. */
+export interface CallLook {
+  state: RunRow['state']
+  /** What the system gave, as the area lets a person see it. Null: nothing yet, or nothing at all. */
+  output: TryValue | null
+  problem: { code: string; message: string } | null
+  /** What a person has to say yes to before it goes out. Null: nothing now. */
+  asks: TryAsk | null
+  startedAt: string
+  endedAt: string | null
+}
 interface Begun {
   areaId: string
   runId: string
@@ -82,6 +109,8 @@ interface Begun {
   pins: Pins | undefined
 }
 
+/** Studio, for whom made-up people stand, or the person who tries a call. */
+type Starter = { kind: 'api' | 'person'; id: string }
 const STUDIO = { kind: 'api', id: 'studio' } as const
 const NOTHING: ObjectData = { type: 'object', properties: {} }
 /** What stands beside the steps in one message. */
@@ -177,12 +206,54 @@ export class Tries {
     return this.options.cancel({ areaId, runId, parentRunId: null, reason })
   }
 
+  // --- One call of a connection -------------------------------------------------------------------------------------------------------------
+
+  async start({ id, area, call: { archive, ...call }, input, files = [], by }: CallOrder): Promise<void> {
+    await this.begin({ id, area, start: { call }, input, files: [...files], by }, archive, () => Promise.resolve(null))
+  }
+
+  /** Null: this is no try of this connection. Whoever looks keeps it going, and `leftMs` after the last look it is ended. */
+  async look(areaId: string, connection: string, runId: string): Promise<CallLook | null> {
+    const there = await this.callOf(areaId, connection, runId)
+    if (!there) return null
+    const { store, clock } = this.options
+    await store.inArea(areaId, (tx) => keepTries(tx, [runId], new Date(clock.now().getTime() + this.times.leftMs)), 'tries.looked')
+    const { run, steps } = await there.steps.news()
+    const { state, output, error, createdAt, endedAt } = run
+    // the output of the workflow is that of its one step
+    const [step] = steps
+    return {
+      state, output: output === undefined ? null : (step?.output ?? null), problem: error && { code: error.code.slice(0, 100), message: error.message.slice(0, TRY_LIMITS.text) },
+      asks: step?.asks.find((one) => one.state === 'open') ?? null, startedAt: createdAt.toISOString(), endedAt: endedAt?.toISOString() ?? null,
+    }
+  }
+
+  /** What the person who tries it says to what it asks. Null: it is done, or this is no try of this connection (`isThere: false`). */
+  async say(areaId: string, connection: string, runId: string, what: TrySaid): Promise<{ isThere: boolean; problem: string | null }> {
+    const there = await this.callOf(areaId, connection, runId)
+    if (!there) return { isThere: false, problem: null }
+    await there.steps.news()
+    return { isThere: true, problem: await this.hear(there.begun, there.steps, new Map(), 1, what, () => Promise.resolve(null)) }
+  }
+
+  private async callOf(areaId: string, connection: string, runId: string): Promise<{ begun: Begun; steps: TrySteps } | null> {
+    const found = await this.options.store.inArea(areaId, async (tx) => {
+      const run = await getRun(tx, runId)
+      return run && run.package === CALL_PACKAGE && (await isTryCase(tx, run.caseId)) ? { run, digest: (await getRunFacts(tx, runId))!.release.digest } : null
+    }, 'tries.call')
+    if (!found) return null
+    const { run: { caseId, workflow }, digest } = found
+    const pkg = await this.options.releases.open(areaId, digest)
+    return isCallOf(pkg, connection) ? { begun: { areaId, runId, caseId, workflow, pkg, pins: undefined }, steps: new TrySteps(this.options, pkg, { areaId, runId, workflow }) } : null
+  }
+
   // --- Begin ------------------------------------------------------------------------------------------------------------------------------
 
   /** The run of this order: the one that is there, or a new one. */
   private async begin(order: TryOrder, archive: Uint8Array, fetch: FetchKept): Promise<Begun> {
     const { store, engine, clock, areas, content, rules } = this.options
-    const { id: runId, area: areaId, start, model, chat } = order
+    const { id: runId, area: areaId, start, model, chat, by } = order
+    const startedBy: Starter = by === undefined ? STUDIO : { kind: 'person', id: by }
     const area = areas.find(({ id }) => id === areaId)
     // `studio-link/orders.ts` has asked the same. A draft that nobody signed is worth a second look
     if (!area?.forTests) throw new OrderFailed('area_not_for_tests', `The area "${areaId}" is not marked for tests.`)
@@ -190,7 +261,7 @@ export class Tries {
     if (!opened.ok) throw new OrderFailed('package_refused', opened.message)
     const pkg = withChats(asTried(opened.model))
     if (chat && (!('agent' in start) || order.from || order.pins)) throw new OrderFailed('input_refused', 'A chat is one with an agent, and begins with a message.')
-    const workflow = 'agent' in start ? (chat ? chatWorkflowId : aloneId)(start.agent) : 'step' in start ? aloneStepId(start.step.workflow, start.step.step) : start.workflow
+    const workflow = 'call' in start ? aloneCallId(start.call.kind, start.call.id) : 'agent' in start ? (chat ? chatWorkflowId : aloneId)(start.agent) : 'step' in start ? aloneStepId(start.step.workflow, start.step.step) : start.workflow
 
     const { there, isTry } = await store.inArea(areaId, async (tx) => {
       const run = await getRun(tx, runId)
@@ -249,14 +320,14 @@ export class Tries {
       // the run has them already when the program stopped just after it was written down
       const { value: whole, ofRun } = there ? { value: (await store.load(areaId, there.input)) as JsonObject, ofRun: [] } : await bring(shape, first.input, order.files)
       const files = [...ofRun, ...(ofStep?.ofRun ?? [])]
-      const person = starterOf(pkg, workflow)
+      const person = by === undefined ? starterOf(pkg, workflow) : null
       const from = order.from && { runId: order.from.order, step: order.from.step, ...(ofStep && { input: ofStep.value }) }
       if (!there) {
         const kept = await store.keep(areaId, `runs/${runId}`, whole)
-        await this.write(begun, { draft, person, earlierCase: goesOn?.caseId, input: kept, files, at })
+        await this.write(begun, { draft, person, startedBy, earlierCase: goesOn?.caseId, input: kept, files, at })
       } else await store.inArea(areaId, (tx) => giveFilesToRun(tx, files, { runId, caseId }), 'tries.files')
       const input: RunStart = {
-        ...runStart({ areaId, runId, caseId, workflow, releaseDigest: draft.digest, startedBy: STUDIO, forPerson: person?.id ?? null, ...first, input: whole, createdAt: at }), trial: { ...trial, ...(from && { from }), ...(pins && { pins }) },
+        ...runStart({ areaId, runId, caseId, workflow, releaseDigest: draft.digest, startedBy, forPerson: by ?? person?.id ?? null, ...first, input: whole, createdAt: at }), trial: { ...trial, ...(from && { from }), ...(pins && { pins }) },
       }
       await engine.start({ runId, program: PROGRAM, input: input as unknown as Json })
       return begun
@@ -285,7 +356,7 @@ export class Tries {
   }
 
   /** The files of the draft, the case, the run and the people who answer for it, all at once. */
-  private async write({ areaId, runId, caseId, workflow, pkg }: Begun, { draft, person, earlierCase, input, files, at }: { draft: Draft; person: PlayedPerson | null; earlierCase: string | undefined; input: Kept; files: Array<{ id: string; field: string }>; at: Date }): Promise<void> {
+  private async write({ areaId, runId, caseId, workflow, pkg }: Begun, { draft, person, startedBy, earlierCase, input, files, at }: { draft: Draft; person: PlayedPerson | null; startedBy: Starter; earlierCase: string | undefined; input: Kept; files: Array<{ id: string; field: string }>; at: Date }): Promise<void> {
     const { budgets } = this.options
     const deadlineAt = new Date(at.getTime() + checkedWorkflow(pkg, workflow).deadlineMs)
     const name = pkg.manifest.name
@@ -294,7 +365,7 @@ export class Tries {
       // two programs that got the same order: the run is there already, and it is the same
       if (!(await addTryCase(tx, { package: name, workflow, key: `try ${runId}`, caseId, runId, until: new Date(at.getTime() + this.times.leftMs), at, fromTry: earlierCase }))) return
       if (earlierCase !== undefined) await shareTryWorlds(tx, { from: earlierCase, to: caseId })
-      await addRun(tx, { id: runId, caseId, releaseId, package: name, workflow, state: 'queued', startedBy: STUDIO, isTest: true, input, at, deadlineAt })
+      await addRun(tx, { id: runId, caseId, releaseId, package: name, workflow, state: 'queued', startedBy, isTest: true, input, at, deadlineAt })
       await giveFilesToRun(tx, files, { runId, caseId })
       // the person who tries it sits there: it does not wait in a line
       const may = await budgets?.enter(tx, { runId, pkg, other, workflow, personId: null, accessKey: null, at, until: deadlineAt }, { mayWait: false })
@@ -457,7 +528,7 @@ const whyNotPinned = (problem: PinProblem): string => {
 }
 
 const nameOf = (start: TryOrder['start']): string =>
-  'agent' in start ? `agent "${start.agent}"` : 'step' in start ? `step with code "${start.step.step}" in the workflow "${start.step.workflow}"` : `workflow "${start.workflow}"`
+  'call' in start ? `${start.call.kind} "${start.call.id}"` : 'agent' in start ? `agent "${start.agent}"` : 'step' in start ? `step with code "${start.step.step}" in the workflow "${start.step.workflow}"` : `workflow "${start.workflow}"`
 
 type Checked = (value: unknown, files: readonly StudioLinkFile[] | undefined, form: ObjectData, what: string) => Promise<Pick<RunStart, 'content'> & { input: JsonObject }>
 

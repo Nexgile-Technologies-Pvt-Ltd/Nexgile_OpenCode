@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'others' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'groups' | 'talks' | 'mails' | 'questions' | 'filetables' | 'scripts' | 'calculations' | 'sources' | 'written' | 'scores' | 'plans' | 'always' | 'computers'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'others' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'groups' | 'talks' | 'mails' | 'questions' | 'filetables' | 'scripts' | 'calculations' | 'sources' | 'written' | 'scores' | 'plans' | 'always' | 'computers' | 'workbenches'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -44,6 +44,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   scores: { title: 'Steps that work with scores', about: 'A step can decide with a score, put a list in order, or let an agent answer again until an answer is good enough ([Steps with scores](scores.md)). A score that nobody can give, or that nobody has measured, helps nobody.' },
   plans: { title: 'Steps that plan their own work', about: 'An agent can write a plan, let several workers do it, and put the results together ([Plan, share out, put together](plans.md)). The plan is free, and what a worker may do is not.' },
   computers: { title: 'Steps on a computer', about: 'An agent can work on a computer of its own, with a browser that opens only the sites of the step ([A computer for an agent](computer.md)). What it sends, buys, deletes or accepts, a person has seen first.' },
+  workbenches: { title: 'Agents with a workbench', about: 'An agent can have a computer of its own with a shell, a folder and named packages, in a sealed box that reaches only what the package and the area both name ([A workbench for an agent](workbench.md)).' },
   calculations: { title: 'Agents that calculate with code', about: 'Nobody has read a program that an agent writes. What it gives is a number of the agent, and no word of a rule or of a system ([Calculate with code](calculate.md)).' },
   sources: { title: 'Answers that rest on their sources', about: 'With `sources`, every sentence of an answer is held against what the agent has read ([Every sentence has a source](sources-of-answers.md)).' },
   written: { title: 'Files that a step writes', about: 'The places of a template are compared with the shape of the data that the step gives them. [The guide of the templates](written-files.md) says what stands between the braces.' },
@@ -222,13 +223,18 @@ export const CODES = codes({
   },
   JUDGE_SEES_NOTHING: {
     group: 'judges', severity: 'error',
-    says: 'A test names a judge that looks at a field which the output of the test does not have.',
+    says: 'A test names a judge that looks at a field which the output of the test does not have, or at calls, searches or earlier messages, and there are none.',
     why: 'There is nothing to judge, so the test could never have a result.',
   },
   JUDGE_PATTERN: {
     group: 'judges', severity: 'error',
     says: 'The pattern of a judge cannot be read.',
     why: 'The test could never have a result.',
+  },
+  JUDGE_SEVERITY: {
+    group: 'judges', severity: 'error',
+    says: 'A judge says how bad a result is that it never gives, or that is good.',
+    why: 'Nobody would ever hear of it: a critical finding would be shown as a small one, or not at all.',
   },
   ALIKE_PERSON: {
     group: 'groups', severity: 'error',
@@ -526,6 +532,16 @@ export const CODES = codes({
     says: 'A read for a decision searches in the documents of the package, or on the web.',
     why: 'For a decision, the owner of a document approves its version in the document system. The documents of a package and the pages of the web have no owner there, so the Runtime would refuse the read.',
   },
+  DOCUMENTS_UNDER_ONE_KEY: {
+    group: 'documents', severity: 'error',
+    says: 'A step puts several documents into a knowledge base, and all of them have the same key.',
+    why: 'The key says which document it is, and the next one with the same key replaces it. Only the last one would be there at the end.',
+  },
+  DOCUMENT_FIELD_NOT_PLAIN: {
+    group: 'documents', severity: 'error',
+    says: 'A field of a document that a step puts into a knowledge base is a value with fields of its own.',
+    why: 'A search compares only texts, numbers, days, and true or false, so the step would fail in each run.',
+  },
   PAGE_NOT_ALLOWED: {
     group: 'documents', severity: 'warning',
     says: 'A test begins with a page of the web on a site that the connection does not allow.',
@@ -698,6 +714,41 @@ export const CODES = codes({
     says: 'A step on a computer says who is asked before something is sent, and its agent may only read.',
     why: 'An agent with "mode: read" never sends anything, whoever would say yes. So the step does less than it seems to do.',
   },
+  WORKBENCH_SITE_UNKNOWN: {
+    group: 'workbenches', severity: 'error',
+    says: 'A workbench would reach a site that its connection does not allow.',
+    why: 'Only what stands in both places is reached, so every command that needs the site would fail.',
+  },
+  WORKBENCH_CAN_SEND: {
+    group: 'workbenches', severity: 'error',
+    says: 'An agent that may only read has a workbench that reaches sites.',
+    why: 'A command can send something to a site as well as load from it, and nobody can see from outside which of the two it does. So such an agent does more than read.',
+  },
+  WORKBENCH_WITH_HELPERS: {
+    group: 'workbenches', severity: 'error',
+    says: 'An agent with helpers would work in a step of the kind "workbench".',
+    why: 'Such a step has one agent and one folder. Nobody would ever ask the helpers.',
+  },
+  WORKBENCH_TWICE: {
+    group: 'workbenches', severity: 'error',
+    says: 'A step and its agent both say what the workbench is like.',
+    why: 'Only one of them can hold, and whoever reads the other one would believe something that is not so.',
+  },
+  WORKBENCH_NOT_THERE: {
+    group: 'workbenches', severity: 'error',
+    says: 'An agent has a workbench, and works where there is none.',
+    why: 'A workbench belongs to one agent in one step of a case. Where several work side by side, or where people talk with the agent, its commands would be refused in every run.',
+  },
+  PUSH_WITHOUT_REPOSITORY: {
+    group: 'workbenches', severity: 'error',
+    says: 'Something would push to a repository, where none lies on a workbench.',
+    why: 'What a push sends is made on a workbench, and the Runtime takes it from there. Without one, there is nothing to send, and the action would fail in every run.',
+  },
+  PUSH_WITHOUT_REQUEST: {
+    group: 'workbenches', severity: 'error',
+    says: 'An agent may send more commits to a pull request, and can open none.',
+    why: 'A push goes only to a branch for which a pull request is open, so that somebody has seen what goes out for the first time. Every push would be refused.',
+  },
   IMPROVES_AN_ACTION: {
     group: 'scores', severity: 'error',
     says: 'A step lets an agent answer several times, and this agent can change something in a business system.',
@@ -718,9 +769,14 @@ export const CODES = codes({
     says: 'A rule that scores answers gives no number in the field that is named, or a person decides it.',
     why: 'Nobody could say which answer is the best one.',
   },
+  JUDGE_REAL_WORK: {
+    group: 'judges', severity: 'error',
+    says: 'A judge says that it is for real work of a kind that it cannot judge.',
+    why: 'It would never have a result there, and whoever chooses it believes that the work is judged.',
+  },
   JUDGE_NOT_FOR_ANSWERS: {
     group: 'scores', severity: 'error',
-    says: 'A judge that scores the answers of a step needs something that is only there in a test.',
+    says: 'A judge that scores the answers of a step needs something that is only there in a test, or looks at how the work went.',
     why: 'It could not judge a single answer, so the step would fail each time.',
   },
   SCORES_OF_OTHER_CLASSES: {

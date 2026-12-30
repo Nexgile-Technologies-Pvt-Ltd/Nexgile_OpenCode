@@ -40,7 +40,7 @@ const has = (pattern: (name: string) => string) => (text: string, name: string):
 const named = has((name) => `(?:\\bcase |\\b\\w*[kK]ind["']?\\]?\\)? ?(?:===|!==|==|:|=) ?)(?:${quoted(name)}|${name}\\b)`)
 /** Or through `agentOfStep(step)`, for the steps that name an agent, `ownWorkflowOf(step)`, for the one that starts a workflow, and `BY_MODEL`, for those that ask a model. */
 const compared: Place['knows'] = (text, name) =>
-  named(text, name) || (['agent', 'improve', 'plan', 'computer'].includes(name) && /\bagentOfStep\(/.test(text)) || (name === 'workflow' && /\bownWorkflowOf\(/.test(text)) || (['agent', 'classify', 'rank', 'improve', 'plan'].includes(name) && /\bBY_MODEL\.has\(/.test(text))
+  named(text, name) || (['agent', 'improve', 'plan', 'computer', 'workbench'].includes(name) && /\bagentOfStep\(/.test(text)) || (name === 'workflow' && /\bownWorkflowOf\(/.test(text)) || (['agent', 'classify', 'rank', 'improve', 'plan'].includes(name) && /\bBY_MODEL\.has\(/.test(text))
 /** The name between the first line with `from` and the end of what begins there: `'wait'`, or `wait` as a key. */
 const inside = (from: string) => (text: string, name: string): boolean => {
   const begin = text.indexOf(from)
@@ -100,13 +100,13 @@ export const STEP_PLACES: readonly Place[] = [
     file: `${SPEC}/check/writes.ts`,
     what: 'What the step can change outside, and whether it holds back what comes after it: what is final needs a question first.',
     knows: compared,
-    nothing: { for: ['wait', 'data', 'script', 'write-file', 'code', 'remember', 'classify', 'rank', 'improve'], because: 'they change nothing that has a limit, and hold nothing back: an agent that may act is refused in a step that lets it try several times' },
+    nothing: { for: ['wait', 'data', 'script', 'write-file', 'code', 'remember', 'keep-in-knowledge', 'classify', 'rank', 'improve'], because: 'they change nothing that has a limit, and hold nothing back: an agent that may act is refused in a step that lets it try several times' },
   },
   {
     file: `${SPEC}/check/order.ts`,
     what: 'Whether the run can end in the step, so that nothing after it is ever done.',
     knows: compared,
-    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'each', 'wait', 'script', 'write-file', 'code', 'remember', 'classify', 'rank', 'improve', 'plan', 'computer'], because: 'the run can always go on behind them' },
+    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'each', 'wait', 'script', 'write-file', 'code', 'remember', 'keep-in-knowledge', 'classify', 'rank', 'improve', 'plan', 'computer', 'workbench'], because: 'the run can always go on behind them' },
   },
   {
     file: `${SPEC}/check/times.ts`,
@@ -118,13 +118,13 @@ export const STEP_PLACES: readonly Place[] = [
     file: `${SPEC}/check/titles.ts`,
     what: 'Texts of the step that people read, beside its title.',
     knows: compared,
-    nothing: { for: ['agent', 'read', 'rule', 'action', 'each', 'repeat', 'wait', 'data', 'script', 'write-file', 'code', 'remember', 'workflow', 'rank', 'improve', 'plan', 'computer', 'end'], because: 'people read only their title, and the texts for a model need not differ' },
+    nothing: { for: ['agent', 'read', 'rule', 'action', 'each', 'repeat', 'wait', 'data', 'script', 'write-file', 'code', 'remember', 'keep-in-knowledge', 'workflow', 'rank', 'improve', 'plan', 'computer', 'workbench', 'end'], because: 'people read only their title, and the texts for a model need not differ' },
   },
   {
     file: `${SPEC}/check/expressions.ts`,
     what: 'Names that only the steps inside of it know, such as `item`.',
     knows: compared,
-    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'wait', 'script', 'write-file', 'code', 'classify', 'improve', 'plan', 'computer', 'end'], because: 'the steps inside of them know what those outside know' },
+    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'wait', 'script', 'write-file', 'code', 'classify', 'improve', 'plan', 'computer', 'workbench', 'end'], because: 'the steps inside of them know what those outside know' },
   },
   {
     file: `${SPEC}/hints/half-written.ts`,
@@ -141,15 +141,15 @@ export const STEP_PLACES: readonly Place[] = [
   {
     file: `${SPEC}/forms/names.ts`,
     what: 'Which field of the step names an entry, so that its form offers the entries that are there.',
-    knows: has((name) => `steps\\\\\\.\\\\\\*\\\\\\.${{ 'write-file': 'template', improve: 'agent', plan: 'agent', computer: 'agent' }[name] ?? name}\\$`),
-    by: { 'write-file': 'template', improve: 'agent', plan: 'agent', computer: 'agent' },
-    nothing: { for: ['ask', 'choose', 'parallel', 'each', 'repeat', 'wait', 'data', 'code', 'remember', 'classify', 'rank', 'end'], because: 'they name no entry, or a connection or a model, whose field is known for every kind' },
+    knows: has((name) => `steps\\\\\\.\\\\\\*\\\\\\.${{ 'write-file': 'template', improve: 'agent', plan: 'agent', computer: 'agent', workbench: 'agent' }[name] ?? name}\\$`),
+    by: { 'write-file': 'template', improve: 'agent', plan: 'agent', computer: 'agent', workbench: 'agent' },
+    nothing: { for: ['ask', 'choose', 'parallel', 'each', 'repeat', 'wait', 'data', 'code', 'remember', 'keep-in-knowledge', 'classify', 'rank', 'end'], because: 'they name no entry, or a connection or a model, whose field is known for every kind' },
   },
   {
     file: `${SPEC}/edit/steps.ts`,
     what: 'The lists of steps that it holds, so that the canvas can put steps in and move them.',
     knows: or(inside('const INSIDE'), compared),
-    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'wait', 'data', 'script', 'write-file', 'code', 'remember', 'workflow', 'classify', 'rank', 'improve', 'plan', 'computer'], because: 'they hold no steps but those after a failure, as every kind does' },
+    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'wait', 'data', 'script', 'write-file', 'code', 'remember', 'keep-in-knowledge', 'workflow', 'classify', 'rank', 'improve', 'plan', 'computer', 'workbench'], because: 'they hold no steps but those after a failure, as every kind does' },
   },
   // --- What works with whole workflows ---
   {
@@ -163,13 +163,13 @@ export const STEP_PLACES: readonly Place[] = [
     file: `${SPEC}/changes/reach.ts`,
     what: 'Whether the step keeps later ones from being done, so that a change of it reaches them.',
     knows: compared,
-    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'data', 'script', 'write-file', 'code', 'remember', 'workflow', 'classify', 'rank', 'improve', 'plan', 'computer'], because: 'a change of them reaches those that take a value from them, as for every kind' },
+    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'data', 'script', 'write-file', 'code', 'remember', 'keep-in-knowledge', 'workflow', 'classify', 'rank', 'improve', 'plan', 'computer', 'workbench'], because: 'a change of them reaches those that take a value from them, as for every kind' },
   },
   {
     file: `${SPEC}/make-tests/coverage.ts`,
     what: 'Whether a test has come to the step, and which tests can be proposed for it.',
     knows: compared,
-    nothing: { for: ['read', 'ask', 'wait', 'data', 'script', 'write-file', 'code', 'remember', 'classify', 'rank'], because: 'whether a test comes to them follows from the steps around them' },
+    nothing: { for: ['read', 'ask', 'wait', 'data', 'script', 'write-file', 'code', 'remember', 'keep-in-knowledge', 'classify', 'rank'], because: 'whether a test comes to them follows from the steps around them' },
   },
   {
     file: `${SPEC}/one-agent/alone-in-case.ts`,
@@ -180,7 +180,7 @@ export const STEP_PLACES: readonly Place[] = [
     file: `${SPEC}/one-agent/at-work.ts`,
     what: 'Whether agents work in the step: a case shows who is at work.',
     knows: compared,
-    nothing: { for: ['read', 'rule', 'action', 'ask', 'choose', 'parallel', 'repeat', 'wait', 'data', 'script', 'write-file', 'code', 'remember', 'workflow', 'classify', 'rank', 'end'], because: `no agent works in them, and ${LOOKED_THROUGH}` },
+    nothing: { for: ['read', 'rule', 'action', 'ask', 'choose', 'parallel', 'repeat', 'wait', 'data', 'script', 'write-file', 'code', 'remember', 'keep-in-knowledge', 'workflow', 'classify', 'rank', 'end'], because: `no agent works in them, and ${LOOKED_THROUGH}` },
   },
   { file: `${SPEC}/step-shapes/index.ts`, what: 'The form of its `with`, and the shape of what it gives: for a run or a try that begins again at the step, and for the names of its values in Studio. The compiler asks for both.', knows: compared },
   { file: `${SPEC}/studio-link/pins.ts`, what: 'Whether a try can keep what it gives and go on without doing it: not when it changes something. The compiler asks for it.', knows: inside('const GIVES') },
@@ -194,7 +194,7 @@ export const STEP_PLACES: readonly Place[] = [
     file: `${SPEC}/scores/roles.ts`,
     what: 'The models that it asks by itself, by their names in `models.yaml`: an area that has none for them does not take the release.',
     knows: compared,
-    nothing: { for: ['read', 'rule', 'action', 'ask', 'choose', 'parallel', 'each', 'repeat', 'wait', 'data', 'script', 'write-file', 'code', 'remember', 'workflow', 'computer', 'end'], because: 'they ask no model, or only that of their agent' },
+    nothing: { for: ['read', 'rule', 'action', 'ask', 'choose', 'parallel', 'each', 'repeat', 'wait', 'data', 'script', 'write-file', 'code', 'remember', 'keep-in-knowledge', 'workflow', 'computer', 'workbench', 'end'], because: 'they ask no model, or only that of their agent' },
   },
   // --- The Runtime ---
   { file: `${RUNTIME}/interpreter/kinds.ts`, what: 'What the Runtime does for the step. What it does outside goes through the gateway.', knows: inside('const KINDS') },
@@ -208,32 +208,32 @@ export const STEP_PLACES: readonly Place[] = [
     file: `${RUNTIME}/interpreter/work.ts`,
     what: 'Whether the step does its steps more than once, and whether the run ends in it.',
     knows: compared,
-    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'wait', 'data', 'script', 'write-file', 'code', 'remember', 'workflow', 'classify', 'rank', 'improve', 'plan', 'computer'], because: 'they are done once, and the run goes on behind them' },
+    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'wait', 'data', 'script', 'write-file', 'code', 'remember', 'keep-in-knowledge', 'workflow', 'classify', 'rank', 'improve', 'plan', 'computer', 'workbench'], because: 'they are done once, and the run goes on behind them' },
   },
   {
     file: `${RUNTIME}/interpreter/repeat.ts`,
     what: 'What the step says by itself, without the steps inside of it: whether a run can go on from an earlier one behind it.',
     knows: compared,
-    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'wait', 'data', 'script', 'write-file', 'code', 'remember', 'classify', 'rank', 'improve', 'plan', 'computer'], because: 'they hold no steps but those after a failure, as every kind does' },
+    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'wait', 'data', 'script', 'write-file', 'code', 'remember', 'keep-in-knowledge', 'classify', 'rank', 'improve', 'plan', 'computer', 'workbench'], because: 'they hold no steps but those after a failure, as every kind does' },
   },
   { file: `${RUNTIME}/budgets/most.ts`, what: 'The most that it can cost, which is set aside when a run begins: its own budget, that of its agent, or that of the steps inside of it. The compiler asks for it.', knows: compared },
   {
     file: `${RUNTIME}/releases/check.ts`,
     what: 'In `NEEDS_FEATURE`, for a kind behind a switch: which part of the Runtime an area must have on before the release can work there.',
     knows: compared,
-    nothing: { for: ['read', 'rule', 'action', 'choose', 'parallel', 'each', 'repeat', 'wait', 'data', 'script', 'code', 'remember', 'workflow', 'classify', 'rank', 'improve', 'end'], because: 'they have no switch of their own, or what they name has it, such as the script of a step' },
+    nothing: { for: ['read', 'rule', 'action', 'choose', 'parallel', 'each', 'repeat', 'wait', 'data', 'script', 'code', 'remember', 'keep-in-knowledge', 'workflow', 'classify', 'rank', 'improve', 'end'], because: 'they have no switch of their own, or what they name has it, such as the script of a step' },
   },
   {
     file: `${RUNTIME}/interpreter/workflow-run.ts`,
     what: 'In `tookOf`, for a run that goes on from an earlier one: whether the step is done once more in any case.',
     knows: has((name) => `\\[(?:'[\\w-]+', )*${quoted(name)}(?:, '[\\w-]+')*\\]\\.includes\\(step\\.kind\\)`),
-    nothing: { for: ['agent', 'rule', 'action', 'ask', 'each', 'repeat', 'wait', 'script', 'write-file', 'code', 'remember', 'workflow', 'classify', 'rank', 'improve', 'plan', 'computer', 'end'], because: 'a loop is known by `isLoop`, a look at what is kept is done once more, and the others are taken over when their values are the same' },
+    nothing: { for: ['agent', 'rule', 'action', 'ask', 'each', 'repeat', 'wait', 'script', 'write-file', 'code', 'remember', 'keep-in-knowledge', 'workflow', 'classify', 'rank', 'improve', 'plan', 'computer', 'workbench', 'end'], because: 'a loop is known by `isLoop`, a look at what is kept is done once more, and the others are taken over when their values are the same' },
   },
   {
     file: `${RUNTIME}/store/events.ts`,
     what: 'Whether something that nobody can do twice has happened when the step is over, so that a run that goes on begins behind it.',
     knows: has((name) => `details->>'kind' in \\((?:'[\\w-]+', )*'${name}'`),
-    nothing: { for: ['agent', 'read', 'rule', 'choose', 'parallel', 'each', 'repeat', 'data', 'script', 'write-file', 'classify', 'rank', 'improve', 'plan', 'computer', 'end'], because: 'what they rest on or do has an event of its own' },
+    nothing: { for: ['agent', 'read', 'rule', 'choose', 'parallel', 'each', 'repeat', 'data', 'script', 'write-file', 'classify', 'rank', 'improve', 'plan', 'computer', 'workbench', 'end'], because: 'what they rest on or do has an event of its own' },
   },
   {
     file: `${RUNTIME}/telemetry/decision-page.ts`,
@@ -250,7 +250,7 @@ export const STEP_PLACES: readonly Place[] = [
     file: `${RUNTIME}/tries/steps.ts`,
     what: 'What a person who tries a draft can do while the step waits.',
     knows: has((name) => `step\\?\\.kind [!=]== ${quoted(name)}`),
-    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'each', 'repeat', 'data', 'script', 'write-file', 'code', 'remember', 'classify', 'rank', 'improve', 'plan', 'computer', 'end'], because: 'they wait for nobody, or for a question or an approval, which is shown for every kind' },
+    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'each', 'repeat', 'data', 'script', 'write-file', 'code', 'remember', 'keep-in-knowledge', 'classify', 'rank', 'improve', 'plan', 'computer', 'workbench', 'end'], because: 'they wait for nobody, or for a question or an approval, which is shown for every kind' },
   },
   {
     file: `${RUNTIME}/case-tests/build.ts`,
@@ -266,7 +266,7 @@ export const STEP_PLACES: readonly Place[] = [
     file: 'apps/agent-runtime/src/runs/package-names.ts',
     what: 'The names of the steps that it holds, and of the classes between which it decides.',
     knows: compared,
-    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'wait', 'data', 'script', 'write-file', 'code', 'remember', 'workflow', 'rank', 'improve', 'computer', 'end'], because: 'they hold no steps but those after a failure, as every kind does' },
+    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'wait', 'data', 'script', 'write-file', 'code', 'remember', 'keep-in-knowledge', 'workflow', 'rank', 'improve', 'computer', 'workbench', 'end'], because: 'they hold no steps but those after a failure, as every kind does' },
   },
   {
     file: 'apps/agent-runtime/src/agents/personal-data.ts',
@@ -279,19 +279,19 @@ export const STEP_PLACES: readonly Place[] = [
     file: 'apps/agent-console/src/runs/story.ts',
     what: 'How the story of a case tells the step: in a line of its own, by another event, or as a group.',
     knows: or(compared, inside('const TOLD_BY_OTHERS')),
-    nothing: { for: ['agent', 'wait', 'data', 'script', 'code', 'remember', 'workflow', 'classify', 'rank', 'improve', 'plan', 'computer', 'end'], because: 'they have a line of their own, with their title' },
+    nothing: { for: ['agent', 'wait', 'data', 'script', 'code', 'remember', 'keep-in-knowledge', 'workflow', 'classify', 'rank', 'improve', 'plan', 'computer', 'workbench', 'end'], because: 'they have a line of their own, with their title' },
   },
   {
     file: 'apps/agent-console/src/runs/run-index.ts',
     what: 'Whether the step is done more than once: its rounds are counted.',
     knows: or(compared, inside('const LOOPS')),
-    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'wait', 'data', 'script', 'write-file', 'code', 'remember', 'workflow', 'classify', 'rank', 'improve', 'plan', 'computer', 'end'], because: 'they are done once' },
+    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'wait', 'data', 'script', 'write-file', 'code', 'remember', 'keep-in-knowledge', 'workflow', 'classify', 'rank', 'improve', 'plan', 'computer', 'workbench', 'end'], because: 'they are done once' },
   },
   {
     file: 'apps/agent-console/src/runs/picture/run-times.ts',
     what: 'Whether its time is time of waiting: the picture of the times shows where the work is slow, and not where a person thinks.',
     knows: or(compared, inside('const WAITS')),
-    nothing: { for: ['agent', 'read', 'rule', 'action', 'choose', 'parallel', 'each', 'repeat', 'data', 'script', 'write-file', 'code', 'remember', 'workflow', 'classify', 'rank', 'improve', 'plan', 'computer', 'end'], because: 'their time is time at work, but for an approval, which is known for every kind' },
+    nothing: { for: ['agent', 'read', 'rule', 'action', 'choose', 'parallel', 'each', 'repeat', 'data', 'script', 'write-file', 'code', 'remember', 'workflow', 'classify', 'rank', 'improve', 'plan', 'computer', 'workbench', 'end'], because: 'their time is time at work, but for an approval, which is known for every kind' },
   },
   // --- Both kits ---
   { file: 'packages/adk/src/kit/workflow.ts', what: 'A method that writes the step, with types for what it gives, a sentence and an example.', knows: has((name) => `^  ${asMethod(name)}[<(]`) },
@@ -307,13 +307,13 @@ export const STEP_PLACES: readonly Place[] = [
     file: 'apps/web/src/studio/edit/new-things.ts',
     what: 'What a new one begins with.',
     knows: or(inside('const INSIDE'), has((name) => `newStep\\(${quoted(name)}`)),
-    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'wait', 'data', 'write-file', 'code', 'remember', 'workflow', 'classify', 'rank', 'improve', 'plan', 'computer', 'end'], because: 'a new one begins with its title, and the form asks for the rest' },
+    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'wait', 'data', 'write-file', 'code', 'remember', 'keep-in-knowledge', 'workflow', 'classify', 'rank', 'improve', 'plan', 'computer', 'workbench', 'end'], because: 'a new one begins with its title, and the form asks for the rest' },
   },
   {
     file: 'apps/web/src/studio/try/standing.ts',
     what: 'Where a try stands on the canvas while it is in this step.',
     knows: compared,
-    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'wait', 'data', 'script', 'write-file', 'code', 'remember', 'classify', 'rank', 'improve', 'plan', 'computer', 'end'], because: 'a try stands at the step itself' },
+    nothing: { for: ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'wait', 'data', 'script', 'write-file', 'code', 'remember', 'keep-in-knowledge', 'classify', 'rank', 'improve', 'plan', 'computer', 'workbench', 'end'], because: 'a try stands at the step itself' },
   },
   { file: 'packages/shared/src/i18n/locales/en.json', what: 'The words: `studio.canvas.kind`, `studio.canvas.about` and `studio.changes.word.step`, each with the kind behind it.', knows: words('studio.canvas.kind', 'studio.canvas.about', 'studio.changes.word.step') },
   { file: 'apps/web/e2e/studio/code.e2e.ts', what: 'A line in `EACH_KIND`: the step is changed on the canvas and in the code, and both show the same.', knows: has((name) => `^  \\[${quoted(name)}, `) },
@@ -382,7 +382,7 @@ export const CONNECTION_PLACES: readonly Place[] = [
     file: 'apps/agent-runtime/src/package-tests/systems.ts',
     what: 'Which request a test means when it orders a fault for one read or action.',
     knows: has((name) => `kind === ${quoted(name)} && typeof call\\.`),
-    nothing: { for: ['mcp', 'a2a', 'sql', 'sharepoint', 'web', 'sftp', 'worker', 'documents', 'tables', 'knowledge'], because: 'a fault can be ordered for all of it, and not for one call, or for none of it' },
+    nothing: { for: ['git', 'mcp', 'a2a', 'sql', 'sharepoint', 'web', 'sftp', 'worker', 'documents', 'tables', 'knowledge'], because: 'a fault can be ordered for all of it, and not for one call, or for none of it' },
   },
   {
     file: 'apps/agent-runtime/src/package-tests/bench.ts',

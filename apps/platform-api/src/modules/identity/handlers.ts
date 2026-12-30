@@ -304,6 +304,7 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
           memberships,
           productFlags,
           currentOrgId,
+          ...(me.emailVerified && me.email && config.operators.includes(me.email.toLowerCase()) && { operates: true as const }),
         }
       },
     },

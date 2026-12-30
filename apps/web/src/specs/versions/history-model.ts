@@ -122,6 +122,15 @@ export function authorNames(version: Pick<DocumentVersionSummary, 'authors'>, t:
   return version.authors.map((a) => a.name ?? t('specs.versions.someone'))
 }
 
+/**
+ * BIG-2: who took a page over that the agent wrote; null for every other version. Only the version that a page began with has no revision,
+ * and only a page that arrived with the agent's text names the agent in it.
+ */
+export function takenOverBy(version: Pick<DocumentVersionSummary, 'revision' | 'createdBy' | 'createdByName' | 'sources'>, t: Translate): string | null {
+  if (version.revision !== null || version.createdBy === null || !version.sources.includes('agent')) return null
+  return version.createdByName ?? t('specs.versions.someone')
+}
+
 /** Two letters for an avatar ("Ana Lima" → "AL"). */
 export function initialsOf(name: string): string {
   const words = wordsForInitials(name)

@@ -230,6 +230,32 @@ describe('a value that a rule has no more', () => {
   })
 })
 
+describe('beside the panel of a changed value (SOU-3)', () => {
+  test('a value whose places are in the panel is no card of the page; the home names it, and after taking it back the card is there', async () => {
+    const real = w.deps.flags.isEnabled.bind(w.deps.flags)
+    const { p, reminders } = await world()
+    await write(reminders, changed())
+    const id = Bun.randomUUIDv7()
+    const now = new Date(w.clock.now)
+    await w.t.admin`insert into value_changes (id, org_id, project_id, kind, was, now, change_key, facts, document_id, origins, how, decided_by, decided_at, state, meaning, more, created_at, updated_at)
+      values (${id}, ${A}, ${p}, 'value', 'two weeks', '21 days', ${id}, '{}'::jsonb, ${reminders}, '[]'::jsonb, 'typed', ${P.mia.userId}, ${now}, 'open', 'said', 0, ${now}, ${now})`
+    expect(await elsewhere(reminders)).toBeDefined()
+    try {
+      w.deps.flags.isEnabled = ((key: string, ctx: never) => key === 'specs.full_depth' || real(key as never, ctx)) as typeof w.deps.flags.isEnabled
+      expect(await elsewhere(reminders)).toBeUndefined()
+      const waits = ProjectWaitList.parse((await w.call(P.mia, 'GET', `/api/v1/orgs/${A}/spec-projects/${p}/waits`)).body)
+      expect(waits.items.filter((i) => i.kind === 'page_alert' && i.alert === 'value_elsewhere')).toMatchObject([{ count: 3 }])
+      // another value of the page is no part of it
+      await w.t.admin`update value_changes set now = '28 days' where id = ${id}`
+      expect(await elsewhere(reminders)).toMatchObject({ was: '14 days', now: '21 days' })
+      await w.t.admin`update value_changes set now = '21 days', state = 'back' where id = ${id}`
+      expect(await elsewhere(reminders)).toMatchObject({ count: 3 })
+    } finally {
+      w.deps.flags.isEnabled = real
+    }
+  })
+})
+
 describe('what the code still does', () => {
   test('a rule keeps what it said when its code was read, through a second change and back', async () => {
     const { reminders } = await world()

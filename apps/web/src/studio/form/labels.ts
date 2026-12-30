@@ -25,8 +25,8 @@ function around(part: PartName, path: StepPath): string[] {
 /** `kind`: the word that says which form the group around it has, such as "wait" for a step that waits. */
 export function fieldWord(t: TFunction, part: PartName, path: StepPath, kind?: string): string {
   const name = String(path.at(-1))
-  const [parent = part] = around(part, path)
-  for (const key of [...(kind === undefined ? [] : [`${kind}_${name}`]), `${parent}_${name}`, name]) {
+  const [parent = part, outer = part] = around(part, path)
+  for (const key of [...(kind === undefined ? [] : [`${kind}_${name}`]), `${outer}_${parent}_${name}`, `${parent}_${name}`, name]) {
     const word = said(t, `studio.form.label.${key}`)
     if (word) return word
   }
@@ -39,13 +39,16 @@ const wordOf = (t: TFunction, key: string): string | null => capital(said(t, key
 
 /** The words of STU-7 that say the same, by the name of the field. */
 const SAID_ALREADY: Readonly<Record<string, string>> = {
-  access: 'access', answer: 'answer', asks_back: 'asksBack', call_by: 'searchBy', change: 'change', connections_kind: 'connection', database: 'database', direction: 'direction', effect: 'effect', errors: 'errors', fault: 'fault', fits: 'fits', format: 'format', from_person: 'ofPerson', history_older: 'older', is: 'is',
-  approvals: 'wishApprovals', browser_sign_in: 'signIn', many: 'many', mode: 'mode', person: 'person', proof: 'proof', sent_as: 'sentAs', state: 'state', steps_state: 'end', expect_state: 'end', then: 'failure', as: 'written', when_missed: 'missed', call_as: 'sentFile',
+  access: 'access', answer: 'answer', asks_back: 'asksBack', call_by: 'searchBy', change: 'change', connections_kind: 'connection', database: 'database', direction: 'direction', effect: 'effect', errors: 'errors', fault: 'fault', fits: 'fits', format: 'format', image: 'image', from_person: 'ofPerson', history_older: 'older', is: 'is',
+  git: 'git', approvals: 'wishApprovals', browser_sign_in: 'signIn', many: 'many', mode: 'mode', safe_again: 'safeAgain', person: 'person', proof: 'proof', sent_as: 'sentAs', state: 'state', steps_state: 'end', expect_state: 'end', then: 'failure', as: 'written', when_missed: 'missed', call_as: 'sentFile',
   data_then: 'textRule', own_then: 'textRule', topics_then: 'textRule', harm_then: 'textRule',
+  only_topics_sure: 'sureness', only_topics_several: 'severalTopics', only_topics_then: 'fitThen', only_topics_away: 'fitAway', sense_then: 'fitThen',
 }
 
 /** What a package asks of texts (SAF-1): the words of the page about the content rules. */
 function contentWord(t: TFunction, path: StepPath, value: string | number): string | null {
+  // what a judge looks for, by a program (EVA-1): the same kinds
+  if (path.at(-2) === 'only' && path.includes('check')) return wordOf(t, `studio.unit.contentKind.${value}`)
   if (path[0] !== 'content_rules') return null
   const isHarm = path[1] === 'harm'
   if (path.at(-1) === 'level') return wordOf(t, `studio.contentRules.harm.level.${value}`)
@@ -60,7 +63,7 @@ export function choiceWord(t: TFunction, part: PartName, path: StepPath, value: 
   if (typeof value === 'boolean') return wordOf(t, `studio.form.choice.${name}_${String(value)}`) ?? t(value ? 'studio.form.yes' : 'studio.form.no')
   if (typeof value !== 'string' && typeof value !== 'number') return String(value)
   // an entry of a list of words: the list has the name
-  if (typeof path.at(-1) === 'number') return wordOf(t, `studio.form.choice.${parent}_${value}`) ?? contentWord(t, path, value) ?? String(value)
+  if (typeof path.at(-1) === 'number') return wordOf(t, `studio.form.choice.${parent}_${value}`) ?? contentWord(t, path, value) ?? (parent === 'hide' ? wordOf(t, `studio.unit.contentKind.${value}`) : null) ?? String(value)
   if (name === 'level') return contentWord(t, path, value) ?? String(value)
   if (name === 'language' && !isScriptLanguage(value)) return formatLanguageName(String(value))
   if (name === 'ready') return READY.find(({ id }) => id === value)?.title ?? String(value)

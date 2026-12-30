@@ -891,6 +891,10 @@ describe("docker-egress.ts's gatewayEnv and runnerProxyEnv (shared by the Docker
     ])
     expect(dockerEgress.gatewayEnv({ workspaceId: 'w1', env: { NEXGILE_ENV: 'staging', NEXGILE_EGRESS_PRIVATE_ALLOW: 'test-git.internal:443' } }).at(-1)).toEqual(['NEXGILE_EGRESS_PRIVATE_ALLOW', 'test-git.internal:443'])
     expect(dockerEgress.gatewayEnv({ workspaceId: 'w1', env: { NEXGILE_ENV: 'production', NEXGILE_EGRESS_ONLY_LISTED: '1' } }).at(-1)).toEqual(['NEXGILE_EGRESS_ONLY_LISTED', '1'])
+    expect(dockerEgress.gatewayEnv({ workspaceId: 'w1', env: { NEXGILE_ENV: 'production', NEXGILE_EGRESS_ONLY_LISTED: '1', NEXGILE_EGRESS_LIST_URL: 'https://app.example.test/list', NEXGILE_EGRESS_LIST_KEY: 'k' } }).slice(-2)).toEqual([
+      ['NEXGILE_EGRESS_LIST_URL', 'https://app.example.test/list'],
+      ['NEXGILE_EGRESS_LIST_KEY', 'k'],
+    ])
     expect(() => dockerEgress.gatewayEnv({ workspaceId: 'w1', env: {} })).toThrow(/would run as development/)
     expect(() => dockerEgress.gatewayEnv({ workspaceId: 'w1', env: { NEXGILE_ENV: 'prod' } })).toThrow(dockerEgress.DockerEgressError)
     expect(() => dockerEgress.gatewayEnv({ workspaceId: 'bad id', env: { NEXGILE_ENV: 'test' } })).toThrow(/an id/)

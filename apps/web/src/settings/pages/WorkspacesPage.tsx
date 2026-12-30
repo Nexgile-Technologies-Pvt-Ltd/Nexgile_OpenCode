@@ -29,7 +29,8 @@ import { activityTime, canCreateWorkspace, newWorkspacePath } from '../../cloud/
 import { agentsProblem } from '../../cloud/agents/agents-errors'
 import { DeleteWorkspaceDialog } from '../../cloud/agents/DeleteWorkspaceDialog'
 import { relativeTime } from '../../cloud/agents/relative-time'
-import { isPassingState, shownState, WORKSPACE_STATE_KEYS, workspaceErrorKey, workspaceReasonKey } from '../../cloud/agents/state-labels'
+import { placeWords, waitsAt } from '../../cloud/line/line-words'
+import { isInLine, isPassing, shownState, stateKeyOf, workspaceErrorKey, workspaceReasonKey } from '../../cloud/agents/state-labels'
 import { WorkspaceSettingsDialog } from '../../cloud/agents/WorkspaceSettingsDialog'
 import { POLL_FAST_MS, useWorkspaces } from '../../cloud/agents/workspaces-store'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -276,7 +277,7 @@ function InteractiveWorkspaces({ onProblem, onOpen }: ListProps) {
 function useFollowPassing(orgId: string, items: readonly Workspace[], changes: RowChanges) {
   const latest = useRef(changes)
   latest.current = changes
-  const passing = items.filter(ws => isPassingState(shownState(ws))).map(ws => ws.id).join(',')
+  const passing = items.filter(isPassing).map(ws => ws.id).join(',')
   useEffect(() => {
     if (passing === '') return
     const read = (workspaceId: string) => platform.call('workspaces.get', { params: { orgId, workspaceId } }).then(
@@ -321,16 +322,18 @@ function AgentWorkspaces({ kind, onProblem, onOpen }: ListProps & { kind: AgentK
 }
 
 function StateCell({ ws }: { ws: Workspace }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const state = shownState(ws)
-  const tone = state === 'running' ? 'bg-success-tint text-success' : state === 'failed' ? 'bg-destructive-tint text-destructive' : state === 'stopped' || state === 'deleted' ? 'bg-fill-selected text-secondary' : 'bg-accent-tint text-accent'
-  const reason = state === 'failed' ? workspaceErrorKey(ws.stateReason) : workspaceReasonKey(state, ws.stateReason, ws.owner)
+  const waits = isInLine(ws)
+  const tone = waits ? 'bg-info-tint text-foreground' : state === 'running' ? 'bg-success-tint text-success' : state === 'failed' ? 'bg-destructive-tint text-destructive' : state === 'stopped' || state === 'deleted' ? 'bg-fill-selected text-secondary' : 'bg-accent-tint text-accent'
+  const reason = waits ? null : state === 'failed' ? workspaceErrorKey(ws.stateReason) : workspaceReasonKey(state, ws.stateReason, ws.owner)
   return (
     <div className="flex flex-col gap-0.5">
-      <span className={`inline-flex w-fit items-center gap-1.5 rounded-full px-2 py-1 text-caption font-medium ${tone}`} data-state={state}>
+      <span className={`inline-flex w-fit items-center gap-1.5 rounded-full px-2 py-1 text-caption font-medium ${tone}`} data-state={waits ? 'in-line' : state}>
         <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
-        {t(WORKSPACE_STATE_KEYS[state])}
+        {t(stateKeyOf(ws))}
       </span>
+      {waits && <span className="text-caption text-secondary" data-line-place={ws.line!.place}>{placeWords(waitsAt(ws.line!), t, i18n.language)}</span>}
       {reason && <span className="max-w-40 text-caption text-secondary">{t(reason)}</span>}
     </div>
   )
@@ -458,7 +461,7 @@ function WorkspacesTable({ name, caption, snapshot, emptyText, changes, onRetry,
               key={control}
               className={`min-h-8 !px-2.5 !py-1 !text-label-sm ${control === 'delete' ? '!text-destructive hover:!bg-destructive-tint' : ''}`}
               disabled={stopping === ws.id}
-              aria-label={t(CONTROL_KEYS[control].of, { name: workspaceTitle(ws) })}
+              aria-label={t(control === 'stop' && isInLine(ws) ? 'cloud.line.outOf' : CONTROL_KEYS[control].of, { name: workspaceTitle(ws) })}
               data-workspace-control={control}
               onClick={() => {
                 if (control === 'stop') void stop(ws)
@@ -466,7 +469,7 @@ function WorkspacesTable({ name, caption, snapshot, emptyText, changes, onRetry,
                 else onOpen({ kind: control, ws }, changes)
               }}
             >
-              {t(CONTROL_KEYS[control].label)}
+              {t(control === 'stop' && isInLine(ws) ? 'cloud.line.outShort' : CONTROL_KEYS[control].label)}
             </SecondaryButton>
           ))}
         </div>
@@ -489,7 +492,7 @@ function WorkspacesTable({ name, caption, snapshot, emptyText, changes, onRetry,
       columns={columns}
       snapshot={snapshot}
       rowKey={ws => ws.id}
-      rowLabel={ws => `${workspaceTitle(ws)}, ${t(WORKSPACE_STATE_KEYS[shownState(ws)])}, ${owner(ws)}`}
+      rowLabel={ws => `${workspaceTitle(ws)}, ${t(stateKeyOf(ws))}, ${owner(ws)}`}
       emptyText={<ListEmpty icon={FolderGit2} title={emptyText} />}
       onLoadMore={onLoadMore}
       onRetry={onRetry}

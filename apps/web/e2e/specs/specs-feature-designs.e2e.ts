@@ -328,11 +328,12 @@ test('MAP-4: how features work inside: all of them with their state; chosen alre
     await editor.emulateMedia({ colorScheme: scheme })
     await openList(editor, team, shop)
     if (zoom === 2) await editor.addStyleTag({ content: 'html { font-size: 200% !important }' })
-    expect([size.width, await sideways(editor)]).toEqual([size.width, []])
+    // the bar of the page measures its buttons again with the next picture
+    await expect.poll(() => sideways(editor), String(size.width)).toEqual([])
     expect([size.width, await cut(editor)]).toEqual([size.width, []])
     await expectNoSeriousViolations(editor, { include: '[data-settings-dialog="feature-designs"]' })
     await openFeature(editor, team, shop, 'long-name')
-    expect([size.width, await sideways(editor)]).toEqual([size.width, []])
+    await expect.poll(() => sideways(editor), String(size.width)).toEqual([])
     expect([size.width, await cut(editor)]).toEqual([size.width, []])
     await expectNoSeriousViolations(editor, { include: '[data-feature-design]' })
   }

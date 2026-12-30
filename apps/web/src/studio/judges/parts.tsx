@@ -78,3 +78,19 @@ export function Segments<T extends string>({ label, value, options, onChange, na
     </div>
   )
 }
+
+/** What a list shows, one of a few. The one that is chosen says so to everybody. */
+export function Chips<T extends string>({ label, value, options, onChange, name }: { label: string; value: T; options: ReadonlyArray<readonly [value: T, words: string]>; onChange(value: T): void; name: string }) {
+  return (
+    <div role="group" aria-label={label} className="flex min-w-0 flex-wrap gap-2" data-chips={name}>
+      {options.map(([one, words]) => (
+        <button
+          key={one} type="button" aria-pressed={one === value} onClick={() => { if (one !== value) onChange(one) }} data-chip={one}
+          className={`inline-flex min-h-8 items-center rounded-full border px-3 py-1 text-label-sm font-medium outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent max-sm:min-h-10 ${one === value ? 'border-accent bg-accent-tint text-accent' : 'border-border bg-raised'}`}
+        >
+          {words}
+        </button>
+      ))}
+    </div>
+  )
+}

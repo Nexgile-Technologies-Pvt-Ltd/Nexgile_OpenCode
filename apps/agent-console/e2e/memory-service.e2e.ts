@@ -8,14 +8,19 @@ import { heardOn, listen } from './support/heard.ts'
 const main = (page: Page) => page.getByRole('main')
 const unique = (name: string): string => `${name}-${crypto.randomUUID().slice(0, 8)}`
 const hears = (page: Page, text: string) => expect.poll(async () => (await heardOn(page)).filter(({ by }) => by === 'voice').map((one) => one.text)).toContain(text)
-const card = (page: Page, name = 'Where memory is kept') => main(page).getByRole('region', { name })
+const card = (page: Page, name = 'How it is now') => main(page).getByRole('region', { name })
+/** What one service does, and the button that connects it. */
+const service = (page: Page, name = 'Mem0') => main(page).getByRole('region', { name })
+const connectButton = (page: Page) => service(page).getByRole('button', { name: 'Connect: Mem0' })
+/** The page about it, with Mem0 open. */
+const WHERE = 'memory/where?service=mem0'
 const dialog = (page: Page) => page.getByRole('dialog')
 /** The page takes no press within 0.7 s after it has changed, because that one was meant for what stood there before. */
 const settled = (page: Page) => page.waitForTimeout(750)
 const ADMINISTRATOR = ['administrator', 'operator']
 const REASON = 'The group has a contract with them.'
 
-async function open(bench: Bench, context: BrowserContext, area: string, { path = 'memory', roles = ADMINISTRATOR, name = 'Adam', ...more }: { path?: string; roles?: string[]; name?: string; email?: string } = {}): Promise<Page> {
+async function open(bench: Bench, context: BrowserContext, area: string, { path = WHERE, roles = ADMINISTRATOR, name = 'Adam', ...more }: { path?: string; roles?: string[]; name?: string; email?: string } = {}): Promise<Page> {
   await bench.signInAs(context, name, { [area]: roles }, more)
   const page = await context.newPage()
   await page.goto(`${bench.address}/areas/${area}/${path}`)
@@ -33,7 +38,7 @@ async function fill(bench: Bench, page: Page, key = 'm0-first', reason = REASON)
 }
 async function connect(bench: Bench, page: Page): Promise<void> {
   await settled(page)
-  await card(page).getByRole('button', { name: 'Connect' }).click()
+  await connectButton(page).click()
   await fill(bench, page)
   await dialog(page).getByRole('button', { name: 'Try it and connect' }).click()
   await expect(dialog(page)).toHaveCount(0, { timeout: 30_000 })
@@ -59,9 +64,12 @@ test('an administrator connects a service with the keyboard alone, the card says
   await expect(card(page).getByRole('listitem').first()).toHaveText(/^Database of this Runtime\s*Used now$/)
   await expect(card(page)).toContainText('With an outside service, texts leave your network. An administrator has to say yes to that.')
   await expectAccessible(page)
+  // what it does and what the Runtime does in its place stands there before anybody says yes
+  await expect(service(page).getByRole('row', { name: /Hold for a legal case/ })).toHaveText(/no.*we do it/)
+  await expect(service(page)).toContainText('Not connected')
 
   await settled(page)
-  await card(page).getByRole('button', { name: 'Connect' }).focus()
+  await connectButton(page).focus()
   await page.keyboard.press('Enter')
   await expect(dialog(page)).toContainText('Then the 3 entries of this area go there')
   await expect(dialog(page)).toContainText('Nexgile has tried this with a made-up service, and not with a real account yet.')
@@ -118,6 +126,7 @@ test('an administrator connects a service with the keyboard alone, the card says
     const seen = await open(bench, other, area, { roles, name: 'Olga' })
     await expect(card(seen)).toContainText(`“${REASON}”`)
     await expect(card(seen).getByRole('button')).toHaveCount(0)
+    await expect(service(seen).getByRole('button')).toHaveCount(0)
     await other.close()
   }
   // and whom an entry is about learns where it is
@@ -136,7 +145,7 @@ test('an administrator connects a service with the keyboard alone, the card says
   await page.goto(`${bench.address}/areas/${area}/changes`)
   await expect(main(page)).toContainText('Memory service “mem0”')
   await expect(main(page)).not.toContainText('m0-first')
-  await page.goto(`${bench.address}/areas/${area}/memory`)
+  await page.goto(`${bench.address}/areas/${area}/${WHERE}`)
 
   // another key of the same account, and one of another account
   await settled(page)
@@ -153,10 +162,17 @@ test('an administrator connects a service with the keyboard alone, the card says
   await hears(page, 'Agents read from the database of this Runtime again.')
   await expect(card(page).getByRole('listitem').first()).toHaveText(/^Database of this Runtime\s*Used now$/)
   await expect(card(page)).toContainText(/Mem0 was left on .*, and has deleted everything of this area\./, { timeout: 30_000 })
-  await expect(card(page).getByRole('button', { name: 'Connect' })).toBeVisible()
+  await expect(connectButton(page)).toBeVisible()
   expect(await outside(bench, mark)).toEqual([])
+  // the list of the memory says it in short, and leads there
+  await page.getByRole('main').getByRole('link', { name: '← Memory' }).click()
   await expect(main(page)).toContainText(number)
+  const short = card(page, 'Where memory is kept')
+  await expect(short.getByRole('listitem').first()).toHaveText(/^Database of this Runtime\s*Used now$/)
+  await expect(short.getByRole('button')).toHaveCount(0)
   await expectAccessible(page)
+  await short.getByRole('link', { name: 'Where memories lie' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Where memories lie' })).toBeFocused()
 })
 
 test('what somebody changes or deletes there is said on the card, and an administrator writes it there again or deletes it here too', async ({ context, bench, browser }) => {
@@ -239,7 +255,7 @@ test('a service that is away: the card says since when, agents go on, and an adm
     await page.goto(`${bench.address}/areas/${area}/memory?search=${mark}`)
     await expect(main(page)).toContainText('Only words were compared. The memory service that finds entries by their meaning does not answer at the moment.')
     await expect(main(page).getByRole('row').filter({ hasText: `Pays late, ${mark}.` })).toBeVisible()
-    await page.goto(`${bench.address}/areas/${area}/memory`)
+    await page.goto(`${bench.address}/areas/${area}/${WHERE}`)
 
     await bringBack(page)
     await expect(card(page)).toContainText('2 entries are still to be deleted at Mem0.')
@@ -251,7 +267,7 @@ test('a service that is away: the card says since when, agents go on, and an adm
     await dialog(page).getByLabel('Reason, for the record').fill('The company is gone.')
     await dialog(page).getByRole('button', { name: 'Stop asking' }).click()
     await expect(card(page)).toContainText(/Mem0 was left on .*\. 2 entries may still be there, and nobody asks for them any more\./)
-    await expect(card(page).getByRole('button', { name: 'Connect' })).toBeVisible()
+    await expect(connectButton(page)).toBeVisible()
   } finally {
     await bench.tell('memoryService', { fault: 'none' })
   }
@@ -265,9 +281,9 @@ test('each answer five seconds late: the card and the form say that something go
   const page = await context.newPage()
   const [service, slow] = [`**/api/v1/areas/${area}/memory-service*`, 5_000]
   await page.route(service, async (route) => { await page.waitForTimeout(slow); await route.continue() })
-  await page.goto(`${bench.address}/areas/${area}/memory`)
-  await expect(card(page)).toContainText('Loading')
-  await expect(card(page).getByRole('button', { name: 'Connect' })).toBeVisible({ timeout: 15_000 })
+  await page.goto(`${bench.address}/areas/${area}/${WHERE}`)
+  await expect(main(page)).toContainText('Loading')
+  await expect(connectButton(page)).toBeVisible({ timeout: 15_000 })
   await page.unroute(service)
 
   let sent = 0
@@ -278,7 +294,7 @@ test('each answer five seconds late: the card and the form say that something go
     await route.continue()
   })
   await settled(page)
-  await card(page).getByRole('button', { name: 'Connect' }).click()
+  await connectButton(page).click()
   await fill(bench, page)
   const go = dialog(page).getByRole('button', { name: 'Try it and connect' })
   await go.click()
@@ -293,9 +309,9 @@ test('each answer five seconds late: the card and the form say that something go
 
   // on a phone and in German nothing is cut, with strange words in the reason
   await bringBack(page)
-  await expect(card(page).getByRole('button', { name: 'Connect' })).toBeVisible({ timeout: 30_000 })
+  await expect(connectButton(page)).toBeVisible({ timeout: 30_000 })
   await settled(page)
-  await card(page).getByRole('button', { name: 'Connect' }).click()
+  await connectButton(page).click()
   await fill(bench, page, 'm0-first', `<b>${'W'.repeat(300)}</b> ابج 🧾 退款`)
   for (const width of [1280, 720, 390, 320]) {
     await page.setViewportSize({ width, height: 800 })
@@ -306,7 +322,7 @@ test('each answer five seconds late: the card and the form say that something go
   await expect(dialog(page)).toHaveCount(0, { timeout: 30_000 })
   await expect(card(page)).toContainText('ابج 🧾 退款')
   await page.getByLabel('Language').selectOption({ label: 'Deutsch' })
-  const german = card(page, 'Wo das Gedächtnis liegt')
+  const german = card(page, 'Wie es jetzt ist')
   await expect(german).toContainText('verlässt Ihr Netz und geht an Mem0.')
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 800 })
@@ -327,11 +343,11 @@ test('where a second person has to agree nothing leaves before, and where pages 
   await remembered(bench, area, [`Wants mail, ${mark}.`])
   const page = await open(bench, context, area)
   await settled(page)
-  await card(page).getByRole('button', { name: 'Connect' }).click()
+  await connectButton(page).click()
   await fill(bench, page)
   await dialog(page).getByRole('button', { name: 'Try it and connect' }).click()
   await expect(card(page)).toContainText('Adam wants to change this. Another administrator has to agree first.', { timeout: 30_000 })
-  await expect(card(page).getByRole('button', { name: 'Connect' })).toHaveCount(0)
+  await expect(connectButton(page)).toHaveCount(0)
   await expect(card(page).getByRole('listitem').first()).toHaveText(/^Database of this Runtime\s*Used now$/)
   await expectAccessible(page)
 
@@ -343,7 +359,7 @@ test('where a second person has to agree nothing leaves before, and where pages 
   await main(second).getByRole('button', { name: 'Agree' }).first().click()
   await dialog(second).getByRole('button', { name: 'Agree now' }).click()
   await expect(dialog(second)).toHaveCount(0)
-  await second.goto(`${bench.address}/areas/${area}/memory`)
+  await second.goto(`${bench.address}/areas/${area}/${WHERE}`)
   // the key was not kept while it waited, so somebody gives it now
   await expect(card(second)).toContainText('Its key is missing.')
   expect(await outside(bench, mark)).toEqual([])
@@ -358,6 +374,7 @@ test('where a second person has to agree nothing leaves before, and where pages 
   const closed = await open(bench, context, 'gatehouse')
   await expect(card(closed)).toContainText('Pages change no settings in this area, so nobody can connect one here.')
   await expect(card(closed).getByRole('button')).toHaveCount(0)
+  await expect(service(closed).getByRole('button')).toHaveCount(0)
 })
 
 test('with a thousand entries the page is there within a second, also while they are at a service', async ({ context, bench }) => {
@@ -372,7 +389,7 @@ test('with a thousand entries the page is there within a second, also while they
     const at = Date.now()
     await page.goto(`${bench.address}/areas/${area}/memory`)
     await expect(main(page).getByRole('listitem').filter({ hasText: 'customer_id' }).first()).toBeVisible()
-    await expect(card(page)).toContainText('entries stand there')
+    await expect(card(page, 'Where memory is kept')).toContainText('entries stand there')
     times.push(Date.now() - at)
   }
   const p95 = times.toSorted((one, other) => one - other)[Math.ceil(times.length * 0.95) - 1]!

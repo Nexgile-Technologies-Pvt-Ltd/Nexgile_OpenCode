@@ -27,17 +27,17 @@ const ofTheBot = new Set(['packages/agent-runtime/src/channels/words.ts', 'apps/
 const withValues = [...all].filter((text) => text.includes('…') && text.replaceAll(/[^a-z]/g, '').length >= 8)
   .map((text) => new RegExp(`^${text.split('…').map((part) => part.replaceAll(/[\\^$.*+?()[\]{}|]/g, String.raw`\$&`)).join('.+')}$`))
 /** The first words of a long one: "Start with the example “{{title}}”". */
-const begins = (name: string) => name.split(' ').length > 2 && [...all].some((text) => text.startsWith(form(name)) && /^(?: ?[“"…(]|[.,:] )/.test(text.slice(form(name).length)))
+const begins = (name: string) => name.split(' ').length > 2 && [...all].some((text) => text.startsWith(form(name)) && /^(?: ?[“"…(]|[.,:](?: |$))/.test(text.slice(form(name).length)))
 /** "Settings → Data" is two names. */
 const isThere = (name: string) => name.split(' → ').every((one) => isInTheProduct(one) || ofTheBot.has(one) || begins(one) || withValues.some((text) => text.test(form(one))))
 
 /** On the pages of other companies, where one of their systems is connected, and in the made-up projects. */
 const OF_OTHERS = new Set([
-  'Accounts in this organizational directory only', 'Add New Webhook', 'Admin SDK API', 'API permissions', 'App Manifest', 'App registrations', 'App Tenant ID', 'Apps',
+  'Accounts in this organizational directory only', 'Add New Webhook', 'Admin SDK API', 'API permissions', 'App Manifest', 'App registrations', 'App Tenant ID', 'Apps', 'Artifacts',
   'Authorized client applications', 'Bot', 'Built for your org', 'C#', 'Certificates & secrets', 'Change a delivery day', 'Copy Channel ID', 'Create a resource',
   'Create New App', 'Domain-wide delegation', 'Expose an API', 'External', 'Find a shipment', 'From a manifest', 'From Text/CSV', 'Google Drive API', 'Grant admin consent',
   'Include HMAC Signature', 'Incoming Webhooks', 'Indexed columns', 'Install App', 'List settings', 'Manage apps', 'Manifest', 'OAuth & Permissions', 'OAuth 2.0',
-  'Orders', 'Read Message History', 'Scoped access', 'Send on behalf', 'Sharing and permissions', 'Single Tenant', 'Teams apps', 'Turnover', 'Upload file',
+  'Orders', 'Re-run failed jobs', 'Read Message History', 'Scoped access', 'Send on behalf', 'Sharing and permissions', 'Single Tenant', 'Teams apps', 'Turnover', 'Upload file',
   'Upload new app',
 ])
 

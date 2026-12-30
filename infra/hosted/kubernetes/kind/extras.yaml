@@ -1,0 +1,94 @@
+# What a cluster of kind has not and a cloud has (docs/cloud/runner-hosting.md), and the platform's own name space with a door: the test runs the platform outside of the cluster, and it calls the machines through this pod,
+# from where the platform would call them.
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: runc
+handler: runc
+---
+# keeps what is deleted, as those of a cloud do: the platform says of each volume when it may go
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: nexgile-hosted-volumes
+provisioner: rancher.io/local-path
+reclaimPolicy: Retain
+volumeBindingMode: WaitForFirstConsumer
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nexgile-platform-api
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: platform-api
+  namespace: nexgile-platform-api
+---
+# HTTP CONNECT to the machines, by their names
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: door
+  namespace: nexgile-platform-api
+data:
+  door.js: |
+    const net = require('node:net')
+    net.createServer((near) => {
+      let head = ''
+      near.on('error', () => near.destroy())
+      near.on('data', function hear(bytes) {
+        head += bytes.toString('latin1')
+        const end = head.indexOf('\r\n\r\n')
+        if (end < 0) return
+        near.off('data', hear)
+        near.pause()
+        const [, host, port] = /^CONNECT ([^ :]+):(\d+) /.exec(head) ?? []
+        if (!host) return near.end('HTTP/1.1 405 Only CONNECT\r\n\r\n')
+        const far = net.connect(Number(port), host, () => {
+          near.write('HTTP/1.1 200 OK\r\n\r\n')
+          far.write(Buffer.from(head.slice(end + 4), 'latin1'))
+          near.pipe(far).pipe(near)
+        })
+        far.on('error', () => near.destroyed || near.end('HTTP/1.1 502 Not there\r\n\r\n'))
+        near.on('close', () => far.destroy())
+        far.on('close', () => near.destroy())
+      })
+    }).listen(3128, '0.0.0.0')
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: platform-api
+  namespace: nexgile-platform-api
+spec:
+  type: NodePort
+  selector:
+    app.kubernetes.io/name: nexgile-platform-api
+  ports:
+    - { name: door, port: 3128, targetPort: 3128, nodePort: 31328 }
+    # where the inside of the platform is in a real cluster. Something answers here, so that the test sees that a machine has no way to it
+    - { name: internal, port: 4101, targetPort: 3128, nodePort: 31329 }
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: platform-api
+  namespace: nexgile-platform-api
+  labels:
+    app.kubernetes.io/name: nexgile-platform-api
+spec:
+  automountServiceAccountToken: false
+  securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
+  containers:
+    - name: door
+      image: IMAGE
+      securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+      command: [bun, run, /door/door.js]
+      ports: [{ containerPort: 3128 }]
+      volumeMounts: [{ name: door, mountPath: /door }]
+      resources: { requests: { cpu: 20m, memory: 64Mi }, limits: { memory: 256Mi } }
+  volumes:
+    - name: door
+      configMap: { name: door }

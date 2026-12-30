@@ -16,6 +16,7 @@ import { oneOf, systemCalled, SYSTEMS } from '../systems.ts'
 import { useAct } from './act.tsx'
 import type { OfBase } from './BasePage.tsx'
 import { PlaceField, PlaceMore, RightsField } from './PlaceFields.tsx'
+import { Tried, TryFields, useTry, WayFields, withPlace } from './HowPagesAreRead.tsx'
 import type { SourcesAnswer } from './SourceCard.tsx'
 import { MainFields, MoreFields, StartField } from './SourceFields.tsx'
 import { SystemMark } from './SystemMark.tsx'
@@ -123,7 +124,7 @@ function Go({ area, base, isBusy, children }: Pick<OfBase, 'area' | 'base'> & { 
   )
 }
 
-const FIELDS = ['start', 'taken', 'depth', 'most', 'repeats', 'title'] as const
+const FIELDS = ['start', 'taken', 'depth', 'most', 'repeats', 'title', 'waitsFor', 'leavesOut', 'places'] as const
 
 function NewWebsite({ area, base, sources: known, isShown }: NewSourceProps & { isShown: boolean }) {
   const texts = useTexts()
@@ -139,11 +140,20 @@ function NewWebsite({ area, base, sources: known, isShown }: NewSourceProps & { 
   // whoever can choose what it is begins with that
   const isOnly = !known.data?.systems?.length
   useEffect(() => void (isOnly && isShown && form.current?.querySelector('textarea')?.focus()), [])
-  const add = (): void => {
+  const [isWay, setWay] = useState(false)
+  /** What is wrong stands at its field, and the first of them gets the focus. False: nothing is. */
+  const showWrong = (): boolean => {
     const found = wrongSource(written, { isNew: true })
     setWrong(found)
     const field = FIELDS.find((one) => found[one] !== undefined)
-    if (field) return focusOn(() => firstField(form, field))
+    if (!field) return false
+    if (['waitsFor', 'leavesOut', 'places'].includes(field)) setWay(true)
+    focusOn(() => firstField(form, field))
+    return true
+  }
+  const tried = useTry({ area, base }, null, written, () => void showWrong())
+  const add = (): void => {
+    if (showWrong()) return
     const { title, ...given } = givenOf(written)
     note()
     const starts = linesOf(written.start).map(addressIn).join()
@@ -174,6 +184,18 @@ function NewWebsite({ area, base, sources: known, isShown }: NewSourceProps & { 
       <div className="max-w-2xl space-y-4">
         <MoreFields area={area} {...fields} isNew />
       </div>
+      <details open={isWay} onToggle={(event) => setWay(event.currentTarget.open)}>
+        <summary className="min-h-6 cursor-pointer text-label font-medium pointer-coarse:min-h-11">{t('bases.sources.way.new', { way: t(`bases.sources.way.${written.read}`) })}</summary>
+        {isWay && (
+          <div className="mt-3 grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            <div className="space-y-4">
+              <WayFields {...fields} noBrowser={known.data?.noBrowser ?? null} />
+              <TryFields {...tried} written={written} />
+            </div>
+            <Tried {...tried} places={written.places} onPlace={(host) => fields.onChange({ places: withPlace(written.places, host) })} />
+          </div>
+        )}
+      </details>
       {base.needsApproval && <p className="text-label">{t('bases.sources.new.waits')}</p>}
       <Go area={area} base={base} isBusy={act.isBusy}>
         {t('bases.sources.new.go')}

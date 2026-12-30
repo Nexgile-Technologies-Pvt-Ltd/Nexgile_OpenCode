@@ -1,0 +1,7 @@
+# The help desk of ../helpdesk, with judges for its work: the tools that it took, what its searches found, what left it, and whole conversations.
+format: nexgile.agents/v1
+name: judged-desk
+version: "1.0.0"
+title: Help desk with judges
+description: The help desk for refunds, and every ready judge that looks at how it worked.
+owner: role:finance-head

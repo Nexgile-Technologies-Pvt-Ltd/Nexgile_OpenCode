@@ -359,6 +359,19 @@ helper = agent(
         propose=proposals(["How the order is packed", "Who takes it at the door"], ask=False, model=small),
     ),
     calculate=calculate(seconds=60, memory_mb=512),
+    workbench=computing.workbench(
+        "java",
+        keep="7d",
+        network="pages",
+        sites=["files.shop.example.test"],
+        packages={"npm": ["prettier", "@shop/*"], "pypi": ["pandas", "numpy"], "maven": ["org.shop:*", "org.shop.tools:printer"]},
+        commands=50,
+        command_seconds=60,
+        processors=1,
+        memory_mb=512,
+        disk_mb=256,
+        ask=computing.asked(LEAD, "2h", stand_in=HEAD, give_up="3h"),
+    ),
     sources=every_sentence(least="0.85", below="try_again", model=small),
     write_files=write_files(
         kinds=["docx", "csv", "picture"],
@@ -429,13 +442,15 @@ count_again = script(
     triggers=[
         start.manual("by-hand", title="By hand", open_to=[LEAD], case_key=lambda c: c.run.id, at_once=1, per_hour=10),
         start.api("by-program", title="By a program", case_key=lambda c: c.run.id, at_once=1),
-        start.event("by-event", "access_key", title="By an event", case_key=lambda c: c.run.id, at_once=1),
+        start.event("by-event", "access_key", title="By an event", case_key=lambda c: c.run.id, at_once=1, try_again=start.try_again(2)),
         start.schedule(
-            "at-night", "30 2 * * *", title="At night", time_zone="UTC", when_missed="once", input={"orderId": "all"}, case_key=lambda c: c.run.id, at_once=1
+            "at-night", "30 2 * * *", title="At night", time_zone="UTC", when_missed="once", input={"orderId": "all"}, case_key=lambda c: c.run.id, at_once=1,
+            try_again=start.try_again(5, pause="30m", longer=True, not_after="06:00", errors=["system_away", "time_up"], tell_each=True),
         ),
     ],
     input=ORDER_ID,
     deadline="30d",
+    safe_again="from_failed_step",
 )  # fmt: skip
 def everything(w: Steps) -> Mapping[str, Value]:
     a: Mapping[str, Value] = {"orderId": "a"}
@@ -518,7 +533,7 @@ def everything(w: Steps) -> Mapping[str, Value]:
         retry=retry(1, "1s"),
         on_failure="stop",
     )
-    w.write_file(
+    filled = w.write_file(
         "letter",
         "Letter",
         template=letter,
@@ -563,7 +578,24 @@ def everything(w: Steps) -> Mapping[str, Value]:
         files=True, commands=calculate(seconds=20, memory_mb=256), ask=computing.asked(LEAD, "2h", stand_in=HEAD, give_up="3h"),
         budget=money("0.50", "EUR"), budget_tokens=50_000, timeout="5m", on_failure="stop",
     )  # fmt: skip
-    more = w.workflow("more", "everything", {"orderId": "b"}, description="Then.", after=[office], when=True, on_failure="stop")
+    w.keep_in_knowledge(
+        "kept", rules, description="Then.", after=[office], when=True, key=f"order-{w.input.orderId}", name=f"Order {w.input.orderId}",
+        text=f"Order {w.input.orderId} is here.", fields={"order": w.input.orderId, "of": ["shop"]}, readers=[LEAD], hide=["name", "email"],
+        then="wait", deadline="3d", on_failure="stop",
+    )  # fmt: skip
+    w.keep_in_knowledge("files", rules, items=every.output, key=lambda c: f"file-{c.index}", file=filled.output.file, then="go_on")
+    w.keep_in_knowledge("there", rules, key=f"order-{w.input.orderId}", look=True)
+    out = w.keep_in_knowledge("out", rules, key=f"order-{w.input.orderId}", take_out=True)
+    bench = w.workbench(
+        "bench", helper, {"orderId": "a"}, description="Then.", after=[out], when=True, goal="Repair the file.",
+        workbench=computing.workbench(
+            "node", keep="7d", network=pages, sites=["files.shop.example.test"],
+            packages={"npm": ["prettier", "@shop/*"], "pypi": ["pandas"], "maven": ["org.shop:*"]},
+            commands=50, command_seconds=60, processors=1, memory_mb=512, disk_mb=256, ask=computing.asked(LEAD, "2h", stand_in=HEAD, give_up="3h"),
+        ),
+        budget=money("0.50", "EUR"), budget_tokens=100_000, timeout="10m", on_failure="stop",
+    )  # fmt: skip
+    more = w.workflow("more", "everything", {"orderId": "b"}, description="Then.", after=[bench], when=True, on_failure="stop")
     w.end("closed", id="over", description="Last.", after=[more], when=True, state="done", message=f"Closed {w.input.orderId}.")
     with w.on_failure():
         w.end("failed", state="failed")
@@ -619,6 +651,15 @@ package = agent_package(
         ],
         harm=[content.harm("threats", "hate", level="medium", places=["input"], then="note")],
         orders_wait=True,
+        only_topics=content.only_topics(
+            [
+                content.allowed("Orders", about="Orders, what they cost and when they come", examples=["Where is my order?", "Wo ist meine Bestellung?"]),
+                content.allowed("Returns", about="Sending something back"),
+            ],
+            sure="strict", several="refuse", then="ask_again", away="wait",
+            says={"de": "Ich helfe Ihnen bei Bestellungen und Rückgaben.", "any": "I can help you with orders and returns."},
+        ),
+        sense=content.sense(least="0.9", then="say", says="I did not understand that."),
     ),
     keep_files="90d",
     parts=[

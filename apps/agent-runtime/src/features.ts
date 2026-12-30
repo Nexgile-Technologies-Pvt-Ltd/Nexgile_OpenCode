@@ -1,11 +1,15 @@
 /**
- * The switches of an area (BAS-1, #1980): `areas.<id>.features` in the settings names what of the new parts it has. What is not named is
- * off: its pages are not in the Console, and its routes answer as if they were not there. A route says `feature` in its line of the table, a
- * page of the Console too, and other code asks `hasFeature`. To add a name, put it into this list, into the table in
- * docs/agents/runtime.md ("New parts of an area") and into the words of the Console (`part.<name>`).
+ * The switches of an area (BAS-1, #1980): `areas.<id>.features` in the settings names what of the new parts it has, and an administrator
+ * turns others on in the Console (`new-parts.ts`). What nobody turned on is off: its pages are not in the Console, and its routes answer as
+ * if they were not there. A route says `feature` in its line of the table, a page of the Console too, and other code asks `hasFeature` when
+ * it needs to know, not once at the start: a part goes on and off while the program works.
+ *
+ * To add a name, put its entry into `packages/agent-spec/src/parts/area-parts.ts`: what it is, what it needs and how it was tried.
  */
-export const AREA_FEATURES = ['a2a', 'alerts', 'answer_sources', 'budgets', 'channels', 'chat', 'computers', 'connections', 'event_addresses', 'files', 'flows', 'hosted', 'knowledge', 'knowledge_facts', 'mcp', 'memory', 'models', 'organization_rules', 'outside_index', 'programs', 'quality', 'questions', 'run_questions', 'runs', 'schedules', 'sealed_box', 'settings', 'signs', 'tours', 'usage', 'web'] as const
-export type AreaFeature = (typeof AREA_FEATURES)[number]
+import { AREA_PART_NAMES, type AreaPartName } from '@nexgile/agent-spec/parts'
+
+export type AreaFeature = AreaPartName
+export const AREA_FEATURES = AREA_PART_NAMES as [AreaFeature, ...AreaFeature[]]
 
 export const isFeature = (name: string): name is AreaFeature => (AREA_FEATURES as readonly string[]).includes(name)
 

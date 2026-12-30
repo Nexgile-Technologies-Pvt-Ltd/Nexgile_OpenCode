@@ -22,12 +22,13 @@ export async function showAs(page: Page, which: 'map' | 'list' | 'text'): Promis
 }
 export const query = (page: Page, name: string) => new URL(page.url()).searchParams.get(name)
 
-/** What the picture shows, box after box: what stands in it, and the arrows. */
+/** What the picture shows, box after box: what stands in it, and the arrows. `called`: what the code calls it, where that is there (DGN-1). */
 export const drawn = (page: Page) =>
   map(page).evaluate((element) => ({
     boxes: [...element.querySelectorAll<SVGGElement>('[data-map-box]')].map((one) => {
+      const calledIn = (called: string | null | undefined) => (called ? { called } : {})
       const text = (name: string) => [...one.querySelectorAll(`.${name}`)].map((l) => l.textContent).join(' ')
-      return { id: one.dataset.mapBox!, name: text('map-name'), line: text('map-line'), state: one.querySelector('.map-state')?.textContent ?? '', mark: one.querySelector('.map-mark text')?.textContent ?? '' }
+      return { id: one.dataset.mapBox!, name: text('map-name'), ...calledIn(text('map-called')), line: text('map-line'), state: one.querySelector('.map-state')?.textContent ?? '', mark: one.querySelector('.map-mark text')?.textContent ?? '' }
     }),
     arrows: [...element.querySelectorAll<SVGGElement>('[data-map-arrow]')].map((one) => one.dataset.mapArrow!).sort(),
   }))
@@ -35,10 +36,11 @@ export const drawn = (page: Page) =>
 export const listed = (page: Page) =>
   list(page).evaluate((element) => {
     const rows = [...element.querySelectorAll<HTMLElement>('[data-map-row]')]
+    const calledIn = (called: string | null | undefined) => (called ? { called } : {})
     return {
       boxes: rows.map((one) => {
-        const [name, line] = [...one.querySelectorAll<HTMLElement>('.map-row-words > span')]
-        return { id: one.dataset.mapRow!, name: name!.textContent!, line: line!.className === 'map-row-facts' ? '' : line!.textContent!, state: one.querySelector('.map-row-state')?.textContent ?? '', mark: one.querySelector('.map-row-mark')?.textContent ?? '' }
+        const [name, line] = [...one.querySelectorAll<HTMLElement>('.map-row-words > span:not(.map-row-called)')]
+        return { id: one.dataset.mapRow!, name: name!.textContent!, ...calledIn(one.querySelector('.map-row-called')?.textContent), line: line!.className === 'map-row-facts' ? '' : line!.textContent!, state: one.querySelector('.map-row-state')?.textContent ?? '', mark: one.querySelector('.map-row-mark')?.textContent ?? '' }
       }),
       arrows: rows.flatMap((one) => [...(one.querySelector('.map-row-arrows[data-ties="to"]')?.querySelectorAll<HTMLElement>('[data-map-row-arrow]') ?? [])].map((a) => `${one.dataset.mapRow}>${a.dataset.mapRowArrow}`)).sort(),
     }

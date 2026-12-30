@@ -278,8 +278,18 @@ test.describe('when something is in the way', () => {
     await expect(page.locator('[data-ready-not-loaded]')).toContainText(en('studio.ready.notLoaded'))
     await picture(page, '13-not-loaded')
     await page.unrouteAll({ behavior: 'wait' })
-    await page.locator('[data-ready-not-loaded] button').click()
-    await expect(page.locator('[data-ready-title]')).toHaveValue('Make a task')
+    await page.locator('[data-ready-retry]').click()
+    // Chromium 153 and Safari keep that the file did not arrive for as long as the page is open: there the person is offered a new load of it
+    const title = page.locator('[data-ready-title]')
+    const reload = page.locator('[data-ready-reload]')
+    await expect(title.or(reload)).toBeVisible()
+    if (await reload.isVisible()) {
+      await Promise.all([page.waitForEvent('load'), reload.click()])
+      await openReady(page, org, project, 'refund')
+      await page.locator('button[data-ready="todoist"]').click()
+      await page.locator('button[data-ready="todoist/action/make-task"]').click()
+    }
+    await expect(title).toHaveValue('Make a task')
   })
 
   test('somebody who only looks, and a project without the switch, are not offered any of it', async ({ page, org, addMember }) => {

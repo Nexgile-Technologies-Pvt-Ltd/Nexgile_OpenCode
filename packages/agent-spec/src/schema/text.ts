@@ -5,6 +5,7 @@
  * works on every system. A name is a field of a business object: `invoiceId`, `sys_id`.
  */
 import { z } from 'zod'
+import { isFieldName } from '../documents/fields.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 
 export const ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/
@@ -140,6 +141,9 @@ export function reference(kinds: readonly string[], example: string) {
 
 /** A role of the area in which the package runs. The Runtime's settings say who has it. */
 export const RoleSchema = reference(['role'], 'role:finance-lead').describe('A role, such as "role:finance-lead". The settings of the area say who has it.')
+
+/** A field of a document: "country", "valid from". */
+export const DocumentFieldNameSchema = z.string().refine(isFieldName, { error: 'The name of a field begins with a letter and has only letters, numbers, spaces, "_", "." and "-", at most 60 of them.' })
 
 /** Who may use something beside the operators and builders of the area. */
 export const OpenToSchema = z

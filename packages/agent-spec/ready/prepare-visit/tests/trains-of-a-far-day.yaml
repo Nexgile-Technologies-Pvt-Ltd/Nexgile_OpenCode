@@ -1,0 +1,12 @@
+id: trains-of-a-far-day
+title: Google Maps does not know the trains of a far day yet, and the rest of the page is there
+workflow: visit
+input:
+  visitId: v-12
+  company: Northwind Lamps
+  domain: northwind.test
+  address: Industriestraße 12, 53721 Siegburg
+  begins: 2030-04-04T07:00:00.000Z
+  from: Hafenstraße 4, 50676 Köln
+  by: train_and_bus
+expect: { result: ready, output: ["not is_missing(${output.page})", "is_missing(${output.map})"] }

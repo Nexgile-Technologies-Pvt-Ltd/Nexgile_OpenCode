@@ -790,7 +790,8 @@ live editing (SPC-02), so versions, suggestions, comments and search work as on 
 | `GET /documents/:documentId/connected` | `specs.features.connected` | `specs.document.read` (no share) |
 
 - **Create** writes the starter text (`newFeatureMarkdown`: the title as a heading and the sections Overview,
-  Terminology, Requirements, Behaviour and rules, and Out of scope, each with a line of guidance; no front matter).
+  Terminology, Requirements, Behaviour and rules, and Out of scope, each with a line of guidance; no front matter), or with
+  `specs.full_depth` the project's [template of a feature](#document-templates) (DPH-2).
   The rate limit is SPC-08's: 30 an hour a person on top of the write limit.
 - **Names** match `^[a-z0-9][a-z0-9-]{0,63}$` and are unique among the project's features only, since they export to
   their own folder (`.nexgile/features/<name>.md`, DOC-1.3): 0012's `spec_documents_project_kind_name_key`, which keeps
@@ -804,7 +805,7 @@ live editing (SPC-02), so versions, suggestions, comments and search work as on 
   phase of its flow is approved and every work item is Done or Canceled with one Done at least (`specFinished` of
   `@nexgile/spec-model/features`; a Quick spec has no phases), else `open`. On a document that is not a feature, 409
   `conflict` (`details.reason: 'not_feature'`).
-- **Limits.** 200 features a project (422 `limit_reached`, `features_per_project`), within SPC-01's documents a
+- **Limits.** 1,000 features a project (422 `limit_reached`, `features_per_project`), within SPC-01's documents a
   project; 20 features a spec (`features_per_spec`); 256 KB of Markdown each (`document_bytes`); a changes list of at
   most 1,000 specs.
 - **Audit and activity.** `specs.project_document.created|renamed|deleted` with kind `feature`, and
@@ -902,7 +903,7 @@ Tests: `packages/spec-model/src/__tests__/feature-design.test.ts` (the prompt, t
   document; a new one is created through `createProjectDoc` with the title of its first `# ` heading
   (`featureTitleOf`: at most 200 characters, no control characters; else the name). A bad file name is
   `invalid_name`, a file in a folder under it or not `.md` is left alone, over 256 KB is `too_large`, a name a deleted
-  feature still holds is `name_reserved`, and a new feature past the project's 200 stops the apply as any failed file
+  feature still holds is `name_reserved`, and a new feature past the project's 1,000 stops the apply as any failed file
   does (`limit_reached`).
 - **Web app** (`apps/web/src/specs/features/`): the project's **Features** tab (`/o/:org/specs/:key/features`: the
   feature tree of DOC-2.2 below, **New feature**, and Rename, Delete and the moves on the selected feature by right),
@@ -1274,6 +1275,40 @@ people read about it: [docs/specs/expert-interviews.md](../../docs/specs/expert-
 - **Events** `specs.old_specs.changed`: ids, counts and codes. Kill switch `specs.old_specs`. Tests: `old-specs/__tests__/`,
   `packages/spec-model/src/__tests__/{old-specs,old-spec-kinds,old-spec-rules}.test.ts`.
 
+**The work that is already done (PAS-1 and PAS-2, `src/specs/past-work/`, migrations `0585_past_work.sql`, `0598_past_work_taken_over.sql`, `0599_past_work_taken_over_indexes.sql`).**
+What people read about it: [docs/specs/work-items.md](../../docs/specs/work-items.md#the-work-that-is-already-done). All paths are under
+`/spec-projects/:projectId/past-work`.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET …` | `specs.pastWork.get` | `specs.document.read` |
+| `GET …/items`, `…/items/:itemId`, `…/left-out` | `specs.pastWork.items`, `.item`, `.leftOut` | `specs.document.read` |
+| `POST …/start`, `/stop` | `specs.pastWork.start`, `.stop` | `specs.document.edit` |
+| `DELETE …` | `specs.pastWork.delete` | `specs.document.edit` |
+| `POST …/corrections` | `specs.pastWork.correct` | `specs.workItem.write` |
+| `POST …/take-over`, `/take-back` | `specs.pastWork.takeOver`, `.takeBack` | `specs.workItem.write`; `changedToo` also `specs.workItem.delete` |
+| `GET …/left-to-build` | `specs.pastWork.leftToBuild` | `specs.document.read` |
+| `POST …/left-to-build` | `specs.pastWork.makeItems` | `specs.workItem.write` |
+
+- **The repositories** (`collect.ts`, job `specs.past_work.collect`, one repository): `codeHistory:merged` of the project's agent machine, part
+  by part ([docs/cloud/code-history.md](../../docs/cloud/code-history.md#what-was-merged)), then the host's list of merged pull requests (`requests.ts`). Every part is
+  written with where the next one begins, so a try that breaks off loses one part. A host that may not list them costs the links to the pull requests and nothing else.
+- **One piece of work** (`joining.ts`, `join.ts`, `left-out.ts`): when every repository is read or failed, what belongs together is joined and what
+  is not told gets its reason, without an agent.
+- **The work** (`work.ts`, job `specs.past_work.work`): agent jobs `read_past_work` (`kind.ts`, prompts in `packages/spec-model/src/past-work.ts`): `read` says what
+  up to 120 pieces were, `gather` puts a long list together, `phases` names the times. It looks when a repository was read, when a job ended
+  (`past_work.job_finished`), and every 15 minutes while it waits for the day's limit. What no agent says anything about in three tries keeps its own title.
+- **Who sees what** (`reads.ts`): an item with a source in a repository that the person may not open is in no answer and in no number.
+- **Corrections** (`correct.ts`): one transaction each, with the `version` of every item and phase that the person saw (409 `changed` with the names). A later reading
+  changes nothing that a person corrected, took out or took over (`store.ts`: `dropEmptyItems`, `renameFeatures`, `itemsOfTickets`).
+- **Taken over and back** (`taking-over.ts`): one transaction with a few statements for each thousand items, under the project's lock. It writes one entry about all of them and none of
+  single items, which notifications, automations, webhooks and trackers follow; the search index follows the one entry (`search/index.ts`). `CHANGED` says what counts as
+  touched by somebody. Whoever adds something that hangs on a work item adds it there.
+- **What is left to build** (`left-to-build.ts`, `requirements.ts`): criteria without code, from the evidence of the rules.
+- **For agents** (`agent.ts`): the section "Earlier work on this feature" of a brief, and `doneBefore` in `search_specs`.
+- **To try it out**: `scripts/seed-past-work.ts` writes the past of a made-up shop into a project of a database on this machine.
+- **Events** `specs.past_work.changed`: counts and codes. Switch `specs.full_depth`. Tests: `past-work/__tests__/`, `packages/spec-model/src/__tests__/past-work.test.ts`.
+
 **The code of an old system, sorted into business and technical (OLD-2, `src/specs/code-sorts/`, migration `0432_code_sorts.sql`).**
 What people read about it: [docs/specs/business-or-technical.md](../../docs/specs/business-or-technical.md). All paths are under
 `/spec-projects/:projectId/code-sorts`.
@@ -1369,6 +1404,31 @@ stop a run of the kind `check`, too.
   confirmed rule gets a suggestion. `moved.ts` carries over what was said of a rule when only a word is another one; `terms.ts` keeps the list of terms.
 - **Events** `specs.word_change.changed`: ids, counts and codes, never a word. Kill switch `specs.word_changes`. Tests: `word-changes/__tests__/`,
   `packages/spec-model/src/__tests__/word-changes.test.ts`.
+
+**A changed value is changed everywhere (SOU-3, `src/specs/value-changes/`, migration `0594_value_changes.sql`).** What people read about it:
+[docs/specs/value-changes.md](../../docs/specs/value-changes.md). All paths are under `/spec-projects/:projectId/value-changes`; a session only, no token.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET …?documentId=` | `specs.valueChanges.list` | `specs.document.read` |
+| `GET …/:changeId` | `specs.valueChanges.get` | `specs.document.read` |
+| `POST …/:changeId/change` | `specs.valueChanges.change` | `specs.document.suggest`; each place by the rights that the person has there |
+| `POST …/:changeId/flag` | `specs.valueChanges.flag` | `specs.document.comment` |
+| `POST …/:changeId/other` | `specs.valueChanges.other` | `specs.document.suggest` |
+| `POST …/:changeId/back` | `specs.valueChanges.back` | `specs.document.suggest`, also while the switch is off |
+| `POST …/:changeId/item` | `specs.valueChanges.item` | `specs.workItem.write` |
+
+- **What is the same value** is pure, in `packages/spec-model`: `written-values.ts` reads the values of a sentence (`valuesIn`, `valueKey`), `value-places.ts` says
+  where else a value, a name or a rule stands (`placesOfValue`), `written-as.ts` what it says there afterwards (`writtenAs`), `what-changed.ts` what is another one
+  between two texts of a page (`whatChanged`), and `value-meaning.ts` holds the prompt of the agent. Take these and no second reading of numbers.
+- `notice.ts` keeps the text of a page before its change, in the transaction that writes the new one. `look.ts` compares the two when nobody types any more (4
+  seconds; at once after an accepted suggestion), finds out who decided it, and collects the places (`find.ts`). `work.ts` starts the agent (`kind.ts`), then the
+  code is looked through. `put.ts` writes, as the person who pressed, one page after the other, only where the words still are what they were (`document.ts`), and
+  as a suggestion or a comment where that person may do no more.
+- `for-agent.ts`: `suggest_spec_change` tells an agent that suggests another value where else the old one stands, as far as its person may open it. The
+  comparison of a requirement with the code (`spec-model/differences.ts`) reads the values of a document with `valuesIn`, too.
+- **Events** `specs.value_change.changed`: ids, counts and codes, never a value or a sentence. Switch `specs.full_depth`. Tests: `value-changes/__tests__/`,
+  `packages/spec-model/src/__tests__/{written-values,written-days,written-numbers,value-places,what-changed,value-meaning}.test.ts`.
 
 **What an old system does, published (OLD-7, `src/specs/old-system-files/`, migration `0506_old_system_files.sql`).** What people read about it:
 [docs/specs/publish-old-system.md](../../docs/specs/publish-old-system.md). All paths are under `/spec-projects/:projectId/old-systems/:systemId/publications`.
@@ -2267,7 +2327,7 @@ by the person who asked. Nothing is applied until a person accepts it.
 
 | Route | Id | Action |
 |---|---|---|
-| `POST /spec-projects/:projectId/agent-jobs` `{ kind, target, specId?, documentId?, instruction?, selection?, sources? }` | `specs.agentJobs.create` (202 `{ job }`, `Idempotency-Key`) | by kind: `specs.document.edit` (draft, refine, `feature_update`), `specs.document.suggest` (`analyze_requirements`), `specs.workItem.write` (`check_against_code`) |
+| `POST /spec-projects/:projectId/agent-jobs` `{ kind, target, specId?, documentId?, instruction?, selection?, sources? }` | `specs.agentJobs.create` (202 `{ job }`, `Idempotency-Key`) | by kind: `specs.document.edit` (draft, refine, `feature_update`, `requirement_form`), `specs.document.suggest` (`analyze_requirements`), `specs.workItem.write` (`check_against_code`) |
 | `GET /spec-projects/:projectId/agent-jobs?specId=&documentId=&status=&kind=&limit=&cursor=` | `specs.agentJobs.list` | `specs.project.view` |
 | `GET /agent-jobs/:jobId` | `specs.agentJobs.get` | `specs.project.view` |
 | `POST /agent-jobs/:jobId/cancel` | `specs.agentJobs.cancel` | the person who asked or a project Admin |
@@ -2937,6 +2997,16 @@ the same as a chat that is not there, to project members, admins and other organ
   `specs:agentChatLimits` on its runner; #1346), and so do the questions after it. It stores the question and a
   `streaming` answer and the answer's watchdog job, titles the chat with its first question, then hands the turn to the
   runner (`startTurn`). Without a runner the answer ends `failed` / `runner_unavailable` at once.
+- **Longer work** (TIM-1, migration `0588_answer_work.sql`, only with `specs.full_depth`): an answer that writes, by the words of its question
+  (`asksToWrite`), its first call of a writing tool or its own list, goes on over several turns ("parts") under one `streaming` row. `work.ts` has the
+  state (`work`: part, `until`, caps, what the parts cost) and decides what follows a part (`afterPart`); `go-on.ts` does it in the transaction that ends the
+  part (`goOnIn` from `finishTurnIn`): it keeps the part's text, proposals and steps, asks for the money of the next one under the organisation's agent lock
+  (`capOfPart`: at most 5 USD, a third of what is left of the day, and of the request), and hands it to the runner with a new token, or lets it wait
+  (15 s to 4 min) when the model or the workspace did not answer. The holder says every 15 s that it has the answer (`work_beat_at`), and asks every 10 s
+  whether its person may still write and has not signed out everywhere (`whyNotGoOn`); the watchdog job looks every 45 s, and takes over from a server that is
+  gone. A write of a part that is over changes nothing (`ofPart`). `written_pages` has the titles each page planned and has (`written-pages.ts`), from
+  `outline` of `propose_document` and `suggest_spec_change`; `goesOn` joins the next piece to the page on its card (`page-pieces.ts`). `work-notice.ts` tells who did not
+  see the end (`specs.agent_work.ended`). Metric `specs_agent_chat_writing_total{outcome}`.
 - **The turn** (turns.ts, the instance that stored it holds it): the prompt is made here (`agent-chat-prompt.ts`: the
   project, the chat's document with its text, the other documents the person reads with text within 120,000
   characters, the repositories, the conversation); with OPS-16's `specs.mcp` on, the person's internal agent token
@@ -4594,6 +4664,28 @@ in `recovery_documents.document_id` and moves features that were created earlier
 `specs.recovery_run.areas_ready` (at most one an hour), `.budget_low` (once for each budget), `.paused` and `.ended`; what was told
 already is on the run's row, written in the transaction of the change.
 
+**A run begins with one tree of the whole product (WHL-1, #2244; migration `0596_recovery_readings.sql`; guide
+[docs/specs/recovery-runs.md](../../docs/specs/recovery-runs.md#how-the-tree-is-made)).** With `specs.full_depth` on, `createRun` makes a run of the way `tree`.
+`specs.recovery.plan` then writes no areas: `planReading` (`recovery/reading-plan.ts`) puts each file in its place (`read-parts.ts`: to read, or left out and why)
+and divides the rest into `recovery_readings`, and the run is `reading`. Each look of `specs.recovery.work` is `workReading` (`reading.ts`): it settles the parts whose agent job
+ended, pauses for the budget, the day or five failures in a row, and starts the next ones as agent jobs of the kinds `read_product` and `product_tree`
+(`reading-kind.ts`). An answer is kept by the job itself in the transaction that ends it, so nothing is read twice.
+
+- Prompts, parsers and the check of names are pure: `@nexgile/spec-model/product-reading`. The model sees short keys (`F12`), never an id; `KeyMeaning` says what each
+  stands for. `packages/shared/src/codebase-index/file-outline.ts` makes the outline of a file.
+- `reading-tree.ts` says what comes next (`nextStep`: read, make the tree, repair it, compare, write it) and what is asked once more (`toRepair`: names, findings without a
+  place, features that hold what one reader held apart, features that only documents describe). `compare` holds the documents of a few features against their code on the
+  quick model, as `code` does; the tree and the documents are read by the default one. `tree-places.ts` turns files into places and counts them, `stored-tree.ts`
+  writes the tree as WHL-2 keeps it (`tree-store.ts`). The sum of the files of all features, shared parts and files left out is the number of files of the repositories.
+- These jobs ask for `thinking: 'off'` (`SpecAgentJobRequest`): thinking took 85 % of the answer and did not end for a tree of 100 findings. So each prompt has the answer
+  itself hold what is weighed: both sides of a comparison, the code and the documents of each thing side by side.
+- Measure a change of a prompt with a real model before you push it: [`bench/product-tree`](bench/product-tree/README.md).
+- `reading-documents.ts` chooses what of Knowledge is read: only files that everybody who reads the project may open. It is asked again when a job starts and when the tree is written.
+- `approveTree` calls `cutTree` (`cut.ts`), which makes an area of each branch (`branches.ts`, pure); `recovery_areas.branch` holds its features and neighbours, and
+  `branch-prompt.ts` what its agent is told. Such an answer has the whole repository in `reads`.
+- Tests: `packages/spec-model/src/__tests__/product-reading.test.ts`, `recovery/__tests__/` (`reading.integration.ts` with a made-up shop of three repositories in `shop.ts`),
+  `specs/__tests__/recovery-work.integration.ts` ("the branches of a tree").
+
 **Who owns the code (RPO-12, #986; migration `0304_code_owners.sql`; guide
 [docs/specs/code-owners.md](../../docs/specs/code-owners.md)).** `src/specs/code-owners/`: `files.ts` (reads and keeps the CODEOWNERS file),
 `pushes.ts` (after a push that no check of links follows), `service.ts` (who an owner is here, whose code a document links to), `store.ts` (the rows). What the file says is read by
@@ -5267,7 +5359,7 @@ Tests: `packages/spec-model/src/__tests__/terms.test.ts` (finding, endings, mean
 
 `src/specs/templates.ts` (DOC-5, #702): the text each kind of document a Specs project makes starts from, which a
 project's Admins may replace and reset, and which an organisation's Owners and Admins set for the projects created
-afterwards ([docs/specs/templates.md](../../docs/specs/templates.md)). The 23 template types, their built-in text and
+afterwards ([docs/specs/templates.md](../../docs/specs/templates.md)). The 26 template types, their built-in text and
 `renderTemplate` (`{{title}}`, `{{description}}`, GRN-9's `{{prefix}}`) are `@nexgile/spec-model/templates`, so the
 web app and the desktop read the same list. A template is a `spec_templates` row (migration
 `0090_spec_templates.sql`): `project_id` set for a project's, null for the organisation's, one of each type per project
@@ -5296,6 +5388,14 @@ and per organisation (partial unique indexes), forced row-level security with th
   template when the call gives none and the item is not a `tasks.md` line (a blank result, or one over the 16 KB of a
   section, is not used). Without a row the code's own text is written byte for byte, so existing projects see no
   change. A save changes only documents created afterwards.
+- **The page of a feature** (DPH-2, #2237; type and group `feature`, behind `specs.full_depth`: while it is off the lists leave it
+  out and its routes answer 403 `feature_disabled`). `featureTemplateOf` looks the text up when a page is made: the project's row, else the
+  organisation's (never copied into a project), else `builtInFeatureTemplate` in the project's language. `createProjectDoc` fills in
+  `{{title}}` and `{{prefix}}` (`freeRulePrefix`, `rule-prefixes.ts`: one that no other document of the project has). What an agent writes is put
+  into its form by `fitToFeatureTemplate` in `propose_document` (`mcp/tools/propose.ts`), which a chat, a run and a program of a person's own share;
+  what a person publishes from a private area keeps its lines and gets the missing sections (`withMissingSections`). A chat that may write
+  (`agent-chat/turns.ts`) and an area of an old program (`recovery-turn.ts`) are given the template with its guidance (`featureTemplateLines`).
+  `specs.templates.get` adds `fromOrganisation: true` where the organisation's text stands in for ours; then `builtIn` is that text.
 - **Writing standard** (GRN-9, #692): how a project's requirements documents are written, kept in
   `spec_projects.settings.requirementsStandard` (no migration; a project without it reads the default, numbered IDs
   and no extra section, which writes every document byte for byte as before). `requirementIds: 'stable'` writes
@@ -5317,7 +5417,7 @@ and per organisation (partial unique indexes), forced row-level security with th
   matter whatever an agent answers (`keepLanguageFrontMatter`).
 - **Organisation templates** are copied by `createProject`, in its transaction, as the new project's own rows
   (`copyOrgTemplates`); later changes to the organisation's leave the copies as they are.
-- **Limits.** 256 KB of Markdown a template, 16 KB for `work-item` (`WORK_ITEM_LIMITS.sectionBytes`): 422
+- **Limits.** 256 KB of Markdown a template, 16 KB for `work-item` (`WORK_ITEM_LIMITS.sectionBytes`), 32 KB for `feature`: 422
   `limit_reached` with `details.limit: 'template_bytes'` and `max`. An unknown type is 400.
 - **Activity and audit.** `specs.template.updated` (type and size), `specs.template.reset` and `specs.template.copied`
   (count) through `recordSpecsEvent`; `specs.org_template.updated|reset` in the audit log. Never the text. Logs:
@@ -5327,7 +5427,8 @@ Tests: `packages/spec-model/src/__tests__/templates.test.ts` (each built-in text
 and without a template, placeholders), `src/specs/__tests__/templates.integration.ts` (every role of both
 organisations, save and reset, sizes, a new spec, product and design document and work item from a template and the
 existing ones unchanged, organisation templates copied into new projects only), the route matrix of
-`src/specs/__tests__/api.integration.ts`, `src/specs/__tests__/writing-standard.integration.ts` (GRN-9: the
+`src/specs/__tests__/api.integration.ts`, `src/specs/__tests__/feature-template.integration.ts` (DPH-2: which text counts, the switch,
+rights, sizes, two saves at once, what `propose_document` makes of an agent's page), `src/specs/__tests__/writing-standard.integration.ts` (GRN-9: the
 default, stable IDs and both sections in a new spec, a save that changes nothing, `{{prefix}}`, every role, an
 archived project, the agent's guide; LNG-3: the language), `agent-jobs/__tests__/jobs.integration.ts` and
 `checks.integration.ts` (Draft, Refine and the analysis in German), `repo-sync/__tests__/apply.integration.ts` (a German
@@ -6995,6 +7096,10 @@ approvals and releases (migration `0418_automation_approval_triggers.sql`) read 
 | `POST /spec-projects/:projectId/automation-lines/:lineId` `{ on, maxCostUsdPerMonth? }` | `specs.automations.switchLine` (LRN-1, `Idempotency-Key`; what it changed) | `automations.manage`; `build` on: project Admin or Owner |
 | `GET /spec-projects/:projectId/code-drift-offer` | `specs.automations.codeDriftOffer` (RPO-13: the offer with its costs, or whom to ask, or neither) | `automations.read` |
 | `POST /spec-projects/:projectId/code-drift-offer/turn-on` | `specs.automations.turnOnCodeDrift` (`Idempotency-Key`; what is on now, with each first check; an empty list when nothing was left to turn on) | `automations.manage` |
+| `GET /spec-projects/:projectId/automation-offers` | `specs.automations.offers` (SWI-1: what the caller is offered now, with its cause and cost, and what came of their last presses; nothing for who may not switch automations) | `automations.read` |
+| `POST /spec-projects/:projectId/automation-offers/:offer` | `specs.automations.answerOffer` (`yes`, `not_now` or `never`, for the whole project; 409 `offer_answered` when somebody was first) | `automations.manage` |
+| `POST /spec-projects/:projectId/automation-offers/:offer/try` | `specs.automations.tryOffer` (its first work as Tests; switches nothing on) | `automations.manage` |
+| `POST /spec-projects/:projectId/automation-offers/:offer/close` | `specs.automations.closeOffer` (the caller has read what came of it) | `automations.manage` |
 | `POST /spec-projects/:projectId/code-drift-offer/not-now` | `specs.automations.hideCodeDriftOffer` (answers the offer as it is then) | `automations.manage` |
 | `GET /automations-pause` | `specs.automations.pauseState` | every member (`org.read`) |
 | `POST /automations/pause`, `/resume` | `specs.automations.pauseAll`, `.resumeAll` | `automations.pause` (organisation Owners and Admins) |
@@ -7053,6 +7158,13 @@ entry's built-in skill when it has no live skill of that name (`addSkillCopy`, a
 made before the skill shipped); refused for room or a name, the automation is added all the same. With the entry's
 flag off for the organisation (`offeredOf`), it is not listed, Add is 404, the update `not_offered`, and `startRun`
 skips the runs of automations added from it `feature_disabled` (`AutomationsEnv.flagEnabled`).
+
+**Offered at the right moment** (SWI-1, `offers/`, switch `specs.full_depth`; the rules in words:
+[automations.md](../../docs/specs/automations.md#offered-at-the-right-moment)): `moments.ts` decides what is due and what a person sees of it
+(pure), from what `facts.ts` reads (texts' times, messages, and the chances that `chances.ts` writes for a push while nothing compares it:
+subscriber `automations.chances`, job `automations.chance`). `service.ts` answers and presses, `price.ts` says what a month costs, `months.ts`
+puts it beside the lines of the overview. To offer another line: its id in `AUTOMATION_OFFERS`, its cause in `causeOf`, its first work in
+`firstWorkOf`, its tokens in `RUN_TOKENS`, and its texts in the web app.
 
 **The offer to turn it on** (RPO-13, `code-drift-offer.ts`): what is offered, per repository of the project: on GitHub or
 GitLab (RPO-2.2; not while `specs.gitlab_pushes` is off) and connected, linked from a design document (`firstRunOf`'s counts), and read by no check (`checksCodeDrift`: on, not

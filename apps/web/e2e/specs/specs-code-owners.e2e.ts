@@ -96,8 +96,8 @@ test('RPO-12: owners in the settings, on a recovery run and where review is aske
     const other = await page.context().newPage()
     await openShown(other, team, settings, field(owner(setting(other), TEAM)))
     await field(billing).focus()
+    // the letters choose and save by themselves; Enter would open the list where the answer is already there
     await page.keyboard.type('Ada')
-    await page.keyboard.press('Enter')
     await expect(people(billing)).toHaveText(['Adam Admin'])
     await expect(field(billing)).toBeFocused()
     await field(billing).selectOption({ label: 'Victor Viewer' })

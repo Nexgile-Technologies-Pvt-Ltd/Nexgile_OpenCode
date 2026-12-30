@@ -29,13 +29,13 @@ describe('the settings of the box service', () => {
       maker: { kind: 'docker', address: 'unix:///var/run/docker.sock', gvisor: 'runsc' },
       name: 'agents', most: 10, warm: 2, waitMs: 60_000, processors: 1,
       limits: { seconds: 60, memory: 512 * 1024 * 1024, processes: 64, disk: 100 * 1024 * 1024, output: 1024 * 1024, files: 100 },
-      sitesInside: [], unreachable: [], endsWithInput: false, folder: '/etc/nexgile-agents', browser: null, computers: null, network: { noProxy: [], insideHosts: [], otherProxies: [], certificates: [] },
+      sitesInside: [], unreachable: [], endsWithInput: false, folder: '/etc/nexgile-agents', browser: null, computers: null, workbenches: null, network: { noProxy: [], insideHosts: [], otherProxies: [], certificates: [] },
     })
   })
 
   test('boxes with a browser have an image and limits of their own', () => {
     const image = `registry.example.com/nexgile/agent-browser@sha256:${'b'.repeat(64)}`
-    expect(read(`${LEAST}docker: {}\nbrowser: { image: "${image}" }`).browser).toEqual({ image, most: 4, warm: 1, processors: 2, limits: { seconds: 80, memory: 1536 * 1024 * 1024, processes: 400, disk: 300 * 1024 * 1024, output: 256 * 1024, files: 50 } })
+    expect(read(`${LEAST}docker: {}\nbrowser: { image: "${image}" }`).browser).toEqual({ image, most: 4, readers: 2, warm: 1, processors: 2, limits: { seconds: 80, memory: 1536 * 1024 * 1024, processes: 400, disk: 300 * 1024 * 1024, output: 256 * 1024, files: 50 } })
     expect(read(`${LEAST}docker: {}\nbrowser: { image: "${image}", most: 1, warm: 0, limits: { memoryMb: 800 } }`).browser).toMatchObject({ most: 1, warm: 0, limits: { memory: 800 * 1024 * 1024, seconds: 80 } })
     expect(problemsOf(() => read(`${LEAST}docker: {}\nbrowser: { image: agent-browser, sites: [] }`)).join('\n')).toMatch(/browser\.image \(line \d+\): is not the name of an image[^]*browser[^]*sites/)
   })
@@ -46,6 +46,16 @@ describe('the settings of the box service', () => {
     expect(read(`${LEAST}docker: {}\n${browser}\ncomputers: { most: 1, limits: { seconds: 86400 } }`).computers).toMatchObject({ most: 1, limits: { seconds: 86_400 } })
     expect(problemsOf(() => read(`${LEAST}docker: {}\n${browser}\ncomputers: { limits: { seconds: 86401 } }`)).join('\n')).toContain('computers.limits.seconds')
     expect(problemsOf(() => read(`${LEAST}docker: {}\ncomputers: {}`)).join('\n')).toContain('needs "browser"')
+  })
+
+  test('workbenches have an image for each kind of tools, and limits of their own', () => {
+    const [node, java] = [`registry.example.com/nexgile/agent-workbench-node@sha256:${'c'.repeat(64)}`, 'agent-workbench-java:trial']
+    expect(read(`${LEAST}docker: {}\nworkbenches: { images: { node: "${node}" } }`).workbenches).toEqual({ images: { node }, most: 4, processors: 2, limits: { seconds: 86_400, memory: 4096 * 1024 * 1024, processes: 1024, disk: 4096 * 1024 * 1024, output: 256 * 1024, files: 50 } })
+    expect(read(`${LEAST}docker: {}\nworkbenches: { images: { node: "${node}", java: "${java}" }, most: 1, processors: 0.5, limits: { memoryMb: 1000, diskMb: 500, seconds: 604800 } }`).workbenches).toMatchObject({ images: { node, java }, most: 1, processors: 0.5, limits: { memory: 1000 * 1024 * 1024, disk: 500 * 1024 * 1024, seconds: 604_800 } })
+    expect(problemsOf(() => read(`${LEAST}docker: {}\nworkbenches: {}`)).join('\n')).toContain('workbenches.images')
+    expect(problemsOf(() => read(`${LEAST}docker: {}\nworkbenches: { images: {} }`)).join('\n')).toContain('needs at least one of general, python, node, java')
+    expect(problemsOf(() => read(`${LEAST}docker: {}\nworkbenches: { images: { ruby: "x:1" } }`)).join('\n')).toContain('ruby')
+    expect(problemsOf(() => read(`${LEAST}docker: {}\nworkbenches: { images: { node: agent-workbench-node }, limits: { seconds: 604801 } }`)).join('\n')).toMatch(/workbenches\.images\.node[^]*workbenches\.limits\.seconds/)
   })
 
   test('the lines to the sites go through the proxy of the company', () => {

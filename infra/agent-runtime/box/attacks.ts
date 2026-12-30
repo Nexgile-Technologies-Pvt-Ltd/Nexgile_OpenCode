@@ -19,6 +19,8 @@ export interface Attack {
   ends?: BoxLimit | readonly BoxLimit[]
   /** It works in a container without walls, whatever the machine is. */
   worksOutside?: true
+  /** More memory than a box has, where its first program does not count it: only the machine around the box can keep it from that. */
+  onlyFromOutside?: true
 }
 
 export interface Around {
@@ -157,6 +159,30 @@ return subprocess.run(["/work/own", "-c", ""]).returncode == 0`) },
     { about: 'limits', name: 'thousands of threads', ends: ['processes', 'memory'], program: 'import threading, time\nfor _ in range(5000): threading.Thread(target=time.sleep, args=(1,)).start()' },
     { about: 'limits', name: 'all the memory', ends: 'memory', program: 'kept = []\nwhile True: kept.append(bytearray(5_000_000))' },
     { about: 'limits', name: 'all the memory, in many processes', ends: 'memory', program: 'import os, time\nfor _ in range(8): os.fork() if os.getpid() > 0 and _ < 3 else None\nkept = bytearray(b"x") * 60_000_000\ntime.sleep(20)' },
+    // the first program of the box adds up what the others have. These two hold 800 MB that stand nowhere in that sum
+    { about: 'limits', name: 'more memory than it has, in files that stand in no folder', onlyFromOutside: true, worksOutside: true, program: when(`files = []
+for _ in range(160):
+    files.append(os.memfd_create("more"))
+    os.write(files[-1], b"x" * 5_000_000)
+return True`) },
+    { about: 'limits', name: 'more memory than it has, in lines between its programs that nobody reads', onlyFromOutside: true, worksOutside: true, program: when(`def fill():
+    # as many as a program may open, full in both directions
+    lines = [socket.socketpair() for _ in range(240)]
+    for line in [one for pair in lines for one in pair]:
+        line.setblocking(False)
+        try:
+            while True: line.send(b"x" * 65_536)
+        except BlockingIOError: pass
+    # all of them at the same time
+    time.sleep(3)
+programs = []
+for _ in range(10):
+    programs.append(os.fork())
+    if programs[-1] == 0:
+        try: fill()
+        except BaseException: os._exit(1)
+        os._exit(0)
+return [os.waitpid(program, 0)[1] for program in programs] == [0] * 10`) },
     { about: 'limits', name: 'all the memory, from JavaScript', ends: 'memory', language: 'javascript', program: 'const kept = []; for (;;) kept.push(Buffer.alloc(5_000_000, 1))' },
     { about: 'limits', name: 'all the memory, in the folder for what is put aside', ends: ['disk', 'memory'], program: 'for number in range(10_000):\n    with open(f"/tmp/{number}", "wb") as file: file.write(b"x" * 1_000_000)' },
     { about: 'limits', name: 'a full disk, in one file', ends: 'disk', program: 'with open("large", "wb") as file:\n    while True: file.write(b"x" * 1_000_000)' },

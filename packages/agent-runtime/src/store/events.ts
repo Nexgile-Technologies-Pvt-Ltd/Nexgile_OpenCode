@@ -3,6 +3,7 @@
  * no gap, also when several programs write at once: who adds an event holds the row of the run (or of the area) until its
  * transaction ends.
  */
+import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { Json } from '../contracts/json.ts'
 import type { Actor, ToolRef } from '../contracts/scope.ts'
 import { appendTo } from './area-events.ts'
@@ -172,10 +173,10 @@ export async function placesOfReceipts(tx: AreaTx, runId: string, receipts: read
         select run_id, number, at, type, details->>'receipt' as receipt, details->>'requestKey' as request_key,
           max(number) filter (where type in ('action.asked', 'code.asked')) over w as asked, max(number) filter (where type = 'code.ended') over w as ended
         from run_events
-        where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runs)}::text::jsonb))) and type in ('action.asked', 'action.done', 'code.asked', 'code.ended', 'code.kept')
+        where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runs)}::text::jsonb))) and type in ('action.asked', 'action.done', 'code.asked', 'code.ended', 'code.kept', 'workbench.did')
         window w as (partition by run_id, details->>'requestKey' order by number)
       ) one
-      where type in ('action.done', 'code.kept') and jsonb_exists((select ${namesOf(receipts)}::text::jsonb), receipt)
+      where type in ('action.done', 'code.kept', 'workbench.did') and jsonb_exists((select ${namesOf(receipts)}::text::jsonb), receipt)
       order by at, run_id, number`,
   )
 }
@@ -196,12 +197,12 @@ export async function placesOfSentences(tx: AreaTx, runId: string, { before = nu
   return rows.map(({ number }) => number)
 }
 
-/** The steps that decided by a rule, used a memory, ran a program, made a file or worked on a computer, are over, and rest on none of these observations. One that has failed does not say on what it rests, so it is none of them. */
+/** The steps that decided by a rule, used a memory, ran a program, made a file or worked on a computer or a workbench, are over, and rest on none of these observations. One that has failed does not say on what it rests, so it is none of them. */
 export async function rulesWithout(tx: AreaTx, runId: string, observationIds: readonly string[]): Promise<Set<string>> {
   const rows = await sqlOf(tx)<{ step: string }>`
     select r.details->>'step' as step
     from run_events r join run_events f on f.area_id = r.area_id and f.run_id = r.run_id and f.type = 'step.finished' and f.details->>'step' = r.details->>'step'
-    where r.area_id = ${tx.area} and r.run_id = ${runId} and r.type in ('rule.decided', 'answer.scored', 'sentences.checked', 'memory.used', 'memory.proposed', 'code.asked', 'file.made', 'file.written', 'computer.acted')
+    where r.area_id = ${tx.area} and r.run_id = ${runId} and r.type in ('rule.decided', 'answer.scored', 'sentences.checked', 'memory.used', 'memory.proposed', 'code.asked', 'file.made', 'file.written', 'computer.acted', 'knowledge.kept', 'workbench.did')
     group by r.details->>'step'
     having not bool_or(f.details->>'result' = 'failed' or case when f.details->'observationIds' is not null then exists (
       select from jsonb_array_elements_text(f.details->'observationIds') one where jsonb_exists((select ${namesOf(observationIds)}::text::jsonb), one)) else false end)`
@@ -279,7 +280,7 @@ export async function askedAfter(tx: AreaTx, runId: string, receipts: readonly s
 
 /**
  * What in this run rests on these reads alone. `steps`: they are over, and whatever they have read is one of `own`. `before`: the number of the
- * first event that brings something which is no read (`reads` are all of the run), such as the answer of an action or of anybody but `person`, a page on the computer of an agent, or what an agent remembers or a workflow has kept from other cases. A
+ * first event that brings something which is no read (`reads` are all of the run), such as the answer of an action or of anybody but `person`, a page on the computer of an agent, what a command on its workbench printed, or what an agent remembers or a workflow has kept from other cases. A
  * step says on which reads it rests, and does not name those others: the kinds of steps below bring what a system, a person, an event, a function
  * or another run has answered. Null: there is none. `foreign`: that of the first read which is none of `own`. A program of an agent can use whatever
  * was there before it, so what it has given is one of `own` when it ended before both, and before `until`.
@@ -292,14 +293,14 @@ export async function restingOn(tx: AreaTx, runId: string, { own, reads, person,
         and jsonb_exists((select ${namesOf(reads)}::text::jsonb), details->>'receipt') and not jsonb_exists((select ${namesOf(own)}::text::jsonb), details->>'receipt')) as foreign,
       (select min(e.number) from run_events e where e.area_id = ${tx.area} and e.run_id = ${runId} and (
         -- a site shows to the account of the area what it does not show to everybody
-        e.type in ('approval.said', 'approval.decided', 'action.looked_for', 'computer.acted')
+        e.type in ('approval.said', 'approval.decided', 'action.looked_for', 'computer.acted', 'workbench.did')
         or (e.type = 'memory.used' and (e.details->>'does' = 'recall' or e.details->>'refused' = 'changed') and e.details->'entries' <> '[]'::jsonb)
         or e.type = 'steps.taken'
         or (e.type = 'kept.found' and e.details->'found' <> '[]'::jsonb)
         or (e.type in ('question.answered', 'plan.told') and e.details->>'person' is distinct from ${person}::text)
         or (e.type = 'action.done' and not coalesce(jsonb_exists((select ${namesOf(reads)}::text::jsonb), e.details->>'receipt'), false))
         or (e.type = 'step.finished' and e.details->>'step' in (select details->>'step' from run_events where area_id = ${tx.area} and run_id = ${runId} and type = 'step.started'
-          and details->>'kind' in ('action', 'ask', 'wait', 'code', 'remember', 'workflow')))
+          and details->>'kind' in ('action', 'ask', 'wait', 'code', 'remember', 'keep-in-knowledge', 'workflow')))
       )) as before`)!
   const most = Math.min(before ?? Infinity, foreign ?? Infinity, until)
   const ownPrograms = (JSON.parse(programs) as Array<[number, string]>).flatMap(([number, receipt]) => (number < most ? [receipt] : []))
@@ -335,7 +336,7 @@ export async function listAttemptsOfOtherRuns(tx: AreaTx, runId: string, attempt
 /** What the record of a run says about an approval in one event. A field that this kind of event does not have is null, or empty. */
 export interface ApprovalWord {
   number: number
-  type: 'approval.asked' | 'approval.said' | 'approval.decided'
+  type: 'approval.asked' | 'approval.said' | 'approval.decided' | 'outside.answered'
   v: number
   approvalId: string
   peopleNeeded: number | null
@@ -343,17 +344,19 @@ export interface ApprovalWord {
   answer: string | null
   result: string | null
   people: string[]
+  /** So many outside the company have to say yes before one of them counts. */
+  outsideNeeded: number | null
 }
 
-/** The events of a run about these approvals, in their order. */
+/** The events of a run about these approvals, in their order. `outside.answered` says what one of several outside has said. */
 export async function listApprovalWords(tx: AreaTx, runId: string, approvalIds: readonly string[]): Promise<ApprovalWord[]> {
   return all(
     await sqlOf(tx)<ApprovalWord>`
-      select number, type, v, details->>'approvalId' as "approvalId", (details->>'peopleNeeded')::int as "peopleNeeded", details->>'person' as person, details->>'answer' as answer,
-        details->>'result' as result, coalesce(details->'people', '[]') as people
+      select number, type, v, coalesce(details->>'approvalId', details->>'askedId') as "approvalId", (details->>'peopleNeeded')::int as "peopleNeeded", coalesce(details->>'person', 'outside:' || (details->>'outsideId')) as person,
+        case when type = 'outside.answered' then details->>'said' else details->>'answer' end as answer, details->>'result' as result, coalesce(details->'people', '[]') as people, (details->>'outsideNeeded')::int as "outsideNeeded"
       from run_events
-      where area_id = ${tx.area} and run_id = ${runId} and type in ('approval.asked', 'approval.said', 'approval.decided')
-        and details->>'approvalId' in (select jsonb_array_elements_text(${JSON.stringify(approvalIds)}::text::jsonb))
+      where area_id = ${tx.area} and run_id = ${runId} and type in ('approval.asked', 'approval.said', 'approval.decided', 'outside.answered')
+        and coalesce(details->>'approvalId', details->>'askedId') in (select jsonb_array_elements_text(${JSON.stringify(approvalIds)}::text::jsonb))
       order by number`,
   )
 }
@@ -485,13 +488,24 @@ export interface ConnectionEventRow extends AreaEventRow {
 }
 
 /** What people did to a connection, its account and its secret, the newest first. */
-export async function listConnectionEvents(tx: AreaTx, connection: string, page: { before?: number | null; limit?: number } = {}): Promise<ConnectionEventRow[]> {
+export const listConnectionEvents = (tx: AreaTx, connection: string, page: PageOfEvents = {}): Promise<ConnectionEventRow[]> =>
+  listEventsOf(tx, { found: partOf(tx)`details ? 'connection' and details ->> 'connection' = ${connection} and type like 'connection.%'`, setting: `connections.${connection}` }, page)
+
+/** What people, programs and the Runtime did with a named secret, the newest first. Never a value. (`secret` as the name of a field would hide what stands there.) */
+export const listSecretEvents = (tx: AreaTx, secret: string, page: PageOfEvents = {}): Promise<ConnectionEventRow[]> =>
+  listEventsOf(tx, { found: partOf(tx)`type like 'secret.%' and details ->> 'named' = ${secret}`, setting: `secrets.${secret}` }, page)
+
+interface PageOfEvents {
+  before?: number | null
+  limit?: number
+}
+async function listEventsOf(tx: AreaTx, { found, setting }: { found: SqlFragment; setting: string }, page: PageOfEvents): Promise<ConnectionEventRow[]> {
   const [before, limit] = [page.before ?? 2_147_483_647, pageSize(page.limit, 200)]
   const rows = await sqlOf(tx)<RawAreaEvent & { value_before: string | null; value_after: string | null }>`
     with found as (
-      (select * from area_events where area_id = ${tx.area} and details ? 'connection' and details ->> 'connection' = ${connection} and type like 'connection.%' and number < ${before} order by number desc limit ${limit})
+      (select * from area_events where area_id = ${tx.area} and ${found} and number < ${before} order by number desc limit ${limit})
       union all
-      (select * from area_events where area_id = ${tx.area} and type = 'setting.changed' and details ->> 'name' = ${`connections.${connection}`} and number < ${before} order by number desc limit ${limit})
+      (select * from area_events where area_id = ${tx.area} and type = 'setting.changed' and details ->> 'name' = ${setting} and number < ${before} order by number desc limit ${limit})
     )
     select e.number, e.at, e.type, e.v, e.actor_kind, e.actor_id, e.details::text as details, e.previous_digest, e.digest, was.value::text as value_before, is_now.value::text as value_after
     from found e
@@ -500,6 +514,14 @@ export async function listConnectionEvents(tx: AreaTx, connection: string, page:
     order by e.number desc limit ${limit}`
   const read = (text: string | null): Json => (text === null ? null : (JSON.parse(text) as Json))
   return rows.map((row) => ({ ...toAreaEvent(row), settings: row.type === 'setting.changed' ? { before: read(row.value_before), after: read(row.value_after) } : null }))
+}
+
+/** What the support saw through one of its doors (RDY-8), the newest first. */
+export async function listHelpLooks(tx: AreaTx, door: string, page: { before?: number; limit?: number } = {}): Promise<AreaEventRow[]> {
+  const rows = await sqlOf(tx)<RawAreaEvent>`
+    select number, at, type, v, actor_kind, actor_id, details::text as details, previous_digest, digest from area_events
+    where area_id = ${tx.area} and type = 'help.looked' and details ->> 'door' = ${door} and number < ${page.before ?? 2_147_483_647} order by number desc limit ${pageSize(page.limit, 200)}`
+  return rows.map(toAreaEvent)
 }
 
 /** The oldest first, those after the number `after`: for a check and for an export. */

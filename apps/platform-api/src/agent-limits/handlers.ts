@@ -9,7 +9,7 @@
  * next piece of work; runs in the cloud that a limit held start at once when there is room now.
  */
 import type { OrgTx } from '@nexgile/db'
-import { AGENT_LIMIT_NAMES, isAgentLimitInUsd, type AgentLimits, type ROUTES } from '@nexgile/platform-client'
+import { AGENT_LIMIT_NAMES, isAgentLimitInUsd, type AgentLimitName, type AgentLimits, type ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
 import { activeRuns, runSpendToday } from '../handoff/limits.ts'
 import { roomFreed } from '../handoff/service.ts'
@@ -58,11 +58,11 @@ async function answerOf(tx: OrgTx, deps: Pick<AppDeps, 'config' | 'now'>, stored
   }
 }
 
-function refuseOutOfBounds(own: OwnAgentLimits, config: AppDeps['config']): void {
+function refuseOutOfBounds(own: { [name in AgentLimitName]?: number | null }, config: AppDeps['config']): void {
   const { min, max } = agentLimitBounds(config)
   const details = AGENT_LIMIT_NAMES.flatMap((name) => {
     const value = own[name]
-    if (value === null || (value >= min[name] && value <= max[name])) return []
+    if (value == null || (value >= min[name] && value <= max[name])) return []
     return [{ path: `body.own.${name}`, message: value > max[name] ? `must be at most ${max[name]}` : `must be at least ${min[name]}` }]
   })
   if (details.length > 0) throw new ApiError('validation_failed', undefined, { details })
@@ -71,6 +71,12 @@ function refuseOutOfBounds(own: OwnAgentLimits, config: AppDeps['config']): void
 /** The row as it is while the transaction goes on: of two people who save at once, the second one is told. */
 async function lock(tx: OrgTx): Promise<void> {
   await tx.named('agent_limits.lock')`select pg_advisory_xact_lock(hashtext(${`agent-limits:${tx.orgId}`}))`
+}
+
+/** What is stored of one number: whole cents; what the body does not name stays as it is. */
+function roundedOf(name: AgentLimitName, asked: number | null | undefined, now: number | null): number | null {
+  if (asked === undefined) return now
+  return asked !== null && isAgentLimitInUsd(name) ? cents(asked) : asked
 }
 
 const noStore = (ctx: RequestContext) => ctx.responseHeaders.set('Cache-Control', 'no-store')
@@ -103,15 +109,15 @@ export function agentLimitsHandlers(deps: AppDeps): {
         await lock(tx)
         const current = await readOwnAgentLimits(tx)
         if (current.version !== body.expectedVersion) throw new ApiError('conflict', undefined, { details: { reason: 'version_conflict', currentVersion: current.version } })
-        const own = Object.fromEntries(AGENT_LIMIT_NAMES.map((name) => [name, body.own[name] !== null && isAgentLimitInUsd(name) ? cents(body.own[name]) : body.own[name]])) as OwnAgentLimits
+        const own = Object.fromEntries(AGENT_LIMIT_NAMES.map((name) => [name, roundedOf(name, body.own[name], current.own[name])])) as OwnAgentLimits
         const changed = AGENT_LIMIT_NAMES.filter((name) => own[name] !== current.own[name])
         if (changed.length === 0) return answerOf(tx, deps, current)
 
         const at = new Date(deps.now())
         await tx.named('agent_limits.put')`
-          insert into org_agent_limits (org_id, specs_day_usd, recovery_day_usd, runs_day_usd, run_usd, runs_at_once, jobs_at_once, answers_per_person, version, updated_by, updated_at)
-          values (${tx.orgId}, ${own.specsDayUsd}, ${own.recoveryDayUsd}, ${own.runsDayUsd}, ${own.runUsd}, ${own.runsAtOnce}, ${own.jobsAtOnce}, ${own.answersPerPerson}, 1, ${userId}, ${at})
-          on conflict (org_id) do update set specs_day_usd = excluded.specs_day_usd, recovery_day_usd = excluded.recovery_day_usd, runs_day_usd = excluded.runs_day_usd,
+          insert into org_agent_limits (org_id, specs_day_usd, recovery_day_usd, request_usd, runs_day_usd, run_usd, runs_at_once, jobs_at_once, answers_per_person, version, updated_by, updated_at)
+          values (${tx.orgId}, ${own.specsDayUsd}, ${own.recoveryDayUsd}, ${own.requestUsd}, ${own.runsDayUsd}, ${own.runUsd}, ${own.runsAtOnce}, ${own.jobsAtOnce}, ${own.answersPerPerson}, 1, ${userId}, ${at})
+          on conflict (org_id) do update set specs_day_usd = excluded.specs_day_usd, recovery_day_usd = excluded.recovery_day_usd, request_usd = excluded.request_usd, runs_day_usd = excluded.runs_day_usd,
             run_usd = excluded.run_usd, runs_at_once = excluded.runs_at_once, jobs_at_once = excluded.jobs_at_once, answers_per_person = excluded.answers_per_person,
             version = org_agent_limits.version + 1, updated_by = excluded.updated_by, updated_at = excluded.updated_at`
         const standard = standardAgentLimits(deps.config)

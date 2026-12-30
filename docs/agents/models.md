@@ -65,7 +65,7 @@ models:
 | `google-vertex` | The project and the location. As `model` the name of a Gemini, or `maker/name` for a [model of another maker](#models-of-other-makers-at-google) | `access: machine` takes the service account of the machine |
 | `on-this-machine` | The folder with the files of the model for the [search by meaning](search.md#the-model-on-this-machine). And the one [that sorts](search.md#the-model-that-sorts), beside it. They write no texts, so they have only the roles `embedding` and `search-sorting` | It needs none, and no network |
 
-More fields of a model: `thinking` (`off`, `low`, `medium`, `high`), `contextTokens` and `maxOutputTokens`, the most tokens that it reads and writes at once (without them the list that comes with the program says it, and a model does not step in for a conversation that is longer than it can read), and `knownAs`, the vendor's usual name when `model` is a name of the customer's own. For a [list of models](#models-in-their-order) also `next`, `slowAfter`, `temperature`, `topP` and `agentsMaySet`. More fields of a connection: `firstAnswerWithin` and `nextPieceWithin`, in seconds, 120 each, and [`labels`](#labels).
+More fields of a model: `thinking` (`off`, `low`, `medium`, `high`), `contextTokens` and `maxOutputTokens`, the most tokens that it reads and writes at once (without them the list that comes with the program says it, and a model does not step in for a conversation that is longer than it can read), and `knownAs`, the vendor's usual name when `model` is a name of the customer's own. For a [list of models](#models-in-their-order) also `next`, `slowAfter`, `temperature`, `topP` and `agentsMaySet`. [`keepsThinking`](#what-a-model-thinks) keeps what the models of a role think with the run. More fields of a connection: `firstAnswerWithin` and `nextPieceWithin`, in seconds, 120 each, and [`labels`](#labels).
 
 The role `embedding` is for the [search by meaning](search.md#switch-it-on) and no package names it. Its model makes vectors, and `dimensions` says how long they are, when the model lets one choose. Two more roles are for [knowledge bases](knowledge-bases.md#how-it-is-searched), and no package names them either: `search-sorting` reads what was found once more, and `search-draft` writes a possible answer before the search. Without `search-draft`, the model with the role `main` writes it.
 
@@ -167,6 +167,34 @@ It is the test of a model from the command line, and it says in one sentence wha
 
 So let the [tests of your package](test-report.md) run with `off` and with `low` before you choose, and look at how many calls a run has. Runs that end with `in_circles` or `too_many_calls` are the sign.
 
+## How long a model takes
+
+An area with the part `models` measures each call of a model. The numbers stand in the event `model.called` of the [record](record.md) and go out in the [traces and the numbers](telemetry.md#traces) of the Runtime. To measure costs a call less than a millisecond, and no word of the call is in the numbers.
+
+| What | How it is known |
+| --- | --- |
+| Until the first word | From the moment at which the request goes out to the first word that a person could read. A thought and a call of a tool are no words. A model that only calls a tool has none, and an answer that comes in one piece has its first word at its end |
+| Words in a second | All words of the answer, by the time from the first one to the last one. In a script without spaces, such as Chinese or Japanese, two signs count as one word |
+| Tokens for thinking, and what they cost | As the vendor counts them. They are a part of the output, with its price. A server that counts them beside the output has them added, so that the cost is that of the invoice |
+| Tokens from the cache | As the vendor counts them |
+| Why it stopped | In the word that the vendor has for it, such as `end_turn`, `stop` or `MAX_TOKENS` |
+| The tries | Each request that went out, which model got it and with which error it failed. The times are those of the last one, and the whole time has them all |
+
+What a vendor does not say is empty and not 0. Amazon Bedrock counts the tokens for thinking within the output and does not say how many there were. Some servers for open models say nothing about their cache. An answer that a vendor breaks off keeps the numbers that had come until then. The times are measured with a clock that nobody can set, so a change of the time of the machine does not change them.
+
+Calls from before this part was there, and those of an area that has it off, have no times: they were not measured.
+
+**On the pages.** The page of a run shows [where its time went](console.md#where-the-time-went), with each call. [The page “Models”](#the-page-models) has **How long the models take**: for each model the time until its first word, the time of the whole call and the tokens for thinking. Half of the calls took no longer than the first of the three numbers, 95 of 100 no longer than the second, and 99 of 100 no longer than the third. They are those of today, of the last 7 or of the last 30 days, and **Each day** has them for each day of the area. A call without an answer counts with the time that it took, and below the model stands how many there were. One that was [broken off with its run](stops.md#a-call-of-a-model) says nothing about the model, and is not in these numbers. A program gets the same with `GET /api/v1/areas/{area}/models/times?days=7`.
+
+### What a model thinks
+
+Many models write down what they think before they answer. **It is not kept**, unless a role says so with `keepsThinking: true`, or on [the page](#the-page-models) with “Keep what the models of this role think, with the run”. Then the event `model.thought` stands behind the call. It goes past the [rules for content](content-checks.md) as an answer does that a person reads, and has at most 100,000 characters.
+
+- It is personal data of the case: only whoever may see the values of a case reads it, and it is deleted with the case.
+- Some vendors show a summary or only a sign that the model has thought. A sign is nothing to read, and is not kept.
+- What a vendor wants back with the next request, such as a signed thought, stays in the working state of the run as long as the run needs it, whatever this value says.
+- It is no part of the [test report](test-report.md#the-values-of-a-model): a change needs no new tests.
+
 ## Models in their order
 
 A role can have a list of models. When the first one does not answer, the next one does the work, and nobody waits. This needs the part `models` of the area ([how to switch a part on](runtime.md#new-parts-of-an-area)). Without it everything is as before, with one [reserve](#one-reserve) for the role `main`.
@@ -238,6 +266,7 @@ A person who [reads an answer while it is written](conversations.md#while-the-an
 - **An administrator changes the list** when the area has the part [`settings`](area-settings.md) too: the order, with the handle at the end of a row, its arrow keys, or the place in its details; when a model steps in, its price, and how many tokens it reads and writes at most; for a deployment in Azure `knownAs`, the vendor's own name of the model, which gives it the price of the list; whether it [takes pictures](#pictures); other models of the connections in the settings file; the values. Nothing holds before it is saved, with a reason. When another administrator was faster, the page says who and why, and saves nothing over it without a second look.
 - **The providers** stand beside the roles: the connections of this area, and what each one can do now. An administrator [adds and changes them there](#providers-on-the-page).
 - **Choose a model** beside them has the first models of the [catalogue](#choose-a-model), and the way to all of them. A model that is in use and ends soon stands above the roles, with the days that are left.
+- **How long the models take** stands below the roles, for each model and each day ([what is measured](#how-long-a-model-takes)).
 - Each change stands under **Changes** with its reason, and there is the way back.
 
 A program gets the same over [HTTP](runtime-openapi.json): `GET /api/v1/areas/{area}/models` for the list, `POST …/models/test` for one test, which answers `running` when the model needs more than 15 seconds, `POST …/models/roles/{role}/test` for the roles `embedding` and `search-sorting`, and `PUT …/settings/models.{role}` for a change.

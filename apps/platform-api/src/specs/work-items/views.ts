@@ -204,6 +204,7 @@ interface PhaseRow {
   startDate: string | null
   targetDate: string | null
   note: string | null
+  fromPast: boolean
   itemCount: number
   doneCount: number
   openCount: number
@@ -221,6 +222,7 @@ export function phaseJson(p: PhaseRow): WorkItemPhase {
     startDate: p.startDate,
     targetDate: p.targetDate,
     ...(p.note === null ? {} : { note: p.note }),
+    ...(p.fromPast ? { fromPast: true as const } : {}),
     itemCount: p.itemCount,
     doneCount: p.doneCount,
     openCount: p.openCount,
@@ -231,9 +233,9 @@ export function phaseJson(p: PhaseRow): WorkItemPhase {
 }
 
 const PHASE_COLUMNS = (tx: OrgTx) => tx.fragment`
-  ph.id, ph.project_id as "projectId", ph.name, ph.position, ph.start_date::text as "startDate", ph.target_date::text as "targetDate", ph.note,
+  ph.id, ph.project_id as "projectId", ph.name, ph.position, ph.start_date::text as "startDate", ph.target_date::text as "targetDate", ph.note, ph.from_past as "fromPast",
   n.items as "itemCount", n.done as "doneCount", n.open as "openCount",
-  case when n.open = 0 and n.done > 0 then (
+  case when ph.from_past and n.open = 0 and n.done > 0 then ph.target_date::timestamp at time zone 'UTC' when n.open = 0 and n.done > 0 then (
     select max(coalesce((select max(e.at) from work_item_events e where e.org_id = w.org_id and e.item_id = w.id and e.field = 'status'), w.created_at))
     from work_items w where w.org_id = ph.org_id and w.phase_id = ph.id and w.status = 'done') end as "finishedAt",
   ph.created_at as "createdAt", ph.updated_at as "updatedAt"`

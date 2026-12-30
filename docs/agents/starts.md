@@ -79,6 +79,7 @@ It needs the role `operator` or `builder` in the area, or for a person [one that
 | `package` | Only needed when two packages of the area have a workflow of this name |
 | `trigger` | Only needed when the workflow has several starts of this kind |
 | `inMyName` | The run acts in the name and with the rights of the person who calls. Without it, the agents act as themselves, and what [needs a person](person-access.md#who-the-person-is) is refused. This person reads [what is theirs](database.md#who-reads-what-was-read) in the run, also without a role for the values. It always holds for somebody who may use the start only because of `open_to`. Not for an access key |
+| `tryAgain` | When the run fails, [it is tried again as a whole](tries.md): `{ "times": 3, "pause": "30m", "longer": true }`. Needs the part [`schedules`](schedules.md) |
 | `trial` | Only in [development](dev.md), for an operator or a builder: a case that has a run begins anew, with new actions, and every kind of start will do. Everywhere else it is refused |
 
 The answer is `{ "runId", "isNew" }`: 201 when the run is new, 200 when the case had it already. Whoever made an access key counts as the one who started what the key starts, so they cannot approve it.
@@ -93,6 +94,7 @@ The answer is `{ "runId", "isNew" }`: 201 when the run is new, 200 when the case
 | `content_refused` | 400 | The rules of the area do not let this input in. When it is [a text that hurts people](harmful-content.md), `say` holds the words of the area for whoever sent it |
 | `header_wrong` | 400 | [A header that goes on to a system](#headers-that-go-on-to-the-systems) has a line break or another sign that no header holds, more than 1,000 characters, or something that the area hides |
 | `say_which` | 400 | Name `package` or `trigger` |
+| `tries_wrong` | 400 | What `tryAgain` says is not possible here: the area has not the part, or the package does not call it safe |
 | `no_such_workflow` | 404 | No active release has it, or it has no start for you |
 | `not_open` | 403 | You see the workflow, and its start is for operators, builders and the roles of `open_to` |
 | `case_taken` | 409 | The case has a run that is not in your name. An operator can say more |
@@ -100,7 +102,7 @@ The answer is `{ "runId", "isNew" }`: 201 when the run is new, 200 when the case
 | `release_revoked`, `release_unusable` | 409 | An operator has to look at the release |
 | `other_input` | 409 | Take a new `Idempotency-Key` |
 | `busy` | 503 | Send it again |
-| `budget_over` | 429 | A [budget](budgets.md) of the area is used up, or set aside for runs at work. `budget` says which, and `Retry-After` when to send it again. Where new runs wait for it, the answer is 201 with `waitsFor` |
+| `budget_over` | 429 | A [budget](budgets.md) of the area is used up, or set aside for runs at work. `budget` says which, and `Retry-After` when to send it again. A program with a limit of its own reads [its numbers from the headers](budgets.md#what-a-program-reads). Where new runs wait for it, the answer is 201 with `waitsFor` |
 | `files_wait` | 503 | Nobody has looked into [its files](files.md#what-a-start-says-about-its-files) yet. Send it again after the seconds in `Retry-After` |
 
 Each of `error.fields` has its way in the input as `field` (`customer.id`, `letters.0.text`), a sentence as `message`, and a word for programs as `code`: `missing`, `unknown_field`, `wrong_kind`, `not_an_option`, `too_small`, `too_large`, `too_short`, `too_long`, `not_possible` (it is written in a way that its format does not know) or `hidden` (the value was right, the area hides it, and the workflow cannot take the sign that stands there now).
@@ -224,6 +226,7 @@ It needs the [switch](new-parts.md) `connections` of the area. **The Runtime ask
 - **When nobody can ask**, the Runtime tries again after a rest that doubles each time, up to an hour. After the second time, the operators have the entry `start.not_asked`. When the reason is the account, they have `connection.account` in its place, and when the system takes no more calls today, `connection.day_used_up`. As soon as an administrator has connected the account, the Runtime asks at once.
 - **When a system does not tell by itself**, although it was asked to, the operators have the entry `start.not_told` with its reason. The runs begin a few minutes later then, and nothing is lost.
 - **An entry that cannot start a run**, because it does not fit the workflow, is told once (`start.refused`), and the others go on.
+- **Some systems do not say when something came**, such as a row of a workbook in [Excel](excel.md#what-starts-a-workflow). Then each look keeps what it has seen, and the next one tells what was not there. The first look, right after the activation, only sees what is there. What a look has seen counts only when everything that it told has its run. What comes and goes again between two looks is told by nobody.
 - **A change that nobody sees.** Some systems tell only the last state. What was changed twice between two looks is then one entry, unless the system sends events.
 
 `case.key`, `limit` and the [content checks](content-checks.md) work as at every start.

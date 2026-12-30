@@ -7,6 +7,7 @@
  * signed it is not trusted any more. Only `end`, a command on the server, takes it away.
  */
 import { readRulesFile, type RulesRefusal, verifyRules } from '@nexgile/agent-spec/content-rules'
+import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import type { TrustedKey } from '@nexgile/agent-spec/release'
 import type { AreaChecks } from '../company-checks/index.ts'
 import type { ContentPolicy } from '../content-checks/index.ts'
@@ -17,7 +18,7 @@ import {
   takeRulesForRecord,
 } from '../store/index.ts'
 import type { StudioTrust } from '../studio-trust/index.ts'
-import { type HeldRules, holdRules, type NotHeld, type ServerHere, withChecks, withRules } from './held.ts'
+import { type HeldRules, holdRules, type NotHeld, partOfRule, type ServerHere, withChecks, withRules } from './held.ts'
 import { checkRulesSeal, sealRules } from './seal.ts'
 
 export interface OrganizationRulesOptions {
@@ -34,8 +35,12 @@ export interface OrganizationRulesOptions {
   fileTakes: boolean | null
   /** Whether the area has a model that says what a text is about. */
   hasJudge(areaId: string): boolean
+  /** Whether it has this one, or one for the search by meaning. Either of them sorts by the topics that agents may speak about. */
+  sortsTopics(areaId: string): boolean
   /** Whether the area holds the sentences of an answer against what was read (`answer_sources`). */
   holdsSentences(areaId: string): boolean
+  /** Whether it looks what a text is about, and whether it has sense, before an agent is asked (`organization_rules`). */
+  holdsTopics(areaId: string): boolean
   log: { info(event: string, details: Record<string, string | number | null>): void; warn(event: string, details: Record<string, string | number | null>): void }
 }
 
@@ -77,13 +82,13 @@ const WHY_NOT_TAKEN: Record<string, string> = {
   format_too_new: 'It is written for a newer version of this program. Install that.',
   other_organization: 'It is of another organization than the rules that hold here. When that is right, end those first at the server: rules end.',
 }
-const WHY: Record<NotHeld['why'], string> = {
+const WHY: Record<Exclude<NotHeld['why'], 'no_part'>, string> = {
   not_known: 'This version of the Runtime does not know it. Install a newer one.',
   no_server: 'The settings file has no server with this id or of this kind under "checks".',
   no_places: 'The version does not say which texts go to this service of a cloud. Name the places in Studio.',
   no_judge: 'This area has no model that says what a text is about ("models.judge").',
-  no_part: 'The part "answer_sources" is off in this area. Write it under "features" of the area in the settings file.',
 }
+const partOff = (part: string): string => `The part "${part}" is off in this area. ${howToTurnOn([part])}`
 
 const NOTHING: Omit<RulesNow, 'takes' | 'isLocked' | 'offered'> = { held: null, taken: null, choice: null }
 
@@ -125,12 +130,14 @@ export class OrganizationRules {
   notHeldIn(areaId: string): NotHeld[] {
     const { held } = this.state
     if (!held) return []
-    const topics = held.content?.topics.length ? !this.options.hasJudge(areaId) : false
-    const sources = held.content?.sources ? !this.options.holdsSentences(areaId) : false
-    return [
-      ...held.notHeld, ...(topics ? [{ what: 'content.topics', why: 'no_judge' as const, area: areaId }] : []),
-      ...(sources ? [{ what: 'content.sources', why: 'no_part' as const, area: areaId }] : []),
-    ]
+    const { hasJudge, sortsTopics, holdsSentences, holdsTopics } = this.options
+    const { content } = held
+    const lacks: Array<[what: string, why: NotHeld['why']]> = []
+    if (content?.topics.length && !hasJudge(areaId)) lacks.push(['content.topics', 'no_judge'])
+    if (content?.sources && !holdsSentences(areaId)) lacks.push(['content.sources', 'no_part'])
+    if (content?.onlyTopics.length && !(holdsTopics(areaId) && sortsTopics(areaId))) lacks.push(['content.onlyTopics', holdsTopics(areaId) ? 'no_judge' : 'no_part'])
+    if (content?.sense && !holdsTopics(areaId)) lacks.push(['content.sense', 'no_part'])
+    return [...held.notHeld, ...lacks.map(([what, why]) => ({ what, why, area: areaId }))]
   }
 
   /** Is told after another version or another choice came to this copy of the program. */
@@ -284,7 +291,7 @@ export class OrganizationRules {
     // whoever does not want them knows it, and a file that is late for a minute is no trouble
     const offered = this.offered?.problem === 'not_wanted' ? null : this.offered
     await store.inArea(areaId, (tx) => settleTroubles(tx, RULES_NOT_TAKEN, offered ? [{ about: { rules: 'studio' }, message: `Studio has version ${offered.number} of the rules of the organization, and it does not hold here. ${WHY_NOT_TAKEN[offered.problem] ?? `It was refused (${offered.problem}).`} ${held ? `Version ${held.version.number} holds until then.` : 'Until then, the areas have only rules of their own.'}` }] : [], clock.now()), 'rules.trouble')
-    await store.inArea(areaId, (tx) => settleTroubles(tx, RULES_TROUBLE, lacks.map(({ what, why }) => ({ about: { rule: what }, message: `"${what}" of the rules of the organization (version ${held!.version.number}) does not hold here. ${WHY[why]} Everything else of the version holds.` })), clock.now()), 'rules.trouble')
+    await store.inArea(areaId, (tx) => settleTroubles(tx, RULES_TROUBLE, lacks.map(({ what, why }) => ({ about: { rule: what }, message: `"${what}" of the rules of the organization (version ${held!.version.number}) does not hold here. ${why === 'no_part' ? partOff(partOfRule(what)) : WHY[why]} Everything else of the version holds.` })), clock.now()), 'rules.trouble')
   }
 }
 

@@ -6,7 +6,7 @@
  *   all that became ready since the last one;
  * - `budget_low`: most of the budget is spent; once for each budget;
  * - `paused`, with its reason. That the limit of a day is reached is said once for a run: it goes on by itself, day after day;
- * - `ended`: every area is done, or somebody else stopped it.
+ * - `ended`: every area is done, or somebody else stopped it. With `specs.full_depth` it says in three lines what the report has (WHL-5), and opens that.
  *
  * Nobody is told of what they did themselves. A notification has the name of an area (when it is about one), counts and
  * codes, never the name of a document or a question. The caller holds the run's row.
@@ -14,7 +14,9 @@
 import type { OrgTx } from '@nexgile/db'
 import { RECOVERY_LIMITS, type RecoveryPause } from '@nexgile/platform-client'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
+import { fullDepthOf } from '../full-depth.ts'
 import { countVerdicts } from '../rule-verdicts/store.ts'
+import { hasReport, reportSummary } from './report.ts'
 import { writeRun, type RunRow } from './store.ts'
 import { enqueueWork, sumDocuments } from './work-store.ts'
 
@@ -86,5 +88,7 @@ export async function tellEnded(tx: OrgTx, env: RecoveryNoticeEnv, run: RunRow, 
   const { toReview } = await sumDocuments(tx, run.id, true)
   const rules = (await countVerdicts(tx, [run.id])).get(run.id)
   const checked = rules ? { rules: { agree: rules.agree, person: rules.person, ...(rules.toAccept > 0 && { toAccept: rules.toAccept }) } } : {}
-  await env.notifier.notify(tx, { type: 'specs.recovery_run.ended', orgId: tx.orgId, recipients: to.recipients, payload: { ...to.payload, state, ...counts, documents: toReview.documents, ...checked }, actorId, dedupeKey: `recovery:${run.id}:ended` })
+  const [recipient] = to.recipients
+  const report = recipient && hasReport(run) && fullDepthOf(tx.orgId) ? { report: await reportSummary(tx, run, recipient, run.endedAt ?? new Date()) } : {}
+  await env.notifier.notify(tx, { type: 'specs.recovery_run.ended', orgId: tx.orgId, recipients: to.recipients, payload: { ...to.payload, state, ...counts, documents: toReview.documents, ...checked, ...report }, actorId, dedupeKey: `recovery:${run.id}:ended` })
 }

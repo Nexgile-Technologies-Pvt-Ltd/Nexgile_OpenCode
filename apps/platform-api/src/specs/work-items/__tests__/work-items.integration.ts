@@ -647,6 +647,33 @@ describe('the brief', () => {
     expect(await texts({ requirementIds: ['AC-CHK-001.1', 'REQ-CHK-001', 'REQ-CHK-002'] })).toEqual({ 'AC-CHK-001.1': 'THE SYSTEM SHALL take returns for 14 days', 'REQ-CHK-001': 'Returns', 'REQ-CHK-002': null })
   })
 
+  test('DPH-1: a whole requirement of a feature is said with its criteria, and the brief lists them below it', async () => {
+    const p = await aProject()
+    const feature = async (title: string, requirements: string) => {
+      const made = await api(P.owner, 'POST', `/api/v1/orgs/${A}/spec-projects/${p.id}/documents`, { kind: 'feature', name: title.toLowerCase(), title })
+      expect(made.status).toBe(201)
+      await w.t.admin`update spec_documents set markdown = ${`# ${title}\n\n## Requirements\n\n${requirements}`}, revision = revision + 1 where id = ${made.body.id}`
+      expect((await api(P.viewer, 'GET', `/api/v1/orgs/${A}/documents/${made.body.id}/rules`)).status).toBe(200)
+    }
+    await feature('Cancelling', '### REQ-ORD-002: A paid order cannot be cancelled\n\n**User Story:** As a clerk, I want paid orders kept, so that the books stay right.\n\n#### Acceptance Criteria\n\n1. WHEN a clerk cancels a paid order THE SYSTEM SHALL refuse\n2. THE SYSTEM SHALL say **why** it refuses\n\n## Behaviour and rules\n\n- REQ-ORD-003: An order is kept for ten years\n')
+    const work = await create(P.editor, p.id, { title: 'Refuse it', requirementIds: ['REQ-ORD-002', 'AC-ORD-002.2', 'REQ-ORD-003'] })
+    expect(Object.fromEntries(work.body.criteria.map((c: { id: string; text: string }) => [c.id, c.text]))).toEqual({
+      'REQ-ORD-002': 'A paid order cannot be cancelled\nAC-ORD-002.1 WHEN a clerk cancels a paid order THE SYSTEM SHALL refuse\nAC-ORD-002.2 THE SYSTEM SHALL say why it refuses',
+      'AC-ORD-002.2': 'THE SYSTEM SHALL say why it refuses',
+      'REQ-ORD-003': 'An order is kept for ten years',
+    })
+    const { brief } = (await api(P.viewer, 'GET', `${item(work.body.key)}?include=brief`)).body
+    expect(brief).toContain('- **REQ-ORD-002** A paid order cannot be cancelled\n  - AC-ORD-002.1 WHEN a clerk cancels a paid order THE SYSTEM SHALL refuse\n  - AC-ORD-002.2 THE SYSTEM SHALL say why it refuses\n- **AC-ORD-002.2** THE SYSTEM SHALL say why it refuses\n- **REQ-ORD-003** An order is kept for ten years')
+
+    // a requirement with very many criteria says how many are not here
+    await feature('Long', `### REQ-LNG-001: Everything\n\n#### Acceptance Criteria\n\n${Array.from({ length: 60 }, (_, i) => `${i + 1}. THE SYSTEM SHALL keep value ${i + 1} ${'x'.repeat(80)}`).join('\n')}\n`)
+    const [long] = (await create(P.editor, p.id, { title: 'All of it', requirementIds: ['REQ-LNG-001'] })).body.criteria
+    expect(long.text.length).toBeLessThanOrEqual(4000)
+    const lines = long.text.split('\n')
+    expect(lines.at(-1)).toBe(`and ${60 - (lines.length - 2)} more`)
+    expect(lines.length).toBeGreaterThan(20)
+  })
+
   test('QAL-2: a new item can be about a feature of the product: it is in its Context from the start, and its rules go before those of others; or no item is made', async () => {
     const p = await aProject()
     const feature = async (title: string, rules: Record<string, string>, project = p.id) => {

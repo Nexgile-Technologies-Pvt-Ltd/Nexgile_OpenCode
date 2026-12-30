@@ -15,6 +15,7 @@
  * - Nothing holds all of the words, and the caller takes less (`partly`): the passages that hold the most of them (`someWords`).
  * - The filters of the box (`parseSpecsSearchQuery`) narrow the object types, projects, specs, document kinds, item
  *   statuses and assignee, and thread state; ones that cannot all hold answer an empty page.
+ * - DPH-1: the number of a criterion typed alone (`AC-CHK-003.2`) goes first, although no text says it: criteria are counted.
  * - SGN-4: a result of a programme says its name, and the name of a programme typed alone puts its documents first.
  * - The search runs in the `spec_search_languages` function (migration 0160, after 0076's `spec_search`) with `statement_timeout` 3 s; a slower one throws
  *   `DbStatementTimeoutError`, which the route answers 503.
@@ -39,6 +40,8 @@ import {
   type SpecsSearchResult,
 } from '@nexgile/platform-client'
 import { NOT_YET } from '@nexgile/spec-model/places'
+import { parseStableCriterionId } from '@nexgile/spec-model/requirement-ids'
+import { sourceAnchorsOf } from '@nexgile/spec-model/source-anchors'
 import { viewableProjectCondition, wholeProjectCondition } from '../authz.ts'
 import { placeProject, statesInPlace } from '../places/store.ts'
 import { findMarks, markedSnippet } from '../../text-search/highlight.ts'
@@ -162,6 +165,8 @@ interface HitRow {
   /** The snippet is the passage's whole text, without marks (LNG-2: `text-search/highlight.ts` marks it). */
   whole: boolean
   updatedAt: Date
+  /** A place in the document that its address opens at, instead of a block. */
+  place?: string
 }
 
 interface DocumentRow {
@@ -339,6 +344,11 @@ async function searchPassages(tx: OrgTx, viewer: SpecsSearchViewer, input: Specs
       ${limit - lead.length + 1}::integer,
       ${offset}::integer
     ) s ${sleep}`
+  const criterion = page === 1 && offset === 0 && types.includes('document') ? criterionTyped(text) : null
+  if (criterion) {
+    const of = await questionQueries(tx, readQuestion(`"${criterion.requirementId}"`), { asWritten: true })
+    if (of) lead.unshift(...(await criterionPlaces(tx, await ask(of), criterion.id)).slice(0, Math.max(1, limit - 1) - lead.length))
+  }
   const pageOf = async (rows: HitRow[], words?: number): Promise<SpecsSearchAnswer> => {
     await readUnmarked(tx, rows, question.marks)
     const room = limit - lead.length
@@ -449,6 +459,37 @@ async function programmeDocuments(tx: OrgTx, projectIds: readonly string[], max:
     from spec_search_chunks c join spec_documents d on d.org_id = c.org_id and d.id = c.document_id and d.kind <> 'skill'
     where c.org_id = ${tx.orgId} and c.project_id = any(${uuids(projectIds)}::uuid[]) and c.object_type = 'document' and c.chunk_index = 0
     order by c.updated_at desc, c.id desc limit ${max}`
+}
+
+/** The number of a criterion, typed alone: as it is written, or without its `AC-`. */
+function criterionTyped(text: string): { id: string; requirementId: string } | null {
+  const id = text.toUpperCase().replace(/^(?!AC-)/, 'AC-')
+  const read = parseStableCriterionId(id)
+  return read && { id, requirementId: read.requirementId }
+}
+
+/** Of how many documents a search for the number of a criterion reads the text. */
+const CRITERION_DOCUMENTS = 5
+
+/**
+ * DPH-1: the criterion `id` in the documents of `hits`, the passages that name its requirement. Its number is counted and stands in no text, so
+ * the words of a passage never hold it.
+ */
+async function criterionPlaces(tx: OrgTx, hits: readonly HitRow[], id: string): Promise<HitRow[]> {
+  const of = new Map<string, HitRow>()
+  for (const h of hits) if (h.objectType === 'document' && h.documentId && !of.has(h.documentId)) of.set(h.documentId, h)
+  if (of.size === 0) return []
+  const documents = await tx.named('specs.search.criterion_documents')<{ id: string; kind: string; markdown: string }>`
+    select id, kind, markdown from spec_documents
+    where org_id = ${tx.orgId} and id = any(${uuids([...of.keys()])}::uuid[]) and kind in ('requirements', 'feature') and deleted_at is null
+    order by array_position(${uuids([...of.keys()])}::uuid[], id) limit ${CRITERION_DOCUMENTS}`
+  return documents.flatMap((d) => {
+    const anchors = sourceAnchorsOf(d.markdown, d.kind)
+    const place = anchors.find((a) => a.kind === 'criterion' && a.id === id)
+    if (!place) return []
+    const title = anchors.findLast((a) => a.kind === 'requirement' && a.line < place.line)
+    return [{ ...of.get(d.id)!, id: `criterion ${d.id}`, headingPath: title ? `${title.id}: ${title.text}` : null, anchor: {}, snippet: `${id} ${place.text}`, whole: true, place: place.id }]
+  })
 }
 
 /** How many names a search for them puts first, and how many the database offers to choose from. */
@@ -568,7 +609,7 @@ async function resultsOf(tx: OrgTx, hits: HitRow[], projects: ReadonlyMap<string
     const specSlug = spec?.slug
     const path = documentPath(orgSlug, projectKey, doc, specSlug)
     if (!path) continue
-    const where = h.objectType === 'comment' ? (h.anchor.threadId ? `?thread=${enc(h.anchor.threadId)}` : '') : typeof h.anchor.block === 'number' ? `?block=${h.anchor.block}` : contractPlace(h.anchor, path)
+    const where = h.objectType === 'comment' ? (h.anchor.threadId ? `?thread=${enc(h.anchor.threadId)}` : '') : h.place !== undefined ? `?place=${enc(h.place)}` : typeof h.anchor.block === 'number' ? `?block=${h.anchor.block}` : contractPlace(h.anchor, path)
     const anchor: SpecsSearchAnchor =
       h.objectType === 'comment'
         ? { ...(h.anchor.threadId ? { threadId: h.anchor.threadId } : {}), resolved: h.anchor.resolved === true }

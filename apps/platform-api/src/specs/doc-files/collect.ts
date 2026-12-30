@@ -14,8 +14,10 @@
  * - Signatures (SGN-11) are in every file of a signed text, whatever was asked for: a table at its end.
  * - The approvals are the open ones of each spec, by phase; the sources are those the person may open (TRC-1), and a
  *   source they may not open is said to be one.
+ * - A PDF of more text than its maker can hold is several volumes (BIG-1, `volumes.ts`), each with what belongs to its own documents.
  * - Where the code does something else today (QAL-2) stands below each such place, and as a list at the end (`code-today.ts`).
  */
+import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Db, OrgTx } from '@nexgile/db'
 import { ATTACHMENT_IMAGE_TYPES, COMMENT_MENTION, DOCUMENT_FILE_LIMITS, isAttachmentVideoType, type CommentAnchor, type DocumentFileFormat, type DocumentFilePart, type DocumentFileSet, type RequirementSource, type CodeToday } from '@nexgile/platform-client'
@@ -43,6 +45,7 @@ import { savedName } from '@nexgile/spec-model/spec-names'
 import { DETECT_MAX_CHARS } from '@nexgile/spec-model/text-language'
 import type { DocFileAppendix, DocFileChanges, DocFileComment, DocFileDocument, DocFileItem, DocFileJob } from '../../doc-files/content.ts'
 import { othersOf, remarksOf, todayAppendix, todayOf, type OtherToday } from './code-today.ts'
+import { inVolumes } from './volumes.ts'
 import { approverWord, fileWords, languageTag, NAMED_CHARS, namedPlace, phaseWord, sourceWord, type Translate } from './words.ts'
 
 interface FileOptions {
@@ -56,7 +59,7 @@ interface FileOptions {
 export interface DocumentsRequest extends FileOptions {
   /** PGE-7: everything on one page of this paper (one document only). */
   onePage?: 'a4' | 'letter'
-  of: { documentId: string } | Exclude<DocumentFileSet, { parityPlanId: string } | { cutoverPlanId: string }>
+  of: { documentId: string } | Exclude<DocumentFileSet, { parityPlanId: string } | { cutoverPlanId: string } | { recoveryRunId: string }>
 }
 /** A file of a parity plan's list (`parity.ts`). */
 export interface ParityRequest extends FileOptions {
@@ -68,11 +71,18 @@ export interface ParityRequest extends FileOptions {
 export interface CutoverRequest extends FileOptions {
   of: Extract<DocumentFileSet, { cutoverPlanId: string }>
 }
+/** A file of the report of a long run (`report.ts`). */
+export interface ReportRequest extends FileOptions {
+  of: Extract<DocumentFileSet, { recoveryRunId: string }>
+  /** Lines that the person did not get when they asked, because they may not open what these are from. */
+  closed?: number
+}
 /** What a file is made of: `spec_document_files.request`. */
-export type DocumentFileRequest = DocumentsRequest | ParityRequest | CutoverRequest
+export type DocumentFileRequest = DocumentsRequest | ParityRequest | CutoverRequest | ReportRequest
 
 export const isParity = (request: DocumentFileRequest): request is ParityRequest => 'parityPlanId' in request.of
 export const isCutover = (request: DocumentFileRequest): request is CutoverRequest => 'cutoverPlanId' in request.of
+export const isReport = (request: DocumentFileRequest): request is ReportRequest => 'recoveryRunId' in request.of
 
 export interface CollectEnv {
   db: Db
@@ -91,6 +101,8 @@ export interface Collected {
   name: string
   documents: number
   picturesLeftOut: number
+  /** A PDF that would be too large for the maker: the folders in it with a job of their own each, one for each volume (`volumes.ts`). */
+  volumes?: string[]
 }
 
 interface Project {
@@ -170,6 +182,30 @@ export async function collectFile(env: CollectEnv, orgId: string, userId: string
   const scope = await inOrg((tx) => resolveScope(tx, env.check, userId, projectId, request, t))
   // a spec without a document of this file is no part of it, so a folder begins with the first one that has some
   const parts = scope.parts.filter((part) => part.documents.length > 0)
+  const volumes = request.format === 'pdf' && !('documentId' in request.of) ? inVolumes(parts, await inOrg((tx) => sizesOf(tx, parts))) : [parts]
+  if (volumes.length === 1) return collectParts(env, orgId, userId, projectId, request, { ...scope, parts }, null, folder, t)
+  const made: Collected[] = []
+  for (const [i, own] of volumes.entries()) {
+    const at = `volume-${i + 1}`
+    await mkdir(join(folder, at))
+    made.push(await collectParts(env, orgId, userId, projectId, request, { ...scope, parts: own }, { number: i + 1, all: volumes.length }, join(folder, at), t))
+  }
+  const sum = (of: (c: Collected) => number) => made.reduce((n, c) => n + of(c), 0)
+  return { name: scope.name, documents: sum((c) => c.documents), picturesLeftOut: sum((c) => c.picturesLeftOut), volumes: volumes.map((_, i) => `volume-${i + 1}`) }
+}
+
+/** The bytes of text of each document, by its id. */
+async function sizesOf(tx: OrgTx, parts: readonly CombinedPart[]): Promise<Map<string, number>> {
+  const ids = parts.flatMap((part) => part.documents.map((d) => d.id))
+  const rows = await tx.named('specs.document_files.sizes')<{ id: string; bytes: number }>`
+    select id, size_bytes::float8 as bytes from spec_documents where org_id = ${tx.orgId} and id = any(${`{${ids.join(',')}}`}::uuid[])`
+  return new Map(rows.map((r) => [r.id, r.bytes]))
+}
+
+/** Fills `folder` with one file of these parts: the whole file, or a volume of it. */
+async function collectParts(env: CollectEnv, orgId: string, userId: string, projectId: string, request: DocumentsRequest, scope: FileScope, volume: { number: number; all: number } | null, folder: string, t: Translate): Promise<Collected> {
+  const inOrg = <T>(run: (tx: OrgTx) => Promise<T>) => env.db.withOrg(orgId, run, { userId, name: 'specs.document_files.collect' })
+  const { parts } = scope
   const entries = parts.flatMap((part, p) => part.documents.map((document, i) => ({ document, spec: part.spec, first: i === 0, place: part.place, chapters: i === 0 ? foldersBegun(parts[p - 1], part) : [] })))
   const one = entries.length === 1 && 'documentId' in request.of
   const inFile = new Set(entries.map((e) => e.document.id))
@@ -234,7 +270,7 @@ export async function collectFile(env: CollectEnv, orgId: string, userId: string
     format: request.format,
     head: {
       title: scope.title,
-      subtitles: [scope.project.name, ...(scope.variant ? [scope.variant.name] : []), [only.version, only.state, ...(one ? [] : [t('specs.docFiles.file.documents', { count: items.length })]), date].filter(Boolean).join(' · '), ...(differs > 0 ? [t('specs.codeToday.head', { count: differs })] : [])],
+      subtitles: [scope.project.name, ...(volume ? [t('specs.docFiles.file.volume', { ...volume, first: titleOf(parts[0]!), last: titleOf(parts.at(-1)!) })] : []), ...(scope.variant ? [scope.variant.name] : []), [only.version, only.state, ...(one ? [] : [t('specs.docFiles.file.documents', { count: items.length })]), date].filter(Boolean).join(' · '), ...(differs > 0 ? [t('specs.codeToday.head', { count: differs })] : [])],
       ...only,
       project: scope.project.name,
       date,
@@ -250,6 +286,9 @@ export async function collectFile(env: CollectEnv, orgId: string, userId: string
   await Bun.write(join(folder, 'job.json'), JSON.stringify(job))
   return { name: scope.name, documents: items.length, picturesLeftOut: pictures.leftOut }
 }
+
+/** What a part of a file is called: a spec, or a document of the project itself. */
+const titleOf = (part: CombinedPart): string => (part.spec ? part.spec.title : combinedTitle(part.documents[0]))
 
 // ── a document ──────────────────────────────────────────────────────────────
 

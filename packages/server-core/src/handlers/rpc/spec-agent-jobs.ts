@@ -363,6 +363,7 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
           workingDirectory: checkout?.path ?? req.workingDirectory ?? 'none',
           ...(req.llmConnection ? { llmConnection: req.llmConnection } : {}),
           ...(req.model ? { model: req.model } : {}),
+          ...(req.thinking ? { thinkingLevel: req.thinking } : {}),
         },
         { emitCreatedEvent: false },
       )

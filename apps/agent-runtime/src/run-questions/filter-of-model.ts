@@ -73,6 +73,19 @@ const STARTS = ['person', 'api', 'schedule', 'event', 'workflow']
 const FIELDS = ['package', 'workflow', 'agent', 'tool', 'release', 'model', 'state', 'error', 'started_by', 'search', 'longer_than_seconds', 'dearer_than_usd', 'last', 'from', 'to', 'as_page']
 /** What a page can ask for and the model never reads: a person or a key, a tag, a cost centre, what stands in the record, and a text that somebody has typed. With `as_page` it holds all the same. */
 export const OF_PAGE = ['who', 'tag', 'costCentre', 'proof', 'search'] as const
+/** What the model reads of the filter of a page: one value, meant as it stands. Everything else of it holds too, and the model hears that there is more. */
+const READ = ['package', 'workflow', 'agent', 'tool', 'model', 'error', 'startedBy', 'state', 'release', 'longerThanMs', 'dearerThanUsd', 'last', 'from', 'to']
+/** It has one value, and is not asked the other way round. */
+const isPlain = (filter: FilterWords, field: string): boolean =>
+  filter[field] !== undefined && !filter.not?.split(',').includes(field) && (['state', 'search'].includes(field) || !filter[field].includes(['model', 'tag', 'costCentre'].includes(field) ? '\n' : ','))
+export const isRead = (filter: FilterWords, field: string): boolean => READ.includes(field) && isPlain(filter, field)
+export const isOfPage = (filter: FilterWords, field: string): boolean => (OF_PAGE as readonly string[]).includes(field) && isPlain(filter, field)
+
+/** With other words in the place of some. Those are meant as they stand, also where the filter asked for the other way round. */
+export function withWords({ not, ...filter }: FilterWords, words: FilterWords): FilterWords {
+  const left = not?.split(',').filter((field) => words[field] === undefined && filter[field] !== undefined) ?? []
+  return { ...filter, ...words, ...(left.length > 0 && { not: left.join(',') }) }
+}
 
 /** An amount or a time of the model: a number, also as text. */
 const numberOf = (field: string, value: unknown, most: number): number => {
@@ -97,7 +110,10 @@ export function filterOfModel(given: unknown, known: Known, { timeZone, now }: {
   if (asked.as_page !== undefined && typeof asked.as_page !== 'boolean') throw new WrongFilter('"as_page" is true or left out.')
   // "these runs": the whole filter of the page, and what the model writes beside it takes the place of what stands there
   const { last: lastOfPage, from: fromOfPage, to: toOfPage, ...ofThePage } = asked.as_page ? ofPage : {}
-  const words: Record<string, string> = { ...ofThePage }
+  const kept: Record<string, string> = { ...ofThePage }
+  /** What the model asks for itself. */
+  const words: Record<string, string> = {}
+  const onePackage = (): string | undefined => words.package ?? (isRead(kept, 'package') ? kept.package : undefined)
   const { choices, titleOf } = known
 
   const wanted = textOf('package')
@@ -105,13 +121,13 @@ export function filterOfModel(given: unknown, known: Known, { timeZone, now }: {
     const found = known.packages().find((id) => id === wanted) ?? known.packages().find((id) => titleOf.package(id)?.toLowerCase() === wanted.toLowerCase())
     if (found === undefined) throw new WrongFilter(`There is no package "${wanted.slice(0, 60)}" in these runs. There are: ${list(known.packages())}.`)
     // no run is of two packages
-    if (words.package !== found) for (const field of ['workflow', 'agent', 'tool', 'release']) delete words[field]
+    if (onePackage() !== found) for (const field of ['workflow', 'agent', 'tool', 'release']) delete kept[field]
     words.package = found
   }
   const inPackage = (field: 'workflow' | 'agent' | 'tool', all: ReadonlyArray<{ package: string; id: string; title: string | null }>): void => {
     const name = textOf(field)
     if (name === undefined) return
-    const here = all.filter((one) => words.package === undefined || one.package === words.package)
+    const here = all.filter((one) => onePackage() === undefined || one.package === onePackage())
     const byId = here.filter(({ id }) => id === name)
     const found = byId.length > 0 ? byId : here.filter(({ title }) => title?.toLowerCase() === name.toLowerCase())
     const packages = [...new Set(found.map((one) => one.package))]
@@ -126,7 +142,7 @@ export function filterOfModel(given: unknown, known: Known, { timeZone, now }: {
 
   const release = textOf('release')
   if (release !== undefined) {
-    const ids = known.releaseIds(release).filter((id) => words.package === undefined || choices.releases.some((one) => one.id === id && one.package === words.package))
+    const ids = known.releaseIds(release).filter((id) => onePackage() === undefined || choices.releases.some((one) => one.id === id && one.package === onePackage()))
     if (ids.length !== 1) throw new WrongFilter(`${ids.length === 0 ? `There is no release "${release.slice(0, 60)}" in these runs` : `Several packages have a release "${release}"`}. There are: ${list(choices.releases.map(({ id }) => known.release(id)))}.`)
     words.release = ids[0]!
   }
@@ -153,7 +169,7 @@ export function filterOfModel(given: unknown, known: Known, { timeZone, now }: {
   if (asked.dearer_than_usd !== undefined) words.dearerThanUsd = numberOf('dearer_than_usd', asked.dearer_than_usd, 1e6).toFixed(9).replace(/\.?0+$/, '')
 
   const times = { last: textOf('last'), from: textOf('from'), to: textOf('to') }
-  return { ...words, ...timesOfModel(Object.values(times).some((time) => time !== undefined) ? times : { last: lastOfPage, from: fromOfPage, to: toOfPage }, { timeZone, now }) }
+  return { ...withWords(kept, words), ...timesOfModel(Object.values(times).some((time) => time !== undefined) ? times : { last: lastOfPage, from: fromOfPage, to: toOfPage }, { timeZone, now }) }
 }
 
 /** A time that has an end, as days and moments: "the last 7 days" of a question that was asked at noon ends at noon. */

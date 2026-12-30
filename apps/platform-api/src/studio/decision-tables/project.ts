@@ -8,7 +8,7 @@ import type { OrgTx } from '@nexgile/db'
 import { STUDIO_DECISION_TABLE_LIMITS as L, type StudioDecisionTableEffect, type StudioDecisionTableTake, type StudioProjectDecisionTable, type StudioProjectDecisionTables, type StudioSaved } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
-import { refuseLocked } from '../locks/check.ts'
+import { refuseChange } from '../branches/check.ts'
 import { holdProject, openProject, saveVersion, type StudioEnv } from '../projects/service.ts'
 import { filesOf, readFiles } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
@@ -68,7 +68,7 @@ export async function effectOf(tx: OrgTx, projectId: string, tableId: string): P
 /** Takes a table into a project, or its newer version. What the project changed in its copy stays, unless the person says otherwise. */
 export async function takeTable(env: StudioEnv, tx: OrgTx, by: Caller, projectId: string, input: z.output<typeof StudioDecisionTableTake>): Promise<StudioSaved> {
   const project = await holdProject(tx, projectId)
-  await refuseLocked(env, tx, projectId, 'project')
+  await refuseChange(env, tx, by, projectId, 'project')
   if (input.base !== project.version) throw conflict('newer_version', 'Somebody saved a newer version.', { base: input.base, currentVersion: project.version, conflicts: [], total: 0 })
   const row = await db.lockTable(tx, input.tableId, 'use')
   if (!row) throw noTable()

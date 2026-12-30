@@ -226,6 +226,7 @@ test('signing in again comes back to the organisation that was chosen, and the t
   await submit(page).click()
   const back = new URL((await signIn).url()).searchParams.get('returnTo')
   expect(back).toBe(`/account/api-tokens?org=${wanted}`)
+  await atProvider(page)
   await page.goto(back!)
   await expect(choice).toHaveValue(wanted)
   await tab(page).getByRole('button', { name: en('web.apiTokens.create.open'), exact: true }).click()

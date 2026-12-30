@@ -12,6 +12,7 @@ const WORDS: Readonly<Record<string, TextKey>> = {
   not_open: 'starts.refused.notOpen',
   case_taken: 'starts.refused.taken',
   budget_over: 'starts.refused.budget',
+  runtime_full: 'starts.refused.runtimeFull',
   release_revoked: 'starts.refused.release',
   release_unusable: 'starts.refused.release',
 }

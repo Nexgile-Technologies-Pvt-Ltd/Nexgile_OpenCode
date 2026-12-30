@@ -14,9 +14,13 @@ import { useFlag, useFlagOffByDefault } from './flags'
 import { LoadingScreen } from './LoadingScreen'
 import { useOptionalCurrentOrg } from './OrgRoute'
 import { usePageHeadingFocus } from './page-heading'
+import { ShellLink } from './ShellLink'
 
 // its links know the pages of the settings, which the first page of the app should not load
 const UsesNoAiPage = lazy(() => import('./UsesNoAiPage').then(module => ({ default: module.UsesNoAiPage })))
+
+/** The switches that the organisation turns itself, on the page of its settings that says what each is (RDY-1). */
+const NEW_PARTS = 'studio.gaps.'
 
 export function FeatureDisabledPage({ flag }: { flag: FlagKey }) {
   const { t } = useTranslation()
@@ -30,9 +34,16 @@ export function FeatureDisabledPage({ flag }: { flag: FlagKey }) {
 function DisabledForNow({ flag }: { flag: FlagKey }) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
+  const org = useOptionalCurrentOrg()
   return (
     <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center" data-feature-flag={flag}>
       <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('web.flags.disabled')}</h1>
+      {org && flag.startsWith(NEW_PARTS) && (
+        <>
+          <p className="text-label">{t('web.flags.newPart')}</p>
+          <ShellLink href={`/o/${encodeURIComponent(org.slug)}/settings/new-parts`} className="text-label font-medium text-accent underline underline-offset-2">{t('web.flags.newPartLook')}</ShellLink>
+        </>
+      )}
     </div>
   )
 }

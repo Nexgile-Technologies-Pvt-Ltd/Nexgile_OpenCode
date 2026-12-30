@@ -14,6 +14,7 @@ import { writeFileSync } from 'node:fs'
 import type { Locator, Page } from '@playwright/test'
 import { allMessagesText, autoModeVerdict, offeredToolName, toolResultTexts, type FakeTurn } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { pressUntilFocused } from '../support/keys.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { askedBy, gate, startThreadsWithoutAsking } from '../support/scripted.ts'
 import { sideways } from '../support/sideways.ts'
@@ -187,7 +188,7 @@ for (const how of ['mouse', 'finger', 'keyboard'] as const) {
       const labels = page.locator('[data-item-add="labels"]')
       if (how === 'keyboard') {
         await expect(labels).toBeVisible()
-        for (let i = 0; i < 20 && !(await labels.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('ArrowDown')
+        await pressUntilFocused(labels, 'ArrowDown', 20)
         await page.keyboard.press('Enter')
       } else {
         await press(labels)

@@ -51,6 +51,16 @@ describe('the look', () => {
     expect(await look({ ...database, settings: { sign_in: 'password' } }, 'word')).toBeNull()
   })
 
+  test('of a Git server: a token is one word that a header takes, and the key of an app is one that signs', async () => {
+    const code = (settings: JsonObject) => ({ kind: 'git', name: 'code', settings: { server: 'github', repositories: ['acme/shop'], ...settings } })
+    const app = code({ sign_in: { app: { app_id: '4711', installation_id: '15' } } })
+    expect([secretText(code({}), { token: 'word' }), secretText(code({ sign_in: { basic: { user: 'agents' } } }), { password: 'word' }), secretText(app, { key: 'K' })]).toEqual([{ text: 'word' }, { text: 'word' }, { text: 'K' }])
+    expect([await look(code({}), 'word'), await look(app, generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs1', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } }).privateKey)]).toEqual([null, null])
+    expect(await look(code({}), 'two\nlines')).toBe(await look(http({ sign_in: 'bearer' }), 'two\nlines').then((said) => String(said).replace('yard', 'code')))
+    expect(await look(app, 'no-key-MARKER')).toStartWith('The key in the secret of the connection to code has no private key')
+    expect(await look(app, 'no-key-MARKER')).not.toContain('MARKER')
+  })
+
   test('the key of a search on the web is one word that a header takes', async () => {
     const web = { kind: 'web', name: 'the-web', settings: { search: 'brave', sites: ['customs.example.test'] } }
     expect(secretText(web, { key: 'word' })).toEqual({ text: 'word' })

@@ -35,7 +35,8 @@ describe('one wait for all', () => {
     expect(await outcome(wait.start(1, () => 2, async () => { await Bun.sleep(30); throw refused }))).toBe(away)
     let left = 0
     expect(await wait.start(2, () => 2, async (ms) => { left = ms; return 'started' })).toBe('started')
-    expect([left <= 9_971, left > 5_000]).toEqual([true, true])
+    // a whole number of milliseconds: the settings of the engine take no part of one
+    expect([left <= 9_971, left > 5_000, Number.isInteger(left)]).toEqual([true, true, true])
   })
 
   test('once a program has started, the next one waits its whole time again', async () => {

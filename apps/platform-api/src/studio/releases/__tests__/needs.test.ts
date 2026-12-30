@@ -5,12 +5,12 @@ import { compareNumbers, missingFor, needsFor, type ReleaseFacts } from '../need
 const digest = 'a'.repeat(64)
 const finding = (file: string) => ({ code: 'WRITE_NOT_APPROVED', severity: 'error' as const, file, path: ['state'], message: 'This action is a draft.', fix: 'Let its owner approve it.' })
 const READY: ReleaseFacts = {
-  digest, package: { name: 'refund', version: '1.4.0' }, errors: 0, findings: [], warnings: 0, warned: [], notApproved: [], map: { approved: ['ontology/rules/one.yaml'], notApproved: [] }, known: { wrong: [], unchecked: 0, total: 1, at: '2026-12-28T07:00:00.000Z' }, reasons: [], numbers: [], again: null, canSignAgain: null, owners: { nobody: [], total: 2 }, connections: { refused: [], total: 1 }, approverOf: null, isOfSome: false, isPersonal: false, others: 1, isApproved: false, hasKey: true,
+  digest, package: { name: 'refund', version: '1.4.0' }, errors: 0, findings: [], warnings: 0, warned: [], notApproved: [], map: { approved: ['ontology/rules/one.yaml'], notApproved: [] }, known: { wrong: [], unchecked: 0, total: 1, at: '2026-12-28T07:00:00.000Z' }, reasons: [], numbers: [], again: null, canSignAgain: null, owners: { nobody: [], total: 2 }, connections: { refused: [], total: 1 }, severity: { looser: [], lowered: [], total: 2 }, approverOf: null, isOfSome: false, branch: null, isPersonal: false, others: 1, isApproved: false, hasKey: true,
 }
 const needs = (change: Partial<ReleaseFacts> = {}, forTests = false) => needsFor({ ...READY, ...change }, forTests)
 const missing = (change: Partial<ReleaseFacts>, forTests = false) => needs(change, forTests).filter(({ ok }) => !ok).map((need) => (StudioReleaseNeed.parse(need), expect(need.message).toMatch(/\.$/), need.code))
 type Number = Partial<ReleaseFacts['numbers'][number]> & { version: string }
-const HERE = { id: 'first', isTakenBack: false, reportId: 'before', publishedAt: new Date(0), digest: 'b'.repeat(64), forTests: false, isOurs: true, project: 'Refund a customer', isShut: false }
+const HERE = { id: 'first', isTakenBack: false, reportId: 'before', publishedAt: new Date(0), digest: 'b'.repeat(64), forTests: false, isOurs: true, isHere: true, project: 'Refund a customer', isShut: false }
 const numberNeed = (version: string, numbers: Number[] = [], forTests = false) => {
   const need = needs({ package: { name: 'refund', version }, numbers: numbers.map((one) => ({ ...HERE, ...one })) }, forTests).find(({ code }) => code === 'number')
   if (need?.code !== 'number') throw new Error('no need')
@@ -42,13 +42,44 @@ describe('the same files once more', () => {
   })
 })
 
+describe('the branch that it comes from (BLD-8)', () => {
+  test('a branch that may not be released stops a release for the real work, first of all needs, and never one for tests', () => {
+    const next = { name: 'next', mayRelease: false }
+    expect(needs({ branch: next })[0]).toEqual({ code: 'branch', ok: false, branch: 'next', message: expect.stringContaining('No release for the real work comes from the branch "next"') })
+    expect([missing({ branch: next }), missing({ branch: next }, true)]).toEqual([['branch'], []])
+    expect(missingFor(needs({ branch: next }), 'ask').map(({ code }) => code)).toEqual(['branch'])
+  })
+  test('one that may be released says its name, and a project without branches says nothing', () => {
+    expect(needs({ branch: { name: 'next', mayRelease: true } })[0]).toEqual({ code: 'branch', ok: true, branch: 'next', message: '' })
+    expect(needs().map(({ code }) => code)).not.toContain('branch')
+  })
+})
+
+describe('how bad a finding is (EVA-2)', () => {
+  const needOf = (code: string, facts: Partial<ReleaseFacts>, forTests = false) => needs(facts, forTests).find((need) => need.code === code)
+  test('no judge of a release is looser than the organisation, and a release for tests is where somebody finds that out', () => {
+    expect(needOf('severity', { severity: null })).toBeUndefined()
+    const looser = Array.from({ length: 7 }, (_, index) => `Judge ${index + 1}`)
+    expect(needOf('severity', { severity: { looser, lowered: [], total: 9 } })).toMatchObject({ ok: false, looser, total: 9, message: expect.stringMatching(/^7 judges say .+: Judge 1, .+, Judge 5 and others\. /) })
+    expect(needOf('severity', { severity: { looser, lowered: [], total: 9 } }, true)).toBeUndefined()
+  })
+  test('a finding that is less bad than in the last release needs somebody who may write the rules', () => {
+    const severity = { looser: [], lowered: ['Leaks nothing'], total: 1 }
+    expect(needOf('second_person', { severity })).toEqual({ code: 'second_person', ok: true, message: '', people: expect.any(Number), lowered: ['Leaks nothing'] })
+    expect(needOf('second_person', { severity, others: 0 })).toMatchObject({ ok: false, people: 0, message: expect.stringContaining('a finding of Leaks nothing is less bad than in the last release') })
+    // somebody did it already
+    expect(needOf('second_person', { severity, isApproved: true })).toEqual({ code: 'second_person', ok: true, message: '', people: 0 })
+  })
+})
+
 describe('what a release needs', () => {
   test('nothing is missing, and nothing is said', () => {
-    expect(needs().map(({ code, ok, message }) => [code, ok, message])).toEqual(STUDIO_RELEASE_NEEDS.map((code) => [code, true, '']))
+    expect(needs({ branch: { name: 'next', mayRelease: true } }).map(({ code, ok, message }) => [code, ok, message])).toEqual(STUDIO_RELEASE_NEEDS.map((code) => [code, true, '']))
     expect(needs({}, true).map(({ code }) => code)).toEqual(['check', 'number', 'connections', 'key'])
   })
 
   test('each condition alone, with a sentence', () => {
+    expect(missing({ severity: { looser: ['Leaks nothing'], lowered: [], total: 2 } })).toEqual(['severity'])
     expect(missing({ errors: 2 })).toEqual(['check'])
     expect(missing({ map: { approved: [], notApproved: ['ontology/rules/one.yaml'] } })).toEqual(['map'])
     expect(missing({ reasons: null })).toEqual(['tests'])

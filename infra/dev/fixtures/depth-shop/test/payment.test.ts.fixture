@@ -1,0 +1,70 @@
+import { expect, test } from 'bun:test'
+import { askAgain } from '../services/payments/src/ask-again.ts'
+import { checkedCard, isCardNumber } from '../services/payments/src/card-check.ts'
+import { GOOD_CARD, refusal, REFUSED_CARD, shopInMemory, SILENT_CARD } from './shop-in-memory.ts'
+
+const nela = { 'x-customer-id': 'nela' }
+
+async function refusedOrder() {
+  const shop = shopInMemory()
+  await shop.fill({ rake: 1 })
+  const { id, total } = await shop.order(REFUSED_CARD)
+  await shop.goOn()
+  const again = async (card: typeof GOOD_CARD) => {
+    const { id: cardId } = await shop.services.payments.ask<{ id: string }>('POST', '/cards', card, nela)
+    const answer = await shop.services.payments.ask<{ status: string; triesLeft: number }>('POST', `/payments/${id}/again`, { cardId }, nela)
+    await shop.queue.settled()
+    return answer
+  }
+  return { shop, id, total, again }
+}
+
+test('a refused card can be followed by another one, and the customer is charged once', async () => {
+  const { shop, id, total, again } = await refusedOrder()
+  expect((await shop.see(id)).status).toBe('refused')
+  await again(GOOD_CARD)
+  await again(GOOD_CARD)
+  expect((await shop.see(id)).status).toBe('paid')
+  expect([...shop.bank.charged]).toEqual([[`${id}/2`, total]])
+})
+
+test('after three tries the order is cancelled, and its pieces are back on the shelf', async () => {
+  const { shop, id, again } = await refusedOrder()
+  expect((await again(REFUSED_CARD)).triesLeft).toBe(1)
+  expect((await again(REFUSED_CARD)).triesLeft).toBe(0)
+  expect(await refusal(again(GOOD_CARD))).toBe('order_cancelled')
+  const order = await shop.see(id)
+  expect([order.status, order.history.at(-1)?.why]).toEqual(['cancelled', 'The card was refused three times'])
+  expect((await shop.stock.get('rake'))?.pieces).toBe(10)
+  expect((await shop.subjects()).filter(s => s.startsWith('Please pay'))).toHaveLength(2)
+})
+
+test('a cancelled order is not paid any more', async () => {
+  const { shop, id, again } = await refusedOrder()
+  await shop.asNela(`/orders/${id}/cancel`)
+  await shop.queue.settled()
+  expect(await refusal(again(GOOD_CARD))).toBe('order_cancelled')
+})
+
+test('without an answer Brackenpay is asked again after 1, 5 and 15 minutes, then the card counts as refused', async () => {
+  const shop = shopInMemory()
+  await shop.fill({ rake: 1 })
+  const { id } = await shop.order(SILENT_CARD)
+  await shop.goOn()
+  for (const minutes of [1, 5, 15]) {
+    expect((await shop.see(id)).status).toBe('confirmed')
+    shop.clock.forward(minutes * 60_000)
+    await askAgain(shop.payments)
+    await shop.queue.settled()
+  }
+  const order = await shop.see(id)
+  expect([order.status, order.history.at(-1)?.why]).toEqual(['refused', 'The card service did not answer'])
+})
+
+test('a card is looked at before Brackenpay is asked', () => {
+  const today = new Date('2026-06-01')
+  expect(isCardNumber('4242424242424241')).toBe(false)
+  expect(checkedCard(GOOD_CARD, today).number).toBe('4242424242424242')
+  for (const wrong of [{ number: '12' }, { expires: '13/29' }, { expires: '05/26' }, { code: '12' }]) expect(() => checkedCard({ ...GOOD_CARD, ...wrong }, today)).toThrow()
+  expect(() => checkedCard({ ...GOOD_CARD, expires: '06/26' }, today)).not.toThrow()
+})

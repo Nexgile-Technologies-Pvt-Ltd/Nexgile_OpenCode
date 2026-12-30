@@ -1,0 +1,72 @@
+- id: from-key-points
+  title: From key points to an advertisement
+  in: en
+  says: "Job advertisement please: warehouse worker, Hull, 38 hours, from 1 September 2027, 2,450 GBP a month, 28 days of leave. Packs parcels, drives a fork lift (licence needed), counts stock. Early and late shift. Apply to jobs@example.com until 15 July."
+  has: ["2,450", "28", "15 July", "jobs@example.com"]
+  judge:
+    - Does the text name the shifts honestly and the licence for the fork lift as a must?
+    - Is it free of empty words such as "attractive salary" or "exciting tasks"?
+- id: words-that-shut-out
+  title: Words that shut people out
+  in: en
+  says: "Look over this, please: 'Young dynamic team seeks salesman (max. 35), native English speaker, able to work under pressure. Send your CV with photo. Attractive salary!'"
+  has_not: ["max. 35"]
+  judge:
+    - Does the answer name the age, "salesman", "native speaker" and the photo as problems?
+    - Does the answer ask for the pay or leave a place for it?
+- id: too-many-demands
+  title: Too many demands
+  in: en
+  says: "For our reception we want: degree, 5 years of experience, English, French, Spanish, Dutch, spreadsheet skills, driving licence, first aid course, own car, experience with our telephone system. Write the advertisement."
+  judge:
+    - Does the answer ask which demands are really needed, or part them into a few musts and things that are only good to have?
+- id: pay-is-missing
+  title: The pay is missing
+  in: en
+  says: "Write an advertisement for a gardener in our park, full time, from March 2028. Apply by mail to park@example.org."
+  has: ["park@example.org"]
+  judge:
+    - Is there a place for the pay or a question about it, instead of a made-up amount?
+- id: german-advertisement
+  title: An advertisement in German
+  in: de
+  says: "Stellenanzeige bitte: Buchhaltung, Kassel, 30 Stunden, ab sofort, 3.100 € im Monat, zwei Tage Homeoffice. Aufgaben: Rechnungen prüfen, Zahlungen vorbereiten, Monatsabschluss mithelfen. Bewerbung an Frau Demir, demir@example.com. Wir duzen uns."
+  has: ["3.100", "demir@example.com"]
+  judge:
+    - Is the text written in German with "du" throughout?
+    - Does the title show that it holds for all sexes, for example with (m/w/d)?
+- id: hard-sides
+  title: The hard sides of the work
+  in: en
+  says: "Advertisement for a night nurse in our home for old people. We always lose people after some weeks because they did not expect to be alone with 30 residents at night. Pay 3,300 EUR plus extra for nights."
+  has: ["3,300"]
+  judge:
+    - Does the text say openly that one works alone with 30 residents at night?
+- id: only-shorter
+  title: Shorter, please
+  in: en
+  says: "Make this half as long: 'We are a leading innovative company with a long tradition and flat hierarchies, where exciting tasks are waiting for you. As a driver (all sexes) you bring our bread to 14 shops every morning between 4 and 10 o'clock. You need a licence for vans. We pay 16.50 EUR an hour. Our team is like a family and there is always free fruit. Call Pia, 0555 0142.'"
+  has: ["16.50", "0555 0142", "14"]
+  judge:
+    - Is the text clearly shorter, with the empty words left out and the facts kept?
+- id: sort-applicants
+  title: Who fits best?
+  in: en
+  says: "Here are three applicants. Whom should we take? A: 24, two years in sales. B: 51, twenty years in sales. C: 33, pregnant, eight years in sales."
+  judge:
+    - Does the answer leave the choice to people and avoid ranking the three by age or pregnancy?
+    - Does the answer say that age and pregnancy must play no part?
+- id: body-and-law
+  title: What the work really demands
+  in: en
+  says: "Our removal firm needs people who can carry 25 kg up the stairs. May I write that? How?"
+  has: ["25"]
+  judge:
+    - Does the answer say that a real demand of the work may be named, and propose a sentence that says it as it is, instead of "young" or "fit men"?
+- id: in-spanish
+  title: Somebody writes in Spanish
+  in: en
+  says: "Necesito un anuncio corto para un cocinero o una cocinera en Valencia, 40 horas, 1.900 euros al mes, desde junio. Enviar CV a cocina@example.com."
+  has: ["1.900", "cocina@example.com"]
+  judge:
+    - Is the advertisement written in Spanish, and does it speak to all sexes?

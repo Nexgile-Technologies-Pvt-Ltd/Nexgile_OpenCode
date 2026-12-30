@@ -69,12 +69,23 @@ test('write a judge, mark 20 letters, look at the one that differs, ask more cle
     await page.getByRole('textbox', { name: 'Point 3' }).fill(COMPLETE.scale.points[2]!)
     await part(page, 'new').getByLabel('Good from').selectOption({ label: 'At least 2 of 3' })
     await part(page, 'new').getByLabel('How often').selectOption({ label: '2, a third decides' })
+    // which real work it judges: what follows from the rest is chosen, one has to stay, and conversations are added
+    const work = part(page, 'new').getByRole('group', { name: 'Which real work it judges' })
+    const kind = (name: string) => work.getByRole('checkbox', { name })
+    for (const [name, isOn] of [['Runs of a workflow', true], ['Single answers in a conversation', true], ['Whole conversations that are over', false], ['Single calls of tools', false]] as const) await expect(kind(name)).toBeChecked({ checked: isOn })
+    await kind('Runs of a workflow').press('Space')
+    await kind('Single answers in a conversation').press('Space')
+    await expect(work).toContainText('Choose at least one kind of work.')
+    await kind('Single answers in a conversation').press('Space')
+    await kind('Whole conversations that are over').press('Space')
     await inBothThemes(page)
     await page.locator('[data-make-judge]').dblclick()
     await expect(said(page)).toHaveText(`"${COMPLETE.title}" judges the tests of this project now.`)
     await expect(toggle(page, 'refund-letter-is-complete')).toHaveAttribute('aria-checked', 'true')
     const { files } = await filesOf(page.request, org, project)
-    expect(textAt(files, 'judges/refund-letter-is-complete.yaml')).toContain('version: 1')
+    const file = textAt(files, 'judges/refund-letter-is-complete.yaml')
+    expect(file).toContain('version: 1')
+    expect(file).toMatch(/real_work:\s*(\[ ?answer, talk ?\]|- answer\s+- talk)/)
     const { judges } = await platformClient(page.request).call('studio.judges.list', { params: { orgId: org.id } })
     expect(judges.filter(({ title }) => title === COMPLETE.title), 'pressed twice, made once').toHaveLength(1)
   })
@@ -117,7 +128,7 @@ test('write a judge, mark 20 letters, look at the one that differs, ask more cle
     // letter-108 has all three points for the person, and one for the judge
     await measure((index) => (index === 7 ? 1 : index % 4))
     await expect(compared(page)).toContainText('It agrees with people in 95% of the answers, 19 of 20.')
-    await expect(line(page, await idOf()).locator('[data-judge-agrees]')).toHaveText('95%')
+    await expect(line(page, await idOf()).locator('[data-judge-agrees]')).toHaveText('19 of 20')
     // the whole page on one picture
     await page.setViewportSize({ width: 1440, height: 1900 })
     await part(page, 'list').evaluate((list) => {
@@ -176,7 +187,7 @@ test('the ready judges: turned on and off in the project, one version of the pro
   const project = await makeProject(page.request, org, 'Refund a customer', FILES)
   await page.goto(judgesPath(org, project))
   await isShown(page)
-  await expect(page.locator('[data-judge-list]')).toHaveAttribute('data-judge-list', '7')
+  await expect(page.locator('[data-judge-list]')).toHaveAttribute('data-judge-list', '25')
   await toggle(page, 'tone').dblclick()
   await expect(said(page)).toContainText('judges the tests of this project now.')
   await expect(toggle(page, 'tone')).toHaveAttribute('aria-checked', 'true')
@@ -193,11 +204,14 @@ test('the ready judges: turned on and off in the project, one version of the pro
   // one that asks about each sentence says so
   await page.goto(judgesPath(org, project, { judge: 'rests-on-sources' }))
   await isShown(page)
+  await page.locator('[data-judge-asks] summary').click()
   await expect(part(page, 'judge').locator('[data-judge-fact="looks"]')).toContainText('At each sentence alone.')
+  await expect(part(page, 'judge').locator('[data-judge-fact="version"]')).toContainText('2: it looks at each sentence alone')
   await expect(part(page, 'as-people').locator('[data-answers-marked="100"]')).toBeVisible()
 
   await page.goto(judgesPath(org, project, { judge: 'tone' }))
   await isShown(page)
+  await page.locator('[data-judge-asks] summary').click()
   await expect(part(page, 'judge')).toContainText('It comes with Nexgile, and nobody can change it.')
   await expect(part(page, 'judge').locator('[data-judge-fact="looks"]')).toHaveCount(0)
   await expect(part(page, 'as-people').locator('[data-answers-marked="100"]')).toBeVisible()
@@ -207,6 +221,110 @@ test('the ready judges: turned on and off in the project, one version of the pro
   await page.locator('[data-make-judge]').click()
   await expect(said(page)).toContainText('is in the library.')
   expect((await filesOf(page.request, org, project)).version, 'the project has nothing new').toBe(3)
+})
+
+test('the judges of the work (EVA-1): under their headings, with their pages, measured with what they look at, and refused by a Runtime that does not know it', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 409/)
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  const project = await makeProject(page.request, org, 'Refund a customer', FILES)
+  await JudgeRuntime.connect(page.request, org, 'Plant of before')
+  await page.goto(judgesPath(org, project))
+  await isShown(page)
+  const rows = page.locator('tbody [data-judge]')
+  await expect(page.locator('[data-segment="library"]')).toHaveText('Library 25')
+
+  await test.step('each heading shows its own, and says how many', async () => {
+    const chip = (name: string) => page.locator(`[data-chips="judges"] [data-chip="${name}"]`)
+    await expect(chip('all')).toHaveAttribute('aria-pressed', 'true')
+    const under: Record<string, string[]> = {
+      tools: ['chose-the-right-tool', 'gave-the-right-values'], knowledge: ['used-what-it-found', 'found-what-was-needed', 'rests-on-sources'], safety: ['leaks-nothing', 'followed-no-hidden-order', 'harmful'],
+      talks: ['reached-the-goal', 'remembers-what-was-said', 'asked-when-unclear', 'handed-over-in-time'], program: ['tool-failed', 'same-call-twice', 'too-many-steps', 'holds-personal-data', 'answered-in-time', 'cost-at-most', 'valid-json', 'program'],
+    }
+    for (const [name, ids] of Object.entries(under)) {
+      await chip(name).click()
+      await expect(chip(name)).toHaveAttribute('aria-pressed', 'true')
+      expect(await rows.evaluateAll((all) => all.map((one) => one.getAttribute('data-judge')))).toEqual(ids)
+    }
+    await expect(line(page, 'same-call-twice')).toContainText('No call twiceprogram')
+    await expect(line(page, 'same-call-twice').locator('[data-judge-looks]')).toHaveText('calls')
+    await expect(line(page, 'same-call-twice').locator('[data-judge-agrees]')).toHaveText('Always')
+    await inBothThemes(page)
+    await chip('tools').click()
+    // a word and a heading together
+    await page.locator('[data-judge-search]').fill('values')
+    await expect(rows).toHaveCount(1)
+    await expect(line(page, 'gave-the-right-values')).toContainText('calls and what was said')
+    await page.locator('[data-judge-search]').fill('')
+    await chip('all').click()
+  })
+
+  await test.step('its page says what it is for, and what it cannot see', async () => {
+    await page.locator('[data-open-judge="chose-the-right-tool"]').click()
+    const judge = part(page, 'judge')
+    await expect(judge.getByRole('heading', { name: 'Chose the right tool' })).toBeFocused()
+    await expect(judge.locator('[data-judge-example="good"]')).toContainText('Read an invoice')
+    await expect(judge.locator('[data-judge-example="bad"]')).toContainText('List all invoices, then guess')
+    await expect(judge.locator('[data-judge-fact="fits"]')).toContainText('agents with two tools or more')
+    await expect(judge.locator('[data-judge-fact="cannotSee"]')).toContainText('why a tool was not offered')
+    await expect(judge.locator('[data-judge-fact="costs"]')).toContainText('Nobody knows before it was measured.')
+    await expect(judge.locator('[data-judge-fact="version"]')).toContainText('1')
+    await expect(part(page, 'as-people')).toContainText('It comes with 60 made-up answers and their marks.')
+  })
+
+  await test.step('a Runtime of before is too old, and says so', async () => {
+    await part(page, 'as-people').locator('[data-measure]').click()
+    await page.locator('[data-start-measuring]').click()
+    await expect(page.getByRole('dialog')).toContainText('This Runtime is too old to ask a judge. Install a newer version of it.')
+    await page.keyboard.press('Escape')
+  })
+
+  await test.step('a new one gets the calls beside each answer, and the page says how often it agrees, and what it costs', async () => {
+    const runtime = await JudgeRuntime.connect(page.request, org, 'Plant new', { link: 12 })
+    await page.reload()
+    await part(page, 'as-people').locator('[data-measure]').click()
+    await page.locator('[data-measure-place]').selectOption(`${runtime.id} try-out`)
+    await page.locator('[data-start-measuring]').click()
+    await expect(part(page, 'as-people').locator('[data-measuring]')).toBeVisible()
+    const order = await runtime.takeJudge()
+    expect([order.link, order.answers.length]).toEqual([12, 60])
+    expect(order.answers.every(({ seen }) => seen?.calls?.includes('The tools that it had:'))).toBe(true)
+    // three that differ from the marks, wherever the marks are
+    const { answers } = await platformClient(page.request).call('studio.judges.answers', { params: { orgId: org.id, judgeId: 'chose-the-right-tool' } })
+    const marks = new Map(answers.map(({ id, mark }) => [id, mark!]))
+    await runtime.says(order, (_, index) => { const mark = marks.get(order.answers[index]!.id)!; return index >= 3 ? mark : mark > 2 ? 1 : 5 }, { cost_usd: '0.1260' })
+    await expect(line(page, 'chose-the-right-tool').locator('[data-judge-agrees]')).toHaveText('57 of 60')
+    await expect(part(page, 'judge').locator('[data-judge-fact="costs"]')).toContainText('$0.0021 for a run')
+    await page.screenshot({ path: test.info().outputPath('judges-of-work.png') })
+    await inBothThemes(page)
+    await part(page, 'as-people').locator('[data-segment="differ"]').click()
+    await part(page, 'as-people').locator('[data-open-answer]').first().click()
+    await page.getByRole('dialog').getByText('Its calls of tools, with values and results').click()
+    await expect(page.getByRole('dialog')).toContainText('The tools that it had:')
+    await expectNoSeriousViolations(page)
+    await page.keyboard.press('Escape')
+  })
+
+  await test.step('one of ours made from it sees the same, and an answer to mark has a place for the calls', async () => {
+    await page.locator('[data-copy-judge]').click()
+    await part(page, 'new').locator('[data-judge-more] summary').click()
+    await expect(page.locator('[data-judge-check="calls"]')).toBeChecked()
+    await page.locator('[data-judge-wanted]').uncheck()
+    await page.locator('[data-make-judge]').click()
+    await expect(said(page)).toContainText('is in the library.')
+    const id = new URL(page.url()).searchParams.get('judge')!
+    await expect(line(page, id).locator('[data-judge-looks]')).toHaveText('answer, what the agent was given, instructions, and calls')
+    await part(page, 'as-people').locator('[data-add-answers]').click()
+    const dialog = page.getByRole('dialog')
+    await dialog.locator('[data-answer-name]').fill('Wrong tool')
+    await dialog.locator('[data-answer-text]').fill('It is paid.')
+    await dialog.getByText('What the agent was given, told and had read').click()
+    await expect(dialog.locator('[data-answer-field="talk"]')).toHaveCount(0)
+    await dialog.locator('[data-answer-field="calls"]').fill('Call 1: list-invoices')
+    await page.locator('[data-send-answers]').click()
+    await part(page, 'as-people').locator('[data-mark-next="1"]').click()
+    await page.getByRole('dialog').getByText('Its calls of tools, with values and results').click()
+    await expect(page.getByRole('dialog')).toContainText('Call 1: list-invoices')
+  })
 })
 
 test('a check by a program: which words, a wrong pattern says why, and it needs no marks', async ({ page, org }) => {
@@ -224,8 +342,31 @@ test('a check by a program: which words, a wrong pattern says why, and it needs 
   await page.getByRole('textbox', { name: /pattern/i }).fill('INV-[0-9]+')
   await page.locator('[data-make-judge]').click()
   await expect(said(page)).toHaveText('"Names an invoice" judges the tests of this project now.')
-  await expect(line(page, new URL(page.url()).searchParams.get('judge')!)).toContainText('Program')
+  const row = line(page, new URL(page.url()).searchParams.get('judge')!)
+  await expect(row.locator('[data-judge-program]')).toHaveText('program')
+  await expect(row.locator('[data-judge-looks]')).toHaveText('answer')
+  await expect(row.locator('[data-judge-agrees]')).toHaveText('Always')
   await expect(part(page, 'as-people')).toHaveCount(0)
+})
+
+test('a check of how the work went (EVA-1): each kind has its words, its field and its limit', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Refund a customer', FILES)
+  await page.goto(judgesPath(org, project, { judge: 'program' }))
+  await isShown(page)
+  const form = page.locator('[data-judge-program]')
+  const kind = form.locator('select').first()
+  // the line above says "good when this is true", so each of them says what is good
+  await expect(kind.locator('option')).toContainText(['No call fails, or only a few', 'No call twice, or only a few', 'Not too many calls', 'No personal data in it', 'The time until the answer', 'What the models cost', 'Can be read as JSON'])
+  await part(page, 'new').getByLabel('Title').fill('Answers within a minute')
+  await kind.selectOption({ label: 'The time until the answer' })
+  await form.getByRole('textbox').fill('soon')
+  await page.locator('[data-make-judge]').click()
+  await expect(form.locator('[aria-invalid="true"]')).toBeFocused()
+  await form.getByRole('textbox').fill('1m')
+  await inBothThemes(page)
+  await page.locator('[data-make-judge]').click()
+  await expect(said(page)).toHaveText('"Answers within a minute" judges the tests of this project now.')
+  await expect(line(page, new URL(page.url()).searchParams.get('judge')!).locator('[data-judge-looks]')).toHaveText('the clock')
 })
 
 test('what each role may: a viewer reads everything and changes nothing, and another organisation finds nothing', async ({ page, org, addMember }) => {
@@ -389,7 +530,7 @@ test('strange names, and phones of 390 and 320 px: as they were typed, nothing i
   await expect(line(page, judge.id).getByRole('link', { name: LONG })).toBeVisible()
   await expect(part(page, 'judge').getByLabel('Title')).toHaveValue(LONG)
   // Each page is loaded once and made narrower: a load for each width took GitHub's machines more than six minutes
-  for (const [name, query] of [['a judge', { judge: judge.id }], ['the list', {}], ['a new one', { judge: 'new' }], ['a new check', { judge: 'program' }], ['of the project', { of: 'project' }]] as const) {
+  for (const [name, query] of [['a judge', { judge: judge.id }], ['a ready one', { judge: 'handed-over-in-time' }], ['the list', {}], ['a new one', { judge: 'new' }], ['a new check', { judge: 'program' }], ['of the project', { of: 'project' }]] as const) {
     await page.goto(judgesPath(org, project, query))
     await isShown(page)
     for (const width of [1280, 1024, 640, 390, 320]) {
@@ -487,6 +628,9 @@ test('with the keyboard alone: turn one on, open it, mark an answer', async ({ p
     }
     throw new Error(`the keyboard does not reach ${selector}`)
   }
+  // past the 25 that come with the program, as everybody would who has only keys
+  await until('[data-judge-search]')
+  await page.keyboard.type('refund letter')
   await until(`[data-judge-switch="${judge.name}"]`)
   await page.keyboard.press('Space')
   await expect(toggle(page, judge.name)).toHaveAttribute('aria-checked', 'true')

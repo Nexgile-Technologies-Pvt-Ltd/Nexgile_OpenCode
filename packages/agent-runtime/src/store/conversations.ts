@@ -248,6 +248,7 @@ export async function emptyConversation(tx: AreaTx, id: string): Promise<void> {
   await sql`update conversation_turns set said = '', answered = case when answered is null then null else ''::bytea end, shown = null, body = '' where area_id = ${tx.area} and conversation_id = ${id}`
   await sql`delete from conversation_events where area_id = ${tx.area} and conversation_id = ${id}`
   await sql`delete from conversation_summaries where area_id = ${tx.area} and conversation_id = ${id}`
+  await sql`delete from conversation_sheets where area_id = ${tx.area} and conversation_id = ${id}`
   // the windows that show it close, and an answer that is being written ends
   await tellOfConversation(tx, id, all(await sql<{ runId: string }>`select run_id as "runId" from conversation_turns where area_id = ${tx.area} and conversation_id = ${id} and writer is not null`).map(({ runId }) => runId))
 }
@@ -267,6 +268,7 @@ export async function forgetTurns(tx: AreaTx, runIds: readonly string[]): Promis
   await sql`
     select id from conversations where area_id = ${tx.area} and id in (select conversation_id from conversation_turns where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${ids}::text::jsonb))) order by id for update`
   await sql`delete from conversation_turns where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${ids}::text::jsonb))`
+  await sql`delete from conversation_sheets where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${ids}::text::jsonb))`
   await sql`update conversations set title = null where area_id = ${tx.area} and title_by = 'program' and first_run_id in (select jsonb_array_elements_text(${ids}::text::jsonb))`
   await sql`
     delete from conversations c using cases k where c.area_id = ${tx.area} and k.area_id = c.area_id and k.id = c.case_id and k.data_key_destroyed_at is not null
@@ -370,15 +372,18 @@ export interface NewTurn {
   isNewer: boolean
   /** The chat program over which it came, such as `slack`. */
   channel?: string
+  /** In which language it is written, such as `de`. Null: it is too short to tell, so it has that of the message before it. */
+  language?: string | null
 }
 
 /** Counts it in its conversation too, which keeps its data from now on for its time once more. `release`: the one that answers from now on. */
 export async function addTurn(tx: AreaTx, turn: NewTurn, release?: { id: string; keepMs: number }): Promise<void> {
   const sql = sqlOf(tx)
-  const { conversationId, number, runId, key, body, said, at, isNewer, channel = null } = turn
+  const { conversationId, number, runId, key, body, said, at, isNewer, channel = null, language = null } = turn
   await sql`
-    insert into conversation_turns (area_id, conversation_id, number, run_id, key, body, said, said_at, is_newer, channel)
-    values (${tx.area}, ${conversationId}, ${number}, ${runId}, ${key}, ${body}, ${said}, ${at}, ${isNewer}, ${channel})`
+    insert into conversation_turns (area_id, conversation_id, number, run_id, key, body, said, said_at, is_newer, channel, language)
+    values (${tx.area}, ${conversationId}, ${number}, ${runId}, ${key}, ${body}, ${said}, ${at}, ${isNewer}, ${channel},
+      coalesce(${language}, (select language from conversation_turns where area_id = ${tx.area} and conversation_id = ${conversationId} and number < ${number} order by number desc limit 1)))`
   if (release) await sql`update conversations set release_id = ${release.id}, release_since = ${at}, keep_ms = ${release.keepMs} where area_id = ${tx.area} and id = ${conversationId}`
   await sql`
     update conversations set turns = ${number}, last_at = greatest(last_at, ${at}), until = greatest(last_at, ${at}) + keep_ms * interval '1 millisecond' where area_id = ${tx.area} and id = ${conversationId}`
@@ -395,7 +400,8 @@ export async function answerTurn(tx: AreaTx, { runId, answered, rest = [], token
   if (!held) return null
   const isFirst = answered !== null && !held.isAnswered && !held.isNotWanted
   const [turn] = await sql<{ answered: Uint8Array | null }>`
-    update conversation_turns set tokens = greatest(tokens, ${tokens}::bigint), answered = case when ${isFirst} then ${answered}::bytea else answered end, answered_at = case when ${isFirst} then ${at}::timestamptz else answered_at end
+    update conversation_turns set tokens = greatest(tokens, ${tokens}::bigint), answered = case when ${isFirst} then ${answered}::bytea else answered end, answered_at = case when ${isFirst} then ${at}::timestamptz else answered_at end,
+      first_shown_at = case when ${isFirst} then coalesce(first_shown_at, greatest(${at}::timestamptz, said_at)) else first_shown_at end
     where area_id = ${tx.area} and run_id = ${runId} returning answered`
   if (isFirst) {
     await sql`
@@ -440,7 +446,7 @@ export interface TurnRow {
 const turnsWhere = async (tx: AreaTx, conversationId: string, which: ReturnType<ReturnType<typeof partOf>>): Promise<TurnRow[]> => {
   const rows = await sqlOf(tx)<Omit<TurnRow, 'tokens' | 'waitsForBudget'> & { tokens: string; waitsForBudget: string | null }>`
     select t.number, t.run_id as "runId", t.body, t.said, t.said_at as "saidAt", t.answered, t.answered_at as "answeredAt", t.stopped_at as "stoppedAt", t.shown, t.tokens::text as tokens, t.is_newer as "isNewer", l.version as "releaseVersion", l.digest as "releaseDigest", s.for_person is not null as "isInTheirName",
-      r.state, r.error->>'code' as "errorCode", s.begun_at is null and r.ended_at is null as "isInLine", case when b.waits_budget is not null and s.begun_at is null and r.ended_at is null then b.waits::text end as "waitsForBudget", (r.cost_usd + r.cost_rest)::text as "costUsd", r.ended_at as "endedAt",
+      r.state, r.error->>'code' as "errorCode", s.begun_at is null and r.ended_at is null as "isInLine", case when b.waits_budget is not null and s.begun_at is null and r.ended_at is null then b.waits::text when r.ended_at is null then (select w.said::text from budget_rests w where w.area_id = r.area_id and w.first_run = r.id order by w.since limit 1) end as "waitsForBudget", (r.cost_usd + r.cost_rest)::text as "costUsd", r.ended_at as "endedAt",
       r.ended_at is null and (exists (select 1 from approvals a where a.area_id = r.area_id and a.state = 'open' and a.run_id = r.id) or exists (select 1 from questions q where q.area_id = r.area_id and q.state = 'open' and q.run_id = r.id)) as "waitsForPerson"
     from conversation_turns t join runs r on r.area_id = t.area_id and r.id = t.run_id join starts s on s.area_id = r.area_id and s.run_id = r.id join releases l on l.area_id = r.area_id and l.id = r.release_id
       left join budget_runs b on b.area_id = r.area_id and b.run_id = r.id

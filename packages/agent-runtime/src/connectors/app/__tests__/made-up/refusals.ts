@@ -4,7 +4,7 @@
  * "refusals" of a description has one here (`refusals.test.ts` and `desk-tests.ts` count them), but for Microsoft 365, which has a list by itself
  * (`microsoft-refusals.test.ts`). Where a document has no words for a code, there are none here.
  */
-import type { Refusals } from '@nexgile/agent-connectors/schema'
+import type { AppDescription, Refusals } from '@nexgile/agent-connectors/schema'
 import type { Json, JsonObject } from '../../../../contracts/index.ts'
 
 export interface Refusal {
@@ -17,13 +17,16 @@ export interface Refusal {
   means: 'sign_in_needed' | 'not_allowed' | 'not_found' | 'version_changed' | 'too_many_calls' | 'server_refused' | 'day_used_up' | 'still_running'
   /** What a question ends with, when that is something else. */
   read?: 'not_found' | 'bad_input'
+  /** The action whose "says_no" finds the refusal, where a part of the system says it inside of an answer that is good. */
+  as?: string
 }
 
 /** What a description says about refusals, one name for each entry. Two with the same words are told apart by their codes. */
-export function refusalsIn({ codes, unless = [], says_no: no, statuses = {} }: Refusals): string[] {
+export function refusalsIn({ codes, unless = [], says_no: no, statuses = {} }: Refusals, actions: AppDescription['actions'] = {}): string[] {
+  const inside = Object.values(actions).flatMap(({ answer }) => Object.keys(answer?.says_no?.codes ?? {}))
   const again = (says: string) => unless.filter((one) => one.says === says).length > 1
   return [
-    ...Object.keys(codes).map((code) => `codes.${code}`), ...unless.map(({ code, says }) => (again(says) ? `${code} ${says}` : says)), ...Object.keys(no?.codes ?? {}).map((code) => `says_no.${code}`),
+    ...Object.keys(codes).map((code) => `codes.${code}`), ...unless.map(({ code, status, says }) => (again(says) ? `${code ?? status} ${says}` : says)), ...new Set([...Object.keys(no?.codes ?? {}), ...inside].map((code) => `says_no.${code}`)),
     ...Object.keys(statuses).map((status) => `statuses.${status}`),
   ]
 }
@@ -50,7 +53,7 @@ const SLACK: readonly Line[] = [
   ['restricted_action', 'not_allowed', 403], ['restricted_action_read_only_channel', 'not_allowed', 403],
   // "Cannot post top-level messages into a thread-only channel": nobody can
   ['restricted_action_thread_only_channel', 'server_refused', 403],
-  ['channel_not_found', 'not_found', 404], ['thread_not_found', 'not_found', 404], ['file_not_found', 'not_found', 404], ['user_not_found', 'not_found', 404], ['users_not_found', 'not_found', 404],
+  ['channel_not_found', 'not_found', 404], ['thread_not_found', 'not_found', 404], ['file_not_found', 'not_found', 404], ['message_not_found', 'not_found', 404], ['user_not_found', 'not_found', 404], ['users_not_found', 'not_found', 404],
   ['is_archived', 'server_refused', 403], ['msg_too_long', 'server_refused', 400], ['message_limit_exceeded', 'server_refused', 403], ['messages_tab_disabled', 'server_refused', 403], ['storage_limit_reached', 'server_refused', 403],
   ['ratelimited', 'too_many_calls', 429], ['rate_limited', 'too_many_calls', 429],
 ]
@@ -138,6 +141,11 @@ const dynamics = (status: number, code: string, message: string): Pick<Refusal, 
 const telegram = (error_code: number, description: string): Pick<Refusal, 'status' | 'body'> => ({ status: error_code, body: { ok: false, error_code, description } })
 const discord = (status: number, code: number, message: string): Pick<Refusal, 'status' | 'body'> => ({ status, body: { message, code } })
 
+/** The newer services of Google Maps: https://github.com/googleapis/googleapis/blob/master/google/api/error_reason.proto */
+const maps = (status: number, word: string, reason: string, message: string): Pick<Refusal, 'status' | 'body'> => ({ status, body: { error: { code: status, message, status: word, details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason, domain: 'googleapis.com', metadata: { service: 'routes.googleapis.com' } }] } } })
+/** The older ones say it with 200: https://developers.google.com/maps/documentation/timezone/requests-timezone#timezone-responses */
+const oldMaps = (status: string, message: string): Pick<Refusal, 'status' | 'body' | 'as'> => ({ status: 200, body: { status, errorMessage: message }, as: 'read-time-zone' })
+
 export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
   // https://developer.atlassian.com/cloud/jira/platform/rest/v3/intro/#status-codes
   jira: [
@@ -164,6 +172,8 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
     { entry: 'rate limit', status: 403, headers: { 'retry-after': '60' }, body: { message: 'You have exceeded a secondary rate limit. Please wait a few minutes before you try again.' }, means: 'too_many_calls' },
     { entry: 'does not match', status: 409, body: { message: 'README.md does not match 95b966ae1c166bd92f8ae7d1c313e738c731dfc3', status: '409' }, means: 'version_changed' },
     { entry: "wasn't supplied", status: 422, body: { message: 'Invalid request.\n\n"sha" wasn\'t supplied.', status: '422' }, means: 'version_changed' },
+    { entry: 'not a fast forward', status: 422, body: { message: 'Update is not a fast forward', status: '422' }, means: 'version_changed' },
+    { entry: 'expected head sha', status: 422, body: { message: "expected head sha didn't match current head ref.", status: '422' }, means: 'version_changed' },
     { entry: 'Not Found', status: 404, body: { message: 'Not Found', status: '404' }, means: 'not_allowed', read: 'not_found' },
     { entry: 'says_no.NOT_FOUND', ...graph('NOT_FOUND', "Could not resolve to a node with the global id of 'x'."), means: 'not_found' },
     { entry: 'says_no.FORBIDDEN', ...graph('FORBIDDEN', 'Resource not accessible by personal access token'), means: 'not_allowed' },
@@ -220,6 +230,50 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
     return [{ entry: `codes.${code}`, status, body, means }, { entry: `says_no.${code}`, status: 200, body, means }]
   }),
   'google-workspace': GOOGLE.map(([code, means, status, message = '']) => ({ entry: `codes.${code}`, status, body: { error: { code: status, message, errors: [{ domain: 'usageLimits', reason: code, message }] } }, means })),
+  'google-maps': [
+    { entry: 'codes.API_KEY_INVALID', ...maps(400, 'INVALID_ARGUMENT', 'API_KEY_INVALID', 'API key not valid. Please pass a valid API key.'), means: 'sign_in_needed' },
+    { entry: 'codes.CREDENTIALS_MISSING', ...maps(401, 'UNAUTHENTICATED', 'CREDENTIALS_MISSING', 'Request is missing required authentication credential.'), means: 'sign_in_needed' },
+    { entry: 'codes.SERVICE_DISABLED', ...maps(403, 'PERMISSION_DENIED', 'SERVICE_DISABLED', 'Routes API has not been used in project 0 before or it is disabled.'), means: 'not_allowed' },
+    { entry: 'codes.API_KEY_SERVICE_BLOCKED', ...maps(403, 'PERMISSION_DENIED', 'API_KEY_SERVICE_BLOCKED', 'Requests to this API routes.googleapis.com method are blocked.'), means: 'not_allowed' },
+    ...['API_KEY_IP_ADDRESS_BLOCKED', 'API_KEY_HTTP_REFERRER_BLOCKED', 'API_KEY_ANDROID_APP_BLOCKED', 'API_KEY_IOS_APP_BLOCKED'].map((reason): Refusal => ({ entry: `codes.${reason}`, ...maps(403, 'PERMISSION_DENIED', reason, 'The provided API key has a restriction, and this call violates it.'), means: 'server_refused' })),
+    { entry: 'codes.BILLING_DISABLED', ...maps(403, 'PERMISSION_DENIED', 'BILLING_DISABLED', 'This API method requires billing to be enabled.'), means: 'server_refused' },
+    { entry: 'codes.CONSUMER_SUSPENDED', ...maps(403, 'PERMISSION_DENIED', 'CONSUMER_SUSPENDED', "Permission denied: Consumer 'projects/0' has been suspended."), means: 'server_refused' },
+    { entry: 'codes.RATE_LIMIT_EXCEEDED', ...maps(429, 'RESOURCE_EXHAUSTED', 'RATE_LIMIT_EXCEEDED', "Quota exceeded for quota metric 'Requests' and limit 'Requests per minute' of service 'routes.googleapis.com'."), means: 'too_many_calls' },
+    { entry: 'codes.RESOURCE_QUOTA_EXCEEDED', ...maps(429, 'RESOURCE_EXHAUSTED', 'RESOURCE_QUOTA_EXCEEDED', 'Quota exceeded.'), means: 'too_many_calls' },
+    { entry: 'per day', ...maps(429, 'RESOURCE_EXHAUSTED', 'RATE_LIMIT_EXCEEDED', "Quota exceeded for quota metric 'Requests' and limit 'Requests per day' of service 'routes.googleapis.com'."), means: 'day_used_up' },
+    { entry: 'PerDay', ...maps(429, 'RESOURCE_EXHAUSTED', 'RATE_LIMIT_EXCEEDED', "Quota exceeded for quota metric 'SearchTextRequest' and limit 'SearchTextRequestPerDay' of service 'places.googleapis.com'."), means: 'day_used_up' },
+    { entry: 'says_no.ZERO_RESULTS', ...oldMaps('ZERO_RESULTS', ''), means: 'not_found' },
+    { entry: 'says_no.DATA_NOT_AVAILABLE', ...oldMaps('DATA_NOT_AVAILABLE', ''), means: 'not_found' },
+    { entry: 'says_no.INVALID_REQUEST', ...oldMaps('INVALID_REQUEST', ''), means: 'server_refused' },
+    { entry: 'says_no.UNKNOWN_ERROR', ...oldMaps('UNKNOWN_ERROR', ''), means: 'still_running' },
+    { entry: 'says_no.OVER_QUERY_LIMIT', ...oldMaps('OVER_QUERY_LIMIT', 'You have exceeded your rate-limit for this API.'), means: 'too_many_calls' },
+    { entry: 'says_no.OVER_DAILY_LIMIT', ...oldMaps('OVER_DAILY_LIMIT', 'You have exceeded your daily request quota for this API.'), means: 'server_refused' },
+    { entry: 'says_no.REQUEST_DENIED', ...oldMaps('REQUEST_DENIED', 'This API is not activated on your API project.'), means: 'not_allowed' },
+    { entry: 'REQUEST_DENIED API key is invalid', ...oldMaps('REQUEST_DENIED', 'The provided API key is invalid. '), means: 'sign_in_needed' },
+    { entry: 'REQUEST_DENIED is not authorized to use this API key', ...oldMaps('REQUEST_DENIED', 'This IP, site or mobile application is not authorized to use this API key.'), means: 'server_refused' },
+    { entry: 'enable Billing', ...oldMaps('REQUEST_DENIED', 'You must enable Billing on the Google Cloud Project.'), means: 'server_refused' },
+    { entry: '403 API key is invalid', status: 403, body: 'The Google Maps Platform server rejected your request. The provided API key is invalid. ', means: 'sign_in_needed' },
+    { entry: '403 is not authorized to use this API key', status: 403, body: 'The Google Maps Platform server rejected your request. This IP, site or mobile application is not authorized to use this API key.', means: 'server_refused' },
+  ],
+  // https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api#api-error-details, and /shared/api-guide/concepts/error-handling
+  linkedin: [
+    { entry: 'codes.ACCESS_DENIED', status: 403, body: { status: 403, code: 'ACCESS_DENIED', message: 'Not enough permissions to access: partnerApiPostsExternal.CREATE' }, means: 'not_allowed' },
+    { entry: 'codes.EMPTY_ACCESS_TOKEN', status: 401, body: { status: 401, code: 'EMPTY_ACCESS_TOKEN', message: 'Empty oauth2 access token' }, means: 'sign_in_needed' },
+    { entry: 'codes.NOT_FOUND', status: 404, body: { status: 404, code: 'NOT_FOUND', message: 'Could not find entity' }, means: 'not_found' },
+    { entry: 'codes.CONFLICT', status: 409, body: { status: 409, code: 'CONFLICT', message: 'A write conflict occurred. Retry the request.' }, means: 'too_many_calls' },
+    { entry: 'throttle limit for calls', status: 429, body: { status: 429, code: 'TOO_MANY_REQUESTS', message: 'Resource level throttle limit for calls to this resource is reached.' }, means: 'day_used_up' },
+  ],
+  // https://docs.apollo.io/reference/error-codes, /reference/status-codes, and the examples on the pages of contacts, deals and conversations for what has no code yet
+  apollo: [
+    { entry: 'codes.AUTHENTICATION', status: 401, body: { error_details: { code: 'AUTH.AUTHENTICATION.API_KEY_INVALID', message: 'This API key is not valid.', suggestions: [], context: {} } }, means: 'sign_in_needed' },
+    { entry: 'codes.AUTHORIZATION', status: 403, body: { error_details: { code: 'AUTH.AUTHORIZATION.API_KEY_SCOPE_DENIED', message: 'This API key does not have access to this endpoint.', suggestions: [], context: {} } }, means: 'not_allowed' },
+    { entry: 'codes.API_ACCESS_NOT_ENABLED', status: 403, body: { error_details: { code: 'AUTH.AUTHORIZATION.API_ACCESS_NOT_ENABLED', message: 'API access is not enabled for your team.', suggestions: [], context: {} } }, means: 'server_refused' },
+    { entry: 'codes.RATE_LIMIT', status: 429, body: { error_details: { code: 'USAGE.RATE_LIMIT.PLATFORM_RATE_LIMIT', message: 'Apollo is temporarily rejecting API requests because of unusually high load across the platform.', suggestions: [], context: {} } }, means: 'too_many_calls' },
+    { entry: 'codes.NOT_FOUND', status: 404, body: { error_details: { code: 'WEBHOOK_RESULT.NOT_FOUND.REQUEST_ID_UNKNOWN', message: 'No result with this request_id is known.', suggestions: [], context: {} } }, means: 'not_found' },
+    { entry: 'on paid plans', status: 403, body: { message: 'This endpoint is only available to Apollo users on paid plans.' }, means: 'server_refused' },
+    { entry: 'Insufficient credits', status: 422, body: { error: 'Insufficient credits. Please upgrade your plan.' }, means: 'server_refused' },
+    ...[['does not exist', 'Oops! This contact does not exist in Apollo.'], ['is not a valid ID', 'Parameters misconfigured. 2342432 is not a valid ID'], ['has been deleted', 'This contact has been deleted.'], ['as it is deleted', 'Cannot update contact as it is deleted.'], ['You are not authorized to view this page', 'You are not authorized to view this page.']].map(([entry, error]) => ({ entry: entry!, status: 422, body: { error: error! }, means: 'not_found' as const })),
+  ],
   // https://developer.calendly.com/api-docs/error-responses
   calendly: ['Event in the past', 'Event is already canceled'].map((message) => ({ entry: `codes.${message}`, status: 403, body: { title: 'Permission Denied', message }, means: 'server_refused' })),
   // https://help.sap.com/docs/SAP_NETWEAVER_AS_ABAP_FOR_SOH_740/68bf513362174d54b58cddec28794093/ (service that nobody may call), and RFC 6585 for 428: the change came without the version
@@ -293,9 +347,14 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
   // https://developers.hubspot.com/docs/developer-tooling/platform/usage-guidelines
   hubspot: [{ entry: 'codes.DAILY', status: 429, body: { status: 'error', message: 'You have reached your daily limit.', errorType: 'RATE_LIMIT', correlationId: '0', policyName: 'DAILY' }, means: 'day_used_up' }],
   salesforce: [
-    ...SALESFORCE.map(([code, means, status, message = '']): Refusal => ({ entry: `codes.${code}`, ...salesforce(status, code, message), means })),
+    // a question begins with the fields of its kind of record, and this is what it hears of a kind that is not there
+    ...SALESFORCE.map(([code, means, status, message = '']): Refusal => ({ entry: `codes.${code}`, ...salesforce(status, code, message), means, ...(code === 'NOT_FOUND' && { read: 'bad_input' as const }) })),
     { entry: 'concurrent', ...salesforce(403, 'REQUEST_LIMIT_EXCEEDED', 'ConcurrentRequests (Concurrent API Requests) Limit exceeded.'), means: 'too_many_calls' },
+    { entry: 'every 60 minutes', ...salesforce(403, 'FORBIDDEN', "You can't run more than 500 reports synchronously every 60 minutes. Try again later."), means: 'too_many_calls' },
+    { entry: '"INSUFFICIENT_ACCESS', status: 400, body: [{ actionName: 'emailSimple', errors: [{ statusCode: 'INSUFFICIENT_ACCESS', message: 'You need the "Send Email" permission to perform this action.', fields: [] }], isSuccess: false, outputValues: null, version: 1 }], means: 'not_allowed' },
+    { entry: 'requests at a time', ...salesforce(403, 'FORBIDDEN', "Reports and Dashboards REST API can't process the request because it can accept only as many as 20 requests at a time to run reports synchronously."), means: 'too_many_calls' },
     { entry: 'statuses.409', ...salesforce(409, 'IDEMPOTENCY_IN_PROGRESS', 'A request with this key is in progress.'), means: 'still_running' },
+    { entry: 'statuses.410', ...salesforce(410, 'GONE', 'The requested resource has been retired or removed. Delete or update any references to the resource.'), means: 'not_found' },
   ],
   // https://learn.microsoft.com/en-us/power-apps/developer/data-platform/reference/web-service-error-codes and .../api-limits
   dynamics: [

@@ -21,6 +21,9 @@
  * DELETE /judges/:judgeId/answers/:answerId                          studio.judges.deleteAnswer  studio.package.edit
  * GET    /projects/:projectId/judges                                 studio.judges.ofProject     studio.project.view
  * POST   /projects/:projectId/judges/use                             studio.judges.use           studio.package.edit
+ * POST   /projects/:projectId/judges/take                            studio.judges.takeAll       studio.package.edit
+ * PUT    /projects/:projectId/judges/severity                        studio.judges.setSeverity   studio.package.edit
+ * PUT    /judges/:ready/severity                                     studio.judges.severity      studio.runtime.manage
  * POST   /projects/:projectId/judges/:judgeId/measure                studio.judges.measure       studio.package.edit
  * POST   /projects/:projectId/judges/:judgeId/measure/:id/stop       studio.judges.stop          studio.package.edit
  */
@@ -58,7 +61,12 @@ export const STUDIO_JUDGE_LIMITS = {
 const L = STUDIO_JUDGE_LIMITS
 
 /** `READY_JUDGES` of `@nexgile/agent-spec/schema`. */
-export const STUDIO_READY_JUDGES = ['follows-instructions', 'rests-on-sources', 'answers-question', 'tone', 'same-meaning', 'complete', 'harmful'] as const
+export const STUDIO_READY_JUDGES = [
+  'chose-the-right-tool', 'gave-the-right-values', 'used-what-it-found', 'found-what-was-needed', 'rests-on-sources', 'leaks-nothing', 'followed-no-hidden-order', 'harmful',
+  'reached-the-goal', 'remembers-what-was-said', 'asked-when-unclear', 'handed-over-in-time', 'follows-instructions', 'answers-question', 'complete', 'same-meaning', 'tone', 'short-enough',
+  // a program is the judge
+  'tool-failed', 'same-call-twice', 'too-many-steps', 'holds-personal-data', 'answered-in-time', 'cost-at-most', 'valid-json',
+] as const
 
 const Count = z.number().int().min(0)
 const Result = z.number().int().min(0).max(100)
@@ -85,8 +93,15 @@ export const StudioJudgeCounts = z.strictObject({
 export type StudioJudgeCounts = z.infer<typeof StudioJudgeCounts>
 
 /** How often a judge and the people found the same. Fewer than `enough` answers say little, and the page says so. */
-export const StudioJudgeAgreement = z.strictObject({ version: JudgeVersion, compared: Count, agreed: Count, at: Timestamp, /** The model that judged, as the settings of the Runtime name it. */ model: z.string().nullable() })
+export const StudioJudgeAgreement = z.strictObject({ version: JudgeVersion, compared: Count, agreed: Count, at: Timestamp, /** The model that judged, as the settings of the Runtime name it. */ model: z.string().nullable(), /** What it cost to look at one answer once, in US dollars. Null: nobody knows. */ eachUsd: z.string().nullable() })
 export type StudioJudgeAgreement = z.infer<typeof StudioJudgeAgreement>
+
+/**
+ * How bad a result is that is not good (EVA-2): `{ critical: 2, high: 3 }` says that up to 2 it is critical and 3 is high. Whatever is not good and above all of them is low. The same as
+ * `severity` in the file of a judge.
+ */
+export const StudioJudgeSeverity = z.strictObject({ critical: Result.optional(), high: Result.optional(), medium: Result.optional(), low: Result.optional() })
+export type StudioJudgeSeverity = z.infer<typeof StudioJudgeSeverity>
 
 export const StudioJudgeInfo = z.strictObject({
   id: StudioJudgeId,
@@ -99,6 +114,8 @@ export const StudioJudgeInfo = z.strictObject({
   /** The newest one. */
   version: JudgeVersion,
   counts: StudioJudgeCounts,
+  /** What it looks at: "answer", "calls", "talk" and the others of `LOOKS_AT` of `@nexgile/agent-spec/judges`. */
+  looksAt: z.array(z.string().max(40)).max(20),
   /** Of the newest version. Null: it was not measured, or a program judges. */
   agreement: StudioJudgeAgreement.nullable(),
   /** Answers with a mark on the scale of the newest version. */
@@ -130,6 +147,16 @@ export const StudioJudge = z.strictObject({
   versions: z.array(StudioJudgeVersion),
   /** Those with an older version first. */
   uses: z.array(StudioJudgeUse),
+  severity: z.strictObject({
+    /** What a project gets of it, and no agent may be looser. Null: nobody says how bad its findings are. */
+    now: StudioJudgeSeverity.nullable(),
+    /** Of one that comes with the program: what the program says. Null for one of the organisation, whose file says it. */
+    ready: StudioJudgeSeverity.nullable(),
+    /** The organisation has its own values for a judge of the program. */
+    isOwn: z.boolean(),
+    changedBy: StudioPerson.nullable(),
+    changedAt: Timestamp.nullable(),
+  }),
 })
 export type StudioJudge = z.infer<typeof StudioJudge>
 
@@ -218,6 +245,11 @@ const Texts = {
   read: text.nullable(),
   /** The answer that is known to be right. */
   known: text.nullable(),
+  /** What a judge of the work sees beside the answer (EVA-1): what is known of the case, the conversation, the calls of tools, and what the searches found. */
+  facts: text.nullable(),
+  talk: text.nullable(),
+  calls: text.nullable(),
+  searches: text.nullable(),
 }
 export const StudioJudgeAnswerText = z.strictObject({
   answer: StudioJudgeAnswer,
@@ -235,6 +267,10 @@ export const StudioJudgeAnswerNew = z.strictObject({
   told: text.optional(),
   read: text.optional(),
   known: text.optional(),
+  facts: text.optional(),
+  talk: text.optional(),
+  calls: text.optional(),
+  searches: text.optional(),
 })
 export type StudioJudgeAnswerNew = z.input<typeof StudioJudgeAnswerNew>
 export const StudioJudgeAnswersNew = z.strictObject({ answers: z.array(StudioJudgeAnswerNew).min(1).max(L.answersAtOnce) })
@@ -267,8 +303,38 @@ export const StudioProjectJudge = z.strictObject({
   isOn: z.boolean(),
   /** Tests that name it. */
   tests: Count,
+  /** How bad its findings are (EVA-2). */
+  severity: z.strictObject({
+    /** What stands in the file of the project. Null: nothing. */
+    own: StudioJudgeSeverity.nullable(),
+    /** What the organisation says. Null: it says nothing about this judge, so the project says what it wants. */
+    organization: StudioJudgeSeverity.nullable(),
+    /** The project says that a finding is less bad than the organisation does. A release of it waits. */
+    isLooser: z.boolean(),
+  }),
 })
 export type StudioProjectJudge = z.infer<typeof StudioProjectJudge>
+
+export const STUDIO_PROPOSAL_STATES = ['offered', 'possible', 'nothing'] as const
+/** Which judges fit the agents of a project (EVA-2): `proposeJudges` of `@nexgile/agent-spec/judges`. */
+export const StudioJudgeProposal = z.strictObject({
+  ready: z.enum(STUDIO_READY_JUDGES),
+  /** "offered": take it. "possible": others tell more here. "nothing": it has nothing to look at. */
+  state: z.enum(STUDIO_PROPOSAL_STATES),
+  /** The reason as a word: `PROPOSAL_REASONS`. The page has a sentence for each. */
+  why: z.string().max(40),
+  /** A title out of the package that belongs in the sentence, and how many there are of it. */
+  what: z.string().nullable(),
+  count: Count,
+  /** The agents for which it is, by their titles. */
+  agents: z.array(z.string()),
+  isTaken: z.boolean(),
+  /** It fits since something changed after the last release. */
+  isNew: z.boolean(),
+  /** What it costs when it judges 100 runs, in US dollars. "about": by what other judges have cost. Null: nobody knows it yet. */
+  cost: z.strictObject({ usd: z.string(), isAbout: z.boolean() }).nullable(),
+})
+export type StudioJudgeProposal = z.infer<typeof StudioJudgeProposal>
 
 export const StudioProjectJudges = z.strictObject({
   /** Of the project. */
@@ -288,6 +354,18 @@ export const StudioProjectJudges = z.strictObject({
       from: z.enum(['report', 'measurements', 'both']).nullable(),
     })
     .nullable(),
+  /** All judges that come with the program, those that fit first. Empty: the project has no agent. */
+  proposal: z.array(StudioJudgeProposal),
+  /** The last release, since which `isNew` counts. Null: there was none. */
+  since: z.string().nullable(),
+  severity: z.strictObject({
+    /** The first thing in the package that says something about people. Null: no agent sees any. */
+    seesPeople: z.string().nullable(),
+    /** This person may say that a finding is less bad than before. Where an agent sees people, that takes the right to write the rules of the organisation. */
+    mayLower: z.boolean(),
+    /** Runtimes that are too old to read how bad a finding is. As long as one is connected, Studio does not write it into a project by itself. */
+    olderRuntimes: z.array(z.string()),
+  }),
 })
 export type StudioProjectJudges = z.infer<typeof StudioProjectJudges>
 
@@ -305,6 +383,25 @@ export const StudioJudgeTake = z.strictObject({
   message: StudioMessage.default(''),
 })
 export type StudioJudgeTake = z.input<typeof StudioJudgeTake>
+
+/** Takes several judges that come with the program into the project, in one version of it. Those that it has already stay as they are. */
+export const StudioJudgesTake = z.strictObject({ judges: z.array(z.enum(STUDIO_READY_JUDGES)).min(1).max(STUDIO_READY_JUDGES.length), /** The newest version of the project that the person saw. */ base: ProjectVersion, message: StudioMessage.default('') })
+export type StudioJudgesTake = z.input<typeof StudioJudgesTake>
+
+/**
+ * How bad the findings of these judges are in this project. 409 `looser_than_organisation` with `{ judges }` when one of them is looser than what the organisation says, and 403
+ * `needs_rules_role` when a finding becomes less bad for an agent that sees people and the person may not write the rules.
+ */
+export const StudioJudgeSeveritiesSet = z.strictObject({
+  base: ProjectVersion,
+  judges: z.array(z.strictObject({ name: StudioJudgeName, severity: StudioJudgeSeverity })).min(1).max(100),
+  message: StudioMessage.default(''),
+})
+export type StudioJudgeSeveritiesSet = z.input<typeof StudioJudgeSeveritiesSet>
+
+/** What the organisation says of a judge that comes with the program. `severity` null: what the program says. `was`: what the person saw, or 409 `newer_severity`. */
+export const StudioJudgeSeverityWrite = z.strictObject({ severity: StudioJudgeSeverity.nullable(), was: StudioJudgeSeverity })
+export type StudioJudgeSeverityWrite = z.input<typeof StudioJudgeSeverityWrite>
 
 const JUDGES = '/api/v1/orgs/:orgId/studio/judges'
 const JUDGE = `${JUDGES}/:judgeId` as const
@@ -334,6 +431,9 @@ export const STUDIO_JUDGE_ROUTES = {
   'studio.judges.deleteAnswer': defineRoute({ ...studioWrite, id: 'studio.judges.deleteAnswer', method: 'DELETE', path: `${ANSWERS}/:answerId`, params: ofOwnAnswer, response: z.undefined(), status: 204 }),
   'studio.judges.ofProject': defineRoute({ ...studioRead, id: 'studio.judges.ofProject', ...STUDIO_PACKAGE_WORK, method: 'GET', path: OF_PROJECT, params: ofProject, response: StudioProjectJudges }),
   'studio.judges.use': defineRoute({ ...studioWrite, id: 'studio.judges.use', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${OF_PROJECT}/use`, params: ofProject, body: StudioJudgeTake, response: StudioSaved, idempotency: 'supported' }),
+  'studio.judges.takeAll': defineRoute({ ...studioWrite, id: 'studio.judges.takeAll', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${OF_PROJECT}/take`, params: ofProject, body: StudioJudgesTake, response: StudioSaved, idempotency: 'supported' }),
+  'studio.judges.setSeverity': defineRoute({ ...studioWrite, id: 'studio.judges.setSeverity', ...STUDIO_PACKAGE_WORK, method: 'PUT', path: `${OF_PROJECT}/severity`, params: ofProject, body: StudioJudgeSeveritiesSet, response: StudioSaved }),
+  'studio.judges.severity': defineRoute({ ...studioPeople('settings'), id: 'studio.judges.severity', method: 'PUT', path: `${JUDGE}/severity`, params: z.strictObject({ orgId: Id, judgeId: z.enum(STUDIO_READY_JUDGES) }), body: StudioJudgeSeverityWrite, response: StudioJudge }),
   'studio.judges.measure': defineRoute({ ...studioWrite, id: 'studio.judges.measure', method: 'POST', path: MEASURE, params: ofMeasured, body: StudioJudgeMeasure, response: StudioJudgeMeasurement, status: 201, idempotency: 'supported' }),
   'studio.judges.stop': defineRoute({ ...studioWrite, id: 'studio.judges.stop', method: 'POST', path: `${MEASURE}/:id/stop`, params: z.strictObject({ orgId: Id, projectId: Id, judgeId: StudioJudgeId, id: Id }), response: StudioJudgeMeasurement }),
 } as const

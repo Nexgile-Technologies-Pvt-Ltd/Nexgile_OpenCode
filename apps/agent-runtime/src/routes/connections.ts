@@ -6,7 +6,7 @@ import type { RepairState, Standing } from '@nexgile/agent-runtime/connectors/ar
 import { formsOfArea } from '@nexgile/agent-runtime/connectors'
 import { type ConnectionTest, type JsonObject, TEST_QUESTIONS, type TestAsked } from '@nexgile/agent-runtime/contracts'
 import { usersOfConnections, usesOfConnection } from '@nexgile/agent-runtime/identity'
-import type { ShownSecret } from '@nexgile/agent-runtime/secrets'
+import { SECRET_NAME, type ShownSecret } from '@nexgile/agent-runtime/secrets'
 import { type ConnectionEventRow, listConnectionEvents, listConnections, listConnectionWaits, listIdentities } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { isInsteadOfFile } from '../area-settings/connections.ts'
@@ -33,7 +33,12 @@ const Kept = z.object({
   /** Until then the one before goes on beside it. Null: there is none. */
   oldUntil: Time.nullable(),
 })
-const Secret = z.object({ source: z.enum(['stored', 'file', 'environment', 'vault', 'aws', 'azure']), kept: Kept.nullable() })
+const Secret = z.object({
+  source: z.enum(['stored', 'file', 'environment', 'vault', 'aws', 'azure', 'google', 'named']),
+  /** The secret of the area that it uses, by its name, and whether somebody has given its value. Null: it has one of its own. */
+  named: z.object({ name: z.string(), isGiven: z.boolean() }).nullable(),
+  kept: Kept.nullable(),
+})
 const params = z.object({ area: z.string(), connection: Id })
 
 const zoneOf = ({ settings }: Runtime, area: string): string => settings.areas.find(({ id }) => id === area)!.timeZone
@@ -77,7 +82,7 @@ const agreedBy = (standing: readonly Standing[]): string[] => standing.flatMap((
 
 const Named = z.object({ id: z.string(), title: z.string() })
 /** What the record of the area says about a connection: `connection.<one of these>`. */
-const CONNECTION_CHANGES = ['account_connected', 'account_taken_back', 'secret_stored', 'secret_removed', 'secret_end_set', 'old_secret_ended'] as const
+const CONNECTION_CHANGES = ['account_connected', 'account_taken_back', 'secret_stored', 'secret_removed', 'secret_end_set', 'old_secret_ended', 'check_started'] as const
 /** What the changes of its settings say, as somebody reads them. `given_back`: from then on the settings file has it again. */
 const SETTING_CHANGES = ['added', 'changed', 'removed', 'taken_over', 'given_back'] as const
 const CHANGES = 50
@@ -85,7 +90,7 @@ const WAITING = 20
 export const notThere = (): HttpError => new HttpError('not_found', 'The area has no such connection.')
 
 /** An agent of another platform has a page of its own (other-agents.ts). */
-const KINDS = ['app', 'document_system', 'http', 'mcp', 'servicenow', 'sftp', 'sharepoint', 'sql', 'web', 'worker'] as const
+const KINDS = ['app', 'document_system', 'git', 'http', 'mcp', 'servicenow', 'sftp', 'sharepoint', 'sql', 'web', 'worker'] as const
 const FIELD_TYPES = ['text', 'number', 'choice', 'long_text', 'yes', 'list', 'words', 'group', 'entries'] as const
 /**
  * What a page asks for. `list`: several texts. `words`: names with a value each. `group`: fields of its own, which are there together or not at all.
@@ -103,12 +108,16 @@ const FormField = z.object({
   /** What holds when nothing is chosen. */
   usual: z.union([z.string(), z.number()]).optional(),
 })
-export const Fields = z.array(FormField.extend({ fields: z.array(FormField).optional() }))
+const holding = <Inner extends z.ZodType>(inner: Inner) => FormField.extend({ fields: z.array(inner).optional() })
+/** As deep as the settings go: `packages.pypi.login.name`. What lies deeper would be left out of the answer, and a test looks for that. */
+export const Fields = z.array(holding(holding(holding(FormField))))
 /** One part of a secret. `isLong`: several lines, such as a certificate with its key. */
 export const Part = z.object({ name: z.string(), isRequired: z.boolean(), isLong: z.boolean() })
 export const Settings = z.record(z.string(), z.unknown())
 /** By the names of its parts. */
 export const GivenParts = z.record(z.string().max(100), z.string().max(200_000))
+/** Secrets of the area by their names (`secrets.list`), for the parts of a connection that use one. `""`: the one with which it signs in. */
+export const NamedParts = z.record(z.string().max(100), z.string().regex(SECRET_NAME, 'is not the name of a secret: small letters, digits and "-", at most 63').nullable())
 
 /** What a page asks for each kind of connection. */
 export const ConnectionForms = z.object({
@@ -191,6 +200,8 @@ export const ShownSettings = z.object({
   secret: z.enum(['kept', 'missing', 'none', 'elsewhere']),
   /** The parts that nobody has given yet. */
   missing: z.array(z.string()),
+  /** The secrets of the area that it uses in place of its own, by the names of its parts, and `""` for the one with which it signs in. */
+  named: z.record(z.string(), z.string()),
   /** With which one it signs in. Null: with none, or `certificateProblem` says why nobody knows. */
   certificate: z.object({ name: z.string().nullable(), issuer: z.string().nullable(), from: Time, until: Time }).nullable(),
   certificateProblem: z.string().nullable(),
@@ -218,6 +229,8 @@ export const ToSave = z.strictObject({
   settings: Settings,
   /** By the names of its parts. Null: what is kept stays, as long as the connection leads to the same place in the same way. */
   secret: GivenParts.nullable(),
+  /** The secrets of the area that it uses in place of its own (`secrets.list`), by the names of its parts, and `""` for the one with which it signs in. Null: its own again, which stands in `secret`. What is not here stays. */
+  named: NamedParts.optional(),
   /** When this secret ends, as the page of the system says. The operators hear of it 14 days before. */
   secretEndsAt: GivenTime.nullable().optional(),
   /** Tests of packages and drafts may reach it. */
@@ -296,6 +309,8 @@ export const connectionRoutes = [
           test: z.boolean().optional(),
           /** Of a database, a document system or an index of the company, what people call it: `Oracle`. */
           system: z.string().nullable().optional(),
+          /** When a check tried everything with the account of a ready connection, as the connection is now (`connections.check.look`). Null: none has. */
+          checkedAt: Time.nullable().optional(),
           /** The titles of the packages that new runs take and that work with it, and of the knowledge bases that read something with it. Of an index of the company, the title of its knowledge base. */
           usedBy: z.array(z.string()).optional(),
         }),
@@ -304,13 +319,18 @@ export const connectionRoutes = [
       unused: z.array(Kept.extend({ name: z.string() })),
       /** Of the area: the times on its pages are in it. */
       timeZone: z.string(),
+      /** The area is for tests: an action of a ready connection that is for tests can be tried on its page (`connections.tries.start`). */
+      isForTests: z.boolean(),
+      /** The address of Studio, whose app store has ready projects for some of these systems. Null: the settings file names none. */
+      studio: z.string().nullable(),
     }),
     async handle({ runtime, area }) {
       const { connections, unused } = await runtime.keptSecrets.list(area)
+      const isForTests = runtime.settings.areas.some(({ id, forTests }) => id === area && forTests)
       const isOn = hasFeature(runtime.settings, area, 'connections')
-      const [standing, states, indexes, packages, identities, bases] = isOn
-        ? await Promise.all([runtime.readyConnections.list(area), runtime.repairs.list(area), runtime.indexDesk.bases(area), runtime.releases.inUseWithState(area, { active: true }), runtime.store.inArea(area, (tx) => listIdentities(tx), 'connections.list'), hasFeature(runtime.settings, area, 'knowledge') ? runtime.sourcesOfBases.basesByConnection(area) : new Map<string, string[]>()])
-        : [[], new Map<string, RepairState>(), new Map<string, { title: string }>(), [], [], new Map<string, string[]>()]
+      const [standing, states, indexes, packages, identities, bases, checked] = isOn
+        ? await Promise.all([runtime.readyConnections.list(area), runtime.repairs.list(area), runtime.indexDesk.bases(area), runtime.releases.inUseWithState(area, { active: true }), runtime.store.inArea(area, (tx) => listIdentities(tx), 'connections.list'), hasFeature(runtime.settings, area, 'knowledge') ? runtime.sourcesOfBases.basesByConnection(area) : new Map<string, string[]>(), runtime.readyConnections.checked(area)])
+        : [[], new Map<string, RepairState>(), new Map<string, { title: string }>(), [], [], new Map<string, string[]>(), new Map<string, Date>()]
       const [users, all] = [usersOfConnections(packages, identities), await runtime.savedConnections.overview(area)]
       const given = connections.flatMap(({ secret, functionSecrets, eventSecret }) => [secret, eventSecret, ...functionSecrets].flatMap((one) => one?.kept ?? []))
       const names = await namesIn(runtime, area, [...[...unused, ...given].map(({ changedBy }) => changedBy), ...agreedBy(standing), ...testedBy([...states.values()])])
@@ -324,7 +344,7 @@ export const connectionRoutes = [
       const ready = new Map(standing.map((one) => [one.connection, readyOf(one, names)]))
       const kept = <T extends { changedBy: string }>(one: T) => ({ ...one, changedBy: { id: one.changedBy, name: names.get(one.changedBy) ?? null } })
       const secretOf = <T extends ShownSecret>(one: T) => ({ ...one, kept: one.kept && kept(one.kept) })
-      return { connections: connections.map(({ eventSecret, ...one }) => ({ ...one, secret: one.secret && secretOf(one.secret), ...(eventSecret && { eventSecret: secretOf(eventSecret) }), functionSecrets: one.functionSecrets.map(secretOf), ready: ready.get(one.name), ...(isOn && { ...stateOf(one.name), ...all.get(one.name), usedBy: indexes.has(one.name) ? [indexes.get(one.name)!.title] : [...(users.get(one.name) ?? []), ...(bases.get(one.name) ?? [])] }) })), unused: unused.map(kept), timeZone: zoneOf(runtime, area) }
+      return { connections: connections.map(({ eventSecret, ...one }) => ({ ...one, secret: one.secret && secretOf(one.secret), ...(eventSecret && { eventSecret: secretOf(eventSecret) }), functionSecrets: one.functionSecrets.map(secretOf), ready: ready.get(one.name), ...(ready.has(one.name) && { checkedAt: checked.get(one.name) ?? null }), ...(isOn && { ...stateOf(one.name), ...all.get(one.name), usedBy: indexes.has(one.name) ? [indexes.get(one.name)!.title] : [...(users.get(one.name) ?? []), ...(bases.get(one.name) ?? [])] }) })), unused: unused.map(kept), timeZone: zoneOf(runtime, area), isForTests, studio: runtime.settings.studio?.address ?? null }
     },
   }),
   route({
@@ -338,7 +358,7 @@ export const connectionRoutes = [
     handle: async ({ runtime, area }) => {
       const has = (feature: AreaFeature): boolean => hasFeature(runtime.settings, area, feature)
       const hasBrowser = (await runtime.hasBrowser?.()) === true
-      return formsOfArea({ hasFiles: has('files'), hasBrowser, hasKnowledge: has('knowledge'), hasComputers: hasBrowser && has('computers') })
+      return formsOfArea({ hasFiles: has('files'), hasBrowser, hasKnowledge: has('knowledge'), hasComputers: hasBrowser && has('computers'), hasWorkbench: has('workbench') })
     },
   }),
   route({
@@ -433,13 +453,13 @@ export const connectionRoutes = [
     feature: 'connections',
     summary: 'Tests a database with settings and a secret that are not saved yet, question by question. The last question asks for a new table, which the database has to refuse. Nothing of it is kept. Without a secret, the one that is kept is tried, when it was given for the same place and the same account.',
     params: NameToSave,
-    body: ToSave.pick({ settings: true, secret: true, test: true, replaces: true }).extend({ kind: z.enum(['sql']) }),
+    body: ToSave.pick({ settings: true, secret: true, named: true, test: true, replaces: true }).extend({ kind: z.enum(['sql']) }),
     errors: ['conflict', 'too_large'],
     answer: z.object(Test),
-    async handle({ runtime, area, caller, params: { connection }, body: { settings, secret, test, replaces } }) {
+    async handle({ runtime, area, caller, params: { connection }, body: { settings, secret, named, test, replaces } }) {
       if (!hasFeature(runtime.settings, area, 'settings')) throw onlyInFile()
       const by = personOf(caller).id
-      const answer = await runtime.savedConnections.tryOut(area, { name: connection, settings: settings as JsonObject, secret, test, replaces, by })
+      const answer = await runtime.savedConnections.tryOut(area, { name: connection, settings: settings as JsonObject, secret, named, test, replaces, by })
       if (answer.kind === 'wrong_secret') throw wrongSecret(answer.field, answer.message)
       if (answer.kind === 'refused') throw asInTheRequest(settingRefusal(answer))
       const { ok, code } = answer.test
@@ -565,8 +585,9 @@ export const connectionRoutes = [
         throw new HttpError('bad_request', `The value ${result.message}.`, { fields: [{ field, message: result.message }] })
       }
       if (test) await runtime.repairs.tested({ areaId: area, connection }, actor.id, () => Promise.resolve(test))
-      // what waited for the secret goes on now: an account that works again, or a system that is to be told the secret of its events
+      // what waited for the secret goes on now: an account that works again, a system that is to be told the secret of its events, or an index
       await runtime.appAsker.hurryConnection(area, connection)
+      await runtime.indexDesk.hurryConnection(area, connection)
       runtime.log.info('secret_stored', { area, connection, by: actor.id })
       return { wasCut: result.wasCut }
     },

@@ -592,7 +592,7 @@ describe('who is told, and once', () => {
     const seen = await shown(t.id)
     expect(seen.live.tell).toMatchObject({ emails: 1, members: 1, more: 0, silent: 2, tickets: [{ item: { id: ticket.id, key: ticket.key }, url: 'https://tickets.shop.test/browse/SHOP-7', title: 'SHOP-7: empty basket' }] })
     // whoever sends it reads who they are, each with their newest report; the day is the one that the email names
-    const [{ name: miasName }] = (await w.t.admin<{ name: string }[]>`select display_name as name from users where id = ${P.mia.userId}`) as [{ name: string }]
+    const [{ name: miasName }] = (await w.t.admin<{ name: string }[]>`select display_name as name from users where id = ${P.mia.userId}`) as unknown as [{ name: string }]
     expect(seen.live.tell!.people).toEqual([
       { via: 'email', name: 'Zelda Quartermain', email: ada, wroteAt: expect.any(String), item: adas },
       { via: 'app', name: miasName, email: null, wroteAt: expect.any(String), item: mias },

@@ -12,6 +12,7 @@ const TEXTS = {
     ended: ['This sign-in is over', 'It took too long, was used already, or was begun in another browser.'],
     wrong: ['The sign-in is not set up correctly', 'Your company’s sign-in service and this program do not fit together. Give the people who run this program the number below: their log has more under it.'],
     off: ['Your access was turned off', 'You cannot use this program any more. If that is a mistake, ask the people who run it.'],
+    full: ['There is no place for another person', 'As many people as this program has places for have used it within the last 30 days. Tell the people who look after it: they can order more places.'],
     again: 'Sign in again',
     number: 'Number',
   },
@@ -21,13 +22,14 @@ const TEXTS = {
     ended: ['Diese Anmeldung ist vorbei', 'Sie hat zu lange gedauert, wurde schon benutzt oder in einem anderen Browser begonnen.'],
     wrong: ['Die Anmeldung ist nicht richtig eingerichtet', 'Der Anmeldedienst Ihrer Firma und dieses Programm passen nicht zusammen. Geben Sie den Leuten, die dieses Programm betreiben, die Nummer unten: Ihr Protokoll sagt dazu mehr.'],
     off: ['Ihr Zugang wurde abgeschaltet', 'Sie können dieses Programm nicht mehr benutzen. Wenn das ein Fehler ist, fragen Sie die Leute, die es betreiben.'],
+    full: ['Für eine weitere Person ist kein Platz', 'So viele Leute, wie in diesem Programm Platz haben, haben es in den letzten 30 Tagen benutzt. Sagen Sie es den Leuten, die sich darum kümmern: Sie können mehr Plätze bestellen.'],
     again: 'Noch einmal anmelden',
     number: 'Nummer',
   },
 } as const
-export type PageKind = 'down' | 'denied' | 'ended' | 'wrong' | 'off'
+export type PageKind = 'down' | 'denied' | 'ended' | 'wrong' | 'off' | 'full'
 
-const STATUS: Record<PageKind, number> = { down: 503, denied: 403, ended: 400, wrong: 502, off: 403 }
+const STATUS: Record<PageKind, number> = { down: 503, denied: 403, ended: 400, wrong: 502, off: 403, full: 403 }
 
 export const escape = (text: string): string => text.replace(/[&<>"']/g, (sign) => `&#${sign.charCodeAt(0)};`)
 

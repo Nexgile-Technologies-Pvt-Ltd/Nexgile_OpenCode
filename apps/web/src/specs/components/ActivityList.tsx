@@ -11,6 +11,7 @@ import { CHANGE_REQUEST_KEY_PATTERN, OPEN_POINT_KEY_PATTERN, type SpecActivityEn
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
 import { History } from 'lucide-react'
 import { relativeTime } from '../../cloud/agents/relative-time'
+import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import type { PagedListSnapshot } from '../../settings/components/paged-list'
 import { apart, shortName } from '../../shell/display'
@@ -47,6 +48,7 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.area_step.restored': 'specs.project.activity.areaStepRestored',
   // RPO-13: Not now on the offer to turn Detect code drift on
   'specs.code_drift_offer.hidden': 'specs.project.activity.codeDriftOfferHidden',
+  'specs.automation.offer_answered': 'specs.project.activity.automationOfferAnswered',
   'specs.member.added': 'specs.project.activity.memberAdded',
   'specs.member.role_changed': 'specs.project.activity.memberRoleChanged',
   'specs.member.removed': 'specs.project.activity.memberRemoved',
@@ -112,9 +114,12 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   // RUL-9: the old specs of a folder or a source are compared with the documents
   'specs.old_specs.changed': 'specs.project.activity.oldSpecsChanged',
   'specs.code_sort.changed': 'specs.project.activity.codeSortChanged',
+  // PAS-1: the history of the code is read into phases and finished items
+  'specs.past_work.changed': 'specs.project.activity.pastWorkChanged',
   'specs.old_system.changed': 'specs.project.activity.oldSystemChanged',
   'specs.rule_sample.changed': 'specs.project.activity.ruleSampleChanged',
   'specs.word_change.changed': 'specs.project.activity.wordChangeChanged',
+  'specs.value_change.changed': 'specs.project.activity.valueChangeChanged',
   'specs.old_system.published': 'specs.project.activity.oldSystemPublished',
   // RPO-15: the forks of the product were named, compared or read
   'specs.product_fork.changed': 'specs.project.activity.productForkChanged',
@@ -276,6 +281,10 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   // SCP-12: the topics of a project; the entry has the topic's id, not its name
   'specs.topics.systems_set': 'specs.project.activity.topicsSystemsSet',
   'specs.topics.checked': 'specs.project.activity.topicsChecked',
+  'specs.requirement_cases.updated': 'specs.project.activity.casesUpdated',
+  'specs.requirement_cases.reset': 'specs.project.activity.casesReset',
+  'specs.requirement_case.said': 'specs.project.activity.caseSaid',
+  'specs.requirement_case.checked': 'specs.project.activity.caseChecked',
   'specs.topic.excluded': 'specs.project.activity.topicExcluded',
   'specs.topic.included': 'specs.project.activity.topicIncluded',
   'specs.topic.point_set': 'specs.project.activity.topicPointSet',
@@ -731,6 +740,20 @@ function programmeKey(entry: SpecActivityEntry): string | undefined {
   }
 }
 
+/** BIG-2: a person took a page over that the agent wrote, with its text. */
+const TAKEN_KEYS: Partial<Record<string, string>> = {
+  'specs.design_document.created': 'specs.project.activity.designDocTaken',
+  'specs.project_document.created': 'specs.project.activity.projectDocTaken',
+  'specs.spec.created': 'specs.project.activity.specTaken',
+}
+
+/** PAS-2: what a person did with the work that is already done. */
+const PAST_WORK_KEYS: Readonly<Record<string, string>> = {
+  corrected: 'specs.project.activity.pastWorkCorrected',
+  taken_over: 'specs.project.activity.pastWorkTakenOver',
+  taken_back: 'specs.project.activity.pastWorkTakenBack',
+}
+
 /** The sentence of one entry: an i18n key and its values (names cut to 80 characters, or as `cutName` gives them). */
 export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, t: (key: string, values?: Record<string, string>) => string, cutName: (name: string) => string = shortName): ActivityWords {
   const cut = (name: string) => apart(cutName(name))
@@ -806,6 +829,14 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
     const counted = { ...values, updated: String(updated), added: String(added) }
     if (added === 0) return { key: 'specs.project.activity.builtinSkillsUpdated', values: counted }
     return { key: updated === 0 ? 'specs.project.activity.builtinSkillsAdded' : key, values: counted }
+  }
+  // BIG-2: a page that arrived with the agent's text
+  const taken = entry.data.by_agent === true ? TAKEN_KEYS[entry.verb] : undefined
+  if (taken) return { key: taken, values }
+  // PAS-2: what a person did with the work that is already done, and how much of it
+  if (entry.verb === 'specs.past_work.changed') {
+    const said = typeof entry.data.change === 'string' && Object.hasOwn(PAST_WORK_KEYS, entry.data.change) ? PAST_WORK_KEYS[entry.data.change] : undefined
+    return said ? { key: said, values: { ...values, items: formatNumber(Number(entry.data.items) || 0) } } : { key, values }
   }
   if (entry.verb === 'specs.systems.changed' && entry.data.on === true) return { key: 'specs.project.activity.systemOn', values }
   if (entry.verb === 'specs.document_file.made' && entry.data.format === 'pdf') return { key: 'specs.project.activity.documentPdfMade', values }

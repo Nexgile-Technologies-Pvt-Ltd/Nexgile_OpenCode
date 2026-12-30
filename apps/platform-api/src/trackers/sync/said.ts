@@ -40,6 +40,6 @@ async function memberOf(tx: OrgTx, tracker: Pick<TrackerRow, 'address' | 'projec
 }
 
 async function phaseNamed(tx: OrgTx, projectId: string, sprint: string): Promise<string | null> {
-  const [phase] = await tx.named('trackers.pairs.phase')<{ id: string }>`select id from spec_project_phases where org_id = ${tx.orgId} and project_id = ${projectId} and lower(name) = lower(${sprint}) order by id limit 1`
+  const [phase] = await tx.named('trackers.pairs.phase')<{ id: string }>`select id from spec_project_phases where org_id = ${tx.orgId} and project_id = ${projectId} and lower(name) = lower(${sprint}) and not from_past order by id limit 1`
   return phase?.id ?? null
 }

@@ -68,6 +68,8 @@ export class GitHubRequestError extends GitHubError {
     message: string,
     /** 5xx, a timeout or no answer: worth trying again later. */
     readonly retryable: boolean,
+    /** What GitHub says about each field that it refused (422), of which `message` names none. */
+    readonly reasons: readonly string[] = [],
   ) {
     super(endpoint, status, message)
   }
@@ -116,6 +118,16 @@ interface GitHubErrorBody {
   message?: string
   error?: string
   error_description?: string
+  errors?: unknown
+}
+
+/** `errors` of a refusal: each is a text, or an object with a `message`. */
+function reasonsOf(body: GitHubErrorBody | undefined): string[] {
+  const errors = Array.isArray(body?.errors) ? body.errors : []
+  return errors.flatMap((e: unknown) => {
+    const text = typeof e === 'string' ? e : (e as { message?: unknown } | null)?.message
+    return typeof text === 'string' && text ? [redactSecretsInText(text).slice(0, 300)] : []
+  }).slice(0, 10)
 }
 
 /** `<url>; rel="next"` of a `Link` header, or null. */
@@ -213,7 +225,7 @@ export class GitHubClient {
     if (resetAt !== null) throw new GitHubRateLimitError(req.endpoint, res.status, message, resetAt)
     if (res.status === 401 || res.status === 403) throw new GitHubAuthError(req.endpoint, res.status, message)
     if (res.status === 404 || (res.status === 409 && /^Git Repository is empty/i.test(message))) throw new GitHubNotFoundError(req.endpoint, res.status, message)
-    throw new GitHubRequestError(req.endpoint, res.status, message, res.status >= 500 || res.status === 408)
+    throw new GitHubRequestError(req.endpoint, res.status, message, res.status >= 500 || res.status === 408, reasonsOf(body as GitHubErrorBody | undefined))
   }
 
   /**

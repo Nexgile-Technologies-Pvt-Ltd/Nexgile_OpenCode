@@ -6,7 +6,6 @@ import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from 'bu
 import { createHash, createHmac, createPrivateKey, randomUUID, X509Certificate } from 'node:crypto'
 import { importPKCS8, SignJWT } from 'jose'
 import { SignatureV4 } from '@smithy/signature-v4'
-import { Hash } from '@smithy/hash-node'
 import { startFakeBusiness, YARDLY_SIGN_INS, yardlyKeys, type FakeBusiness } from '../fake-business.ts'
 
 setDefaultTimeout(30_000)
@@ -21,6 +20,13 @@ const at = (ms: number): void => {
 }
 
 const url = (path: string) => business.urls.yardly + path
+/** The signer of the SDK takes the hash from outside. The one of Node.js, with a key or without. */
+class Sha256 {
+  private readonly hash: ReturnType<typeof createHash> | ReturnType<typeof createHmac>
+  constructor(key?: string | Uint8Array) { this.hash = key === undefined ? createHash('sha256') : createHmac('sha256', key) }
+  update(bytes: string | Uint8Array): void { this.hash.update(bytes) }
+  async digest(): Promise<Uint8Array> { return this.hash.digest() }
+}
 const overTls = (path: string) => `${business.tlsUrl}/yardly${path}`
 const shown = (certificate = yardlyKeys().client) => ({ tls: { ca: yardlyKeys().ca, cert: certificate.certificate, key: certificate.key } }) as RequestInit
 async function ask(address: string, init: RequestInit = {}): Promise<[status: number, text: string]> {
@@ -136,7 +142,7 @@ describe('the signature of AWS', () => {
     const address = new URL(url(path))
     const query: Record<string, string[]> = {}
     for (const [name, value] of address.searchParams) (query[name] ??= []).push(value)
-    const signer = new SignatureV4({ service: forService, region: inRegion, credentials: keys, sha256: Hash.bind(null, 'sha256') as never })
+    const signer = new SignatureV4({ service: forService, region: inRegion, credentials: keys, sha256: Sha256 as never })
     const made = await signer.sign({ method, protocol: 'http:', hostname: address.hostname, port: Number(address.port), path: address.pathname, query, headers: { host: address.host, ...(type && { 'content-type': type }) }, ...(body !== undefined && { body }) }, { signingDate: when })
     return [address.href, { method, headers: made.headers, ...(body !== undefined && { body }) }]
   }

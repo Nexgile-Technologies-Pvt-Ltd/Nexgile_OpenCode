@@ -1,12 +1,12 @@
-/* The side menu of a project (SHL-1): 170 px, folded 52 px, in rem so that it grows with the text size of the browser. It stays where it
-   is while the page beside it scrolls. */
+/* Leave room for pinned tool names and the scrollbar, even on compact screens.
+   The folded menu and phone drawer have their own widths below. */
 .project-menu {
   position: sticky;
   z-index: calc(var(--z-sticky) + 5);
   top: 0;
   display: flex;
   box-sizing: border-box;
-  width: 10.625rem;
+  width: clamp(14rem, 18.75vw, 16rem);
   height: var(--project-menu-height, calc(100dvh - 3.75rem - 1px));
   flex: none;
   flex-direction: column;
@@ -17,12 +17,12 @@
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
-  font-size: var(--fs-label-sm);
+  font-size: var(--fs-label);
 
   & h2 {
     padding: .625rem .5rem .25rem;
     color: var(--text-secondary);
-    font-size: var(--fs-caption);
+    font-size: var(--fs-label-sm);
     font-weight: 600;
     overflow-wrap: anywhere;
   }
@@ -32,6 +32,22 @@
 
     /* a line where the name of the group stood */
     & h2 { height: 0; margin: .4375rem .25rem; padding: 0; border-block-start: 1px solid var(--border); overflow: hidden; }
+  }
+}
+
+/* Align the project selector with the adjacent document tree heading. */
+nav.project-menu[data-project-menu] {
+  padding-block-start: 0;
+
+  & > .project-switcher {
+    display: flex;
+    min-height: 2.75rem;
+    flex: none;
+    align-items: center;
+    margin-inline: -.375rem;
+    padding-inline: .375rem;
+    border-block-end: 1px solid var(--border);
+    @media (pointer: coarse) { min-height: 2.8125rem; }
   }
 }
 
@@ -46,6 +62,13 @@
   /* room for the ring of the focus */
   margin-inline: -.25rem;
   padding-inline: .25rem;
+}
+
+.project-menu-places ul,
+.project-menu-foot {
+  display: flex;
+  flex-direction: column;
+  gap: .25rem;
 }
 
 .project-menu-foot { padding-block-start: .375rem; border-block-start: 1px solid var(--border); }
@@ -157,6 +180,7 @@
     gap: .5rem;
     padding: .25rem .5rem;
     border-radius: .5rem;
+    font-size: var(--fs-label-lg);
     font-weight: 600;
     text-align: start;
 

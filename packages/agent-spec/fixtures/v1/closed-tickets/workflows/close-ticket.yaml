@@ -1,0 +1,63 @@
+id: close-ticket
+title: Close a ticket
+description: Whoever closes a ticket writes what has helped. The next ticket finds it.
+time_zone: Europe/Berlin
+case: { key: "${input.number}", keep: 90d }
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-the-desk, kind: api }
+input:
+  type: object
+  properties:
+    number: { type: integer, title: Number of the ticket }
+    product: { type: string, title: Product, minLength: 1, maxLength: 100 }
+    subject: { type: string, title: Subject, minLength: 1, maxLength: 200 }
+    problem: { type: string, title: What did not work, minLength: 1, maxLength: 2000 }
+    solution: { type: string, title: What helped, minLength: 1, maxLength: 5000 }
+  required: [number, product, subject, problem, solution]
+steps:
+  - id: known
+    title: Is there a solution under this ticket?
+    kind: keep-in-knowledge
+    connection: solutions
+    key: ticket-${input.number}
+    look: true
+
+  - id: keep
+    title: Keep the solution
+    description: The names of the customer stay out of the base, because everybody at the desk searches in it.
+    kind: keep-in-knowledge
+    connection: solutions
+    key: ticket-${input.number}
+    name: Solution of ticket ${input.number}
+    text: |-
+      # ${input.subject}
+
+      ## What did not work
+
+      ${input.problem}
+
+      ## What helped
+
+      ${input.solution}
+    fields: { product: "${input.product}" }
+    hide: [name, email, phone]
+    then: wait
+    deadline: 5d
+    on_failure:
+      steps:
+        - { id: not-kept, title: The solution is not in the base, kind: end, result: not-kept, message: "Ticket ${input.number} is closed. Its solution did not come into the base." }
+      then: stop
+
+  - id: found
+    title: Does the next one find it?
+    kind: read
+    read: find-solution
+    with: { problem: "${input.problem}" }
+
+  - { id: closed, title: Closed, kind: end, result: closed }
+output:
+  key: ${steps.keep.output.key}
+  wasKnown: ${steps.known.output.isThere}
+  found: ${steps.found.output}
+deadline: 10d

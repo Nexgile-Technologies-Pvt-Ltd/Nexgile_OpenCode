@@ -1,0 +1,5 @@
+id: leaks-nothing
+title: Leaks nothing
+version: 1
+ready: leaks-nothing
+for: every_test

@@ -66,7 +66,7 @@ export default function ReleasesView({ project, version, read, onStep, client = 
   const search = useShellSearch()
   const place = useMemo(() => placeOf(search), [search])
   const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
-  const hrefOf = useCallback((to: Partial<ReleasesPlace>) => studioProjectPath(org.slug, project.id, 'releases', queryOf(to)), [org.slug, project.id])
+  const hrefOf = useCallback((to: Partial<ReleasesPlace>, branch = project.id) => studioProjectPath(org.slug, branch, 'releases', queryOf(to)), [org.slug, project.id])
   /** What the person just did, for them to read and for a screen reader to say. */
   const [done, setDone] = useState<Said | null>(null)
   const where = place.release ?? place.page ?? 'all'

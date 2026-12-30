@@ -2,16 +2,17 @@
 import type { AppDescription } from '@nexgile/agent-connectors/schema'
 import { loadApp } from '@nexgile/agent-connectors/late'
 import type { SignInWay } from '@nexgile/agent-connectors/settings'
-import { type ComponentType, useId, useMemo, useState } from 'react'
+import { type ComponentType, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { type Draft, linesOf } from '../../http-services/form.ts'
 import { ConnectionForm, type ConnectionFormProps } from '../../http-services/pages/ConnectionForm.tsx'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useTexts } from '../../state/console.tsx'
 import { OverThere } from '../../systems/pages/OverThere.tsx'
+import { Button } from '../../ui/Button.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Field } from '../../ui/PageField.tsx'
 import { LongText } from '../../http-services/pages/Fields.tsx'
-import { type Bound, boundsOf, draftForApp, formOfApp, isUnmarkedCopy, listOf, type Rules, rulesIn, withList, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
+import { allowedBy, asksFewer, asksNobodyIn, type Bound, boundsOf, draftForApp, formOfApp, heldAlike, isAlike, isUnmarkedCopy, listOf, type Rules, rulesIn, sharedBy, toBeNamed, waitingIn, withListFor, withNobodyAsked, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
 import { freeName } from '../names.ts'
 import { type Entry, TickList } from './TickList.tsx'
 
@@ -51,7 +52,7 @@ function Known({ app, form: ofKind, start, ...props }: Omit<AppFormProps, 'app'>
       words={words}
       start={start ?? { name: freeName(app.id, props.taken ?? []), draft }}
       lacks={(draft) => new Map(isUnmarkedCopy(draft) ? [['test', t('connect.app.madeUp.test')]] : [])}
-      looser={(before, now) => (worksForMore(before, now) ? 'connect.app.second' : null)}
+      looser={(before, now) => (worksForMore(before, now) ? 'connect.app.second' : asksFewer(before, now) ? 'connect.app.nobody.second' : null)}
       before={(draft) => <PageOver app={app} draft={draft} />}
       more={(draft, set) => <Allowed app={app} draft={draft} set={set} />}
     />
@@ -74,9 +75,11 @@ function Allowed({ app, draft, set }: { app: AppDescription; draft: Draft; set(n
   const id = useId()
   const rules = rulesIn(draft)
   const isAll = rules.actions === null && rules.starts === null
-  const [actions, starts] = [app.actions, app.starts ?? {}].map((all) => Object.entries(all).map(([one, { title }]): Entry => ({ id: one, title: title[language] })))
-  const allow = (next: Partial<Rules>): void => set(withRules(draft, { actions: rules.actions ?? new Set(Object.keys(app.actions)), starts: rules.starts ?? new Set(Object.keys(app.starts ?? {})), ...next }))
+  const named = toBeNamed(app)
+  const [actions, starts] = [app.actions, app.starts ?? {}].map((all) => Object.entries(all).map(([one, { title }]): Entry => ({ id: one, title: title[language], ...(named.includes(one) && { note: t('connect.app.named') }) })))
+  const allow = (next: Partial<Rules>): void => set(heldAlike(app, draft, withRules(draft, { actions: rules.actions ?? new Set(allowedBy(app, rules)), starts: rules.starts ?? new Set(Object.keys(app.starts ?? {})), ...next })))
   const bounds = boundsOf(app, rules)
+  const waiting = waitingIn(app, rules).map((one): Entry => ({ id: one, title: app.actions[one]!.title[language] }))
   return (
     <section aria-labelledby={id} className="space-y-3 rounded-lg border bg-paper p-4">
       <h2 id={id} className="text-title">
@@ -90,42 +93,89 @@ function Allowed({ app, draft, set }: { app: AppDescription; draft: Draft; set(n
           </label>
         ))}
       </div>
+      {isAll && named.length > 0 && <p className="text-label break-words text-secondary">{t('connect.app.all.but', { actions: named.map((one) => app.actions[one]!.title[language]).join(', '), some: t('connect.app.some') })}</p>}
       {!isAll && <TickList label={t('connect.app.actions')} all={actions!} chosen={rules.actions} set={(next) => allow({ actions: next })} />}
       {!isAll && starts!.length > 0 && <TickList label={t('connect.app.starts')} all={starts!} chosen={rules.starts} set={(next) => allow({ starts: next })} />}
-      {bounds.length > 0 && <Lists bounds={bounds} draft={draft} set={set} />}
+      {waiting.length > 0 && (
+        <TickList
+          label={t('connect.app.nobody')}
+          hint={t('connect.app.nobody.hint')}
+          all={waiting}
+          chosen={asksNobodyIn(draft)}
+          set={(next) => set(withNobodyAsked(draft, next))}
+        />
+      )}
+      {bounds.length > 0 && <Lists app={app} bounds={bounds} draft={draft} set={set} />}
     </section>
   )
 }
 
+/** One list for one action, or for all actions that have the same field. */
+interface Held {
+  key: string
+  bounds: readonly Bound[]
+  /** It holds for all of them. */
+  isShared: boolean
+}
+
 /** `project of "Make a task": only these`. What needs a list, because nothing goes without one, stands there at once. */
-function Lists({ bounds, draft, set }: { bounds: readonly Bound[]; draft: Draft; set(next: Draft): void }) {
+function Lists({ app, bounds, draft, set }: { app: AppDescription; bounds: readonly Bound[]; draft: Draft; set(next: Draft): void }) {
   const { t, language } = useTexts()
-  const isUrgent = (bound: Bound): boolean => bound.isNeeded || listOf(draft, bound).length > 0
+  const sharing = useMemo(() => new Map(boundsOf(app, { actions: new Set(Object.keys(app.actions)), starts: null }).map((bound) => [keyOf(bound), sharedBy(app, bound)])), [app])
+  const groups = Map.groupBy(bounds, (bound) => sharing.get(keyOf(bound)) ?? keyOf(bound))
+  // whoever has given them different lists keeps one for each
+  const [apart, setApart] = useState<ReadonlySet<string>>(() => new Set([...groups].filter(([, some]) => !isAlike(draft, some)).map(([key]) => key)))
+  const all = [...groups].flatMap(([key, some]): Held[] => (sharing.get(keyOf(some[0]!)) === null || apart.has(key) ? some.map((bound) => ({ key: keyOf(bound), bounds: [bound], isShared: false })) : [{ key, bounds: some, isShared: true }]))
+  const isUrgent = ({ bounds: some }: Held): boolean => some.some((bound) => bound.isNeeded || listOf(draft, bound).length > 0)
   // what somebody writes does not move while they write
-  const [first] = useState(() => new Set(bounds.filter(isUrgent).map(keyOf)))
-  const [now, later] = [bounds.filter((one) => one.isNeeded || first.has(keyOf(one))), bounds.filter((one) => !one.isNeeded && !first.has(keyOf(one)))]
-  const field = (bound: Bound) => <ListOf key={keyOf(bound)} bound={bound} title={bound.title[language]} values={listOf(draft, bound)} set={(values) => set(withList(draft, bound, values))} />
+  const [first, setFirst] = useState(() => new Set(all.filter(isUrgent).map(({ key }) => key)))
+  const isFirst = ({ key, bounds: some }: Held): boolean => first.has(key) || some.some(({ isNeeded }) => isNeeded)
+  const place = useRef<HTMLDivElement>(null)
+  const [cameApart, setCameApart] = useState<string | null>(null)
+  useEffect(() => {
+    // the button that had the keyboard is gone
+    if (cameApart !== null) place.current?.querySelector<HTMLElement>(`[data-list="${CSS.escape(cameApart)}"] textarea`)?.focus()
+  }, [cameApart])
+  const takeApart = ({ key, bounds: some }: Held): void => {
+    if (first.has(key)) setFirst(new Set([...first, ...some.map(keyOf)]))
+    setApart(new Set([...apart, key]))
+    setCameApart(keyOf(some[0]!))
+  }
+  const field = (held: Held) => (
+    <div key={held.key} data-list={held.key}>
+      <ListOf bound={held.bounds[0]!} title={held.isShared ? null : held.bounds[0]!.title[language]} count={held.bounds.length} values={listOf(draft, held.bounds[0]!)} set={(values) => set(withListFor(draft, held.bounds, values))} />
+      {held.isShared && held.bounds.length > 1 && (
+        <Button className="mt-2" onClick={() => takeApart(held)}>
+          {t('connect.app.only.apart', { field: held.bounds[0]!.field })}
+        </Button>
+      )}
+    </div>
+  )
+  const later = all.filter((one) => !isFirst(one))
   return (
-    <>
-      {now.map(field)}
+    <div ref={place} className="space-y-3">
+      {all.filter(isFirst).map(field)}
       {later.length > 0 && (
         <details>
           <summary className="flex min-h-9 items-center text-label font-medium underline underline-offset-2 pointer-coarse:min-h-11">{t('connect.app.only.more')}</summary>
           <div className="space-y-4 pt-2">{later.map(field)}</div>
         </details>
       )}
-    </>
+    </div>
   )
 }
 const keyOf = ({ id, field }: Bound): string => `${id}/${field}`
 
-function ListOf({ bound: { id, field, isNeeded, isMailDomain }, title, values, set }: { bound: Bound; title: string; values: readonly string[]; set(values: string[]): void }) {
+const ONLY = { values: 'connect.app.only', mail_domains: 'connect.app.only.domains', paths: 'connect.app.only.paths' } as const
+const ONLY_IN_ALL = { values: 'connect.app.only.all', mail_domains: 'connect.app.only.domains.all', paths: 'connect.app.only.paths.all' } as const
+/** `title`: null where the list holds for all `count` actions. */
+function ListOf({ bound: { id, field, isNeeded, of }, title, count, values, set }: { bound: Bound; title: string | null; count: number; values: readonly string[]; set(values: string[]): void }) {
   const { t } = useTexts()
   // an empty line at the end is the beginning of the next one
   const [text, setText] = useState(values.join('\n'))
   const shown = linesOf(text).join('\n') === values.join('\n') ? text : values.join('\n')
   return (
-    <Field field={`only.${id}.${field}`} label={t(isMailDomain ? 'connect.app.only.domains' : 'connect.app.only', { action: title, field })} hint={t(isNeeded ? 'connect.app.only.needed' : 'connect.app.only.hint')} error={null}>
+    <Field field={`only.${id}.${field}`} label={title === null ? t(ONLY_IN_ALL[of], { field, count }) : t(ONLY[of], { action: title, field })} hint={t(isNeeded ? 'connect.app.only.needed' : 'connect.app.only.hint')} error={null}>
       {(shared) => (
         <LongText
           given={shared}

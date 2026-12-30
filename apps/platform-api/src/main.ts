@@ -97,9 +97,12 @@ import { linkCheckEnv, treeReadDeps } from './specs/design-docs/routes.ts'
 import { registerTreeReadJobs } from './specs/design-docs/tree-store.ts'
 import { registerFeatureRecheckJobs, startRechecks } from './specs/feature-rechecks/index.ts'
 import { registerCodeSortsJobs, startCodeSorts } from './specs/code-sorts/index.ts'
+import { registerPastWorkJobs, startPastWork } from './specs/past-work/index.ts'
 import { ruleVerdictsEnv, startRuleVerdicts } from './specs/rule-verdicts/env.ts'
+import { startReading } from './specs/recovery/reading.ts'
 import { registerRuleVerdictJobs } from './specs/rule-verdicts/take-back.ts'
 import { oldSystemFilesEnv, registerOldSystemFilesJobs } from './specs/old-system-files/env.ts'
+import { registerValueChangesJobs, startValueChanges } from './specs/value-changes/env.ts'
 import { registerWordChangesJobs, startWordChanges } from './specs/word-changes/env.ts'
 import { registerOldSystemJobs, watchOldSystems } from './specs/old-system/index.ts'
 import { registerOldSpecsJobs, startOldSpecs } from './specs/old-specs/index.ts'
@@ -157,6 +160,7 @@ import { registerHandoffEventSink } from './handoff/sync.ts'
 import { registerAgentChatResolver } from './specs/agent-chat/handlers.ts'
 import { configureAgentChat, agentChatEnvOf } from './specs/agent-chat/env.ts'
 import { registerAgentChatTurnJobs, stopAgentChatTurns, withAgentChatTurns } from './specs/agent-chat/turns.ts'
+import { registerAgentChatWorkNoticeJob } from './specs/agent-chat/work-notice.ts'
 import { registerAgentChatDeletionStep, registerAgentChatExportPart, registerAgentChatJobs } from './specs/agent-chat/privacy.ts'
 import { createChatAttachmentMetrics, registerChatAttachmentJobs } from './specs/agent-chat/attachments.ts'
 import { registerAgentJobResolver } from './specs/agent-jobs/handlers.ts'
@@ -175,6 +179,8 @@ import { codeOwnersOn } from './specs/code-owners/files.ts'
 import { readOwnersAfterPush } from './specs/code-owners/pushes.ts'
 import { startCodeOwners } from './specs/code-owners/service.ts'
 import { startCommentChecks } from './specs/comment-checks/env.ts'
+import { startTreeAsks } from './specs/recovery/tree-ask.ts'
+import { registerReportJobs, startReportJobKinds, weighEnv } from './specs/recovery/report-weigh.ts'
 import { startFeatureDesigns } from './specs/feature-designs/env.ts'
 import { registerDesignUpdateJobs } from './specs/feature-designs/updates.ts'
 import { meetingsEnv, startMeetings } from './specs/meetings/env.ts'
@@ -184,6 +190,8 @@ import { startSecondLooks } from './specs/second-look/env.ts'
 import { expertInterviewsEnv } from './specs/expert-interviews/env.ts'
 import { startExpertInterviews } from './specs/expert-interviews/service.ts'
 import { FEATURE_RULES_FLAG, startFeatureRules } from './specs/feature-rules.ts'
+import { fullDepthOn } from './specs/full-depth.ts'
+import { startRuleNumbers } from './specs/rule-numbers.ts'
 import { featureUpdatesEnv, registerFeatureUpdateJobs, startFeatureUpdates } from './specs/feature-updates.ts'
 import { apiLookEnv, registerApiCallerJobs } from './specs/api-callers/index.ts'
 import { IMPACT_FLAG, impactEnv, registerImpactJobs, registerImpactPushes, registerImpactPushJobs } from './specs/impact/index.ts'
@@ -207,6 +215,7 @@ import { startAutomationAccessPauses } from './automations/access.ts'
 import { registerHandoverJobs, startHandover } from './handover/index.ts'
 import { registerAutomationDeletionStep, registerAutomationExportParts } from './automations/privacy.ts'
 import { registerRunChangesExportPart } from './handoff/privacy.ts'
+import { registerWorkspaceLineExportPart } from './modules/runners/line/privacy.ts'
 import { registerTestsExportPart } from './testing/privacy.ts'
 import { registerQuestionAnswersExportPart } from './specs/question-sets/export.ts'
 import { registerPlanWordsExportPart } from './specs/plan-words-export.ts'
@@ -279,12 +288,17 @@ import { registerStudioGitPushes } from './studio/git/pushes.ts'
 import { trialEnv, trialMachinesFor } from './studio/hosted/index.ts'
 import { registerStudioGivenJobs } from './studio/given/jobs.ts'
 import { registerStudioTrialJobs, registerTrialDeletionStep } from './studio/hosted/jobs.ts'
+import { domainsEnv, hostedEnv, hostedPlaces, hostedWatchEnv } from './studio/hosted/real/index.ts'
+import { registerHostedDeletionStep, registerStudioHostedJobs } from './studio/hosted/real/jobs.ts'
+import { registerHostedWatchJobs } from './studio/hosted/watch/jobs.ts'
 import { studioGitEnv } from './studio/git/routes.ts'
 import { registerStudioJobs } from './studio/projects/jobs.ts'
 import { closeTextChecks } from './studio/content-rules/text-checks.ts'
 import { closePackageReading } from './studio/reading/index.ts'
 import { registerAllRuntimesWeekly } from './studio/all-runtimes/weekly.ts'
 import { registerStudioRegistryJobs } from './studio/registry/jobs.ts'
+import { registerStudioSkillSourceJobs } from './studio/skills/from/jobs.ts'
+import { skillsEnv } from './studio/skills/env.ts'
 import { registerStudioRegistryLeavers } from './studio/registry/leavers.ts'
 import { registerStudioUnitLeavers } from './studio/units/alone.ts'
 import { registerStudioRuntimeJobs } from './studio/runtimes/jobs.ts'
@@ -554,7 +568,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   const removeRunnerBusy = registerWorkspaceActivitySource({ runnerBusy: deps.runnerControl.runnerBusy })
   deps.lifecycle.onShutdown('runners.activity_source', async () => removeRunnerBusy())
   // PLT-08: open gateway connections of every instance (`gateway_connections`) keep a workspace from the idle stop.
-  const removeOpenConnections = registerWorkspaceActivitySource({ openConnections: (workspaceId, orgId) => countWorkspaceConnections(db, orgId, workspaceId, new Date(deps.now())) })
+  const removeOpenConnections = registerWorkspaceActivitySource({ openConnections: (workspaceId, orgId, tx) => countWorkspaceConnections(db, orgId, workspaceId, new Date(deps.now()), tx) })
   deps.lifecycle.onShutdown('gateway.activity_source', async () => removeOpenConnections())
   deps.lifecycle.onShutdown('runners.state_listener', () => deps.runners.close())
   // PLT-15: platform services' connections to runners end with the process.
@@ -723,6 +737,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SPC-09: after each new revision, the document's links are stored again (where the rooms are)
     const stopDesignDocs = startDesignDocs({ db, logger, now: deps.now })
     deps.lifecycle.onShutdown('specs.design_docs', async () => stopDesignDocs())
+    // DPH-1: the requirements of a feature get their numbers by themselves, before its rules are read
+    const stopRuleNumbers = startRuleNumbers({ db, logger, now: deps.now, enabled: (orgId) => deps.flags.isEnabled(FEATURE_RULES_FLAG, { orgId }) && fullDepthOn(deps.flags, orgId) })
+    deps.lifecycle.onShutdown('specs.rule_numbers', async () => stopRuleNumbers())
     // IMP-3: each new revision of a feature document reads its rules again (where the rooms are)
     const stopFeatureRules = startFeatureRules({ db, logger, now: deps.now, enabled: (orgId) => deps.flags.isEnabled(FEATURE_RULES_FLAG, { orgId }) })
     deps.lifecycle.onShutdown('specs.feature_rules', async () => stopFeatureRules())
@@ -780,10 +797,18 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // OLD-2: agents say which code is about the business
     const stopCodeSorts = startCodeSorts(deps)
     deps.lifecycle.onShutdown('specs.code_sorts', async () => stopCodeSorts())
+    // PAS-1: agents say what the merged work of a project was
+    const stopPastWork = startPastWork(deps)
+    deps.lifecycle.onShutdown('specs.past_work', async () => stopPastWork())
     const stopRuleVerdicts = startRuleVerdicts(deps)
+    const stopReading = startReading(deps)
     deps.lifecycle.onShutdown('specs.rule_verdicts', async () => stopRuleVerdicts())
+    deps.lifecycle.onShutdown('specs.recovery_reading', async () => stopReading())
     const stopWordChanges = startWordChanges(deps)
     deps.lifecycle.onShutdown('specs.word_changes', async () => stopWordChanges())
+    // SOU-3: a page that says another value, name or rule than a moment ago, and an agent that says where else it is meant
+    const stopValueChanges = startValueChanges(deps)
+    deps.lifecycle.onShutdown('specs.value_changes', async () => stopValueChanges())
     // DFT-4: what follows from the answer to a difference between code and documents, until it is carried out
     const stopDifferenceWork = startDifferenceWork(deps)
     deps.lifecycle.onShutdown('drift.differences.work', async () => stopDifferenceWork())
@@ -799,6 +824,11 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // KNW-4: the agent says what a meeting decided, one part of it after the other
     const stopMeetings = startMeetings(deps)
     deps.lifecycle.onShutdown('specs.meetings', async () => stopMeetings())
+    // WHL-2: a person says in words what the tree of a product should be
+    const stopTreeAsks = startTreeAsks(deps)
+    const stopReportJobKinds = startReportJobKinds(deps)
+    deps.lifecycle.onShutdown('specs.recovery_tree_asks', async () => stopTreeAsks())
+    deps.lifecycle.onShutdown('specs.recovery_report_weighing', async () => stopReportJobKinds())
     // RVW-6: a person asks the agent whether a comment is right
     const stopCommentChecks = startCommentChecks(deps)
     deps.lifecycle.onShutdown('specs.comment_checks', async () => stopCommentChecks())
@@ -813,7 +843,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('specs.expert_interviews', async () => stopExpertInterviews())
     // SAG-04: project events start automations (both roles enqueue the subscriber's job in the change's transaction);
     // GitHub pushes are taken where the github.webhook job runs (worker)
-    const stopAutomations = startAutomationTriggers({ db, logger, bus: config.roles.has('worker') ? deps.git.bus : null, releaseBranches: releaseBranchSwitches(deps) })
+    const stopAutomations = startAutomationTriggers({ db, logger, bus: config.roles.has('worker') ? deps.git.bus : null, releaseBranches: releaseBranchSwitches(deps), offers: { on: (orgId) => deps.flags.isEnabled('specs.full_depth', { orgId }), now: deps.now } })
     deps.lifecycle.onShutdown('specs.automations', async () => stopAutomations())
     // TST-5: a work item done, canceled or deleted resolves the bugs planned in it (both roles enqueue the job)
     const stopTestBugs = startTestBugs(testBugsEnvOf(deps))
@@ -1174,6 +1204,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerStudioRuntimeJobs(registry)
     // LIB-1: the agents of other platforms are asked for their cards
     registerStudioRegistryJobs(registry, studioRegistryOn)
+    // BLD-7: is there a newer version of a skill where it came from
+    registerStudioSkillSourceJobs(registry, { env: () => skillsEnv(deps), enabled: studioRegistryOn })
     // OBS-5: the email of each Monday about all Runtimes, for those who want it
     registerAllRuntimesWeekly(registry, () => ({
       db, now: deps.now, notifier: deps.notifier, logger: deps.logger, places: deps.packagePlaces, enabled: (orgId) => deps.flags.isEnabled('studio.enabled', { orgId }) && deps.flags.isEnabled('studio.gaps.obs', { orgId }),
@@ -1186,6 +1218,18 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       const trials = trialEnv(deps, config.trials, machines)
       registerStudioTrialJobs(registry, () => trials)
       registerTrialDeletionStep()
+    }
+    // RDY-6: the Runtimes for real work, each made and followed in its region
+    if (config.hosted) {
+      const { hosted } = config
+      const places = hostedPlaces(config, hosted, logger, deps.now)
+      for (const [code, { machines }] of places) deps.lifecycle.onShutdown(`studio.hosted.${code}`, () => machines.close?.())
+      const [env, domains] = [hostedEnv(deps, hosted, places), domainsEnv(deps, hosted)]
+      registerStudioHostedJobs(registry, () => env, () => domains)
+      // RDY-8: what is measured of them from outside, and who of ours may look inside
+      const watch = hostedWatchEnv(deps, hosted)
+      registerHostedWatchJobs(registry, () => watch)
+      registerHostedDeletionStep()
     }
     registerStudioDeletionStep()
     // LIB-4: whoever has a copy of a project that was taken back is told
@@ -1203,6 +1247,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerAgentChatJobs(registry, { retentionDays: config.specsAgent.chatRetentionDays, objects: deps.objects })
     // SAG-09: an answer still streaming two minutes after its turn's timeout ends `failed` / `lost`
     registerAgentChatTurnJobs(registry)
+    // TIM-1: whoever closed the page while the agent wrote is told how it ended
+    registerAgentChatWorkNoticeJob(registry, () => createSpecsNotifier(deps.notifier))
     registerAgentChatExportPart()
     registerAgentChatDeletionStep(deps.objects)
     // AGT-4.2: each file attached to a question is converted as a knowledge file is (the same extractor), and the daily
@@ -1228,6 +1274,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerCodeWordsExportPart()
     registerProjectWordsExportPart()
     registerRunChangesExportPart()
+    // TIM-4: what a person asked for that needed a workspace
+    registerWorkspaceLineExportPart()
     registerTestsExportPart()
     // SCP-6, QAL-4: what the person answered to questions, and what they said while a project was planned
     registerQuestionAnswersExportPart()
@@ -1311,14 +1359,18 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // RPO-7: the plan of a long recovery run, the work on its areas, and those compared with the code once it ended
     registerRecoveryJobs(registry, () => recoveryPlanEnv(deps))
     registerRecoveryWork(registry, () => recoveryWorkEnv(deps))
+    registerReportJobs(registry, () => weighEnv(deps))
     registerRuleVerdictJobs(registry, () => ruleVerdictsEnv(deps))
     // RUL-7: what changed in the code since the rules of the features were read, and the agent's reading of it
     registerFeatureRecheckJobs(registry, deps)
     registerOldSpecsJobs(registry, deps)
     // OLD-2: the code cut into pieces, again after each push, and the agents that sort them
     registerWordChangesJobs(registry, deps)
+    registerValueChangesJobs(registry, deps)
     const removeCodeSortPushes = registerCodeSortsJobs(registry, deps)
     deps.lifecycle.onShutdown('specs.code_sorts.pushes', async () => removeCodeSortPushes())
+    // PAS-1: the history of the code, read without an agent, and the agents that say what it was
+    registerPastWorkJobs(registry, deps)
     registerOldSystemJobs(registry, deps)
     registerOldSystemFilesJobs(registry, () => oldSystemFilesEnv(deps))
     registerProductForkJobs(registry, deps)
@@ -1373,7 +1425,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     const removeUnread = followUnread({ bus: deps.git.bus, db, queue: deps.git.queue, now: deps.now })
     deps.lifecycle.onShutdown('specs.repositories.unread', async () => removeUnread())
     // STU-11: the same for the folders of Studio's projects, on every branch
-    const removeStudioPushes = registerStudioGitPushes({ bus: deps.git.bus, db, queue: deps.git.queue, enabled: (orgId) => deps.flags.isEnabled('studio.enabled', { orgId }) })
+    const removeStudioPushes = registerStudioGitPushes({
+      bus: deps.git.bus, db, queue: deps.git.queue,
+      enabled: (orgId) => deps.flags.isEnabled('studio.enabled', { orgId }), hasBranches: (orgId) => deps.flags.isEnabled('studio.gaps.lib', { orgId }),
+    })
     deps.lifecycle.onShutdown('studio.git.pushes', async () => removeStudioPushes())
     // PLT-16: billing events applied, the grace period, usage reports, received events deleted after 90 days, and the
     // subscriptions of a deleted organisation cancelled

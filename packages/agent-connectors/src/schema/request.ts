@@ -21,8 +21,10 @@ export type RunName = (typeof RUN_NAMES)[number]
 /**
  * How the body is written. `form` writes a list or an object as `name[inner]=…`, `form_with_json` writes it as JSON within its field. `file` sends
  * one file as it is: `"${input.file}"`. `multipart` is a form with files in it: `{ comment: "${input.text}", file: { file: "${input.file}" } }`.
+ * `soap` writes the one field of an object as the call of a SOAP message, for a system that has some of its work only there: the app says in
+ * `soap` how. A list is the same element several times, and the answer comes as an object too.
  */
-export const BODY_FORMS = ['json', 'form', 'form_with_json', 'text', 'file', 'multipart'] as const
+export const BODY_FORMS = ['json', 'form', 'form_with_json', 'text', 'file', 'multipart', 'soap'] as const
 export type BodyForm = (typeof BODY_FORMS)[number]
 
 export const RequestSchema = z
@@ -48,6 +50,7 @@ export const RequestSchema = z
     if (body === undefined && as !== undefined) ctx.addIssue({ code: 'custom', path: ['as'], message: 'There is no body to write.' })
     if (as?.startsWith('form') && (typeof body !== 'object' || body === null || Array.isArray(body))) ctx.addIssue({ code: 'custom', path: ['body'], message: 'A form has fields: write an object.' })
     if (as === 'multipart' && (typeof body !== 'object' || body === null || Array.isArray(body))) ctx.addIssue({ code: 'custom', path: ['body'], message: 'A form has fields: write an object.' })
+    if (as === 'soap' && (method !== 'POST' || typeof body !== 'object' || body === null || Array.isArray(body) || Object.keys(body).length !== 1)) ctx.addIssue({ code: 'custom', path: ['body'], message: 'A SOAP message is a "POST" and names one call: { convertLead: { ... } }.' })
     if (as === 'text' && typeof body !== 'string') ctx.addIssue({ code: 'custom', path: ['body'], message: 'Write a text.' })
     if (as === 'file' && (typeof body !== 'string' || !ONE_FIELD.test(body))) ctx.addIssue({ code: 'custom', path: ['body'], message: 'Name the field that is sent: "${input.file}".' })
     if (referencesIn(headers).some(([root]) => root === 'input' || root === 'made')) ctx.addIssue({ code: 'custom', path: ['headers'], message: 'What comes from an input or a model cannot stand in a header.' })

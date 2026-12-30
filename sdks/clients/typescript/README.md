@@ -3,10 +3,13 @@
 Start runs of a Nexgile Agent Runtime, wait for them and follow them, from Node 20, Bun or a page. It needs no other package.
 
 ```sh
-cd ~/nexgile/sdks/clients/typescript && npm pack     # where your checkout is
-cd ~/my-program && npm install ~/nexgile/sdks/clients/typescript/nexgile-runtime-0.0.0.tgz
+npm install @nexgile/runtime          # or: bun add @nexgile/runtime
 export NEXGILE_RUNTIME=https://agents.acme.example NEXGILE_ACCESS_KEY=nxr_…
 ```
+
+<!-- in the repository -->
+It is not on npm yet. Until then, take it from a checkout of this repository: `npm pack` in `sdks/clients/typescript`, and then `npm install ~/nexgile/sdks/clients/typescript/nexgile-runtime-0.0.0.tgz` in your program.
+<!-- end -->
 
 ```js
 import { Runtime } from '@nexgile/runtime'
@@ -17,7 +20,7 @@ for await (const event of run.events()) console.log(event.name)
 console.log((await run.result()).output)
 ```
 
-[The guide](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/program-libraries.md) says what the key is for, what the library does by itself when a line breaks, what can go wrong, and how to try it on your machine. The three programs of the folder `examples` run there:
+[The guide](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/program-libraries.md) says what the key is for, what the library does by itself when a line breaks, what can go wrong, and how to try it on your machine. The three programs of [the folder `examples`](examples) run there:
 
 ```sh
 node examples/refund.mjs          # a letter goes in, and what was done about it comes out

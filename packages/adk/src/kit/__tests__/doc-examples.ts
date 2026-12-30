@@ -391,6 +391,19 @@ export const remembering = workflow('remembering', { timeZone: 'Europe/Berlin', 
   // @end
   w.end('kept', { message: `Letter ${lettersOfCustomer.value} of ${w.input.customer}.` })
 })
+export const keeping = workflow('keeping', { timeZone: 'Europe/Berlin', case: { key: ({ input }) => input.ticket }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { ticket: 'integer', problem: 'text', solution: 'text', outdated: list('integer', { maxItems: 200 }) }, deadline: '10d' }, (w) => {
+  // @example workflow.ts StepBuilder.keepInKnowledge
+  const solved = w.keepInKnowledge('solved', {
+    connection: 'solutions', key: `ticket-${w.input.ticket}`, name: `Solution of ticket ${w.input.ticket}`,
+    text: `# What did not work\n\n${w.input.problem}\n\n# What helped\n\n${w.input.solution}`, hide: ['name', 'email'], deadline: '5d',
+  })
+  // solved.output.address leads a person to it
+  // @end
+  // @example workflow.ts StepBuilder.keepInKnowledge
+  w.keepInKnowledge('old-ones', { connection: 'solutions', items: w.input.outdated, document: (ticket) => ({ key: `ticket-${ticket}` }), takeOut: true })
+  // @end
+  w.end('kept', { message: `It stands at ${solved.output.address}.` })
+})
 // @example workflow.ts workflow
 export const refund = workflow('refund', { timeZone: 'Europe/Berlin', case: { key: ({ input }) => input.letterId }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { letterId: 'text', letter: 'text' }, deadline: '10d' }, (w) => {
   const facts = w.agent('read-letter', reader, { letter: w.input.letter })
@@ -407,10 +420,12 @@ export const refund = workflow('refund', { timeZone: 'Europe/Berlin', case: { ke
 export const writer = agent('writer', { role: 'You answer the customers of a shop.', instructions: 'Answer the letter in at most eight sentences.', model: 'main', mode: 'read', tools: [], input: { letter: 'text' }, output: { text: 'text' }, budget: { money: money('0.20', 'EUR') }, maxModelCalls: 2 })
 export const bookkeeper = agent('bookkeeper', { role: 'You know the invoices of the customers.', instructions: 'Say what is open.', model: 'main', mode: 'read', tools: [listInvoices, getInvoice], input: { customerId: 'text' }, output: { text: 'text' }, budget: { money: money('0.50', 'EUR') }, maxModelCalls: 8 })
 export const buyer = agent('buyer', { role: 'You work in the purchasing team.', instructions: 'Never guess a price.', model: 'main', mode: 'act', tools: [], input: { supplier: 'text' }, output: { text: 'text' }, budget: { money: money('1.00', 'EUR') }, maxModelCalls: 60 })
+export const clerk = agent('clerk', { role: 'You work in the data team.', instructions: 'Change no file by hand.', model: 'main', mode: 'act', tools: [], input: { delivery: file() }, output: { note: 'text' }, budget: { money: money('2.00', 'EUR') }, maxModelCalls: 80 })
+export const repairer = agent('repairer', { role: 'You are a careful developer.', instructions: 'Prove with a test what you say.', model: 'main', mode: 'act', tools: [], input: {}, output: { note: 'text' }, budget: { money: money('3.00', 'EUR') }, maxModelCalls: 120 })
 export const goodReply = judge('good-reply', { question: 'How good is the answer to this letter?', scale: { levels: ['Bad', 'It helps a little', 'It helps', 'Good', 'Very good', 'Nothing can be better'] }, goodFrom: 4 })
 
 /** One step of each kind. It is no sensible process: it is here for the examples of the steps. */
-export const steps = workflow('steps', { timeZone: 'Europe/Berlin', case: { key: ({ input }) => input.letterId }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { letterId: 'text', customerId: 'text', letter: 'text', file: file() }, deadline: '10d' }, (w) => {
+export const steps = workflow('steps', { timeZone: 'Europe/Berlin', case: { key: ({ input }) => input.letterId }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { letterId: 'text', customerId: 'text', letter: 'text', file: file(), repository: 'text' }, deadline: '10d' }, (w) => {
   // @example workflow.ts StepBuilder.agent
   const facts = w.agent('read-letter', reader, { letter: w.input.letter }, { retry: { attempts: 2, wait: '10s', errors: 'any_error' } })
   // @end
@@ -531,6 +546,20 @@ export const steps = workflow('steps', { timeZone: 'Europe/Berlin', case: { key:
   })
   w.end('no-prices', { when: prices.output.files.length().is(0) })
   // @end
+  // @example workflow.ts StepBuilder.workbench
+  const repaired = w.workbench('repaired', clerk, { delivery: w.input.file }, {
+    goal: 'Unpack the delivery, repair the files that do not fit with a script, and hand out a table of them and the script.',
+    workbench: { image: 'python', network: { connection: 'computers', packages: { pypi: ['pandas'] } }, keep: '14d', ask: { to: role('data-team'), deadline: '4h' } },
+    budget: { money: money('2.00', 'EUR') }, timeout: '30m',
+  })
+  w.end('nothing-to-repair', { when: repaired.output.files.length().is(0) })
+  // with Git repositories in its folder. What the agent makes goes out by actions that people approve
+  w.workbench('repair', repairer, {}, {
+    goal: 'Repair the mistake and open a pull request.',
+    workbench: { image: 'node', repositories: [{ connection: 'code', repository: w.input.repository }], checks: { within: '2h', tries: 3 }, keep: '14d' },
+    budget: { money: money('3.00', 'EUR') }, timeout: '3d',
+  })
+  // @end
   // @example workflow.ts StepBuilder.code
   const score = w.code('score', { connection: 'worker', function: 'riskScore', version: '3', with: { amount: facts.output.amount }, output: { score: 'integer' } })
   // @end
@@ -628,9 +657,9 @@ export const everyExample = agentPackage({
   title: 'Every example',
   description: 'Every example of the kit in one package.',
   owner: role('finance-head'),
-  connections: { ledgerly: { kind: 'http', access: 'itself' }, warehouse: { kind: 'sql', access: 'itself' }, worker: { kind: 'worker', access: 'itself' } },
+  connections: { ledgerly: { kind: 'http', access: 'itself' }, warehouse: { kind: 'sql', access: 'itself' }, worker: { kind: 'worker', access: 'itself' }, solutions: { kind: 'knowledge', base: 'solutions', access: 'itself' } },
   models: { main: {} },
-  contents: [turnover, byRegion, askSales, findLetter, refund, steps, invoiceCustomer, returns, holdRefund, largeRefund, saysWhy, refundPolicy, claimLetters, offering],
+  contents: [turnover, byRegion, askSales, findLetter, refund, steps, invoiceCustomer, returns, holdRefund, largeRefund, saysWhy, refundPolicy, claimLetters, offering, keeping],
 })
 
 /** Writes the package into a folder. */

@@ -1,8 +1,11 @@
 /** What the pages say about alerts, in the words of the reader (docs/agents/alerts.md). The messages of the Runtime say the same in English. */
+import { SEVERITIES, type Severity } from '@nexgile/agent-spec/severity'
+import { WORK_KINDS, type WorkKind } from '@nexgile/agent-spec/work-kinds'
 import { dollarsIn } from '../agents/words.ts'
 import type { Answer } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { visible } from '../ui/outside.ts'
+import { failedWords, type Failed } from '../tries/why.ts'
 import { shortDayIn } from '../ui/time.ts'
 
 export type AlertsOfArea = Answer<'alerts.list'>
@@ -30,6 +33,10 @@ export interface When {
   role?: string
   runs?: number
   days?: number
+  /** Of what judges find: from this severity on. */
+  from?: Severity
+  /** Of the scores and of what judges find: of this kind of work alone (EVA-3). */
+  work?: WorkKind
 }
 export type Way =
   | { by: 'email'; roles?: string[]; people?: string[]; owner?: boolean; group?: boolean; onlyIfFailed?: boolean }
@@ -49,6 +56,8 @@ export const ruleOf = ({ rule }: { rule: Record<string, unknown> }): Rule => rul
 
 /** Here the time says it all, so there is always one. */
 export const TIMED: ReadonlySet<Kind> = new Set(['connection_away', 'model_away', 'approval_waits', 'schedule_late', 'action_unknown'])
+/** Here there is none: it is told at once, or at the hour of the day. */
+export const UNTIMED: ReadonlySet<Kind> = new Set(['ends_soon', 'finding'])
 
 const ROLES: Readonly<Record<string, TextKey>> = { operator: 'role.operator', administrator: 'role.administrator', approver: 'role.approver', builder: 'role.builder', auditor: 'role.auditor' }
 /** Those that every area has, in the order in which a form shows them. */
@@ -96,6 +105,12 @@ function whose({ t }: Pick<Texts, 't'>, { package: name, agent }: { package?: st
   return agent === undefined ? t('alerts.of.package', { package: title }) : t('alerts.of.agent', { agent: visible(titles.agent ?? agent), package: title })
 }
 
+/** `Conversations`, and of calls the tool when it is about one: `Calls of “Book a refund”`. Null: of all of its work. */
+function workWords(texts: Texts, { work, tool }: { work?: string | undefined; tool?: string | undefined }, titles: Names = {}): string | null {
+  const known = WORK_KINDS.find((one) => one === work)
+  return known === undefined ? null : tool === undefined ? texts.t(`alerts.work.${known}`) : texts.t('alerts.work.tool', { tool: quoted(texts, titles.tool ?? tool.slice(tool.indexOf(':') + 1)) })
+}
+
 /** What it asks, in one sentence without its end: `More than 5 % of runs fail`. */
 export function whenTitle(texts: Texts, when: When): string {
   const { t, language } = texts
@@ -105,6 +120,7 @@ export function whenTitle(texts: Texts, when: When): string {
     case 'cost': return t(`alerts.when.cost.${when.per!}`, { amount: dollarsIn(language, when.usd!) })
     case 'budget': return when.budget === undefined ? t('alerts.when.budget', { percent: when.percent! }) : t('alerts.when.budget.one', { budget: quoted(texts, when.budget), percent: when.percent! })
     case 'score': return t('alerts.when.score', { score: scoreIn(language, when.under!) })
+    case 'finding': return t(`alerts.when.finding.${when.from!}`)
     case 'connection_away': return when.connection === undefined ? t('alerts.when.connection_away') : t('alerts.when.connection_away.one', { connection: visible(when.connection) })
     case 'model_away': return t('alerts.when.model_away')
     case 'approval_waits': return when.role === undefined ? t('alerts.when.approval_waits') : t('alerts.when.approval_waits.one', { role: roleTitle(texts, when.role) })
@@ -112,6 +128,7 @@ export function whenTitle(texts: Texts, when: When): string {
     case 'queue_long': return t('alerts.when.queue_long', { count: when.runs! })
     case 'ends_soon': return t('alerts.when.ends_soon')
     case 'action_unknown': return t('alerts.when.action_unknown')
+    case 'tries_over': return t('alerts.when.tries_over')
   }
 }
 
@@ -122,7 +139,9 @@ export function whenMore(texts: Texts, { when, forMinutes, quiet }: Pick<Rule, '
   const of = whose(texts, when, titles)
   return [
     ...(of === null ? [] : [of]),
+    ...(when.work === undefined ? [] : [workWords(texts, when) ?? '']),
     ...(when.kind === 'runs_failed' ? [t('alerts.within', { time: minutesIn(texts, when.withinMinutes!) }), ...(when.atLeast! > 1 ? [t('alerts.atLeast', { count: when.atLeast! })] : [])] : []),
+    ...(when.kind === 'finding' ? [t(when.from === 'critical' ? 'alerts.finding.atOnce' : 'alerts.finding.daily')] : []),
     ...(when.kind === 'ends_soon' ? [t('alerts.before', { time: minutesIn(texts, when.days! * 1440) })] : []),
     ...(when.kind === 'approval_waits' ? [t('alerts.for.approval_waits', { time })] : when.kind === 'schedule_late' ? [t('alerts.for.schedule_late', { time })] : forMinutes > 0 ? [t('alerts.for', { time })] : []),
     ...(quiet?.from !== undefined ? [t('alerts.quiet.between', { from: quiet.from, to: quiet.to! })] : []),
@@ -154,10 +173,21 @@ export const againWords = (texts: Texts, minutes: number | null): string => (min
 
 type ToldAbout = Pick<Told, 'about' | 'titles' | 'asked' | 'found'>
 
-const ENDS = { secret: 'connection', certificate: 'connection', access_key: 'key', release_key: 'name', model: 'model', agent: 'agent' } as const
+const ENDS = { secret: 'connection', named_secret: 'named', certificate: 'connection', access_key: 'key', release_key: 'name', model: 'model', agent: 'agent' } as const
 const isEnding = (what: string | undefined): what is keyof typeof ENDS => what !== undefined && Object.hasOwn(ENDS, what)
 
 const MODEL_SAYS = ['away', 'slow', 'limit', 'refused', 'gone'] as const
+
+/** What judges found on a day is one message, and nothing that goes on: it is told once. */
+export const isOfDay = ({ about }: Pick<Told, 'about'>): boolean => about.day !== undefined
+/** One line of that message. */
+interface FoundOnDay {
+  package: string
+  agent: string
+  title: string
+  severity: Severity
+  findings: number
+}
 
 /** What was wrong, in one sentence without its end: `orders-old does not answer`, `6.1 % of the runs failed`. */
 export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): string {
@@ -167,7 +197,8 @@ export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): str
   const when = told.asked.when as unknown as When
   const number = (name: string): number => Number(found[name])
   const text = (name: string): string => visible(about[name] ?? '')
-  const of = whose(texts, about, titles)
+  const [whom, work] = [whose(texts, about, titles), workWords(texts, about, titles)]
+  const of = whom === null || work === null ? (whom ?? work) : t('alerts.of.work', { whose: whom, work })
   switch (when.kind) {
     case 'runs_failed': return of === null ? t('alerts.found.runs_failed', { percent: number('percent') }) : t('alerts.found.runs_failed.of', { percent: number('percent'), whose: of })
     case 'run_slow': return t('alerts.found.run_slow', { count: number('runs'), workflow: visible(titles.workflow ?? about.workflow ?? ''), time: lasting(texts, when.seconds!) })
@@ -177,6 +208,12 @@ export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): str
     }
     case 'budget': return t(number('percent') >= 100 && found.subjects === undefined ? 'alerts.found.budget.used_up' : 'alerts.when.budget.one', { budget: quoted(texts, about.budget ?? ''), percent: number('percent') })
     case 'score': return t('alerts.found.score', { whose: of ?? '', score: scoreIn(language, number('score')) })
+    case 'finding': {
+      if (!isOfDay(told)) return t('alerts.found.finding.critical', { whose: of ?? '', judge: quoted(texts, String(found.title ?? about.judge)) })
+      const some = SEVERITIES.flatMap((word) => (found[word] === undefined ? [] : [t('alerts.found.finding.some', { number: number(word).toLocaleString(language), severity: t(`severity.${word}`) })]))
+      const said = t('alerts.found.finding.day', { count: number('findings'), by: new Intl.ListFormat(language).format(some) })
+      return of === null ? said : t('alerts.found.finding.of', { whose: of, said })
+    }
     case 'model_away': return t(`alerts.found.model.${MODEL_SAYS.find((one) => one === found.reason) ?? 'away'}`, { model: text('model') })
     case 'connection_away': return t(found.refused === true ? 'alerts.found.connection_refused' : 'alerts.when.connection_away.one', { connection: text('connection') })
     case 'approval_waits': return t('alerts.found.approval_waits', { count: number('waiting'), role: roleTitle(texts, about.role ?? '') })
@@ -190,11 +227,25 @@ export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): str
       return day === null ? t('alerts.found.ends_soon', { thing }) : t('alerts.found.ends_soon.on', { thing, day })
     }
     case 'action_unknown': return t('alerts.found.action_unknown', { count: number('actions') })
+    case 'tries_over': {
+      const tries = triesIn(found)
+      const title = quoted(texts, String(found.title))
+      const run = found.isSchedule === true ? t('alerts.found.tries.of', { title, at: clockIn(texts, String(found.planned), timeZone) }) : t('alerts.found.tries.run', { title })
+      if (about.try !== undefined) return t('alerts.found.tries.again', { run })
+      return found.state === 'asks' ? t('alerts.found.tries.asks', { run }) : t('alerts.found.tries.over', { run, count: tries.length })
+    }
   }
 }
 
+/** Each try with its time and why it failed (`packages/agent-runtime/src/alerts/causes.ts`). */
+const triesIn = (found: Told['found']): Array<Failed & { at: string }> =>
+  (Array.isArray(found.tries) ? (found.tries as Array<{ at: string; as: Failed['as']; step?: string; system?: string }>) : []).map(({ at, as, step = null, system = null }) => ({ at, as, step, system }))
+/** `12 Jan, 02:00`: also on another day it is about that night. */
+const clockIn = ({ language }: Pick<Texts, 'language'>, at: string, timeZone: string): string =>
+  new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone }).format(Date.parse(at))
+
 /** What stands beside the sentence on the page of one alert. */
-export function foundMore(texts: Texts, { asked, found, titles }: Pick<Told, 'asked' | 'found' | 'titles'>, timeZone: string, now: number): Array<{ name: TextKey; text: string }> {
+export function foundMore(texts: Texts, { about, asked, found, titles }: Pick<Told, 'about' | 'asked' | 'found' | 'titles'>, timeZone: string, now: number): Array<{ name: TextKey; text: string }> {
   const { t } = texts
   const when = asked.when as unknown as When
   const moment = (name: string): string => whenIn(texts, String(found[name]), now, timeZone)
@@ -203,12 +254,24 @@ export function foundMore(texts: Texts, { asked, found, titles }: Pick<Told, 'as
     case 'runs_failed': return [{ name: 'alerts.fact.failed', text: t('alerts.fact.failed.of', { failed: Number(found.failed), count: Number(found.ended) }) }, ...(found.most === undefined ? [] : [{ name: 'alerts.fact.most' as const, text: visible(titles.workflow ?? String(found.most)) }])]
     case 'run_slow': return [{ name: 'alerts.fact.slowest', text: lasting(texts, Number(found.slowestSeconds)) }]
     case 'budget': {
-      const end = (['wait', 'refuse', 'warn'] as const).find((one) => one === found.atEnd)
-      return [...(end === undefined ? [] : [{ name: 'budgets.column.end' as const, text: t(`budgets.end.${end}`) }]), { name: 'alerts.fact.until', text: moment('until') }]
+      const end = (['slow', 'wait', 'refuse', 'warn'] as const).find((one) => one === found.atEnd)
+      return [...(end === undefined ? [] : [{ name: 'budgets.column.end' as const, text: t(`budgets.end.${end}`) }]), ...(found.until === undefined ? [] : [{ name: 'alerts.fact.until' as const, text: moment('until') }])]
     }
-    case 'score': return [{ name: 'alerts.fact.judged', text: String(found.judged) }]
+    case 'score': return [{ name: about.work === undefined ? 'alerts.fact.judged' : 'alerts.fact.judged.work', text: String(found.judged) }]
+    case 'finding': {
+      if (!isOfDay({ about })) return [{ name: 'alerts.fact.findings', text: Number(found.findings).toLocaleString(texts.language) }, { name: 'alerts.fact.last', text: moment('last') }]
+      const worst = (found.worst as FoundOnDay[]).map((one) => t('alerts.fact.worst.one', { count: one.findings, judge: quoted(texts, one.title), severity: t(`severity.${one.severity}`), whose: whose(texts, one, {}) ?? '' }))
+      return [
+        { name: 'alerts.fact.worst', text: [...worst, ...(Number(found.more) > 0 ? [t('alerts.fact.worst.more', { number: Number(found.more).toLocaleString(texts.language) })] : [])].join('; ') },
+        { name: 'alerts.fact.between', text: t('alerts.fact.between.of', { from: moment('from'), until: moment('until') }) },
+      ]
+    }
     case 'approval_waits': return [{ name: 'alerts.fact.oldest', text: moment('oldest') }]
     case 'schedule_late': return [{ name: 'alerts.fact.due', text: moment('due') }]
+    case 'tries_over': return [
+      { name: 'alerts.fact.tries', text: triesIn(found).map((one) => t('alerts.fact.tries.one', { at: whenIn(texts, one.at, now, timeZone), why: failedWords(texts, one) })).join('; ') },
+      ...(found.next === undefined ? [] : [{ name: 'alerts.fact.next' as const, text: moment('next') }]),
+    ]
     default: return []
   }
 }
@@ -255,8 +318,9 @@ export interface StateOfTold {
   tone: 'good' | 'bad' | 'info' | 'none'
 }
 /** `Now`, `Taken by Adam`, `Over after 40 minutes`. */
-export function stateOfTold(texts: Texts, { taken, overAt, overWhy, since }: Pick<Told, 'taken' | 'overAt' | 'overWhy' | 'since'>): StateOfTold {
+export function stateOfTold(texts: Texts, { about, taken, overAt, overWhy, since }: Pick<Told, 'about' | 'taken' | 'overAt' | 'overWhy' | 'since'>): StateOfTold {
   const { t } = texts
+  if (isOfDay({ about }) && (taken === null || overAt !== null)) return { text: t('alerts.state.day'), tone: 'info' }
   if (overAt === null) return taken === null ? { text: t('alerts.state.now'), tone: 'bad' } : { text: t('alerts.state.taken', { who: visible(taken.by.name ?? t('shell.somebody')) }), tone: 'info' }
   return overWhy === 'off' || overWhy === 'removed' ? { text: t(`alerts.state.${overWhy}`), tone: 'none' } : { text: t('alerts.state.over', { time: between(texts, since, overAt) }), tone: 'good' }
 }
@@ -270,12 +334,17 @@ export function placeOf({ about, asked }: Pick<Told, 'about' | 'asked'>): { part
     case 'run_slow':
     case 'queue_long': return { parts: ['runs'], text: 'alerts.to.runs' }
     case 'cost': return { parts: ['cost'], text: 'alerts.to.cost' }
-    case 'budget': return { parts: ['cost', 'budgets'], text: 'alerts.to.budgets' }
-    case 'score': return { parts: ['quality', ...(known && about.package && about.agent ? [about.package, about.agent] : [])], text: 'alerts.to.quality' }
+    case 'budget': return { parts: ['limits'], ...(known && about.budget && { query: new URLSearchParams({ open: about.budget }).toString() }), text: 'alerts.to.budgets' }
+    case 'finding':
+    case 'score': {
+      const work = new URLSearchParams({ ...(known && about.work !== undefined && { kind: about.work }), ...(known && about.tool !== undefined && { tool: about.tool }) }).toString()
+      return { parts: ['quality', ...(known && about.package && about.agent ? [about.package, about.agent] : [])], ...(work !== '' && { query: work }), text: 'alerts.to.quality' }
+    }
     case 'connection_away': return { parts: ['connections', ...(known && about.connection ? ['all', about.connection] : [])], text: 'alerts.to.connection' }
     case 'approval_waits':
     case 'action_unknown': return { parts: ['inbox'], text: 'alerts.to.inbox' }
     case 'schedule_late': return { parts: ['starts', 'clock'], text: 'alerts.to.starts' }
+    case 'tries_over': return known && about.run ? { parts: ['runs', about.run], text: 'alerts.to.run' } : { parts: ['runs'], query: 'state=failed', text: 'alerts.to.runs.failed' }
     // it stands there with what the vendor has said, and with the way to the page "Models"
     case 'model_away':
     case 'ends_soon': return { parts: ['problems'], text: 'alerts.to.problems' }

@@ -5,7 +5,7 @@
  */
 import type { Json, Problem } from '@nexgile/agent-runtime/contracts'
 import type { PictureStep, Standing, StepTime, TimeState } from '@nexgile/agent-picture'
-import { decimalOf, indexRun, type RunIndex, type StepState, unitsOf } from '../run-index.ts'
+import { decimalOf, hasLevel, indexRun, type RunIndex, type StepState, unitsOf } from '../run-index.ts'
 import type { RunEventView, RunNames, ValueState } from '../types.ts'
 import { placeOf } from '../words.ts'
 
@@ -92,8 +92,8 @@ export function runSoFar(events: readonly RunEventView[], names: RunNames): RunS
         break
       case 'model.called':
         step.calls++
-        // when the model of a level gives no answer, the one of the role does the work
-        if (event.failure !== null && own === key && event.v !== 3) step.failures.push({ number, problem: { code: event.failure, message: '' } })
+        // when the model of a level gives no answer, the one of the role does the work. And whoever breaks a call off has another reason for the end of the step
+        if (event.failure !== null && event.failure !== 'canceled' && own === key && !hasLevel(event)) step.failures.push({ number, problem: { code: event.failure, message: '' } })
         if (event.model) step.models.add(event.model.model)
         if (event.costUsd !== null) step.units += unitsOf(event.costUsd)
         if (event.usage) {
@@ -110,7 +110,8 @@ export function runSoFar(events: readonly RunEventView[], names: RunNames): RunS
         if (!index.isAnswered(event.questionId)) step.waitsFor = event.role
         break
       case 'computer.taken':
-        // a person worked on the computer of the agent for a while
+      case 'workbench.taken':
+        // a person worked on the computer or the workbench of the agent for a while
         step.asksPerson = true
         break
     }
@@ -137,7 +138,8 @@ export function runSoFar(events: readonly RunEventView[], names: RunNames): RunS
   return { times, index, hasGap, input: first?.event.type === 'run.started' && first.values === 'shown' ? first.event.input : null, startedAt: Date.parse(events[0]?.at ?? ''), overAt: isOver && end ? Date.parse(end.at) : null }
 }
 
-const WAITS: ReadonlySet<string> = new Set(['ask', 'wait'])
+/** A step that keeps a document waits for the owner of the base, who looks at it first where the base asks for that. */
+const WAITS: ReadonlySet<string> = new Set(['ask', 'wait', 'keep-in-knowledge'])
 /** Its time is time at work: it did not wait for a person or for the clock. */
 export const isWork = ({ kind }: Pick<PictureStep, 'kind'>, { times }: Pick<Standing<RunTime>, 'times'>): boolean => !WAITS.has(kind) && !times.some(({ asksPerson }) => asksPerson)
 

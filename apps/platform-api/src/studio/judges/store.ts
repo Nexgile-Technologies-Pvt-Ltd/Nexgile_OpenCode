@@ -1,4 +1,5 @@
 /** The library of judges in the database (QUA-1; migration 0451_studio_judges.sql says what the rows mean). Rules are in the files beside this one. Every function runs in the caller's organisation transaction. */
+import type { JudgeSeverity } from '@nexgile/agent-spec/schema'
 import { forNobody, type OrgTx } from '@nexgile/db'
 import type { StudioJudgeAgreement, StudioJudgeCounts, StudioJudgeUse, StudioJudgeVersion } from '@nexgile/platform-client'
 import { person } from '../projects/store.ts'
@@ -22,13 +23,17 @@ export interface JudgeRow {
   least: number
   most: number
   goodFrom: number
+  looksAt: string[] | null
+  /** Only for a version from before `looksAt` was written down. */
+  file: string | null
   writtenBy: string | null
   writtenByName: string | null
   writtenAt: Date
 }
 
 const COLUMNS = (tx: OrgTx) => tx.fragment`
-  j.id, j.name, j.version, v.title, v.about, v.counts_as as kind, v.least, v.most, v.good_from as "goodFrom", v.written_by as "writtenBy", w.display_name as "writtenByName", v.written_at as "writtenAt"
+  j.id, j.name, j.version, v.title, v.about, v.counts_as as kind, v.least, v.most, v.good_from as "goodFrom", v.looks_at as "looksAt", case when v.looks_at is null then v.file end as file, v.written_by as "writtenBy", w.display_name as "writtenByName",
+  v.written_at as "writtenAt"
   from studio_judges j join studio_judge_versions v on v.org_id = j.org_id and v.judge_id = j.id and v.version = j.version left join users w on w.id = v.written_by`
 
 export const listJudges = (tx: OrgTx): Promise<JudgeRow[]> =>
@@ -63,6 +68,7 @@ export interface NewVersion extends StudioJudgeCounts {
   title: string
   about: string
   file: string
+  looksAt: readonly string[]
   note: string
   userId: string
   at: Date
@@ -75,8 +81,8 @@ export async function insertJudge(tx: OrgTx, id: string, name: string, v: NewVer
 
 async function insertVersion(tx: OrgTx, id: string, v: NewVersion): Promise<void> {
   await tx.named('studio.judges.insert_version')`
-    insert into studio_judge_versions (org_id, judge_id, version, title, about, file, counts_as, least, most, good_from, note, written_by, written_at)
-    values (${tx.orgId}, ${id}, ${v.version}, ${v.title}, ${v.about}, ${v.file}, ${v.kind}, ${v.least}, ${v.most}, ${v.goodFrom}, ${v.note}, ${v.userId}, ${v.at})`
+    insert into studio_judge_versions (org_id, judge_id, version, title, about, file, looks_at, counts_as, least, most, good_from, note, written_by, written_at)
+    values (${tx.orgId}, ${id}, ${v.version}, ${v.title}, ${v.about}, ${v.file}, ${`{${v.looksAt.join(',')}}`}::text[], ${v.kind}, ${v.least}, ${v.most}, ${v.goodFrom}, ${v.note}, ${v.userId}, ${v.at})`
 }
 
 /** Writes the next version, and leaves the newest `keep` ones and those that a project has. */
@@ -115,6 +121,37 @@ export async function writersOf(tx: OrgTx, id: string, version: number, after: n
   return rows.map(({ id: writer }) => writer)
 }
 
+// ── how bad a finding is ─────────────────────────────────────────────────────
+
+export interface SeverityRow {
+  severity: JudgeSeverity
+  changedBy: string | null
+  changedByName: string | null
+  changedAt: Date
+}
+/** What the organisation wrote for judges that come with the program, by their ids (migration 0573_severities_of_judges.sql). */
+export async function severities(tx: OrgTx): Promise<Map<string, SeverityRow>> {
+  const rows = await tx.named('studio.judges.severities')<SeverityRow & { ready: string }>`
+    select s.ready, s.severity, s.changed_by as "changedBy", w.display_name as "changedByName", s.changed_at as "changedAt"
+    from studio_judge_severities s left join users w on w.id = s.changed_by where s.org_id = ${tx.orgId}`
+  return new Map(rows.map(({ ready, ...row }) => [ready, row]))
+}
+
+/** One change of them at a time, so that nobody writes over what they did not see. */
+export async function lockSeverities(tx: OrgTx): Promise<void> {
+  await tx.named('studio.judges.severities_lock')`select pg_advisory_xact_lock(hashtextextended(${`studio-judge-severities:${tx.orgId}`}, 0))`
+}
+
+export async function setSeverity(tx: OrgTx, ready: string, severity: JudgeSeverity, { userId, at }: { userId: string; at: Date }): Promise<void> {
+  await tx.named('studio.judges.set_severity')`
+    insert into studio_judge_severities (org_id, ready, severity, changed_by, changed_at) values (${tx.orgId}, ${ready}, ${JSON.stringify(severity)}::text::jsonb, ${userId}, ${at})
+    on conflict (org_id, ready) do update set severity = excluded.severity, changed_by = excluded.changed_by, changed_at = excluded.changed_at`
+}
+
+export async function forgetSeverity(tx: OrgTx, ready: string): Promise<void> {
+  await tx.named('studio.judges.forget_severity')`delete from studio_judge_severities where org_id = ${tx.orgId} and ready = ${ready}`
+}
+
 // ── projects that have one ───────────────────────────────────────────────────
 
 /** A judge in the newest version of a project, by the first words of its file: those are `id`, `title`, `version` and `ready`. */
@@ -137,14 +174,14 @@ export const inProjects = (tx: OrgTx, name: string | null): Promise<InProject[]>
   tx.named('studio.judges.in_projects')<InProject>`
     select * from (
       select p.id as "projectId", p.title, ${FROM_LIBRARY(tx)} from studio_projects p join studio_files f on f.project_id = p.id and ${JUDGE_FILES(tx)}
-      where p.org_id = ${tx.orgId} and p.deleted_at is null and (${name}::text is null or f.path = 'judges/' || ${name}::text || '.yaml')) h
+      where p.org_id = ${tx.orgId} and p.branch_of is null and p.deleted_at is null and (${name}::text is null or f.path = 'judges/' || ${name}::text || '.yaml')) h
     where version is not null order by lower(title), "projectId"`
 
 /** The same for all judges, as numbers. An organisation can have some ten thousand such files, so each one looks up its project, whatever the database guesses about them. */
 export const countsInProjects = (tx: OrgTx): Promise<Array<Pick<InProject, 'name' | 'version' | 'ready'> & { projects: number }>> =>
   tx.named('studio.judges.count_in_projects')<Pick<InProject, 'name' | 'version' | 'ready'> & { projects: number }>`
     select name, version, ready, count(*)::int as projects from (
-      select ${FROM_LIBRARY(tx)} from studio_files f where ${JUDGE_FILES(tx)} and (select p.deleted_at is null from studio_projects p where p.org_id = ${tx.orgId} and p.id = f.project_id)) h
+      select ${FROM_LIBRARY(tx)} from studio_files f where ${JUDGE_FILES(tx)} and (select p.branch_of is null and p.deleted_at is null from studio_projects p where p.org_id = ${tx.orgId} and p.id = f.project_id)) h
     where version is not null group by name, version, ready`
 
 export const useJson = ({ projectId, title, version }: InProject): StudioJudgeUse => ({ project: { id: projectId, title }, version })
@@ -322,8 +359,9 @@ export const countsOfVersions = (tx: OrgTx, id: string): Promise<Array<StudioJud
 
 /** The last measurement with results of each version, by `<id or name of a ready judge>:<version>`: of all judges, or of one. */
 export async function agreements(tx: OrgTx, judgeId: string | null = null): Promise<Map<string, StudioJudgeAgreement>> {
-  const rows = await tx.named('studio.judges.agreements')<{ of: string; version: number; compared: number; agreed: number; at: Date; model: string | null }>`
-    select distinct on (judge_id, ready, version) coalesce(judge_id::text, ready) as of, version, compared, agreed, ended_at as at, model from studio_judge_measurements
+  const rows = await tx.named('studio.judges.agreements')<{ of: string; version: number; compared: number; agreed: number; at: Date; model: string | null; eachUsd: string | null }>`
+    select distinct on (judge_id, ready, version) coalesce(judge_id::text, ready) as of, version, compared, agreed, ended_at as at, model, trim_scale(round(cost_usd / (answers * times), 8))::text as "eachUsd"
+    from studio_judge_measurements
     where org_id = ${tx.orgId} and results is not null and (${judgeId}::uuid is null or judge_id = ${judgeId}::uuid) order by judge_id, ready, version, id desc`
   return new Map(rows.map(({ of, at, ...one }) => [`${of}:${one.version}`, { ...one, at: at.toISOString() }]))
 }

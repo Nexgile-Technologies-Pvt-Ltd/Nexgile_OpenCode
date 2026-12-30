@@ -2,10 +2,7 @@
 
 Start runs of a Nexgile Agent Runtime, wait for them and follow them. It needs Java 17 or later, and nothing else.
 
-```sh
-mvn -f ~/nexgile/sdks/clients/java/pom.xml install     # where your checkout is
-export NEXGILE_RUNTIME=https://agents.acme.example NEXGILE_ACCESS_KEY=nxr_…
-```
+In the `pom.xml` of your program:
 
 ```xml
 <dependency>
@@ -15,6 +12,16 @@ export NEXGILE_RUNTIME=https://agents.acme.example NEXGILE_ACCESS_KEY=nxr_…
 </dependency>
 ```
 
+With Gradle: `implementation("com.nexgile:nexgile-runtime:0.0.0")`. Then say where your Runtime is:
+
+```sh
+export NEXGILE_RUNTIME=https://agents.acme.example NEXGILE_ACCESS_KEY=nxr_…
+```
+
+<!-- in the repository -->
+It is not on Maven Central yet. Until then, bring it from a checkout of this repository into the packages of your machine: `mvn -f ~/nexgile/sdks/clients/java/pom.xml install`.
+<!-- end -->
+
 ```java
 var finance = new NexgileRuntime().area("finance");
 var run = finance.start("refund", LETTER, "letter-104");
@@ -22,12 +29,12 @@ run.events().forEach(event -> System.out.println(event.name()));
 System.out.println(run.result().output());
 ```
 
-[The guide](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/program-libraries.md) says what the key is for, what the library does by itself when a line breaks, what can go wrong, and how to try it on your machine. The three programs of the folder `examples` run there:
+[The guide](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/program-libraries.md) says what the key is for, what the library does by itself when a line breaks, what can go wrong, and how to try it on your machine. Three programs of [the folder `examples`](examples) run there:
 
 ```sh
-java -cp target/nexgile-runtime-0.0.0.jar examples/Refund.java       # a letter goes in, and what was done about it comes out
-java -cp target/nexgile-runtime-0.0.0.jar examples/More.java         # what went wrong, files, all runs, a call of the Runtime
-java -cp target/nexgile-runtime-0.0.0.jar examples/HelpDesk.java     # a conversation in the name of a person
+java -cp nexgile-runtime-0.0.0.jar Refund.java       # a letter goes in, and what was done about it comes out
+java -cp nexgile-runtime-0.0.0.jar More.java         # what went wrong, files, all runs, a call of the Runtime
+java -cp nexgile-runtime-0.0.0.jar HelpDesk.java     # a conversation in the name of a person
 ```
 
 One `NexgileRuntime` serves all threads of a program. An interrupt ends what a thread waits for (`NexgileException.Stopped`).

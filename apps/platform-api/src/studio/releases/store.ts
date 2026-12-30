@@ -7,7 +7,8 @@ import type { PackageOffer } from '@nexgile/agent-spec/others'
 import { digestOfSums } from '@nexgile/agent-spec/release'
 import { STUDIO_LINK_LIMITS, type StudioLinkRelease, type StudioLinkSigningKey } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RELEASE_LIMITS as L, type OrgRole, type StudioRelease, type StudioReleaseState, type StudioReportSource, type StudioSigningKey } from '@nexgile/platform-client'
-import { uuidList } from '../lists.ts'
+import { POLICY } from '../../authz/policy.ts'
+import { textList, uuidList } from '../lists.ts'
 import { filesOf, person, type ProjectRow } from '../projects/store.ts'
 import { approvesIn } from '../rights.ts'
 import { peopleOf } from '../units/people-store.ts'
@@ -49,6 +50,9 @@ export interface ReleaseRow {
   againOf: string | null
   /** The one that signed these files again after this one. */
   replacedBy: string | null
+  /** The project of its branch, and the name of that. Null: the project has never had a second one. */
+  projectId: string
+  branch: string | null
 }
 
 /** `newest`: the digest of the files of the project's newest version. */
@@ -68,6 +72,7 @@ export const releaseJson = (r: ReleaseRow, newest: string): StudioRelease => ({
   takenBack: r.takenBackAt ? { by: person(r.takenBackBy, r.takenBackByName), at: r.takenBackAt.toISOString(), words: r.takenBackWords ?? '' } : null,
   ...(r.againOf !== null && { againOf: r.againOf }),
   ...(r.state === 'replaced' && r.replacedBy !== null && { replacedBy: r.replacedBy }),
+  ...(r.branch !== null && { branch: { id: r.projectId, name: r.branch } }),
 })
 
 /** It waits for somebody: for the second person, or for the signature. */
@@ -79,14 +84,16 @@ const releasesWith = (tx: OrgTx) => tx.fragment`
   r.reviewed_by as "reviewedBy", v.display_name as "reviewedByName", r.reviewed_at as "reviewedAt", r.reviewed_words as "reviewedWords", r.signed_with as "signedWith", k.name as "keyName",
   r.published_by as "publishedBy", p.display_name as "publishedByName", coalesce(r.signed_again_at, r.published_at) as "publishedAt", r.file_digest as "fileDigest", r.file_bytes as "fileBytes",
   r.taken_back_by as "takenBackBy", t.display_name as "takenBackByName", r.taken_back_at as "takenBackAt", r.taken_back_words as "takenBackWords",
-  r.again_of as "againOf", (select n.id from studio_releases n where r.state = 'replaced' and n.org_id = r.org_id and n.again_of = r.id and n.signed_again_at is not null) as "replacedBy"
+  r.again_of as "againOf", (select n.id from studio_releases n where r.state = 'replaced' and n.org_id = r.org_id and n.again_of = r.id and n.signed_again_at is not null) as "replacedBy",
+  r.project_id as "projectId", (select b.branch_name from studio_projects b where b.org_id = r.org_id and b.id = r.project_id and b.branch_name is not null) as branch
   from studio_releases r left join studio_signing_keys k on k.org_id = r.org_id and k.id = r.signed_with
     left join users a on a.id = r.asked_by left join users v on v.id = r.reviewed_by left join users p on p.id = r.published_by left join users t on t.id = r.taken_back_by`
 
-/** The newest first, those before the release `before` only. */
+/** The newest first, those before the release `before` only, of all branches of the project. */
 export function listReleases(tx: OrgTx, projectId: string, before: string | null, limit: number): Promise<ReleaseRow[]> {
   return tx.named('studio.releases.list')<ReleaseRow>`
-    select ${releasesWith(tx)} where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and (${before}::uuid is null or r.id < ${before}::uuid)
+    with own as (select coalesce(branch_of, id) as main from studio_projects where org_id = ${tx.orgId} and id = ${projectId})
+    select ${releasesWith(tx)} where r.org_id = ${tx.orgId} and r.project_id = any(array(select p.id from own join studio_projects p on p.org_id = ${tx.orgId} and (p.id = own.main or p.branch_of = own.main))) and (${before}::uuid is null or r.id < ${before}::uuid)
     order by r.id desc limit ${limit}`
 }
 
@@ -102,6 +109,8 @@ export function openReleases(tx: OrgTx, projectId: string): Promise<ReleaseRow[]
 
 export interface Published {
   id: string
+  /** The project of its branch. */
+  projectId: string
   projectVersion: number
   version: string
   digest: string
@@ -109,8 +118,27 @@ export interface Published {
 /** What is published of a project for the real work, the newest version of the project last. */
 export function publishedOf(tx: OrgTx, projectId: string): Promise<Published[]> {
   return tx.named('studio.releases.published')<Published>`
-    select id, project_version as "projectVersion", version, digest from studio_releases
+    select id, project_id as "projectId", project_version as "projectVersion", version, digest from studio_releases
     where org_id = ${tx.orgId} and project_id = ${projectId} and state = 'published' and not for_tests order by project_version, id`
+}
+
+/** The release that a new branch goes on from (BLD-8): the last one of the version that it was made from, or of the one that this branch was made from. */
+export async function publishedBefore(tx: OrgTx, projectId: string): Promise<Published | null> {
+  const [row] = await tx.named('studio.releases.published_before')<Published>`
+    with recursive back as (
+      select made_from as id, made_from_version as version, 1 as far from studio_branches where org_id = ${tx.orgId} and project_id = ${projectId} and made_from is not null
+      union all select b.made_from, b.made_from_version, back.far + 1 from back join studio_branches b on b.org_id = ${tx.orgId} and b.project_id = back.id where b.made_from is not null)
+    select r.id, r.project_id as "projectId", r.project_version as "projectVersion", r.version, r.digest
+    from back join studio_releases r on r.org_id = ${tx.orgId} and r.project_id = back.id and r.state = 'published' and not r.for_tests and r.project_version <= back.version
+    order by back.far, r.project_version desc, r.id desc limit 1`
+  return row ?? null
+}
+/** What Runtimes have of a branch, or of the one from which it was made. */
+export const lastPublished = async (tx: OrgTx, projectId: string): Promise<Published | null> => (await publishedOf(tx, projectId)).at(-1) ?? (await publishedBefore(tx, projectId))
+
+export async function findPublished(tx: OrgTx, id: string): Promise<Published | null> {
+  const [row] = await tx.named('studio.releases.find_published')<Published>`select id, project_id as "projectId", project_version as "projectVersion", version, digest from studio_releases where org_id = ${tx.orgId} and id = ${id} and project_id is not null`
+  return row ?? null
 }
 
 /** A number that the organisation gave a package, and the project that it was released from. */
@@ -124,8 +152,10 @@ export interface ReleasedNumber {
   reportId: string | null
   /** When it was signed, the last time. */
   publishedAt: Date
-  /** It was released from the project that is asked about. */
+  /** It was released from the project that is asked about, whichever branch it came from. */
   isOurs: boolean
+  /** From the very branch that is asked about. */
+  isHere: boolean
   /** The title of the project. Null: the project is deleted, or `isShut`. */
   project: string | null
   /** Its project is there, and shut to the person who asks: they hear that the number is taken, and not by what. */
@@ -135,8 +165,9 @@ export interface ReleasedNumber {
 export async function numbersOf(tx: OrgTx, name: string, projectId: string): Promise<ReleasedNumber[]> {
   // a number is taken in the whole organisation, also by a project that is shut to the person
   const rows = await forNobody(tx, () => tx.named('studio.releases.numbers')<Omit<ReleasedNumber, 'project' | 'isShut'> & { projectId: string | null }>`
-    select r.id, r.version, r.digest, r.for_tests as "forTests", r.state = 'taken_back' as "isTakenBack", r.report_id as "reportId", coalesce(r.signed_again_at, r.published_at) as "publishedAt", coalesce(r.project_id = ${projectId}, false) as "isOurs", p.id as "projectId"
-    from studio_releases r left join studio_projects p on p.org_id = r.org_id and p.id = r.project_id and p.deleted_at is null
+    select r.id, r.version, r.digest, r.for_tests as "forTests", r.state = 'taken_back' as "isTakenBack", r.report_id as "reportId", coalesce(r.signed_again_at, r.published_at) as "publishedAt", coalesce(r.project_id = ${projectId}, false) as "isHere",
+      coalesce(coalesce(p.branch_of, p.id) = studio_main_project(${projectId}::uuid), false) as "isOurs", case when p.deleted_at is null then p.id end as "projectId"
+    from studio_releases r left join studio_projects p on p.org_id = r.org_id and p.id = r.project_id
     where r.org_id = ${tx.orgId} and r.package = ${name} and r.state in ('published', 'taken_back')
     order by r.state = 'published' desc, r.published_at desc, r.id desc`)
   const ids = [...new Set(rows.flatMap((row) => row.projectId ?? []))]
@@ -289,7 +320,7 @@ export async function archiveForRuntimes(tx: OrgTx, runtimeId: string, digest: s
 /**
  * Every version up to this one, but those that changed only notes on the pictures (FLW-8): a release has no note, so whoever answered a question on a
  * picture may still approve it. `not in`: those are read once, also in the plan that PostgreSQL keeps for all projects and that knows nothing of how
- * many versions this one has.
+ * many versions this one has. Who makes a branch has written nothing in it (BLD-8): the first version of one names those who did.
  */
 export function changedBy(tx: OrgTx, projectId: string, upTo: number): Promise<ChangedBy[]> {
   return tx.named('studio.releases.changed_by')<ChangedBy>`
@@ -298,7 +329,7 @@ export function changedBy(tx: OrgTx, projectId: string, upTo: number): Promise<C
         select from_version as version, path from studio_files where org_id = ${tx.orgId} and project_id = ${projectId}
         union all select to_version, path from studio_files where org_id = ${tx.orgId} and project_id = ${projectId} and to_version is not null) f
       group by version having bool_and(path like 'notes/%'))
-    select v.version, v.made_by as "madeBy", v.created_by as "userId", to_jsonb(v.written_by) as "writtenBy", v.restored_from as "restoredFrom" from studio_versions v
+    select v.version, case when v.version = 1 and exists (select 1 from studio_projects b where b.org_id = v.org_id and b.id = v.project_id and b.branch_of is not null) then 'review' else v.made_by end as "madeBy", v.created_by as "userId", to_jsonb(v.written_by) as "writtenBy", v.restored_from as "restoredFrom" from studio_versions v
     where v.org_id = ${tx.orgId} and v.project_id = ${projectId} and v.version <= ${upTo} and v.version not in (select version from only_notes) order by v.version`
 }
 
@@ -323,20 +354,22 @@ export async function namesOf(tx: OrgTx, ids: readonly string[]): Promise<Map<st
 }
 
 /** The rule of a unit that somebody of it approves (ORG-3): those with a place in it or below it. */
+const andRules = (tx: OrgTx, writesRules: boolean) => (writesRules ? tx.fragment`and m.role = any(${textList(tx, POLICY['studio.runtime.manage'] as readonly string[])})` : tx.fragment``)
 const andOf = (tx: OrgTx, unitId: string | null) => (unitId === null ? tx.fragment`` : tx.fragment`and m.user_id in ${peopleOf(tx, unitId)}`)
 
 /** Who may approve a release of the project and is none of `without`. `of`: the unit of which it has to be somebody. */
-export async function othersOf(tx: OrgTx, projectId: string, without: readonly string[], of: string | null): Promise<string[]> {
+/** `writesRules`: only those who may also write the rules of the organisation. */
+export async function othersOf(tx: OrgTx, projectId: string, without: readonly string[], of: string | null, writesRules: boolean): Promise<string[]> {
   const rows = await tx.named('studio.releases.others')<{ id: string }>`
-    select m.user_id as id from memberships m where m.org_id = ${tx.orgId} and ${approvesIn(tx, projectId, 'studio.release.approve')} ${andOf(tx, of)}
+    select m.user_id as id from memberships m where m.org_id = ${tx.orgId} and ${approvesIn(tx, projectId, 'studio.release.approve')} ${andOf(tx, of)} ${andRules(tx, writesRules)}
       and m.user_id <> all(${uuidList(tx, without)})`
   return rows.map(({ id }) => id)
 }
 
 /** Who may approve a release of the project, by name. Those of `last` come behind all others. */
-export function approversByName(tx: OrgTx, projectId: string, last: readonly string[], of: string | null, limit: number): Promise<Array<{ id: string; name: string | null; role: OrgRole }>> {
+export function approversByName(tx: OrgTx, projectId: string, last: readonly string[], of: string | null, writesRules: boolean, limit: number): Promise<Array<{ id: string; name: string | null; role: OrgRole }>> {
   return tx.named('studio.releases.approvers')<{ id: string; name: string | null; role: OrgRole }>`
-    select m.user_id as id, u.display_name as name, m.role from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and ${approvesIn(tx, projectId, 'studio.release.approve')} ${andOf(tx, of)}
+    select m.user_id as id, u.display_name as name, m.role from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and ${approvesIn(tx, projectId, 'studio.release.approve')} ${andOf(tx, of)} ${andRules(tx, writesRules)}
     order by m.user_id = any(${uuidList(tx, last)}), lower(u.display_name), m.user_id limit ${limit}`
 }
 

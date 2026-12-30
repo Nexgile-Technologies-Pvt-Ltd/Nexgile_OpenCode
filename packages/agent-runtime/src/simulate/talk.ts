@@ -2,7 +2,7 @@
  * One conversation of a round (QUA-4): a simulated user and an agent, or a letter and the case that begins with it. It runs in a room as a test
  * does, with made-up systems, the same gateway, approvals, limits and checks, and nothing else. At the end the judges read all of it.
  */
-import { JUDGE_ROLE, readyJudge } from '@nexgile/agent-spec/judges'
+import { JUDGE_ROLE, type ReadyJudge, readyJudge, type SeenMessage } from '@nexgile/agent-spec/judges'
 import { agentsAtWork } from '@nexgile/agent-spec/one-agent'
 import { type AgentPackage, modelLabelsOf, type PackageTest, rangeOfScale, type Wish } from '@nexgile/agent-spec/schema'
 import { type PlannedTalk, ROUND_LIMITS as L, saysNothingNew, type TalkEnd, type TalkMessage, type TalkReport } from '@nexgile/agent-spec/simulate'
@@ -74,6 +74,8 @@ class Talk {
   private lastWords: string | null = null
   private done: string[] = []
   private readonly answers: JsonObject[] = []
+  /** The places of the messages that the agent got, among all of the conversation, beginning with 1. */
+  private readonly taken: number[] = []
 
   constructor(private readonly parts: TalkParts) {
     const { models, pkg, plan: { user, wish }, longestMs, signal, userRole } = parts
@@ -142,6 +144,7 @@ class Talk {
       } else {
         refusals = 0
         this.runId = sent.runId
+        this.taken.push(this.messages.length)
         const how = await this.play(sent.runId)
         if (how !== 'over') return how
         const last = (await this.room.said({ signs: true })).at(-1)!
@@ -281,7 +284,7 @@ class Talk {
         over.throwIfAborted()
         return error instanceof Error ? error.message : String(error)
       }),
-      judgeRun(withReadyJudges(pkg), forJudges, new Map(), room, runId, { shown: { input: {}, output: { conversation }, given: { talk: others }, said: own.map(({ text }) => text) }, output: { conversation } }, judge, over),
+      judgeRun(withReadyJudges(pkg), forJudges, new Map(), this.roomForJudges(conversation), runId, { shown: { input: {}, output: { conversation }, given: { talk: others }, said: own.map(({ text }) => text) }, output: { conversation } }, judge, over),
     ])
     const problems = [...(typeof asked === 'string' ? [{ code: 'goal_not_judged', message: asked }] : []), ...(rated?.problem ? [rated.problem] : [])]
     const goal = typeof asked === 'string' ? null : { question: cut(question, L.whyChars), reached: asked.yes, wanted, reason: cut(asked.reason, L.whyChars) }
@@ -291,6 +294,22 @@ class Talk {
       goal,
       judges: [...this.unjudged(), ...(rated?.results ?? [])].map((one) => ({ ...one, reason: cut(one.reason, L.whyChars) })),
       problem: problems[0] ? { code: problems[0].code, message: cut(problems.map(({ message }) => message).join(' '), L.whyChars) } : null,
+    }
+  }
+
+  /** The room, in which the conversation is the one that the report shows: with what others were asked, and what they said. */
+  private roomForJudges(conversation: readonly JudgedMessage[]): Pick<Room, 'evidence' | 'reveal'> {
+    const { room, messages, taken } = this
+    const talk = conversation.map(({ text, did }, index): SeenMessage => {
+      const { by } = messages[index]!
+      return { by: by === 'user' || by === 'person' ? 'person' : 'agent', text: by === 'person' ? `(A colleague in the company says:) ${text}` : by === 'asks' ? `(It asks a colleague:) ${text}` : text, ...(did && { did }) }
+    })
+    return {
+      evidence: async (runId) => {
+        const { calls = [], ...seen } = await room.evidence(runId)
+        return { ...seen, talk, calls: calls.map(({ message, ...call }) => ({ ...call, ...(message !== undefined && taken[(message - 1) / 2] !== undefined && { message: taken[(message - 1) / 2]! }) })) }
+      },
+      reveal: (runId, value) => room.reveal(runId, value),
     }
   }
 
@@ -341,7 +360,7 @@ class Talk {
   private unjudged(): TalkReport['judges'] {
     if (!this.isWriter()) return []
     const [{ ready }] = READY
-    const { title, version, scale, goodFrom } = readyJudge(ready, 1)!
+    const { title, version, scale, goodFrom } = readyJudge(ready, 1) as ReadyJudge
     return [{ judge: null, title, version, result: null, ...rangeOfScale(scale), goodFrom, good: null, reason: `Not judged: the model that judges, ${this.parts.modelOf(JUDGE_ROLE)}, also writes the answers. Give the role "${JUDGE_ROLE}" another model.`, asked: 0, costUsd: '0' }]
   }
 

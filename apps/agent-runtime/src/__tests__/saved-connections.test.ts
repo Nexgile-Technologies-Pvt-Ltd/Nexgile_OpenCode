@@ -2,7 +2,9 @@
 import { describe, expect, test } from 'bun:test'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import type { Json } from '@nexgile/agent-runtime/contracts'
+import { APPS } from '@nexgile/agent-connectors/all'
 import { WELL_KNOWN_SERVERS } from '@nexgile/agent-connectors/servers'
+import { exampleSettings, waysOf } from '@nexgile/agent-connectors/settings'
 import { connectionsKind, serverRules, serversFor, writeConnection } from '../area-settings/connections.ts'
 import type { ConnectionSettings } from '../connectors-part.ts'
 import { parseSettings, SettingsError } from '../settings.ts'
@@ -39,13 +41,13 @@ describe('a value from a page', () => {
     expect(said(mcp({ sign_in: 'bearer' }, { secret: { env: 'HOME' } }))).toEqual([expect.stringMatching(/^secret: is "stored"/)])
     expect(said(mcp({ sign_in: 'bearer' }, { secret: { file: '/etc/passwd' } }))).toEqual([expect.stringMatching(/^secret: is "stored"/)])
     expect(said(mcp({}, { test: { worlds: 'http://127.0.0.1:4151/_dev/worlds', system: 'x' } }))).toEqual([expect.stringMatching(/^test: is true/)])
-    expect(said({ kind: 'worker', settings: {} })).toEqual([expect.stringMatching(/^kind: needs the switch "connections"/)])
+    expect(said({ kind: 'worker', settings: {} })).toEqual([expect.stringMatching(/^kind: needs the part "connections"/)])
     expect(said({ kind: 'ftp', settings: {} })).toEqual([expect.stringMatching(/^kind: is not a kind of connection/)])
   })
 
   test('a mistake is said with its field, as for the file', () => {
     expect(said(mcp({ url: 'tools.example.com' }))).toEqual([expect.stringMatching(/^settings\.url: This is not a full address/)])
-    expect(said(mcp({ sign_in: 'bearer' }))).toEqual(['secret: is missing. It is "stored": an administrator gives it on the page of the connection. Only the settings file can name another place'])
+    expect(said(mcp({ sign_in: 'bearer' }))).toEqual(['secret: is missing. It is "stored": an administrator gives it on the page of the connection. Or it is a secret of the area, { named: NAME }. Only the settings file can name another place'])
     expect(said(mcp({ colour: 'red' }))).toEqual([expect.stringMatching(/^settings\.colour: /)])
     expect(said(mcp({ allow: { tools: ['a', 'a'] } }))).toEqual(['settings.allow.tools: A name stands here twice.'])
     expect(said('no')).toHaveLength(1)
@@ -121,8 +123,8 @@ describe('a system over HTTP', () => {
     expect(reading).toMatchObject({ ok: true, value: { name: 'yardly', kind: 'http', secret: 'stored', forTests: true } })
     expect(writeConnection((reading as { value: ConnectionSettings }).value) as Json).toEqual(value)
     expect(said(value, '', 'mcp')).toEqual([expect.stringMatching(/^settings\.client_certificate: is a new part of connections over HTTP/)])
-    expect(said(http({}), '', 'mcp')).toEqual([expect.stringMatching(/^kind: needs the switch "connections"/)])
-    expect(said(mcp({}), '', ON)).toEqual([expect.stringMatching(/^kind: needs the switch "mcp"/)])
+    expect(said(http({}), '', 'mcp')).toEqual([expect.stringMatching(/^kind: needs the part "connections"/)])
+    expect(said(mcp({}), '', ON)).toEqual([expect.stringMatching(/^kind: needs the part "mcp"/)])
   })
 
   test('never signs in as the machine of the Runtime: only the settings file says who that is', () => {
@@ -263,6 +265,30 @@ describe('the other kinds', () => {
     expect(said(app({ app: 'nobody' }), '', ON)).toEqual([expect.stringMatching(/^settings\.app: The catalogue here has no system "nobody"/)])
   })
 
+  test('every system of the catalogue, in every way to sign in, also when it keeps files at many hosts', async () => {
+    // what the DNS of the internet really says: nobody has the name with the star
+    const outside = async (host: string) => { if (host.includes('*')) throw new Error('ENOTFOUND'); return ['93.184.215.14'] }
+    const settings = settingsWith('', ON)
+    const saved = connectionsKind(settings, systemClock, serverRules(settings, outside, () => false))
+    const ways = Object.values(APPS).flatMap((app) => waysOf(app).filter((way) => way !== 'channel').map((way) => [app, way] as const))
+    expect(ways.length).toBeGreaterThan(Object.keys(APPS).length)
+    for (const [app, way] of ways) {
+      const reading = saved.read('finance', { kind: 'app', settings: exampleSettings(app, way) as unknown as Json, ...KEPT }, 'tools')
+      expect([app.id, way, reading.ok ? await saved.look!('finance', reading.value, 'tools') : reading.problems]).toEqual([app.id, way, []])
+    }
+  })
+
+  test('a GitHub Enterprise Server: inside of the network only when the settings file names it, and then also the hosts below it', async () => {
+    const own = (fields: { [name: string]: Json }): Json => ({ kind: 'app', settings: { app: 'github', sign_in: 'key', fields }, ...KEPT })
+    const inside = own({ host: 'github.tools.corp', storage: 'files.tools.corp:9000' })
+    same(own({ host: 'github.acme.example' }))
+    const places = (lines: string) => said(inside, lines, ON)
+    expect(new Set(places(''))).toEqual(new Set([expect.stringMatching(/^settings\.fields: leads into the network of the Runtime/) as unknown as string]))
+    expect(places('    connectionHosts: [github.tools.corp]\n')).toHaveLength(1)
+    expect(places('    connectionHosts: [github.tools.corp, files.tools.corp]\n')).toEqual([])
+    expect(said(own({ host: 'https://github.acme.example' }), '', ON)).toEqual([expect.stringMatching(/^settings\.fields\.host: /)])
+  })
+
   test('the key that names a Trello app is no secret, and only what looks like one is taken there', () => {
     const trello = (api_key: string): Json => ({ kind: 'app', settings: { app: 'trello', sign_in: 'key', fields: { api_key } }, ...KEPT })
     same(trello('0123456789abcdef0123456789abcdef'))
@@ -291,6 +317,24 @@ describe('the other kinds', () => {
     expect(said(web({ sites: ['*.corp.example.com'], inside: ['*.corp.example.com'] }, {}), '    connectionHosts: [wiki.corp.example.com]\n', WEB)).toEqual(['settings.inside.0: is a whole part of your network, and only the settings file can open one'])
   })
 
+  test('for the commands of an agent with a workbench: only with that switch, and a mirror of the company only where the settings file names its host', () => {
+    const [WEB, BENCH] = [`${ON}, web`, `${ON}, sealed_box, web, workbench`]
+    const web = (settings: { [name: string]: Json }, more: object = {}): Json => ({ kind: 'web', settings: { sites: ['customs.example.com'], ...settings }, ...more })
+    const npm = (more: object = {}): Json => web({ packages: { npm: { address: 'https://registry.example.com/npm', ...more } } })
+    for (const [value, field] of [[web({ programs: true }), 'programs'], [npm(), 'packages']] as const) {
+      expect(said(value, '', WEB)).toEqual([expect.stringMatching(new RegExp(`^settings\\.${field}: is for agents with a workbench, which are off in this area`))])
+      expect(said(value, '', BENCH)).toEqual([])
+    }
+    // the password of the mirror is a secret of its own, and stands in no field
+    const signsIn = npm({ login: { name: 'robot' } }) as { [name: string]: Json }
+    expect(said(signsIn, '', BENCH)).toEqual([expect.stringMatching(/^secrets\.packages\.npm: is missing|packages\.npm/)])
+    expect(said({ ...signsIn, secrets: { 'packages.npm': 'stored' } }, '', BENCH)).toEqual([])
+    expect(said({ ...signsIn, secrets: { 'packages.npm': { env: 'HOME' } } }, '', BENCH)).toEqual([expect.stringMatching(/is "stored"/)])
+    const inside = web({ packages: { npm: { address: 'https://10.0.0.1/npm' } } })
+    expect(said(inside, '', BENCH)).toEqual([expect.stringMatching(/^settings\.packages\.npm\.address: leads into the network/)])
+    expect(said(inside, '    connectionHosts: [10.0.0.1]\n', BENCH)).toEqual([])
+  })
+
   test('a server for files: only with its own switch, to a machine out of the network, and another machine or more files need a second administrator', () => {
     const KEY = `SHA256:${'A'.repeat(43)}`
     const settings = { host: 'files.example.com', user: 'agents', host_key: KEY, folder: '/claims' }
@@ -307,6 +351,25 @@ describe('the other kinds', () => {
     expect(each([{ host: 'other.example.com' }, { port: 2222 }, { user: 'other' }, { host_key: `SHA256:${'B'.repeat(43)}` }, { next_host_key: KEY }, { sign_in: 'key' }])).toEqual([['settings.host'], ['settings.port'], ['settings.user'], ['settings.host_key'], ['settings.next_host_key'], ['settings.sign_in']])
     expect(each([{ port: 22, sign_in: 'password' }, { at_once: 2 }, { folder: '/claims/2026' }, { folder: '/claims/' }, { may_write: false }])).toEqual([[], [], [], [], []])
     expect([looser({}, { folder: '/' }), looser({}, { folder: '/claims-of-others' }), looser({}, { folder: 'claims' }), looser({}, { may_write: true }), looser({ may_write: true }, {})]).toEqual([['settings.folder'], ['settings.folder'], ['settings.folder'], ['settings.may_write'], []])
+  })
+
+  test('a Git server: only with the switch, to a machine out of the network, and another server or more that agents may push needs a second administrator', () => {
+    const settings = { server: 'github', repositories: ['acme/shop'] }
+    const code = (more: { [name: string]: Json } = {}): Json => ({ kind: 'git', settings: { ...settings, ...more }, ...KEPT })
+    expect(said(code(), '', ON)).toEqual([])
+    expect(said(code(), '', 'files')).toEqual([expect.stringMatching(/^kind: /)])
+    for (const url of ['https://10.0.0.1/git', 'https://localhost']) expect([url, said(code({ url }), '', ON)]).toEqual([url, [expect.stringMatching(/^settings\.url: leads into the network/)]])
+    expect(said(code({ url: 'https://169.254.169.254' }), '', ON)).toEqual(['settings.url: leads to a place that the Runtime never calls'])
+    expect(said(code({ url: 'https://git.corp' }), '    connectionHosts: [git.corp]\n', ON)).toEqual([])
+    expect(said(code({ server: 'other' }), '', ON)).toEqual([expect.stringMatching(/^settings\.url: Write the address of the server/)])
+    const own = kind('', ON)
+    const read = (value: Json) => (own.read('finance', value, 'code') as { value: ConnectionSettings }).value
+    const looser = (from: { [name: string]: Json }, to: { [name: string]: Json }) => own.looser!(read(code(from)), read(code(to))).map(({ path }) => path.join('.'))
+    const each = (all: Array<{ [name: string]: Json }>) => all.map((to) => looser({}, to))
+    expect(each([{ server: 'gitlab' }, { url: 'https://git.example.com' }, { sign_in: { basic: { user: 'agents' } } }])).toEqual([['settings.server', 'settings.url'], ['settings.url'], ['settings.sign_in']])
+    expect(each([{ repositories: ['acme/shop', 'acme/prices'] }, { repositories: ['acme/*'] }, { branches: 'bot/' }, { never: ['*.pem'] }, { hide: ['secret'] }])).toEqual([['settings.repositories'], ['settings.repositories'], ['settings.branches'], ['settings.never'], ['settings.hide']])
+    expect(each([{ url: 'https://github.com' }, { sign_in: 'token' }, { branches: 'agent/shop/' }, { hide: ['secret', 'card', 'iban', 'us_ssn', 'email'] }, { at_once: 2 }])).toEqual([[], [], [], [], []])
+    expect(looser({ repositories: ['acme/*'] }, { repositories: ['acme/shop'] })).toEqual([])
   })
 
   test('a folder of SharePoint for files: only with the switch, and more files need a second administrator', () => {
@@ -359,6 +422,33 @@ describe('another way needs a second administrator', () => {
 
   test('what is allowed, what is passed on, the version and another client do not', () => {
     expect(looser(mcp({ sign_in: oauth({ scope: 'read', client_id: 'two' }), allow: { tools: ['a'] }, pass_on: ['x-acme-tenant'], protocol: '2026-07-28', tls: 'verify' }, { secret: 'stored' }))).toEqual([])
+  })
+})
+
+describe('more for the commands of an agent needs a second administrator', () => {
+  const BENCH = 'connections, sealed_box, web, workbench'
+  const PYPI = { address: 'https://pypi.example.com/simple', only: ['pandas'] }
+  const read = (settings: { [name: string]: Json }): ConnectionSettings => {
+    const reading = kind('', BENCH).read('finance', { kind: 'web', settings: { sites: ['customs.example.com'], ...settings } }, 'tools')
+    if (!reading.ok) throw new Error(JSON.stringify(reading.problems))
+    return reading.value
+  }
+  const looser = (from: { [name: string]: Json }, to: { [name: string]: Json }): string[] => kind('', BENCH).looser!(read(from), read(to)).map(({ path, message }) => `${path.join('.')}: ${message}`)
+
+  test('that they reach the sites, that packages come, from another place, more of them, from another host', () => {
+    expect(looser({}, { programs: true })).toEqual(['settings.programs: is new: commands of an agent could reach the sites, too'])
+    expect(looser({}, { packages: { pypi: PYPI } })).toEqual(['settings.packages.pypi: is new: agents could install packages from there'])
+    const from = { packages: { pypi: PYPI } }
+    const to = (more: object) => looser(from, { packages: { pypi: { ...PYPI, ...more } } })
+    expect(to({ address: 'https://other.example.com/simple' })).toEqual(['settings.packages.pypi: has another address: the packages would come from there'])
+    expect(to({ only: ['pandas', 'numpy'] })).toEqual(['settings.packages.pypi: has more in it: numpy'])
+    expect(looser(from, { packages: { pypi: { address: PYPI.address } } })).toEqual(['settings.packages.pypi: has no list of names any more: every package could be installed'])
+    expect(to({ hosts: ['files.example.com'] })).toEqual(['settings.packages.pypi: has more in it: files could come from files.example.com'])
+  })
+
+  test('less of it does not', () => {
+    expect(looser({ programs: true, packages: { pypi: PYPI, npm: { address: 'https://npm.example.com' } } }, { packages: { pypi: PYPI } })).toEqual([])
+    expect(looser({ packages: { pypi: { address: PYPI.address } } }, { packages: { pypi: PYPI } })).toEqual([])
   })
 })
 

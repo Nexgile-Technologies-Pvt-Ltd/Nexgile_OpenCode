@@ -12,7 +12,7 @@ import type { PostgresApprovals } from '@nexgile/agent-runtime/people'
 import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import { StoredJournal } from '@nexgile/agent-runtime/runs'
-import { listAreas, type Store } from '@nexgile/agent-runtime/store'
+import { listAreas, type Store, type WholeRoom } from '@nexgile/agent-runtime/store'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { DoorLimit } from './door-limit.ts'
 import { HttpError } from './http/errors.ts'
@@ -33,6 +33,7 @@ export interface DoorBase {
   releases: Pick<StoredReleases, 'load'>
   hidesInName: HidesInName
   budgets: BudgetDesk
+  room?: WholeRoom | undefined
   clock: Clock
   log: Log
 }
@@ -43,9 +44,9 @@ export interface DoorInProgram {
   part: Part
 }
 
-export function createDoor({ settings, areaSettings, store, record, gateway, approvals, releases, hidesInName, budgets, clock, log }: DoorBase): DoorInProgram {
+export function createDoor({ settings, areaSettings, store, record, gateway, approvals, releases, hidesInName, budgets, room, clock, log }: DoorBase): DoorInProgram {
   const journal = new StoredJournal({ store, record, clock })
-  const stored = createStoredDoor({ store, gateway, approvals, journal, releases, keys: settings.encryptionKeys, hidesInName, budgets, clock })
+  const stored = createStoredDoor({ store, gateway, approvals, journal, releases, keys: settings.encryptionKeys, hidesInName, budgets, room, clock })
   // the words of an error can hold what a request said: the log gets its name and its words as every other error of the program
   const handler = createDoorHandler(stored.door, { version: VERSION, onError: (err) => log.warn('door_error', errorWords(err)) })
   const limit = new DoorLimit(clock)

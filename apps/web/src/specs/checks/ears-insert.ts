@@ -18,6 +18,7 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { N } from '@nexgile/spec-editor'
+import { listNumbers } from '@nexgile/spec-editor/list-numbers'
 import { isCriteriaHeading, requirementIdOfHeading } from '@nexgile/spec-editor/requirement-place'
 import { renderEars, type EarsPatternId } from '@nexgile/spec-model/ears'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
@@ -26,7 +27,7 @@ import { criterionIdFor, isStableRequirementId, parseStableCriterionId, STABLE_C
 /** A criterion written with its ID first, as the grammar reads one (`2.3 WHEN …`, `AC-CHK-002.3: WHEN …`). */
 const WRITTEN_ID = new RegExp(`^(?:(\\d+)\\.(\\d+)|(${STABLE_CRITERION_ID_SOURCE}))[.):]?\\s`, 'i')
 
-export { requirementIdOfHeading }
+export { listNumbers, requirementIdOfHeading }
 
 /** The item number of a criterion of `requirementId` written with its ID first, or null. */
 export function writtenItemOf(text: string, requirementId: string): number | null {
@@ -75,17 +76,6 @@ function topBlocks(doc: ProseMirrorNode): TopBlock[] {
 }
 
 const headingLevel = (node: ProseMirrorNode) => (node.type.name === N.heading ? Number(node.attrs.level ?? 0) : 0)
-
-/** The numbers of an ordered list's items as the serializer writes them: the first is the start, others their own or the one after. */
-export function listNumbers(list: ProseMirrorNode): number[] {
-  const out: number[] = []
-  list.forEach((item, _offset, index) => {
-    const own = item.attrs.number
-    const number = index === 0 ? Number(list.attrs.start ?? 1) : Number.isInteger(own) && own >= 0 ? (own as number) : out[index - 1]! + 1
-    out.push(number)
-  })
-  return out
-}
 
 /** Where a criterion goes for the cursor at `pos` (the selection's start), or null outside a requirement with Acceptance Criteria. */
 export function criteriaPlaceAt(state: EditorState, pos = state.selection.from): CriteriaPlace | null {

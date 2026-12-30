@@ -1,7 +1,9 @@
 /** What a person writes about a judge (QUA-1), as the fields of its file. Which file that makes is said by the format, and whether it is right by its check. */
-import { patternProblem } from '@nexgile/agent-spec/judges'
-import { JudgeSchema, type Json, type JudgeScale, type JudgeSees, PACKAGE_LIMITS, rangeOfScale } from '@nexgile/agent-spec/schema'
+import { ableKinds, kindsOf, patternProblem, uselessIn } from '@nexgile/agent-spec/judges'
+import { goodFromOf, JudgeSchema, type Json, type JudgeScale, type JudgeSees, type JudgeSeverity, type PackageJudge, PACKAGE_LIMITS, rangeOfScale } from '@nexgile/agent-spec/schema'
 import { withoutStrange } from '@nexgile/agent-spec/signs'
+import type { WorkKind } from '@nexgile/agent-spec/work-kinds'
+import { severityWithin } from './severity-fields'
 import { kindOfScale } from './words'
 
 export interface Example {
@@ -15,14 +17,18 @@ export interface Draft {
   question?: string
   scale?: JudgeScale
   good_from?: number
+  /** How bad a finding is (EVA-2). Left out: nobody says it. */
+  severity?: JudgeSeverity
   sees?: JudgeSees[]
+  /** Which real work it judges (EVA-3). Left out: what follows from the rest of the file. */
+  real_work?: WorkKind[]
   model?: string
   judges?: number
   own_model?: 'allowed'
   examples?: Example[]
   check?: { [field: string]: Json }
 }
-const FIELDS = ['title', 'description', 'question', 'check', 'sees', 'scale', 'good_from', 'model', 'judges', 'own_model', 'examples'] as const satisfies ReadonlyArray<keyof Draft>
+const FIELDS = ['title', 'description', 'question', 'check', 'sees', 'real_work', 'scale', 'good_from', 'severity', 'model', 'judges', 'own_model', 'examples'] as const satisfies ReadonlyArray<keyof Draft>
 
 /** Points come first: the model answers each line with yes or no, and that is the steadiest of all scales. */
 export const NEW_DRAFTS: Readonly<Record<'model' | 'program', Draft>> = {
@@ -37,9 +43,20 @@ const line = (text: string): string => withoutStrange(text).replaceAll(/\s+/g, '
 const lines = (all: readonly string[]): string[] => all.map(line).filter((one) => one !== '')
 const cleanScale = (scale: JudgeScale): JudgeScale => (typeof scale === 'string' ? scale : 'points' in scale ? { points: lines(scale.points) } : { levels: lines(scale.levels) })
 
+/** What it can look at: a check that needs more than one call has nothing to say of a single one. */
+export const ableWork = ({ check }: Draft): readonly WorkKind[] => ableKinds({ check: check as PackageJudge['check'] })
+/** Which real work it judges now, whether the file says so or not. */
+export const realWorkOf = ({ sees, check, real_work: said }: Draft): WorkKind[] => (said ? ableWork({ title: '', check }).filter((kind) => said.includes(kind)) : [...kindsOf({ sees, check: check as PackageJudge['check'] })])
+
+/** What follows from the rest of the file is not written, so it goes along when the rest changes. */
+export function withRealWork({ real_work: _, ...rest }: Draft, kinds: readonly WorkKind[]): Draft {
+  const chosen = ableWork(rest).filter((kind) => kinds.includes(kind))
+  return String(chosen) === String(realWorkOf(rest)) ? rest : { ...rest, real_work: chosen }
+}
+
 /** As it is sent: without what is empty, and without the signs that a copy from Word brings along. */
 export function cleaned(draft: Draft): Draft {
-  const { title, description = '', question, scale, examples = [], good_from: goodFrom, sees, judges, model = '', own_model: own, check } = draft
+  const { title, description = '', question, scale, examples = [], good_from: goodFrom, severity, sees, real_work: work, judges, model = '', own_model: own, check } = draft
   const about = withoutStrange(description).trim()
   return {
     title: line(title),
@@ -48,8 +65,10 @@ export function cleaned(draft: Draft): Draft {
     ...(check && { check }),
     // the input alone and one judge are what the format takes when nothing is written
     ...(sees && !(sees.length === 1 && sees[0] === 'input') && { sees }),
+    ...(work && { real_work: realWorkOf(draft) }),
     ...(scale && { scale: cleanScale(scale) }),
     ...(goodFrom !== undefined && { good_from: goodFrom }),
+    ...(severity && { severity }),
     ...(model.trim() && { model: model.trim() }),
     ...(judges !== undefined && judges > 1 && { judges }),
     ...(own && { own_model: own }),
@@ -76,6 +95,7 @@ export function problemsOf(draft: Draft): Map<string, { key: string } | { text: 
     if ('points' in file.scale && file.scale.points.length === 0) add('scale', { key: 'studio.judges.form.missing.points' })
     if ('levels' in file.scale && file.scale.levels.length < 2) add('scale', { key: 'studio.judges.form.missing.levels' })
   }
+  if (file.real_work?.length === 0) add('real_work', { key: 'studio.judges.form.missing.realWork' })
   file.examples?.forEach(({ answer }, index) => { if (answer === '') add(`examples.${index}.answer`, { key: 'studio.judges.form.missing.answer' }) })
   if (found.has('scale')) return found
   for (const { path, message } of JudgeSchema.safeParse({ id: 'x', version: 1, ...file }).error?.issues ?? []) {
@@ -83,9 +103,20 @@ export function problemsOf(draft: Draft): Map<string, { key: string } | { text: 
     // the title and the question are said above, and the whole judge only when nothing else is
     if (path.length === 0 ? found.size === 0 : !found.has(String(first))) add(first === 'examples' && typeof second === 'number' ? `examples.${second}.${String(third)}` : first === 'check' ? path.join('.') : String(first ?? 'title'), { text: message })
   }
+  if (file.severity && uselessIn(file.severity, badScaleOf(file)).length > 0) add('severity', { key: 'studio.judges.form.missing.severity' })
   const pattern = file.check?.kind === 'pattern' && typeof file.check.pattern === 'string' ? patternProblem(file.check.pattern) : null
   if (pattern) add('check.pattern', { text: pattern })
   return found
+}
+
+/** Which results of this judge are not good. A program gives 0 for what is not. */
+export function badScaleOf({ check, scale = 'yes_no', good_from: goodFrom }: Draft): { kind: 'program' | ReturnType<typeof kindOfScale>; least: number; goodFrom: number } {
+  return check ? { kind: 'program', least: 0, goodFrom: 1 } : { kind: kindOfScale(scale), least: rangeOfScale(scale).least, goodFrom: goodFromOf(scale, goodFrom) }
+}
+
+/** The judge is good from another result on, or counts otherwise: how bad a finding is stays where it still says something. */
+export function withSeverity(draft: Draft): Draft {
+  return draft.severity ? { ...draft, severity: severityWithin(draft.severity, badScaleOf(draft)) } : draft
 }
 
 /** What the lines of a scale say, for a scale with other lines. */
@@ -106,5 +137,5 @@ export function withLines(draft: Draft, scale: JudgeScale): Draft {
   if (next.good_from === undefined || scale === 'yes_no') delete next.good_from
   else next.good_from = inside(next.good_from, least + 1)
   if (next.examples) next.examples = next.examples.map((one) => ({ ...one, result: inside(one.result, least) }))
-  return next
+  return withSeverity(next)
 }

@@ -2,10 +2,14 @@
  * All words that an alert sends (OBS-4). They name the area, the agent or the connection, a number and an address of the Console, and never what
  * is in a case. The Console has the same in the language of whoever reads it.
  */
+import { SEVERITIES } from '@nexgile/agent-spec/schema'
+import type { WorkKind } from '@nexgile/agent-spec/work-kinds'
 import type { JsonObject } from '../contracts/index.ts'
-import { dayOf, momentOf } from '../ledger/index.ts'
+import { dayOf, momentOf, timeOf } from '../ledger/index.ts'
+import { type SeriesWhy, WHY_NO_TRY, wordsOfTry } from '../series/index.ts'
 import type { AlertMessageKind, AlertTimeRow } from '../store/index.ts'
-import type { AlertWhen } from './rule.ts'
+import { FOUND_WITHIN_MS, isOfDay } from './causes.ts'
+import { type AlertWhen, ONCE_KINDS } from './rule.ts'
 
 const MINUTE = 60_000
 
@@ -24,8 +28,19 @@ const dollars = (usd: string): string => `US$ ${Number(usd).toLocaleString('en-U
 /** `of the agent "clerk" of "refunds"`, or nothing for the whole area. */
 const whose = ({ package: name, agent }: Record<string, string | undefined>): string => (agent !== undefined ? ` of the agent "${agent}" of "${name}"` : name !== undefined ? ` of "${name}"` : '')
 
+/** Of which kind of work, when the alert is about one alone. */
+const ofWork = ({ work, tool }: Record<string, string | undefined>): string => (work === undefined ? '' : work === 'call' ? ` of the calls${tool === undefined ? '' : ` of "${tool.slice(tool.indexOf(':') + 1)}"`}` : ` of the ${KINDS[work as WorkKind].toLowerCase()}`)
+const KINDS: Readonly<Record<WorkKind, string>> = { run: 'Runs', answer: 'Answers', talk: 'Conversations', call: 'Calls of tools' }
+
+/** `2 high, 4 medium and 6 low` */
+const bySeverity = (found: JsonObject): string => {
+  const parts = SEVERITIES.flatMap((word) => (found[word] === undefined ? [] : [`${Number(found[word]).toLocaleString('en-US')} ${word}`]))
+  return parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
+}
+
 const ENDS: Record<string, (about: Record<string, string>) => string> = {
   secret: ({ connection }) => `The secret of the connection "${connection}"`,
+  named_secret: ({ named }) => `The time of the secret "${named}"`,
   certificate: ({ connection }) => `The certificate of the connection "${connection}"`,
   access_key: ({ key }) => `The access key "${key}"`,
   release_key: ({ name }) => `The release key "${name}"`,
@@ -41,13 +56,14 @@ const MODEL_SAYS: Record<string, string> = { away: 'does not answer', slow: 'is 
 /** Of this budget nothing is left: what it says about its end holds from now on. */
 export const isUsedUp = ({ about, found }: Pick<AlertTimeRow, 'about' | 'found'>): boolean => about.budget !== undefined && about.several === undefined && Number(found.percent) >= 100
 
-/** What a budget does to new runs, before its end and at its end. */
+/** What a budget does to new runs, before its end and at its end. One that is asked before each question to a model holds back runs at work too. */
 function endOf({ about, found }: Pick<AlertTimeRow, 'about' | 'found'>, timeZone: string): string[] {
-  const does = { wait: 'wait', refuse: 'are refused', warn: null }[String(found.atEnd)]
+  const does = { wait: 'wait', refuse: 'are refused', slow: 'go one at a time', warn: null }[String(found.atEnd)]
   if (about.budget === undefined || about.several !== undefined || does === undefined) return []
-  const ofThem = found.subjects === undefined ? '' : ' of whoever has used up their part'
-  if (!isUsedUp({ about, found })) return [does === null ? 'When it is used up, nothing is held back.' : `When it is used up, new runs${ofThem} ${does}.`]
-  return [does === null ? 'Nothing is held back.' : `New runs${ofThem} ${does} until ${momentOf(new Date(String(found.until)), timeZone)}, or until an administrator gives more.`]
+  if (does === null) return [isUsedUp({ about, found }) ? 'Nothing is held back.' : 'When it is used up, nothing is held back.']
+  const who = `${found.asksCalls === true ? 'runs and questions to models' : 'runs'}${found.subjects === undefined ? '' : ' of whoever has used up their part'}`
+  if (!isUsedUp({ about, found })) return [`When it is used up, new ${who} ${does}.`]
+  return [`New ${who} ${does} until ${found.until === undefined ? '' : `${momentOf(new Date(String(found.until)), timeZone)}, or until `}an administrator gives more.`]
 }
 
 /** What is wrong, in one sentence without its end. Of several together, the first one stands for all. */
@@ -60,7 +76,10 @@ export function titleOf(when: AlertWhen, { about, found }: Pick<AlertTimeRow, 'a
     case 'run_slow': return `${number('runs') === 1 ? 'A run' : many(number('runs'), 'run')} of "${about.package}.${about.workflow}" ${number('runs') === 1 ? 'takes' : 'take'} longer than ${seconds(when.seconds)}`
     case 'cost': return `The models${whose(about)} have cost ${dollars(text('usd'))} ${when.per === 'day' ? 'today' : 'this month'}, which is more than ${dollars(when.usd)}`
     case 'budget': return `The budget "${about.budget}" is ${isUsedUp({ about, found }) && found.subjects === undefined ? `used up, at ${text('percent')} %` : `at ${text('percent')} %`}${number('subjects') > 1 ? `, for ${number('subjects')} of those who have a part of it` : ''}`
-    case 'score': return `The score${whose(about)} is ${text('score')}, which is under ${when.under}`
+    case 'score': return `The score${ofWork(about)}${whose(about)} is ${text('score')}, which is under ${when.under}`
+    case 'finding':
+      if (isOfDay({ about })) return `Judges found ${number('findings') === 1 ? 'one thing that is' : `${many(number('findings'), 'thing')} that are`} not good${about.work === undefined ? '' : ` in${ofWork(about).slice(3)}`}${whose(about)}: ${bySeverity(found)}`
+      return `The judge "${text('title')}" found something critical in ${about.work === undefined ? 'the work' : ofWork(about).slice(4)} of the agent "${about.agent}" of "${about.package}"`
     case 'connection_away': return `The connection "${about.connection}" ${found.refused === true ? 'does not take our sign-in' : 'does not answer'}`
     case 'model_away': return `The model "${about.model}" of the connection "${about.connection}" ${MODEL_SAYS[text('reason')] ?? MODEL_SAYS.away}`
     case 'approval_waits': return `${many(number('waiting'), 'approval')} for "${about.role}" ${number('waiting') === 1 ? 'waits' : 'wait'}, the first one for ${lasting(at.getTime() - Date.parse(text('oldest')))}`
@@ -71,6 +90,11 @@ export function titleOf(when: AlertWhen, { about, found }: Pick<AlertTimeRow, 'a
       return `${(ENDS[about.what!] ?? (() => 'Something'))(about)} ${until === null ? 'ends soon' : until <= at ? `ended on ${dayOf(until, timeZone)}` : `ends on ${dayOf(until, timeZone)}`}`
     }
     case 'action_unknown': return `Nobody can say whether ${number('actions') === 1 ? 'an action' : many(number('actions'), 'action')} happened`
+    case 'tries_over': {
+      const name = `${found.isSchedule === true ? `"${text('title')}" of ${momentOf(new Date(text('planned')), timeZone)}` : `A run of "${text('title')}"`}`
+      if (about.try !== undefined) return `${name} failed at ${about.try === '1' ? 'the first run' : `try ${about.try}`} and is tried again`
+      return found.state === 'asks' ? `${name} failed, and somebody has to go on with it` : `${name} did not go well${triesOf(found).length > 1 ? `, ${triesOf(found).length} times` : ''}`
+    }
   }
 }
 
@@ -79,11 +103,32 @@ function factsOf(when: AlertWhen, { found }: Pick<AlertTimeRow, 'found'>, timeZo
   switch (when.kind) {
     case 'runs_failed': return [['Runs', `${String(found.failed)} of ${String(found.ended)}`], ...(found.most === undefined ? [] : [['Most of them', String(found.most)] as [string, string]])]
     case 'run_slow': return [['The slowest', seconds(Number(found.slowestSeconds))]]
-    case 'budget': return [['Until', momentOf(new Date(String(found.until)), timeZone)]]
-    case 'score': return [['Runs that were judged', String(found.judged)]]
+    case 'budget': return found.until === undefined ? [] : [['Until', momentOf(new Date(String(found.until)), timeZone)]]
+    case 'score': return [[`${KINDS[when.work ?? 'run']} that were judged`, String(found.judged)]]
+    case 'finding': return [['Findings', Number(found.findings).toLocaleString('en-US')], ['The last one', momentOf(new Date(String(found.last)), timeZone)]]
     case 'schedule_late': return [['It was due', momentOf(new Date(String(found.due)), timeZone)]]
+    case 'tries_over': return triesOf(found).map((one) => [timeOf(new Date(one.at), timeZone), wordsOfTry(one)])
     default: return []
   }
+}
+
+/** What judges found on a day: the worst first, by names alone. */
+function factsOfDay({ worst, more, from, until }: JsonObject, timeZone: string): Array<[string, string]> {
+  const each = (worst as Array<Record<'package' | 'agent' | 'title' | 'severity' | 'findings', string | number>>).map((one) => `${one.findings} × "${one.title}", ${one.severity} (${one.agent} of ${one.package})`)
+  return [
+    ['The worst of them', [...each, ...(Number(more) > 0 ? [`${Number(more)} more`] : [])].join('; ')], ['Found from', momentOf(new Date(String(from)), timeZone)], ['Until', momentOf(new Date(String(until)), timeZone)],
+  ]
+}
+
+/** Every try, with the reason why it failed. */
+const triesOf = (found: JsonObject): Array<{ at: string; failedAs: string; step: string | null; system: string | null }> =>
+  (found.tries as Array<{ at: string; as: string; step?: string; system?: string }>).map(({ at, as, step = null, system = null }) => ({ at, failedAs: as, step, system }))
+
+/** What comes after the tries. */
+function afterTries(when: AlertWhen, { about, found }: Pick<AlertTimeRow, 'about' | 'found'>, timeZone: string): string[] {
+  if (when.kind !== 'tries_over' || about.several !== undefined) return []
+  if (about.try !== undefined) return found.next === undefined ? [] : [`The next try is at ${timeOf(new Date(String(found.next)), timeZone)}.`]
+  return [WHY_NO_TRY[found.why as SeriesWhy] || 'It is not tried again.']
 }
 
 /** What one message says, for every way. */
@@ -105,14 +150,15 @@ export interface Said {
 
 export function sayingOf(kind: AlertMessageKind, when: AlertWhen, time: AlertTimeRow, { at, timeZone, area, alert, againMinutes, isWorse = false }: { at: Date; timeZone: string; area: Said['area']; alert: string; againMinutes: number | null; isWorse?: boolean }): Said {
   const title = titleOf(when, time, at, timeZone)
+  if (isOfDay(time)) return { kind, title, lines: ['Such a message comes once a day at most. What is critical is told at once.'], facts: factsOfDay(time.found, timeZone), area, alert }
   const { among } = time.found
-  const facts: Said['facts'] = [...(Array.isArray(among) ? [['Among them', among.join(', ')] as [string, string]] : factsOf(when, time, timeZone)), ['Since', momentOf(time.since, timeZone)]]
+  const facts: Said['facts'] = [...(Array.isArray(among) ? [['Among them', among.join(', ')] as [string, string]] : factsOf(when, time, timeZone)), ...(ONCE_KINDS.has(when.kind) ? [] : [['Since', momentOf(time.since, timeZone)] as [string, string]])]
   if (kind !== 'over') {
-    const again = againMinutes === null ? 'You hear of it once more when it is over.' : `You hear of it again after ${lasting(againMinutes * MINUTE)}, unless somebody takes it.`
-    return { kind, ...(isWorse && { isWorse: true as const }), ...(isUsedUp(time) && { isUsedUp: true as const }), title, lines: [...endOf(time, timeZone), ...(kind === 'again' && !isWorse ? [`Nobody has taken it, and it lasts for ${lasting(at.getTime() - time.since.getTime())} now.`] : []), again], facts, area, alert }
+    const again = ONCE_KINDS.has(when.kind) && againMinutes === null ? '' : againMinutes === null ? 'You hear of it once more when it is over.' : `You hear of it again after ${lasting(againMinutes * MINUTE)}, unless somebody takes it.`
+    return { kind, ...(isWorse && { isWorse: true as const }), ...(isUsedUp(time) && { isUsedUp: true as const }), title, lines: [...afterTries(when, time, timeZone), ...endOf(time, timeZone), ...(kind === 'again' && !isWorse ? [`Nobody has taken it, and it lasts for ${lasting(at.getTime() - time.since.getTime())} now.`] : []), ...(again === '' ? [] : [again])], facts, area, alert }
   }
   const end = time.overAt ?? at
-  const why = time.overWhy === 'off' ? 'The alert was switched off while it lasted.' : time.overWhy === 'removed' ? 'The alert was removed while it lasted.' : `It lasted ${lasting(end.getTime() - time.since.getTime())}.`
+  const why = time.overWhy === 'off' ? 'The alert was switched off while it lasted.' : time.overWhy === 'removed' ? 'The alert was removed while it lasted.' : when.kind === 'finding' ? `Nothing like it was found for ${lasting(FOUND_WITHIN_MS)}.` : `It lasted ${lasting(end.getTime() - time.since.getTime())}.`
   return { kind, title, lines: [why], facts: [['Since', momentOf(time.since, timeZone)], ['Over', momentOf(end, timeZone)]], area, alert }
 }
 

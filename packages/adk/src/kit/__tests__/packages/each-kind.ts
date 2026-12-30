@@ -116,8 +116,10 @@ export const eachKind = workflow(
     w.improve('best', sorter, with_, { score: { judges: [clear] }, goodFrom: '1', atOnce: 1, max: 2, budget: { money: money('0.50', 'EUR') }, onFailure: { steps: (f) => f.end('best-failed'), then: 'continue' } })
     w.plan('shared', sorter, with_, { goal: 'Every note is sorted.', atOnce: 2, max: 4, budget: { money: money('0.50', 'EUR') }, onFailure: { steps: (f) => f.end('shared-failed'), then: 'continue' } })
     w.computer('desk', sorter, with_, { goal: 'Look at the page.', browser: { connection: 'pages', sites: ['notes.example.test'], signIn: 'vault' }, budget: { money: money('0.50', 'EUR') }, timeout: '5m', onFailure: { steps: (f) => f.end('desk-failed'), then: 'continue' } })
+    w.workbench('repaired', sorter, with_, { goal: 'Repair the note.', workbench: { image: 'general', keep: '1d' }, budget: { money: money('0.50', 'EUR') }, timeout: '5m', onFailure: { steps: (f) => f.end('repaired-failed'), then: 'continue' } })
     w.remember('how-many', done, { look: true, onFailure: 'continue' })
     w.remember('one-more', done, { add: 1, onFailure: { steps: (f) => f.end('one-more-failed'), then: 'continue' } })
+    w.keepInKnowledge('kept', { connection: 'solved', key: `ticket-${w.input.ticketId}`, text: 'It works again.', onFailure: { steps: (f) => f.end('kept-failed'), then: 'continue' } })
     w.code('compute', { connection: 'own', function: 'sum', version: '1', with: { a: 1 }, output: 'integer', retry: { ...TRY, errors: 'any_error' }, onFailure: { steps: (f) => f.end('compute-failed'), then: 'continue' } })
     w.workflow('more', tell, with_, { onFailure: { steps: (f) => f.end('more-failed'), then: 'continue' } })
     w.end('done')
@@ -136,7 +138,8 @@ export default agentPackage({
   title: 'Each kind',
   description: 'What every kind of step and of trigger can say, said at each kind.',
   owner: DESK,
-  connections: { desk: { kind: 'http', access: 'itself' }, own: { kind: 'worker', access: 'itself' }, pages: { kind: 'web', access: 'itself' } },
+  contentRules: { onlyTopics: { topics: [{ name: 'Orders', about: 'Orders and what became of them' }], sure: 'usual' } },
+  connections: { desk: { kind: 'http', access: 'itself' }, own: { kind: 'worker', access: 'itself' }, pages: { kind: 'web', access: 'itself' }, solved: { kind: 'knowledge', base: 'solved', access: 'itself' } },
   models: { main: { testedWith: 'maker/model-large-1' }, judge: {} },
   contents: [eachKind, policy('desk', POLICY)],
 })

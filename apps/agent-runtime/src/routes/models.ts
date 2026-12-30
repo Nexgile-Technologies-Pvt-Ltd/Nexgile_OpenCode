@@ -138,6 +138,8 @@ const Connection = z.object({
   signsInAs: z.string().nullable(),
   /** `missing`: an administrator has to give it, and calls do not leave. `elsewhere`: the settings file names its place. */
   key: z.enum(KEY_STATES),
+  /** The parts of its sign-in that are kept here, such as `key`, or `certificate` and `password`. `named`: the secret of the area (`secrets.list`) that stands for it. Null: it has its own. */
+  secrets: z.array(z.object({ part: z.string(), named: z.string().nullable() })),
   /** The models that were tested as the connection is now: first those with a problem. */
   tested: z.array(z.object({ model: z.string(), problem: z.object({ code: z.string(), message: z.string() }).nullable(), at: Time })),
   /** How many of them were good. */
@@ -206,6 +208,8 @@ const Role = z.object({
   /** What these agents ask for together: the first model needs all of them. */
   labels: z.array(z.string()),
   thinking: z.enum(['off', 'low', 'medium', 'high']),
+  /** What the models of this role think before they answer is kept with the run, as personal data of its case. */
+  keepsThinking: z.boolean(),
   temperature: z.number().nullable(),
   topP: z.number().nullable(),
   /** The most that every model of the role takes. */

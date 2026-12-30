@@ -60,6 +60,7 @@ describe('worker', () => {
         return true
       },
       fail: async () => null,
+      giveBack: async () => 0,
       deleteFinished: async () => 0,
       depth: async () => ({}),
     }
@@ -101,6 +102,35 @@ describe('worker', () => {
       expect(options).toEqual(wanted as never)
       if (options?.isNotCounted) expect(Math.abs(options.retryAt!.getTime() - Date.now() - DISK_FULL_AGAIN_MS)).toBeLessThan(5_000)
     }
+  })
+
+  test('after a claim without an answer it puts back what it holds without knowing, and nothing that runs or ran here', async () => {
+    const registry = new JobRegistry()
+    const slow = Promise.withResolvers<void>()
+    registry.register('slow.job', { handler: () => slow.promise, samplePayload: {} })
+    registry.register('untold.job', { handler: async () => {}, samplePayload: {} })
+    const job = (id: string, kind: string) => ({ id, kind, orgId: null, payload: {}, attempt: 1, maxAttempts: 8 })
+    const asked: string[][] = []
+    let claims = 0
+    const away = () => Promise.reject(new DbUnavailableError('statement_timeout', 'The database did not answer'))
+    const queue: JobQueue = {
+      ...memoryQueue(0, 1).queue,
+      claim: async () => {
+        claims += 1
+        return claims === 1 ? [job('a', 'slow.job'), job('b', 'untold.job')] : claims === 2 ? away() : []
+      },
+      complete: away,
+      fail: away,
+      giveBack: async (_worker, known) => (asked.push([...known].sort()), 1),
+    }
+    const { logger, entries } = createCapturingLogger()
+    const w = startWorker({ logger, lifecycle: new Lifecycle(), db: fakeDb(), queue, jobs: { pollMs: 5, concurrency: 4, lockSeconds: 5 }, registry })
+    const end = Date.now() + 5_000
+    while (claims < 5 && Date.now() < end) await Bun.sleep(5)
+    slow.resolve()
+    await w.stop()
+    expect(asked).toEqual([['a', 'b']])
+    expect(entries().filter((e) => e.event === 'worker_jobs_given_back')).toHaveLength(1)
   })
 
   test('with nothing left to do it waits its full pause again', async () => {

@@ -190,7 +190,7 @@ describe('whoever has only a role that a package names', () => {
       expect([query, body.of, body.runs, body.costUsd, body.half, body.hasRuns]).toEqual([query, 0, 0, '0', null, false])
       expect((await get(`/runs/uses?${query}`, who.colleague)).body.uses).toEqual([])
     }
-    expect((await get('/runs/choices?last=90d', who.colleague)).body).toEqual({ packages: [], who: [], startedBy: [], models: [], errors: [], costCentres: [], tags: [] })
+    expect((await get('/runs/choices?last=90d', who.colleague)).body).toEqual({ packages: [], who: [], startedBy: [], models: [], errors: [], costCentres: [], channels: [], languages: [], tags: [] })
     const choices = (await get('/runs/choices?last=90d', who.employee)).body
     expect([choices.who.map(({ name }: { name: string }) => name), choices.startedBy, choices.errors]).toEqual([['employee'], ['event', 'workflow'], []])
   })
@@ -276,7 +276,7 @@ describe('views', () => {
 
   test('are kept by a person, and shown to others when they are shared', async () => {
     const mine = await views(who.operator, 'POST', '', { name: '  Slow refunds ', filter })
-    expect([mine.status, mine.body]).toEqual([201, { id: expect.any(String), name: 'Slow refunds', isShared: false, owner: { id: who.operator.id, name: 'operator', isMe: true }, filter, version: 1, changedAt: expect.any(String), mayChange: true }])
+    expect([mine.status, mine.body]).toEqual([201, { id: expect.any(String), name: 'Slow refunds', isShared: false, owner: { id: who.operator.id, name: 'operator', isMe: true }, filter, version: 1, changedAt: expect.any(String), look: null, mayChange: true }])
     expect([await names(who.operator), await names(who.employee)]).toEqual([['Slow refunds'], []])
     const again = await views(who.operator, 'POST', '', { name: 'slow REFUNDS', filter: {} })
     expect([again.status, again.body.error.reason]).toEqual([409, 'name_taken'])

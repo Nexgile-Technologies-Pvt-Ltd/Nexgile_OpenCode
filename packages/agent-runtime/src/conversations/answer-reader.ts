@@ -3,7 +3,7 @@ import type { AnswerReader, ChatAnswer, LiveEvent } from '../agent-step/index.ts
 import { pause } from '../clock/index.ts'
 import type { Clock, RunScope } from '../contracts/index.ts'
 import { readCaseKey, type RuntimeKeys } from '../record/index.ts'
-import { addTalkEvents, holdTurnOfRun, isAway, listTalkEvents, type NewTalkEvent, type Store, takeWriting } from '../store/index.ts'
+import { addTalkEvents, holdTurnOfRun, isAway, listTalkEvents, type NewTalkEvent, noteFirstShown, type Store, takeWriting } from '../store/index.ts'
 import { eventsBetween, shownOf } from './shown.ts'
 import { type KeptAnswer, TalkTexts } from './texts.ts'
 
@@ -45,6 +45,8 @@ export class StoredAnswerReader implements AnswerReader {
   private readonly texts: TalkTexts
   private readonly told = new Set<string>()
   private writing: Writing | null = null
+  /** The person has read some of it already. */
+  private hasShown = false
 
   constructor(
     private readonly options: AnswerReaderOptions,
@@ -74,10 +76,15 @@ export class StoredAnswerReader implements AnswerReader {
         const held = await holdTurnOfRun(tx, runId)
         if (!held || held.isNotWanted) return 'not_wanted'
         if (held.writer !== writing.writer || held.isAnswered) return 'other_writer'
-        await addTalkEvents(tx, held, events, clock.now())
+        const at = clock.now()
+        await addTalkEvents(tx, held, events, at)
+        if (!this.hasShown && answer.text.trim() !== '') await noteFirstShown(tx, held, at)
         return 'shown'
       }, 'conversations.show')
-      if (done === 'shown') writing.shown = answer
+      if (done === 'shown') {
+        writing.shown = answer
+        this.hasShown ||= answer.text.trim() !== ''
+      }
       else if (done === 'not_wanted') this.stop()
       else this.writing = null
     } catch (error) {

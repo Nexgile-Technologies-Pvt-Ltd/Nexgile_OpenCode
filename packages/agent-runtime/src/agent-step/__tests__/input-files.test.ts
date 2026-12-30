@@ -63,9 +63,9 @@ describe('what stands in the message', () => {
     expect([mostOf(archive(['a.pdf', 1, 1]), 90_000), mostOf(archive(['a.pdf', 1, 1]), 30_000), mostOf(file('x'), 90_000), mostOf(file('x'), 30_000), mostOf(null, 90_000)]).toEqual([90_000, 30_000, MOST_OF_A_FILE, 30_000, MOST_OF_A_FILE])
   })
   test('no file, no text, and lost: it says so, and nothing is to be made up', () => {
-    expect(textOfFile(one, null, 100)).toEqual({ source: 'the file in "letter"', text: expect.stringContaining('This case has no such file') })
+    expect(textOfFile(one, null, 100)).toEqual({ source: 'the file in "letter"', text: expect.stringContaining('This case has no such file'), unread: true })
     for (const [why, says] of [['scan', 'It holds pictures of pages, and no text.'], ['password', 'It opens only with a password'], ['old_word', '".doc"'], ['lost', 'It is lost.']] as const)
-      expect(textOfFile(one, { name: 'IMG_1.jpg', kind: 'no_text', why }, 100)).toEqual({ source: 'the file "IMG_1.jpg" in "letter"', text: expect.stringMatching(new RegExp(`No text of this file is here.*${says.replace(/[.()"]/g, '\\$&')}.*Do not guess`)) })
+      expect(textOfFile(one, { name: 'IMG_1.jpg', kind: 'no_text', why }, 100)).toEqual({ source: 'the file "IMG_1.jpg" in "letter"', text: expect.stringMatching(new RegExp(`No text of this file is here.*${says.replace(/[.()"]/g, '\\$&')}.*Do not guess`)), unread: true })
   })
 })
 

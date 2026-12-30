@@ -81,13 +81,27 @@ describe('the description of the API', () => {
   test('an example is one that the route would take and give, and every route of a conversation has one', () => {
     // a schema of an answer takes the times as the program has them
     const asGiven = (value: unknown): unknown => JSON.parse(JSON.stringify(value), (_, one: unknown) => (typeof one === 'string' && /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(one) ? new Date(one) : one))
+    // what is kept as JSON, such as a sheet, has its times as texts
+    const issuesOf = (schema: z.ZodType, value: unknown): z.core.$ZodIssue[] => {
+      const given = asGiven(value)
+      const issues = schema.safeParse(given).error?.issues ?? []
+      const texts = issues.filter((one) => one.code === 'invalid_type' && one.expected === 'string' && one.path.reduce<unknown>((part, step) => (part as Record<PropertyKey, unknown>)[step], given) instanceof Date)
+      for (const { path } of texts) {
+        const within = path.slice(0, -1).reduce<unknown>((part, step) => (part as Record<PropertyKey, unknown>)[step], given) as Record<PropertyKey, unknown>
+        within[path.at(-1)!] = (within[path.at(-1)!] as Date).toISOString()
+      }
+      return texts.length === 0 ? issues : (schema.safeParse(given).error?.issues ?? [])
+    }
     const shown = ROUTES.filter(({ example }) => example !== undefined)
     for (const { id, body, answer, example } of shown) {
       if (example!.body !== undefined) expect([id, body!.safeParse(example!.body).error?.issues]).toEqual([id, undefined])
       const schemas = answer === null ? [] : answer instanceof z.ZodType ? [answer] : Object.values(answer.json ?? {})
-      if (example!.answer !== undefined) expect([id, schemas.length > 0, schemas.flatMap((schema) => schema.safeParse(asGiven(example!.answer)).error?.issues ?? [])]).toEqual([id, true, []])
+      // a route with several answers shows one of them
+      const issues = schemas.map((schema) => issuesOf(schema, example!.answer)).toSorted((a, b) => a.length - b.length)
+      if (example!.answer !== undefined) expect([id, issues[0]]).toEqual([id, []])
     }
-    const talks = ROUTES.filter(({ id, method, answer, body }) => id.startsWith('conversations.') && (body !== undefined || (method === 'GET' && answer !== null)))
+    // a file alone has no example: there is no JSON in the answer
+    const talks = ROUTES.filter(({ id, method, answer, body }) => id.startsWith('conversations.') && (body !== undefined || (method === 'GET' && answer !== null && (answer instanceof z.ZodType || answer.json !== undefined))))
     expect(talks.filter(({ example }) => example === undefined).map(({ id }) => id)).toEqual([])
   })
   test('names each status that a route gives, also of one that only sends the browser on (#1564)', () => {

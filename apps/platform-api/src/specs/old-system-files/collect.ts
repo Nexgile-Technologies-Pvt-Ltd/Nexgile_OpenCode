@@ -18,7 +18,7 @@ import { differencesOf, shown, type Difference } from '../old-specs/differences.
 import { readPlan } from '../old-specs/store.ts'
 import { featuresOf, freeRepositories, listSystems, repositoriesOf, type SystemRow } from '../old-system/store.ts'
 import { peopleOf } from '../parity/reads.ts'
-import { checkableRules, type CheckableRule } from '../rule-certainty.ts'
+import { checkableRules, HOLDS, type CheckableRule } from '../rule-certainty.ts'
 import { codeLinesUrl } from '../rule-evidence/rows.ts'
 import { layersJson, rulesJson, sampleHeads, sampleNow } from '../rule-samples/read.ts'
 import { layersOfSample, samplesOf } from '../rule-samples/store.ts'
@@ -157,7 +157,7 @@ async function rulesWithProof(tx: OrgTx, projectId: string, areas: readonly stri
 async function rulesToCount(tx: OrgTx, _projectId: string, areas: readonly string[]): Promise<CountedRules> {
   const rows = await tx.named('specs.old_system_files.rules_to_count')<{ id: string; documentId: string; position: number; textKey: string; isConfirmed: boolean }>`
     select id, document_id as "documentId", position, text_key as "textKey", coalesce(confirmed_key = text_key, false) as "isConfirmed" from feature_rules
-    where org_id = ${tx.orgId} and document_id = any(${uuidArray([...areas])}::uuid[]) and gone_at is null`
+    where org_id = ${tx.orgId} and document_id = any(${uuidArray([...areas])}::uuid[]) and gone_at is null and ${HOLDS(tx, tx.fragment`feature_rules`)}`
   return { read: rows.map((rule) => ({ rule })), all: new Map(rows.map((r) => [r.id, { state: r.isConfirmed ? 'confirmed' : 'read' }])) }
 }
 
@@ -181,7 +181,7 @@ interface Chosen<R extends CountedRules = CountedRules> {
 export const rulesByArea = async (tx: OrgTx, areas: ReadonlyArray<Pick<Area, 'id'>>): Promise<Map<string, number>> =>
   new Map(
     (await tx.named('specs.old_system_files.rules_by_area')<{ id: string; rules: number }>`
-      select document_id as id, count(*)::int as rules from feature_rules where org_id = ${tx.orgId} and document_id = any(${uuidArray(areas.map((a) => a.id))}::uuid[]) and gone_at is null group by document_id`).map((r) => [r.id, r.rules]),
+      select document_id as id, count(*)::int as rules from feature_rules where org_id = ${tx.orgId} and document_id = any(${uuidArray(areas.map((a) => a.id))}::uuid[]) and gone_at is null and ${HOLDS(tx, tx.fragment`feature_rules`)} group by document_id`).map((r) => [r.id, r.rules]),
   )
 
 async function choose<R extends CountedRules>(tx: OrgTx, system: SystemRow, choice: Choice, parts: Pick<Parts, 'handbook'>, at: Date, rulesOf: (tx: OrgTx, projectId: string, areas: readonly string[]) => Promise<R>): Promise<Chosen<R> | null> {

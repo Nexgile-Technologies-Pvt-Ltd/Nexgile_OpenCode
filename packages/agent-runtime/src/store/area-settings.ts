@@ -171,3 +171,14 @@ export async function takeSealedSettings(tx: AreaTx, { keys, after, limit }: { k
 export async function putSettingSeal(tx: AreaTx, { number, keyId, seal }: Pick<SettingRow, 'number' | 'keyId' | 'seal'>): Promise<void> {
   await sqlOf(tx)`update area_settings set key_id = ${keyId}, seal = ${seal} where area_id = ${tx.area} and number = ${number}`
 }
+
+/** The changes of switches whose names begin like this, the newest first, each with how it was turned. Null: back to what the settings file says. */
+export async function listSwitchChanges(tx: AreaTx, { startsWith, name, before, limit }: { startsWith: string; name?: string; before?: number; limit?: number }): Promise<Array<Omit<SettingRow, 'value' | 'seal' | 'keyId'> & { on: boolean | null }>> {
+  const part = partOf(tx)
+  return all(await sqlOf(tx)<Omit<SettingRow, 'value' | 'seal' | 'keyId'> & { on: boolean | null }>`
+    select number, name, replaces, back_to as "backTo", by_id as by, approved_by as "approvedBy", at, reason,
+      case value when 'true'::jsonb then true when 'false'::jsonb then false end as on
+    from area_settings
+    where area_id = ${tx.area} and starts_with(name, ${startsWith}) ${name === undefined ? part`` : part`and name = ${name}`} ${before === undefined ? part`` : part`and number < ${before}`}
+    order by number desc limit ${pageSize(limit, 201)}`)
+}

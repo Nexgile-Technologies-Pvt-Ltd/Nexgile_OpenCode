@@ -4,7 +4,7 @@
  * docs/agents/sealed-box.md explains each field.
  */
 import { dirname, resolve } from 'node:path'
-import { type BoxLimits, SITE } from '@nexgile/agent-runtime/box'
+import { BENCH_IMAGES, type BenchImage, type BoxLimits, SITE } from '@nexgile/agent-runtime/box'
 import { networkSettings, type NetworkSettings } from '@nexgile/agent-runtime/http'
 import { z } from 'zod'
 import { listenAt, readGroups, secretsFrom, serviceKey, SettingsError, type SettingsSource, settingsText } from './settings.ts'
@@ -22,13 +22,23 @@ export type BoxMakerSettings =
 export interface BrowserSettings {
   image: string
   most: number
+  /** Beside `most`: so many websites are read in a browser at the same time, for knowledge bases (KNW-3). 0: none. */
+  readers: number
   warm: number
   processors: number
   limits: BoxLimits
 }
 
 /** Computers that agents work on (SBX-4): boxes with the same browser that stay open for the time of a step. */
-export type ComputersSettings = Omit<BrowserSettings, 'image' | 'warm'>
+export type ComputersSettings = Omit<BrowserSettings, 'image' | 'warm' | 'readers'>
+
+/** Workbenches (TOL-4): boxes with a shell that stay open for the time of a step. Each kind of tools has an image of its own. */
+export interface WorkbenchesSettings {
+  images: Partial<Record<BenchImage, string>>
+  most: number
+  processors: number
+  limits: BoxLimits
+}
 
 export interface BoxesSettings {
   listen: { host: string; port: number }
@@ -49,6 +59,8 @@ export interface BoxesSettings {
   browser: BrowserSettings | null
   /** Null: no agent works on a computer of its own here. */
   computers: ComputersSettings | null
+  /** Null: no agent works with a shell here. */
+  workbenches: WorkbenchesSettings | null
   /** The company's proxy and its certificate authorities, for the lines to the sites that a call names. */
   network: NetworkSettings
   /** Where relative paths begin. */
@@ -105,7 +117,7 @@ function schemas(source: SettingsSource) {
     limits: limits({ seconds: 60, memoryMb: 512, processes: 64, diskMb: 100, outputKb: 1024, files: 100 }),
     // a page may need as much as a few programs, and has a program for each of its parts
     browser: z
-      .strictObject({ image, most: count(1, 1000, 4), warm: count(0, 100, 1), processors: processors(2), limits: limits({ seconds: 80, memoryMb: 1536, processes: 400, diskMb: 300, outputKb: 256, files: 50 }) })
+      .strictObject({ image, most: count(1, 1000, 4), readers: count(0, 100, 2), warm: count(0, 100, 1), processors: processors(2), limits: limits({ seconds: 80, memoryMb: 1536, processes: 400, diskMb: 300, outputKb: 256, files: 50 }) })
       .nullish()
       .transform((v): BrowserSettings | null => v ?? null),
     // it is open while its agent thinks and while a person looks. After its time another one goes on from where it was
@@ -113,6 +125,14 @@ function schemas(source: SettingsSource) {
       .strictObject({ most: count(1, 1000, 4), processors: processors(2), limits: limits({ seconds: 5400, memoryMb: 1536, processes: 400, diskMb: 300, outputKb: 256, files: 50 }, 86_400) })
       .nullish()
       .transform((v): ComputersSettings | null => v ?? null),
+    // everything that the commands of a step need and write lies in the memory of its box. A step may ask for less
+    workbenches: z
+      .strictObject({
+        images: z.partialRecord(z.enum(BENCH_IMAGES), image).refine((one) => Object.keys(one).length > 0, `needs at least one of ${BENCH_IMAGES.join(', ')}`),
+        most: count(1, 1000, 4), processors: processors(2), limits: limits({ seconds: 86_400, memoryMb: 4096, processes: 1024, diskMb: 4096, outputKb: 256, files: 50 }, 604_800),
+      })
+      .nullish()
+      .transform((v): WorkbenchesSettings | null => v ?? null),
     network: networkSettings.omit({ insideHosts: true }).nullish().transform((v): NetworkSettings => ({ ...networkSettings.parse({}), ...v })),
     sitesInside: z.array(z.string().max(300).regex(SITE, 'is not a site, such as prices.example.com or *.example.com')).max(100).default([]),
     endsWithInput: z.boolean().default(false),

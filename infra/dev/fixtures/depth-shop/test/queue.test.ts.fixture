@@ -1,0 +1,11 @@
+import { expect, test } from 'bun:test'
+import { LISTENERS } from '../packages/common/src/events.ts'
+import { memoryQueue } from '../packages/common/src/queue.ts'
+
+test('nobody listens who is not on the list', () => {
+  expect(() => memoryQueue().listen('order.paid', 'orders', async () => {})).toThrow('not on the list')
+})
+
+test('every message has somebody who listens', () => {
+  for (const [topic, listeners] of Object.entries(LISTENERS)) expect([topic, listeners.length > 0]).toEqual([topic, true])
+})

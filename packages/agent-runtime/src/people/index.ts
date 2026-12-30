@@ -20,11 +20,11 @@ export { checkAnswer, FORM_LIMITS, formProblem, type AnswerProblem, type AnswerP
 export { fileMailer, MailDelayed, MailRefused, smtpMailer, type Mail, type Mailer, type SmtpOptions } from './mail/mailer.ts'
 export { COLLECT_HARM_MS, COLLECT_MS, inboxLink, MOST_TRIES, type OutboxOptions } from './mail/outbox.ts'
 export {
-  CODE_MS, CODES_PER_HOUR, FREE_TRIES, MOST_CODE_TRIES, OPEN_MS, OutsideDesk, standingOf,
-  type CodeSent, type Door, type Opened, type OutsideAnswer, type Page, type Renewed, type Standing,
+  CODE_MS, CODES_PER_HOUR, FREE_TRIES, mayRenew, MOST_CODE_TRIES, OPEN_MS, OutsideDesk, standingOf,
+  type Added, type CodeSent, type Door, type Opened, type OutsideAnswer, type Page, type Renewed, type Standing,
 } from './outside/desk.ts'
 export { domainOf, masked } from './outside/address.ts'
-export { addressesOf, outsideOf } from './outside/invite.ts'
+export { addressesOf, kindOf, outsideOf, personAt, standsOf, type Waiting } from './outside/invite.ts'
 export { outsideLink } from './outside/outbox.ts'
 export { OutsideRules, type OutsideAllowed, type RuleResult } from './outside/rules.ts'
 export { PostgresQuestions } from './questions.ts'

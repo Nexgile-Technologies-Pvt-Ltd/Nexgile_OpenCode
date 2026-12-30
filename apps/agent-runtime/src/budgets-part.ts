@@ -2,14 +2,15 @@
  * The budgets of the areas in the program (ORG-2): the desk that every start asks, with the budgets and the models as the settings have them now,
  * and the part that says from time to time what was reached. docs/agents/budgets.md is the page.
  */
-import { agentRequests } from '@nexgile/agent-runtime/agent-step'
-import { BudgetDesk, type BudgetDeskOptions, type Budgets, OF_STUDIO } from '@nexgile/agent-runtime/budgets'
+import { agentRequests, tellOfRoom } from '@nexgile/agent-runtime/agent-step'
+import { BudgetDesk, type BudgetDeskOptions, type Budgets, OF_STUDIO, type UnitLimit } from '@nexgile/agent-runtime/budgets'
 import { pause } from '@nexgile/agent-runtime/clock'
-import type { Clock } from '@nexgile/agent-runtime/contracts'
+import type { Clock, DurableEngine } from '@nexgile/agent-runtime/contracts'
 import { dearestOf, dollarsFor, everyModel, type ModelsOfArea, mostTokensOf, pricesFor, writesTexts } from '@nexgile/agent-runtime/models'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
+import type { StudioLinkLimit } from '@nexgile/agent-spec/studio-link'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
 import { errorWords, type Log } from './log.ts'
@@ -24,10 +25,14 @@ export interface BudgetsBase {
   store: Store
   releases: Pick<StoredReleases, 'load'>
   others: NonNullable<BudgetDeskOptions['others']>
+  /** Tells a step that waits before a call of a model that there is room. */
+  engine: Pick<DurableEngine, 'signal'>
   clock: Clock
   log: Log
   /** What the units in Studio may use (ORG-3). A Runtime that takes no rules has none. */
-  studioRules?: Pick<StudioRules, 'budgets' | 'usedElsewhere' | 'onChange'>
+  studioRules?: Pick<StudioRules, 'budgets' | 'limits' | 'usedElsewhere' | 'onChange'>
+  /** The share of this Runtime in a limit of a unit will not be enough, or it goes by other limits now, so Studio should hear of it. */
+  onShort?(): void
   /** There may be something free now. */
   onMore(): void
 }
@@ -38,12 +43,21 @@ const budgetsOfUnits = (rules: NonNullable<BudgetsBase['studioRules']>, area: st
     { for: 'unit' as const, unit: one.unit, packages: one.packages, per: 'month' as const, money: one.monthUsd, atEnd: 'wait' as const, elsewhere: (month: string) => rules.usedElsewhere(area, one, month) },
   ]))
 
-export async function createBudgets({ settings, areaSettings, store, releases, others, clock, log, studioRules, onMore }: BudgetsBase, everyMs = ROUND_EVERY_MS): Promise<{ budgets: BudgetDesk; part: Part }> {
-  const hasOwn = new Set(settings.areas.map(({ id }) => id).filter((id) => hasFeature(settings, id, 'budgets')))
+/** Studio counts money in millionths of a dollar. */
+const amountOf = (what: StudioLinkLimit['what'], amount: number) => (what === 'money' ? { money: String(amount / 1_000_000) } : { [what]: amount })
+/** The limits that Studio divides between Runtimes (BLD-10, docs/agents/units.md#limits-over-several-runtimes). They hold before each call of a model. */
+const limitsOfUnits = (rules: NonNullable<BudgetsBase['studioRules']>): Budgets =>
+  Object.fromEntries(rules.limits.map(({ id, unit, packages, per, what, amount, more, atEnd, says, timeZone }) => [
+    `${OF_STUDIO}${id}`,
+    { for: 'unit', unit, packages, per, ...amountOf(what, amount), atEnd, asks: 'calls', shared: id, timeZone, ...(says !== undefined && { says }), ...(more && { more: { amount: String(more.amount / (what === 'money' ? 1_000_000 : 1)), until: more.until } }) } as UnitLimit,
+  ]))
+
+export async function createBudgets({ settings, areaSettings, store, releases, others, engine, clock, log, studioRules, onShort, onMore }: BudgetsBase, everyMs = ROUND_EVERY_MS): Promise<{ budgets: BudgetDesk; part: Part }> {
+  const hasOwn = (area: string): boolean => hasFeature(settings, area, 'budgets')
   // a unit in Studio can get a budget at any time, so such a Runtime counts in all its areas from the start
-  const on = settings.areas.map(({ id }) => id).filter((id) => studioRules !== undefined || hasOwn.has(id))
+  const isOn = (area: string): boolean => studioRules !== undefined || hasOwn(area)
   /** Those of Studio stand last: an administrator here gives no other budget their name. */
-  const budgetsOf = (area: string): Budgets => ({ ...(hasOwn.has(area) && areaSettings.of(area, 'budgets')), ...(studioRules && budgetsOfUnits(studioRules, area)) })
+  const budgetsOf = (area: string): Budgets => ({ ...(hasOwn(area) && areaSettings.of(area, 'budgets')), ...(studioRules && { ...budgetsOfUnits(studioRules, area), ...limitsOfUnits(studioRules) }) })
   const { budgetOf } = agentRequests({ dollarsFor: dollarsFor(settings.models) })
   const models = new Map<string, ModelsOfArea>()
   const lookAtModels = async (area: string): Promise<void> => {
@@ -58,17 +72,26 @@ export async function createBudgets({ settings, areaSettings, store, releases, o
     }
     models.set(area, found)
   }
-  for (const area of on) await lookAtModels(area)
+  // in an area without budgets, too: they can be turned on at any time, and count from the first run on
+  for (const { id } of settings.areas) await lookAtModels(id)
   const forget = areaSettings.onChange(({ areaId, names }) => {
-    if (on.includes(areaId) && names.some((name) => ['models', 'modelConnections'].includes(name.split('.')[0]!))) void lookAtModels(areaId).catch((err: unknown) => log.error('budgets_models_failed', { area: areaId, ...errorWords(err) }))
+    if (names.some((name) => ['models', 'modelConnections'].includes(name.split('.')[0]!))) void lookAtModels(areaId).catch((err: unknown) => log.error('budgets_models_failed', { area: areaId, ...errorWords(err) }))
     // one that was made larger may let somebody in
-    if (on.includes(areaId) && names.some((name) => name.split('.')[0] === 'budgets')) onMore()
+    if (names.some((name) => name.split('.')[0] === 'budgets' || name === 'parts.budgets')) onMore()
   })
-  const forgetRules = studioRules?.onChange(({ what }) => void (what === 'budgets' && onMore()))
+  const limitsThere = (): string => studioRules?.limits.map(({ id }) => id).join(' ') ?? ''
+  let known = limitsThere()
+  const forgetRules = studioRules?.onChange(({ what }) => {
+    if (what !== 'budgets') return
+    onMore()
+    if (known !== (known = limitsThere())) onShort?.()
+  })
 
   const budgets = new BudgetDesk({
-    store, releases, others, clock, onMore,
-    budgetsOf: (area) => (on.includes(area) ? budgetsOf(area) : null),
+    store, releases, others, clock, onMore, onShort, areas: settings.areas.map(({ id }) => id),
+    // whoever is not told asks again by itself
+    wake: (area, waiting) => tellOfRoom(engine, waiting).catch((err: unknown) => log.warn('budget_wait_not_told', { area, run: waiting.runId, ...errorWords(err) })),
+    budgetsOf: (area) => (isOn(area) ? budgetsOf(area) : null),
     limitsOf: (area) => ({ budgetOf, mostTokens: (agent, usd) => mostTokensOf(models.get(area)!, agent.model, usd, agent.max_model_calls) }),
     dearestOf: (area) => dearestOf(models.get(area)!),
   })
@@ -77,7 +100,8 @@ export async function createBudgets({ settings, areaSettings, store, releases, o
   let loop = Promise.resolve()
   const run = async (): Promise<void> => {
     while (!stopped.signal.aborted) {
-      for (const area of on) {
+      for (const { id: area } of settings.areas) {
+        if (!isOn(area)) continue
         // what goes wrong in one area does not stop the others
         try {
           for (const { budget, mark, limit, used } of await budgets.round(area)) log.info('budget_reached', { area, budget, mark, limit, used })
@@ -93,7 +117,7 @@ export async function createBudgets({ settings, areaSettings, store, releases, o
     part: {
       name: 'budgets',
       start: async () => {
-        if (on.length > 0) loop = run()
+        loop = run()
       },
       stop: async () => {
         forget()

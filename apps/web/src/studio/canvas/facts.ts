@@ -2,12 +2,12 @@
 import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { lookAt, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
-import { ApprovalSchema, COMPUTER_SIGN_INS, filePath, isScriptLanguage, LimitSchema, needsApproval, nameOfHelper, OutsideSchema, QuestionMailSchema, kindToWrite, REMEMBER_WAYS, USUAL_PLANS, wayOfWriting, WRITING_WAYS, WRITTEN_KINDS, type Action, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
+import { ApprovalSchema, COMPUTER_SIGN_INS, filePath, isScriptLanguage, LimitSchema, needsApproval, KEEPING_WAYS, nameOfHelper, QuestionOutsideSchema, QuestionMailSchema, kindToWrite, REMEMBER_WAYS, USUAL_PLANS, USUAL_TRIES_OF_CHECKS, USUAL_WAIT_FOR_CHECKS, USUAL_WORKBENCH, wayOfWriting, WRITING_WAYS, WRITTEN_KINDS, type Action, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
 import { factsOf, isError, isFields, textOf, type FactName, type Fields, type Picture, type PictureLane, type PictureStep } from '@nexgile/agent-picture'
-import { formatLanguageName, formatList } from '../../format'
-import { approvalWords, conditionWords, durationWords, expressionWords, fixedCondition, limitWords, mailWords, numberWords, outsideFiles, outsideWords, roleWords, scheduleWords, templateWords } from '../words'
+import { formatLanguageName, formatList, formatNumber } from '../../format'
+import { approvalWords, conditionWords, durationWords, expressionWords, fixedCondition, limitWords, mailWords, numberWords, outsideFiles, outsideRule, outsideWords, roleWords, scheduleWords, templateWords } from '../words'
 import { reshapeFact } from '../reshape/words'
-import { calculates, classOfStep, columnsOf, count as counted, money, scoredBy, scriptLanguage, scriptLimits, setRight, sourcesOfAnswer, type Speaker, writes } from '../changes/values'
+import { calculates, classOfStep, columnsOf, count as counted, megabytes, money, packagesOf, repositoryOf, scoredBy, scriptLanguage, scriptLimits, setRight, sourcesOfAnswer, type Speaker, word, writes } from '../changes/values'
 import { formLine, limitLines, resultWords, shapeLines, speakerOf } from '../data-words'
 
 /** What the words need beside the step. */
@@ -39,15 +39,15 @@ export const titlesOf = (picture: Picture): ReadonlyMap<string, string> => new M
 export const KIND_WORDS: Readonly<Record<StepKind, string>> = {
   agent: 'studio.canvas.kind.agent', read: 'studio.canvas.kind.read', rule: 'studio.canvas.kind.rule', action: 'studio.canvas.kind.action', ask: 'studio.canvas.kind.ask',
   choose: 'studio.canvas.kind.choose', parallel: 'studio.canvas.kind.parallel', each: 'studio.canvas.kind.each', repeat: 'studio.canvas.kind.repeat',
-  classify: 'studio.canvas.kind.classify', rank: 'studio.canvas.kind.rank', improve: 'studio.canvas.kind.improve', plan: 'studio.canvas.kind.plan', computer: 'studio.canvas.kind.computer', wait: 'studio.canvas.kind.wait',
-  data: 'studio.canvas.kind.data', script: 'studio.canvas.kind.script', code: 'studio.canvas.kind.code', remember: 'studio.canvas.kind.remember', 'write-file': 'studio.canvas.kind.write-file', workflow: 'studio.canvas.kind.workflow', end: 'studio.canvas.kind.end',
+  classify: 'studio.canvas.kind.classify', rank: 'studio.canvas.kind.rank', improve: 'studio.canvas.kind.improve', plan: 'studio.canvas.kind.plan', computer: 'studio.canvas.kind.computer', workbench: 'studio.canvas.kind.workbench', wait: 'studio.canvas.kind.wait',
+  data: 'studio.canvas.kind.data', script: 'studio.canvas.kind.script', code: 'studio.canvas.kind.code', remember: 'studio.canvas.kind.remember', 'keep-in-knowledge': 'studio.canvas.kind.keep-in-knowledge', 'write-file': 'studio.canvas.kind.write-file', workflow: 'studio.canvas.kind.workflow', end: 'studio.canvas.kind.end',
 }
 /** What a kind of step does, in a sentence for somebody who sees it for the first time. */
 export const KIND_ABOUT: Readonly<Record<StepKind, string>> = {
   agent: 'studio.canvas.about.agent', read: 'studio.canvas.about.read', rule: 'studio.canvas.about.rule', action: 'studio.canvas.about.action', ask: 'studio.canvas.about.ask',
   choose: 'studio.canvas.about.choose', parallel: 'studio.canvas.about.parallel', each: 'studio.canvas.about.each', repeat: 'studio.canvas.about.repeat',
-  classify: 'studio.canvas.about.classify', rank: 'studio.canvas.about.rank', improve: 'studio.canvas.about.improve', plan: 'studio.canvas.about.plan', computer: 'studio.canvas.about.computer', wait: 'studio.canvas.about.wait',
-  data: 'studio.canvas.about.data', script: 'studio.canvas.about.script', code: 'studio.canvas.about.code', remember: 'studio.canvas.about.remember', 'write-file': 'studio.canvas.about.write-file', workflow: 'studio.canvas.about.workflow', end: 'studio.canvas.about.end',
+  classify: 'studio.canvas.about.classify', rank: 'studio.canvas.about.rank', improve: 'studio.canvas.about.improve', plan: 'studio.canvas.about.plan', computer: 'studio.canvas.about.computer', workbench: 'studio.canvas.about.workbench', wait: 'studio.canvas.about.wait',
+  data: 'studio.canvas.about.data', script: 'studio.canvas.about.script', code: 'studio.canvas.about.code', remember: 'studio.canvas.about.remember', 'keep-in-knowledge': 'studio.canvas.about.keep-in-knowledge', 'write-file': 'studio.canvas.about.write-file', workflow: 'studio.canvas.about.workflow', end: 'studio.canvas.about.end',
 }
 /** Whether a step starts a flow of another project (FLW-5). */
 export const isOfOther = ({ known, value }: Pick<PictureStep, 'known' | 'value'>): boolean => known === 'workflow' && textOf(value.package) !== ''
@@ -85,6 +85,14 @@ export function whatWords(context: Context, step: PictureStep): string {
       const sites = isFields(value.browser) && Array.isArray(value.browser.sites) ? value.browser.sites.length : 0
       return t('studio.canvas.what.computer', { count: sites, time: durationWords(t, given('timeout')), money: mostMoney(t, value) ?? '…' })
     }
+    case 'workbench': {
+      const { image, network, repositories } = isFields(value.workbench) ? value.workbench : ({} as Fields)
+      const sites = isFields(network) && Array.isArray(network.sites) ? network.sites.length : 0
+      return t('studio.canvas.what.workbench', {
+        image: textOf(image) ? word('image')(image as Json, speakerOf(t, titles)) : '…', time: durationWords(t, given('timeout')), money: mostMoney(t, value) ?? '…',
+        reaches: Array.isArray(repositories) && repositories.length > 0 && !isFields(network) ? t('studio.canvas.workbench.repositories') : !isFields(network) ? t('studio.canvas.workbench.closed') : sites > 0 ? t('studio.canvas.workbench.sites', { count: sites }) : t('studio.canvas.workbench.packages'),
+      })
+    }
     case 'read': return usedTitle(context, 'reads', given('read'))
     case 'rule': return usedTitle(context, 'rules', given('rule'))
     case 'action': {
@@ -111,6 +119,7 @@ export function whatWords(context: Context, step: PictureStep): string {
     case 'write-file': return fileWords(context, value)
     case 'code': return t('studio.canvas.what.code', { name: given('function'), system: given('connection') })
     case 'remember': return keepWords(context, value)
+    case 'keep-in-knowledge': return knowledgeWords(context, value)
     case 'workflow': {
       if (!isOfOther(step)) return usedTitle(context, 'workflows', given('workflow'))
       const other = context.others?.(field('package'), field('release'))
@@ -157,6 +166,17 @@ function keepWords(context: Context, value: Fields): string {
     case 'look': return value.look === true ? t('studio.canvas.what.keep.look', said) : t('studio.canvas.what.keep.lookFor', said)
     case 'forget': return value.forget === true ? t('studio.canvas.what.keep.forget', said) : t('studio.canvas.what.keep.takeOut', said)
   }
+}
+
+/** What a step does with a knowledge base, and with which document. */
+function knowledgeWords({ t, model, titles }: Context, value: Fields): string {
+  const connection = textOf(value.connection)
+  const known = model.connections?.connections ?? {}
+  const base = (Object.hasOwn(known, connection) && textOf(known[connection]!.base)) || connection || '…'
+  const said = { base, key: templateWords(t, textOf(value.key), titles) || '…' }
+  if (value.look !== undefined) return t('studio.canvas.what.knowledge.look', said)
+  if (value.take_out !== undefined) return t('studio.canvas.what.knowledge.takeOut', said)
+  return textOf(value.items) ? t('studio.canvas.what.knowledge.each', { ...said, items: expressionWords(t, textOf(value.items), titles) }) : t('studio.canvas.what.knowledge.one', said)
 }
 
 /** When a step is not skipped. */
@@ -266,7 +286,7 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
     if (needsApproval(action.approval) && action.approval.mail) rows.push({ label: t('studio.canvas.row.mail'), text: mailWords(t, action.approval.mail, 'action') })
     if (action.undo) rows.push({ label: t('studio.canvas.row.undo'), text: usedTitle(context, 'actions', action.undo) })
   }
-  const agent = (step.known === 'agent' || step.known === 'improve' || step.known === 'plan' || step.known === 'computer') && Object.hasOwn(model.agents, textOf(value.agent)) ? model.agents[textOf(value.agent)]! : null
+  const agent = (step.known === 'agent' || step.known === 'improve' || step.known === 'plan' || step.known === 'computer' || step.known === 'workbench') && Object.hasOwn(model.agents, textOf(value.agent)) ? model.agents[textOf(value.agent)]! : null
   if (agent) {
     rows.push(
       { label: t('studio.canvas.row.role'), text: agent.role },
@@ -275,6 +295,7 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
     // a plan can give its workers less
     if (step.known !== 'plan' || !Array.isArray(value.tools)) rows.push({ label: t('studio.canvas.row.tools'), text: agent.tools.length > 0 ? agent.tools : t('studio.canvas.noTools') })
     if (agent.calculate) rows.push({ label: t('studio.canvas.row.calculates'), text: calculates(agent.calculate as Json, saying) })
+    if (agent.workbench && step.known !== 'workbench') rows.push({ label: t('studio.canvas.row.workbench'), text: benchRows(context, agent.workbench as unknown as Fields, saying).flatMap(({ text }) => text) })
     if (agent.write_files) rows.push({ label: t('studio.canvas.row.writes'), text: writes(agent.write_files as Json, saying) })
     if (agent.team) rows.push({ label: t('studio.canvas.row.helpers'), text: agent.team.helpers.map((helper) => (helper.package === undefined ? usedTitle(context, 'agents', helper.agent) : nameOfHelper(helper))) })
   }
@@ -288,12 +309,18 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
   if (step.known === 'classify' || step.known === 'rank' || step.known === 'improve') scoreRows(context, step, say, saying)
   if (step.known === 'plan') planRows(context, step, say, saying)
   if (step.known === 'computer') computerRows(context, step, say, saying)
+  if (step.known === 'workbench') {
+    say('agent', t('studio.form.label.agent'), usedTitle(context, 'agents', textOf(value.agent) || '…'))
+    say('goal', t('studio.form.label.workbench_goal'), templateWords(t, textOf(value.goal), titles))
+    for (const { label, text } of benchRows(context, isFields(value.workbench) ? value.workbench : {}, saying)) say('workbench', label, text)
+    say('budget', t('studio.canvas.row.budget'), budgetOf(t, value.budget, saying))
+  }
   say('question', t('studio.canvas.row.question'), templateWords(t, textOf(value.question), titles))
   if (Array.isArray(value.form)) say('form', t('studio.canvas.row.form'), value.form.filter(isFields).map((field) => formLine(field as Json, saying)))
   const mail = QuestionMailSchema.safeParse(value.mail).data
   if (mail) say('mail', t('studio.canvas.row.mail'), mailWords(t, mail, titles))
-  const outside = OutsideSchema.safeParse(value.outside).data
-  if (outside) say('outside', t('studio.canvas.row.outside'), [...outsideWords(t, outside, titles), ...outsideFiles(t, outside, titles)])
+  const outside = QuestionOutsideSchema.safeParse(value.outside).data
+  if (outside) say('outside', t('studio.canvas.row.outside'), [...outsideWords(t, outside, titles), ...outsideRule(t, outside), ...outsideFiles(t, outside, titles)])
   if (value.give_up) say('give_up', t('studio.canvas.row.giveUp'), durationWords(t, textOf(value.give_up)))
   say('when', t('studio.canvas.row.when'), step.when && whenWords(context, step.when))
   if (Array.isArray(value.after)) say('after', t('studio.canvas.row.after'), value.after.length > 0 ? value.after.map((id) => titles.get(textOf(id)) ?? textOf(id)) : t('studio.canvas.afterNothing'))
@@ -308,6 +335,21 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
     say('content', t('studio.canvas.row.content'), textOf(value.content))
     if (Array.isArray(value.columns)) say('columns', t('studio.canvas.row.columns'), columnsOf(value.columns as Json))
     if (textOf(value.language)) say('language', t('studio.canvas.row.fileLanguage'), formatLanguageName(textOf(value.language)))
+  }
+  if (step.known === 'keep-in-knowledge') {
+    const words = (list: unknown): string[] | null => (Array.isArray(list) ? list.map(textOf) : null)
+    const isBrought = value.look === undefined && value.take_out === undefined
+    say('name', t('studio.canvas.row.documentTitle'), templateWords(t, textOf(value.name), titles))
+    say('file', t('studio.canvas.row.documentFile'), textOf(value.file) && expressionWords(t, textOf(value.file), titles))
+    say('text', t('studio.canvas.row.content'), templateWords(t, textOf(value.text), titles))
+    if (isFields(value.fields)) say('fields', t('studio.canvas.row.documentFields'), Object.entries(value.fields).map(([name, given]) => `${name}: ${plain(context, given)}`))
+    if (isBrought) say('readers', t('studio.canvas.row.documentReaders'), words(value.readers)?.map(roleWords) ?? t('studio.canvas.knowledge.everybody'))
+    say('hide', t('studio.canvas.row.documentHide'), words(value.hide)?.map((one) => t(`studio.unit.contentKind.${one}`)))
+    if (value.look === undefined) {
+      const time = textOf(value.deadline)
+      say('then', t('studio.canvas.row.documentThen'), value.then === 'go_on' ? t('studio.canvas.knowledge.goOn') : time ? t('studio.canvas.knowledge.waitFor', { time: durationWords(t, time) }) : t('studio.canvas.knowledge.wait'))
+      say('allowed', t('studio.canvas.row.documentAllowed'), t('studio.canvas.knowledge.allowed'))
+    }
   }
   if (isFields(value.with)) say('with', t('studio.canvas.row.with'), Object.entries(value.with).map(([name, given]) => `${name}: ${plain(context, given)}`))
   if (isOfOther(step)) otherRows(context, step, say, saying)
@@ -325,7 +367,7 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
   }
   if (isFields(value.results)) say('results', t('studio.canvas.row.results'), Object.entries(value.results).map(([name, result]) => `${name}: ${resultWords(result as Json, saying)}`))
   if (step.known === 'parallel') say('at_once', t('studio.canvas.row.atOnce'), textOf(value.at_once))
-  say('key', t('studio.canvas.row.key'), value.key === undefined ? null : plain(context, value.key))
+  say('key', t('studio.canvas.row.key'), value.key === undefined || step.known === 'keep-in-knowledge' ? null : plain(context, value.key))
   say('version', t('studio.canvas.row.version'), textOf(value.version))
   if (isFields(value.output)) say('output', t('studio.canvas.row.output'), outputWords(context, step.known === 'each' || step.known === 'repeat', value.output, saying))
   if (value.message) say('message', t('studio.canvas.row.message'), templateWords(t, textOf(value.message), titles))
@@ -426,11 +468,48 @@ function computerRows(context: Context, { value }: PictureStep, say: (field: str
   ].filter(Boolean))
   say('budget', t('studio.canvas.row.budget'), budgetOf(t, value.budget, saying))
 }
-const TIME_ROWS: Readonly<Record<string, string>> = { plan: 'studio.canvas.row.planTimeout', computer: 'studio.canvas.row.computerTimeout' }
+const TIME_ROWS: Readonly<Record<string, string>> = { plan: 'studio.canvas.row.planTimeout', computer: 'studio.canvas.row.computerTimeout', workbench: 'studio.canvas.row.computerTimeout' }
+
+/** What the workbench of a step or of an agent is like: what is on it, what it reaches, how much it may, how long its folder stays, and who is asked about another package. */
+function benchRows({ t }: Context, { image, network, commands, command_seconds: seconds, processors, memory_mb: memory, disk_mb: disk, keep, ask, repositories, checks }: Fields, saying: Speaker): Row[] {
+  const { connection, sites, packages } = isFields(network) ? network : ({} as Fields)
+  const most = (given: unknown, usual: number): number => (typeof given === 'number' ? given : usual)
+  const usual = USUAL_WORKBENCH
+  // the file has seconds, and nobody reads 600 of them
+  const inMinutes = (count: number): string => durationWords(t, count % 60 === 0 ? `${count / 60}m` : `${count}s`)
+  const asked = isFields(ask) ? ask : null
+  const tried = isFields(checks) ? checks : ({} as Fields)
+  return [
+    { label: t('studio.canvas.row.workbench.image'), text: textOf(image) ? word('image')(image as Json, saying) : '…' },
+    ...(Array.isArray(repositories) && repositories.length > 0 ? [
+      { label: t('studio.canvas.row.workbench.repositories'), text: repositories.map((one) => repositoryOf(one as Json, saying)) },
+      { label: t('studio.canvas.row.workbench.checks'), text: t('studio.canvas.workbench.checks', { count: most(tried.tries, USUAL_TRIES_OF_CHECKS), time: durationWords(t, textOf(tried.within) || USUAL_WAIT_FOR_CHECKS) }) },
+    ] : []),
+    { label: t('studio.canvas.row.workbench.reaches'), text: !isFields(network) ? t('studio.canvas.workbench.nothing') : [
+      ...(Array.isArray(sites) && sites.length > 0 ? [t('studio.canvas.workbench.onlySites', { sites: formatList(sites.map(textOf)) })] : []),
+      ...(isFields(packages) ? [t('studio.canvas.workbench.onlyPackages', { packages: packagesOf(packages as Json, saying) })] : []),
+      ...(textOf(connection) ? [t('studio.canvas.workbench.through', { connection: textOf(connection) })] : []),
+    ] },
+    { label: t('studio.canvas.row.workbench.limits'), text: [
+      t('studio.canvas.workbench.commands', { count: most(commands, usual.commands), number: formatNumber(most(commands, usual.commands)) }),
+      t('studio.canvas.workbench.command', { time: inMinutes(most(seconds, usual.command_seconds)) }),
+      t('studio.canvas.workbench.processors', { count: most(processors, usual.processors) }),
+      t('studio.canvas.workbench.memory', { size: megabytes(most(memory, usual.memory_mb), saying) }),
+      t('studio.canvas.workbench.disk', { size: megabytes(most(disk, usual.disk_mb), saying) }),
+    ] },
+    { label: t('studio.canvas.row.workbench.keep'), text: textOf(keep) ? durationWords(t, textOf(keep)) : '…' },
+    { label: t('studio.canvas.row.workbench.ask'), text: asked === null ? t('studio.canvas.workbench.nobody') : [
+      t(textOf(asked.stand_in) ? 'studio.canvas.what.askStandIn' : 'studio.canvas.what.ask', {
+        who: roleWords(textOf(asked.to) || '…'), time: durationWords(t, textOf(asked.deadline) || '…'), standIn: roleWords(textOf(asked.stand_in)),
+      }),
+      ...(textOf(asked.give_up) ? [t('studio.canvas.workbench.giveUp', { time: durationWords(t, textOf(asked.give_up)) })] : []),
+    ] },
+  ]
+}
 
 /** The fields that stand in the first sentence about a step already. */
 const FACT_FIELDS: Readonly<Record<string, readonly string[]>> = {
-  each: ['items', 'at_once', 'max'], repeat: ['until', 'max'], wait: ['for', 'until', 'event'], code: ['function', 'connection'], remember: ['name', 'only_if', ...REMEMBER_WAYS], end: ['result', 'state'],
+  each: ['items', 'at_once', 'max'], repeat: ['until', 'max'], wait: ['for', 'until', 'event'], code: ['function', 'connection'], remember: ['name', 'only_if', ...REMEMBER_WAYS], 'keep-in-knowledge': ['connection', 'items', 'key', 'look', 'take_out'], end: ['result', 'state'],
   'write-file': ['template', 'rows', 'as'], improve: ['agent', 'good_from', 'at_once', 'max'], plan: ['agent', 'at_once', 'max'], computer: ['browser'],
 }
 

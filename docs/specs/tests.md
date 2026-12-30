@@ -185,8 +185,10 @@ reviewer sees the criteria without a test at a glance. Draft and deprecated case
 
 - The counts are not part of the document: its Markdown, the repository and an export are unchanged, and typing
   around them (at the end of a criterion, a new criterion, in Suggesting) leaves them after their criterion. A new
-  criterion shows **No test** as soon as the checks have read it (a fraction of a second after the typing stops); the
-  checks find the criteria, so their ids are the ones the test cases link to (`2.3`, a bugfix's `E1`).
+  criterion shows **No test** as soon as the checks have read it (a fraction of a second after the typing stops); one
+  that somebody only suggests has no count until it is accepted, and the count of the criterion above it stands before
+  the suggested words. The checks find the criteria, so their ids are the ones the test cases link to (`2.3`, a
+  bugfix's `E1`).
 - They follow the cases without a reload: a case made Active, deprecated, deleted or changed in bulk anywhere in the
   project updates the counts of an open page within a second (the project's event stream), and they are read again
   when the window gets the focus back.
@@ -812,7 +814,8 @@ it waits and looks again every minute. **Stop** (by whoever started it, the run'
 owner or a project admin) stops the running turn within seconds; what it had not reached stays Untested, and what it
 recorded stays. A turn that fails, or a runner without its browser or the Specs tools, ends the agent run there and
 leaves that execution Untested. So does a limit of the organisation's plan that keeps the agent's workspace from starting: the time
-that workspaces may run in a month ends the run at once, too many running workspaces after four tries; the page names the limit.
+that workspaces may run in a month ends the run at once, too many running workspaces after four tries; the page names the limit. With
+`specs.full_depth` a run that finds all workspaces busy [waits in line](ask-the-agent.md#when-all-workspaces-are-busy) and begins by itself.
 
 When the server restarts while the agent works (an update of Nexgile), the run goes on by itself after two to three
 minutes: with the next execution when the interrupted one already has its result, whose recording is then missing, else with

@@ -9,8 +9,15 @@ export interface KeptPlace {
   kept: string
   part: string
 }
+/** A named secret of an area (TOL-1), for a connection to models. */
+export interface NamedPlace {
+  area: string
+  named: string
+  /** The name of the connection that signs in with it. */
+  by: string
+}
 /** Where a secret of the installation itself lies: the settings name the place, never the value. */
-export type KeyPlace = { env: string } | { file: string } | KeptPlace
+export type KeyPlace = { env: string } | { file: string } | KeptPlace | NamedPlace
 /** How a place is written: by the installation (`keyPlace`), or for one area, whose administrators can give the value themselves. `part`: which of the secrets of a connection it is. */
 export type PlaceOf = (part: string) => z.ZodType<KeyPlace>
 export const keyPlace = z.union(
@@ -91,13 +98,33 @@ export const secretServicesSettings = z.strictObject({
       audience: secretAddress('https://vault.azure.net').default('https://vault.azure.net'),
     })
     .optional(),
+  google: z
+    .strictObject({
+      /** The project with the secrets, by its id or its number. */
+      project: z.string().regex(/^[a-z0-9][a-z0-9.:-]{0,99}$/, 'use the id of a project, such as acme-agents'),
+      /** For secrets that stay in one region, such as europe-west3. Without it, Google keeps them where it wants. */
+      location: z.string().regex(/^[a-z]{2,}(-[a-z0-9]+)+$/, 'use the name of a region, such as europe-west3').optional(),
+      /** Only for a private endpoint; else the region says it. */
+      address: secretAddress('https://secretmanager.googleapis.com').optional(),
+      /** `machine`: the role of the machine, or what GOOGLE_APPLICATION_CREDENTIALS names. */
+      access: z.union([z.literal('machine'), z.strictObject({ serviceAccount: keyPlace })], { error: 'use machine, or { serviceAccount: … } for the key of a service account' }),
+    })
+    .optional(),
 })
 export type SecretServicesSettings = z.output<typeof secretServicesSettings>
 export type VaultSettings = NonNullable<SecretServicesSettings['vault']>
 export type AwsSettings = NonNullable<SecretServicesSettings['aws']>
 export type AzureSettings = NonNullable<SecretServicesSettings['azure']>
+export type GoogleSettings = NonNullable<SecretServicesSettings['google']>
 
-export type OuterSource = 'file' | 'environment' | 'vault' | 'aws' | 'azure'
+/** The key services of a company, by their names in the settings. */
+export const KEY_SERVICES = ['vault', 'aws', 'azure', 'google'] as const
+export type ServiceName = (typeof KEY_SERVICES)[number]
+export type OuterSource = 'file' | 'environment' | ServiceName
+/** `named`: a secret of the area with a name of its own, which several places share (TOL-1). Where that one lies, the area says once. */
+export type PlaceSource = OuterSource | 'named'
+/** What names a secret of an area. */
+export const SECRET_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/
 
 /** `path#field`: the field of a secret that holds several values. `path#*`: all of them, as JSON. */
 export function splitReference(reference: string): { path: string; field: string | null } {
@@ -109,19 +136,30 @@ const FORMS = {
   vault: { form: /^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*#[^\s#]{1,200}$/, example: 'a path and a field, such as secret/data/finance/ledger#key, or secret/data/finance/ledger#* for all its fields together' },
   aws: { form: /^[A-Za-z0-9/_+=.@-]{1,512}(#[^\s#]{1,200})?$/, example: 'the name of a secret, such as finance/ledger, or finance/ledger#key for a field of its JSON' },
   azure: { form: /^[A-Za-z0-9-]{1,127}$/, example: 'the name of a secret, such as finance-ledger' },
+  google: { form: /^[A-Za-z0-9_-]{1,255}(#[^\s#]{1,200})?$/, example: 'the name of a secret, such as finance-ledger, or finance-ledger#key for a field of its JSON' },
 }
 /** Whether a key service can be asked for this. The path is a part of an address, so nothing in it may lead elsewhere. */
 export const isReference = (source: keyof typeof FORMS, reference: string): boolean => reference.length <= 1000 && FORMS[source].form.test(reference)
 const inService = (source: keyof typeof FORMS) => z.string().refine((text) => isReference(source, text), `use ${FORMS[source].example}`)
 
-export const OUTER_PLACES = 'write { env: NAME } for a variable of the environment, { file: /path } for a file, or { vault: path#field }, { aws: name } or { azure: name } for a key service'
+export const OUTER_PLACES = 'write { env: NAME } for a variable of the environment, { file: /path } for a file, { vault: path#field }, { aws: name }, { azure: name } or { google: name } for a key service, or { named: NAME } for a secret of the area'
 export const SECRET_PLACES = `${OUTER_PLACES}, or stored when an administrator of the area gives it to the Runtime`
+const inServices = [z.strictObject({ vault: inService('vault') }), z.strictObject({ aws: inService('aws') }), z.strictObject({ azure: inService('azure') }), z.strictObject({ google: inService('google') })] as const
+/** One of the area's own secrets, by its name. */
+export const namedPlace = z.strictObject({ named: z.string().regex(SECRET_NAME, 'is not the name of a secret: small letters, digits and "-", at most 63') }, { error: 'is a secret, so it does not stand here: write { named: NAME } with the name of a secret of the area' })
 /** Where the secret of a connection lies. `stored`: an administrator of the area gives it to the Runtime, which keeps it encrypted. */
-export const secretPlace = z.union(
-  [z.literal('stored'), ...keyPlace.options, z.strictObject({ vault: inService('vault') }), z.strictObject({ aws: inService('aws') }), z.strictObject({ azure: inService('azure') })],
-  { error: `is a secret, so it does not stand in this file: ${SECRET_PLACES}` },
-)
+export const secretPlace = z.union([z.literal('stored'), ...keyPlace.options, ...inServices, namedPlace], { error: `is a secret, so it does not stand in this file: ${SECRET_PLACES}` })
 export type SecretPlace = z.output<typeof secretPlace>
+/** Where a named secret itself lies: everywhere but in another one. */
+export const placeOfNamed = z.union([z.literal('stored'), ...keyPlace.options, ...inServices], {
+  error: 'is no place for a secret: write stored when an administrator gives the value, { env: NAME }, { file: /path }, { vault: path#field }, { aws: name }, { azure: name } or { google: name }',
+})
+export type PlaceOfNamed = z.output<typeof placeOfNamed>
+/** What a page may write: whoever runs the machine opens every other place, in the settings file. */
+export const isPlaceOfPage = (place: unknown): boolean => place === 'stored' || nameIn(place) !== null
+/** The named secret that stands in a place, or null. */
+export const nameIn = (place: unknown): string | null =>
+  typeof place === 'object' && place !== null && 'named' in place && typeof place.named === 'string' && Object.keys(place).length === 1 ? place.named : null
 /** For a secret that no administrator can give to the Runtime itself: it always lies elsewhere. */
 export const outerPlace = secretPlace.transform((place, ctx) => {
   if (place !== 'stored') return place
@@ -130,9 +168,11 @@ export const outerPlace = secretPlace.transform((place, ctx) => {
 })
 
 /** As the table of the secrets has it. */
-export function referenceOf(place: Exclude<SecretPlace, 'stored'>, folder: string): { source: OuterSource; reference: string } {
+export function referenceOf(place: Exclude<PlaceOfNamed, 'stored'>, folder: string): { source: OuterSource; reference: string }
+export function referenceOf(place: Exclude<SecretPlace, 'stored'>, folder: string): { source: PlaceSource; reference: string }
+export function referenceOf(place: Exclude<SecretPlace, 'stored'>, folder: string): { source: PlaceSource; reference: string } {
   if ('env' in place) return { source: 'environment', reference: place.env }
   if ('file' in place) return { source: 'file', reference: resolve(folder, place.file) }
-  const [[source, reference]] = Object.entries(place) as [['vault' | 'aws' | 'azure', string]]
+  const [[source, reference]] = Object.entries(place) as [[ServiceName | 'named', string]]
   return { source, reference }
 }

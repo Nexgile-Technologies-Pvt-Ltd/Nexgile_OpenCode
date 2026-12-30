@@ -4,12 +4,16 @@ Describe an agent package in Python 3.11 or later: the agents, what they may rea
 
 A program that only wants to start a run and use what comes out takes [the small library](../../docs/agents/program-libraries.md) instead.
 
-The kit needs nothing outside the standard library. It is not on PyPI yet, so install it from a checkout of this repository, in the folder of your project:
+The kit needs nothing outside the standard library. In the folder of your project:
 
 ```sh
 python3 -m venv .venv && . .venv/bin/activate      # on Windows: py -m venv .venv, then .venv\Scripts\activate
-pip install ~/nexgile/sdks/python                  # where your checkout is
+pip install nexgile-adk
 ```
+
+<!-- in the repository -->
+It is not on PyPI yet. Until then, take it from a checkout of this repository: `pip install ~/nexgile/sdks/python`.
+<!-- end -->
 
 ## A small package
 
@@ -18,15 +22,15 @@ pip install ~/nexgile/sdks/python                  # where your checkout is
 from nexgile_adk import Steps, agent, agent_package, data, model, money, role, start, testing, workflow
 
 reader = agent(
-    "letter-reader",
-    role="You sort the letters of a shop.",
-    instructions="Read the letter and say in one word what it is about.",
+    "reader",
+    role="You work in the customer service of a shop.",
+    instructions='Read the letter and choose the topic that fits best. Choose "other" when none of them fits.',
     model=model("main"),
     mode="read",
     input={"letter": data.text(max=20_000)},
     output={"topic": data.choice("refund", "delivery", "other")},
     budget=money("0.05", "EUR"),
-    max_model_calls=2,
+    max_model_calls=3,
 )
 
 
@@ -36,22 +40,18 @@ reader = agent(
     case_key=lambda c: c.input.letterId,
     triggers=[start.manual("by-hand")],
     input={"letterId": data.text(max=40), "letter": data.text(max=20_000)},
-    deadline="1d",
+    deadline="1h",
 )
 def sort_letter(w: Steps):
-    letter = w.agent("read", reader, {"letter": w.input.letter})
-    refund = w.choose("is-refund")
-    with refund.when("yes", letter.output.topic == "refund"):
-        w.end("refund")
-    with refund.otherwise():
-        w.end("other", message=f"The letter is about {letter.output.topic}.")
+    said = w.agent("read", reader, {"letter": w.input.letter})
+    return {"topic": said.output.topic}
 
 
 broken_lamp = testing.package_test(
     "broken-lamp",
     sort_letter,
     input={"letterId": "L-1", "letter": "The lamp arrived broken. I want my money back."},
-    expect=testing.expect(result="refund"),
+    expect=testing.expect(state="done", output=[lambda c: c.output.topic == "refund"]),
 )
 
 package = agent_package(
@@ -72,7 +72,7 @@ nexgile-agents test dist/hello                     # 1 test: 1 passed, 0 failed,
 nexgile-agents build dist/hello                    # one archive. `sign` and `install` take the folder and the release in the same way
 ```
 
-[`nexgile-agents`](../../docs/agents/command-line.md) is the command line of the kit, one file that you build from the checkout as its page says. `check` asks it too, because there is no second check in Python. When the command is not in the `PATH`, and an alias is not, the variable `NEXGILE_AGENTS` says where the file `nexgile-agents.mjs` is. [`dev`](../../docs/agents/dev.md) and [`test`](../../docs/agents/tests.md) need a model and a database: the two pages say which.
+[`nexgile-agents`](../../docs/agents/command-line.md) is the command line of the kits. It comes with the kit for TypeScript (`npm install --global @nexgile/adk`), as one file that needs Node.js 22 or later. `check` asks it too, because there is no second check in Python. When the command is not in the `PATH`, and an alias is not, the variable `NEXGILE_AGENTS` says where the file `nexgile-agents.mjs` is. [`dev`](../../docs/agents/dev.md) and [`test`](../../docs/agents/tests.md) need a model and a database: the two pages say which.
 
 [examples/refund](examples/refund/refund.py) is a whole package: an agent, a rule as a table, an action with its limit and its approval, a workflow with a question to a person, and two tests.
 
@@ -98,6 +98,7 @@ def compute_tax(input: dict[str, Any], call: Call) -> dict[str, Any]:
 - **A program writes the files**: `w.write_file("letter", "Letter", template=template("claim.docx", Path("claim.docx")), input={...})` fills [a template](../../docs/agents/written-files.md), and `rows` makes a table of a list. No model types an amount.
 - **A model decides with a score**: `w.classify("about", w.input.letter, classes={"order": scoring.one_class("Order", "Wants to buy."), ...}, ...)` says which class it is and how sure that is, `w.rank` puts a list in order, and `w.improve(..., score=scoring.by_judges(good_letter))` lets an agent try until an answer [is good enough](../../docs/agents/scores.md).
 - **An agent plans its own work**: `w.plan("offer", offer_writer, {...}, goal="One offer with a line for each part.", at_once=8, max=40, ...)` lets it write a list of jobs, and up to 8 workers [do them side by side](../../docs/agents/plans.md). `worker=planning.one_worker(model=small, max_model_calls=8)` says what one of them has at most, and with `approval=planning.looked_at(role("sales-lead"), "4h")` a person looks at the plan first. [tests/packages/parts_offer.py](tests/packages/parts_offer.py) is a whole package.
+- **An agent works at a shell**: `w.workbench("repaired", clerk, goal="Repair the files.", workbench=computing.workbench("python", keep="14d"), ...)` gives it [a workbench](../../docs/agents/workbench.md), a sealed box with a folder and the packages that you name.
 - **An agent works on a page that has no interface for programs**: `w.computer("prices", buyer, goal="Fetch the price of every article.", browser=computing.browser(portal, sites=["portal.example.com"]), ...)` gives it [a computer of its own](../../docs/agents/computer.md), a sealed box that opens the named sites and nothing else. `ask=computing.asked(role("purchasing"), "4h")` says who sees the page before something is sent. [tests/packages/supplier_portal.py](tests/packages/supplier_portal.py) is a whole package.
 - **A judge says whether a letter is good**: `judge("complete", question=..., scale=judging.points(...))` asks a model, and `judging.language("de")` or `judging.length("words", max=120)` is a program. A test names both in `testing.expect(judges=[testing.judged(complete), testing.checked(judging.language("de"))])`. [The page about judges](../../docs/agents/judges.md) says when to take which.
 - **A table that people may ask about is an object with `questions(...)`**, and `number("turnover", object=order, formula=lambda c: c.sum(c.row.net_amount), ...)` is a number that means one thing for everybody. [The page about questions](../../docs/agents/questions.md) explains both, and [tests/packages/sales.py](tests/packages/sales.py) is a whole package with three tables.

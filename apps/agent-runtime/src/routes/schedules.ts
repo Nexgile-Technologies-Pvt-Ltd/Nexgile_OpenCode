@@ -18,6 +18,7 @@ import { readValue } from '../settings.ts'
 import { Setting, settingsToSee } from './area-settings.ts'
 import { ChangedBy, namesIn } from './people.ts'
 import { idempotencyKey, refusedStart } from './starts.ts'
+import { SafeAgain, Series, seriesToSee, TryAgain } from './tries.ts'
 
 const AREA = '/api/v1/areas/:area'
 const PAGE = 200
@@ -70,6 +71,9 @@ const Schedule = z.object({
   catchUp: CatchUp,
   /** When the last run works still. */
   whileRunning: z.enum(['start', 'wait', 'leave_out']),
+  /** How often a run of it that failed is tried again as a whole. Null: never. */
+  tryAgain: TryAgain.nullable(),
+  safeAgain: SafeAgain.nullable(),
   /** `stopped`: a stop holds it. `gone`: no active release has its workflow any more. */
   state: z.enum(['on', 'paused', 'stopped', 'gone']),
   paused: z.object({ at: Time, by: ChangedBy }).nullable(),
@@ -186,6 +190,7 @@ export const scheduleRoutes = [
         package: z.string(), packageTitle: z.string(), version: z.string(), workflow: z.string(), title: z.string(), description: z.string().nullable(), timeZone: z.string(),
         /** As its file has it: docs/agents/package-format.md. */
         input: z.record(z.string(), z.unknown()),
+        safeAgain: SafeAgain.nullable(),
         /** Why the clock cannot start it: it begins only by events, or it acts in the name of a person. Null: it can. */
         whyNot: z.enum(['only_by_events', 'needs_person']).nullable(),
       })),
@@ -244,7 +249,7 @@ export const scheduleRoutes = [
       timeZone: z.string(),
       schedule: Schedule,
       /** What its package says, whatever the area has made of it. Null: the area has made it, or no active release has it. */
-      ofPackage: z.object({ title: z.string().nullable(), at: z.array(z.string()), timeZone: z.string(), catchUp: CatchUp, /** As its file has it, with its expressions. */ input: z.record(z.string(), z.unknown()) }).nullable(),
+      ofPackage: z.object({ title: z.string().nullable(), at: z.array(z.string()), timeZone: z.string(), catchUp: CatchUp, tryAgain: TryAgain.nullable(), /** As its file has it, with its expressions. */ input: z.record(z.string(), z.unknown()) }).nullable(),
       /** Its setting, as `settings.list` has it, for whoever can change it. Null for everybody else. */
       setting: Setting.nullable(),
       /** The change that waits for another administrator. Null: none does. */
@@ -276,17 +281,25 @@ export const scheduleRoutes = [
     path: `${AREA}/schedules/:schedule/starts`,
     feature: 'schedules',
     who: READS,
-    summary: 'What became of each time of a schedule, the newest first: the run that it started, and otherwise why there is none. Kept for 400 days. Days that the schedule leaves out are not in it.',
+    summary: 'What became of each time of a schedule, the newest first: the run that it started with its tries when it failed, and otherwise why there is none. Kept for 400 days. Days that the schedule leaves out are not in it.',
     params,
     query: z.object({ /** `next` of the page before. */ before: Cursor.optional(), limit: z.coerce.number().int().min(1).max(PAGE).default(20) }),
-    answer: z.object({ timeZone: z.string(), starts: z.array(Start), next: z.string().nullable() }),
+    answer: z.object({
+      timeZone: z.string(),
+      starts: z.array(Start.extend({ /** Of its run. Null: it is not tried again when it fails. */ series: Series.nullable() })),
+      /** The runs that are tried again now, whatever page this is. */
+      open: z.array(Series),
+      next: z.string().nullable(),
+    }),
     async handle({ runtime, area, params: { schedule: id }, query: { before, limit } }) {
       const rows = await runtime.schedules.history(area, id, { ...(before && { after: { plannedAt: before.at, id: before.id } }), limit: limit + 1 })
       if (!rows) throw notThere()
       const page = rows.slice(0, limit)
       const who = await whoOf(runtime, area, page.map(({ by }) => by))
       const last = page.at(-1)
-      return { timeZone: await zoneOf(runtime, area), starts: page.map((row) => startToSee(row, who)), next: rows.length > limit && last ? cursorOf(last.plannedAt, last.id) : null }
+      const series = new Map((await seriesToSee(runtime, area, page.flatMap((row) => row.series ?? []))).map((one) => [one.id, one]))
+      const open = await seriesToSee(runtime, area, await runtime.schedules.openTries(area, id))
+      return { timeZone: await zoneOf(runtime, area), starts: page.map(({ series: own, ...row }) => ({ ...startToSee(row, who), series: (own && series.get(own.id)) ?? null })), open, next: rows.length > limit && last ? cursorOf(last.plannedAt, last.id) : null }
     },
   }),
   route({

@@ -14,6 +14,8 @@ export function attemptAt({ attempt }: { attempt?: string | null }): string {
 /** The clock over there may be a little behind ours. */
 export const CLOCKS_MS = 60_000
 
+/** How long it still takes until what was sent at this time has arrived for sure. Zero: it has. */
+export const stillComing = (now: Date, sentAt: Json | undefined): number => Math.max(0, Date.parse(String(sentAt)) + CLOCKS_MS - now.getTime())
 /** `behindMs`: so long a search may not know yet what is new. "Not found" says nothing until then. */
 export const isTooEarly = ({ run, now }: { run: { attempt?: string | null }; now(): Date }, behindMs: number): boolean => now().getTime() - Date.parse(attemptAt(run)) < behindMs
 

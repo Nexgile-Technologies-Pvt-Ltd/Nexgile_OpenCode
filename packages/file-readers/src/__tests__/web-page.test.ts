@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { readWebPage } from '../web-page.ts'
+import { isSelector, readWebPage } from '../web-page.ts'
 
 /** A page as most sites have it, with everything around its text. */
 const page = (text: string, more: { head?: string; around?: (text: string) => string } = {}) => `<!doctype html><html lang="en"><head><title>Returns | Acme Help</title>${more.head ?? ''}</head><body>
@@ -186,4 +186,77 @@ test('a page with ten thousand boxes inside each other and one with 40,000 links
   expect(readWebPage(`${'<div>'.repeat(10_000)}<p>deep</p>`).markdown).toBe('deep')
   expect(readWebPage(`<main><p>Words of the page.</p>${'<a href="/a">b</a> '.repeat(40_000)}</main>`).links).toHaveLength(40_000)
   expect(performance.now() - begun).toBeLessThan(8_000)
+})
+
+describe('whether a page has come without its text', () => {
+  const FEW = '<h1>We have moved</h1><p>Our help desk is now in the first room on the second floor.</p>'
+  const comesEmpty = (html: string) => readWebPage(html).comesEmpty
+  const shell = (body: string, script = '<script type="module" src="/app.js"></script>') => `<!doctype html><html><head><title>Help</title>${script}</head><body>${body}</body></html>`
+
+  test.each([
+    ['nothing at all', '<div id="root"></div>'],
+    ['a place with another name', '<div id="help-center"></div>'],
+    ['an element of its own', '<acme-help lang="en"></acme-help>'],
+    ['the menu and the footer around an empty place', '<header><nav><a href="/">Start</a><a href="/faq">Questions</a></nav></header><main></main><footer>© 2026 Acme GmbH, all rights reserved</footer>'],
+    ['much around the empty place for the text', `<div class="top">${'Lamps and more lamps for your home. '.repeat(7)}</div><main id="content"></main>`],
+    ['"Loading…"', '<div class="page"><h1>Questions about lamps</h1><p>Loading…</p></div>'],
+    ['a heading, and an empty place for the answers in the text', '<main><h1>Questions</h1><div id="answers"></div></main>'],
+    ['"Loading your questions…"', '<div class="page"><h1>Questions about lamps</h1><p>Loading your questions…</p></div>'],
+    ['only that scripts are missing', '<noscript>You need to enable JavaScript to run this app.</noscript><div id="app"></div>'],
+    ['a skeleton without words', '<main><div class="skeleton"><span class="bar"></span><span class="bar"></span></div></main>'],
+  ])('%s', (_, body) => {
+    expect(comesEmpty(shell(body))).toBe(true)
+    // without a script, nothing would come
+    expect(comesEmpty(shell(body, ''))).toBe(false)
+  })
+
+  test.each([
+    ['a page with its text', page(RETURNS)],
+    ['a short one', shell(`<main>${FEW}</main>`)],
+    ['a short one without "main"', shell(FEW)],
+    ['places for a chat, a window and for what counts visitors', shell(`${FEW}<div id="fb-root"></div><div id="chat-widget"></div><div id="modal-root"></div><cookie-consent></cookie-consent>`)],
+    ['an empty box after the text that says what is the text', shell(`<main>${FEW}</main><div id="recommendations"></div>`)],
+    ['boxes that only make room', shell(`${FEW}<div class="clearfix"></div><div class="spacer"></div>`)],
+    ['a place for a program beside a long text', shell(`<h1>Returns</h1><p>${'Send it back within thirty days. '.repeat(15)}</p><div id="app"></div>`)],
+    ['pictures and a form', shell(`<main>${FEW}<section><img src="/map.png"></section><section><form><input name="room"></form></section></main>`)],
+    ['the word "loading" in a sentence', shell('<h1>The ramp</h1><p>Loading a van takes ten minutes at our ramp.</p>')],
+  ])('never: %s', (_, html) => {
+    expect(comesEmpty(html)).toBe(false)
+  })
+})
+
+describe('what somebody has said about the pages of a site', () => {
+  test('an element is left out, also one that the page counts as text, and no other one', () => {
+    const html = page(`${RETURNS}<div class="advice">Buy a lamp.</div>`)
+    expect(readWebPage(html).markdown).toContain('Buy a lamp.')
+    const { markdown } = readWebPage(html, { leavesOut: 'nav, footer, .advice' })
+    expect(markdown).not.toContain('Buy a lamp.')
+    expect(markdown).toContain('| Germany | 5 |')
+    for (const alone of ['.advice', 'div']) expect(readWebPage(html, { leavesOut: alone }).markdown).not.toContain('Buy a lamp.')
+    // what does not say anything takes nothing away
+    for (const leavesOut of ['.nowhere', 'main >', '']) expect(readWebPage(html, { leavesOut }).markdown).toContain('Buy a lamp.')
+  })
+
+  test('a menu that is left out still leads to the other pages, and nobody leaves out what the page asks of programs', () => {
+    const html = `<!doctype html><html><head><title>A</title><meta name="robots" content="noindex"><link rel="canonical" href="/one"></head><body><nav><a href="/two">Two</a></nav><main>${RETURNS}</main></body></html>`
+    for (const leavesOut of ['nav', 'nav, meta, link', 'head, nav', 'meta[name="robots"]']) expect(readWebPage(html, { leavesOut })).toMatchObject({ links: expect.arrayContaining(['/two']), isClosed: true, canonical: '/one' })
+    expect(readWebPage(html, { leavesOut: 'nav' }).markdown).not.toContain('Two')
+  })
+
+  test('the whole page stays when somebody leaves out everything', () => {
+    for (const leavesOut of ['html', 'body', '*']) expect(() => readWebPage(page(RETURNS), { leavesOut })).not.toThrow()
+  })
+
+  test('an awaited element is there when it holds something', () => {
+    expect(readWebPage(page(RETURNS)).hasAwaited).toBeNull()
+    expect(readWebPage(page(RETURNS), { waitsFor: 'main table' }).hasAwaited).toBe(true)
+    expect(readWebPage(page(RETURNS), { waitsFor: 'main article' }).hasAwaited).toBe(false)
+    expect(readWebPage(page('<article></article>'), { waitsFor: 'main article' }).hasAwaited).toBe(false)
+    expect(readWebPage(page('<article><img src="/plan.png"></article>'), { waitsFor: 'main article' }).hasAwaited).toBe(true)
+  })
+
+  test('says what is a selector', () => {
+    for (const one of ['nav', '.cookie', '#content', 'main article', 'nav, footer, .cookie', '#content > .answer:not(.old)', '[data-part="text"]', 'main:has(h1)']) expect(isSelector(one)).toBe(true)
+    for (const one of ['', '  ', 'main >', '..', '<main>', 'main{', ':nothing(x)', 'a'.repeat(501)]) expect(isSelector(one)).toBe(false)
+  })
 })

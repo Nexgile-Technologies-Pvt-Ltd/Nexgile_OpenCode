@@ -12,23 +12,19 @@ import {
   type AreaActor, type AreaTx, countEventArrivals, endOldEventSecret, type EventArrivalToSee, type EventCounts, type EventOutcome, type EventSecretRow, forgetHiddenValues, getEventArrival, getEventMessage, holdArea, holdEventAddresses, holdSettings,
   listEventAddresses, listEventArrivals, listEventSecrets, listEventSecretTimes, listReleasesInUse, nextEventSecret, putEventSecret, type Store, type TriggerRow,
 } from '../store/index.ts'
-import { LEAST_SECRET_BYTES } from '../triggers/signature.ts'
 import { addressPartOf, followAreaAddress, isOwn, whyNotByEvent } from '../triggers/rows.ts'
-import { type AddressDoor, addressOf, type EventAnswer, type EventResultOfOne } from './door.ts'
-import { exampleOf, isBareSecret, type Message, needsCertificate, secretOfForm } from './forms.ts'
+import { type AddressDoor, addressOf, type EventAnswer, type EventResultOfOne, type NamedSecretOf } from './door.ts'
+import { exampleOf, isBareSecret, type Message, needsCertificate, secretOfForm, wrongSecret } from './forms.ts'
 import { isOwnAddress, keyOfAddress, placeOfAddress } from './key.ts'
 import { type KeptMessage, messageOf, openMessage } from './kept.ts'
 import { type MadeUpMessage, madeUpMessage } from './example.ts'
 import { type AddressProblem, type EventLook, lookAtMessage, problemsOfSetting } from './look.ts'
 import { readMessage, typeOfText } from './message.ts'
 import { readPlace } from './place.ts'
-import { type EventAddress, type EventAddresses, MOST_KEEP_DAYS, type Sign } from './setting.ts'
+import { type EventAddress, type EventAddresses, MOST_KEEP_DAYS, OLD_SECRET_MS, type Sign } from './setting.ts'
 
-/** The secret of before holds for so long after a new one is there, so that the other system can change without a hurry. */
-export const OLD_SECRET_MS = 24 * 3_600_000
 /** Of one address, that hold at the same time. */
 const MOST_SECRETS = 10
-const LONGEST_SECRET = 1_000
 const DAY_MS = 24 * 3_600_000
 
 export interface AddressDeskOptions {
@@ -40,6 +36,8 @@ export interface AddressDeskOptions {
   keys: RuntimeKeys
   /** Whether the settings file names a secret for the events of a start. */
   hasSecretInFile(areaId: string, trigger: string): boolean
+  /** As the door has it. */
+  namedSecret?: NamedSecretOf
 }
 
 /** `off`: the area says nothing about it, so it takes only what its package says. `no_secret`: it refuses everything until it has one. `gone`: no active release has its workflow any more. */
@@ -70,7 +68,7 @@ export interface AddressToSee {
   state: AddressState
   /** A value that every run of the workflow needs, and that nobody takes out of the message, for example since a new release. So every event is refused. */
   lacks: string | null
-  secret: { /** Who makes it. */ madeBy: 'here' | 'there' | 'none'; /** The newest first. */ all: SecretToSee[]; /** The settings file names one too. */ inFile: boolean }
+  secret: { /** Who makes it. */ madeBy: 'here' | 'there' | 'none'; /** The newest first. */ all: SecretToSee[]; /** The settings file names one too. */ inFile: boolean; /** The secret of the area that it uses in place of one of its own. */ named: string | null }
   /** Of the last 24 hours. */
   came: number
   failed: number
@@ -117,7 +115,7 @@ export type AddressActor = { kind: 'person' | 'access_key'; id: string }
 const nameOfActor = ({ kind, id }: AddressActor): string => (kind === 'person' ? id : `key:${id}`)
 export type SecretChange =
   | { kind: 'done'; /** It is said once. Null: whoever entered it knows it. */ secret: string | null; address: AddressToSee }
-  | { kind: 'not_there' | 'no_secret_here' | 'made_there' | 'too_many' | 'too_short' | 'too_long' | 'same' }
+  | { kind: 'not_there' | 'no_secret_here' | 'made_there' | 'named' | 'too_many' | 'too_short' | 'too_long' | 'same' }
 
 interface ActivePackage {
   pkg: AgentPackage | null
@@ -192,8 +190,8 @@ export class AddressDesk {
     return problemsOfSetting((await this.packages(areaId, from)).get(from)?.pkg ?? null, name, value)
   }
 
-  /** Brings what the settings of the area say to the door, as `ScheduleDesk.follow` does for the clock. */
-  async follow(areaId: string, wanted: EventAddresses, { number, leave = [] }: { number: number; leave?: readonly string[] }): Promise<number | null> {
+  /** Brings what the settings of the area say to the door, as `ScheduleDesk.follow` does for the clock. `keepsSecrets`: the part of the area rests, and its addresses come again as they were. */
+  async follow(areaId: string, wanted: EventAddresses, { number, leave = [], keepsSecrets = false }: { number: number; leave?: readonly string[]; keepsSecrets?: boolean }): Promise<number | null> {
     const { store, clock } = this.options
     return store.inArea(areaId, async (tx) => {
       const place = await holdSettings(tx)
@@ -202,7 +200,7 @@ export class AddressDesk {
       const rows = (await holdEventAddresses(tx, 'all')).filter(({ byArea }) => byArea !== null)
       const now = clock.now()
       let changed = 0
-      for (const row of rows) if (!Object.hasOwn(wanted, keyOfAddress(row.id)) && !leave.includes(keyOfAddress(row.id))) changed += Number(await followAreaAddress(tx, row, null, now))
+      for (const row of rows) if (!Object.hasOwn(wanted, keyOfAddress(row.id)) && !leave.includes(keyOfAddress(row.id))) changed += Number(await followAreaAddress(tx, row, null, now, { keepsSecrets }))
       for (const [name, value] of Object.entries(wanted)) changed += Number(await followAreaAddress(tx, placeOfAddress(name), value, now))
       return changed
     }, 'event_addresses.follow')
@@ -223,6 +221,7 @@ export class AddressDesk {
       const { sign } = held.address
       const madeBy = secretOfForm(sign)
       if (madeBy === 'none' || held.takesKey) return 'no_secret_here'
+      if (held.address.secret) return 'named'
       if (value === undefined && madeBy === 'there') return 'made_there'
       const wrong = value === undefined ? null : wrongSecret(value, sign)
       if (wrong) return wrong
@@ -239,6 +238,14 @@ export class AddressDesk {
     }, 'event_addresses.secret')
     if (typeof done === 'string') return { kind: done }
     return { kind: 'done', secret: done.secret, address: (await this.one(areaId, id))! }
+  }
+
+  /** The secret of its own that holds, for whoever makes a named one out of it. Null: there is none, or no address with this name. */
+  async ownSecret(areaId: string, name: string): Promise<{ value: string; by: string; at: Date } | null> {
+    const address = (await this.list(areaId)).find((one) => one.name === name)
+    if (!address) return null
+    const [newest] = await this.options.store.inArea(areaId, (tx) => listEventSecrets(tx, address.id, this.options.clock.now()), 'event_addresses.own_secret')
+    return newest && newest.goodUntil === null ? { value: this.opened(areaId, address.id, newest), by: newest.madeBy, at: newest.madeAt } : null
   }
 
   /** Only the newest secret holds from now on. */
@@ -319,8 +326,10 @@ export class AddressDesk {
       message = { headerOf: (name) => headers[name.toLowerCase()] ?? null, query: {}, bytes: Buffer.from(body), certificate: null }
     } else {
       const newest = secrets.find(({ goodUntil }) => goodUntil === null)
-      if (!newest) return 'no_secret'
-      const sent = exampleOf(sign, this.opened(areaId, id, newest), example, now)!
+      const { secret } = held.address
+      const value = secret ? await this.namedOne(areaId, id, secret.named) : newest ? this.opened(areaId, id, newest) : null
+      if (value === null) return 'no_secret'
+      const sent = exampleOf(sign, value, example, now)!
       ;({ headers } = sent)
       message = { headerOf: (name) => headers[name.toLowerCase()] ?? null, query: sent.query, bytes: Buffer.from(sent.body), certificate: null }
     }
@@ -332,6 +341,16 @@ export class AddressDesk {
   }
 
   // ------------------------------------------------------------------------------------------------------------------------------------------
+
+  /** Null: nobody can read it, and the operators have heard why. */
+  private async namedOne(areaId: string, id: string, secret: string): Promise<string | null> {
+    try {
+      return (await this.options.namedSecret?.(areaId, id, secret))?.[0] ?? null
+    } catch (error) {
+      if (error instanceof SecretUnreadable) return null
+      throw error
+    }
+  }
 
   private opened(areaId: string, id: string, { number, ciphertext, keyId }: EventSecretRow): string {
     return openSecret(this.options.keys, ['event_secret', areaId, id, String(number)], { ciphertext, keyId })
@@ -400,15 +419,8 @@ export function bodyOf(kept: KeptMessage): Json | undefined {
   return read.ok ? read.body : undefined
 }
 
-const HEX = /^[0-9a-f]+$/i
 /** Standard Webhooks and those that use its libraries want this form. For everybody else it is a text without signs that a form or a header would change. */
 const newSecret = (sign: Sign): string => (sign.form === 'standard' ? `whsec_${randomBytes(32).toString('base64')}` : randomBytes(32).toString('base64url'))
-function wrongSecret(value: string, sign: Sign): 'too_short' | 'too_long' | null {
-  if (value.length > LONGEST_SECRET) return 'too_long'
-  const bytes = value.startsWith('whsec_') && (sign.form === 'standard' || sign.form === 'gitlab') ? Buffer.from(value.slice('whsec_'.length), 'base64').byteLength : Buffer.byteLength(value, 'utf8')
-  return bytes < LEAST_SECRET_BYTES || (HEX.test(value) && new Set(value).size < 6) ? 'too_short' : null
-}
-
 function toSee(row: TriggerRow, active: ActivePackage | undefined, secrets: ReadonlyArray<Omit<EventSecretRow, 'ciphertext' | 'keyId'>>, { last, came, failed, lastSecret }: EventCounts, inFile: boolean): AddressToSee {
   const value = addressPartOf(row)
   const pkg = active?.pkg
@@ -417,12 +429,13 @@ function toSee(row: TriggerRow, active: ActivePackage | undefined, secrets: Read
   const madeBy = value ? secretOfForm(value.sign) : proof === 'access_key' ? 'none' : 'here'
   const title = value?.title ?? (typeof row.settings.title === 'string' ? row.settings.title : null)
   const input = value?.input
+  const named = value?.secret?.named ?? null
   return {
     lacks: (input && workflow?.input.required?.find((name) => !Object.hasOwn(input, name))) ?? null,
     id: row.id, name: keyOfAddress(row.id), title, isOwn: isOwn(row), value, proof, package: row.package, workflow: row.workflow,
     workflowTitle: workflow?.title ?? null, packageTitle: pkg?.manifest.title ?? null, version: active?.version ?? null,
-    state: row.goneAt ? 'gone' : madeBy !== 'none' && secrets.length === 0 && !inFile ? 'no_secret' : 'on',
-    secret: { madeBy, inFile, all: secrets.map(({ number, madeHere, madeAt, madeBy, goodUntil }) => ({ number, madeHere, madeAt, madeBy, goodUntil, isUsed: number === lastSecret })) },
+    state: row.goneAt ? 'gone' : madeBy !== 'none' && named === null && secrets.length === 0 && !inFile ? 'no_secret' : 'on',
+    secret: { madeBy, inFile, named, all: secrets.map(({ number, madeHere, madeAt, madeBy, goodUntil }) => ({ number, madeHere, madeAt, madeBy, goodUntil, isUsed: number === lastSecret })) },
     came, failed, last,
   }
 }

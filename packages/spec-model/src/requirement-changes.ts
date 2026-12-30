@@ -8,7 +8,8 @@
  * (`followSourceAnchors`), because an editor numbers a list anew.
  *
  * In a bug report every line with an ID (`C1`, `E2`, `U1`) is a requirement of its own, and in a feature every rule with
- * an ID (`REQ-CHK-029: …`). Other kinds of document have none. Pure and browser-safe.
+ * an ID (`REQ-CHK-029: …`); a requirement in full depth there has its story and its criteria, as in a change (DPH-1). Other
+ * kinds of document have none. Pure and browser-safe.
  */
 
 import { parseBugfix, parseRequirements } from './grammar/spec/requirements.ts';
@@ -19,7 +20,7 @@ import { followSourceAnchors, wordOverlap, wordsOf, type SourceAnchor } from './
 export interface RequirementItem {
   /** `3`, `REQ-CHK-003`; `E2` in a bug report. */
   id: string;
-  /** Empty in a bug report and in a feature: its line has no title. */
+  /** Empty in a bug report and for a feature's rule of one line: it has no title. */
   title: string;
   /** What the requirement says besides its title and its criteria (the user story, notes); the whole line where there is no title. */
   text: string;
@@ -71,7 +72,27 @@ export function requirementItemsOf(markdown: string, kind: string): RequirementI
   } else if (kind === 'bugfix') {
     for (const c of parseBugfix(markdown).criteria) if (!out.has(c.id)) out.set(c.id, { id: c.id, title: '', text: flat(c.text), criteria: [] });
   } else if (kind === 'feature') {
-    for (const r of rulesWithValues(markdown)) if (r.ref && !out.has(r.ref)) out.set(r.ref, { id: r.ref, title: '', text: flat(r.text), criteria: [] });
+    const rules = rulesWithValues(markdown);
+    const lines = markdown.split(/\r?\n/);
+    const seen = new Set<string>();
+    rules.forEach((r, i) => {
+      if (!r.ref || (r.kind !== 'criterion' && out.has(r.ref))) return;
+      if (r.kind === 'criterion') {
+        const own = rules[r.of!]?.ref;
+        // of the first requirement with its number, as on the page of a change
+        if (own && !seen.has(r.ref) && rules.findIndex((one) => one.ref === own) === r.of) out.get(own)?.criteria.push({ id: r.ref, text: flat(r.text) });
+        seen.add(r.ref);
+        return;
+      }
+      if (r.kind !== 'requirement') {
+        out.set(r.ref, { id: r.ref, title: '', text: flat(r.text), criteria: [] });
+        return;
+      }
+      const taken = new Set<number>([r.line]);
+      for (const c of rules) if (c.line > r.line && c.line < (r.blockEnd ?? r.endLine)) for (let n = c.line; n < c.endLine; n++) taken.add(n);
+      const rest = lines.slice(r.line, r.blockEnd ?? r.endLine).filter((_, n) => !taken.has(r.line + n));
+      out.set(r.ref, { id: r.ref, title: flat(r.text), text: flat(rest.join(' ')), criteria: [] });
+    });
   }
   return [...out.values()];
 }

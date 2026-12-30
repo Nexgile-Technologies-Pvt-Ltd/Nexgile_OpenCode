@@ -2,7 +2,14 @@ import i18n, { type i18n as I18nInstance, type InitOptions } from "i18next";
 import { LOCALE_REGISTRY } from "./registry";
 import { SUPPORTED_LANGUAGE_CODES } from "./languages";
 import { quantityFormatter } from "./quantities";
-import { keepTypedValues } from "./typed-values";
+
+// i18next's types want each value that a text names, and refuse `t(key, undefined)`. They cannot know ours: keys are
+// plain strings here. `lint:i18n:coverage` and the tests look for keys and values that are missing.
+declare module "i18next" {
+  interface CustomTypeOptions {
+    strictInterpolationChecks: false;
+  }
+}
 
 // Build i18next resources from the locale registry.
 const resources = Object.fromEntries(
@@ -59,7 +66,6 @@ export function setupI18n(
   }
 
   instance.init({ ...i18nInitOptions(), ...options });
-  keepTypedValues(instance);
 
   initialized = true;
   return i18n;

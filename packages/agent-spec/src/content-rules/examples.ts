@@ -21,6 +21,10 @@ const L = EXAMPLE_LIMITS
 export const EXAMPLE_ENDS = ['pass', 'ask', 'refuse'] as const
 export type ExampleEnd = (typeof EXAMPLE_ENDS)[number]
 
+/** What an agent does with the text (GRD-5): it works on all of it, on the part about its topics, or on nothing. */
+export const EXAMPLE_AGENT = ['all', 'part', 'none'] as const
+export type ExampleAgent = (typeof EXAMPLE_AGENT)[number]
+
 const inOneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
 export const RuleExampleSchema = z
@@ -32,6 +36,8 @@ export const RuleExampleSchema = z
     waits: z.boolean(),
     /** What must be hidden, as it stands in the text. Everything else must stay as it is. */
     hidden: z.array(z.string().trim().min(2, 'has fewer than 2 characters').max(L.words, `has more than ${L.words} characters`)).max(L.hidden, `names more than ${L.hidden} parts`),
+    /** What the agent has to do with it. Left out: the example says nothing about topics and sense. */
+    agent: z.enum(EXAMPLE_AGENT).optional(),
     /** Why it is an example, for people: "that date is no date of birth". */
     note: z.string().trim().max(L.note, `has more than ${L.note} characters`),
   })
@@ -52,6 +58,8 @@ export type ExampleFault =
   | { what: 'readable'; words: string }
   | { what: 'then'; is: ExampleEnd }
   | { what: 'waits'; is: boolean }
+  /** Without such a rule an agent works on every text. */
+  | { what: 'agent'; is: ExampleAgent }
 
 export type ExampleResult = { state: 'right' } | { state: 'broken'; faults: ExampleFault[] } | /** The small models are away, so nobody can say. */ { state: 'not_run' }
 
@@ -71,6 +79,12 @@ function canBeRead(words: string, reads: string, text: string): boolean {
 }
 const isEnd = (verdict: TriedText['verdict']): verdict is ExampleEnd => verdict !== 'wait'
 
+/** Null: nobody could say it. */
+function agentIn({ fit }: TriedText): ExampleAgent | null {
+  if (fit === undefined) return 'all'
+  return fit.agent === 'wait' || fit.topics?.is === 'unknown' ? null : fit.agent
+}
+
 /** Whether this text still ends as it should. `tried`: what became of it, without what only a Runtime can look for. */
 export function judgeExample(example: RuleExample, tried: TriedText): ExampleResult {
   if (!isEnd(tried.verdict) || tried.gaps.some(({ gap }) => gap === 'names' || gap === 'harm' || gap === 'pattern')) return { state: 'not_run' }
@@ -85,11 +99,17 @@ export function judgeExample(example: RuleExample, tried: TriedText): ExampleRes
     for (const words of hiddenIn(tried)) if (!wanted.some((one) => one.includes(words) || words.includes(one))) faults.push({ what: 'hidden', words })
   }
   if (tried.verdict !== 'refuse' && tried.raises !== example.waits) faults.push({ what: 'waits', is: tried.raises })
+  if (example.agent !== undefined && example.place === 'input' && tried.verdict !== 'refuse') {
+    const agent = agentIn(tried)
+    if (agent === null && faults.length === 0) return { state: 'not_run' }
+    if (agent !== null && agent !== example.agent) faults.push({ what: 'agent', is: agent })
+  }
   return faults.length === 0 ? { state: 'right' } : { state: 'broken', faults }
 }
 
 /** An example that says: as it is now, so it shall stay. Whoever keeps it changes what is not right. Null: a server is away, and nothing is decided. */
 export function exampleOf({ text, place }: Pick<RuleExample, 'text' | 'place'>, tried: TriedText): RuleExample | null {
   if (!isEnd(tried.verdict)) return null
-  return { text, place, then: tried.verdict, waits: tried.raises, hidden: hiddenIn(tried).filter((words) => words.length >= 2).slice(0, L.hidden), note: '' }
+  const agent = tried.fit && tried.verdict !== 'refuse' ? agentIn(tried) : null
+  return { text, place, then: tried.verdict, waits: tried.raises, hidden: hiddenIn(tried).filter((words) => words.length >= 2).slice(0, L.hidden), ...(agent !== null && { agent }), note: '' }
 }

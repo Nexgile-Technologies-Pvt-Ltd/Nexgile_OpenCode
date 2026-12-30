@@ -491,6 +491,53 @@ def test_a_value_that_is_kept() -> None:
     assert "is a list of what kept(...) gave" in says(lambda: keeping(lambda w: None, "last-letter"))  # type: ignore[arg-type]
 
 
+def test_a_document_that_is_kept_in_a_knowledge_base() -> None:
+    solutions = connection("solutions", "knowledge", base="solutions", access="itself")
+
+    def keeping(describe: Callable[[Steps], None]) -> list[dict[str, Any]]:
+        fields = {"id": data.text(), "paper": data.file(), "topics": data.list(data.object({"id": data.text(), "words": data.text()}))}
+        given = workflow("work", time_zone="UTC", case_key="${input.id}", input=fields, deadline="1d")
+        return cast(list[dict[str, Any]], given(describe).value["steps"])
+
+    def describe(w: Steps) -> None:
+        one = w.keep_in_knowledge("one", solutions, key=w.input.id, file=w.input.paper, fields={"of": w.input.id}, readers=[role("legal")])
+        w.keep_in_knowledge(
+            "each",
+            solutions,
+            items=w.input.topics,
+            key=lambda c: f"{c.item.id}-{c.index}",
+            text=lambda c: c.item.words,
+            fields=lambda c: {"of": c.item.id, "before": one.output.key},
+            deadline=timedelta(days=2),
+        )
+        w.keep_in_knowledge("there", solutions, key="a", look=True)
+        w.keep_in_knowledge("out", solutions, items="${input.topics}", key="${item.id}", take_out=True, then="go_on")
+
+    one, each, there, out = keeping(describe)
+    assert one == {
+        "id": "one",
+        "title": "One",
+        "kind": "keep-in-knowledge",
+        "connection": "solutions",
+        "key": "${input.id}",
+        "file": "${input.paper}",
+        "fields": {"of": "${input.id}"},
+        "readers": ["role:legal"],
+    }
+    assert each["items"] == "${input.topics}"
+    assert (each["key"], each["text"], each["deadline"]) == ("${item.id}-${index}", "${item.words}", "2d")
+    assert each["fields"] == {"of": "${item.id}", "before": "${steps.one.output.key}"}
+    assert (there["key"], there["look"]) == ("a", True)
+    assert (out["key"], out["take_out"], out["then"]) == ("${item.id}", True, "go_on")
+
+    nothing = says(lambda: keeping(lambda w: _no(w.keep_in_knowledge("a", solutions, key="a"))))
+    assert "`file`, `text`, `look` or `take_out`. None is there." in nothing
+    both = says(lambda: keeping(lambda w: _no(w.keep_in_knowledge("a", solutions, key="a", text="b", look=True))))
+    assert "Here are `text` and `look`." in both
+    no_list = says(lambda: keeping(lambda w: _no(w.keep_in_knowledge("a", solutions, key=lambda c: c.item, look=True))))
+    assert "`items` names no list: items=w.input.topics." in no_list
+
+
 def _no(step: object) -> None:
     """A step whose result nobody needs, in a function of one line."""
 
@@ -1225,4 +1272,52 @@ def test_a_step_on_a_computer() -> None:
     )
     assert says(lambda: steps_of(lambda w: wrong(w, ask=role("head")))).startswith(
         '`ask` of the step "look" says who sees the page and says yes:'
+    )
+
+
+def test_a_step_at_a_workbench() -> None:
+    cost = money("0.05", "EUR")
+
+    def plain(w: Steps) -> None:
+        done = w.workbench("mend", "clerk", goal="Mend it.", workbench=computing.workbench("general", keep="1d"), budget=cost, timeout="5m")
+        w.end("done", when=done.output.result.count > 1)
+
+    written, ended = steps_of(plain)
+    assert (written["kind"], written["agent"], written["goal"], written["workbench"], written["timeout"]) == (
+        "workbench", "clerk", "Mend it.", {"image": "general", "keep": "1d"}, "5m",
+    )  # fmt: skip
+    assert ended["when"] == "${steps.mend.output.result.count} > 1"
+    assert not {"with", "on_failure"} & set(written)
+
+    whole = computing.workbench(
+        "python", keep=timedelta(days=14), network=connection("computers", "web", access="itself"), sites=["files.example.test"],
+        packages={"pypi": ["pandas"], "maven": ["org.shop:*"]}, commands=20, command_seconds=30, processors=2, memory_mb=1024, disk_mb=512,
+        ask=computing.asked(role("head"), "4h", stand_in=role("boss"), give_up="1d"),
+    )  # fmt: skip
+
+    def all_of_it(w: Steps) -> None:
+        w.workbench(
+            "mend", "clerk", {"article": w.input.id}, goal="Mend it.", workbench=whole, budget=cost, budget_tokens=500, timeout="5m",
+            on_failure="continue",
+        )  # fmt: skip
+
+    (written,) = steps_of(all_of_it)
+    assert written["workbench"] == {
+        "image": "python",
+        "network": {"connection": "computers", "sites": ["files.example.test"], "packages": {"pypi": ["pandas"], "maven": ["org.shop:*"]}},
+        "commands": 20, "command_seconds": 30, "processors": 2, "memory_mb": 1024, "disk_mb": 512, "keep": "14d",
+        "ask": {"to": "role:head", "deadline": "4h", "stand_in": "role:boss", "give_up": "1d"},
+    }  # fmt: skip
+    assert (written["with"], written["on_failure"], written["budget"]["tokens"]) == ({"article": "${input.id}"}, "continue", 500)
+
+    def wrong(w: Steps) -> None:
+        w.workbench("mend", "clerk", goal="Mend it.", workbench=cast(Any, "python"), budget=cost, timeout="5m")
+
+    assert says(lambda: steps_of(wrong)).startswith('`workbench` of the step "mend" says what the computer is like:')
+    assert says(lambda: computing.workbench("python", keep="1d", ask=cast(Any, role("head")))).startswith("`ask` of a workbench says who")
+    assert says(lambda: computing.workbench("python", keep="1d", sites=["files.example.test"])).startswith(
+        "`network` of a workbench is missing:"
+    )
+    assert says(lambda: computing.workbench("python", keep="1d", packages={"npm": ["prettier"]})).startswith(
+        "`network` of a workbench is missing:"
     )

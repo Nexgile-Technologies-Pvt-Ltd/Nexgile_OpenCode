@@ -1023,7 +1023,7 @@ test('Docusign as a program: it makes the key itself, and the connection works a
   await remove(page, 'contracts')
 })
 
-/** The systems for issues, pages and tasks: what the form of each asks for beside its key, and what an agent reads there. */
+/** The systems for issues, pages and tasks, and those for a visit: what the form of each asks for beside its key, and what an agent reads there. */
 const WORK: Array<{ app: string; key: string; fields?(systems: Systems['work']): Record<string, string>; read: [action: string, input: object] }> = [
   { app: 'jira', key: 'API token of a service account', fields: ({ atlassian }) => ({ 'Cloud ID of your site': atlassian, 'Name in the address of your Jira': 'acme' }), read: ['find-issues', { project: ['PAY'] }] },
   { app: 'jira-data-center', key: 'Personal access token', fields: ({ jiraHost }) => ({ 'Address of your Jira': jiraHost }), read: ['find-issues', { project: ['PAY'] }] },
@@ -1035,6 +1035,8 @@ const WORK: Array<{ app: string; key: string; fields?(systems: Systems['work']):
   { app: 'trello', key: 'Token of your Trello app', fields: ({ trello }) => ({ 'API key of your Trello app': trello }), read: ['find-cards', { board: 'Website' }] },
   { app: 'clickup', key: 'Personal API token', fields: ({ clickup }) => ({ 'Number of your workspace': clickup }), read: ['find-tasks', { list: 'Shop' }] },
   { app: 'notion', key: 'Token of a connection', read: ['find-pages', { words: 'Handbook' }] },
+  { app: 'google-maps', key: 'API key', fields: () => ({ 'Google Cloud project': 'acme-maps-2027' }), read: ['find-address', { address: 'Domkloster 4, 50667 Köln' }] },
+  { app: 'apollo', key: 'API key', read: ['find-saved-companies', { name: 'Northwind' }] },
 ]
 for (const { app, key, fields, read: [action, input] } of WORK) {
   test(`${app}: the form asks for what the system needs, the test names the account, and an agent reads there`, async ({ context, bench }) => {
@@ -1084,6 +1086,96 @@ for (const { app, key, fields, read: [action, input] } of WORK) {
     await remove(page, `work-${app}`)
   })
 }
+
+test('where agents may write at GitHub stands in the form at once, and one list of repositories holds for all actions, also for those that are allowed later', async ({ context, bench }) => {
+  const { page, systems: { work }, get } = await open(bench, context, 'tinworks', 'connections/new-connection?kind=app&app=github')
+  const form = main(page)
+  await settled(page)
+  await field(page, 'Name of the connection').fill('held')
+  await form.getByRole('radio', { name: 'Key', exact: true }).check()
+  await form.getByLabel(/^Fine-grained personal access token/).first().fill(work.keys.github!)
+  await expect(form.getByLabel(/^Branches in which agents may write/)).toHaveAccessibleDescription(/The main branch counts only with its whole name.*For example: agent\/ docs\//)
+  await form.getByLabel(/^Branches in which agents may write/).fill('agent/ docs/')
+  await form.getByText('More, which few need').click()
+  await field(page, 'Address of a made-up copy').fill(work.url)
+  await form.getByRole('checkbox', { name: 'Tests of packages and drafts may use it too' }).check()
+  await form.getByRole('radio', { name: 'Only what is ticked' }).check()
+  const actions = form.getByRole('group', { name: /^Actions/ })
+  await actions.getByRole('checkbox', { name: 'Make a commit with several files' }).uncheck()
+  await form.getByText('Hold more fields to a list').click()
+  const all = form.getByLabel(/^Only these for “repo”, in all \d+ actions that have it$/)
+  await all.fill('acme/shop\nacme/tools')
+  await expectAccessible(page)
+  for (const width of [390, 320, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    await nothingIsCut(page)
+  }
+  await actions.getByRole('checkbox', { name: 'Make a commit with several files' }).check()
+  // five branches with one list, and then each one has its own
+  await form.getByRole('button', { name: '“branch”: a list for each action by itself' }).click()
+  await expect(form.getByLabel('“Write a file”: only these for “branch”')).toBeFocused()
+  await form.getByLabel('“Write a file”: only these for “branch”').fill('docs/start')
+  await expect(form.getByLabel('“Make a branch”: only these for “branch”')).toHaveValue('')
+  await confirm(page, 'Connect it')
+  await expect(heading(page, 'held')).toBeVisible()
+  const { settings } = (await get('connections/held')) as { settings: { fields: object; only: Record<string, Record<string, string[]>> } }
+  expect(settings.fields).toEqual({ branches: 'agent/ docs/' })
+  expect(settings.only['make-commit']).toEqual({ repo: ['acme/shop', 'acme/tools'] })
+  expect(settings.only['write-file']).toEqual({ repo: ['acme/shop', 'acme/tools'], branch: ['docs/start'] })
+  expect(Object.values(settings.only).filter(({ repo }) => repo?.length === 2).length).toBeGreaterThan(40)
+  // whoever opens it again sees one list again, and what holds is not hidden
+  await expect(form.getByLabel(/^Only these for “repo”, in all \d+ actions that have it$/)).toHaveValue('acme/shop\nacme/tools')
+  await expect(form.getByLabel('“Write a file”: only these for “branch”')).toHaveValue('docs/start')
+  await expect(form.getByLabel('“Make a branch”: only these for “branch”')).toBeHidden()
+})
+
+test('what waits for the yes of a person can go out without one, action by action, and a second administrator agrees to each one more', async ({ context, bench }) => {
+  const { page, systems: { work }, get } = await open(bench, context, 'tinworks', 'connections/new-connection?kind=app&app=github')
+  const form = main(page)
+  await settled(page)
+  const free = form.getByRole('group', { name: /^Without asking a person first/ })
+  await expect(free).toHaveAccessibleDescription(/wait for the yes of a person/)
+  // nothing is let go by itself
+  for (const box of await free.getByRole('checkbox').all()) await expect(box).not.toBeChecked()
+  await field(page, 'Name of the connection').fill('code')
+  const byKey = form.getByRole('radio', { name: 'Key', exact: true })
+  if (await byKey.count()) await byKey.check()
+  await form.getByLabel(/^Fine-grained personal access token/).first().fill(work.keys.github!)
+  await form.getByText('More, which few need').click()
+  await field(page, 'Address of a made-up copy').fill(work.url)
+  await form.getByRole('checkbox', { name: 'Tests of packages and drafts may use it too' }).check()
+  await free.getByRole('checkbox', { name: 'Publish a release' }).check()
+  await free.getByRole('checkbox', { name: 'Delete a draft of a release' }).check()
+  // what nobody may do needs no yes
+  await form.getByRole('radio', { name: 'Only what is ticked' }).check()
+  await form.getByRole('group', { name: /^Actions/ }).getByRole('checkbox', { name: 'Delete a draft of a release' }).uncheck()
+  await expect(free.getByRole('checkbox', { name: 'Delete a draft of a release' })).toHaveCount(0)
+  await expect(free.getByRole('checkbox', { name: 'Publish a release' })).toBeChecked()
+  await form.getByRole('radio', { name: 'Everything that the system offers here' }).check()
+  await expectAccessible(page)
+  for (const width of [390, 320, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    await nothingIsCut(page)
+  }
+  await confirm(page, 'Connect it')
+  await expect(heading(page, 'code')).toBeVisible()
+  const saved = async () => ((await get('connections/code')) as { settings: { asks_nobody?: string[] } }).settings.asks_nobody
+  expect(await saved()).toEqual(['publish-release'])
+  // one less needs nobody, one more a second administrator
+  const second = dialog(page).getByText('Something would go out that waits for the yes of a person now, so another administrator has to agree first.')
+  await free.getByRole('checkbox', { name: 'Publish a release' }).uncheck()
+  await button(page, 'Save').click()
+  await expect(dialog(page)).toBeVisible()
+  await expect(second).toHaveCount(0)
+  await dialog(page).getByRole('button', { name: 'Go back' }).click()
+  await free.getByRole('checkbox', { name: 'Delete a draft of a release' }).check()
+  await button(page, 'Save').click()
+  await expect(second).toBeVisible()
+  await dialog(page).getByRole('button', { name: 'Go back' }).click()
+  await confirm(page, 'Save')
+  await expect(main(page)).toContainText('Wait for another administrator: code')
+  expect(await saved()).toEqual(['publish-release'])
+})
 
 test('Microsoft 365 tells of a new mail by itself: the page makes the secret, the Runtime gives it to Microsoft, and the page of the starts says so', async ({ context, bench }) => {
   const { page, route, systems: { microsoft }, get } = await open(bench, context, 'coppersmith', 'connections/new-connection?kind=app&app=microsoft-365', { roles: ['administrator', 'operator'] })

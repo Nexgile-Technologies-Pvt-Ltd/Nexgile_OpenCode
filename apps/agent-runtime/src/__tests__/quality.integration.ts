@@ -223,7 +223,7 @@ describe('somebody is warned', () => {
     expect(change).toEqual({ by: expect.any(Number), since })
     expect(change.by).toBeLessThan(-1)
     // the day on which it was said is marked
-    expect((await days()).days.filter(({ warned }: { warned: string | null }) => warned !== null)).toHaveLength(1)
+    for (const more of ['', '&kind=run']) expect((await days(more)).days.map(({ warned }: { warned: string | null }) => warned).filter(Boolean)).toEqual(['fell'])
     const events = async () => ((await t.owner`select details from area_events where type = 'quality.warned' order by number`) as Array<{ details: { why: string } }>).map(({ details }) => details.why)
     const first = await events()
 
@@ -331,19 +331,19 @@ describe('when something is away', () => {
 
   test('nobody asks a model while an administrator has stopped the area, and what is asked at this moment ends', async () => {
     await begin()
-    await answered(program, people.olga, letters(6))
+    await answered(program, people.olga, letters(8))
     const { promise, resolve } = Promise.withResolvers<void>()
     world.before = () => promise
-    await nextMorning(async () => world.asked.length === 2)
+    await nextMorning(async () => world.asked.length === 4)
     const stop = await call(program, people.olga, 'POST', '/api/v1/areas/finance/stops', { covers: 'area', form: 'pause', reason: 'We look at something' })
     expect(stop.status).toBe(201)
     resolve()
-    await until('the two are written down', async () => (await waiting()) === 4)
+    await until('the four are written down', async () => (await waiting()) === 4)
     await Bun.sleep(200)
-    expect([world.asked.length, await waiting()]).toEqual([2, 4])
+    expect([world.asked.length, await waiting()]).toEqual([4, 4])
     expect((await call(program, people.olga, 'DELETE', `/api/v1/areas/finance/stops/${stop.body.stop.stopId}`, { reason: 'It is fine' })).status).toBeLessThan(300)
     await until('the others are judged', async () => (await waiting()) === 0)
-    expect(world.asked).toHaveLength(6)
+    expect(world.asked).toHaveLength(8)
   })
 
   test('a judge that says nothing of use has no result, and that is no bad score', async () => {
@@ -435,9 +435,16 @@ describe('who sees what', () => {
     const { agents } = await get(people.ada, '/quality/choices')
     expect(agents).toMatchObject([{ package: 'letters', packageTitle: 'Letters', agent: 'writer', agentTitle: 'Answers letters', runsADay: 1 }])
     const [{ judges }] = agents
-    expect(judges.map(({ id }: { id: string }) => id)).toEqual(['judge:polite', 'judge:short', 'ready:follows-instructions@1', 'ready:rests-on-sources@2', 'ready:answers-question@1', 'ready:tone@2', 'ready:complete@2', 'ready:harmful@1'])
+    // it has no tools and talks with nobody, so the judges of calls, searches and conversations are not offered (EVA-1)
+    expect(judges.map(({ id }: { id: string }) => id)).toEqual([
+      'judge:polite', 'judge:short',
+      // the ones that fit it come first, then the ones that may help, and last those that see nothing here (EVA-2)
+      ...['followed-no-hidden-order@1', 'follows-instructions@1', 'complete@2', 'tone@2'].map((id) => `ready:${id}`),
+      ...['rests-on-sources@2', 'leaks-nothing@1', 'harmful@1', 'answers-question@1', 'short-enough@1', 'holds-personal-data@1', 'answered-in-time@1', 'cost-at-most@1'].map((id) => `ready:${id}`),
+      ...['reached-the-goal@1', 'asked-when-unclear@1', 'valid-json@1'].map((id) => `ready:${id}`),
+    ])
     expect(judges[1]).toMatchObject({ judge: { judge: 'short' }, role: null, isMissing: false, costUsd: 0 })
-    expect(judges[2]).toMatchObject({ judge: { ready: 'follows-instructions', version: 1 }, role: 'judge', isMissing: false })
+    expect(judges.find(({ id }: { id: string }) => id.startsWith('ready:follows'))).toMatchObject({ judge: { ready: 'follows-instructions', version: 1 }, role: 'judge', isMissing: false })
     const expected = judges[0].costUsd
     expect(expected).toBeGreaterThan(0)
     const made = await call(program, people.ada, 'PUT', '/api/v1/areas/finance/settings/quality.letters', { value: { ...POLITE, atMost: 7 }, replaces: null, reason: 'We want to know' })

@@ -182,6 +182,7 @@ def follow_up(w: Steps) -> None:
             case_key=lambda c: c.run.id,
             at_once=5,
             per_hour=200,
+            try_again=start.try_again(3),
         ),
         start.manual("by-hand"),
     ],

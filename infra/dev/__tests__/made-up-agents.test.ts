@@ -98,6 +98,14 @@ describe('the reader of letters', () => {
   })
 })
 
+test('whoever sorts letters says what each one is about, in English and in German', () => {
+  const sort = (letter: string, role = 'choose the topic that fits best') => playMadeUpAgents({ messages: [{ role: 'system', content: `Read the letter and ${role}.` }, { role: 'user', content: data({ letter }) }], tools: [] })
+  expect(said(sort('The lamp arrived broken. I want my money back.'))).toEqual({ topic: 'refund' })
+  expect(said(sort('Wo bleibt mein Paket?'))).toEqual({ topic: 'delivery' })
+  expect(said(sort('Do you have it in green?'))).toEqual({ topic: 'other' })
+  expect(sort('It is broken.', 'answer it')).toBeUndefined()
+})
+
 describe('the dispatcher, who asks the agent of a freight company', () => {
   const parcels = tools('ask-freight', 'move-delivery')
   const QUESTION = { question: 'Where is my parcel?', number: '88213' }

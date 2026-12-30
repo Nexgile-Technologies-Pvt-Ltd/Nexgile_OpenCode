@@ -51,7 +51,7 @@ const machines = trialMachinesFor(config, config.trials!, createLogger({ env: 't
 
 describe('a machine of a trial on Fly.io', () => {
   const secret = JSON.stringify({ door: 'd'.repeat(40), models: 'm'.repeat(40), code: 'made-up-code' })
-  const machine = { orgId: Bun.randomUUIDv7(), trialId: Bun.randomUUIDv7(), machineId: Bun.randomUUIDv7(), secret, env: machineEnv({ config: config.trials!, nexgileEnv: 'test', studioAddress: STUDIO }, { label: 'a'.repeat(20) }) }
+  const machine = { orgId: Bun.randomUUIDv7(), spaceId: Bun.randomUUIDv7(), machineId: Bun.randomUUIDv7(), secret, env: machineEnv({ config: config.trials!, nexgileEnv: 'test', studioAddress: STUDIO }, { label: 'a'.repeat(20) }) }
   const ref = machines.refOf(machine.machineId)
 
   test('it is made with its volume and its gateway, and starts the program of the image as the user of the image', async () => {
@@ -72,15 +72,17 @@ describe('a machine of a trial on Fly.io', () => {
     expect(fly.calls.filter(({ method, path }) => method === 'POST' && path === '/volumes').map(({ body }) => body)).toEqual([expect.objectContaining({ encrypted: true, auto_backup_enabled: false })])
   })
 
-  test('nothing but the platform itself is reached without the gateway: Studio is not', () => {
+  test('nothing is reached without the gateway, neither Studio nor the inside of the platform, which alone may call it', () => {
     const { env = {}, files = [] } = fly.machineNamed(MACHINES, ref)!.config
     expect(env.NEXGILE_TRIAL_STUDIO).toBe(STUDIO)
     expect(env.NO_PROXY).toBe(INSIDE)
     expect(env.HTTPS_PROXY).toEndWith(`:${dockerEgress.GATEWAY_PORT}`)
-    // the firewall in the machine names the addresses: the gateway's and the platform's
+    // the firewall in the machine names the addresses
     const firewall = Buffer.from(files.find(({ guest_path }) => guest_path === `${FLY_DIR}/firewall.nft`)!.raw_value!, 'base64').toString()
     const out = firewall.slice(firewall.indexOf('chain output'))
-    expect([...new Set([...out.matchAll(/ip6? daddr \{?\s*([0-9a-f:.]+)/g)].map(([, address]) => address!))].sort()).toEqual([fly.machineNamed(GATEWAYS, `${ref}-egress`)!.private_ip, INSIDE_ADDRESS].sort())
+    expect([...new Set([...out.matchAll(/ip6? daddr \{?\s*([0-9a-f:.]+)/g)].map(([, address]) => address!))]).toEqual([fly.machineNamed(GATEWAYS, `${ref}-egress`)!.private_ip])
+    const into = firewall.slice(firewall.indexOf('chain input'), firewall.indexOf('chain output'))
+    expect([...into.matchAll(/ip6? saddr ([0-9a-f:.]+) tcp/g)].map(([, address]) => address)).toEqual([INSIDE_ADDRESS])
   })
 
   test('the gateway lets it out to Studio, and to nobody else', () => {
@@ -94,16 +96,16 @@ describe('a machine of a trial on Fly.io', () => {
   })
 
   test('at the end nothing of it is left there', async () => {
-    expect((await machines.list()).map(({ trialId }) => trialId)).toEqual([machine.trialId])
+    expect((await machines.list()).map(({ spaceId }) => spaceId)).toEqual([machine.spaceId])
     await machines.stop(ref, 1)
     await machines.remove(ref)
-    await machines.removeSpace(machine.trialId)
+    await machines.removeSpace(machine.spaceId)
     expect(await machines.list()).toEqual([])
     expect([...fly.machines.values()].filter(({ state }) => state !== 'destroyed')).toEqual([])
     expect([...fly.volumes.values()].filter(({ state }) => state !== 'destroyed')).toEqual([])
     // once more is not wrong
     await machines.remove(ref)
-    expect(await machines.removeSpace(machine.trialId)).toBe(0)
+    expect(await machines.removeSpace(machine.spaceId)).toBe(0)
     for (const one of ['d'.repeat(40), 'made-up-key-of-the-models']) expect(lines.join('\n')).not.toContain(one)
   })
 })

@@ -2,7 +2,7 @@
 
 An event of another system starts a workflow at [an address of its own](starts.md#an-event-of-another-system). Without this part, the sender has to sign as Standard Webhooks has it, the secret stands in the settings file, and nobody but the operators' list of problems says what came. With this part, an administrator says on a page how the other system signs, makes and renews the secret, and chooses which value of the message becomes which value of the run. Everybody who looks after the area sees what arrived and what was answered.
 
-This part is off until the settings file names it for an area:
+This part is off until an administrator [turns it on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or the settings file names it for an area:
 
 ```yaml
 areas:

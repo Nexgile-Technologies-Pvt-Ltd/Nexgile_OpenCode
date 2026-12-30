@@ -262,6 +262,22 @@ into a problem, they are the person's.
 - **A helper's call is refused**: `mcp_tool_calls_total{outcome="forbidden"}` counts what its token may not call. That is the
   design: the token (`oauth_tokens.agent_chat_helper`) gets only what reads.
 
+### Longer work
+
+TIM-1, with `specs.full_depth`: a request to write goes on over several parts of one answer (docs/specs/ask-the-agent.md, "Longer work"). The answer stays
+`streaming` until the last part ended; `spec_agent_chat_messages.work` says which part runs, until when it may go on, and what it cost.
+
+- **How many end with nothing**: `specs_agent_chat_writing_total{outcome="nothing"}` against `outcome="written"`. For why, as the organisation:
+  `select work->>'endedWhy' as why, count(*), round(avg((work->>'part')::int), 1) as parts from spec_agent_chat_messages where work is not null and finished_at > now() - interval '1 day' group by 1;`
+- **It stops for `cost` or `day`**: the numbers of the organisation under Settings, AI ("One request to write", "Specs and Studio in a day"), else
+  `SPECS_AGENT_CHAT_REQUEST_MAX_COST_USD` and `SPECS_AGENT_ORG_DAILY_COST_USD`. A part takes at most a third of what is left of the day, so ten at once all get one.
+- **It stops for `failed`**: five waits in a row (15 s to 4 min) without an answer of the model or the workspace. Look at both as for any failed answer.
+- **It stands still**: the server that holds an answer writes `work_beat_at` every 15 seconds. The job `agent_chat.watchdog` looks every 45 seconds; after 75
+  seconds without a word it starts the next part (`errorCode` `lost` in the log). An answer that stands still for more than three minutes means that the
+  jobs do not run, or that it waits in line for a workspace.
+- **Nobody was told of the end**: the job `agent_chat.work_ended` runs 20 seconds after the end (60 after short work), and tells nobody who read the chat since.
+- **Stop all of it**: `kill specs.full_depth`, or `specs.agent_chat` for the whole of Ask the agent. Work that goes on ends with its part.
+
 ### Going on in a new chat
 
 A chat that goes on from another one (LIV-6) has `continued_from`, and begins with a question and an answer with `is_summary`: the

@@ -1,0 +1,3 @@
+models:
+  main:
+    description: Talks with people, and says what is to be shown.

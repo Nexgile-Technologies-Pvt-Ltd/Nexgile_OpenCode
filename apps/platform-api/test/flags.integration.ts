@@ -9,7 +9,7 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { SQL } from 'bun'
-import { FLAG_KEYS, STUDIO_GAPS_GROUPS } from '@nexgile/platform-client'
+import { FLAG_KEYS, STUDIO_GAPS_GROUPS, TRY_PLACES, tryPlaceKey } from '@nexgile/platform-client'
 import { runAdmin } from '../src/admin/cli.ts'
 import { createAuditSink } from '../src/audit/sink.ts'
 import { addAllowlistEntry, joinWaitlist } from '../src/beta/allowlist.ts'
@@ -76,7 +76,8 @@ describe('the flag routes', () => {
     expect(own.status).toBe(200)
     expect(own.headers.get('cache-control')).toBe('no-store')
     expect(Object.keys(own.body)).toEqual(['flags'])
-    expect(Object.keys(own.body.flags)).toEqual([...FLAG_KEYS])
+    // SWI-2: and one for each system behind the switch of a connection
+    expect(Object.keys(own.body.flags)).toEqual([...FLAG_KEYS, ...TRY_PLACES.map(tryPlaceKey)])
     expect(Object.values(own.body.flags).every((v) => typeof v === 'boolean')).toBe(true)
     expect(own.body.flags['cloud.terminal']).toBe(true)
     const session = await app.call(ctx.members.A.viewer, 'GET', '/api/v1/me')
@@ -226,8 +227,8 @@ describe('kill switches inside the runner and the runner start', () => {
       const ms = await within(30_000, async () => (await disabledFeaturesFor(ctx.orgA.id, crypto.randomUUID(), log.logger))?.includes('cloud.terminal') === true)
       console.log(`[ops-16] cloud.terminal denied for A: in A's heartbeat disabledFeatures after ${ms} ms (${Date.now() - at} ms with the change)`)
       // the rollout flags that are off by default (the beta allow-list, RPO-9's Git through a relay, ACC-5's Nexgile's model, SRC-4.2's places, DRD-14's recordings, SRC-13's emails and threads, KNW-6's meetings, LIB-4's given projects) are off for both
-      expect(await disabledFeaturesFor(ctx.orgA.id, crypto.randomUUID(), log.logger)).toEqual(['cloud.beta_allowlist', 'cloud.git_relay', 'cloud.terminal', 'specs.arriving_meetings', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'studio.enabled', 'studio.given_projects', ...STUDIO_GAPS_GROUPS.map((group) => `studio.gaps.${group}`)].sort())
-      expect(await disabledFeaturesFor(ctx.orgB.id, crypto.randomUUID(), log.logger)).toEqual(['cloud.beta_allowlist', 'cloud.git_relay', 'specs.arriving_meetings', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'studio.enabled', 'studio.given_projects', ...STUDIO_GAPS_GROUPS.map((group) => `studio.gaps.${group}`)].sort())
+      expect(await disabledFeaturesFor(ctx.orgA.id, crypto.randomUUID(), log.logger)).toEqual(['cloud.beta_allowlist', 'cloud.git_relay', 'cloud.terminal', 'specs.arriving_meetings', 'specs.full_depth', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'studio.enabled', 'studio.given_projects', ...STUDIO_GAPS_GROUPS.map((group) => `studio.gaps.${group}`)].sort())
+      expect(await disabledFeaturesFor(ctx.orgB.id, crypto.randomUUID(), log.logger)).toEqual(['cloud.beta_allowlist', 'cloud.git_relay', 'specs.arriving_meetings', 'specs.full_depth', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'studio.enabled', 'studio.given_projects', ...STUDIO_GAPS_GROUPS.map((group) => `studio.gaps.${group}`)].sort())
     } finally {
       remove()
       await change('cloud.terminal', () => ({ enabled: true }))

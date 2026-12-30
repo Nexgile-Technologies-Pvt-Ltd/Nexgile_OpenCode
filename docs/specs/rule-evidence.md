@@ -22,9 +22,13 @@ Every list item and paragraph under **Requirements** and under **Behaviour and r
 `REQ-`, a prefix for the feature, a number. The prefix is the one the feature's rules have already; else it comes from
 the feature's name, with a number behind it while another feature has the same letters.
 
+A criterion of a [requirement in full depth](features.md#a-requirement-in-full-depth) has the number of its requirement and its own, `AC-BIL-014.2`, and
+everything below holds for it as for a rule.
+
 **Number the rules** in the section **Rules** gives an id to every rule without one, as one suggestion that a person
-accepts or rejects. Everyone who may suggest sees the button while a rule has none. A feature nobody numbers stays as
-it is: it is read, exported and updated as before.
+accepts or rejects. A requirement in full depth gets its number in its heading, in the place of "Requirement 3"; a criterion in a list of points
+gets `AC-BIL-014.1:` in front, one in a numbered list has its number already. Everyone who may suggest sees the button
+while a rule has none. A feature nobody numbers stays as it is: it is read, exported and updated as before.
 
 An id is **never given twice in a project**, also when two people press at the same moment, when its rule was deleted,
 or when the suggestion that brought it was rejected. The platform gives the numbers:
@@ -32,7 +36,7 @@ or when the suggestion that brought it was rejected. The platform gives the numb
 | What an agent does | What happens |
 | --- | --- |
 | proposes a new feature whose text has ids that were given before | the document gets the next numbers, in its text and its evidence; the answer names them |
-| proposes a new feature in which more rules have no id than have one, such as headings with an id and a user story and criteria below them | the call is refused (`invalid_input`) and says how a rule is written: without an id, no line of code can stand behind it |
+| proposes a new feature in which more rules have no id than have one; while the switch `specs.full_depth` is off, headings with an id and a user story and criteria below them are such rules too | the call is refused (`invalid_input`) and says how a rule is written: without an id, no line of code can stand behind it |
 | suggests a change that begins a line with an id of another rule, or leaves out the id of a rule that stays | the call is refused (`invalid_input`) and says which id is free, or which one is missing |
 | answers with a feature's whole text (the update after a finished spec, a drift check, the draft of an urgent fix) | a rule that stays keeps its id, whatever the answer made of it; an id it made up is taken out; a new rule gets the next number when the feature's rules have ids. A rule that the spec **replaces** makes room for another one, with an id of its own |
 

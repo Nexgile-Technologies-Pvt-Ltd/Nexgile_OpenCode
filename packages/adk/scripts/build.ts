@@ -3,7 +3,7 @@
  *
  *   bun scripts/build.ts [folder]     dist/nexgile-agents.mjs, or into the folder
  */
-import { chmodSync, readFileSync } from 'node:fs'
+import { chmodSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { brotliCompressSync, constants } from 'node:zlib'
 import type { BunPlugin } from 'bun'
@@ -30,10 +30,28 @@ const cedarInside: BunPlugin = {
 /** What becomes one file, and how. */
 export const ONE_FILE = { entrypoints: [join(HERE, 'src/cli/main.ts')], target: 'node', format: 'esm', minify: { syntax: true, whitespace: true } } as const
 
-export async function buildCommand(folder = join(HERE, 'dist')): Promise<string> {
-  const made = await Bun.build({ ...ONE_FILE, entrypoints: [...ONE_FILE.entrypoints], outdir: folder, naming: 'nexgile-agents.mjs', plugins: [cedarInside] })
+/** The version that `nexgile-agents version` says. In the repository there is none. */
+const withVersion = (version: string): BunPlugin => ({
+  name: 'the version of a release',
+  setup(build) {
+    build.onLoad({ filter: /[\\/]adk[\\/]package\.json$/ }, ({ path }) => ({ contents: JSON.stringify({ ...(JSON.parse(readFileSync(path, 'utf8')) as object), version }), loader: 'json' }))
+  },
+})
+
+export interface CommandOptions {
+  /** Of the release that it goes into. */
+  version?: string
+  /** Where to write what is in the file, for the list of licences. */
+  metafile?: string
+}
+
+export async function buildCommand(folder = join(HERE, 'dist'), { version, metafile }: CommandOptions = {}): Promise<string> {
+  const made = await Bun.build({ ...ONE_FILE, entrypoints: [...ONE_FILE.entrypoints], outdir: folder, naming: 'nexgile-agents.mjs', metafile: metafile !== undefined, plugins: [cedarInside, ...(version === undefined ? [] : [withVersion(version)])] })
   if (!made.success) throw new AggregateError(made.logs, 'The command line could not be built')
+  if (metafile !== undefined) writeFileSync(metafile, JSON.stringify(made.metafile))
   const path = join(folder, 'nexgile-agents.mjs')
+  // a package of npm asks for its own folder, and Bun writes down where that was here. It is nobody's business, and the file is the same on every machine without it
+  writeFileSync(path, readFileSync(path, 'utf8').replaceAll(JSON.stringify(resolve(HERE, '../..')).slice(1, -1), ''))
   chmodSync(path, 0o755)
   return path
 }

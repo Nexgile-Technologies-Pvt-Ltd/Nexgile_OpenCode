@@ -116,6 +116,30 @@ describe.skipIf(typeof browser === 'string')('a diagram wider than its place', (
     }
   }, 60_000)
 
+  test('a double press copies once, also when the text was copied before its second half came; the next press copies again', async () => {
+    const page = await open()
+    try {
+      await page.evaluate(`window.copied = []; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text) => void window.copied.push(text) } })`)
+      await page.evaluate('window.show("flowchart LR\\n A --> B")')
+      await page.getByRole('button', { name: 'Show large' }).click()
+      const box = (await page.locator('[data-diagram-action="copy"]').boundingBox())!
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+      await page.getByRole('status').getByText('specs.designDocs.mermaid.copied').waitFor()
+      const copied = () => page.evaluate<number>('window.copied.length')
+      expect(await copied()).toBe(1)
+      await page.mouse.down({ clickCount: 2 })
+      await page.mouse.up({ clickCount: 2 })
+      expect(await copied()).toBe(1)
+      await page.mouse.down()
+      await page.mouse.up()
+      expect(await copied()).toBe(2)
+      await page.locator('[data-diagram-action="copy"]').press('Enter')
+      expect(await copied()).toBe(3)
+    } finally {
+      await page.close()
+    }
+  }, 60_000)
+
   test('without a drawing there is nothing to show large; while a mistake is typed the last drawing stays', async () => {
     const page = await open()
     try {

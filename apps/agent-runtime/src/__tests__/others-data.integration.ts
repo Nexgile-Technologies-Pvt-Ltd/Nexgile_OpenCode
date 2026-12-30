@@ -466,12 +466,34 @@ describe('an approval of such a run', () => {
     expect([await opened(secret, asked), await opened(plain, asked), await opened(secret, stranger)]).toEqual([[404, 404, 404, 404], [200, 200, 200, 200], [200, 200]])
     // the page says whose it is, as it does for the read
     const filesOf = async (approval: string, caller: TestCaller) => Object.fromEntries((await get(`/approvals/${approval}`, caller)).body.files.map((file: { id: string; values: string }) => [file.id === secret ? 'secret' : 'plain', file.values]))
+    const namesIn = async (approval: string, caller: TestCaller) => (await get(`/approvals/${approval}`, caller)).body.files.map(({ name }: { name: string }) => name).sort()
     for (const caller of asked) expect(await filesOf(id, caller)).toEqual({ secret: 'other_person', plain: 'shown' })
+    // a step can write the same data into the name of the file
+    for (const caller of asked) expect(await namesIn(id, caller)).toEqual(['months.csv', '….csv'])
+    for (const caller of stranger) expect(await namesIn(id, caller)).toEqual(['mails.csv', 'months.csv'])
     for (const caller of stranger) expect(await filesOf(id, caller)).toEqual({ secret: 'shown', plain: 'shown' })
     // the action gets it: without it nobody could say yes
     const withIt = await ask('second', { invoice_id: 'INV-1', letter: secret })
     expect(await opened(secret, asked)).toEqual([200, 200, 404, 200])
     for (const caller of [who.operator, who['finance-lead'], lea]) expect(await filesOf(withIt, caller)).toEqual({ secret: 'shown', plain: 'shown' })
+  })
+
+  test('opens no file of an attempt that rests on such data, also when the step has chosen another attempt', async () => {
+    const run = await runForIvan()
+    const scope = await scopeOf(program, run)
+    const add = async (attempt: string, name: string): Promise<{ id: string; event: RunEvent }> => {
+      const id = `file-${crypto.randomUUID()}`
+      const [digest, requestKey] = [sha256(id), `best/${attempt}/tool-1`]
+      await program.runtime.store.inArea('finance', (tx) => addMadeFile(tx, {
+        id, name, type: 'text/csv', size: 3, digest, hasPassword: false, lookedBy: null, givenBy: { kind: 'agent', id: 'analyst' }, addedAt: program.runtime.clock.now(), parts: [], dataKey: { ciphertext: Buffer.from('x'), keyId: 'key-1' }, runId: run, caseId: scope.caseId, step: 'best', requestKey,
+      }))
+      return { id, event: { type: 'file.made', v: 1, step: `best/${attempt}`, requestKey, file: id, name, mediaType: 'text/csv', size: 3, digest, lookedBy: null, replaces: null } }
+    }
+    const [first, second] = [await add('attempt-1', 'mails.csv'), await add('attempt-2', 'months.csv')]
+    // the step itself rests on nothing of the mail: its best attempt is the second one
+    const calculated: RunEvent = { type: 'code.asked', v: 1, step: 'best', requestKey: 'best/tool-1', writtenBy: 'agent', language: 'python', program: 'print(1)', files: [], sites: [] }
+    await addEvents(program, scope, [first.event, second.event, calculated, step('best', null, [])])
+    for (const { id } of [first, second]) expect(await Promise.all([who.operator, who.auditor, who.ivan].map(async (caller) => (await get(`/files/${id}`, caller)).status))).toEqual([404, 200, 200])
   })
 
   test('shows what the application has read, and not what it was asked with when this can come from such data', async () => {

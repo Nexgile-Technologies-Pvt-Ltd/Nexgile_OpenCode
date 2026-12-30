@@ -122,6 +122,19 @@ export const WorkspaceRepository = z.strictObject({
   removed: z.boolean(),
 })
 
+/** TIM-4: all workspaces are busy, and this one starts by itself when its turn has come. */
+export const WorkspacePlace = z.strictObject({
+  /** The entry of the line, to take it out. */
+  id: Id,
+  /** 1 is next. */
+  place: z.number().int().min(1),
+  /** How many wait in the organisation. */
+  waiting: z.number().int().min(1),
+  /** An estimate, never a promise. */
+  aboutSeconds: z.number().int().min(0),
+})
+export type WorkspacePlace = z.infer<typeof WorkspacePlace>
+
 export const Workspace = z.strictObject({
   id: Id,
   /** Only a user's private Cowork default has this field. The API may run without a runner provider. */
@@ -148,6 +161,7 @@ export const Workspace = z.strictObject({
   myAccess: z.enum(WORKSPACE_ACCESS_LEVELS),
   /** `specs_agent` only: the spec project whose agent works in it. All of them have the same name. */
   project: z.strictObject({ id: Id, key: z.string(), name: z.string() }).nullable().optional(),
+  line: WorkspacePlace.optional(),
 })
 
 export const WorkspaceAnswer = z.strictObject({ workspace: Workspace })

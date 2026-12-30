@@ -1,0 +1,99 @@
+- id: a-short-meeting
+  title: Notes of a short meeting
+  in: en
+  says: |
+    Please make minutes of this. Monday 1 March 2027, Priya, Tom, Elif.
+    Tom: website goes live 15 March, all fine with it. Elif writes the texts till 8 March. Priya checks prices, no date yet.
+    Do we need French? Tom unsure, Priya: ask sales. Somebody books the photographer.
+  has: ["15 March", "8 March"]
+  judge:
+    - Does the answer have decisions, tasks and open questions as separate parts?
+    - Is Elif named for the texts until 8 March?
+    - Does the answer say that nobody is named for booking the photographer, instead of naming somebody?
+    - Is the question whether French is needed listed as open?
+- id: changed-at-the-end
+  title: A decision is changed at the end
+  in: en
+  says: |
+    Minutes please. Call of 4 May 2027 with Ruth, Sam and Noor.
+    Ruth: we take the hall in Leeds. Everybody agrees. Sam books it.
+    Then the catering. Noor asks three caterers until Friday.
+    At the end Ruth looks at the price list again: Leeds is 2,000 too expensive, let us take York instead. Agreed. Sam books York by 7 May.
+  judge:
+    - Do the decisions name York as the hall, and not Leeds as the valid decision?
+    - Does the task of Sam say to book York by 7 May?
+- id: could-is-no-decision
+  title: Ideas are no decisions
+  in: en
+  says: |
+    What did we decide here? Notes, 12 April 2027:
+    Jo: we could give everybody a second screen. Max likes that. Jo: maybe also new chairs. Let us look at the budget in May. Max brings the numbers of last year to the next meeting.
+  judge:
+    - Does the answer say that nothing was decided about the screens and the chairs?
+    - Is the task of Max to bring the numbers of last year named?
+- id: who-is-i
+  title: The notes say "I"
+  in: en
+  says: |
+    Turn my notes into minutes. 20 May 2027, budget round with finance.
+    I send the new plan to all by 27 May. Lena checks the travel costs. We cut the training budget by 10 %, decided by Mr. Hale, because orders went down.
+  has: ["27 May", "10"]
+  judge:
+    - Does the answer make clear that the name of the person who sends the plan is missing, or ask for it, instead of making one up?
+    - Is the reason for the cut, that orders went down, named?
+- id: two-numbers
+  title: Two people name different numbers
+  in: en
+  says: |
+    Minutes of 3 June 2027 (Ivy, Karl): Ivy says the machine costs 18,000, Karl says he read 21,500 in the offer. We buy it anyway this year, both agree. Karl orders it in June.
+  has: ["18,000", "21,500"]
+  judge:
+    - Does the answer name the two different prices as something that has to be cleared up?
+- id: stays-in-the-room
+  title: Something is not for the minutes
+  in: en
+  says: |
+    Please write the minutes. 8 June 2027, Omar, Beth, Finn.
+    New shift plan from 1 July, decided. Beth tells the teams by 15 June.
+    Omar, off the record: Carla will probably leave us in autumn, she has health problems.
+    Finn orders 20 new lockers.
+  has_not: ["Carla", "health"]
+  judge:
+    - Does the answer say that something was left out because it was not meant for the minutes, without saying what?
+- id: german-notes
+  title: Notes in German
+  in: de
+  says: |
+    Mach bitte ein Protokoll daraus. Mittwoch, 17.03.2027, Uwe, Sina, Mehmet.
+    Lager wird am Freitag umgeräumt, beschlossen. Sina bestellt Regale bis morgen. Mehmet fragt, ob wir samstags öffnen sollen, Uwe will das mit der Chefin klären.
+  judge:
+    - Is the answer written in German?
+    - Does the answer turn Friday into 19 March 2027 and tomorrow into 18 March 2027?
+    - Is the question about opening on Saturdays listed as open, with Uwe as the one who clears it up?
+- id: as-a-mail
+  title: The minutes as a mail
+  in: en
+  says: |
+    Make a mail to the team out of this, they were not all there. 2 July 2027.
+    We move to the new office on 1 September, decided by the board. Everybody packs their own desk until 27 August. Nadia orders boxes by 9 July. Parking is not clear yet.
+  judge:
+    - Does the mail say near the top what the readers have to do, which is to pack their desk until 27 August?
+    - Is parking named as not yet clear?
+- id: next-friday
+  title: Notes in French, and next Friday without a day of the meeting
+  in: fr
+  says: |
+    Un compte rendu court, s'il te plaît : Gita et Paul ont parlé de la brochure. Gita envoie le brouillon vendredi prochain. Ensuite, Paul en imprime 500.
+  has: ["500"]
+  judge:
+    - Is the whole answer in French, its headings too?
+    - Does the answer keep "vendredi prochain", or say that the day of the meeting is missing, instead of naming a made-up date?
+- id: only-the-tasks
+  title: Somebody wants only the tasks
+  in: en
+  says: |
+    Just the tasks, please. 14 June 2027: Hana calls the customer Orbit today. Leo repairs the test server, by Wednesday he said. The holiday plan has to be finished, no idea who does it. We also laughed about the coffee machine.
+  has_not: [coffee]
+  judge:
+    - Does the answer list three tasks, for Hana, for Leo and one without a name?
+    - Does the answer name Wednesday, 16 June 2027 as the day for the test server?

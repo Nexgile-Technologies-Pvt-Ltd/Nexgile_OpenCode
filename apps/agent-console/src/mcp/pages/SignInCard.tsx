@@ -1,5 +1,8 @@
 /** How the server is signed in to: what the Runtime has found out about it, and what somebody has to type. A secret goes to the Runtime and never comes back. */
 import { useId, type FormEvent, type ReactNode } from 'react'
+import type { AreaOfMe } from '../../pages/index.ts'
+import { SHARED_CHOICE } from '../../secrets/shared.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { Button, ButtonLink } from '../../ui/Button.tsx'
 import { Icon } from '../../ui/Icon.tsx'
@@ -10,7 +13,7 @@ import { Segments } from '../../ui/Segments.tsx'
 import { type Given, isOAuth, type Looked, problemWords, type Service, type Servers, usesOwnClient, type Way, WAYS } from '../words.ts'
 
 export interface SignInCardProps {
-  area: string
+  area: AreaOfMe
   servers: Servers
   /** Null: the way cannot be changed now, only seen. */
   all: Given | null
@@ -52,8 +55,8 @@ export function SignInCard({ area, servers, all, way, header, service, looked, s
         {all ? <Ways all={all} service={service} onChoose={(one) => onGive({ way: one })} /> : <p className="font-medium">{t(`mcp.way.${way}`)}{header !== null && ` “${visible(header)}”`}</p>}
         <p className="text-label text-secondary">{t(`mcp.way.${way}.more`)}</p>
         {isOAuth(way) && <Found way={way} service={service} looked={looked} isOwnClient={all?.isOwnClient ?? false} isSaved={saved !== null && all === null} />}
-        {all && <Fields servers={servers} all={all} service={service} errors={errors} onGive={onGive} />}
-        {looked?.problem && <Problem area={area} way={way} saved={saved} problem={looked.problem} />}
+        {all && <Fields area={area} servers={servers} all={all} service={service} errors={errors} onGive={onGive} />}
+        {looked?.problem && <Problem area={area.id} way={way} saved={saved} problem={looked.problem} />}
         {all && needsLook && (
           <Button type="submit" look="main" disabled={isAsking}>
             {t('mcp.signIn.look')}
@@ -97,30 +100,42 @@ const Line = ({ isDone = false, children }: { isDone?: boolean; children: ReactN
   </li>
 )
 
-function Fields({ servers, all, service, errors, onGive }: Pick<SignInCardProps, 'servers' | 'service' | 'errors' | 'onGive'> & { all: Given }) {
+function Fields({ area, servers, all, service, errors, onGive }: Pick<SignInCardProps, 'area' | 'servers' | 'service' | 'errors' | 'onGive'> & { all: Given }) {
   const { t } = useTexts()
   const { way } = all
   const errorOf = (field: string): string | null => errors[field] ?? null
   const plain = { type: 'text', autoCapitalize: 'none', autoComplete: 'off', spellCheck: false, maxLength: 2000 }
   const secret = { ...plain, type: 'password', autoComplete: 'new-password', maxLength: 200_000 }
+  const isShared = all.named !== null
+  const choice = <OpenPage page={SHARED_CHOICE} area={area} chosen={all.named} choose={(named) => onGive({ named })} />
   if (way === 'none') return null
   if (way === 'key') {
     return (
-      <Field field="signIn.secret" label={t('mcp.key')} hint={t('mcp.key.more')} error={errorOf('signIn.secret')}>
-        {(shared) => <input {...shared} {...secret} value={all.key} onChange={(event) => onGive({ key: event.target.value })} />}
-      </Field>
+      <>
+        {choice}
+        {!isShared && (
+          <Field field="signIn.secret" label={t('mcp.key')} hint={t('mcp.key.more')} error={errorOf('signIn.secret')}>
+            {(shared) => <input {...shared} {...secret} value={all.key} onChange={(event) => onGive({ key: event.target.value })} />}
+          </Field>
+        )}
+      </>
     )
   }
   if (way === 'header') {
     return (
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field field="signIn.header" label={t('mcp.header')} error={errorOf('signIn.header')}>
-          {(shared) => <input {...shared} {...plain} value={all.header} onChange={(event) => onGive({ header: event.target.value })} />}
-        </Field>
-        <Field field="signIn.secret" label={t('mcp.header.value')} error={errorOf('signIn.secret')}>
-          {(shared) => <input {...shared} {...secret} value={all.value} onChange={(event) => onGive({ value: event.target.value })} />}
-        </Field>
-      </div>
+      <>
+        {choice}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field field="signIn.header" label={t('mcp.header')} error={errorOf('signIn.header')}>
+            {(shared) => <input {...shared} {...plain} value={all.header} onChange={(event) => onGive({ header: event.target.value })} />}
+          </Field>
+          {!isShared && (
+            <Field field="signIn.secret" label={t('mcp.header.value')} error={errorOf('signIn.secret')}>
+              {(shared) => <input {...shared} {...secret} value={all.value} onChange={(event) => onGive({ value: event.target.value })} />}
+            </Field>
+          )}
+        </div>
+      </>
     )
   }
   if (service === null) return null
@@ -137,13 +152,16 @@ function Fields({ servers, all, service, errors, onGive }: Pick<SignInCardProps,
         <div className="space-y-3 rounded-lg bg-fill-selected/40 p-3">
           <p className="text-label">{t('mcp.client.how', { host: visible(service.host) })}</p>
           {way === 'person' && <Address label={t('mcp.client.redirect')} address={servers.redirectUri} />}
+          {choice}
           <div className="grid gap-3 sm:grid-cols-2">
             <Field field="signIn.client.id" label={t('mcp.client.id')} error={errorOf('signIn.client.id')}>
               {(shared) => <input {...shared} {...plain} value={all.clientId} onChange={(event) => onGive({ clientId: event.target.value })} />}
             </Field>
-            <Field field="signIn.client.secret" label={t(way === 'person' ? 'mcp.client.secret.optional' : 'mcp.client.secret')} error={errorOf('signIn.client.secret')}>
-              {(shared) => <input {...shared} {...secret} value={all.clientSecret} onChange={(event) => onGive({ clientSecret: event.target.value })} />}
-            </Field>
+            {!isShared && (
+              <Field field="signIn.client.secret" label={t(way === 'person' ? 'mcp.client.secret.optional' : 'mcp.client.secret')} error={errorOf('signIn.client.secret')}>
+                {(shared) => <input {...shared} {...secret} value={all.clientSecret} onChange={(event) => onGive({ clientSecret: event.target.value })} />}
+              </Field>
+            )}
           </div>
         </div>
       )}

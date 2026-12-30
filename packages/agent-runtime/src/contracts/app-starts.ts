@@ -31,11 +31,13 @@ export interface AskForStart extends AppStartWanted {
   until: Date
   /** The system has said that it stops telling what is new, so it is asked to go on with it now, and not only when the time for it comes. */
   renew?: true
+  /** What the look before has kept, for a start whose system does not say when something came. */
+  remembered?: JsonObject | null
 }
 
 export type AskedForStart =
   /** The oldest first. `more`: there are more in this time than anybody reads at once. `hasUntil`: the system can be asked for a shorter time. `unread`: how many nobody can read. */
-  | { ok: true; system: string; entries: AppEntry[]; more: boolean; hasUntil: boolean; unread: number; /** The times of this system are cut to the minute. */ wholeMinutes?: true; /** So long this system may leave out of its answers what its event has already told. */ behindMs?: number; /** The system was asked to go on telling what is new by itself: null when it said yes, and else why not. */ toldByItself?: string | null }
+  | { ok: true; system: string; entries: AppEntry[]; more: boolean; hasUntil: boolean; unread: number; /** The times of this system are cut to the minute. */ wholeMinutes?: true; /** So long this system may leave out of its answers what its event has already told. */ behindMs?: number; /** The system was asked to go on telling what is new by itself: null when it said yes, and else why not. */ toldByItself?: string | null; /** What the next look has to know, once all entries have their runs. There can be `more` at the same time: that look tells the rest. */ remember?: JsonObject }
   | { ok: false; code: string; message: string }
 
 /** An event as it came. */

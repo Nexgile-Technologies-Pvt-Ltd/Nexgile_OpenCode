@@ -10,6 +10,7 @@ import { Time } from '../http/fields.ts'
 import type { Runtime } from '../runtime.ts'
 import { accessOf, looksAs, othersReadsOf } from '../runs/others-data.ts'
 import { packageOf } from '../runs/packages.ts'
+import { whyWithout } from '../runs/without-values.ts'
 
 /** How many answers one approval shows, and how much text all of them together have. The run has everything. */
 export const MOST_SEEN = 30
@@ -27,10 +28,11 @@ export const Seen = z.object({
   /**
    * - `other_person`: it was read with the own access of `forPerson`, so nobody else sees it here, but for auditors
    * - `deleted`: the personal data of the case was deleted
+   * - `left`: it left the record after the run, because the terms of its system do not allow to keep it
    * - `too_large`: more than a page can show
    * - `not_here`: the record does not have it, or a newer version of the Runtime wrote it in a form that this one does not know
    */
-  values: z.enum(['shown', 'other_person', 'deleted', 'too_large', 'not_here']),
+  values: z.enum(['shown', 'other_person', 'deleted', 'left', 'too_large', 'not_here']),
   /** What the system was asked. Of a program: `program`, its text. */
   question: z.unknown(),
   /** Of a program: `printed`, and `files`, the names of what it has written. */
@@ -88,7 +90,7 @@ export async function dataBehind(runtime: Runtime, areaId: string, runId: string
       // a program can print whatever it has read
       const isHidden = place.runId === runId ? others.isIn(done.event, place.done) : others.isThere
       const size = output.length + (program?.length ?? 0)
-      const values = done.personalDataDeleted ? 'deleted' : isHidden ? 'other_person' : done.leftOutBytes !== undefined || bytes + size > MOST_BYTES ? 'too_large' : 'shown'
+      const values = done.personalDataDeleted ? await whyWithout(runtime, areaId, place.runId, place.done) : isHidden ? 'other_person' : done.leftOutBytes !== undefined || bytes + size > MOST_BYTES ? 'too_large' : 'shown'
       if (values === 'shown') bytes += size
       seen.push({
         receipt, source: { kind: 'code', id: 'calculate' }, at: new Date(done.at), forPerson: null, values, newest: null,
@@ -102,7 +104,7 @@ export async function dataBehind(runtime: Runtime, areaId: string, runId: string
     }
     const forPerson = request && (request.tool.kind === 'action' ? looksAs : accessOf)(pack, request.tool.id) !== 'itself' ? request.forPerson : null
     const size = JSON.stringify(done.event.output).length
-    const values = done.personalDataDeleted ? 'deleted' : isOthers(place) ? 'other_person' : done.leftOutBytes !== undefined || bytes + size > MOST_BYTES ? 'too_large' : 'shown'
+    const values = done.personalDataDeleted ? await whyWithout(runtime, areaId, place.runId, place.done) : isOthers(place) ? 'other_person' : done.leftOutBytes !== undefined || bytes + size > MOST_BYTES ? 'too_large' : 'shown'
     if (values === 'shown') bytes += size
     // what was asked can hold a value that the person here may not read. In another run nobody can say on what it rests
     const isOpen = request !== null && !(place.runId === runId ? others.isIn(request, place.asked!) : others.isThere)

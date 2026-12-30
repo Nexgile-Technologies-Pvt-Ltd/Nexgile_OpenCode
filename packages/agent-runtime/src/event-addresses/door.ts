@@ -4,7 +4,7 @@
  * starts by hand, because it goes the same way (`Starts`), and every answer is a line that people can read.
  */
 import type { Clock, Json } from '../contracts/index.ts'
-import type { HidesInName } from '../content-checks/index.ts'
+import type { HidesInName, HoldsNotKept } from '../content-checks/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import { openSecret, SecretUnreadable } from '../secrets/index.ts'
 import { addEventArrival, addEventMessage, type AreaTx, countEventArrival, type EventArrivalRow, type EventMessageRow, type EventOutcome, getTrigger, listEventSecrets, madeSaveable, sha256, type Store, type TriggerRow } from '../store/index.ts'
@@ -68,14 +68,19 @@ export type EventAnswer =
   | { kind: 'not_proven' }
   | { kind: 'too_many'; seconds: number }
 
+export type NamedSecretOf = (areaId: string, trigger: string, secret: string) => Promise<string[]>
+
 export interface AddressDoorOptions {
   store: Store
   clock: Pick<Clock, 'now'>
   starts: Pick<Starts, 'startByEvent' | 'refuseEvent'>
   keys: RuntimeKeys
   hidesInName: HidesInName
+  holdsNotKept: HoldsNotKept
   /** The secrets that the settings file names for the events of a start. */
-  secretsOf(areaId: string, trigger: string): ReadonlyArray<() => Promise<string>>
+  secretsOf(areaId: string, trigger: string): ReadonlyArray<() => Promise<readonly string[]>>
+  /** A named secret of the area, and the one before as long as it goes on. Without it, no address can use one. */
+  namedSecret?: NamedSecretOf
   /** The largest message of an address that names no limit, in bytes: where the area takes files, an event may bring some. */
   mostOf(areaId: string): number
 }
@@ -97,7 +102,7 @@ interface Known {
 
 const STATUS: Record<StartRefusal, number> = {
   no_such_workflow: 404, not_started_this_way: 409, not_open: 403, case_taken: 409, say_which: 422, release_revoked: 409, release_unusable: 409, input_wrong: 422, no_case_key: 422, case_key_hidden: 422,
-  content_refused: 422, header_wrong: 422, no_json: 400, other_input: 409, busy: 503, files_wait: 503, budget_over: 429,
+  content_refused: 422, header_wrong: 422, no_json: 400, other_input: 409, busy: 503, files_wait: 503, budget_over: 429, tries_wrong: 422, runtime_full: 503,
 }
 /** The sender comes again with the same event, and then it may go. */
 const isForLater = (status: number): boolean => status === 429 || status === 503
@@ -153,7 +158,7 @@ export class AddressDoor {
     const early = sign.form === 'graph' || sign.form === 'salesforce' || (sign.form === 'hmac' && sign.time?.startsWith('body') === true) ? readMessage(message.headerOf('content-type'), message.bytes) : null
     const key = arrived.needsNoProof ? null : await this.keyOf(arrived, address, takesKey)
     if (typeof key === 'string') return this.notProven(arrived, row, key, now)
-    const secrets = arrived.needsNoProof || key ? [] : await this.secretsFor(areaId, trigger, sign, found.secrets)
+    const secrets = arrived.needsNoProof || key ? [] : await this.secretsFor(areaId, trigger, address, found.secrets)
     const proof = arrived.needsNoProof || key ? { ok: true as const, secret: null } : proofOf(sign, message, secrets.map(({ value }) => value), now, early?.ok ? early.body : null)
     if (!proof.ok) return this.notProven(arrived, row, proof.why, now)
 
@@ -176,12 +181,12 @@ export class AddressDoor {
     const read = early ?? readMessage(type, message.bytes)
     const from = key ? { accessKey: key.id } : {}
     if (!read.ok) {
-      const keeping = this.keep(areaId, address, size, { headers, type, text: textIn(message.bytes), ...from }, now)
+      const keeping = await this.keep(areaId, address, size, { headers, type, text: textIn(message.bytes), ...from }, now)
       const result = await this.notRead(arrived, read.why === 'other_type' ? 415 : 400, read.why, NOT_READ[read.why])
       return { kind: 'taken', form: sign.form, status: result.status, events: [await this.write(arrived, keeping, { ...result, ...about, part: 1, eventId: null }, now)] }
     }
     const events = eventsIn(sign, read.body, message, address)
-    const keeping = this.keep(areaId, address, size, { headers, type, body: withoutSecrets(sign, read.body, events), ...from }, now)
+    const keeping = await this.keep(areaId, address, size, { headers, type, body: withoutSecrets(sign, read.body, events), ...from }, now)
     const results = await this.each({ ...arrived, accessKey: async () => key }, row, events, message, keeping, about, now)
     const challenge = challengeIn(sign, read.body)
     if (challenge !== null) return { kind: 'question', text: challenge, status: 200 }
@@ -200,7 +205,7 @@ export class AddressDoor {
     let { body } = kept
     if (body === undefined) {
       const isProven = takesKey && kept.accessKey !== undefined
-      const secrets = takesKey ? [] : await this.secretsFor(areaId, row.id, sign, await this.options.store.inArea(areaId, (tx) => listEventSecrets(tx, row.id, now), 'events.look'))
+      const secrets = takesKey ? [] : await this.secretsFor(areaId, row.id, address, await this.options.store.inArea(areaId, (tx) => listEventSecrets(tx, row.id, now), 'events.look'))
       // by the clock of then: that it waited here makes nothing old
       const proof = isProven ? { ok: true as const, secret: null } : takesKey || isBareSecret(sign) ? { ok: false as const, why: 'wrong_key' as const } : proofOf(sign, message, secrets.map(({ value }) => value), arrival.at, null)
       const about = { secret: null, by, isExample: false, againOf: arrival.id, part: arrival.part, eventId: null }
@@ -274,12 +279,14 @@ export class AddressDoor {
 
   // --- Who sent it --------------------------------------------------------------------------------------------------------------------------
 
-  private async secretsFor(areaId: string, trigger: string, sign: Sign, stored: ReadonlyArray<{ number: number; ciphertext: Uint8Array; keyId: string }>): Promise<Known[]> {
+  private async secretsFor(areaId: string, trigger: string, { sign, secret }: EventAddress, stored: ReadonlyArray<{ number: number; ciphertext: Uint8Array; keyId: string }>): Promise<Known[]> {
     if (sign.form === 'certificate' || (sign.form === 'salesforce' && sign.certificate)) return []
     const known = stored.map(({ number, ciphertext, keyId }): Known => ({ number, value: openSecret(this.options.keys, ['event_secret', areaId, trigger, String(number)], { ciphertext, keyId }) }))
-    for (const read of this.options.secretsOf(areaId, trigger)) {
+    const { namedSecret, secretsOf } = this.options
+    const named = secret && namedSecret ? [() => namedSecret(areaId, trigger, secret.named)] : []
+    for (const read of [...named, ...secretsOf(areaId, trigger)]) {
       try {
-        known.push({ number: null, value: await read() })
+        known.push(...(await read()).map((value) => ({ number: null, value })))
       } catch (error) {
         // that it cannot be read, the operators know from whoever reads it. With another one that holds, the events go on
         if (!(error instanceof SecretUnreadable) || (error.code === 'away' && known.length === 0)) throw error
@@ -308,7 +315,7 @@ export class AddressDoor {
     }
     // a wrong key can be the right one with a sign too much, or the one of another address
     const text = takesKey || isBareSecret(sign) || bytes.byteLength > LONGEST_WRONG ? null : textIn(bytes)
-    const keeping = text === null ? null : this.keep(areaId, { keepDays: MOST_KEEP_DAYS }, bytes.byteLength, { headers: headersToKeep(arrived.headers, sign), type: headerOf('content-type'), text }, now)
+    const keeping = text === null ? null : await this.keep(areaId, { keepDays: MOST_KEEP_DAYS }, bytes.byteLength, { headers: headersToKeep(arrived.headers, sign), type: headerOf('content-type'), text }, now)
     await this.write(arrived, keeping, { ...refusal(401, why, null), outcome: 'not_proven', secret: null, by, isExample, againOf: null, part: 1, eventId: null }, now)
     return { kind: 'not_proven' }
   }
@@ -320,9 +327,11 @@ export class AddressDoor {
 
   // --- What is written down -----------------------------------------------------------------------------------------------------------------
 
-  private keep(areaId: string, address: Pick<EventAddress, 'keepDays'>, size: number, kept: KeptMessage, now: Date): Keeping {
+  /** Not of an address that keeps none, and not with something in it that the rules of the area keep nowhere: then nobody can have it read once more. */
+  private async keep(areaId: string, address: Pick<EventAddress, 'keepDays'>, size: number, kept: KeptMessage, now: Date): Promise<Keeping> {
     const id = Bun.randomUUIDv7()
-    return { id, isWritten: false, row: address.keepDays === 0 ? null : { id, at: now, size, ...sealMessage(this.options.keys, areaId, id, kept) } }
+    const isKept = address.keepDays !== 0 && !(await this.options.holdsNotKept(areaId, [kept.headers, kept.type ?? null, kept.body ?? null, kept.text ?? null]))
+    return { id, isWritten: false, row: isKept ? { id, at: now, size, ...sealMessage(this.options.keys, areaId, id, kept) } : null }
   }
 
   private async write(arrived: Arrived, keeping: Keeping | null, line: Line, now: Date): Promise<EventResultOfOne> {

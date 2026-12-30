@@ -6,6 +6,7 @@ import { ApiError } from '../../http/errors.ts'
 import { GitHubAuthError, GitHubError } from '../../modules/git/github/client.ts'
 import { HostRequestError, HostScopeError } from '../../specs/repo-sync/host-error-types.ts'
 import { hostFailureOf } from '../../specs/repo-sync/host-errors.ts'
+import { protectedOf } from '../branches/check.ts'
 import { lockedOf } from '../locks/check.ts'
 import type { Problem } from './links.ts'
 
@@ -45,7 +46,7 @@ export function problemOfHost(err: unknown, writing: boolean): ProblemFacts | nu
 }
 
 /** Problems that the job tries again by itself. */
-export const PASSING: ReadonlySet<StudioGitProblemCode> = new Set(['not_answering', 'rate_limited'])
+export const PASSING: ReadonlySet<StudioGitProblemCode> = new Set(['not_answering', 'rate_limited', 'main_first'])
 
 /** What `saveVersion` refused, for a change that came from Git. Null for any other error. */
 export function problemOfSave(err: unknown): ProblemFacts | null {
@@ -62,6 +63,8 @@ export function problemOfSave(err: unknown): ProblemFacts | null {
   const locked = lockedOf(err)
   // the commit waits: whoever unlocks asks for another look, and a lock with an end has it looked at then
   if (locked) return { code: 'locked', files: locked.files.map((path) => ({ path })), total: locked.total, ...(locked.lock.until !== null && { retryAt: new Date(locked.lock.until) }) }
+  // it waits for somebody who may release the project: they take it in, or put the files of the branch over it
+  if (protectedOf(err)) return { code: 'protected_here' }
   if (err.code === 'limit_reached') return { code: 'limit', said: said(err.message) }
   return null
 }

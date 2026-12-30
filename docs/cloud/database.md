@@ -2121,6 +2121,107 @@ The base tables:
 - `0567_weekly_pages_of_large_programmes.sql` (QAL, [../specs/programmes.md](../specs/programmes.md)) lets `markdown` of `programme_weeks`
   hold 150,000 characters instead of 20,000: a line for each of 100 projects and 200 planned releases. Expand only: a wider check, added
   `not valid` and validated afterwards.
+- `0570_limits_of_units.sql` (BLD-10, [limits over several Runtimes](../agents/units.md#limits-over-several-runtimes)) adds `limits` to
+  `org_unit_rules`: what all Runtimes of a unit, or of the organisation, may use together, for an hour, a day, a week, a month or a time that
+  rolls. `studio_limit_shares` holds how each of them is divided between the Runtimes. A row outlives its Runtime, because one that was removed
+  works on with its last share: it goes when the time of the limit is over, or after 32 days. Expand only: a new column and a new table.
+- `0571_org_studio_parts.sql` (RDY-1, [the new parts of an organisation](../agents/new-parts.md#new-parts-of-an-organisation)) adds
+  `org_studio_parts` on the tenant convention: which new parts of Studio the Owners and Admins turned on or off, when and why, and which ones they
+  ask Nexgile to open. Every instance reads the choices with the rules of the flags. Expand only: a new table.
+- `0572_studio_hosted.sql` (RDY-6, [a Runtime hosted by Nexgile](../agents/hosted-runtime.md)) adds, on the tenant convention, `studio_hosted`: a Runtime for
+  real work that Nexgile runs for the organisation, from the order to the proof of its end, with its secrets and the key of its door encrypted with the
+  organisation's key; `studio_hosted_addresses`: what it may reach; `studio_hosted_domains`: its own name, with the certificate; and
+  `studio_hosted_challenges`: what an authority of certificates asks for, for ten minutes. `studio_hosted_open(region)` says how many there are in a region. Expand only.
+- `0573_severities_of_judges.sql` (EVA-2, [how bad a finding is](../agents/judges.md#how-bad-a-finding-is)) adds `studio_judge_severities`: one
+  row for each judge of the program for which an organisation has other values than those that come with it. A judge of the organisation has
+  them in its own file, and a project has its copy in its files. Expand only: a new table.
+- `0574_studio_proof_days.sql` (GRD-1, [the report for a time](../agents/rules-for-laws.md#the-report-for-a-time)) adds `studio_proof_days` on the tenant
+  convention: of each day of an area of a connected Runtime how many events its record holds that prove a rule of a standard, and the least and the most that
+  each of its settings was. `studio_runtime_areas` gets `facts`, how those settings stand now, and `known_since`. Expand only.
+- `0575_studio_skill_sources.sql` (BLD-7, [where a skill comes from](../agents/skills.md#from-an-address)) adds `studio_skill_addresses`: from which
+  addresses an organisation lets skills come in, `studio_skill_sources`: the repositories that they came from and when somebody looks there next,
+  and `studio_skill_follows`: which branch or tag and which folder a skill follows, and what the last look has seen. `studio_text_versions` gets
+  `origin`, `origin_sum` and `upstream`: the version that came from the repository last, and its files as they stood there. Skills from a connected
+  repository are followed from then on. Expand only.
+- `0576_requirement_cases.sql` (DPH-3, [the cases](../specs/templates.md#the-cases)) adds two tables on the tenant convention.
+  `requirement_case_lists`: the list of cases that every requirement of a project goes through, or of the organisation (`project_id` null), which each project
+  without a list of its own follows; own cases that were deleted are kept beside it, so that one comes back with its id. `requirement_case_states`: how a requirement
+  stands with a case (answered by which criteria, asked, not needed and why, missing), what an agent found and what a person said in rows of their own. It stands beside the
+  text and follows it as `requirement_scope` does, also into another page of the project (`gone_sha`). Expand only: two new tables.
+- `0577_workspace_line.sql` (TIM-4, [the line](workspaces-and-runners.md#the-line)) adds `workspace_line`: one row for each request that needs a
+  workspace, from the moment it is asked for until its work is over, with its place in the order of the organisation and the job that goes on with it.
+  `runner_capacity` gets `draining`: how many workspaces should stop and still have their machine. Expand only.
+- `0578_studio_branches.sql` and `0579_studio_branches_index.sql` (BLD-8, [branches](../agents/branches.md)) add `branch_of` and `branch_name` to
+  `studio_projects`: a branch is a project of its own below the main one, so everything that is about one project works for it, and no list or count
+  has it. `studio_branches`, on the tenant convention with `project_access`, says from which version it was made, how far it is ahead and behind,
+  whether only those who release change it, and whether it may be released. `studio_project_rights` gives a branch the rights of its main one, and a
+  trigger keeps its title, unit and access the same. Expand only: two empty columns, a table, functions and indexes. The release before makes no branches.
+- `0580_recovery_tree.sql` (WHL-2, [the tree of the product](../specs/recovery-runs.md#the-tree-of-the-product)) adds, on the tenant convention,
+  `recovery_features`: the features of the tree of a long recovery run, with their places, sources and differences, and when a person approved
+  each; and `recovery_tree_changes`: what people and the agent changed in it, with what was there before for the newest ones. `recovery_runs` gets `tree` (what
+  was read, what is no feature, the shared parts), `tree_version`, `model_word`, and the pause `part`. Expand only.
+- `0581_requirement_form.sql` (DPH-1, [a requirement in full depth](../specs/features.md#a-requirement-in-full-depth)) adds to `feature_rules` what a line of a
+  feature is: `kind` (`rule`, `requirement`, `criterion`), `requirement_id`, the row of the requirement of a criterion, and `has_criteria` of a requirement, whose
+  criteria then say what holds. `spec_documents.rules_form_revision` is the revision at which the requirements in full depth of a page were read last. Every row of before
+  is a `rule` and keeps its id, its number and its words, so its evidence, checks and tests stay on it. `kind` has no default: a row without one was written by the
+  release before, and its page is read again when it has the form. Expand only. `0582_requirement_form_index.sql` builds the index on `requirement_id` while people work.
+- `0583_automation_offers.sql` (SWI-1, [../specs/automations.md](../specs/automations.md#offered-at-the-right-moment)) adds three tables on the
+  tenant convention, with `area_limit`: `automation_offers`, what a project answered when an automation was offered at its moment, one answer
+  for everybody; `automation_offer_views` (`own_only`), which offers a person was shown and since when they know the project; and
+  `automation_chances`, the pushes that changed files which pages name while nothing compared the two (ids and a count, no path; 90 days).
+  Expand only.
+- `0584_run_sources.sql` (SOU-1, [what a run reads](../specs/recovery-runs.md#what-a-run-reads)) adds `recovery_runs.with_sources`: whether the answers of a
+  long recovery run may read Knowledge and copied tickets beside the code, `recovery_areas.words`: what the files of an area are about, and the kind `sources` of `recovery_jobs`. `recovery_reads` says which parts of
+  which file and which ticket they were given, without a word of them, and `recovery_promises` what these promise and no code does. Both on the tenant
+  convention with the limit of areas; a row of a file goes with the file. Expand only.
+- `0585_past_work.sql` (PAS-1, [the work that is already done](../specs/work-items.md#the-work-that-is-already-done)) adds six tables on the
+  tenant convention, with `area_limit`, for the history of a project's code as a proposal of phases and finished items. `past_work`: the reading, one of each
+  project, with its state, its budget and what it cost. `past_work_repositories`: how far each repository was read; the names in its commits are there
+  only while it is read. `past_work_sources`: each piece of merged work and each finished ticket, with the item that it is in or the reason why it is not told; its
+  texts as they were written are cleared when it is read. `past_work_items`, `past_work_phases`, and `past_work_jobs`: the agent jobs and what each cost.
+  Nobody who wrote or merged something is named. Expand only: six new tables.
+- `0586_page_depth.sql` (EAS-1 and DPH-6, [how complete a page is](../specs/features.md#how-complete-a-page-is)) adds to `spec_documents`, for a
+  requirements document and a feature: `requirement_count`, `criterion_count`, `case_counts` (how often each case is settled, asked and missing), `id_letters`
+  (`BAS` of `REQ-BAS-001`), `opening_sentence`, and `depth_revision`, the revision that they were worked out from. An answer to a case sets the last one to
+  null, and whoever counts next works the page out again. Expand only; the release before does not know the columns. `0587_page_depth_index.sql` builds the
+  index of the documents that are behind while people write.
+- `0590_studio_branches_in_git.sql` (BLD-8, [branches in Git](../agents/branches.md#branches-in-git)) adds `start`, `start_commit` and `outside` to
+  `studio_git_links`: what a job does first with a branch of the repository, the commit at which it is made there, and, for the main branch alone,
+  the branches that the repository has beside those of the project. Expand only: three empty columns.
+- `0591_recovery_run_map.sql` (DGN-1, [the map of the system](../specs/recovery-runs.md#the-map-of-the-system)) adds `map` to `recovery_runs`: the parts of the system that a
+  long run found in the build files, how far it is with drawing them, and what may be missing; at most 4 MB, no address of a setting in it. `recovery_jobs` takes the
+  kind `map`, the answer that looks for the parts which no build file shows. Expand only: the release before writes neither.
+- `0592_ready_skill_copies.sql` (BLD-6, [ready skills](../agents/skills.md#ready-skills)) adds no table, only the index `studio_files_ready_idx`: the texts of skills in the
+  newest versions of projects whose head says which ready skill they are a copy of. A page that lists the copies reads these rows and no others. Expand only.
+- `0593_connection_tries.sql` (SWI-2, [connections tried with a real account](../specs/connection-tries.md)) adds three tables on the tenant convention:
+  `connection_tries`, a try of a connection in one organisation, one at a time for each system; `connection_try_steps`, what each of its steps counted and why
+  it did not pass; and `connection_refusals`, how often an email or a message of a chat was not taken on a day, and why (30 days). `connection_proofs` is
+  global (GLOBAL_TABLES.md): what is left of a try in which every step was seen, without the organisation. Nothing in them is a name, a secret or a text. Expand only.
+- `0594_value_changes.sql` (SOU-3, [a changed value](../specs/value-changes.md)) adds three tables on the tenant convention with `area_limit`.
+  `value_change_looks`: the text of a page before somebody changed it, for the seconds until the service looks at it. `value_changes`: a value, a name or a
+  rule that is another one now; one with the same old and new value is open in a project at a time (`value_changes_open_idx`). `value_change_places`: every
+  other place that still has the old one, with what it would say and what became of it. All go with the project and the page; people are set to null. Expand only.
+- `0595_studio_mail_designs.sql` (STP-3, [Design of emails](../agents/mail-designs.md)) adds, on the tenant convention, `studio_mail_designs`,
+  `studio_mail_design_versions` and `studio_mail_fronts`: how the emails look in which an organisation asks people, each version with its signed file,
+  and the pages that may stand in front of ours. Expand only: the release before does not read them.
+- `0596_recovery_readings.sql` (WHL-1, [the tree of a run](../specs/recovery-runs.md#how-the-tree-is-made)) adds `recovery_readings` on the tenant convention with
+  `area_limit`: the parts of a product that agents read before a long run has its tree, each with its state, its tries, its cost and what the agent found: names,
+  sentences and paths, never a line of a file. `recovery_runs` gets `way` (`areas`: cut by folder, `tree`: cut along one tree of features) and `read_at`, and the state
+  `reading`; `recovery_areas` gets `branch`: the features that a branch writes and the ones beside it. Expand only: the release before never sees a run of the new way,
+  since the switch `specs.full_depth` is off.
+- `0597_studio_hosted_watch.sql` (RDY-8, [how often a hosted Runtime was there](../agents/hosted-runtime.md#uptime)) adds seven tables on the tenant convention, each below its
+  `studio_hosted`. `studio_hosted_looks`: what each place saw from outside, a letter for each minute of an hour. `studio_hosted_days`, `studio_hosted_windows` and `studio_hosted_breaks`: the minutes of a day, the times
+  that count neither way, and each break. `studio_hosted_watch`: how far they are worked out, what the Runtime takes beside its limits, and the customer's own address for messages, whose signing secret is encrypted with the
+  organisation's key; `studio_hosted_messages`: what is on its way there. `studio_hosted_doors`: who of Nexgile may look inside, and for how long. Expand only: seven new tables.
+- `0598_past_work_taken_over.sql` (PAS-2, [the work that is already done](../specs/work-items.md#correct-it-and-take-it-over)) adds `from_past` to `work_items` and
+  `spec_project_phases`: taken over from the history of the code, not planned here. `past_work_items` and `past_work_phases` get `version` (each correction raises it) and
+  `corrected_at`, the items `taken_out_at`, `taken_over_at` and `work_item_id`, the phases `made_phase_id`. A trigger takes the mark from an item that somebody works on
+  again, whoever changed its state. Expand only: columns with a default, or empty, that the release before does not know. `0599_past_work_taken_over_indexes.sql` builds
+  their indexes while people write.
+- `0600_recovery_report.sql` (WHL-5, [the report of a run](../specs/recovery-runs.md#the-report)) adds `recovery_report_lines` on the tenant convention with
+  `area_limit`: what the agent and people said of one line of a report, once for all runs of the project (`same_key`), so that nobody decides a thing twice: what
+  it costs when it is wrong, whom somebody asked, and what a person decided. `files` are the files of Knowledge that the line rests on: an export has no row of a line
+  from a file that is closed to who asks. `recovery_runs` gets `report`: how the run ended, and how far the agent is with the order. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
@@ -2370,6 +2471,9 @@ server has none, and fail in CI if they would be.
   `locked_until` to `now() + PLATFORM_JOBS_LOCK_SECONDS`, and the worker extends the lock every third of that while
   the handler runs. A worker that dies leaves the job `running`. The job is claimed again with the next attempt when
   its lock passes, or marked `dead` when that was its last attempt.
+- When the database goes away while a claim runs, the claim may be made without its answer. So a worker whose last poll
+  failed first calls `giveBack`: the jobs that it holds without knowing them are due again at once, and that attempt does
+  not count. A job that ended while the database could not be told keeps its lock, because it ran.
 - Organisations take turns. The next job is of the organisation with the fewest jobs running (over all workers); of its
   kinds, the one with the fewest running; only then the one that is due first. So an import that queues thousands of
   jobs holds up neither another organisation nor its own organisation's jobs of another kind, such as an email. The jobs

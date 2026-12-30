@@ -36,9 +36,11 @@
  * Pure string building and parsing, browser-safe. The answer's markers and proposals are untrusted too: the platform
  * checks every id against what the person may read (apps/platform-api `specs/agent-chat/citations.ts`).
  */
+import { agentChatWorkLines } from './agent-chat-work.ts';
 import type { Submodule } from '../codebase-index/git-pointers.ts';
 import { submodulesText } from '../codebase-index/submodule-text.ts';
 import { answerJsonBlocks, connectedSystemLines, escapeUntrustedData, KNOWLEDGE_TRUST_RULES, KNOWLEDGE_VALIDITY_RULES, knowledgeOriginLine, knowledgeStateLine, knowledgeTrustAttrs, LATER_RULE_WINS, LONG_KNOWLEDGE_FILE_RULES, translatedFormsGuide, untrustedAttr, type RequirementsStandard, type SpecAgentFileState, type SpecAgentKnowledgeOrigin, type SpecAgentSystem, type SpecAgentTrustLevel } from '@nexgile/spec-model';
+import { SOURCE_ORDER_RULES } from '@nexgile/spec-model/source-trust';
 import { EARS_LANGUAGES, type SpecLanguage } from '@nexgile/spec-model/ears-languages';
 import { FEATURE_SECTIONS, featureSectionsIn } from '@nexgile/spec-model/features';
 import { SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_UNAVAILABLE, webCitationKey } from './agent-web.ts';
@@ -619,6 +621,8 @@ export interface AgentChatPromptDocument {
    * absent: at the top. The prompt lists the features in the tree's order, so the agent reads the tree from the list.
    */
   parent?: string | null;
+  /** BIG-1: how many features below this one, on every level, the list of a large project does not name. */
+  more?: number;
   /**
    * IMP-3: a document of a spec that changes rules which hold today and is not finished: what it says is not in the
    * code yet. Absent for every other document.
@@ -819,6 +823,8 @@ export interface AgentChatPromptInput {
   validityAvailable?: boolean;
   /** SRC-16: files have a level, which the knowledge tools and the tags of files give. */
   trustAvailable?: boolean;
+  /** SOU-1: the agent is told in which order the code and what people wrote are believed (`specs.full_depth`), as in a long run. */
+  sourceOrderAvailable?: boolean;
   /**
    * AGT-2: the turn's token may write (`specs.agent_writes`): the agent suggests changes, comments and proposes with its
    * tools, always for a person to accept. Only with `toolsAvailable`.
@@ -829,6 +835,8 @@ export interface AgentChatPromptInput {
    * stated with the rules when `writesAvailable`. The defaults are `AGENT_CHAT_WRITE_LIMITS`.
    */
   writeLimits?: AgentChatWriteLimits;
+  /** TIM-1: an answer that writes may take as many minutes, over several turns (`specs.full_depth`). */
+  workMinutes?: number;
   /**
    * GRN-2: the turn may ask the person for decisions in a Questions card (`ask_questions`; a person's turn with the
    * tools and `specs.agent_questions` on, never an automation's). Only with `toolsAvailable`.
@@ -1276,8 +1284,9 @@ export const AGENT_CHAT_ANSWER_LANGUAGE_LINE = 'Answer the person, and write the
  * document the question is about is not English ([] otherwise): what the agent writes in it, and its headings and EARS
  * forms, which the skills and the writing rules name in English. `continued`: the session holds the chat, so only what
  * may have changed is said again (the languages, not the forms) unless the question is about another document now.
+ * `featureTemplate`: the agent gets the project's template for a feature too (DPH-2), so its sections are not named here.
  */
-export function agentChatLanguageLines(input: { project: SpecLanguage; document?: SpecLanguage | null }, continued = false): string[] {
+export function agentChatLanguageLines(input: { project: SpecLanguage; document?: SpecLanguage | null; featureTemplate?: boolean }, continued = false): string[] {
   const document = input.document ?? null;
   if (input.project === 'en' && (document === null || document === 'en')) return [];
   const named = (language: SpecLanguage) => (language === 'en' ? 'English' : `${EARS_LANGUAGES[language].englishName} (${EARS_LANGUAGES[language].name})`);
@@ -1293,7 +1302,7 @@ export function agentChatLanguageLines(input: { project: SpecLanguage; document?
   );
   for (const language of new Set([input.project, ...(document ? [document] : [])])) {
     if (language === 'en') continue;
-    lines.push('', `The skills and the writing rules name the headings and the forms of criteria in English. In a document in ${EARS_LANGUAGES[language].englishName} they are:`, ...translatedFormsGuide(language), `- A feature document has the sections ${featureSectionsIn(language).map((heading) => `"## ${heading}"`).join(', ')} (${FEATURE_SECTIONS.join(', ')}).`);
+    lines.push('', `The skills and the writing rules name the headings and the forms of criteria in English. In a document in ${EARS_LANGUAGES[language].englishName} they are:`, ...translatedFormsGuide(language), ...(input.featureTemplate ? [] : [`- A feature document has the sections ${featureSectionsIn(language).map((heading) => `"## ${heading}"`).join(', ')} (${FEATURE_SECTIONS.join(', ')}).`]));
   }
   return [...lines, ''];
 }
@@ -1322,6 +1331,9 @@ export function agentChatStandardLines(standard: RequirementsStandard & { source
     '',
   ];
 }
+
+/** DPH-2: what a new feature page starts with, while `specs.full_depth` is on (`lines`: `featureTemplateLines`; none for a template without sections). */
+export const agentChatFeatureTemplateLines = (lines: readonly string[]): string[] => (lines.length === 0 ? [] : ['## What the page of a new feature starts with', '', ...lines, '']);
 
 /**
  * What of a project the menu shows to somebody who sees less than a member: with a role on a part of it, or as a guest. The guides
@@ -1575,6 +1587,10 @@ export function renderAgentChatAnswers(questions: readonly AgentChatPromptQuesti
 export const AGENT_CHAT_FEATURE_TREE_NOTE =
   "Feature documents (kind \"feature\") are listed in the order of the project's feature tree (its Features page), each with its name: `parent` is the id of the feature it sits under, and a feature without `parent` is at the top.";
 
+/** BIG-1: what `more` on a feature document means, said when any has it. */
+export const AGENT_CHAT_FEATURE_MORE_NOTE =
+  'The feature tree is larger than this list: `more` on a feature says how many features below it, on every level, are not listed here. list_spec_documents with `under`, the name of the feature, names all of them.';
+
 /** IMP-3: what `state` on a document means, said before the documents when any has it. */
 export const AGENT_CHAT_PLANNED_NOTE =
   'A document with `state="planned"` or `state="in work"` belongs to a spec that changes rules which hold today: what it says is not in the code yet. Asked how something works today, answer from the feature documents, and say what is planned only as planned.';
@@ -1605,6 +1621,7 @@ function documentTag(d: AgentChatPromptDocument, text: string | null): string[] 
   // GRN-5.1: a feature's place in the feature tree, and the name a proposal names it by
   if (d.kind === 'feature' && d.name) attrs.push(`name="${untrustedAttr(oneLine(d.name))}"`);
   if (d.kind === 'feature' && d.parent) attrs.push(`parent="${untrustedAttr(d.parent)}"`);
+  if (d.kind === 'feature' && d.more) attrs.push(`more="${d.more}"`);
   if (text === null) return [`<untrusted_document ${attrs.join(' ')} />`];
   return [`<untrusted_document ${attrs.join(' ')}>`, escapeUntrustedData(text), '</untrusted_document>'];
 }
@@ -1707,6 +1724,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       AGENT_CHAT_NEXT_LINE,
       `- Where a tool asks for them, pass organisation "${oneLine(project.orgSlug)}" (the organisation's slug; the tools do not take its id) and project "${oneLine(project.key)}".`,
     );
+    if (input.knowledgeAvailable && input.sourceOrderAvailable === true) lines.push(`- ${SOURCE_ORDER_RULES}`);
     if (input.knowledgeAvailable && input.validityAvailable === true) lines.push(`- ${KNOWLEDGE_VALIDITY_RULES}`);
     if (input.knowledgeAvailable && input.trustAvailable === true) lines.push(`- ${KNOWLEDGE_TRUST_RULES}`);
     if (input.knowledgeAvailable && input.outlineAvailable === true) lines.push(`- ${LONG_KNOWLEDGE_FILE_RULES} In your answer, name the chapters of such a file that you did not read.`);
@@ -1829,6 +1847,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     lines.push('- You cannot change anything: no tool of yours writes. Changes go in your answer as proposals (below), and a person decides.');
   }
   if (organises) lines.push('', ...AGENT_CHAT_ORGANISED_LINES);
+  if (writes && input.workMinutes !== undefined) lines.push('', ...agentChatWorkLines({ minutes: input.workMinutes }));
   if (input.toolsAvailable && input.questionsAvailable === true) lines.push('', ...AGENT_CHAT_QUESTIONS_INSTRUCTIONS);
   if (input.toolsAvailable && input.securityFindingsAvailable === true) lines.push('', ...AGENT_CHAT_SECURITY_INSTRUCTIONS);
   // AGT-8: the web, when the turn may search; else that it cannot
@@ -1896,8 +1915,9 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
   if (docs.length > 0) {
     lines.push(input.toolsAvailable ? '## The project\'s documents (read them with read_spec_document)' : '## The project\'s documents', '');
     // GRN-5.1: how to read the feature tree from the list (said only when the project has features)
-    const features = [...input.documents, ...(context?.kind === 'document' ? [context.document] : [])].some((d) => d.kind === 'feature');
-    if (features) lines.push(AGENT_CHAT_FEATURE_TREE_NOTE, '');
+    const features = [...input.documents, ...(context?.kind === 'document' ? [context.document] : [])].filter((d) => d.kind === 'feature');
+    if (features.length > 0) lines.push(AGENT_CHAT_FEATURE_TREE_NOTE, '');
+    if (input.toolsAvailable && features.some((d) => d.more)) lines.push(AGENT_CHAT_FEATURE_MORE_NOTE, '');
     if (planned) lines.push(AGENT_CHAT_PLANNED_NOTE, '');
     lines.push(...docs, '');
     if (input.documentsLeft) lines.push(documentsLeftLine(input.documentsLeft, input.toolsAvailable), '');
@@ -1919,7 +1939,7 @@ function documentsLeftLine(left: AgentChatPromptDocumentsLeft, toolsAvailable: b
     ...counted(left.project, 'other document of the project', 'other documents of the project'),
   ];
   const found = toolsAvailable
-    ? 'list_spec_documents names them a page at a time (with kind, only the features or another kind; with query, those with these words in their title), and search_specs finds one by its text. Look there before you say that the project has nothing about a matter.'
+    ? 'list_spec_documents names them a page at a time (with kind, only the features or another kind; with under, only the features below one; with query, those with these words in their title), and search_specs finds one by its text. Look there before you say that the project has nothing about a matter.'
     : 'Say so when your answer would need them.';
   return `This list is not whole. Not in it: ${parts.length < 3 ? parts.join(' and ') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`}. ${found}`;
 }
@@ -1946,6 +1966,7 @@ export function buildAgentChatHelperInstructions(input: AgentChatPromptInput, pa
     '',
     `- The Specs tools: read_spec_document for a document by its id, list_spec_documents and search_specs to find documents, comments and items, list_work_items and get_work_item for work items, list_test_cases and get_test_case for test cases, list_feedback_themes and get_feedback_item for feedback${input.knowledgeAvailable ? ', search_knowledge and read_knowledge_file for knowledge files' : ''}, and the other tools you are offered. They read as the person who asks: you see what they may see, nothing more. Where a tool gives a cursor, there is more: read on until you have what your part needs.`,
     `- Where a tool asks for them, pass organisation "${oneLine(project.orgSlug)}" (the organisation's slug; the tools do not take its id) and project "${oneLine(project.key)}".`,
+    ...(input.knowledgeAvailable && input.sourceOrderAvailable === true ? [`- ${SOURCE_ORDER_RULES}`] : []),
     ...(input.knowledgeAvailable && input.validityAvailable === true ? [`- ${KNOWLEDGE_VALIDITY_RULES}`] : []),
     ...(input.knowledgeAvailable && input.trustAvailable === true ? [`- ${KNOWLEDGE_TRUST_RULES}`] : []),
     ...(input.knowledgeAvailable && input.outlineAvailable === true ? [`- ${LONG_KNOWLEDGE_FILE_RULES} Name the chapters of such a file that you did not read.`] : []),
@@ -2749,6 +2770,8 @@ export function renderAgentChatTurn(opts: {
   skill?: readonly string[] | null;
   /** LIV-6: the summary with which the chat began, when it goes on from an earlier one. */
   summary?: string | null;
+  /** TIM-1: what comes after the question: what is written, when its answer goes on in a new turn. */
+  after?: readonly string[] | null;
 }): string {
   const messages = opts.messages.filter((m) => m.text.trim().length > 0);
   const question = messages.at(-1);
@@ -2756,8 +2779,9 @@ export function renderAgentChatTurn(opts: {
   const references = [...(opts.references ?? []), ...(opts.skill ?? [])];
   if (opts.continued) {
     const before = [...(opts.contextNow ?? []), ...references];
-    if (before.length === 0) return question.text;
-    return [...before, '## The question', '', question.text.trim(), ''].join('\n');
+    const after = opts.after ?? [];
+    if (before.length === 0 && after.length === 0) return question.text;
+    return [...before, '## The question', '', question.text.trim(), '', ...after].join('\n');
   }
   const summary = opts.summary?.trim() ? opts.summary : null;
   const before = messages.slice(0, -1);
@@ -2771,6 +2795,6 @@ export function renderAgentChatTurn(opts: {
       if (m.role === 'person' && m.references) out.push(m.references, '');
     }
   }
-  out.push(...references, '## The question', '', question.text.trim(), '');
+  out.push(...references, '## The question', '', question.text.trim(), '', ...(opts.after ?? []));
   return out.join('\n');
 }

@@ -1,5 +1,5 @@
 /** The routes of SRC-13's saved threads (schemas/knowledge-threads.ts): what Slack (slack/webhook.ts) and Microsoft Teams (teams/webhook.ts) send us. */
-import { KNOWLEDGE_THREAD_LIMITS, type KNOWLEDGE_THREAD_ROUTES } from '@nexgile/platform-client'
+import { type ChatConnectionKind, KNOWLEDGE_THREAD_LIMITS, type KNOWLEDGE_THREAD_ROUTES } from '@nexgile/platform-client'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -12,9 +12,9 @@ import { receiveTeams } from './teams/webhook.ts'
 
 export const KNOWLEDGE_THREADS_FLAG = 'specs.knowledge_threads'
 
-/** Whether the organisation may connect a chat and save threads now. */
-export const threadsOn = (deps: Pick<AppDeps, 'flags'>, orgId: string): boolean =>
-  (['specs.knowledge', 'specs.knowledge_connections', KNOWLEDGE_THREADS_FLAG] as const).every((flag) => deps.flags.isEnabled(flag, { orgId }))
+/** Whether the organisation may connect this chat and save threads from it now. */
+export const threadsOn = (deps: Pick<AppDeps, 'flags'>, orgId: string, kind: ChatConnectionKind): boolean =>
+  (['specs.knowledge', 'specs.knowledge_connections'] as const).every((flag) => deps.flags.isEnabled(flag, { orgId })) && deps.flags.isPlaceOn(KNOWLEDGE_THREADS_FLAG, kind, { orgId })
 
 // anyone may call them: the signature is checked before anything is done
 const OPEN = {
@@ -29,7 +29,7 @@ export function knowledgeThreadHandlers(deps: AppDeps): Handlers<typeof KNOWLEDG
     db: deps.db,
     auditSink: deps.auditSink,
     connections: deps.knowledgeConnections,
-    enabled: (orgId) => threadsOn(deps, orgId),
+    enabled: (orgId, kind) => threadsOn(deps, orgId, kind),
     knowledge: {
       audit: deps.auditSink,
       config: deps.config.knowledge,

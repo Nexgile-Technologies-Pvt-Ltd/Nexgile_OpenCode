@@ -1,0 +1,24 @@
+id: drawing
+title: Ask the customer about a drawing
+time_zone: Europe/Berlin
+case: { key: "${input.number}", keep: 90d }
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    number: { type: string, title: Number of the order, minLength: 1, maxLength: 40 }
+  required: [number]
+steps:
+  - id: order
+    title: Look at the order
+    kind: read
+    read: get-order
+    with: { number: "${input.number}" }
+  - id: release
+    title: Release the drawing
+    kind: action
+    action: release-drawing
+    with: { number: "${steps.order.output.number}", part: "${steps.order.output.part}" }
+    on_failure: stop
+deadline: 20d

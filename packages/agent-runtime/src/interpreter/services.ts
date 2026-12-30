@@ -2,7 +2,7 @@
 import type { KeptValues } from '../kept-values/index.ts'
 import type { RunPerson, StepResult } from '@nexgile/agent-spec/expr'
 import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
-import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CaseFiles, CasePictures, RulesInUse, SharedBudget } from '../agent-step/index.ts'
+import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CallRoom, CallsAtWork, CaseFiles, CasePictures, RulesInUse, SharedBudget, TopicsByMeaning } from '../agent-step/index.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
 import type { Calculations } from '../calculations/index.ts'
 import type { PictureModels } from '../pictures/index.ts'
@@ -11,7 +11,8 @@ import type { SourceAnswers } from '../knowledge/index.ts'
 import type { CodeDesk } from '../code/index.ts'
 import type { HarmDesk } from '../content-checks/harm/desk.ts'
 import type { ContentNote } from '../content-checks/note.ts'
-import type { CameAlongFiles } from '../gateway/parts.ts'
+import type { CameAlongFiles, FilesToSend } from '../gateway/parts.ts'
+import type { BaseDesk } from '../knowledge-bases/from-runs.ts'
 import type {
   ActionGateway, Approvals, CameAlong, Clock, ContentChecks, DurableEngine, Json, JsonObject, ModelClient, ModelRequest, Problem, Questions, RunEvent, RunRecord, RunScope, SeenBy, Stops, Time,
 } from '../contracts/index.ts'
@@ -19,6 +20,7 @@ import type { OtherUse } from '../store/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { PlanTalk } from '../plans/talk.ts'
 import type { ComputersOfRun } from './computers.ts'
+import type { WorkbenchesOfRun } from './workbenches.ts'
 import type { ChatTurns } from './chat-turn.ts'
 
 export type StartedBy = Extract<RunEvent, { type: 'run.started' }>['startedBy']
@@ -329,8 +331,11 @@ export interface Journal {
   runGoesOn(scope: RunScope, retries: number): Promise<void>
   /** Gives how the run has ended: another end may have been first, such as a cancel. */
   runEnds(scope: RunScope, ending: RunEnding): Promise<RunResult>
-  /** Ends an open run that was canceled, with every step of it that is open. False: it had ended before. */
-  runIsCanceled(areaId: string, runId: string, reason: string): Promise<boolean>
+  /**
+   * Ends an open run that was canceled, with every step of it that is open, and with the calls of models that were broken off. It waits a moment for
+   * the program at `atWork` to say what such a call has used. False: the run had ended before.
+   */
+  runIsCanceled(areaId: string, runId: string, reason: string, atWork?: () => Promise<string | null>): Promise<boolean>
   stepBegins(scope: RunScope, step: StepName & { input: Json }): Promise<void>
   /** The step waits for a person, an event, a time or another run. `until`: that time, for a page. */
   stepWaits(scope: RunScope, step: StepName, until?: Date): Promise<void>
@@ -356,6 +361,8 @@ export interface InterpreterServices {
   code?: CodeDesk
   /** For agents that work on a computer of their own. Left out: a step `computer` fails here. */
   computers?: ComputersOfRun
+  /** For agents that work on a computer with a shell. Left out: a step `workbench`, and each step of an agent that has a workbench, fails here. */
+  workbenches?: WorkbenchesOfRun
   /** For agents that calculate with code. Left out: no program of an agent runs, and the agent goes on without. */
   calculations?: Calculations
   /** Left out: no area has one. */
@@ -371,12 +378,22 @@ export interface InterpreterServices {
   /** The right to change an object, which one agent hands over to its helper. */
   rights: Pick<WriteRights, 'give' | 'takeBack'>
   budgets: Budgets
+  /** The budgets of the area that are asked before each call of a model. Left out: none is. */
+  room?: CallRoom
+  /** Keeps each call of a model while it is on its way, for the record of a run that is canceled in its middle. Left out: nobody does. */
+  callsAtWork?: CallsAtWork
   /** What people have said about approved sources that disagree. */
   sources: SourceAnswers
+  /** Says to which topics a text belongs in an area that has no model `judge` (GRD-5). Without it, nobody does. */
+  topicsByMeaning?: TopicsByMeaning
   /** What agents remember from one case for the next one. */
   memory: AgentMemory
   /** What workflows keep from one run for the next one. */
   kept: KeptValues
+  /** What steps put into the knowledge bases of the area. Left out: a step `keep-in-knowledge` fails here. */
+  bases?: BaseDesk
+  /** The files of a case with their bytes, for whoever takes them out of it. Left out: no step puts a file into a knowledge base. */
+  filesToSend?: FilesToSend
   /** The files that people gave with an answer in this case, for an agent whose input names one. */
   files: CaseFiles
   /** Those that steps have written from data. Left out: a step `write-file` fails here. */

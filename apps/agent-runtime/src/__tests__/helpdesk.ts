@@ -59,6 +59,8 @@ export class HelpdeskWorld {
   readonly invoices = new Map([['INV-1', { invoiceId: 'INV-1', customerId: 'C-1', amount: '120.00', status: 'paid' }], ['INV-2', { invoiceId: 'INV-2', customerId: 'C-1', amount: '80.00', status: 'open' }]])
   /** Every refund that was booked, also a second one for the same invoice. */
   readonly refunds: Array<{ invoiceId: string; amount: string; key: string | null }> = []
+  /** What was sold, by month and product, for the example "turnover". Amounts as the system writes them. */
+  turnover: Array<{ month: string; product: string; amount: string }> = []
   /** It books what it is asked to, and nobody hears of it. */
   isSilent = false
   private readonly server = Bun.serve({ port: 0, hostname: '127.0.0.1', idleTimeout: 0, fetch: (request) => this.answer(request) })
@@ -90,6 +92,11 @@ export class HelpdeskWorld {
     if (url.pathname === '/v1/chat/completions') return this.say((await request.json()) as Parameters<HelpdeskWorld['say']>[0])
     const [, , kind, id] = url.pathname.split('/')
     if (kind === 'invoices' && this.invoices.has(id!)) return Response.json(this.invoices.get(id!))
+    if (kind === 'turnover') {
+      const [from, to] = [url.searchParams.get('from') ?? '', url.searchParams.get('to') ?? '']
+      if (![from, to].every((one) => /^\d{4}-\d{2}$/.test(one))) return Response.json({ error: 'a month is written 2026-05' }, { status: 400 })
+      return Response.json(this.turnover.filter(({ month }) => month >= from && month <= to))
+    }
     if (kind === 'refunds' && request.method === 'POST') {
       const refund = (await request.json()) as { invoiceId: string; amount: string }
       const key = request.headers.get('idempotency-key')

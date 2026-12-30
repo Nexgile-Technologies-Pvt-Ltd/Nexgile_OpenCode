@@ -38,6 +38,14 @@ export async function forgetUsagePerson(tx: AreaTx, personId: string, at: Date):
   return one(await sqlOf(tx)<{ number: number | null }>`select forget_usage_person(${tx.area}, ${personId}, ${at}) as number`)!.number
 }
 
+/**
+ * The runs of somebody who has left are those of their number too, for one of those who have left and are not done yet. False: there is nobody. It is a
+ * transaction of its own, because the runs of years can be many and nobody who writes a call has to wait for them.
+ */
+export async function forgetRunPayer(tx: AreaTx): Promise<boolean> {
+  return one(await sqlOf(tx)<{ done: number }>`select forget_run_payer(${tx.area}) as done`)!.done > 0
+}
+
 /** Those who are still named although their account is closed, or although somebody has said that they left and they have no role here any more. */
 export async function listUsageLeavers(tx: AreaTx): Promise<string[]> {
   const rows = await sqlOf(tx)<{ id: string }>`
@@ -58,7 +66,7 @@ export async function deleteOldUsage(tx: AreaTx, { keepFrom, month }: { keepFrom
   // an event from the last seconds of a month can be written down in the next one
   await sql`delete from usage_runs where area_id = ${tx.area} and last_day < ${month}::text::date - 3`
   await sql`
-    delete from usage_gone g using usage_areas a where g.area_id = ${tx.area} and a.area_id = g.area_id and a.left_before is null
+    delete from usage_gone g using usage_areas a where g.area_id = ${tx.area} and a.area_id = g.area_id and a.left_before is null and g.runs_too
       and (g.at < (${month}::text::date - 3)::timestamp at time zone a.time_zone
         -- somebody who came back
         or exists (select 1 from area_roles r join people p on p.id = r.person_id where r.area_id = g.area_id and r.person_id = g.person_id and p.deactivated_at is null))`

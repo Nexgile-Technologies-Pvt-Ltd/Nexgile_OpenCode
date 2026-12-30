@@ -174,7 +174,8 @@ still waits for) and `doneBefore` (those it waited for that are finished) when i
 many open items these are and whose, and says the dates too ("starts 2027-01-20, due 2027-02-10"), as the brief of `get_work_item` does ("Start: … · Due: …"), so that an
 agent that reads only the text does not say that an item has no due date. With `project`, the answer also has `phases` when the project has any: each phase's `id`,
 `name`, `startDate`, `targetDate` and `current` (today's date in UTC is inside its dates), in the roadmap's order, for
-the planning skills ([skills.md](skills.md#phase-planning)). Errors: `not_found` and `ambiguous_item` for the project,
+the planning skills ([skills.md](skills.md#phase-planning)). An item or a phase with `fromPast` holds
+[work from before the project was planned here](work-items.md#the-work-that-is-already-done): it is never `current`, and nothing new is planned in it. Errors: `not_found` and `ambiguous_item` for the project,
 `invalid_input`.
 
 With `release`, the name of a frozen [release or baseline](releases.md), `items` is empty and `release` holds what the
@@ -191,7 +192,7 @@ Read (KB-4, `specs:read`). The work items of one `project` that moved to Done be
 each with when it was done and its linked pull requests: what the built-in skill **Release notes** writes from. `from`
 and `to` are a day such as `2026-12-01` (UTC) or a time with its offset such as `2026-12-01T09:30:00Z`; a `to` that is
 a day takes the whole day, and no `to` is now. An item counts when it last moved to Done inside the range and is
-still Done; one reopened since, or done again later, is not in it. `spec` (slug or id) keeps one spec's items;
+still Done; one reopened since, or done again later, is not in it, and neither is work [from before the project was planned here](work-items.md#the-work-that-is-already-done). `spec` (slug or id) keeps one spec's items;
 `limit` (1 to 100, default 50) and `cursor` page. The answer has the `project`, the range (`from`, `to`) and `items`,
 each with `key`, `title`, `type`, `statusName`, `doneAt`, `assignee`, `spec`, `url` and `pullRequests` (`repository`,
 `number`, `url`, `title`, `state` and `mergedAt` as SPC-12 last read them; unlinked ones are left out), and
@@ -228,7 +229,8 @@ Read. `specs`: the specs of a `project` (or one `spec`), the last changed first,
 design, tasks, bugfix…), `revision`, `approved` and `updatedAt`. A spec's API contracts (DSI-1) follow its other documents, each with
 its file name (`name`). After them `documents`: the project's own ones, first product, steering and system design documents, then the
 features in the order of their tree, each with its `name`, its `title` and the feature it sits under (`parent`); retired features are not
-there. `kind` keeps one kind of document, `query` those with these words in their title or name.
+there. `kind` keeps one kind of document, `query` those with these words in their title or name. `under` (the name or the id of a feature)
+keeps the features below that one, on every level (BIG-1); it goes with `query`, not with `spec` or another `kind`.
 
 A page has 100 specs and documents (`limit`, up to 200); `total` counts all, and `nextCursor` is the `cursor` of the next page, null on the
 last one. The text says so too, so an agent does not take the first page of a large project for all of it. Its text ends with the address of a document's
@@ -376,7 +378,9 @@ address in the web app). The text lists each result on a line with the id of its
 for a document or a comment, so an agent can read the document or comment on it (BRN-1.3). 120 searches a minute per
 sign-in, shared with the REST route. A document or comment of a spec that changes rules of a feature and is not finished
 has `specState` (`planned` or `in_work`, IMP-3): what it says is not in the code yet. One that is out of a rule the code does not follow today has `codeToday`:
-the `place`, and what is `known` of it ([drift-checks.md](drift-checks.md#in-the-search-and-to-agents)). With `project` and `place` (one of its
+the `place`, and what is `known` of it ([drift-checks.md](drift-checks.md#in-the-search-and-to-agents)). A work item from
+[before the project was planned here](work-items.md#the-work-that-is-already-done) has `doneBefore`: the day it was finished (`on`) and up to three `pullRequests`, so that "was this tried
+before?" is answered from the result. With `project` and `place` (one of its
 [places](places.md), RPL-7) a result in a feature document has `place`: the feature's `state` there and `since`. Nothing is found in an organisation whose kill switch `specs.enabled` is off.
 Errors: `not_found` and `ambiguous_item` for the project, `invalid_input`, `rate_limited`, `timeout` (a search slower
 than 3 s).
@@ -555,7 +559,7 @@ nobody said it for the project) and `cursor`.
 Output: `systems`, `isChosen` (a person chose them: another choice does not count), `topics` (`topic`, `name`, `question`,
 two `examples` and up to 3 `passages` with `document`, `title`, `place` and `text`), 30 a page, `total`, `nextCursor`,
 `notRelevant` (the topics a person took out, which the agent does not ask about), `documents` (how many were looked
-through), `unread` (how many were not: one check reads the 300 that changed last, up to 4 MB) and `url`.
+through), `unread` (how many were not: one check reads the 2,500 that changed last, up to 16 MB) and `url`.
 
 - A passage only has a word of the topic. The agent reads whether it answers the question.
 - What the documents, the organisation's own topics and a person's reasons say stands in an `<untrusted_…>` tag.
@@ -711,6 +715,26 @@ a run they are kept at once, for a person who may change the automation. Output:
 - `secret_found`: the words look like a credential. `invalid_input`: they hold an e-mail address, or a change says none of the three.
 - `forbidden`: the automation keeps no notes from this run, the run ended, or the person may not change the automation.
 - `needs_person`: the words rest on a restricted file ([restricted-sources.md](restricted-sources.md)) and wait for a person.
+
+### `note_only_on_paper`
+
+Write (SOU-1), the project agent's only, in the answers of a long recovery run that reads what people wrote beside the code
+([recovery-runs.md](recovery-runs.md#what-a-run-reads)): what a knowledge file or a copied ticket promises and no code does. It changes
+no document: the promises stand on the page of the run under **Only on paper**, each for the people who may read its file.
+
+Input: `promises`, `inCode` or both, and `requestId`.
+
+- `promises` (at most 20): `says` (one sentence, at most 500 characters), its place, which is `fileId` with `section` (the heading), or
+  `ticket` (its key) with `comment` (the number of a comment), and `quote`, its words copied as they stand there.
+- `inCode` (at most 100): `promise`, the id of one that an area noted, and `where` the code does it after all. It leaves the list.
+
+All of a call is noted or none. The same words named twice, by two areas or again after an answer was started anew, stand there once.
+Output: `noted`, `known` (stood there already), `inCode` and `onPaper` (how many the run has on its list).
+
+- `source_refused`: the words do not stand at that place, the person who started the run may not read it, or it promises nothing: a draft, an
+  open ticket, and what was withdrawn, replaced, dropped or does not hold today. The message names each by its number.
+- `secret_found`: the sentence holds something that looks like a credential.
+- `forbidden`: any other answer.
 
 ### `read_learning_places`
 
@@ -1274,7 +1298,8 @@ given: it cannot give a tool, a right or a source the agent does not have. Who m
 kill switch are as for `list_skills`; a skill that is not there, is deleted or is another kind of document answers
 `not_found`. With a token bound to a turn, the turn's answer records the skill while it streams (its "Used skill"
 line, at most 20 skills an answer); the call that returns the end of the text also records the skill's revision as
-read for the answer's writes (SSK-2.2, `rules_not_read` above). Errors: `not_found`, `ambiguous_item`,
+read for the answer's writes (SSK-2.2, `rules_not_read` above). With `specs.full_depth` the
+requirements writing rules end with the project's [list of cases](templates.md#how-the-agent-gets-it). Errors: `not_found`, `ambiguous_item`,
 `invalid_input`, `forbidden`, `feature_disabled`.
 
 ### `read_shared_chats`
@@ -2953,6 +2978,12 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (#2269):** work that was finished before a project was planned here can be read. `search_specs` says when such an item was done and in
+  which pull requests (`doneBefore`), `list_work_items` and `get_work_item` have `fromPast`, also for a phase, and `list_done_work_items` leaves
+  it out: the day it was taken over is not the day it was done. The description of `search_specs` says that it finds this work.
+- **2026-12 (#2261):** a long page can be handed in piece by piece: `propose_document` takes `outline` (the titles of all requirements or
+  parts that the page will have) and `goesOn` (this text is the next piece of the page that was proposed under the same type and title), and
+  `suggest_spec_change` takes `outline`. Some descriptions of `propose_document` are shorter; they say the same.
 - **2026-12 (#1865):** `read_what_waits` has the kind `reworded_item`: a work item that the person builds, whose requirement says something else than
   when the work on it began, with the action `read`. The kind `page_alert` can be about such work of others (`work_behind`).
 - **2026-12 (#1955):** `search_specs` answers a query of several words of which no text has all with what has the most of them, says so in its
@@ -3009,6 +3040,12 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   transcript with who said it and at which second.
 - **2026-12 (LRN-4):** `read_learning_places`, `note_learning_patterns` and `propose_improvement`, tools of the project agent alone, in the runs of the
   automation **Improve our skills**: where people corrected the agents, and proposals for better skills.
+- **2026-12 (WHL-1):** the `state` of `longRun` in the answer of `get_code_coverage` can be `reading`: agents read the whole product and make one tree of
+  its features, before anything is written ([recovery-runs.md](recovery-runs.md#how-the-tree-is-made)).
+- **2026-12 (SOU-1):** `note_only_on_paper`, a write tool of the project agent alone, in the answers of a long recovery run that reads what
+  people wrote: what a file or a ticket promises and no code does. Such an answer has the read tools of Knowledge and of the copied tickets
+  too; it gets at most 200,000 characters of them, and `read_knowledge_file` answers `too_large` for a long file without `section`.
+  `propose_document` refuses a feature of such a run with a rule that names neither lines of code nor why it was concluded.
 - **2026-12 (LRN-3):** `note_for_next_run`, a write tool of the project agent alone, in the run of an automation that keeps notes and
   in the chat of such a run: what the next run has to know.
 - **2026-12 (RVW-1):** `comment_on_document` takes `kind` (what is wrong with the passage), `offer` (the change that would settle it) and
@@ -3029,6 +3066,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   version, and whether a newer one waits.
 - **2026-12 (#2020):** `read_ready_connections` and `propose_systems`, for the assistant of Studio: it looks in the catalogue of ready
   connections, and shows the person what could do a sentence that needs a system which the project does not have.
+- **2026-12 (#2164):** `read_package_format` takes the part `keeping`: a step that puts a document into a knowledge base of the company, looks
+  whether one is there, or takes it out.
 - **2026-12 (#1767):** `read_test_report`: which tests of a Studio project did not pass, and why, for the assistant. And
   `propose_package_change` takes `tests_because`, without which no test and no judge of the project changes.
 - **2026-12 (#846):** `read_package_format` takes the parts `skills` and `connections`. They stood in `agents` and `calls`, which were too long to

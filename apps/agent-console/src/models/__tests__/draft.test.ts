@@ -26,6 +26,14 @@ describe('what a person makes of a setting', () => {
     expect(isChanged(draftOf(null), null)).toBe(false)
     expect(isChanged(withModel(draftOf(null), 0, { connection: 'house', model: 'large', when: ['away'] }), null)).toBe(true)
   })
+  test('what a model thinks is kept or not: that is a change, and "no" is the same as nothing', () => {
+    const keeps = withValue(draftOf(value), 'keepsThinking', true)
+    expect(isChanged(keeps, value)).toBe(true)
+    expect(valueOf(keeps)).toMatchObject({ keepsThinking: true })
+    expect(isChanged(withValue(keeps, 'keepsThinking', undefined), value)).toBe(false)
+    expect(isChanged(draftOf(value), { ...value, keepsThinking: false })).toBe(false)
+    expect(isChanged(draftOf({ ...value, levels: { easy: { connection: 'house', model: 'small' } } }), { ...value, levels: { easy: { connection: 'house', model: 'small' }, on: true } })).toBe(false)
+  })
   test('another first model: its own price and size go with it, and the values of the role stay with the role', () => {
     expect(valueOf(moved(draftOf(value), 1, 0))).toEqual({
       connection: 'cloud', model: 'medium', prices, knownAs: 'claude', temperature: 0.2, thinking: 'low', slowAfter: 5, agentsMaySet: value.agentsMaySet, somethingNew: { of: 'a newer Runtime' },
@@ -59,7 +67,7 @@ test('releases need new tests after another first model or another value, and no
   expect(asksForTests(moved(draft, 0, 1), value)).toBe(true)
   expect(asksForTests(withValue(draft, 'topP', 0.9), value)).toBe(true)
   expect(asksForTests(withValue(draft, 'agentsMaySet', undefined), value)).toBe(true)
-  for (const same of [draft, moved(draft, 1, 2), withoutModel(draft, 2), withValue(draft, 'slowAfter', 9)]) expect(asksForTests(same, value)).toBe(false)
+  for (const same of [draft, moved(draft, 1, 2), withoutModel(draft, 2), withValue(draft, 'slowAfter', 9), withValue(draft, 'keepsThinking', true)]) expect(asksForTests(same, value)).toBe(false)
   expect(asksForTests(withValue(draftOf({ connection: 'a', model: 'b' }), 'thinking', 'off'), { connection: 'a', model: 'b' })).toBe(false)
 })
 

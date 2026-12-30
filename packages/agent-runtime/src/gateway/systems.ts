@@ -4,7 +4,7 @@
  */
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues, type RunPerson } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
-import { type AnsweredBack, type ApprovedVersion, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, isBusy, type Json, type JsonObject, NotNow, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RunEvent, type RunScope, type SentFile, type ToolCall, type TakeFile, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
+import { type AnsweredBack, type ApprovedVersion, type AskReason, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, isBusy, type Json, type JsonObject, type LeavesRecord, NotNow, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RunEvent, type RunScope, type SentFile, type ShownBefore, type ToolCall, type TakeFile, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
 import { LABELS, signsIn } from '../content-checks/signs.ts'
 import { asWritten, eachText } from '../content-checks/stands-in.ts'
 import { NoRoom } from '../engine/large.ts'
@@ -39,7 +39,7 @@ export const writeWithinMs = (tool: PreparedAction): number => whole(tool, WRITE
 const GRACE_MS = 5_000
 
 /** `shown` is what an agent, the record and an observation get: with signs in place of hidden values. Null: a check refuses to show anything. */
-export type Seen = { kind: 'done'; output: Json; shown: { value: Json } | null; version: string | null; notes: string[]; at: string; documents: FoundDocument[]; used?: ReadUse } | Exclude<ToolOutcome, { kind: 'done' }>
+export type Seen = { kind: 'done'; output: Json; shown: { value: Json } | null; version: string | null; notes: string[]; at: string; documents: FoundDocument[]; used?: ReadUse; leaves?: LeavesRecord } | Exclude<ToolOutcome, { kind: 'done' }>
 
 /** For whom something is asked, and who gets to know what the checks of the content found. When that cannot be noted, `note` rejects. */
 export interface Asking {
@@ -51,6 +51,8 @@ export interface Asking {
   accounts: Accounts
   /** For the try of a draft: a connection that is not for tests is not called. */
   onlyForTests: boolean
+  /** A person tries this action by itself and looks at what comes back: what its system says is enough (`tries/draft.ts`). */
+  isAlone?: boolean
   /** `RunFacts.passOn` */
   passOn?: ToolCall['passOn'] | null
   /** For the checks of what the system gives back. */
@@ -90,7 +92,13 @@ export interface Back {
 }
 
 /** What the call of an action needs beside what the package says. */
-type WriteCall = Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion' | 'memory'>
+type WriteCall = Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion' | 'memory' | 'agreed'>
+/** `ToolConnector.shows` */
+interface ShownNow {
+  kind: 'done'
+  output: ShownBefore
+  shown: ShownBefore | null
+}
 type NotSent = Extract<ToolOutcome, { kind: 'not_sent' }>
 type Refusal = Extract<ToolOutcome, { kind: 'refused' }>
 /** What the read of a check can show. */
@@ -128,9 +136,9 @@ export class Systems {
     if (tool.needsAll && outcome.more) return { kind: 'refused', code: 'not_all', message: `There are more than the ${String(tool.operation.limit)} that the read "${tool.id}" lets through, and it needs all of them, so nothing goes on with a part. Ask for less at once, or raise its "limit".` }
     const fits = fitData(tool.output, outcome.output)
     if (!fits.ok) return { kind: 'not_known', code: 'wrong_shape', message: `The answer of the system has another shape than the read "${tool.id}" says: ${whereOf(fits.problems)}` }
-    const { version, at, notes, more, used, personal } = outcome
+    const { version, at, notes, more, used, leaves, personal } = outcome
     const [shown, documents] = [await this.shown(asking, fits.value, personal), await this.documents(asking, outcome.documents ?? [])]
-    return { kind: 'done', output: fits.value, shown: documents && shown, version, at, notes: wordsFrom(more ? ['There is more than this: a limit cut it.', ...notes] : notes), documents: documents ?? [], ...(used && { used }) }
+    return { kind: 'done', output: fits.value, shown: documents && shown, version, at, notes: wordsFrom(more ? ['There is more than this: a limit cut it.', ...notes] : notes), documents: documents ?? [], ...(used && { used }), ...(leaves && { leaves }) }
   }
 
   /** What stands in a try in place of the answer of a system: nothing is called. It comes from outside like every answer, so it is looked at like one. */
@@ -173,7 +181,7 @@ export class Systems {
   /** The call of an action. */
   async write(asking: Asking, tool: PreparedAction, call: WriteCall): Promise<Evidence> {
     let isWholeProof = false
-    const outcome = await this.leavesNoTrace(asking, tool).then((is) => ((isWholeProof = is), this.call('write', asking, tool, { ...call, timeoutMs: writeWithinMs(tool) }))).catch((err: unknown): NotSent => {
+    const outcome = await this.leavesNoTrace(asking, tool, call.input).then((is) => ((isWholeProof = is), this.call('write', asking, tool, { ...call, timeoutMs: writeWithinMs(tool) }))).catch((err: unknown): NotSent => {
       // its connector is found in the database, before anything leaves. What goes wrong later does not come here: see `inTime`
       if (!isAway(err)) throw err
       return { kind: 'not_sent', code: SETTINGS_AWAY, message: `The settings of the connection "${tool.connection.name}" cannot be read at the moment.` }
@@ -182,7 +190,7 @@ export class Systems {
     if (outcome.kind === 'not_known' && outcome.waitsFor !== undefined) return atWork(outcome.waitsFor, outcome.waitsUntil)
     // nobody hears this question again when it gets lost here
     const said = { code: outcome.code, message: await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, () => this.wordsOf(unhurried(asking), outcome)) }
-    return outcome.kind === 'not_known' ? { saw: 'unclear', ...said } : { saw: 'not_happened', ...said, ...(outcome.kind === 'refused' ? { details: BY_SYSTEM } : { notArrived: true as const }), ...(outcome.ofAttempt && { ofAttempt: true as const }) }
+    return outcome.kind === 'not_known' ? { saw: 'unclear', ...said, ...(outcome.clearInMs !== undefined && { clearInMs: outcome.clearInMs }) } : { saw: 'not_happened', ...said, ...(outcome.kind === 'refused' ? { details: BY_SYSTEM } : { notArrived: true as const }), ...(outcome.ofAttempt && { ofAttempt: true as const }) }
   }
 
   /**
@@ -228,7 +236,7 @@ export class Systems {
   async lookAndShow(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null, run: NonNullable<ExprValues['run']>): Promise<{ evidence: CheckEvidence; shown: Json }> {
     const { check } = tool
     const unclear = (code: string, message: string): { evidence: CheckEvidence; shown: Json } => ({ evidence: { saw: 'unclear', code, message }, shown: null })
-    if (await this.leavesNoTrace(asking, tool)) return { evidence: { saw: 'unclear', code: 'no_trace', message: 'This system shows no program afterwards what was done there. A person has to look.', forGood: true }, shown: null }
+    if (await this.leavesNoTrace(asking, tool, input)) return { evidence: { saw: 'unclear', code: 'no_trace', message: 'This system shows no program afterwards what was done there. A person has to look.', forGood: true }, shown: null }
     const filled = check.with ? evaluateValue(check.with, { input, run }) : null
     if (filled && !filled.ok) return unclear('check_failed', `The input of the check cannot be made: ${filled.problem.message}`)
     // without "with", the fields of the same name are taken
@@ -248,9 +256,10 @@ export class Systems {
   }
 
   /** `ToolConnector.leavesNoTrace` */
-  private async leavesNoTrace({ scope: { areaId }, accounts }: Asking, { connection, operation }: PreparedAction): Promise<boolean> {
+  private async leavesNoTrace({ scope: { areaId }, accounts, isAlone }: Asking, { connection, operation }: PreparedAction, input: JsonObject): Promise<boolean> {
+    if (isAlone) return true
     const account = accounts.get(connection.name)
-    return account !== undefined && (await this.parts.connectors.of(areaId, account))?.leavesNoTrace?.(operation) === true
+    return account !== undefined && (await this.parts.connectors.of(areaId, account))?.leavesNoTrace?.(operation, input) === true
   }
 
   /** What the run waits for when the system is an action worker and none is there; null when the call can leave. `ToolConnector.workerFor` */
@@ -445,7 +454,7 @@ export class Systems {
    * A key of the installation is not taken any more. A try says it to whoever tries. For a person, only what never reached the system is about
    * the client of the installation: when the system itself turns them away, it may be about them alone.
    */
-  private async tellIfRefused({ onlyForTests }: Asking, { areaId, connection, forPerson }: ToolCall, outcome: ToolOutcome): Promise<void> {
+  private async tellIfRefused({ onlyForTests }: Pick<Asking, 'onlyForTests'>, { areaId, connection, forPerson }: ToolCall, outcome: ToolOutcome): Promise<void> {
     if (outcome.kind === 'done' || onlyForTests || !isSignInRefused(outcome.code)) return
     if (forPerson !== null && outcome.kind !== 'not_sent') return
     await this.parts.signIns?.tell(areaId, connection, forPerson === null ? 'key' : 'client')
@@ -459,6 +468,49 @@ export class Systems {
     if (filePlaces(tool.input, input).length === 0) return { opened: [], named: [] }
     const found = await this.connectorFor(asking, tool)
     return 'code' in found ? { opened: [], named: [] } : filesOf(found.connector, tool, asking.scope.areaId, input, await whoIn(asking, tool))
+  }
+
+  /** Why the system wants a person to say yes before this, whatever the package says. What cannot be called is told by the call. */
+  async asksFirst(asking: Asking, tool: PreparedAction, input: JsonObject): Promise<AskReason[]> {
+    // only the catalogue of ready connections has such reasons, and every other change is spared one more look at the settings
+    if (tool.connection.kind !== 'app') return []
+    const found = await this.connectorFor(asking, tool)
+    if ('code' in found || !found.connector.asksFirst) return []
+    const sent = sentData(tool.input, input)
+    const person = await whoIn(asking, tool)
+    return sent.ok ? found.connector.asksFirst({ operation: tool.operation, input: sent.value as JsonObject, ...(person && { person }) }) : []
+  }
+
+  /**
+   * What would come of an action, for the person who says yes to it. `output`: with the true values, for the call that does exactly this. `shown`: with signs in
+   * place of what the area hides; null when a check refuses to show it. Null: its system has nothing to show beside the input.
+   */
+  async shows(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null): Promise<ShownNow | NotSent | Refusal | Extract<ToolOutcome, { kind: 'not_known' }> | null> {
+    // as in `asksFirst`, and a server of Git repositories: it says where a push goes, and a push that it refuses is no question for a person
+    if (tool.connection.kind !== 'app' && tool.connection.kind !== 'git') return null
+    const to = await this.wayTo(asking, tool, { input, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: READ_WITHIN_MS })
+    if ('code' in to) return to
+    const told = await this.told(asking, to.connector, to.call)
+    if ('code' in told) return told
+    const asked = to.connector.shows?.(told, asking.signal) ?? null
+    if (asked === null) return null
+    const { aroundCalls } = this.parts
+    const outcome = asNotSent(await this.inTime(asking, tool, to.call, () => (aroundCalls ? aroundCalls('read', to.call, () => asked) : asked)))
+    this.noteUse(asking, to.call, outcome)
+    await this.tellIfRefused(asking, to.call, outcome)
+    if (outcome.kind !== 'done') return { ...outcome, message: await this.wordsOf(asking, outcome) }
+    return { kind: 'done', output: outcome.output as unknown as ShownBefore, shown: ((await this.shown(asking, outcome.output))?.value as unknown as ShownBefore | undefined) ?? null }
+  }
+
+  /**
+   * One call of a check of a ready connection, whose way `of-check.ts` has looked at: nobody but the check gets its answer, so nothing of it is hidden for
+   * anybody. Like every call it ends in its time, brings nobody down, and whoever looks after the sign-ins hears when the system refuses this one.
+   */
+  async ofCheck(way: 'read' | 'write' | 'shows', connector: ToolConnector, call: ToolCall, signal: AbortSignal): Promise<ToolOutcome> {
+    const about = { id: String(call.operation.action), connection: { name: call.connection } }
+    const outcome = await this.inTime({ signal }, about, call, async () => (way === 'shows' ? (await connector.shows?.(call, signal)) ?? { kind: 'not_sent' as const, code: 'no_action', message: '' } : connector[way](call, signal)), way === 'write')
+    await this.tellIfRefused({ onlyForTests: false }, call, outcome)
+    return outcome
   }
 
   /** The connector as it is now. Whatever was said or changed before does not count. */
@@ -518,7 +570,7 @@ export class Systems {
   }
 
   /** No connector holds a run up, and none brings it down. */
-  private async inTime<T>({ signal }: Asking, tool: PreparedRead | PreparedAction, { timeoutMs, wakeMs = 0, heldMs = () => 0 }: Pick<ToolCall, 'timeoutMs' | 'wakeMs' | 'heldMs'>, work: () => Promise<T>, changesSomething = false): Promise<T | Extract<ToolOutcome, { kind: 'not_known' }>> {
+  private async inTime<T>({ signal }: Pick<Asking, 'signal'>, tool: Pick<PreparedRead, 'id'> & { connection: Pick<PreparedRead['connection'], 'name'> }, { timeoutMs, wakeMs = 0, heldMs = () => 0 }: Pick<ToolCall, 'timeoutMs' | 'wakeMs' | 'heldMs'>, work: () => Promise<T>, changesSomething = false): Promise<T | Extract<ToolOutcome, { kind: 'not_known' }>> {
     let timer: ReturnType<typeof setTimeout> | undefined
     const silence = new Promise<Extract<ToolOutcome, { kind: 'not_known' }>>((resolve) => {
       const from = performance.now()

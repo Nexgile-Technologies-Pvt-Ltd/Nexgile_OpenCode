@@ -1,13 +1,24 @@
 /** Judges (docs/agents/judges.md): what would leave a test without a result, or let a model judge its own work, said before the tests run. */
 import { closest } from '../expr/problem.ts'
-import { JUDGE_ROLE, judgeNeedsKnown, judgeOf, patternProblem, READY } from '../judges/index.ts'
+import { ableKinds, JUDGE_ROLE, type JudgeNeeds, judgeNeedsKnown, judgeOf, missingFor, patternProblem, READY, severityScale, uselessIn } from '../judges/index.ts'
 import { checkPlace, judgedPlace } from '../places/index.ts'
-import { filePath, type JudgeCheck, type PackageJudge, type ProblemPath, READY_JUDGES, testedBy } from '../schema/index.ts'
+import { filePath, type JudgeCheck, type PackageJudge, type ProblemPath, READY_JUDGES, saidInTest, testedBy } from '../schema/index.ts'
+import type { WorkKind } from '../work-kinds/index.ts'
 import { type Add, HERE, listed } from './finding.ts'
 import type { Known } from './known.ts'
 
 /** What an agent can use, by a name alone. */
 const TOOL_PARTS = ['reads', 'actions', 'rules'] as const
+/** What a judge looks at, and what this test does not have. */
+const NOT_THERE: Readonly<Record<JudgeNeeds, string>> = {
+  tools: 'looks at the calls of tools, and no agent of this test has a tool',
+  search: 'looks at what a search has found, and no agent of this test searches anywhere',
+  talk: 'looks at what the agent still knows from earlier, and in this test there is nothing earlier: it has one message',
+  person: 'looks at when a person was called, and no agent of this test can call one',
+}
+
+/** The kinds of real work, in words. */
+const LOOKS: Readonly<Record<WorkKind, string>> = { run: 'a run', answer: 'one answer', talk: 'a whole conversation', call: 'one call of a tool' }
 
 export function checkJudges(known: Known, add: Add): void {
   const { pkg } = known
@@ -37,6 +48,11 @@ export function checkJudges(known: Known, add: Add): void {
       if (found && judgeNeedsKnown(found) && right === undefined) {
         add({ code: 'JUDGE_WITHOUT_KNOWN', file, path, message: `The judge "${judge}" compares with the answer that is known to be right, and this test gives none.`, fix: `Add "known" with this answer ${HERE}.` })
       }
+      const missing = found && isKnown ? (missingFor(found, test, pkg) ?? (judgeOf(found)?.needs === 'talk' && saidInTest(test).length < 2 ? 'talk' : null)) : null
+      if (missing !== null) {
+        add({ code: 'JUDGE_SEES_NOTHING', file, path, message: `The judge "${judge}" ${NOT_THERE[missing]}.`, fix: `Take it out of this test${missing === 'talk' ? ', or write a second message into "talk"' : ''}. With "for: every_test" in ${filePath('judges', judge)} it judges the tests that have it.` })
+        return
+      }
       const place = isKnown && of === undefined && found?.of !== undefined ? judgedPlace(found.of, test, pkg) : null
       const problem = place && checkPlace(place).errors[0]
       if (problem) {
@@ -54,7 +70,29 @@ function checkJudge(known: Known, judge: PackageJudge, isNamed: boolean, add: Ad
   if (!resolved) {
     add({ code: 'UNKNOWN_NAME', file, path: ['version'], message: `This program does not know version ${judge.version} of the ready judge "${judge.ready}".`, fix: `Write "version: ${READY.find(({ id }) => id === judge.ready)!.version}" ${HERE}, or use a newer version of the program. The ready judges are ${listed([...READY_JUDGES])}.` })
   }
-  if (!isNamed && (judge.for !== 'every_test' || judgeNeedsKnown(judge))) {
+  if (resolved && judge.severity) {
+    const { least, goodFrom } = severityScale(resolved)
+    const useless = uselessIn(judge.severity, { least, goodFrom })
+    if (useless.length > 0) {
+      const bad = goodFrom - 1
+      add({
+        code: 'JUDGE_SEVERITY', file, path: ['severity', useless[0]!],
+        message: `No result of this judge is "${useless[0]}": up to ${judge.severity[useless[0]!]} is written, and ${judge.severity[useless[0]!]! < least ? `the least that it gives is ${least}` : `from ${goodFrom} on an answer is good`}.`,
+        fix: `Write ${bad === least ? `${least}, the only result that is not good,` : `a number from ${least} to ${bad}`} ${HERE}, or take the line out.`,
+      })
+    }
+  }
+  const able = resolved ? ableKinds(judge) : null
+  const cannot = judge.real_work?.findIndex((kind) => able !== null && !able.includes(kind)) ?? -1
+  if (cannot >= 0) {
+    const kind = judge.real_work![cannot]!
+    add({
+      code: 'JUDGE_REAL_WORK', file, path: ['real_work', cannot], message: `This judge cannot look at ${LOOKS[kind]}.`,
+      fix: able!.length === 0 ? 'Take "real_work" out: it compares with an answer that is known to be right, and of real work nobody knows one.' : `Take "${kind}" out ${HERE}. It can look at ${listed(able!)}.`,
+    })
+  }
+  // one that says which real work it judges is there for that: the settings of an area name it
+  if (!isNamed && (judgeNeedsKnown(judge) || (judge.for !== 'every_test' && !judge.real_work))) {
     add({
       code: 'JUDGE_NOT_USED', file, path: [], message: `No test and no step names the judge "${judge.id}", so it judges nothing.`,
       fix: judgeNeedsKnown(judge) ? `Name it in "expect.judges" of a test, with the answer that is "known" to be right.` : `Write "for: every_test" into ${file}, or name it in "expect.judges" of a test.`,

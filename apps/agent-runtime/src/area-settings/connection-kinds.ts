@@ -5,9 +5,12 @@
 import { isIP } from 'node:net'
 import { APPS } from '@nexgile/agent-connectors/all'
 import { openApp } from '@nexgile/agent-runtime/connectors/app'
+import { addressOf, type CompanyIndexSettings } from '@nexgile/agent-runtime/connectors/company-index'
+import { type GitSettings, gitWayOf, USUAL_BRANCHES, USUALLY_NEVER, USUALLY_NOT_IN_CODE } from '@nexgile/agent-runtime/connectors/git'
 import { signInAddresses } from '@nexgile/agent-runtime/connectors/mcp'
-import { type SearchName, USUAL_PLACE, USUALLY_HIDDEN } from '@nexgile/agent-runtime/connectors/web'
+import { filesOfMirror, type Mirror, type SearchName, USUAL_PLACE, USUALLY_HIDDEN } from '@nexgile/agent-runtime/connectors/web'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import { isRepositoryOf } from '@nexgile/agent-runtime/git'
 import { isOfSites } from '@nexgile/agent-spec/schema'
 import { GRAPH_HOST, siteOf } from '@nexgile/agent-runtime/connectors/document-systems'
 import { wayOfDatabase, wayOfDocuments } from '@nexgile/agent-connectors/secrets'
@@ -56,8 +59,16 @@ const wayIn = ({ sign_in: signIn }: JsonObject): [way: string, given: JsonObject
 const peopleOf = (settings: JsonObject): string[] => (wayIn(settings)?.[1]?.acts_for as string[] | undefined) ?? []
 /** The ways whose secret can reach everybody over there, whoever stands on the list. An account of a person or of the area reaches only what somebody has opened to it. */
 const REACHES_ALL: readonly string[] = ['service_account', 'program', 'certificate']
-/** Its key reaches everybody over there, so one administrator alone names nobody else. */
-function appAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
+/** One administrator alone neither names more people behind a key that reaches all of them, nor takes a person out of what waits for a yes. */
+const appAllowsMore = (from: JsonObject, to: JsonObject): Problem[] => [...worksForMore(from, to), ...asksFewer(from, to)]
+function asksFewer(from: JsonObject, to: JsonObject): Problem[] {
+  const before = new Set((from.asks_nobody as string[] | undefined) ?? [])
+  const added = ((to.asks_nobody as string[] | undefined) ?? []).filter((one) => !before.has(one))
+  if (added.length === 0) return []
+  return [{ path: ['settings', 'asks_nobody'], message: `has more in it: nobody would be asked before ${added.slice(0, 3).map((one) => `"${one}"`).join(', ')}${added.length > 3 ? ` and ${added.length - 3} more` : ''} any longer` }]
+}
+/** Its key reaches everybody over there. */
+function worksForMore(from: JsonObject, to: JsonObject): Problem[] {
   const [way] = wayIn(to) ?? []
   // another way leads elsewhere, and that is said already
   if (way === undefined || !REACHES_ALL.includes(way) || wayIn(from)?.[0] !== way) return []
@@ -116,6 +127,8 @@ function agentAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
     ...Object.entries(after.skills).flatMap(([id, way]) => (way === 'reads' && Object.hasOwn(before.skills, id) && before.skills[id] === 'changes' ? [{ path: ['settings', 'skills', id], message: 'would only read, and it counts as a change now' }] : [])),
   ]
 }
+/** Of an index over HTTP. A store at Google is named by its project and its region, and answers at an address of Google. */
+const placeOfIndex = (settings: JsonObject): string => addressOf(settings as unknown as CompanyIndexSettings)
 /** Which parts somebody sees is what the field of the rights says, or that there is none. Another index or another base brings other parts to other people. */
 function indexAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
   const [before, after] = [from, to].map((settings) => ({ ...settings, field: (settings.fields as JsonObject | undefined)?.rights ?? null })) as [IndexRules, IndexRules]
@@ -125,10 +138,12 @@ function indexAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
   return [
     ...(before.base !== after.base ? [{ path: ['settings', 'base'], message: 'is another knowledge base: whoever searches there would see what stands in this index' }] : []),
     ...(before.use !== after.use ? [{ path: ['settings', 'use'], message: after.use === 'write' ? 'is "write": the Runtime would make an index there, and send the vectors of the documents to it' : 'is "read": agents would search in what the company has there, and not in the documents of the knowledge base' }] : []),
+    ...(after.texts !== undefined && before.texts === undefined && before.use === after.use ? [{ path: ['settings', 'texts'], message: 'lets the texts of the documents lie in the store, too. Only vectors are there now' }] : []),
     ...(isOpened ? [{ path: ['settings', 'open_to_all'], message: 'opens the index: everybody who may search in the knowledge base would see all of it' }] : []),
     ...(!isOpened && isOther('field') ? [{ path: ['settings', 'fields', 'rights'], message: says }] : []),
     ...(!isOpened && isOther('rights') ? [{ path: ['settings', 'rights'], message: says }] : []),
     ...(!isOpened && isOther('everybody') ? [{ path: ['settings', 'everybody'], message: says }] : []),
+    ...(before.ask_as_person !== after.ask_as_person && !isOpened && !isOther('field') ? [{ path: ['settings', 'ask_as_person'], message: says }] : []),
     ...(after.open_to_all !== undefined && !isOpened && before.index !== after.index ? [{ path: ['settings', 'index'], message: 'is another index, and everybody who may search in the knowledge base would see all of it' }] : []),
   ]
 }
@@ -137,9 +152,11 @@ interface IndexRules {
   use: string
   index?: string
   open_to_all?: unknown
+  texts?: unknown
   field: string | null
   rights?: string
   everybody?: string
+  ask_as_person?: true
 }
 
 /** A site more is one that nobody of the area has looked at. The account may read it, and sources could take what is in it. */
@@ -155,11 +172,35 @@ interface AgentRules {
   signed: unknown
 }
 
+/** Where it answers: the server itself, and its programming interface when that is another machine. */
+const placesOfGit = (settings: JsonObject): string[] => {
+  const { site, url } = gitWayOf(settings as unknown as GitSettings)
+  return [...new Set([site, new URL(url).host === new URL(site).host ? site : url])]
+}
+/** One more repository is one that nobody of the area has looked at, and with a rule less, agents change more there. */
+function gitAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
+  const [before, after] = [from, to].map(({ repositories, branches = USUAL_BRANCHES, never = USUALLY_NEVER, hide = USUALLY_NOT_IN_CODE }) => ({ repositories, branches, never, hide }) as unknown as GitRules) as [GitRules, GitRules]
+  const added = after.repositories.filter((one) => !before.repositories.some((other) => other.toLowerCase() === one.toLowerCase()) && !(one !== '*' && isRepositoryOf(one.replace(/\/\*$/, '/x'), before.repositories.filter((other) => other === '*' || other.endsWith('/*')))))
+  const [free, told] = [before.never.filter((one) => !after.never.includes(one)), before.hide.filter((one) => !after.hide.includes(one))]
+  return [
+    ...(added.length > 0 ? [{ path: ['settings', 'repositories'], message: `has more in it: ${named(added)}` }] : []),
+    ...(after.branches.startsWith(before.branches) ? [] : [{ path: ['settings', 'branches'], message: `is another one: agents could push to branches that begin with "${after.branches}"` }]),
+    ...(free.length > 0 ? [{ path: ['settings', 'never'], message: `has less in it: agents could change ${named(free)}` }] : []),
+    ...(told.length > 0 ? [{ path: ['settings', 'hide'], message: `has less in it: a push could hold ${told.join(', ')}` }] : []),
+  ]
+}
+interface GitRules {
+  repositories: string[]
+  branches: string
+  never: string[]
+  hide: string[]
+}
+
 const placeOfSearch = ({ search, url }: JsonObject): string => (typeof url === 'string' ? url : USUAL_PLACE[search as SearchName].url)
 
 /** A site more is one that nobody of the area has looked at, and with a rule less, more leaves the area. */
 function webAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
-  const [before, after] = [from, to].map(({ sites, never = [], inside = [], forms = [], hide = USUALLY_HIDDEN, browser = false, sign_ins = {} }) => ({ sites, never, inside, forms, hide, browser, sign_ins }) as WebRules) as [WebRules, WebRules]
+  const [before, after] = [from, to].map(({ sites, never = [], inside = [], forms = [], hide = USUALLY_HIDDEN, browser = false, sign_ins = {}, programs = false, packages = {} }) => ({ sites, never, inside, forms, hide, browser, sign_ins, programs, packages }) as unknown as WebRules) as [WebRules, WebRules]
   const lost = (now: readonly string[], then: readonly string[]) => then.filter((one) => !now.includes(one))
   const more = (['sites', 'inside', 'forms'] as const).flatMap((field) => {
     const added = after[field].filter((one) => !isOfSites(one.replace(/^\*\./, '_.'), before[field]) && !before[field].includes(one))
@@ -173,6 +214,20 @@ function webAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
     ...(told.length > 0 ? [{ path: ['settings', 'hide'], message: `has less in it: a search could say ${told.join(', ')}` }] : []),
     ...(after.browser && !before.browser ? [{ path: ['settings', 'browser'], message: 'is new: pages would be opened in a browser, too' }] : []),
     ...(accounts.length > 0 ? [{ path: ['settings', 'sign_ins'], message: `has more in it: an agent could sign in as ${named(accounts)}` }] : []),
+    ...(after.programs && !before.programs ? [{ path: ['settings', 'programs'], message: 'is new: commands of an agent could reach the sites, too' }] : []),
+    ...Object.entries(after.packages).flatMap(([kind, mirror]) => mirrorAllowsMore(before.packages[kind], mirror).map((message) => ({ path: ['settings', 'packages', kind], message }))),
+  ]
+}
+/** A package brings a program of somebody else, and another place could give another one for the same name. */
+function mirrorAllowsMore(before: Mirror | undefined, after: Mirror): string[] {
+  if (!before) return ['is new: agents could install packages from there']
+  const added = after.only && before.only ? after.only.filter((one) => !before.only!.includes(one)) : []
+  const hosts = filesOfMirror(after).filter((one) => !filesOfMirror(before).includes(one))
+  return [
+    ...(before.address === after.address ? [] : ['has another address: the packages would come from there']),
+    ...(before.only && !after.only ? ['has no list of names any more: every package could be installed'] : added.length > 0 ? [`has more in it: ${named(added)}`] : []),
+    ...(hosts.length > 0 && before.address === after.address ? [`has more in it: files could come from ${named(hosts)}`] : []),
+    ...(after.login && after.login.name !== before.login?.name ? [`has another account: ${after.login.name}`] : []),
   ]
 }
 const named = (all: readonly string[]): string => `${all.slice(0, 3).join(', ')}${all.length > 3 ? ` and ${all.length - 3} more` : ''}`
@@ -184,6 +239,8 @@ interface WebRules {
   hide: string[]
   browser: boolean
   sign_ins: Record<string, { name: string }>
+  programs: boolean
+  packages: Record<string, Mirror>
 }
 
 /** Whether a folder is the other one, or lies below it. One without "/" in front begins where the account begins, and nobody here knows where that is. */
@@ -234,20 +291,30 @@ const KINDS = {
     machineAt: ({ sign_in: signIn }) => (typeof signIn === 'object' && signIn !== null && 'machine' in signIn ? GRAPH_HOST : null),
     allowsMore: documentsAllowMore,
   },
+  // the repositories in which agents work: who signs in there may push
+  git: {
+    switch: 'connections',
+    addresses: (settings) => placesOfGit(settings).map((address) => ({ path: ['settings', settings.url === undefined ? 'server' : 'url'], address })),
+    way: (settings) => [
+      [['settings', 'server'], settings.server], [['settings', 'url'], placesOfGit(settings)[0]!], [['settings', 'sign_in'], signInWay(settings.sign_in ?? 'token')], [['settings', 'tls'], settings.tls ?? 'verify'], [['settings', 'ca'], settings.ca ?? null],
+    ],
+    allowsMore: gitAllowsMore,
+  },
   http,
   // where the parts of a knowledge base are searched: a service with an address, or a database
   index: {
     switch: 'outside_index',
-    addresses: (settings) => (settings.host === undefined ? http.addresses(settings) : [{
+    addresses: (settings) => (settings.project !== undefined ? [{ path: ['settings', settings.url === undefined ? 'project' : 'url'], address: placeOfIndex(settings) }] : settings.host === undefined ? http.addresses(settings) : [{
       path: ['settings', 'host'], address: hostAddress(String(settings.host), settings), encryptedBy: ['settings', 'tls'],
       // without a port it is the name of a cluster
       ...(settings.store === 'mongodb-atlas' && settings.port === undefined && { servers: `_mongodb._tcp.${settings.host}` }),
     }]),
-    way: ({ store, host, port, database, user, ...settings }) => [
+    way: ({ store, project, region, host, port, database, user, ...settings }) => [
       [['settings', 'store'], store], ...http.way(settings).filter(([path]) => path[1] !== 'client_certificate'),
+      [['settings', 'project'], project ?? null], [['settings', 'region'], region ?? null],
       [['settings', 'host'], host ?? null], [['settings', 'port'], port ?? null], [['settings', 'database'], database ?? null], [['settings', 'user'], user ?? null],
     ],
-    machineAt: ({ sign_in: signIn, url, host }) => (signIn === 'machine' || (typeof signIn === 'object' && signIn !== null && 'machine' in signIn) ? (host === undefined ? new URL(url as string).hostname : String(host)) : null),
+    machineAt: ({ sign_in: signIn, host, ...settings }) => (signIn === 'machine' || (typeof signIn === 'object' && signIn !== null && 'machine' in signIn) ? (host === undefined ? new URL(placeOfIndex(settings)).hostname : String(host)) : null),
     allowsMore: indexAllowsMore,
   },
   mcp: service('mcp'),
@@ -273,7 +340,10 @@ const KINDS = {
   web: {
     switch: 'web',
     // the sites are no address for a secret: whoever opens one of them says nothing there
-    addresses: (settings) => (settings.search === undefined ? [] : [{ path: ['settings', settings.url === undefined ? 'search' : 'url'], address: placeOfSearch(settings) }]),
+    addresses: (settings) => [
+      ...(settings.search === undefined ? [] : [{ path: ['settings', settings.url === undefined ? 'search' : 'url'], address: placeOfSearch(settings) }]),
+      ...Object.entries((settings.packages ?? {}) as unknown as Record<string, Mirror>).map(([kind, { address }]) => ({ path: ['settings', 'packages', kind, 'address'], address })),
+    ],
     way: (settings) => [[['settings', 'search'], settings.search ?? null], [['settings', 'url'], settings.search === undefined ? null : placeOfSearch(settings)], [['settings', 'tls'], settings.tls ?? 'verify']],
     inside: ({ inside = [] }) => (inside as string[]).map((host, at) => ({ path: ['settings', 'inside', String(at)], host })),
     allowsMore: webAllowsMore,

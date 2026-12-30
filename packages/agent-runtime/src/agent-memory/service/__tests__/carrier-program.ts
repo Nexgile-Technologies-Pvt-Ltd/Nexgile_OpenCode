@@ -11,7 +11,7 @@ const keys: RuntimeKeys = { current: 'test', keys: new Map([['test', new Uint8Ar
 const forOutside = async (_area: string, text: string) => text
 const services = new MemoryServices({ store, clock, keys, fetch, isOn: () => true, forOutside, key: async () => 'm0-first' })
 const carrier = new MemoryCarrier({
-  store, clock, services, areas: () => ['finance'], isStopped: async () => false, forOutside, onOver: (tx, kind) => dropServiceKey(tx, clock, kind, { kind: 'system' }), onError: (_area, error) => console.error(error),
+  store, clock, services, areas: () => ['finance'], isStopped: async () => false, forOutside, onOver: (tx, kind) => dropServiceKey(tx, clock, kind, { kind: 'system' }), onReplaced: async () => {}, onError: (_area, error) => console.error(error),
 })
 console.log('ready')
 await carrier.run(new AbortController().signal)

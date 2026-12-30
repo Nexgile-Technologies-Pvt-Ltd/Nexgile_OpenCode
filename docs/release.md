@@ -105,6 +105,7 @@ started on the tag (Run workflow > Use workflow from > the tag), or `prepare` st
 | **edition** | `standard`, or `taa` ([TAA edition](#taa-edition)) |
 | **force** (off by default) | Passes `--force` to `publish.ts` and lets `prepare` accept a version already listed. Only to finish a publish that stopped part-way ([When a release fails](#when-a-release-fails)): it replaces files of a version users may already have downloaded |
 | **rollout percent** (empty by default) | The share of installs (0 to 100) the `latest/` and `beta/` feeds offer the release to at first (`publish.ts --rollout`, [Staged rollout](#staged-rollout)); empty takes `NEXGILE_ROLLOUT_START_PERCENT` (10 when unset) for a stable release and 100 for a beta |
+| **depth reason** (empty by default) | One sentence why it is all right that numbers of Specs fell since the last stable release. Only when the step **Specs in depth** of `prepare` stopped the release ([A release](test-scenarios/depth/nights.md#a-release)); the step and this input come with the patch in #2235 |
 
 ## Before a stable release
 
@@ -136,6 +137,7 @@ it is fixed or the owner accepts it in writing.
 | The download page, install guide, privacy page, security contact and support contact are live (DSK-08, DSK-09) | URLs | |
 | [Supported systems](#supported-systems) and `installing.md` list only systems backed by the closing comments of DSK-03, DSK-05, DSK-06, DSK-07 and DSK-12 | the section with its run links | |
 | `apps/electron/resources/release-notes/X.Y.Z.md` has a "Known issues" heading listing each accepted finding | file link | |
+| Specs in depth: no number fell since the last stable release (`bun run specs:depth gate`), or a person says in one sentence why it is all right ([A release](test-scenarios/depth/nights.md#a-release)) | the output of the command, or the summary of `prepare` | |
 | Size and speed numbers (DSK-10, information only, not a gate) | job summary link | |
 | The candidate's Electron major is one of the latest three stable majors and its patch is the newest of that major at tag time (`bun scripts/check-electron-support.ts --release`, **Check the shipped Electron is supported** in `prepare`, DSK-17) | job log line of `prepare` | |
 | Dependency advisories: `bun audit --audit-level=high --json` on the candidate's commit, filtered to the packages in DSK-14's `apps/electron/dist/meta/desktop-packages.json`, lists no high or critical advisory without an owner note (package, advisory id, why it is not reachable or the fix date) | command output | |
@@ -1279,7 +1281,7 @@ Linux x64, Windows x64 and macOS arm64 apps.
 
 ## Supported systems
 
-What Electron 45.5.0 (Chromium 156.0.8078.109, Node 24.22.3) runs on, from Electron's README
+What Electron 45.8.2 (Chromium 156.0.8078.159, Node 24.24.0) runs on, from Electron's README
 ("Platform support") and the breaking changes of Electron 40 to 45 (DSK-17):
 
 | System | Oldest supported | Builds |

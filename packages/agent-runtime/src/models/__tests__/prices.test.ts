@@ -1,11 +1,20 @@
 import { describe, expect, test } from 'bun:test'
 import { BEDROCK_REGIONS } from '../bedrock-regions.ts'
-import { compare, fromNumber, highest, isDecimal, perMillion, sum } from '../decimal.ts'
+import { compare, fromNumber, highest, isDecimal, less, perMillion, sum } from '../decimal.ts'
 import { endOfModel } from '../end-of-life.ts'
 import { listedModel, PRICE_LIST } from '../price-list.ts'
-import { costOf, highestCostOf, type ModelPrices } from '../prices.ts'
+import { costOf, highestCostOf, type ModelPrices, savedOf } from '../prices.ts'
 import { AT_GOOGLE, AT_OPENAI } from '../right-prices.ts'
 import { ownPrices, readModelSettings, type WritingConnection } from '../settings.ts'
+
+test('what a cache saved is the cost without it, less the cost', () => {
+  const prices: ModelPrices = { input: '3.00', output: '15.00', cacheRead: '0.30', cacheWrite: '3.75', from: 'settings', above: [{ inputTokens: 200_000, input: '6.00', output: '22.50', cacheRead: '0.60', cacheWrite: '7.50' }] }
+  for (const [cacheRead, cacheWrite] of [[0, 0], [1_000, 0], [0, 1_000], [700, 300], [250_000, 10]] as const) {
+    const usage = { input: 50, output: 20, cacheRead, cacheWrite, estimated: false }
+    const without = costOf(cacheRead > 200_000 ? { ...prices, ...prices.above[0]!, above: [] } : { ...prices, above: [] }, { ...usage, input: 50 + cacheRead + cacheWrite, cacheRead: 0, cacheWrite: 0 })
+    expect([cacheRead, cacheWrite, savedOf(prices, usage)]).toEqual([cacheRead, cacheWrite, less(without, costOf(prices, usage))])
+  }
+})
 
 describe('decimal', () => {
   test('nothing is rounded', () => {
@@ -25,6 +34,10 @@ describe('decimal', () => {
     expect(compare('0.05', '0.5')).toBe(-1)
     expect(highest(['1.5', '1.25', '1.50'])).toBe('1.5')
     expect(highest([])).toBe('0')
+  })
+
+  test('one less another one, also below 0', () => {
+    expect([less('0.3', '0.1'), less('0.1', '0.3'), less('1', '1.00'), less('0', '0.000001'), less('10', '0.5')]).toEqual(['0.2', '-0.2', '0', '-0.000001', '9.5'])
   })
 
   test('what is no decimal is refused', () => {
@@ -203,6 +216,8 @@ describe('the list that comes with the program', () => {
       expect(await at(bedrock('us-east-1'), 'amazon.nova-pro-v1:0')).toEqual([['0.8', '3.2', '0.2', '0.8']])
       expect(await at(bedrock('eu-central-1'), 'eu.amazon.nova-pro-v1:0')).toEqual([['1.05', '4.2', '0.2625', '1.05']])
       expect(await at(bedrock('eu-west-1'), 'eu.amazon.nova-pro-v1:0')).toEqual([['0.92', '3.68', '0.23', '0.92']])
+      // Pi lists this one with a profile alone, and `eu.` there has the price of Ireland
+      expect(await at(bedrock('eu-central-1'), 'eu.amazon.nova-2-lite-v1:0')).toEqual([['0.429', '3.597', '0.10725', '0.429']])
       // without a price of its own, what comes from the cache costs as much as any other input
       expect(await at(bedrock('eu-west-2'), 'zai.glm-5')).toEqual([['1.55', '4.96', '1.55', '1.55']])
       expect(await at(bedrock('eu-west-2'), 'global.amazon.nova-2-lite-v1:0')).toEqual(await at(bedrock('us-east-1'), 'global.amazon.nova-2-lite-v1:0'))
@@ -211,7 +226,8 @@ describe('the list that comes with the program', () => {
 
     test('every line of the regions of Bedrock has a model of the list and prices that are true', async () => {
       const { getBuiltinModels } = await import('@earendil-works/pi-ai/providers/all')
-      const known = new Set<string>(getBuiltinModels('amazon-bedrock').map(({ id }) => id))
+      // some stand there with a profile alone, such as `us.` and `eu.`
+      const known = new Set<string>(getBuiltinModels('amazon-bedrock').map(({ id }) => id.replace(/^us\./, '')))
       const rows = Object.values(BEDROCK_REGIONS).flatMap((of) => of.split(', ')).map((row) => row.split(' '))
       expect(rows.length).toBeGreaterThan(300)
       for (const [model, ...prices] of rows) {

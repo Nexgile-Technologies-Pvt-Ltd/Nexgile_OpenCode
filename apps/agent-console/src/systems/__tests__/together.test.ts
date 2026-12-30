@@ -1,0 +1,48 @@
+import { describe, expect, test } from 'bun:test'
+import { hasApp, loadApp } from '@nexgile/agent-connectors/late'
+import { filesOfReady, READY } from '@nexgile/agent-spec/app-store'
+import { readPackage } from '@nexgile/agent-spec/files'
+import { factsOf } from '../pages/Facts.tsx'
+import { projectAt, TOGETHER, togetherWith } from '../together.ts'
+
+describe('what several systems do together', () => {
+  test.each([...TOGETHER])('$project is in the app store under this title, and works with exactly these actions', async ({ project, title, uses }) => {
+    const one = READY.find(({ id }) => id === project)!
+    expect(one.title).toBe(title)
+    const opened = readPackage(await filesOfReady(one.id))
+    if (!opened.ok) throw new Error('it cannot be read')
+    const { connections, reads, actions } = opened.package.model
+    const appOf = (name: string): string | undefined => connections?.connections[name]?.app
+    const used = new Map<string, Set<string>>()
+    for (const { connection, call } of [...Object.values(reads), ...Object.values(actions)]) {
+      const app = connection === undefined ? undefined : appOf(connection)
+      if (app === undefined || !('action' in call)) continue
+      used.set(app, (used.get(app) ?? new Set()).add(call.action))
+    }
+    expect(uses.map(({ app, actions: of }) => [app, [...of].sort()]).sort()).toEqual([...used].map(([app, of]) => [app, [...of].sort()]).sort())
+    for (const { app, name, actions: of } of uses) {
+      expect(hasApp(app)).toBe(true)
+      const description = (await loadApp(app))!
+      expect(description.name).toBe(name)
+      for (const id of of) expect(Object.keys(description.actions)).toContain(id)
+    }
+  })
+  test('a system knows its projects, and most have none', () => {
+    expect(togetherWith('apollo').map(({ project }) => project)).toEqual(['prepare-visit'])
+    expect(togetherWith('jira')).toEqual([])
+  })
+  test('the address in Studio, whether the settings end with a slash or not', () => {
+    for (const studio of ['https://studio.example.test', 'https://studio.example.test/']) expect(projectAt(studio, 'prepare-visit')).toBe('https://studio.example.test/ready-projects/prepare-visit')
+  })
+})
+
+describe('what a system is like', () => {
+  const of = async (app: string) => factsOf((await loadApp(app))!)
+  test('how one signs in, each way once, and what a person decides', async () => {
+    expect(await of('linkedin')).toEqual({ signIn: ['connections.facts.signIn.person'], first: ['public', 'deletes'] })
+    expect(await of('apollo')).toEqual({ signIn: ['connections.facts.signIn.key'], first: ['costs', 'starts'] })
+    expect(await of('google-maps')).toEqual({ signIn: ['connections.facts.signIn.key'], first: [] })
+    expect((await of('slack')).signIn).toEqual(['connections.facts.signIn.person', 'connections.facts.signIn.key'])
+    expect((await of('salesforce')).signIn).toEqual(['connections.facts.signIn.person', 'connections.facts.signIn.program'])
+  })
+})

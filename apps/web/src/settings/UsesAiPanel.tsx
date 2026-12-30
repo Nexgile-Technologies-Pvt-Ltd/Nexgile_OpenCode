@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { Bot } from 'lucide-react'
 import type { FlagKey } from '@nexgile/platform-client'
 import { useCurrentOrg } from '../shell/OrgRoute'
-import { flagsStore } from '../shell/flags'
+import { flagsStore, followUntil } from '../shell/flags'
 import { platform } from '../shell/platform'
 import { OrgSwitchView, type OrgSwitchWords } from './OrgSwitchPanel'
 import { ConfirmDialog } from './components/ConfirmDialog'
@@ -25,14 +25,8 @@ export const USES_AI_WORDS: OrgSwitchWords = {
 }
 const AI: FlagKey = 'cloud.ai'
 
-/** The menu and the pages follow at once, not with the next look a minute later. The answer may come from an instance that has not heard it yet. */
-export async function followFlags(orgId: string, usesAi: boolean, store: Pick<typeof flagsStore, 'load' | 'isOn'> = flagsStore, pause = 300): Promise<void> {
-  for (let i = 0; i < 10; i++) {
-    await store.load(orgId)
-    if (store.isOn(orgId, AI) === usesAi) return
-    await new Promise(resolve => setTimeout(resolve, pause))
-  }
-}
+export const followFlags = (orgId: string, usesAi: boolean, store: Pick<typeof flagsStore, 'load' | 'isOn'> = flagsStore, pause?: number): Promise<void> =>
+  followUntil(orgId, () => store.isOn(orgId, AI) === usesAi, store, pause)
 
 /** Whether the organisation uses AI; null until it is read (and where it cannot be read, the page is as it always was). */
 export function useUsesAi(orgId: string): [boolean | null, (usesAi: boolean) => void] {

@@ -41,6 +41,7 @@ import { FLAGS } from '../../flags/registry.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { insertToken } from '../../modules/api-tokens/store.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
+import { recordSkillReads, ruleSkillsOf } from '../../specs/agent-chat/skill-rules.ts'
 import { startCollab, type CollabService } from '../../specs/collab/index.ts'
 import { objectsPart, type ExportPartContext } from '../../privacy/export-job.ts'
 import { tablesPart } from '../../privacy/export-tables.ts'
@@ -311,6 +312,7 @@ const TOOLS: Record<string, Entry<Args>> = {
   write_programme_week: { none: 'writes the page about a week of a programme' },
   propose_difference_reasons: { none: 'reasons for differences between two runs' },
   note_for_next_run: { none: "a run's own words for the next run of its automation" },
+  note_only_on_paper: { none: 'what a long recovery run found in no code; its page shows each to who may read the file (recovery/__tests__/run-sources.integration.ts)' },
   read_learning_places: { none: 'where people corrected the agents: chats they shared, comments, suggestions and runs of the project; nothing of a knowledge page' },
   note_learning_patterns: { none: "a run's own words for its second answer" },
   propose_improvement: { none: 'a proposal for a skill of the project' },
@@ -752,8 +754,8 @@ describe('the tables', () => {
     }
     const withFiles = Object.keys(TOOLS).filter((name) => ['fileId', 'knowledgeFile', 'knowledgeFolder'].some((f) => said(name).has(f)))
     expect(withFiles.length).toBeGreaterThan(5)
-    // the note tools' files are notes, and a chat has neither tool; a ticket's files are the project's own
-    expect(withFiles.filter((name) => 'none' in TOOLS[name]!).sort()).toEqual(['create_knowledge_note', 'read_ticket_file', 'read_tracker_item'])
+    // the note tools' files are notes, and a chat has neither tool; a ticket's files are the project's own; a run's list has a test of its own
+    expect(withFiles.filter((name) => 'none' in TOOLS[name]!).sort()).toEqual(['create_knowledge_note', 'note_only_on_paper', 'read_ticket_file', 'read_tracker_item'])
   })
 })
 
@@ -983,10 +985,9 @@ async function callTool(person: Person, name: string, args: Args, model?: string
   const chatId = Bun.randomUUIDv7()
   const messageId = Bun.randomUUIDv7()
   await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${A}, ${project}, ${person.userId})`
-  // the project's writing rules count as read (SSK-2.2): test/skill-rules.integration.ts tests those
-  await w.t.admin`
-    insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd, skill_reads) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5,
-      (select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d where d.project_id = ${project} and d.kind = 'skill' and d.deleted_at is null))`
+  await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5)`
+  // the project's writing rules count as read (SSK-2.2), with the list of cases under them: test/skill-rules.integration.ts tests those
+  await w.t.db.withOrg(A, async (tx) => recordSkillReads(tx, { chatId, messageId }, await ruleSkillsOf(tx, project, true)), { name: 'test.rules_read' })
   const { accessToken } = await issueInternalAgentToken(w.t.db, { userId: person.userId, orgId: A, projectId: project, scopes: ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now), turn: { chatId, messageId }, ...(model ? { model } : {}) })
   const client = new Client({ name: 'nexgile-specs-agent', version: '1' })
   await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => app.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${accessToken}` } } }))

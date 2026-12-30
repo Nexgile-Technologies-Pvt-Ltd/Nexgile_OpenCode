@@ -112,6 +112,8 @@ test('a meeting becomes suggestions in the right pages with two presses, and a r
       await page.setViewportSize({ width: DESK.width, height })
       await expect(page.locator('[data-chat-form]'), `at ${height} pixels`).toBeInViewport({ ratio: 1 })
       await expect(suggestButton(page)).toBeInViewport({ ratio: 1 })
+      // Firefox shows the cards after a reload where they were scrolled to
+      await cards(page).first().scrollIntoViewIfNeeded()
       await expect(cards(page).first()).toBeInViewport({ ratio: 1 })
     }
   })

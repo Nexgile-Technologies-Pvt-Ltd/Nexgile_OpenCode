@@ -2,7 +2,7 @@
  * The alerts of an area (OBS-4, #2050): what is asked, who is told and by which way, what was told in the last time, and who has taken it. An alert is a
  * setting, `alerts.<name>`: it is taken away with the routes of the settings. docs/agents/alerts.md is the page.
  */
-import { ALERT_ID, ALERT_KINDS, type AlertRule, alertSchema, NOT_SENT, reasonOf } from '@nexgile/agent-runtime/alerts'
+import { ALERT_ID, ALERT_KINDS, type AlertRule, alertSchema, NOT_SENT, OF_LIMIT, OF_TRIES, reasonOf } from '@nexgile/agent-runtime/alerts'
 import type { Json } from '@nexgile/agent-runtime/contracts'
 import { type AlertTimeRow, countRoles, getPersonInArea, listConnections, listLastAlerts, listToldAlerts, listTroubles, pageOf, type PersonInArea, type ToldAlertRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
@@ -28,6 +28,8 @@ const CHANGES = { kind: 'roles', roles: ['administrator'], people: true } as con
 const PAGE = 50
 
 const AlertName = z.string().regex(ALERT_ID, 'is not a name: small letters, digits and "-", at most 64')
+/** Of what was told, a budget that tells somebody has a name too, `limit:` and its own, and so has what the operators hear of runs that are tried again: `tries:operators`. */
+const ToldName = z.string().refine((name) => ALERT_ID.test([OF_LIMIT, OF_TRIES].reduce((left, start) => (left === name && name.startsWith(start) ? name.slice(start.length) : left), name)), 'is not a name: small letters, digits and "-", at most 64')
 /** What it asks, whom it tells and when, as the settings file writes it. */
 const Rule = z.record(z.string(), z.unknown())
 /** By the place of the way in `tell`. */
@@ -38,9 +40,9 @@ const Names = z.record(z.string(), z.string())
 const Told = z.object({
   id: Id,
   alert: z.string(),
-  /** What it is about: `connection`, `package`, `agent`, `workflow`, `budget`, `role`, `schedule`. With `several`, about many things together. */
+  /** What it is about: `connection`, `package`, `agent`, `workflow`, `budget`, `role`, `schedule`, `run`. With `several`, about many things together. */
   about: Names,
-  /** The titles of `package`, `agent` and `workflow`, where a release in use has them. */
+  /** The titles of `package`, `agent`, `workflow` and `tool`, where a release in use has them. */
   titles: Names,
   /** The question of the alert when it was told, as the settings file writes it. */
   asked: z.object({ when: Rule, forMinutes: z.number() }),
@@ -78,8 +80,8 @@ const Told = z.object({
 const NotNow = z.object({ id: Id, /** When it began, before somebody was told. */ since: Time, openedAt: Time, overAt: Time.nullable(), about: Names, isTaken: z.boolean() })
 
 type Titles = ReturnType<typeof titlesIn>
-function titlesOf(titles: Titles, { package: name, agent, workflow }: { package?: string | undefined; agent?: string | undefined; workflow?: string | undefined }): Record<string, string> {
-  const title = { package: name && titles.package(name), agent: name && agent && titles.agent(name, agent), workflow: name && workflow && titles.workflow(name, workflow) }
+function titlesOf(titles: Titles, { package: name, agent, workflow, tool }: { package?: string | undefined; agent?: string | undefined; workflow?: string | undefined; tool?: string | undefined }): Record<string, string> {
+  const title = { package: name && titles.package(name), agent: name && agent && titles.agent(name, agent), workflow: name && workflow && titles.workflow(name, workflow), tool: name && tool && titles.tool(name, tool.slice(tool.indexOf(':') + 1)) }
   return Object.fromEntries(Object.entries(title).filter((one): one is [string, string] => Boolean(one[1])))
 }
 function shownTold(row: ToldAlertRow, titles: Titles): z.input<typeof Told> {
@@ -316,7 +318,7 @@ export const alertRoutes = [
     who: { kind: 'any_role' },
     summary: 'What was told in the last ninety days, the newest first: what it was about, whom it has reached, who has taken it, and when it was over. An administrator, operator, builder or auditor sees everything, everybody else that of which they were told.',
     query: z.object({
-      alert: AlertName.optional(),
+      alert: ToldName.optional(),
       /** `now`: what is not over. */
       state: z.enum(['now', 'over']).optional(),
       /** Only what was told in so many days, and what is not over yet. */

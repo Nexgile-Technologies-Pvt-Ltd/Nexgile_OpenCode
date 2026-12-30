@@ -50,7 +50,7 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
       const isForTests = bench.isForTests(connection, pkg)
       if (isForTests !== true) throw new CannotTest('not_for_tests', `The connection "${connection}" is ${isForTests === null ? 'not set up here' : 'not marked as test'}. A test never touches it.`)
     }
-    room = await bench.open(pkg, test, files)
+    room = untilOver(await bench.open(pkg, test, files), over)
     result.areaId = room.areaId
     const before = await statesOf(room)
     await orderFaults(pkg, test, room)
@@ -109,6 +109,37 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
   }
   result.ms = Math.round(performance.now() - began)
   return result
+}
+
+/**
+ * The same room, which is asked for nothing any longer than the case may take. The engine waits without a limit of its own for a database that is
+ * away, and one room that never answers would also hold up all others: they share its clock. Its end has a limit of its own (`Room.close`).
+ */
+function untilOver(room: Room, over: AbortSignal): Room {
+  return new Proxy(room, {
+    get(target, name) {
+      const part: unknown = Reflect.get(target, name, target)
+      if (typeof part !== 'function') return part
+      if (name === 'close') return part.bind(target)
+      return (...given: unknown[]) => {
+        const answer: unknown = part.apply(target, given)
+        return answer instanceof Promise ? orOver(answer, over) : answer
+      }
+    },
+  })
+}
+
+async function orOver<T>(work: Promise<T>, over: AbortSignal): Promise<T> {
+  const late = Promise.withResolvers<never>()
+  const end = () => late.reject(over.reason)
+  over.addEventListener('abort', end, { once: true })
+  if (over.aborted) end()
+  try {
+    // it listens to both, so what fails later is no unhandled rejection
+    return await Promise.race([work, late.promise])
+  } finally {
+    over.removeEventListener('abort', end)
+  }
 }
 
 /** Each test has an area of its own, whose name nobody knows. Its settings are those of the area in which the tests run. */
@@ -230,13 +261,17 @@ async function playWith(answers: Planned[], coming: Coming[], room: Room, runId:
     for (const { id, step } of look.asks) asked.set(id, stepIdOf(step))
     let next = look.next
     let isAnswered = false
+    /** The steps at which one request still takes answers: the next one of the same step gets its own after that. */
+    const taking = new Set<string>()
     for (const ask of look.asks.toSorted((a, b) => compare(a.place, b.place))) {
       const before = answered.get(ask.id) ?? 0
-      if (before >= ask.peopleNeeded) continue
+      const step = stepIdOf(ask.step)
+      if ((before >= ask.peopleNeeded && !ask.isOfSeveral) || taking.has(step)) continue
+      if (ask.isOfSeveral) taking.add(step)
       const own = given.get(ask.id) ?? []
       given.set(ask.id, own)
       // whoever has to agree after a yes comes next in the case, before the next request
-      while (own.length < ask.peopleNeeded && (own.length <= before || own.at(-1)?.answer.answer === 'yes')) own.push(keepFor(ask))
+      while (own.length < (ask.isOfSeveral ? before + 1 : ask.peopleNeeded) && (own.length <= before || own.at(-1)?.answer.answer === 'yes')) own.push(keepFor(ask))
       const planned = answerNow(ask)
       if (!planned) {
         if (test.expect.state === 'waiting') continue
@@ -284,11 +319,12 @@ async function playWith(answers: Planned[], coming: Coming[], room: Room, runId:
 /** The id of the step at the beginning of its key: `book/2` is the step `book`. */
 const stepIdOf = (key: string): string => key.split('/')[0]!
 
-/** That nobody answers can be said of an approval and of a question, and that somebody does not want to also of what a system asks. */
-const fits = ({ answer }: Answer, { kind, isOfSystem = false }: OpenAsk): boolean => answer === 'none' || (isOfSystem && answer === 'no') || (answer === undefined) === (kind === 'question')
+/** That nobody answers can be said of an approval and of a question, and that somebody does not want to also of what a system asks, or several people outside. */
+const fits = ({ answer, by }: Answer, { kind, isOfSystem = false, isOfSeveral = false }: OpenAsk): boolean => answer === 'none' || ((isOfSystem || (isOfSeveral && by === 'outside')) && answer === 'no') || (answer === undefined) === (kind === 'question')
 
-/** Whether the one who was asked says nothing, inside the company or outside, and the next answer is that of the stand-in, who is asked at the deadline (and may say nothing either). */
-const leavesItTo = (next: Answer, { answer, by }: Answer, { role, standInRole }: OpenAsk): boolean => answer === 'none' && (by === role || by === 'outside') && next.by !== role && next.by === standInRole
+/** Whether the one who was asked says nothing, inside the company or outside, and the next answer is that of the stand-in, who is asked at the deadline (and may say nothing either). Where several outside have to say yes, the rest of them says nothing, and somebody of the company answers. */
+const leavesItTo = (next: Answer, { answer, by }: Answer, { role, standInRole, isOfSeveral = false }: OpenAsk): boolean =>
+  answer === 'none' && ((isOfSeveral && by === 'outside' && next.by !== 'outside') || ((by === role || by === 'outside') && next.by !== role && next.by === standInRole))
 
 /** When this person answers; null as long as they are not asked. */
 function whenAnswered({ role, standInRole, askedAt, standInAskedAt }: OpenAsk, { by, after }: Answer): Date | null {

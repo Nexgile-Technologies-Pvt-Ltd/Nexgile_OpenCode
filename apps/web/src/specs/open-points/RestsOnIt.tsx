@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, isFinalAgentJobStatus, type AgentJobStatus, type OpenPoint, type PointFollowUp, type RestingItem, type RestingPlace, type RestsOnPoint, type WorkItemStatus } from '@nexgile/platform-client'
 import { kindOfAnchorId, writtenAnchorId } from '@nexgile/spec-model/source-anchors'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { JobInLine, waitingJob } from '../../cloud/line/JobInLine'
 import { useFlag } from '../../shell/flags'
 import { documentPath } from '../agent/chat/answer-changes'
 import { JobTrouble } from '../agent/JobTrouble'
@@ -121,9 +122,10 @@ export function RestsView({ at, projectId, rests, question = false, wrong, mayEd
       {wrong && rests && (toWrite || job) && (
         <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border p-3 text-label-sm" data-rests-changes={job?.status ?? 'none'}>
           <div role="status" className="flex min-w-0 flex-col gap-1">
-            {active && <p>{t('specs.openPoints.rests.writing')}</p>}
+            {active && !waitingJob(job) && <p>{t('specs.openPoints.rests.writing')}</p>}
             {words && <p className={words.failed ? 'text-destructive' : undefined}>{t(words.key, words.values)}</p>}
           </div>
+          {projectId && waitingJob(job) && <JobInLine projectId={projectId} jobId={waitingJob(job)}><p role="status">{t('specs.openPoints.rests.writing')}</p></JobInLine>}
           {projectId && job?.status === 'failed' && <JobTrouble projectId={projectId} errorCode={job.errorCode} at={job.at} />}
           {job && job.documents.length > 0 && (
             <ul className="flex min-w-0 flex-col gap-1">

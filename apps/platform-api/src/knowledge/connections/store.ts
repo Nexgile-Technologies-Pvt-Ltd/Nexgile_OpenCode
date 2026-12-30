@@ -166,6 +166,14 @@ export async function findConnection(tx: OrgTx, id: string): Promise<ConnectionR
   return (await listConnections(tx, id))[0] ?? null
 }
 
+/** The kind of the connection that a source is read through; null for one without, and for none. */
+export async function kindOfSource(tx: OrgTx, sourceId: string): Promise<KnowledgeConnectionKind | null> {
+  if (!UUID.test(sourceId)) return null
+  const [row] = await tx.named('knowledge.connections.kind_of_source')<{ kind: KnowledgeConnectionKind }>`
+    select c.kind from knowledge_sources s join knowledge_connections c on c.org_id = s.org_id and c.id = s.connection_id where s.id = ${sourceId} and s.org_id = ${tx.orgId}`
+  return row?.kind ?? null
+}
+
 /** Locks the row until the transaction ends; null when there is none. */
 export async function lockConnection(tx: OrgTx, id: string): Promise<ConnectionRow | null> {
   if (!UUID.test(id)) return null

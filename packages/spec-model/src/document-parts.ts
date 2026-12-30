@@ -1,5 +1,5 @@
 /**
- * PGE-4: the parts of a document that the tree beside it shows: its requirements (the rules of a feature that have an ID), or, in a
+ * PGE-4: the parts of a document that the tree beside it shows: its requirements (of a feature the rules that have an ID too), or, in a
  * text without any, its headings of the highest level under the title. Each is named by its anchor (`source-anchors.ts`), so that an
  * address, a source, a difference and a comment can all say which part they mean. Pure and browser-safe.
  */
@@ -90,7 +90,7 @@ function sectionsOf(markdown: string, anchors: readonly SourceAnchor[]): Range[]
 
 export function documentPartsOf(markdown: string, kind: string): DocumentParts {
   const anchors = sourceAnchorsOf(markdown, kind);
-  const requirements = anchors.filter((a) => a.kind === 'requirement');
+  const requirements = anchors.filter((a) => a.kind === 'requirement' && !a.of);
   const ranges: Range[] =
     requirements.length > 0
       ? requirements.map((a) => ({ part: { id: a.id, number: numberOf(a.id), title: nameOf(a.text) }, line: a.line, endLine: a.endLine }))
@@ -100,7 +100,8 @@ export function documentPartsOf(markdown: string, kind: string): DocumentParts {
   const words = shown.map((r) => searchWords(lines.slice(r.line - 1, r.endLine === Number.POSITIVE_INFINITY ? undefined : r.endLine).join('\n')));
   const lineOf = new Map(anchors.map((a) => [a.id, a.line]));
   const at = (line: number) => {
-    const i = shown.findIndex((r) => line >= r.line && line <= r.endLine);
+    // the last one that begins above it: a rule of one line can stand below the criteria of a requirement
+    const i = shown.findLastIndex((r) => line >= r.line && line <= r.endLine);
     return i < 0 ? null : i;
   };
   return {

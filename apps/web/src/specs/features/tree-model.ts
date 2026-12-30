@@ -17,10 +17,12 @@
  *   reason; the server checks every move again (409 `tree_invalid`).
  */
 import { FEATURE_TREE_MAX_DEPTH, type FeatureTreeNode, type FeatureTreeSpec, type MoveFeatureBody } from '@nexgile/platform-client'
-import { lowerCase } from '../../format'
+import { collator, lowerCase } from '../../format'
 
 export const FEATURE_VIEWS = ['tree', 'az', 'recent'] as const
 export type FeatureView = (typeof FEATURE_VIEWS)[number]
+/** EAS-1: with `open` the tree has what is open first; it is the tree in another order, in which nothing is moved. */
+export type RowsView = FeatureView | 'open'
 
 interface RowBase {
   key: string
@@ -62,24 +64,52 @@ export function childrenOf<N extends PlacedFeature>(nodes: readonly N[]): Map<st
   return Map.groupBy(nodes, (n) => treeParent(ids, n))
 }
 
+/** How many features stand below each one, on every level; those without one are not in it. */
+export function countsBelow(nodes: readonly PlacedFeature[]): Map<string, number> {
+  const parents = new Map(nodes.map((n) => [n.id, n.parentId]))
+  const counts = new Map<string, number>()
+  for (const { id } of nodes) {
+    // a loop of parents, which only a broken tree has, ends with the levels there can be
+    for (let at = parents.get(id) ?? null, steps = 0; at !== null && parents.has(at) && steps < 64; at = parents.get(at) ?? null, steps++) counts.set(at, (counts.get(at) ?? 0) + 1)
+  }
+  return counts
+}
+
+/** From so many features on the tree opens with its first level only, and says how many stand below each. */
+export const LONG_TREE = 200
+
+/** BIG-1: what is closed when a long tree opens: every feature with something below it, but those above `keep`. */
+export function closedAtFirst(nodes: readonly FeatureTreeNode[], keep: string | null): ReadonlySet<string> {
+  if (nodes.length <= LONG_TREE) return new Set()
+  const parents = new Map(nodes.map((n) => [n.id, n.parentId]))
+  const above = new Set<string>()
+  for (let at = keep === null ? null : (parents.get(keep) ?? null); at !== null && !above.has(at); at = parents.get(at) ?? null) above.add(at)
+  const below = countsBelow(nodes)
+  return new Set(nodes.filter((n) => (below.has(n.id) || n.specs.length > 0) && !above.has(n.id)).map((n) => featureKey(n.id)))
+}
+
 export interface RowOptions {
-  view: FeatureView
+  view: RowsView
   filter: string
+  /** EAS-1: the features that the title and the other filters ask for; without it the title alone says it. */
+  hits?: ReadonlySet<string> | null
+  /** EAS-1: the order of the features of one parent in the view `open`. */
+  order?: ((a: FeatureTreeNode, b: FeatureTreeNode) => number) | null
   /** Keys of the features the person collapsed (under this filter). */
   collapsed: ReadonlySet<string>
   locale: string
 }
 
 /**
- * The features the Tree view shows with this filter: those whose title matches and every feature above one; null
+ * The features the Tree view shows with this filter: those whose title matches (or that are among `hits`) and every feature above one; null
  * without a filter (all of them).
  */
-export function shownInTree(nodes: readonly FeatureTreeNode[], filter: string, locale?: string): ReadonlySet<string> | null {
-  if (filter.trim() === '') return null
+export function shownInTree(nodes: readonly FeatureTreeNode[], filter: string, locale?: string, hits: ReadonlySet<string> | null = null): ReadonlySet<string> | null {
+  if (filter.trim() === '' && hits === null) return null
   const children = childrenOf(nodes)
   const shows = new Set<string>()
   const visit = (n: FeatureTreeNode, depth: number): boolean => {
-    let any = titleMatches(n.title, filter, locale)
+    let any = hits ? hits.has(n.id) : titleMatches(n.title, filter, locale)
     if (depth < 64) for (const c of children.get(n.id) ?? []) if (visit(c, depth + 1)) any = true
     if (any) shows.add(n.id)
     return any
@@ -90,19 +120,23 @@ export function shownInTree(nodes: readonly FeatureTreeNode[], filter: string, l
 
 /** The rows a view shows, in order, with the levels and positions the tree announces. */
 export function visibleRows(nodes: readonly FeatureTreeNode[], opts: RowOptions): TreeRow[] {
-  const matches = (n: FeatureTreeNode) => titleMatches(n.title, opts.filter, opts.locale)
+  const hits = opts.hits ?? null
+  const matches = (n: FeatureTreeNode) => (hits ? hits.has(n.id) : titleMatches(n.title, opts.filter, opts.locale))
   let tops: FeatureTreeNode[]
   let subsOf: (id: string) => FeatureTreeNode[]
-  if (opts.view === 'tree') {
+  if (opts.view === 'tree' || opts.view === 'open') {
     const children = childrenOf(nodes)
+    if (opts.view === 'open' && opts.order) for (const list of children.values()) list.sort(opts.order)
     // with a filter, a feature shows when it or one of its sub-features matches
-    const shows = shownInTree(nodes, opts.filter, opts.locale)
+    const shows = shownInTree(nodes, opts.filter, opts.locale, hits)
     const shown = (n: FeatureTreeNode) => shows === null || shows.has(n.id)
     tops = (children.get(null) ?? []).filter(shown)
     subsOf = (id) => (children.get(id) ?? []).filter(shown)
   } else {
     const flat = nodes.filter(matches)
-    const byTitle = (a: FeatureTreeNode, b: FeatureTreeNode) => a.title.localeCompare(b.title, opts.locale) || a.name.localeCompare(b.name)
+    // one for the whole list: `localeCompare` with a language makes one for each pair
+    const { compare } = collator(opts.locale)
+    const byTitle = (a: FeatureTreeNode, b: FeatureTreeNode) => compare(a.title, b.title) || a.name.localeCompare(b.name)
     tops = opts.view === 'az' ? flat.sort(byTitle) : flat.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : byTitle(a, b)))
     subsOf = () => []
   }
@@ -134,7 +168,7 @@ export type MovePlan = { ok: true; featureId: string; body: MoveFeatureBody } | 
 /** How many levels a feature and its sub-features take (1 for one without). */
 export function heightOf(nodes: readonly PlacedFeature[], id: string): number {
   const children = childrenOf(nodes)
-  const walk = (at: string, depth: number): number => (depth > 64 ? 1 : 1 + Math.max(0, ...(children.get(at) ?? []).map((c) => walk(c.id, depth + 1))))
+  const walk = (at: string, depth: number): number => (depth > 64 ? 1 : 1 + (children.get(at) ?? []).reduce((most, c) => Math.max(most, walk(c.id, depth + 1)), 0))
   return walk(id, 0)
 }
 
@@ -269,7 +303,7 @@ export interface KeyInput {
  * or goes to its parent, Enter opens the feature or spec; with Alt, the arrows move the feature (`keyMove`), in the
  * Tree view and for people who may edit only. Null for any other key.
  */
-export function treeKey(rows: readonly TreeRow[], focusKey: string, input: KeyInput, opts: { view: FeatureView; mayMove: boolean; nodes: readonly FeatureTreeNode[]; shown?: ReadonlySet<string> | null }): TreeKeyResult {
+export function treeKey(rows: readonly TreeRow[], focusKey: string, input: KeyInput, opts: { view: RowsView; mayMove: boolean; nodes: readonly FeatureTreeNode[]; shown?: ReadonlySet<string> | null }): TreeKeyResult {
   const at = rows.findIndex((r) => r.key === focusKey)
   if (at < 0) return rows.length > 0 ? { type: 'focus', key: rows[0]!.key } : null
   const row = rows[at]!

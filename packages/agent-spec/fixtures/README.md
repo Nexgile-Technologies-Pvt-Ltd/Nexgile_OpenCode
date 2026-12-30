@@ -12,6 +12,7 @@ loses an old package (`src/files/__tests__`). Add packages, and do not change ol
 | `v1/new-offer` | A package that uses them: a step calls the flow, and an agent has the other one as its helper. What it expects of both stands in its own files, and its tests say what they answer |
 | `v1/helpdesk` | An agent that people talk with |
 | `v1/offer` | People outside the company answer: a customer a question, and an auditor an approval. With emails in its own words, in two languages |
+| `v1/price-check` | Many people outside answer: three of eight suppliers have to say yes to a price, and one of each group at the customer to a drawing. The emails have a design, lines with what it is about, and their own button |
 | `v1/tasks` | Ready connections: what a system of [the catalogue](../../../docs/agents/ready-connections.md) reads and does |
 | `v1/orders` | Steps that [reshape data](../../../docs/agents/reshape-data.md): two lists as one, sums for groups, dates and numbers of another country. No agent and no model |
 | `v1/bulk-order` | A step that takes [the rows of an Excel file](../../../docs/agents/reshape-data.md#the-rows-of-an-excel-or-csv-file) as data: two sheets, a day, a number that is written as text. No agent and no model |
@@ -20,6 +21,9 @@ loses an old package (`src/files/__tests__`). Add packages, and do not change ol
 | `v1/contract-changes` | [Files in ServiceNow, in SharePoint and on a server](../../../docs/agents/file-places.md): the last contract is fetched, compared with the new one, and the comparison goes into a folder and beside the ticket. Every answer to a name that is there already, a folder that is made, and a contract beside a ticket that goes to the archive |
 | `v1/deliveries` | Steps with [code of their own](../../../docs/agents/scripts.md): a script in Python and one in JavaScript, whose results decide which way the case goes |
 | `v1/parcels` | [An agent of another platform](../../../docs/agents/other-agents.md) is asked where a parcel is, and to deliver it on another day |
+| `v1/data-delivery` | [A workbench for an agent](../../../docs/agents/workbench.md): an agent unpacks a delivery of many files, repairs those that do not fit with a script, and hands out a table and the script. A second agent has a small workbench as its tool and counts again |
+| `v1/small-repair` | [Git repositories on a workbench](../../../docs/agents/repositories.md): an agent reads an issue, repairs the mistake on a branch of its own, opens a pull request after a yes, waits for the checks of the server and repairs again when one is red |
+| `v1/many-repositories` | [Many repositories in one run](../../../docs/agents/repositories.md#many-repositories-in-one-run): one change in each repository of a list, on a server without pull requests, with a branch and a result for each |
 | `v1/supplier-portal` | [A computer for an agent](../../../docs/agents/computer.md): an agent fetches the prices from the portal of a supplier in a browser of its own, and a person sees each order before it is sent |
 | `v1/parts-offer` | [Plan and share out](../../../docs/agents/plans.md): one agent plans an offer for many parts, up to eight workers look them up side by side, and a person looks at the plan first |
 | `v1/helpdesk` | An agent that [people talk with](../../../docs/agents/conversations.md), without a workflow around it |
@@ -27,9 +31,13 @@ loses an old package (`src/files/__tests__`). Add packages, and do not change ol
 | `v1/incoming-letters` | [Steps with scores](../../../docs/agents/scores.md): what a letter is about and how sure that is, the best of the earlier answers first, and an answer that is written until it is good enough |
 | `v1/targets` | [Tables that came as files](../../../docs/agents/questions.md#tables-from-files): an agent answers questions about the rows of an Excel file and of a CSV, which lie in the package. No database is asked |
 | `v1/judges` | One agent, and [judges](../../../docs/agents/judges.md) of every kind that say whether its answers are good |
+| `v1/judged-desk` | The help desk of `v1/helpdesk`, and every [ready judge that looks at the work](../../../docs/agents/judges.md#how-the-work-went): its tools, its searches, what left it, and whole conversations |
+| `v1/severe-desk` | One agent, and judges that say [how bad](../../../docs/agents/judges.md#how-bad-a-finding-is) each result is that is not good |
 | `v1/complaints` | An agent that writes to a customer: a person looks at each answer before it is sent |
 | `v1/knowledge` | Knowledge bases of the area: a search that decides by their approved rules, and one that explains with the rights of a person |
+| `v1/closed-tickets` | [A step that puts a document into a knowledge base](../../../docs/agents/knowledge-bases.md#a-step-that-keeps-a-document): the solution of a closed ticket is found by the next one, without the address of the customer, and old ones are taken out. No agent and no model |
 | `v1/waiting-orders` | Questions over the facts of a knowledge base: which orders wait because of a part, over two documents |
+| `v1/turnover` | An agent that puts [charts, tables and texts beside the chat](../../../docs/agents/sheets.md), and changes them when somebody asks for it |
 | `v1/everything` | Every field of the format at least once. Its content makes no sense as a process |
 
 `test-reports` holds reports about a release (EVL-3), for pages and tests that need one. `*.json` is the file `.release/test-report.json` of a

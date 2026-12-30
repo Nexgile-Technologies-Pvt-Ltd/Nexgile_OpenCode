@@ -21,6 +21,7 @@ describe('stackFromEnv', () => {
       fakeDocuments: 'http://127.0.0.1:4140',
       fakeAzureDevOps: 'http://127.0.0.1:4141',
       fakeBitbucket: 'http://127.0.0.1:4142',
+      fakeOpenGit: 'http://127.0.0.1:4143',
       mail: 'http://127.0.0.1:8025',
       fakeGitlab: 'https://localhost:4111',
     })

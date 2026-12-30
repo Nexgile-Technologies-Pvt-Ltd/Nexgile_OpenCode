@@ -141,6 +141,7 @@ const WITHOUT_RESULT: Partial<Record<string, string>> = {
   conversation: 'It has a result from a conversation of another person, and this caller may not read it.',
   too_large: 'It has a result that is too large for this way. Whoever looks after it here can read it.',
   deleted: 'It had a result, and its data was deleted.',
+  left: 'It had a result with an answer that the terms of a system do not allow to keep, so it left the record a day after the end.',
 }
 
 interface Brought {
@@ -194,7 +195,7 @@ async function broughtBy(runtime: Runtime, area: string, asker: Asker, rows: rea
             if (made.length === 0) made.push({ artifactId: 'result', name: 'Result', parts: [{ text: said.result }] })
             for (const one of made) one.metadata = { result: said.result }
           }
-        } else if (hasOne || values === 'deleted' || values === 'too_large') why = values === 'too_large' && ofOne < LARGEST_RESULT ? TOO_LARGE_FOR_LIST : (WITHOUT_RESULT[values] ?? null)
+        } else if (hasOne || values === 'deleted' || values === 'left' || values === 'too_large') why = values === 'too_large' && ofOne < LARGEST_RESULT ? TOO_LARGE_FOR_LIST : (WITHOUT_RESULT[values] ?? null)
       }
     }
     return [runId, { artifacts: [...all, ...made], why }]

@@ -4,7 +4,9 @@
  * (`packages/agent-runtime/src/evals/judging-cost.ts`).
  */
 import { type AgentPackage, type PackageTest, saidInTest } from '../schema/index.ts'
+import type { WorkKind } from '../work-kinds/index.ts'
 import { JUDGE_ROLE, judgementsOf, judgeOf, type ModelJudge } from './resolve.ts'
+import { OF_WORK_SEEN, type SeenOfWork } from './seen.ts'
 
 /** A judge that asks a model, and how many answers it gets when each of the tests runs once. */
 export interface PlannedJudge {
@@ -60,4 +62,39 @@ export const withLast = (judges: readonly ExpectedJudge[], last: Readonly<Record
 export function costOfEach(results: ReadonlyArray<{ judge: string | null; asked: number; costUsd: string | null }>): Record<string, number> {
   const asked = results.filter(({ judge, asked, costUsd }) => judge !== null && asked > 0 && costUsd !== null)
   return Object.fromEntries([...Map.groupBy(asked, ({ judge }) => judge!)].map(([judge, some]) => [judge, some.reduce((sum, { costUsd }) => sum + Number(costUsd), 0) / some.length]))
+}
+
+/** What the record of a usual run says for a judge that looks at the work, in characters: a few calls with their results, and a short conversation (EVA-1). */
+export const USUAL_LENGTHS: Readonly<Record<SeenOfWork, number>> = { calls: 5_000, searches: 4_000, talk: 1_200, facts: 3_000 }
+/** Of real work a judge can also look at a whole conversation, or at one call (EVA-3). What is not here is as for a run. */
+export const LENGTHS_OF_WORK: Readonly<Record<WorkKind, Partial<Record<SeenOfWork, number>>>> = { run: {}, answer: {}, talk: { talk: 6_000, calls: 8_000, searches: 6_000 }, call: { calls: 2_000 } }
+/** The rest of what a judge reads: how it has to answer, what the agent got, and what it wrote. */
+const AROUND = 2_500
+/** The instructions of an agent, and what it had read. */
+const USUAL_PARTS = { instructions: 2_000, sources: 4_000 }
+
+/** About so many characters a judge reads for one answer, before anybody has asked it. */
+export function usualLength({ question, examples, sees }: ModelJudge): number {
+  const work = OF_WORK_SEEN.reduce((sum, one) => sum + (sees.includes(one) ? USUAL_LENGTHS[one] : 0), 0)
+  const parts = (Object.keys(USUAL_PARTS) as Array<keyof typeof USUAL_PARTS>).reduce((sum, one) => sum + (sees.includes(one) ? USUAL_PARTS[one] : 0), 0)
+  return AROUND + question.length + examples.reduce((sum, { answer, because }) => sum + answer.length + (because?.length ?? 0), 0) + work + parts
+}
+
+/** About so many characters are one token, in the languages with letters. */
+export const CHARACTERS_OF_TOKEN = 4
+/** What a judge writes, in tokens: the reason and the result. A model that thinks writes that down before. */
+export const TOKENS_SAID = { atOnce: 100, afterThinking: 600 }
+
+/** About what one answer costs at the price of a model, in US dollars for a million tokens (EVA-2). Nobody knows here whether it thinks first, so it is rather too much than too little. */
+export const costAtPrice = (judge: ModelJudge, { input, output }: { input: number; output: number }): number =>
+  ((Math.ceil(usualLength(judge) / CHARACTERS_OF_TOKEN) * input + TOKENS_SAID.afterThinking * output) / 1_000_000) * judge.judges
+
+/**
+ * About what one answer costs with a judge that nobody has asked yet, by what the others have cost and how much each of them reads (EVA-2). Null: none with the same model is known, and
+ * a number that nobody can stand behind is worse than none.
+ */
+export function costLike(judge: ModelJudge, known: ReadonlyArray<{ judge: ModelJudge; each: number }>): number | null {
+  const same = known.filter((one) => one.judge.role === judge.role)
+  const read = same.reduce((sum, one) => sum + usualLength(one.judge) * one.judge.judges, 0)
+  return read === 0 ? null : (same.reduce((sum, { each }) => sum + each, 0) / read) * usualLength(judge) * judge.judges
 }

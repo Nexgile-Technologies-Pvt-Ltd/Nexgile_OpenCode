@@ -2,7 +2,7 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { type IndexFake, startAzure, startLucene, startMilvus, startMongo, startNeptune, startPinecone, startQdrant, startWeaviate } from '../../../../../../infra/dev/fake-indexes/index.ts'
+import { type IndexFake, PROJECT, startArango, startAzure, startLucene, startMilvus, startMongo, startNeptune, startPinecone, startQdrant, startRagEngine, startVertexAiSearch, startWeaviate } from '../../../../../../infra/dev/fake-indexes/index.ts'
 import { type IndexPlace, StoreProblem } from '../../../search/stores/index.ts'
 import { type Around, CompanyIndexLines, type CompanyIndexSettings, IndexAway, type StoreName } from '../index.ts'
 import { handbook, question } from './handbook.ts'
@@ -16,10 +16,11 @@ const caught = (work: Promise<unknown>): Promise<unknown> => work.then(() => 'it
 const linesTo = (settings: Partial<CompanyIndexSettings>, secret: () => string | null, more: Partial<ConstructorParameters<typeof CompanyIndexLines>[0]> = {}): CompanyIndexLines =>
   new CompanyIndexLines({ connectionOf: () => Promise.resolve({ settings: { base: 'handbook', use: 'read', ...settings } as CompanyIndexSettings, secret: secret() }), ...more })
 const look = async (lines: CompanyIndexLines, store: StoreName, { index, fields }: Pick<IndexPlace, 'index' | 'fields'>): Promise<IndexPlace> => ({ index, fields, also: [], look: await lines.with(store, around(), (one, line, signal) => one.look(line, index, signal)) })
-const near = (lines: CompanyIndexLines, store: StoreName, place: IndexPlace, more: Partial<Around> = {}) => lines.with(store, around(more), (one, line, signal) => one.byMeaning(line, place, { vector: question(SIZE), most: 3, filter: null, signal }))
+const near = (lines: CompanyIndexLines, store: StoreName, place: IndexPlace, more: Partial<Around> = {}) => lines.with(store, around(more), (one, line, signal) => (place.fields.vector === undefined ? one.byQuestion!(line, place, { question: WORD, most: 3, filter: null, signal }) : one.byMeaning(line, place, { vector: question(SIZE), most: 3, filter: null, signal })))
 
 const KEY = 'made-up-key-for-faults'
-const HTTP: Array<{ store: StoreName; start(): Promise<IndexFake>; settings: Partial<CompanyIndexSettings>; secret: string; headers: Owner['headers'] }> = [
+type Fake = Pick<IndexFake, 'url' | 'order' | 'settle' | 'close'>
+const HTTP: Array<{ store: StoreName; start(): Promise<Fake & { /** Takes this from now on. */ signIn?: IndexFake['signIn']; /** For a sign-in with more than one word. */ given?: { secret: string; headers: Owner['headers'] }; /** Where not a request but the service itself puts it there. */ fill?(): Pick<IndexPlace, 'index' | 'fields'> }>; settings: Partial<CompanyIndexSettings>; secret: string; headers: Owner['headers'] }> = [
   { store: 'azure-ai-search', start: () => startAzure({ key: KEY }), settings: { sign_in: 'key' }, secret: KEY, headers: { 'api-key': KEY } },
   { store: 'qdrant', start: () => startQdrant({ key: KEY }), settings: { sign_in: 'key' }, secret: KEY, headers: { 'api-key': KEY } },
   { store: 'opensearch', start: () => startLucene('opensearch', { authorization: `Basic ${btoa(`reader:${KEY}`)}` }), settings: { sign_in: 'password', user: 'reader' }, secret: KEY, headers: { authorization: `Basic ${btoa(`reader:${KEY}`)}` } },
@@ -27,18 +28,39 @@ const HTTP: Array<{ store: StoreName; start(): Promise<IndexFake>; settings: Par
   { store: 'weaviate', start: () => startWeaviate({ key: KEY }), settings: { sign_in: 'key' }, secret: KEY, headers: { authorization: `Bearer ${KEY}` } },
   { store: 'milvus', start: () => startMilvus({ password: KEY }), settings: { sign_in: 'password', user: 'reader' }, secret: KEY, headers: { authorization: `Bearer reader:${KEY}` } },
   { store: 'pinecone', start: () => startPinecone({ key: KEY, size: SIZE }), settings: { sign_in: 'key' }, secret: KEY, headers: { 'api-key': KEY } },
+  { store: 'arangodb', start: () => startArango({ authorization: `Basic ${btoa(`reader:${KEY}`)}` }), settings: { sign_in: 'password', user: 'reader', database: 'handbooks' }, secret: KEY, headers: { authorization: `Basic ${btoa(`reader:${KEY}`)}` } },
+  {
+    store: 'vertex-ai-search', settings: { sign_in: 'key', project: PROJECT, region: 'eu' }, secret: '', headers: {},
+    async start() {
+      const fake = await startVertexAiSearch()
+      return { ...fake, given: { secret: fake.keyFile(), headers: fake.signedIn() } }
+    },
+  },
+  {
+    store: 'rag-engine', settings: { sign_in: 'key', project: PROJECT, region: 'europe-west3' }, secret: '', headers: {},
+    async start() {
+      const fake = await startRagEngine()
+      const fill = () => {
+        const index = fake.corpus({ displayName: 'faults' })
+        for (const { title, address, text } of parts) fake.bring(index, { title, uri: address, pages: [text] })
+        return { index, fields: { text: '(text)', title: '(title)' } }
+      }
+      return { ...fake, given: { secret: fake.keyFile(), headers: {} }, fill }
+    },
+  },
   {
     store: 'neptune-analytics', start: () => startNeptune('neptune-analytics'), settings: { sign_in: { aws: { service: 'neptune-graph', region: 'eu-central-1' } } },
     secret: JSON.stringify({ access_key_id: 'MADEUPACCESSKEYID001', secret_access_key: KEY }), headers: {},
   },
 ]
 
-for (const { store, start, settings, secret, headers } of HTTP) {
+for (const { store, start, settings, ...usual } of HTTP) {
   describe(`${store}: faults`, async () => {
     const fake = await start()
+    const { secret, headers } = fake.given ?? usual
     let given = secret
     const lines = linesTo({ store, url: fake.url, ...settings }, () => given)
-    const place = await look(lines, store, await OWNERS[store]!({ url: fake.url, headers }, { name: 'faults', parts, size: SIZE, element: 'float32' }))
+    const place = await look(lines, store, fake.fill?.() ?? await OWNERS[store]!({ url: fake.url, headers }, { name: 'faults', parts, size: SIZE, element: 'float32' }))
     afterEach(() => fake.settle())
     afterAll(() => fake.close())
     const isClean = (error: unknown): IndexAway => {
@@ -82,7 +104,7 @@ for (const { store, start, settings, secret, headers } of HTTP) {
     }, 30_000)
 
     test('a key that somebody has changed there: a sentence, and with the new one in the vault the next question works', async () => {
-      if (store === 'neptune-analytics') return
+      if (!fake.signIn || store === 'neptune-analytics') return
       const other = 'another-made-up-key'
       fake.signIn(Object.values(headers)[0]!.startsWith('Basic ') ? `Basic ${btoa(`reader:${other}`)}` : Object.values(headers)[0]!.replace(KEY, other))
       const error = isClean(await caught(near(lines, store, place)))
@@ -99,6 +121,25 @@ for (const { store, start, settings, secret, headers } of HTTP) {
     })
   })
 }
+
+/** These two make an index themselves as soon as something is written: under its name, but not for vectors. */
+describe.each(['opensearch', 'elasticsearch'] as const)('%s: an index that it made by itself', (store) => {
+  test('gets no part of a base', async () => {
+    const authorization = `Basic ${btoa(`reader:${KEY}`)}`
+    const fake = await startLucene(store, { authorization })
+    try {
+      const headers = { authorization, 'content-type': 'application/x-ndjson' }
+      const theirs = await fetch(`${fake.url}/nexgile_handbook/_bulk`, { method: 'POST', headers, body: `${JSON.stringify({ index: { _id: 'a' } })}\n${JSON.stringify({ title: 'written after the index had gone' })}\n` })
+      expect(theirs.ok).toBe(true)
+      const lines = linesTo({ store, url: fake.url, sign_in: 'password', user: 'reader', use: 'write' }, () => KEY)
+      const put = lines.with(store, around({ mayWrite: true }), (one, line, signal) => one.own!.put(line, 'nexgile_handbook', [{ id: 'b', document: 'b', number: 0, vector: question(SIZE), since: 1, until: 2, readers: ['*'] }], signal))
+      expect(await caught(put)).toMatchObject({ code: 'no_index', message: expect.stringContaining('for vectors any more') })
+      lines.close()
+    } finally {
+      await fake.close()
+    }
+  })
+})
 
 describe('mongodb-atlas: faults', async () => {
   const fake = await startMongo({ password: KEY })

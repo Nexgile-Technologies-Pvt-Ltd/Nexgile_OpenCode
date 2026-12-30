@@ -20,8 +20,8 @@ const VIEWS: Readonly<Record<MapViewName, { icon: LucideIcon; key: string }>> = 
   list: { icon: List, key: 'specs.designMap.view.list' },
   text: { icon: FileText, key: 'specs.designMap.view.text' },
 }
-/** In rem: from here on there is room for the words of the switch, of the button, for the button itself, and for the switch beside the name. */
-const ROOM = { words: 32, update: 46, button: 28, switch: 22 } as const
+/** In rem: from here on there is room for the words of the switch, of the button, for the button itself, for the switch beside the name, and for who made the map. */
+const ROOM = { words: 32, update: 46, button: 28, switch: 22, made: 40 } as const
 
 export interface MapBarProps {
   /** Is given the heading once it is drawn. */
@@ -35,9 +35,11 @@ export interface MapBarProps {
   isUpdating: boolean
   /** Null when there is no picture. */
   onPicture: (() => void) | null
+  /** Of the whole system: that a run made this map, with the way to it (DGN-1). */
+  made: { words: string; href: string } | null
 }
 
-export function MapBar({ heading, part, view, onView, onUpdate, isUpdating, onPicture }: MapBarProps) {
+export function MapBar({ heading, part, view, onView, onUpdate, isUpdating, onPicture, made }: MapBarProps) {
   const { t } = useTranslation()
   const word = useContext(PlaceWordContext)
   const bar = useRef<HTMLElement>(null)
@@ -77,6 +79,7 @@ export function MapBar({ heading, part, view, onView, onUpdate, isUpdating, onPi
         </>
       )}
       <h1 ref={heading} tabIndex={-1} dir="auto" title={part?.name} data-names-page="">{part?.name ?? t('specs.designMap.whole')}</h1>
+      {made && room >= ROOM.made && <ShellLink href={made.href} className="map-made" title={made.words} data-map-made="">{made.words}</ShellLink>}
       {word && <WordTipButton tip={word.tip} question={word.words.question} inBar="map-bar-button map-bar-word" />}
       <div className="map-bar-end" data-print-hide="">
         {hasSwitch && (

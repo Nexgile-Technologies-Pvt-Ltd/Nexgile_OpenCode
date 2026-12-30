@@ -16,7 +16,7 @@ import type { Mapping } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { SourceAnchor } from '@nexgile/spec-model/source-anchors'
 import { placeLines, type PlacementInput } from '../checks/placement'
-import { editMapping } from '../editor/edit-mapping'
+import { editMapping, followWords, markBehind } from '../editor/edit-mapping'
 import { topBlocks, type TopBlocks } from '../editor/top-blocks'
 
 /** One place's mark: at the end of its line. */
@@ -108,7 +108,7 @@ function draw(doc: ProseMirrorNode, meta: MarksMeta, look: MarkLook): Decoration
   const decorations = meta.marks
     .filter((mark) => mark.pos >= 0 && mark.pos <= doc.content.size)
     .map((mark) =>
-      Decoration.widget(mark.pos, () => markElement(mark, meta.open, document, look), { side: look.side, key: `${look.className}:${mark.anchor}:${mark.count}:${mark.label}`, ignoreSelection: true, stopEvent: () => true, sourceAnchor: mark.anchor, count: mark.count }),
+      markBehind(mark.pos, () => markElement(mark, meta.open, document, look), { side: look.side, key: `${look.className}:${mark.anchor}:${mark.count}:${mark.label}`, ignoreSelection: true, stopEvent: () => true, sourceAnchor: mark.anchor, count: mark.count }),
     )
   return decorations.length > 0 ? DecorationSet.create(doc, decorations) : DecorationSet.empty
 }
@@ -116,7 +116,7 @@ function draw(doc: ProseMirrorNode, meta: MarksMeta, look: MarkLook): Decoration
 function apply(tr: Transaction, value: MarksState, state: EditorState, look: MarkLook): MarksState {
   const meta = tr.getMeta(look.key) as MarksMeta | undefined
   if (meta) return { open: meta.open, decorations: draw(state.doc, meta, look) }
-  return tr.docChanged && value.decorations !== DecorationSet.empty ? { ...value, decorations: value.decorations.map(editMapping(tr), tr.doc) } : value
+  return tr.docChanged && value.decorations !== DecorationSet.empty ? { ...value, decorations: followWords(value.decorations, editMapping(tr), tr.doc) } : value
 }
 
 export function countMarksPlugin(look: MarkLook): Plugin<MarksState> {

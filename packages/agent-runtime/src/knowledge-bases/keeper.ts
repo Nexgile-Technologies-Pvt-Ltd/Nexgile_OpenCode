@@ -14,20 +14,22 @@ import { plainType, TYPES } from '@nexgile/agent-spec/file-kinds'
 import { PICTURE_TYPES } from '@nexgile/text-recognition/picture'
 import { Ones, pause } from '../clock/index.ts'
 import { type Clock, NotNow } from '../contracts/index.ts'
-import { cannotRead, createDocumentReader, type Cutting, type DocumentReader, FORM_BY_TYPE, formOf, isInPart, readAny, readerTypeOf, type WholeFile, WHY_UNREADABLE, withoutPictures } from '../documents/index.ts'
-import { type Files, whyRefused } from '../files/index.ts'
+import { cannotRead, createDocumentReader, type Cutting, type DocumentReader, FORM_BY_TYPE, formOf, isInPart, readAny, readerTypeOf, type WholeFile, withoutPictures } from '../documents/index.ts'
+import type { Files } from '../files/index.ts'
 import { NoRoomToRead, type PageOfFile, papersOfPicture, papersWithPictures, picturesOn, type ReadPages, recognise } from '../recognition/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { putDocument } from '../search/index.ts'
 import {
-  type EndedChange, type FileRow, finishChange, forgetOldVersions, getBase, getFile, holdItem, type ItemRow, cutOf, itemHasPictures, itemRead, itemUnreadable, itemWentOn, keepBase, lastOf, letAnswer, letGoItems, listBases, listBasesToFinish, type RereadRow, startOfOldestRun, type Store, takeItem,
+  type EndedChange, type FileRow, finishChange, forgetOldVersions, getBase, getFile, getVersion, holdItem, type ItemRow, cutOf, itemHasPictures, itemRead, itemUnreadable, itemWentOn, keepBase, lastOf, letAnswer, letGoItems, listBases, listBasesToFinish, type RereadRow, startOfOldestRun, type Store, takeItem,
 } from '../store/index.ts'
 import { writable } from './fields.ts'
 import { splitHead } from './head.ts'
 import { whileHeld } from './held.ts'
 import { actorOf, ofVersion } from './of-version.ts'
+import { tellSteps, type TellsRuns } from './from-runs.ts'
 import { tellBaseOwners } from './owners.ts'
 import { cuttingOf, type LeftOut, Rebuilds, withPage } from './rebuild.ts'
+import { titleOf } from './words.ts'
 
 /** Without a bell, so often somebody looks for what another Runtime has taken in, or has left behind. */
 const LOOK_EVERY_MS = 5_000
@@ -38,23 +40,16 @@ const AT_ONCE = 3
 const LOOKED_WITHIN_MS = 30_000
 /** Nobody could look into the file: so long somebody waits before the next one tries. */
 const LOOK_AGAIN_MS = 30_000
-/** So many programs have ended while they read it. The next one would, too. */
+/** So many programs have ended while they read it, and none has kept a page of it. The next one would, too. */
 const MOST_TRIES = 5
+/** Of a document with pages to recognise. Each page counts its own attempts, and is left out after five: that has to come before the whole document is given up. */
+const MOST_TRIES_WITH_PICTURES = 2 * MOST_TRIES
 /** So many pages of one document are recognised, which takes an hour. */
 export const MOST_PICTURES = 1_000
 /** After so many the reader looks whether it may still go on. */
 const PICTURES_AT_ONCE = 20
 const CLEAN_EVERY_MS = 3_600_000
 const DAY_MS = 86_400_000
-
-const FILE_WHY = ['virus', 'two_kinds', 'changed', 'not_looked_at', 'not_taken', 'lost'] as const
-type FileWhy = (typeof FILE_WHY)[number]
-/** Why a document of a base could not be read, for whoever brought it. */
-export const whyNotRead = (why: string): string =>
-  Object.hasOwn(WHY_UNREADABLE, why) ? WHY_UNREADABLE[why as keyof typeof WHY_UNREADABLE] : (FILE_WHY as readonly string[]).includes(why) ? whyRefused({ why: why as FileWhy, finding: why === 'virus' ? 'a virus' : null }) : 'It could not be read.'
-
-/** The title of a document that nobody has given one: the name of its file, without what says the kind of it. */
-export const titleOf = (fileName: string): string => (formOf(fileName) === null && readerTypeOf({ name: fileName, type: TYPES.unknown }) === null ? fileName : fileName.replace(/\.[A-Za-z0-9]+$/, '')).trim() || fileName
 
 export interface BaseKeeperParts {
   store: Store
@@ -74,6 +69,10 @@ export interface BaseKeeperParts {
   pictures?: Pick<ReadPages, 'read' | 'kept'>
   /** The model that makes the vectors of an area. A new index answers once it has them. Null, or left out: there is none. */
   modelOf?(areaId: string): string | null
+  /** The tests of a package: there is nobody to ask, and the owner of a base says yes to every new version, as they had to the first one. */
+  approves?: true
+  /** Tells the runs that wait for their documents. Left out: no run brings any here. */
+  engine?: TellsRuns['engine']
   /** Tests: so long nobody else takes what a program holds that says nothing any more. */
   heldMs?: number
 }
@@ -121,6 +120,7 @@ export class BaseKeeper {
     while (!signal.aborted) {
       this.bell = Promise.withResolvers()
       for (const areaId of areas()) {
+        void works.run(`${areaId} runs`, () => this.tellRuns(areaId).catch((err: unknown) => this.said(areaId, err, signal)))
         void works.run(areaId, () => this.texts(areaId, signal).catch((err: unknown) => this.said(areaId, err, signal)))
         void works.run(`${areaId} pictures`, () => this.scans(areaId, signal).catch((err: unknown) => this.said(areaId, err, signal)))
       }
@@ -140,6 +140,13 @@ export class BaseKeeper {
   async round(areaId: string, signal: AbortSignal): Promise<void> {
     await this.texts(areaId, signal)
     await this.scans(areaId, signal)
+    await this.tellRuns(areaId)
+  }
+
+  /** Also while the area is stopped: a run hears what has happened, and a stop holds it at its own next step. */
+  private async tellRuns(areaId: string): Promise<void> {
+    const { store, engine, log } = this.parts
+    if (engine) await tellSteps({ store, engine, log }, areaId)
   }
 
   /** The documents whose pages have to be recognised, one after another. */
@@ -199,7 +206,7 @@ export class BaseKeeper {
     const hold = (until: Date) => store.inArea(areaId, (tx) => holdItem(tx, item.id, this.holder, until), 'bases.hold')
     return whileHeld({ clock, heldMs: this.heldMs }, outer, { hold, letGo: () => store.inArea(areaId, (tx) => letGoItems(tx, this.holder, item.id), 'bases.let_go') }, async (signal, until) => {
       const settings = (await store.inArea(areaId, (tx) => getBase(tx, item.base), 'bases.settings'))?.settings ?? null
-      const found = item.tries > MOST_TRIES ? ({ kind: 'unreadable', why: 'too_much' } as const) : await this.textOf(areaId, item.file, cuttingOf(settings), signal, item.pictures ? async () => void (await store.inArea(areaId, (tx) => itemWentOn(tx, item.id, this.holder), 'bases.went_on')) : null)
+      const found = item.tries > (item.pictures ? MOST_TRIES_WITH_PICTURES : MOST_TRIES) ? ({ kind: 'unreadable', why: 'too_much' } as const) : await this.textOf(areaId, item.file, cuttingOf(settings), signal, item.pictures ? async () => void (await store.inArea(areaId, (tx) => itemWentOn(tx, item.id, this.holder), 'bases.went_on')) : null)
       signal.throwIfAborted()
       if (found.kind === 'later') {
         await store.inArea(areaId, (tx) => letGoItems(tx, this.holder, item.id, new Date(clock.now().getTime() + LOOK_AGAIN_MS)), 'bases.later')
@@ -221,7 +228,7 @@ export class BaseKeeper {
           const set = writable(item.fields ?? {})
           // what somebody has said wins over what the file says about itself
           const fields = { ...found.fields, ...set }
-          const about = { address: item.address, changedAt: item.changedOn?.toISOString() ?? null, version: '', ...withPage(left, item.about), file: file.id, type: file.type, bytes: file.size, source: item.source, fields, set, ...(item.about && { page: item.about }) }
+          const about = { address: item.address, changedAt: item.changedOn?.toISOString() ?? null, version: '', ...withPage(left, item.about), file: file.id, type: file.type, bytes: file.size, source: item.source, fields, set, ...(item.about && { page: item.about }), ...(item.kept && { kept: item.kept }) }
           const title = item.title ?? found.title ?? (await lastOf(tx, base, [item.name], item.change)).get(item.name)?.title ?? titleOf(file.name)
           // with settings that came while it was read, `finishChange` has it read once more
           await itemRead(tx, item.id, await putDocument(tx, base.shelf, { name: item.name, title, about, parts }, clock.now(), { fromEdition: null, fields, cut: cutOf(settings) }))
@@ -245,7 +252,7 @@ export class BaseKeeper {
     })
   }
 
-  /** `goesOn`: is told when some of its pages are recognised. Null: nobody recognises them now, and `pictures` says that there are some. */
+  /** `goesOn`: is told after each page that is recognised. Null: nobody recognises them now, and `pictures` says that there are some. */
   private async textOf(
     areaId: string, id: string, cutting: Cutting, signal: AbortSignal, goesOn: (() => Promise<void>) | null,
   ): Promise<{ kind: 'text'; file: FileRow; title: string | null; fields: Record<string, string[]>; parts: Array<{ place: string; text: string }>; left: LeftOut } | { kind: 'unreadable'; why: string } | { kind: 'later' } | { kind: 'pictures' }> {
@@ -296,8 +303,7 @@ export class BaseKeeper {
     if (missing.length > 0 && goesOn === null) return { kind: 'pictures' }
     for (let at = 0; at < missing.length; at += PICTURES_AT_ONCE) {
       if (at > 0 && (await this.parts.isStopped(areaId))) return { kind: 'later' }
-      for (const page of await pictures.read(owner, { id: file.id, bytes, papers }, missing.slice(at, at + PICTURES_AT_ONCE), signal)) known.set(page.page, page)
-      await goesOn!()
+      for (const page of await pictures.read(owner, { id: file.id, bytes, papers }, missing.slice(at, at + PICTURES_AT_ONCE), signal, goesOn!)) known.set(page.page, page)
     }
     const { scans: _, about, files, papers: __, ...read } = whole ?? { kind: 'unreadable' as const, why: 'scan' as const, about: { holds: {}, noticed: [] } }
     const all: Pick<ReadPages, 'read'> = { read: async (_owner, _file, pages) => pages.flatMap((page) => known.get(page) ?? []) }
@@ -329,10 +335,11 @@ export class BaseKeeper {
     const { store, log } = this.parts
     for (const id of await store.inArea(areaId, (tx) => listBasesToFinish(tx), 'bases.to_finish')) {
       for (;;) {
-        const ended = await finishNext({ store, clock: this.parts.clock }, areaId, id)
+        const ended = await finishNext({ store, clock: this.parts.clock, ...(this.parts.approves && { approves: true }) }, areaId, id)
         if (!ended) break
         const { change, version, answers } = ended
         log.info('base_change_ended', { area: areaId, base: id, change: change.number, version: version?.number ?? 0, answers: answers ? 'yes' : 'no', put: change.put, removed: change.removed, same: change.same, unreadable: change.unreadable })
+        await this.tellRuns(areaId)
       }
     }
   }
@@ -359,7 +366,7 @@ export class BaseKeeper {
 }
 
 /** Ends the next change of a base in one step: its documents are in the next version, and unless its owner has to approve that, it answers. Null: there is none to end. */
-export async function finishNext({ store, clock }: { store: Store; clock: Pick<Clock, 'now'> }, areaId: string, id: string): Promise<(EndedChange & { answers: boolean }) | null> {
+export async function finishNext({ store, clock, approves = false }: { store: Store; clock: Pick<Clock, 'now'>; approves?: boolean }, areaId: string, id: string): Promise<(EndedChange & { answers: boolean }) | null> {
   return store.inArea(areaId, async (tx) => {
     const base = await getBase(tx, id, { holds: true })
     const at = clock.now()
@@ -367,10 +374,13 @@ export async function finishNext({ store, clock }: { store: Store; clock: Pick<C
     if (!ended) return null
     const { change, version } = ended
     if (!version) return { ...ended, answers: false }
-    if (!base.needsApproval) await letAnswer(tx, id, version.number, at)
+    const before = approves && base.needsApproval ? await getVersion(tx, id, base.inUse) : null
+    const isApproved = before !== null && before.approvedUntil !== null
+    const answers = !base.needsApproval || isApproved
+    if (answers) await letAnswer(tx, id, version.number, at, isApproved ? { by: before.decidedBy!, at, note: null, until: before.approvedUntil! } : null)
     else await tellBaseOwners(tx, at)
-    await addAreaEvent(tx, clock, { type: 'base.version', v: 1, actor: actorOf(change.madeBy), details: { ...ofVersion(base, version), change: change.number, answers: !base.needsApproval } })
-    return { ...ended, answers: !base.needsApproval }
+    await addAreaEvent(tx, clock, { type: 'base.version', v: 1, actor: actorOf(change.madeBy), details: { ...ofVersion(base, version), change: change.number, answers } })
+    return { ...ended, answers }
   }, 'bases.finish')
 }
 

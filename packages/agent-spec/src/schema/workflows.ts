@@ -13,8 +13,10 @@
  *   nobody gave). Without it, the run stops as failed. PKG-4 asks for it at every action.
  */
 import { z } from 'zod'
+import { CONTENT_SHAPES, type ContentShape } from '../content-rules/words.ts'
+import { FIELD_LIMITS } from '../documents/fields.ts'
 import { LANGUAGE_NAMES } from '../expr/languages.ts'
-import { type AskMail, mailForOutside, type Outside, OutsideSchema, QuestionMailSchema } from './asks.ts'
+import { type AskMail, endBeforeDeadline, mailForOutside, type Outside, QuestionMailSchema, QuestionOutsideSchema, yesInForm } from './asks.ts'
 import { checkData } from './data-check.ts'
 import { ObjectDataSchema, DataSchemaSchema, type DataSchema, type ObjectData } from './data.ts'
 import { type Calculate, CalculateSchema, ToolRefSchema } from './agents.ts'
@@ -23,10 +25,11 @@ import { FormSchema, type FormField } from './forms.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { CallersSchema, type OfOther, type OfOwn, otherFields, otherProblem } from './others.ts'
 import { STEP_KINDS, type StepKind } from './step-kinds.ts'
-import { DescriptionSchema, FieldNameSchema, IdSchema, noneTwice, OpenToSchema, RoleSchema, TitleSchema, text } from './text.ts'
+import { DescriptionSchema, DocumentFieldNameSchema, FieldNameSchema, IdSchema, noneTwice, OpenToSchema, RoleSchema, TitleSchema, text } from './text.ts'
 import { type AnswerSources, AnswerSourcesSchema } from './answer-sources.ts'
-import { AnswerTimeSchema, DecimalSchema, DurationSchema, ExpressionSchema, JsonSchema, MoneySchema, Sha256Schema, TemplateSchema, TimeZoneSchema, durationMs, type Json, type Money } from './values.ts'
+import { AnswerTimeSchema, DecimalSchema, DurationSchema, ExpressionSchema, JsonSchema, MoneySchema, Sha256Schema, TIME_OR_DURATION_PATTERN, TemplateSchema, TimeZoneSchema, durationMs, giveUpAfterDeadline, type Json, type Money } from './values.ts'
 import { SiteSchema } from './web.ts'
+import { type Workbench, WorkbenchSchema } from './workbench.ts'
 import { kindOfTemplate, KINDS_OF_WAY, TemplateNameSchema, WRITTEN_KINDS, type WrittenKind } from './written-files.ts'
 
 export interface Retry {
@@ -286,6 +289,18 @@ export interface ComputerStep extends Failing {
   /** Without the time it waits for a person. */
   timeout: string
 }
+/** Lets an agent work on a workbench: a computer of its own with a shell, a folder and named packages, in a sealed box. */
+export interface WorkbenchStep extends Failing {
+  kind: 'workbench'
+  agent: string
+  /** What has to be done. A fixed text: what comes from outside stands in `with`. */
+  goal: string
+  with?: StepInput
+  workbench: Workbench
+  budget: StepBudget
+  /** Without the time it waits for a person. */
+  timeout: string
+}
 /** The ways in which a step `remember` works with a value that the workflow keeps. */
 export const REMEMBER_WAYS = ['set', 'add', 'put', 'look', 'forget'] as const
 export type RememberWay = (typeof REMEMBER_WAYS)[number]
@@ -309,6 +324,40 @@ export interface RememberStep extends Failing {
   /** `true`: deletes the value. Of a list: takes this out. */
   forget?: Json
 }
+/** The ways in which a step `keep-in-knowledge` works with a knowledge base. */
+export const KEEPING_WAYS = ['file', 'text', 'look', 'take_out'] as const
+export type KeepingWay = (typeof KEEPING_WAYS)[number]
+/** Puts a document into a knowledge base, takes one out, or looks whether it is there (docs/agents/knowledge-bases.md). It has exactly one of the ways. */
+export interface KeepStep extends Failing {
+  kind: 'keep-in-knowledge'
+  /** A connection of the kind `knowledge`, which names the base. */
+  connection: string
+  /** Once for each entry of a list, in one change of the base. The other fields then know `${item}` and `${index}`. */
+  items?: string
+  /** What the document is, under a name that stays: the next one with the same key replaces it. */
+  key: string
+  /** What people call it. The name of the file or the key when nothing is written. */
+  name?: string
+  /** A file of the case. */
+  file?: string
+  /** Markdown. */
+  text?: string
+  look?: true
+  take_out?: true
+  /** What is known about it beside its text, for a search that takes only some documents. */
+  fields?: Record<string, Json>
+  /** Who may find it. Whoever may search in the base when nothing is written. */
+  readers?: string[]
+  /** What is hidden before it is kept, such as the names of people. */
+  hide?: ContentShape[]
+  /** `wait`: until the document can be found, with the time in which the owner of the base looks at it. This holds when nothing is written. */
+  then?: 'wait' | 'go_on'
+  /** The longest time that it waits. */
+  deadline?: string
+}
+/** Whether the step changes the base, or only looks. */
+export const changesBase = (step: Pick<KeepStep, 'look'>): boolean => step.look === undefined
+export const waitsForBase = (step: Pick<KeepStep, 'look' | 'then'>): boolean => changesBase(step) && step.then !== 'go_on'
 interface WorkflowStepBase extends Failing { kind: 'workflow'; workflow: string; with?: StepInput }
 /** A workflow of this package. */
 export interface OwnWorkflowStep extends WorkflowStepBase, OfOwn {}
@@ -319,7 +368,7 @@ export interface EndStep extends StepBase { kind: 'end'; result: string; state?:
 
 export type Step =
   | AgentStep | ReadStep | RuleStep | ActionStep | AskStep | ChooseStep | ParallelStep | EachStep | RepeatStep | WaitStep | DataStep | ScriptStep | WriteFileStep | CodeStep
-  | ClassifyStep | RankStep | ImproveStep | PlanStep | ComputerStep | RememberStep | WorkflowStep | EndStep
+  | ClassifyStep | RankStep | ImproveStep | PlanStep | ComputerStep | WorkbenchStep | RememberStep | KeepStep | WorkflowStep | EndStep
 
 const withSchema = z.record(FieldNameSchema, JsonSchema).describe('The input: for each field a fixed value or a reference, { invoiceId: "${input.invoiceId}" }.').optional()
 const outputMap = z.record(FieldNameSchema, JsonSchema)
@@ -408,11 +457,6 @@ const DataResultSchema: z.ZodType<DataResult> = z
     { error: 'A result is an expression, { value, schema } for something whose shape has to be said, { each, fields } for a list whose items get new fields, or { rows_of, columns } for the rows of a file.' },
   )
   .meta({ id: 'DataResult' })
-
-const giveUpAfterDeadline = (value: { deadline: string; give_up?: string }, ctx: z.core.$RefinementCtx<unknown>) => {
-  const [deadline, giveUp] = [durationMs(value.deadline), value.give_up === undefined ? null : durationMs(value.give_up)]
-  if (deadline !== null && giveUp !== null && giveUp <= deadline) ctx.addIssue({ code: 'custom', message: `This has to be longer than the deadline (${value.deadline}).`, path: ['give_up'] })
-}
 
 /** The words of a form in another language name fields and choices that the form has. */
 const wordsOfTheForm = ({ form, mail }: { form: readonly FormField[]; mail?: AskMail }, ctx: z.core.$RefinementCtx<unknown>) => {
@@ -528,13 +572,15 @@ const STEP_SCHEMAS = [
       stand_in: RoleSchema.describe('Who is asked when nobody answered before the deadline.').optional(),
       give_up: AnswerTimeSchema.describe('After this time the step fails. Twice the deadline when nothing is written.').optional(),
       mail: QuestionMailSchema.optional(),
-      outside: OutsideSchema.optional(),
+      outside: QuestionOutsideSchema.optional(),
       on_failure,
     })
     .superRefine((value, ctx) => {
       giveUpAfterDeadline(value, ctx)
       mailForOutside(value, ctx)
+      endBeforeDeadline(value, ctx)
       wordsOfTheForm(value, ctx)
+      yesInForm(value, ctx)
     }),
   z.strictObject({
     ...head('choose'),
@@ -771,6 +817,18 @@ const STEP_SCHEMAS = [
       if (value.browser.sign_in === 'person' && !value.ask) ctx.addIssue({ code: 'custom', message: 'A person signs in here. Say in "ask" who it is.', path: ['browser', 'sign_in'] })
       if (value.browser.without_asking && !value.ask) ctx.addIssue({ code: 'custom', message: 'Without "ask", nothing is sent at all. Say in "ask" who is asked about everything else, or take this out.', path: ['browser', 'without_asking'] })
     }),
+  z.strictObject({
+    ...head('workbench'),
+    agent: IdSchema.describe('A file in agents/, without helpers and without a "workbench" of its own. It works with its instructions, its model and its tools beside those of the workbench, and what its "output" says is the result.'),
+    goal: text({ max: PACKAGE_LIMITS.goal })
+      .refine((goal) => !goal.includes('${'), 'The goal is a fixed text. Give what is different in each case in "with": the agent reads it there.')
+      .describe('What has to be done: "Unpack the delivery, find the files that do not fit, repair them with a script, and hand out a table and the script."'),
+    with: withSchema,
+    workbench: WorkbenchSchema.describe('What its computer is like: what is installed, what it may reach, how much it may use, and how long its folder is kept. The files of the input lie in /work/given.'),
+    budget: stepBudget('What the calls of the model may cost. The work ends before the call that would pass it.'),
+    timeout: DurationSchema.describe('The longest time of the work, without the time it waits for a person.'),
+    on_failure,
+  }),
   z
     .strictObject({
       ...head('remember'),
@@ -788,6 +846,33 @@ const STEP_SCHEMAS = [
       const given = REMEMBER_WAYS.filter((way) => value[way] !== undefined)
       if (given.length !== 1) ctx.addIssue({ code: 'custom', message: `A "remember" has exactly one of ${REMEMBER_WAYS.slice(0, -1).map((way) => `"${way}"`).join(', ')} and "forget". ${given.length === 0 ? 'None is there.' : `Here are ${given.map((way) => `"${way}"`).join(' and ')}.`}` })
       if (value.only_if !== undefined && value.set === undefined) ctx.addIssue({ code: 'custom', message: '"only_if" belongs to "set".', path: ['only_if'] })
+    }),
+  z
+    .strictObject({
+      ...head('keep-in-knowledge'),
+      connection: IdSchema.describe('The knowledge base: a connection of the kind "knowledge" in connections.yaml.'),
+      items: ExpressionSchema.describe(`A list, when there is more than one document: "\${steps.minutes.output.topics}". The other fields then use "\${item}" and "\${index}". At most ${PACKAGE_LIMITS.keptDocuments} entries.`).optional(),
+      key: TemplateSchema.describe('What the document is, under a name that stays: "ticket-${input.number}". The next one with the same key replaces it.'),
+      name: TemplateSchema.describe('What people call the document: "Solution of ticket ${input.number}". Without it, the name of the file or the key.').optional(),
+      file: ExpressionSchema.describe('A file of the case: "${steps.contract.output.file}".').optional(),
+      text: TemplateSchema.describe('What stands in the document, in Markdown: "${steps.solution.output.text}".').optional(),
+      look: z.literal(true, { error: 'Write "look: true", or leave it out.' }).describe('true: only looks whether the document is there.').optional(),
+      take_out: z.literal(true, { error: 'Write "take_out: true", or leave it out.' }).describe('true: takes the document out of the base.').optional(),
+      fields: atMost(z.record(DocumentFieldNameSchema, JsonSchema.refine((value) => !Array.isArray(value) || value.length <= FIELD_LIMITS.values, `A field of a document has at most ${FIELD_LIMITS.values} values.`)), 1, FIELD_LIMITS.fields, 'fields').describe('What is known about the document beside its text, for a search that takes only some documents: { country: "${input.country}" }.').optional(),
+      readers: z.array(RoleSchema).min(1).max(PACKAGE_LIMITS.openTo).superRefine(noneTwice).describe('Who may find it: ["role:legal"]. Without it, everybody who may search in the base.').optional(),
+      hide: z.array(z.enum(CONTENT_SHAPES)).min(1).superRefine(noneTwice).describe('What is hidden before the document is kept: [name, email]. Of a file, its text is then kept, and not the file.').optional(),
+      then: z.enum(['wait', 'go_on']).describe('"wait": the run waits until the document can be found, also when the owner of the base has to say yes first. "go_on": it goes on at once. "wait" when nothing is written.').optional(),
+      deadline: DurationSchema.describe('How long it waits at most. After it the step fails, and the document still comes into the base. Without it, the time of the run counts.').optional(),
+      on_failure,
+    })
+    .superRefine((value, ctx) => {
+      const given = KEEPING_WAYS.filter((way) => value[way] !== undefined)
+      if (given.length !== 1) ctx.addIssue({ code: 'custom', message: `A "keep-in-knowledge" has exactly one of "file", "text", "look" and "take_out". ${given.length === 0 ? 'None is there.' : `Here are ${given.map((way) => `"${way}"`).join(' and ')}.`}` })
+      if (given.length === 1 && value.file === undefined && value.text === undefined) {
+        for (const field of ['name', 'fields', 'readers', 'hide'] as const) if (value[field] !== undefined) ctx.addIssue({ code: 'custom', message: `"${field}" belongs to a document that comes into the base: to "file" or "text".`, path: [field] })
+      }
+      for (const field of ['then', 'deadline'] as const) if (value.look !== undefined && value[field] !== undefined) ctx.addIssue({ code: 'custom', message: `Who only looks has the answer at once. Take "${field}" out.`, path: [field] })
+      if (value.then === 'go_on' && value.deadline !== undefined) ctx.addIssue({ code: 'custom', message: 'A step that goes on at once waits for nothing. Take "deadline" out, or write "then: wait".', path: ['deadline'] })
     }),
   z
     .strictObject({
@@ -835,6 +920,46 @@ const triggerFields = {
     .describe('Above it, starts wait in line.')
     .optional(),
 }
+/** The most tries after the first run. */
+export const MOST_TRIES_AGAIN = 10
+export const TRIED_FAILURES = ['system_away', 'time_up', 'any'] as const
+/** How often a run is tried again as a whole when it failed. */
+export interface TryAgain {
+  times: number
+  pause?: string
+  longer?: boolean
+  not_after?: string
+  errors?: (typeof TRIED_FAILURES)[number][]
+  tell_each?: boolean
+}
+const PAUSE_MS = { least: 10_000, most: 24 * 3_600_000 }
+const TryAgainSchema: z.ZodType<TryAgain> = z
+  .strictObject({
+    times: z.int().min(1).max(MOST_TRIES_AGAIN).describe('How often it is tried again after the first run.'),
+    pause: DurationSchema.superRefine((value, ctx) => {
+      const ms = durationMs(value)
+      if (ms !== null && (ms < PAUSE_MS.least || ms > PAUSE_MS.most)) ctx.addIssue({ code: 'custom', message: 'A pause is between "10s" and "24h".' })
+    }).describe('The time between the end of a run that failed and the next try. 30 minutes when nothing is written.').optional(),
+    longer: z.boolean().describe('Each pause is twice as long as the one before, up to a day.').optional(),
+    not_after: z
+      .string()
+      .regex(TIME_OR_DURATION_PATTERN, 'Write a time of the day such as "06:00", or a duration such as "4h".')
+      .describe('No try begins later: "06:00" is the next time that a clock shows it, and "4h" counts from the time for which the first run was planned.')
+      .optional(),
+    errors: z
+      .array(z.enum(TRIED_FAILURES))
+      .min(1)
+      .max(TRIED_FAILURES.length)
+      .refine((all) => new Set(all).size === all.length, 'One of them is there twice.')
+      .describe('Which failures are tried again: "system_away", "time_up", or "any". The first two when nothing is written. What a rule or a person has refused is never tried again.')
+      .optional(),
+    tell_each: z.boolean().describe('The operators hear of each try that failed, and not only after the last one.').optional(),
+  })
+  .describe('When the run fails, it is tried again as a whole. Nothing is done twice, and when that is not sure, a person is asked.')
+  .meta({ id: 'TryAgain' })
+/** For the starts where nobody waits for the answer: a person sees a failure at once, and a program asks for it in its request. */
+const byItself = { try_again: TryAgainSchema.optional() }
+
 const triggerHead = <Kind extends 'manual' | 'api' | 'event' | 'app' | 'schedule'>(kind: Kind) => ({ ...triggerName, kind: z.literal(kind), ...triggerFields })
 
 const CRON_FIELD = /^(\*|[0-9A-Za-z]+(-[0-9A-Za-z]+)?)(\/[0-9]+)?(,(\*|[0-9A-Za-z]+(-[0-9A-Za-z]+)?)(\/[0-9]+)?)*$/
@@ -874,10 +999,12 @@ export const TriggerSchema = z
       z.strictObject(triggerHead('api')),
       z.strictObject({
         ...triggerHead('event'),
+        ...byItself,
         proof: z.enum(['signature', 'access_key']).describe('How the sender shows who it is: a signature over time and body, or an access key.'),
       }),
       z.strictObject({
         ...triggerHead('app'),
+        ...byItself,
         connection: IdSchema.describe('A ready connection of connections.yaml, of the kind "app".'),
         start: IdSchema.describe('What has to happen over there, by its id in the catalogue: "task-finished".'),
         version: AppVersionSchema.describe('The version of it with which the package was tested, in quotes.'),
@@ -889,6 +1016,7 @@ export const TriggerSchema = z
       }),
       z.strictObject({
         ...triggerHead('schedule'),
+        ...byItself,
         cron: z
           .string()
           .superRefine((value, ctx) => {
@@ -945,7 +1073,13 @@ export interface Workflow {
   decides_about?: DecidesAbout
   /** The names of the packages that may call it. Without it, only this package can. */
   open_to?: string[]
+  /** Left out: a try begins only while nothing was changed outside. */
+  safe_again?: SafeAgain
 }
+
+/** How a run that failed can be done again although it has changed something outside. */
+export const SAFE_AGAIN = ['from_start', 'from_failed_step'] as const
+export type SafeAgain = (typeof SAFE_AGAIN)[number]
 
 /** This workflow decides about a person, such as a customer who wants money back. Each of its runs has a decision record (CNS-5). */
 export interface DecidesAbout {
@@ -1020,6 +1154,10 @@ export const WorkflowSchema: z.ZodType<Workflow> = z
       .optional(),
     on_failure: z.strictObject({ steps }).describe('What is done when the run fails or is overdue.').optional(),
     open_to: CallersSchema.describe('The packages that may use this workflow as a step, by their names: [offers]. It runs with the rights, limits and approvals of this package, and only what stands in "output" goes back. Without it, no other package can.').optional(),
+    safe_again: z
+      .enum(SAFE_AGAIN)
+      .describe('How a run that failed can be tried again although it has changed something outside: "from_start", because the systems take the same work twice without harm, or "from_failed_step", which goes on where it failed. Without it, it is only tried again while nothing was changed outside.')
+      .optional(),
     decides_about: z
       .strictObject({
         person: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('Who it is, for the people who work here: "the customer who wrote the letter".'),
@@ -1072,7 +1210,7 @@ export function listsInside(step: Step): { steps: Step[]; path: StepPath }[] {
 export const ownWorkflowOf = (step: Step): string | null => (step.kind === 'workflow' && step.package === undefined ? step.workflow : null)
 
 /** The agent that works in this step, or null. */
-export const agentOfStep = (step: Step): string | null => (step.kind === 'agent' || step.kind === 'improve' || step.kind === 'plan' || step.kind === 'computer' ? step.agent : null)
+export const agentOfStep = (step: Step): string | null => (step.kind === 'agent' || step.kind === 'improve' || step.kind === 'plan' || step.kind === 'computer' || step.kind === 'workbench' ? step.agent : null)
 
 /** Goes through every step of a workflow, those inside others too, in the order of the file. `list` is the list in which the step stands. */
 export function walkSteps(workflow: Pick<Workflow, 'steps' | 'on_failure'>, visit: (step: Step, path: StepPath, list: Step[]) => void): void {

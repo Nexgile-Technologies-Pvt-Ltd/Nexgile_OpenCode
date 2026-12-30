@@ -115,6 +115,34 @@ async function get(baseUrl: string, path: string, token: string, rules: FetchRul
   return { status: res.status, json, nextPage: res.headers.get('x-next-page') || null, insufficientScope }
 }
 
+/** GitLab's own words for an error: a text, or texts by the field that they are about. */
+function wordsOf(json: unknown): string | null {
+  const { message, error, error_description: more } = obj(json)
+  const texts = (v: unknown, field = ''): string[] =>
+    typeof v === 'string' ? [field ? `${field} ${v}` : v] : Array.isArray(v) ? v.flatMap((one) => texts(one, field)) : v && typeof v === 'object' ? Object.entries(v).flatMap(([name, one]) => texts(one, name)) : []
+  const said = [...texts(message), ...texts(error), ...texts(more)].join('; ')
+  return said ? said.slice(0, 300) : null
+}
+
+/** BLD-8: one call whose answer is the caller's to read, a refusal too; with `json` it is a POST. */
+export async function sendGitLab(baseUrl: string, path: string, token: string, rules: FetchRules, json?: unknown): Promise<{ status: number; json: unknown; said: string | null; insufficientScope: boolean }> {
+  const res = await safeFetch(`${baseUrl}/api/v4${path}`, {
+    ...rules,
+    method: json === undefined ? 'GET' : 'POST',
+    headers: { 'private-token': token, accept: 'application/json', 'user-agent': 'nexgile-platform', ...(json === undefined ? {} : { 'content-type': 'application/json' }) },
+    ...(json === undefined ? {} : { body: JSON.stringify(json) }),
+  })
+  if (res.status === 429) throw new HostUnavailableError('GitLab asks to slow down', 'http_429')
+  if (res.status >= 500) throw new HostUnavailableError(`GitLab answered ${res.status}`, `http_${res.status}`)
+  let answer: unknown = null
+  try {
+    answer = res.json()
+  } catch {
+    // no JSON: nothing to say
+  }
+  return { status: res.status, json: answer, said: wordsOf(answer), insufficientScope: res.status === 403 && /insufficient_scope/.test(`${res.headers.get('www-authenticate') ?? ''} ${res.text().slice(0, 2000)}`) }
+}
+
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
 
 export function projectOf(v: unknown): GitLabProject | null {

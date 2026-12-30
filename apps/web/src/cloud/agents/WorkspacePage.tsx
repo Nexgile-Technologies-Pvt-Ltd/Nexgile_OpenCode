@@ -446,6 +446,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         return <StatusOverlay kind="capacity" title={t('cloud.capacity.full')} onRetry={retry} />
       case 'failed':
       case 'stopped':
+      case 'line':
         return (
           <Overlay kind={screen}>
             <div className="max-h-full w-full max-w-3xl overflow-y-auto py-4">

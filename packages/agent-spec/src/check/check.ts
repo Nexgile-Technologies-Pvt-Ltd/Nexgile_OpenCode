@@ -24,6 +24,7 @@ import { documentProblems, fileProblems, readingOf, repairOf } from './reading.t
 import { checkPeople } from './people.ts'
 import { checkPlans } from './plans.ts'
 import { checkComputers } from './computers.ts'
+import { checkWorkbenches } from './workbenches.ts'
 import { checkExamples, checkQuestions } from './questions.ts'
 import { checkMadeUpRows } from './made-up-rows.ts'
 import { checkRecorded } from './recorded.ts'
@@ -38,6 +39,7 @@ import { WrittenFiles } from './written-files.ts'
 import { checkLookBack } from './look-back.ts'
 import { checkMail, checkOutside } from './mails.ts'
 import { checkKept } from './kept.ts'
+import { Keeping } from './keeping.ts'
 import { checkMemory } from './memory.ts'
 import { checkOwnTables } from './own-tables.ts'
 import { checkPrompts } from './prompts.ts'
@@ -112,6 +114,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   const unsent = new Unsent(known, add)
   const unfilled = new Unfilled(known, add)
   const writtenFiles = new WrittenFiles(known, add, memory)
+  const keeping = new Keeping(known, add)
   const inExpressions = checkExpressions(pkg, (place, check) => {
     between()
     conditions.see(place, check)
@@ -119,6 +122,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
     unsent.see(place, check)
     unfilled.see(place)
     writtenFiles.see(place)
+    keeping.see(place)
     checkGivenFiles(known, place, check, add)
     checkMail(known, place, check, add)
   }, apps)
@@ -149,6 +153,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   checkOthers(known, add)
   checkMemory(known, add)
   checkKept(known, add)
+  keeping.check()
   checkPrompts(known, add)
   checkChats(known, add)
   checkWishes(known, add)
@@ -169,6 +174,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   checkScores(known, add)
   checkPlans(known, add)
   checkComputers(known, add)
+  checkWorkbenches(known, add)
   between()
   writtenFiles.check()
   between()

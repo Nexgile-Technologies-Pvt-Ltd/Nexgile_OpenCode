@@ -9,7 +9,7 @@
   "scripts": {
     "start": "bun run src/index.ts",
     "dev": "bun run --cwd ../.. server:build:subprocess && NEXGILE_RUNNER_MODE=dev bun run src/index.ts",
-    "typecheck": "NODE_OPTIONS=--max-old-space-size=8192 tsc --noEmit",
+    "typecheck": "bun ../../node_modules/typescript-7/bin/tsc --noEmit",
     "lint": "eslint src/"
   },
   "dependencies": {
@@ -19,8 +19,8 @@
     "@nexgile/platform-client": "workspace:*",
     "@nexgile/server-core": "workspace:*",
     "@nexgile/shared": "workspace:*",
-    "@smithy/signature-v4": "5.3.8",
-    "jose": "^6.0.0",
+    "@smithy/signature-v4": "5.7.6",
+    "jose": "^6.3.1",
     "pyright": "1.1.414",
     "typescript": "5.9.3",
     "typescript-language-server": "5.3.0",

@@ -1,8 +1,10 @@
 /** What a connection means for whoever may save one on a page: where it leads, and what a second administrator has to agree to. */
 import { describe, expect, test } from 'bun:test'
+import { formsOfArea } from '@nexgile/agent-runtime/connectors'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { allowsMore, identityOf, kindOfPages, otherWay } from '../area-settings/connection-kinds.ts'
 import type { ConnectionSettings } from '../connectors-part.ts'
+import { ConnectionForms } from '../routes/connections.ts'
 
 const CARD = 'https://freight.partner.test/.well-known/agent-card.json'
 const agent = (settings: JsonObject = {}, kind: ConnectionSettings['kind'] = 'a2a'): ConnectionSettings => ({ name: 'freight', kind, settings: { url: CARD, sign_in: 'none', ...settings }, secret: null, forTests: false })
@@ -61,6 +63,15 @@ describe('a service account that works in the name of people', () => {
     expect(identityOf(program('one').settings)).not.toBe(identityOf(program('two').settings))
     expect(allowsMore(program('one'), mail([desk]))).toEqual([])
   })
+})
+
+test('what waits for the yes of a person now goes out without it only when a second administrator agrees', () => {
+  const github = (asks_nobody?: string[]): ConnectionSettings => ({ ...agent({}, 'app'), settings: { app: 'github', ...(asks_nobody && { asks_nobody }) } as JsonObject })
+  const more = allowsMore(github(), github(['publish-release']))
+  expect(placesOf(more)).toEqual(['settings.asks_nobody'])
+  expect(more[0]!.message).toBe('has more in it: nobody would be asked before "publish-release" any longer')
+  expect(allowsMore(github(['a']), github(['a', 'b', 'c', 'd', 'e']))[0]!.message).toEndWith('before "b", "c", "d" and 1 more any longer')
+  for (const [from, to] of [[['a', 'b'], ['b']], [['a'], undefined], [['a', 'b'], ['b', 'a']]] as const) expect(allowsMore(github([...from]), github(to && [...to]))).toEqual([])
 })
 
 describe('mailboxes of a program and beside an account', () => {
@@ -154,4 +165,15 @@ describe('a document system from which sources of knowledge bases read', () => {
     expect(allowsMore(sharepoint({ sites: [SITE, 'https://fabrikam.sharepoint.com'] }), sharepoint({ sites: [`${SITE}/Documents/`] }))).toEqual([])
     expect(allowsMore(wiki(), wiki())).toEqual([])
   })
+})
+
+test('the answer about the forms leaves out no field, however deep it lies', () => {
+  const all = formsOfArea({ hasFiles: true, hasBrowser: true, hasKnowledge: true, hasComputers: true, hasWorkbench: true })
+  expect(ConnectionForms.parse(all) as unknown).toEqual(all)
+  const web = all.forms.find(({ kind }) => kind === 'web')!
+  const at = (fields: typeof web.fields, [name, ...rest]: string[]): unknown => {
+    const one = fields.find((field) => field.name === name)
+    return rest.length === 0 ? one : at(one!.fields!, rest)
+  }
+  expect(at(web.fields, ['packages', 'pypi', 'login', 'name'])).toMatchObject({ type: 'text', isRequired: true })
 })

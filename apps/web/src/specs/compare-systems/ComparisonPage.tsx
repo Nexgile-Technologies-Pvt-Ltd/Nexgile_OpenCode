@@ -10,6 +10,7 @@ import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatDate, formatNumber } from '../../format'
 import { useFlag } from '../../shell/flags'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useJobInLine, waitingJob } from '../../cloud/line/JobInLine'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { shortName } from '../../shell/display'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -45,6 +46,7 @@ export function ComparisonView({ orgId, orgSlug, comparison: c, busy, onCompare,
   const n = (count: number) => ({ count, number: formatNumber(count, { locale }) })
   const running = isAtWork(c)
   const failure = jobFailure(c)
+  const waits = useJobInLine({ projectId: c.job?.projectId ?? '', jobId: waitingJob(c.job) })
   const projects = new Map<string, ComparedProject>(c.systems.map((s) => [s.project.id, s.project]))
   // one feature of each of two systems has to stay
   const mayTake = (projectId: string) => c.systems.length > 2 || (c.systems.find((s) => s.project.id === projectId)?.features.length ?? 0) > 1
@@ -66,7 +68,7 @@ export function ComparisonView({ orgId, orgSlug, comparison: c, busy, onCompare,
         </ul>
         {c.systems.length < 2 && <p className="text-label-sm" data-compare-system-gone="">{t('specs.compareSystems.one.systemGone')}</p>}
         <div className="flex min-w-0 flex-col gap-1 text-label-sm" role="status" data-compare-job={c.job?.status ?? 'none'}>
-          {running && <p>{t('specs.compareSystems.one.running')}</p>}
+          {running && !waits.card && <p>{t('specs.compareSystems.one.running')}</p>}
           {failure && <p className="text-destructive wrap-anywhere" data-compare-failed={c.job?.errorCode ?? ''}>{t(failure)}</p>}
           {c.job?.status === 'failed' && <JobTrouble projectId={c.job.projectId} errorCode={c.job.errorCode} at={c.job.at} />}
           {c.comparedAt ? (
@@ -75,10 +77,12 @@ export function ComparisonView({ orgId, orgSlug, comparison: c, busy, onCompare,
             !running && <p>{t('specs.compareSystems.notComparedYet')}</p>
           )}
         </div>
+        {waits.card}
+        {waits.live}
         {c.enabled && !running && usesAi && <p className="max-w-3xl text-label-sm text-foreground/70">{t(c.mayChange ? 'specs.compareSystems.one.compareHelp' : 'specs.compareSystems.one.compareReader')}</p>}
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {c.mayCompare && <Compare disabled={busy} onClick={once(onCompare)} data-compare-start="">{t(c.comparedAt ? 'specs.compareSystems.one.compareAgain' : 'specs.compareSystems.one.compare')}</Compare>}
-          {c.job?.mayStop && <SecondaryButton disabled={busy} onClick={once(onStop)} data-compare-stop="">{t('specs.compareSystems.one.stop')}</SecondaryButton>}
+          {c.job?.mayStop && !waits.card && <SecondaryButton disabled={busy} onClick={once(onStop)} data-compare-stop="">{t('specs.compareSystems.one.stop')}</SecondaryButton>}
           {c.mayChange && <SecondaryButton disabled={busy} onClick={once(onDelete)} data-compare-delete="">{t('specs.compareSystems.one.delete')}</SecondaryButton>}
           {c.comparedAt && <a href={exportPath(orgId, c.id)} download className={`inline-flex min-h-11 items-center rounded-sm px-1 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${LINK}`} data-compare-export="">{t('specs.compareSystems.one.export')}</a>}
         </div>

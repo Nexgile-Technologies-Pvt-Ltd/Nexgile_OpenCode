@@ -6,19 +6,22 @@ import { USUAL_MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
 import type { OpenNetwork } from '@nexgile/agent-runtime/http'
 import { type AreaSecrets, openSecret, referenceOf, SecretUnreadable } from '@nexgile/agent-runtime/secrets'
 import { inboxLink, namesOf } from '@nexgile/agent-runtime/people'
-import { type AreaTx, countInbox, getChannelSecret, listChannelAgreements, listInbox, type PersonInArea, setAskingChannels, setChannels, type Store } from '@nexgile/agent-runtime/store'
+import { addChannels, type AreaTx, countInbox, getChannelSecret, listChannelAgreements, listInbox, type PersonInArea, setAskingChannels, setChannels, type Store } from '@nexgile/agent-runtime/store'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
+import type { PartsInProgram } from './area-settings-part.ts'
 import { KEEP_GROUP_ROLES_DAYS } from './cleaning.ts'
 import { type ChannelSettings, eventsAddress, placeOf, programOf } from './channel-programs.ts'
 import { hasFeature } from './features.ts'
 import { type AnswersThere, asksThere, NOTHING_THERE } from './inbox/cards/settings.ts'
 import type { Log } from './log.ts'
+import { AfterParts } from './new-parts/where-on.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
 
 export interface ChannelsBase {
   settings: Pick<Settings, 'address' | 'areas' | 'encryptionKeys' | 'folder'>
   areaSettings: AreaSettingsNow
+  newParts: Pick<PartsInProgram, 'rests'>
   store: Store
   secrets: Pick<AreaSecrets, 'readPlace'>
   network: Pick<OpenNetwork, 'fetch' | 'socket'>
@@ -80,14 +83,26 @@ export interface ChannelsHere {
 }
 
 export function createChannels(base: ChannelsBase, { areas: made, answers = NOTHING_THERE, talks = base.talks, leaseMs, madeUp }: ChannelsOf = {}): ChannelsHere {
-  const { settings, areaSettings, store, network, clock, machineClock, log } = base
+  const { settings, areaSettings, newParts, store, network, clock, machineClock, log } = base
   const address = `${settings.address.origin}${settings.address.path}`
   const secretIn = channelSecrets(base)
   const known = new Map<string, { settings: string; channel: ChannelOfArea['channel'] }>()
 
+  const isOn = (area: string): boolean => hasFeature(settings, area, 'channels')
+  const rests = (area: string): boolean => newParts.rests(area, 'channels')
+  /** Where the part rests, the bots that somebody has set up on the page are still there, and say so to whoever writes to them. */
+  const settingsOf = (area: string): Readonly<Record<string, ChannelSettings>> => {
+    if (isOn(area)) return areaSettings.of(area, 'channels')
+    const kept = [...areaSettings.stored(area).values()].flatMap(({ row, kind, not }): Array<[string, ChannelSettings]> => {
+      const reading = kind?.id === 'channels' && not?.why === 'off' && row.value !== null ? kind.kind.read(area, row.value, kind.key) : null
+      return reading?.ok ? [[kind!.key!, reading.value as ChannelSettings]] : []
+    })
+    return { ...areaSettings.ownOf(area, 'channels'), ...Object.fromEntries(kept) }
+  }
+
   /** The bots as the settings of the area name them now. One that stays the same keeps its token. */
   const channelsOf = (area: string): readonly ChannelOfArea[] =>
-    made?.get(area) ?? Object.entries(areaSettings.of(area, 'channels')).map(([kind, given]) => {
+    made?.get(area) ?? Object.entries(settingsOf(area)).map(([kind, given]) => {
       const { agents, inChannels = false, approvals, alsoForGood, questions, tellsWhatWaits, ...own } = given
       const [name, text] = [JSON.stringify([area, kind]), JSON.stringify(own)]
       const before = known.get(name)
@@ -99,7 +114,11 @@ export function createChannels(base: ChannelsBase, { areas: made, answers = NOTH
         events: eventsAddress(settings.address, area, kind),
         async secretOf(secret) {
           if (!(await store.inArea(area, (tx) => mayBeUsed(tx, kind), 'channels.agreed'))) return null
-          return secretIn(area, kind, given, secret).catch((err: unknown) => {
+          // another copy of the program may have given this bot another secret a moment ago. That of another bot is for the channel that comes in its place
+          await areaSettings.look().catch(() => {})
+          const [now, { bot }] = [settingsOf(area)[kind] ?? given, programOf(kind)!]
+          if (bot !== undefined && now[bot] !== given[bot]) throw new ChannelProblem('away', 'bot_changed')
+          return secretIn(area, kind, now, secret).catch((err: unknown) => {
             throw err instanceof SecretUnreadable ? new ChannelProblem(err.code === 'away' ? 'away' : 'login', `secret_${err.code}`) : err
           })
         },
@@ -120,43 +139,66 @@ export function createChannels(base: ChannelsBase, { areas: made, answers = NOTH
   /** One that the settings do not name any more takes no answer either. */
   const answersIn = (area: string, kind: string): AnswersThere => {
     if (made?.has(area)) return answers
-    const all = areaSettings.of(area, 'channels')
+    const all = isOn(area) ? areaSettings.of(area, 'channels') : {}
     return Object.hasOwn(all, kind) ? { ...NOTHING_THERE, ...all[kind] } : NOTHING_THERE
   }
   /** Those who are asked get cards there. Every copy of the Runtime does this once it knows the settings, so no card stays as an older one has made it. */
   const setAsking = (area: string): Promise<void> =>
     store.inArea(area, async (tx) => {
       const kinds: string[] = []
-      for (const { channel: { kind, takesCards } } of areas.get(area) ?? []) if (takesCards && asksThere(answersIn(area, kind)) && (await mayBeUsed(tx, kind))) kinds.push(kind)
+      for (const { channel: { kind, takesCards } } of isOn(area) ? (areas.get(area) ?? []) : []) if (takesCards && asksThere(answersIn(area, kind)) && (await mayBeUsed(tx, kind))) kinds.push(kind)
       await setAskingChannels(tx, kinds, clock.now())
     }, 'channels.set_asking')
 
-  const areas = new Map(settings.areas.filter(({ id }) => hasFeature(settings, id, 'channels')).map(({ id }) => [id, channelsOf(id)]))
-  const channels = new ChannelDesk({ store, clock, log, keys: settings.encryptionKeys, talks, asks: base.asks(answersIn), address, channels: areas, look: () => areaSettings.look(), waitsFor, rolesEndAfterDays: KEEP_GROUP_ROLES_DAYS, ...(leaseMs !== undefined && { leaseMs }) })
+  const stopped = new AbortController()
+  const after = new AfterParts({ clock, log, signal: stopped.signal })
+  const hasBots = (area: string): boolean => isOn(area) || rests(area)
+  const areas = new Map(settings.areas.filter(({ id }) => hasBots(id)).map(({ id }) => [id, channelsOf(id)]))
+  const channels = new ChannelDesk({ store, clock, log, keys: settings.encryptionKeys, talks, asks: base.asks(answersIn), address, channels: areas, rests, look: () => areaSettings.look(), waitsFor, rolesEndAfterDays: KEEP_GROUP_ROLES_DAYS, ...(leaseMs !== undefined && { leaseMs }) })
   const forget = areaSettings.onChange(({ areaId, names }) => {
     const kinds = names.flatMap((name) => (name.startsWith('channels.') ? [name.slice('channels.'.length)] : []))
-    if (kinds.length === 0 || !areas.has(areaId)) return
-    const before = areas.get(areaId)!
-    areas.set(areaId, channelsOf(areaId))
-    for (const { channel } of before) if (!areas.get(areaId)!.some((one) => one.channel === channel)) void channel.leave?.().catch((error: unknown) => log.warn('channels.not_left', { area: areaId, channel: channel.kind, error: error instanceof Error ? error.name : 'unknown' }))
+    const isPart = names.some((name) => name.startsWith('parts.'))
+    if (kinds.length === 0 && !isPart) return
+    const before = areas.get(areaId) ?? []
+    if (hasBots(areaId)) areas.set(areaId, channelsOf(areaId))
+    else areas.delete(areaId)
+    if (isPart) begin()
+    if (before.length === 0 && !areas.has(areaId)) return
+    for (const { channel } of before) if (!areas.get(areaId)?.some((one) => one.channel === channel)) void channel.leave?.().catch((error: unknown) => log.warn('channels.not_left', { area: areaId, channel: channel.kind, error: error instanceof Error ? error.name : 'unknown' }))
     for (const kind of kinds) void channels.lookAtBot(areaId, kind)
+    if (isPart) return after.do(`channels:${areaId}`, async () => {
+      await store.inArea(areaId, (tx) => addChannels(tx, (areas.get(areaId) ?? []).map(({ channel }) => channel.kind), clock.now()), 'channels.set')
+      await setAsking(areaId)
+    })
     void setAsking(areaId).catch((error: unknown) => log.warn('channels.not_asking', { area: areaId, error: error instanceof Error ? error.name : 'unknown' }))
   })
-  const stopped = new AbortController()
-  let work = Promise.resolve()
+  let work: Promise<void> | null = null
+  let isStarted = false
+  /** Until an area has channels, nothing works here. */
+  const begin = (): void => {
+    if (!isStarted || areas.size === 0) return
+    if (work) channels.wake()
+    else work = channels.run(stopped.signal)
+  }
+  /** Those that somebody has set up on the page stay known, also while their part or the page rests: with their row an administrator's yes would go. */
+  const toKeep = (area: string): string[] => [...new Set([
+    ...(areas.get(area) ?? []).map(({ channel }) => channel.kind),
+    ...[...areaSettings.stored(area).values()].flatMap(({ row, kind }) => (kind?.id === 'channels' && row.value !== null ? [kind.key!] : [])),
+  ])]
   return {
     channels, setAsking,
     part: {
       name: 'channels',
       start: async () => {
-        for (const { id } of settings.areas) await store.inArea(id, (tx) => setChannels(tx, (areas.get(id) ?? []).map(({ channel }) => channel.kind), clock.now()), 'channels.set')
+        for (const { id } of settings.areas) await store.inArea(id, (tx) => setChannels(tx, toKeep(id), clock.now()), 'channels.set')
         for (const { id } of settings.areas) await setAsking(id)
-        if (areas.size > 0) work = channels.run(stopped.signal)
+        isStarted = true
+        begin()
       },
       stop: async () => {
         forget()
         stopped.abort()
-        await work
+        await Promise.all([work, after.idle()])
       },
     },
   }

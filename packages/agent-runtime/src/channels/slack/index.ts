@@ -1,5 +1,5 @@
 /** Agents in Slack (CHN-3). docs/agents/slack-channel.md is the page. */
 export { appFile, EVENTS, makeAppAddress, manifestOf, RIGHTS, type SlackApp, type SlackRight } from './app-file.ts'
 export { signatureOf } from './proof.ts'
-export { METHODS, type SlackDeps, type SlackLogin, type SlackMethod } from './service.ts'
+export { MEANS, METHODS, type SlackDeps, type SlackLogin, type SlackMethod } from './service.ts'
 export { greets, SlackChannel, type SlackBot } from './slack.ts'

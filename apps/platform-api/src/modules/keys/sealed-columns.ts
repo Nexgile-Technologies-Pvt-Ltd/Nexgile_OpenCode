@@ -352,6 +352,51 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       update studio_trials set keys_encrypted = ${next} where org_id = ${tx.orgId} and machine_id = ${r.id}::uuid and keys_encrypted = ${r.value}`,
   },
   {
+    name: 'studio_hosted.door_encrypted',
+    label: 'studio-hosted-door',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_hosted_door_read')<SealedRow>`
+      select machine_id::text as id, door_encrypted as value from studio_hosted
+      where org_id = ${tx.orgId} and machine_id::text > ${after} and substring(door_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_hosted_door_write')`
+      update studio_hosted set door_encrypted = ${next} where org_id = ${tx.orgId} and machine_id = ${r.id}::uuid and door_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_hosted.secrets_encrypted',
+    label: 'studio-hosted',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_hosted_read')<SealedRow>`
+      select id::text as id, secrets_encrypted as value from studio_hosted
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(secrets_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_hosted_write')`
+      update studio_hosted set secrets_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and secrets_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_hosted_watch.tell_secret_encrypted',
+    label: 'studio-hosted-tell',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_hosted_tell_read')<SealedRow>`
+      select hosted_id::text as id, tell_secret_encrypted as value from studio_hosted_watch
+      where org_id = ${tx.orgId} and hosted_id::text > ${after} and substring(tell_secret_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_hosted_tell_write')`
+      update studio_hosted_watch set tell_secret_encrypted = ${next} where org_id = ${tx.orgId} and hosted_id = ${r.id}::uuid and tell_secret_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_hosted_domains.key_encrypted',
+    label: 'studio-hosted-domain',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_hosted_domain_read')<SealedRow>`
+      select hosted_id::text || ':certificate' as id, key_encrypted as value from studio_hosted_domains
+      where org_id = ${tx.orgId} and hosted_id::text || ':certificate' > ${after} and substring(key_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_hosted_domain_write')`
+      update studio_hosted_domains set key_encrypted = ${next} where org_id = ${tx.orgId} and hosted_id::text || ':certificate' = ${r.id} and key_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_hosted_domains.account_encrypted',
+    label: 'studio-hosted-domain',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_hosted_account_read')<SealedRow>`
+      select hosted_id::text || ':account' as id, account_encrypted as value from studio_hosted_domains
+      where org_id = ${tx.orgId} and hosted_id::text || ':account' > ${after} and substring(account_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_hosted_account_write')`
+      update studio_hosted_domains set account_encrypted = ${next} where org_id = ${tx.orgId} and hosted_id::text || ':account' = ${r.id} and account_encrypted = ${r.value}`,
+  },
+  {
     name: 'studio_round_talks.talk_encrypted',
     label: 'studio-round-talk',
     read: (tx, before, after, limit) => tx.named('keys.sealed_round_talk_read')<SealedRow>`

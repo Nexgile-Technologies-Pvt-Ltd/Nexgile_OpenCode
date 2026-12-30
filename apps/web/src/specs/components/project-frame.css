@@ -1,27 +1,248 @@
 /* Only project pages inside Specs, below the application header. */
 [data-project-page] {
+  --spec-list-heading: color-mix(in srgb, var(--accent-raw) 3%, var(--surface-sunken));
   gap: 1rem;
 }
 
-[data-project-page] > :where(section, div, header) {
+[data-project-page] > :where(section, div, header),
+.project-page-scroll > div > :where(section, div, header) {
   min-width: 0;
 }
 
 /* On a very wide screen, such as one in a meeting room, the end of a row stays near its beginning, and a field is not two metres wide.
    What has many columns takes all the room (`data-wide`). In a layer below the utilities, so that a `max-w-…` of the page's own holds. */
 @layer components {
-  [data-project-page]:not(.project-page-whole) > :where(:not(.specs-project-header, [data-wide])) { max-width: 112rem; }
+  .project-page-scroll > div > :where(:not([data-wide])) { max-width: 112rem; }
+}
+
+/* List pages scroll below the page actions, independently of the project menu and agent panel. */
+.project-page-list[data-project-page] {
+  --page-inset: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  color: var(--foreground);
+  font-family: var(--font-sans);
+
+  & > .specs-project-header {
+    flex: none;
+    margin: 0;
+  }
+}
+
+.project-page-list > .project-page-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+
+  & > div {
+    /* Keep the inset inside the scrollport so the track meets the header. */
+    gap: var(--page-inset);
+    padding-inline: var(--page-inset);
+    padding-block-start: var(--page-inset);
+  }
+}
+
+@media screen {
+  [data-specs-page]:has(> .project-page-list) { position: relative; }
+  [data-specs-page] > .project-page-list {
+    position: absolute;
+    inset: 0;
+  }
+  .project-page-scroll {
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+}
+
+/* The change prompt shares EmptyWays with other screens. Keep long drafts
+   inside the field so typing never moves the actions below the fold. */
+[data-empty-ways]:has(div[data-new-change]) {
+  container: change-prompt / inline-size;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  max-width: 56rem;
+  padding: clamp(1rem, 25dvh - 5rem, 9rem) .25rem 1rem;
+  gap: .375rem 1rem;
+  text-align: start;
+
+  @media (width < 48rem), (height < 36rem) {
+    padding-block-start: 1rem;
+  }
+}
+
+@container change-prompt (width > 0px) {
+  [data-empty-ways] > span[aria-hidden] {
+    grid-area: 1 / 1 / 3 / 2;
+    width: 3.25rem;
+    height: 3.25rem;
+    border-radius: .875rem;
+  }
+
+  [data-empty-ways] > :is(h1, h2) {
+    font-size: clamp(1.375rem, 3.5cqi, 1.625rem);
+    line-height: 1.25;
+  }
+
+  [data-empty-ways] > p {
+    max-width: 100%;
+    font-size: var(--fs-label-sm);
+  }
+
+  [data-empty-ways] > div {
+    grid-column: 1 / -1;
+    padding-block-start: .875rem;
+  }
+
+  [data-more-choices] {
+    grid-column: 1 / -1;
+    justify-self: center;
+    margin-block-start: .25rem;
+  }
+
+  [data-empty-ways] > div:last-of-type {
+    width: 100%;
+    &:empty { display: none; }
+    & > button {
+      flex: 1 1 auto;
+      font-size: var(--fs-label-sm);
+    }
+  }
+}
+
+[data-change-form],
+[data-new-change="reading"] > div[tabindex="-1"] {
+  gap: .75rem;
+  padding: 1rem;
+  border-radius: 1rem;
+  background: var(--surface-raised);
+  box-shadow: 0 .25rem 1rem color-mix(in srgb, var(--foreground) 6%, transparent);
+
+  & > div:last-child {
+    border-block-start: 1px solid var(--border);
+    padding-block-start: .75rem;
+  }
+}
+
+[data-change-form] {
+  border-color: var(--border);
+  padding: 0;
+  gap: 0;
+
+  & > div:last-child {
+    padding: .75rem 1rem;
+    background: var(--surface-sunken);
+    border-end-start-radius: inherit;
+    border-end-end-radius: inherit;
+  }
+
+  & > :not(textarea, :last-child) { margin: 0 1rem .75rem; }
+
+  &:focus-within {
+    border-color: var(--accent-raw);
+    box-shadow: 0 0 0 .1875rem color-mix(in srgb, var(--accent-raw) 15%, transparent);
+  }
+
+  & > textarea {
+    field-sizing: fixed;
+    height: clamp(5rem, 18dvh - 1.75rem, 7.25rem);
+    margin-block: .875rem;
+    padding: 0 1.125rem;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    line-height: 1.5;
+  }
+}
+
+[data-new-change] > [data-specs-problem] {
+  align-items: stretch;
+  & [role="alert"] { max-width: none; }
+}
+
+[data-new-change] > [data-change-kept] {
+  margin-block-start: -.375rem;
+}
+
+/* While the agent reads, keep the submitted text and actions together.
+   The proposal and completion views have their own controls. */
+[data-new-change="reading"] > div[tabindex="-1"] {
+  margin: 0;
+  border: 1px solid var(--border);
+
+  & > [data-change-words] {
+    max-height: 7.5em;
+    line-height: 1.5;
+    padding-inline: .25rem .75rem;
+    border: 0;
+    scrollbar-width: thin;
+    overflow-wrap: anywhere;
+  }
+
+  & [data-change-reading] {
+    flex: 1 1 14rem;
+    font-size: var(--fs-label-sm);
+    color: var(--text-secondary);
+  }
+
+  & [data-change-another] {
+    padding-inline: .75rem;
+    border: 1px solid var(--border);
+    border-radius: .5rem;
+    &:hover { background: var(--fill-hover); }
+  }
+
+  & button:disabled { cursor: progress; }
+}
+
+@container change-prompt (width < 36rem) {
+  [data-new-change="reading"] > div[tabindex="-1"] {
+    padding: .75rem;
+    & [data-change-reading] { flex-basis: 100%; }
+    & button { flex: 1 1 auto; }
+  }
+}
+
+@container change-prompt (width < 32rem) {
+  [data-empty-ways] > span[aria-hidden] { display: none; }
+  [data-empty-ways] > :is(h1, h2, p) { grid-column: 1 / -1; }
+  [data-change-form] > div:last-child { padding: .625rem; }
+  [data-change-form] > div:last-child > div,
+  [data-change-go],
+  [data-change-attach] {
+    width: 100%;
+    justify-content: center;
+  }
+  [data-change-form] > div:last-child > span:empty { display: none; }
+  [data-empty-ways] > div:last-of-type > button { width: 100%; }
+}
+
+/* The Designs map and the standard page bar share the same project heading sizes. */
+[data-project-page] [data-page-bar] > h1 { font-size: var(--fs-copy-lg); }
+[data-project-page] .page-bar-fact { font-size: var(--fs-label); }
+.project-page-list > .specs-project-header :is(.page-bar, [data-bar-place]) { min-height: 2.75rem; }
+
+/* In a document the tree, title and panel use one height, including the divider. */
+@media (pointer: fine) {
+  .project-page-whole .document-frame { --head: 2.75rem; }
+}
+
+@media (width >= 80rem) and (pointer: fine) {
+  [data-specs-page]:has(> :is(.project-page-whole, .project-page-list)) ~ .first-steps > .first-steps-bar {
+    min-height: 2.75rem;
+  }
 }
 
 /* The band under the application's header, on the Specs tint, from edge to edge of the page (`SPECS_PAGE`).
    Its container follows the space left by the Specs drawer, including when it is resized. */
 .specs-project-header {
+  --header-inset: var(--page-inset, 1rem);
   container: project-header / inline-size;
   display: flex;
   flex-direction: column;
   gap: .625rem;
-  margin: -.75rem -1rem 0;
-  padding: .5rem 1rem 1rem;
+  margin: -.75rem calc(-1 * var(--header-inset)) 0;
+  padding: .5rem var(--header-inset) 1rem;
   background: var(--product-specs-tint);
 }
 
@@ -35,8 +256,8 @@
   padding-block-end: 0;
 
   & > .page-bar, & > [data-bar-place] > .page-bar {
-    margin-inline: -1rem;
-    padding-inline: 1rem;
+    margin-inline: calc(-1 * var(--header-inset));
+    padding-inline: var(--header-inset);
 
     @media (pointer: coarse) { padding-inline-end: .5rem; }
   }
@@ -49,12 +270,10 @@
 
 @media (min-width: 40rem) {
   .specs-project-header {
-    margin: -1.5rem -2rem 0;
-    padding-inline: 2rem;
+    --header-inset: var(--page-inset, 2rem);
+    margin-block-start: -1.5rem;
     padding-block-start: .75rem;
   }
-
-  .specs-project-header:has(> .page-bar, > .bar-place) :is(.specs-project-header > .page-bar, [data-bar-place] > .page-bar) { margin-inline: -2rem; padding-inline: 2rem; }
 }
 
 /* SHL-1: the bar stands at the top of the page, and what follows it is part of the page */
@@ -295,7 +514,8 @@
 }
 
 [data-features-list] [role=treeitem] {
-  min-height: 2.75rem;
+  /* the calm list has heights of its own (features/in-depth/in-depth.css) */
+  &:not(.in-depth-row) { min-height: 2.75rem; }
   padding-inline-end: .75rem;
 
   &[data-feature-row] > a { font-weight: 500; }
@@ -303,8 +523,149 @@
   &:hover:not([aria-selected=true], [data-drop]) { background-color: var(--fill-hover); }
 }
 
-[data-spec-list-section] [data-spec-phase] {
-  font-weight: 500;
+/* Skills uses RowList. Keep the menu and usage facts outside the flexible text columns. */
+[data-skill-area] {
+  gap: 0;
+  & > h2:not(.sr-only) {
+    padding: .625rem 1rem;
+    background: var(--spec-list-heading);
+    border: 1px solid var(--border);
+    border-bottom: 0;
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
+  }
+  & > h2:not(.sr-only) + [data-row-list] { border-radius: 0 0 var(--radius-md) var(--radius-md); }
+  & [data-row-list] { box-shadow: none; }
+  & [data-row] > div {
+    height: auto;
+    min-height: 3.25rem;
+    padding-block: .5rem;
+    padding-inline: 1rem .625rem;
+    gap: .75rem;
+  }
+  & [data-row] > div:is(:hover, :focus-within) { background: var(--product-tint); }
+  & [data-skill] { color: var(--accent-text); }
+  & [data-row-stop=name] {
+    font-size: var(--fs-label);
+    font-weight: 600;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  & [data-row-second] {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.45;
+  }
+  & [data-row-fact], & [data-row-brief] { color: var(--text-tertiary); }
+  & [data-row-menu] { opacity: 1; }
+  @container (min-width: 52rem) {
+    & span:has(> span[data-row-second]) { align-items: center; }
+    & [data-row-stop=name] { flex: 0 0 clamp(13rem, 26cqi, 22rem); }
+  }
+  @container (width < 52rem) {
+    & span:has(> span[data-row-second]) { flex-direction: column; align-items: stretch; gap: .1875rem; }
+    & [data-row-second] { flex: auto; }
+  }
+  @container (width < 30rem) {
+    & [data-row] > div { padding-inline: .625rem .25rem; gap: .5rem; }
+    & [data-row-fact], & [data-row-brief] { max-width: 23%; white-space: normal; overflow-wrap: anywhere; }
+  }
+}
+
+/* Requirements > Latest changes. Size the rows for the space left by the side panels. */
+[data-spec-list-section] {
+  container: spec-list / inline-size;
+}
+
+.spec-list-table[data-spec-list] {
+  & thead th:first-child { width: 36%; }
+  & > :is(thead, tbody) > tr > th:where(:first-child) { padding-inline-start: 1.125rem; }
+  & > :is(thead, tbody) > tr > :where(:last-child) {
+    padding-inline-end: 1.125rem;
+    text-align: end;
+  }
+  & [data-spec-link] {
+    display: inline-flex;
+    align-items: center;
+    gap: .75rem;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    color: var(--foreground);
+    font-size: var(--fs-label);
+    font-weight: 600;
+    line-height: 1.4;
+  }
+  & [data-spec-link]::before {
+    content: "";
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    background: var(--accent-text);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M11 2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM11 2v6h6M7 11h6M7 14h4'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  & [data-spec-link]:is(:hover, :focus-visible) { color: var(--accent-text); }
+  & [data-spec-type] {
+    padding: .1875rem .5625rem;
+    border-radius: var(--radius-sm);
+    background: var(--accent-tint);
+    color: var(--accent-text);
+    font-weight: 500;
+    vertical-align: middle;
+  }
+  & [data-spec-type="bugfix"] { background: var(--destructive-tint); color: var(--destructive-text); }
+  & td { color: var(--text-secondary); }
+  & [data-spec-phase] {
+    --phase-marker: var(--info-raw);
+    font-weight: 500;
+    color: var(--foreground);
+  }
+  & [data-spec-phase="allApproved"] { --phase-marker: var(--success-raw); color: var(--success-text); }
+  & [data-spec-phase="noGates"] { --phase-marker: var(--text-tertiary); color: var(--text-secondary); }
+  & [data-spec-phase]::before {
+    content: "";
+    display: inline-block;
+    width: .5rem;
+    height: .5rem;
+    margin-inline: .1875rem .625rem;
+    border-radius: 50%;
+    vertical-align: .0625rem;
+    background: var(--phase-marker);
+    box-shadow: 0 0 0 .1875rem color-mix(in srgb, var(--phase-marker) 16%, transparent);
+  }
+  & time { color: var(--text-tertiary); }
+}
+
+@container spec-list (max-width: 48rem) {
+  .spec-list-table[data-spec-list] {
+    display: block;
+    border: 0;
+    & thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    & tbody { display: block; }
+    & tbody > tr {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: .625rem 1rem;
+      padding: 1rem;
+      margin-block-end: .75rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+    }
+    & > tbody > tr > :is(th, td) {
+      display: block;
+      min-width: 0;
+      padding: 0;
+      height: auto;
+      border: 0;
+      overflow-wrap: anywhere;
+      text-align: start;
+    }
+    & tbody th, & [data-spec-phase] { flex-basis: 100%; }
+    & tbody td:last-child > span { display: inline; }
+  }
 }
 
 @media (max-width: 47.99rem) {
@@ -370,6 +731,72 @@
   border-radius: .75rem;
   border: 1px solid var(--border);
   background: var(--surface-sunken);
+}
+
+/* Keep the selection controls against the bottom edge, with their full
+   height in the list flow so the final row can scroll clear of the bar. */
+[data-tests-list] > [data-at-foot]:has(> section[data-tests-bulk]) {
+  container: case-actions / inline-size;
+  bottom: 0;
+  gap: 0;
+}
+
+[data-tests-bulk] {
+  gap: .75rem;
+  padding: .875rem 1rem;
+  border-radius: .75rem;
+  border-color: color-mix(in srgb, var(--accent-raw) 18%, var(--border));
+  background: var(--surface-raised);
+  box-shadow: 0 -.25rem 1rem color-mix(in srgb, var(--foreground) 7%, transparent);
+
+  & [data-tests-selected] {
+    color: var(--accent-text);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  & > div[id] > div {
+    flex: 1 1 9rem;
+    min-width: 0;
+  }
+
+  & :is(input, select) {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  & > div[id] > button { max-width: 100%; }
+}
+
+@container case-actions (width >= 69rem) {
+  [data-tests-bulk] [data-tests-selected] {
+    flex: 0 1 9rem;
+    align-self: center;
+    padding-inline-end: 1rem;
+    border-inline-end: 1px solid var(--border);
+    font-size: var(--fs-label);
+  }
+}
+
+@container case-actions (width < 69rem) {
+  [data-tests-bulk] {
+    padding: .625rem .75rem;
+    gap: .625rem;
+  }
+
+  [data-tests-bulk] > div[id] > div {
+    flex-basis: calc(25% - .625rem);
+  }
+
+  [data-tests-bulk-apply] { margin-inline-start: auto; }
+}
+
+@container case-actions (width < 42rem) {
+  [data-tests-bulk] > div[id] > div {
+    flex-basis: calc(50% - .625rem);
+  }
+  [data-tests-bulk] > div[id] > button { flex: 1 1 auto; }
 }
 
 [data-project-page] :is([data-tests-bulk-result], [data-feedback-bulk-result]):empty {
@@ -532,12 +959,18 @@
   accent-color: var(--accent-solid);
 }
 
-:is(.spec-list-table tbody > tr, [data-theme-row], [data-design-doc], [data-decision], [data-design-component], [data-design-integration]):is(:hover, :focus-within) {
+:is([data-theme-row], [data-design-doc], [data-decision], [data-design-component], [data-design-integration]):is(:hover, :focus-within) {
   background-color: var(--fill-hover);
 }
 
-.spec-list-table .spec-record-title > a {
-  font-weight: 500;
+.spec-list-table tbody > tr:is(:hover, :focus-within) {
+  background-color: var(--product-tint);
+}
+
+.spec-list-table :is(.spec-record-title > a, [data-product-doc-link]) {
+  font-size: var(--fs-label);
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .spec-list-table a:focus-visible {
@@ -566,29 +999,26 @@
     border-block-start: 1px solid var(--border);
   }
 
+  /* Give catalogue and inbox rows more space. Keep dense reports and run steps compact. */
+  .spec-list-table:where([data-spec-list], [data-product-list], [data-feedback-table], [data-tests-table], [data-runs-table], [data-bugs-table], [data-urgent-list], [data-request-list], [data-findings-list]) > tbody > tr > :is(th, td) {
+    padding-block: .8125rem;
+  }
+
   .spec-list-table > thead > tr > th,
   [data-table-region] [role=rowgroup]:first-child {
-    background-color: var(--surface-sunken);
+    background-color: var(--spec-list-heading, var(--surface-sunken));
     color: var(--text-secondary);
   }
 
   .spec-list-table > thead > tr > th {
-    position: relative;
-    font-weight: 500;
+    padding-block: .75rem;
+    font-weight: 600;
     text-align: start;
     overflow-wrap: normal;
   }
 
   .spec-list-table thead th:first-child { border-start-start-radius: var(--radius-md); }
   .spec-list-table thead th:last-child { border-start-end-radius: var(--radius-md); }
-
-  .spec-list-table thead th:not(:last-child)::after {
-    content: "";
-    position: absolute;
-    inset-block: .375rem;
-    inset-inline-end: 0;
-    border-inline-end: 1px solid var(--border);
-  }
 
   .spec-list-table.spec-records :is(th, td):first-child:has(input[type=checkbox]) {
     width: 2.75rem;
@@ -608,6 +1038,16 @@
   .spec-records tbody tr:has(input[type=checkbox]:checked) {
     background-color: var(--accent-tint);
   }
+}
+
+/* The ratings summary and monthly usage panel keep numbers aligned with their headings. */
+[data-skill-ratings-table] thead th:not(:first-child) { text-align: end; }
+[data-skill-ratings-table] :is(th, td) { overflow-wrap: anywhere; }
+[data-skill-ratings-table] tfoot > tr > * { border-top: 1px solid var(--border); }
+[data-skill-use-table] table {
+  & thead { background: var(--spec-list-heading); }
+  & :is(th, td) { padding: .5rem .625rem; }
+  & tbody tr:hover { background: var(--product-tint); }
 }
 
 @media (max-width: 47.99rem) {

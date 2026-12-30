@@ -8,6 +8,7 @@ import type { CaseTestDesk } from '@nexgile/agent-runtime/case-tests'
 import type { ChannelDesk } from '@nexgile/agent-runtime/channels'
 import type { StoredCalculations } from '@nexgile/agent-runtime/calculations'
 import type { StoredComputers } from '@nexgile/agent-runtime/computers'
+import type { StoredWorkbenches } from '@nexgile/agent-runtime/workbenches'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { CompanyChecks } from '@nexgile/agent-runtime/company-checks'
 import type { AppEvents } from '@nexgile/agent-runtime/connectors/app'
@@ -33,25 +34,32 @@ import type { OrganizationRules } from '@nexgile/agent-runtime/organization-rule
 import type { FileLinks, PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
 import type { PictureModels } from '@nexgile/agent-runtime/pictures'
 import type { PlanDesk } from '@nexgile/agent-runtime/plans'
-import type { QualityDesk } from '@nexgile/agent-runtime/quality'
+import type { QualityDesk, RoundDesk } from '@nexgile/agent-runtime/quality'
+import type { RunFileDesk } from '@nexgile/agent-runtime/run-files'
 import type { RunQuestionDesk } from '@nexgile/agent-runtime/run-questions'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import type { Installation, Recoveries } from '@nexgile/agent-runtime/recovery'
 import type { Repeats } from '@nexgile/agent-runtime/repeats'
+import type { RunSeries } from '@nexgile/agent-runtime/series'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { AreaSecrets, KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
 import type { AddressDesk, AddressDoor } from '@nexgile/agent-runtime/event-addresses'
+import type { ConnectionChecks } from '@nexgile/agent-runtime/connection-checks'
+import type { Tries } from '@nexgile/agent-runtime/tries'
 import type { AppAsker, AppEventDoor, EventDoor, ScheduleDesk, Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { StudioTrust } from '@nexgile/agent-runtime/studio-trust'
 import type { UsageDesk } from '@nexgile/agent-runtime/usage'
 import type { StudioLink, StudioRules, WantedTests } from '@nexgile/agent-runtime/studio-link'
 import type { WorkerExchange, WorkerFiles } from '@nexgile/agent-runtime/workers'
+import type { LibraryRelease } from '@nexgile/agent-spec/program-libraries'
 import type { DocumentSystemsOfAreas } from './document-systems.ts'
+import type { PartsInProgram } from './area-settings-part.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { Asked } from './asked/asked.ts'
 import type { FileDesk } from './files-part.ts'
+import type { HelpDoors } from './help-doors.ts'
 import type { EventStreams } from './http/event-streams.ts'
 import type { Outside } from './inbox-part.ts'
 import type { Workflows } from './interpreter-part.ts'
@@ -62,6 +70,7 @@ import type { OtherAgentPages } from './other-agents-page.ts'
 import type { SavedAlerts } from './saved-alerts.ts'
 import type { SavedChannels } from './saved-channels.ts'
 import type { SavedConnections } from './saved-connections.ts'
+import type { SecretDesk } from './secrets/desk.ts'
 import type { IndexDesk } from './index-desk.ts'
 import type { Part } from './parts.ts'
 import type { ModelsBefore } from './models-before.ts'
@@ -74,13 +83,21 @@ import type { Tape } from './recording/tape.ts'
 import type { Settings } from './settings.ts'
 import type { SessionChecks } from './sign-in/checks.ts'
 import type { SignInService } from './sign-in/service.ts'
+import type { UseReports } from './use/reports.ts'
+import type { Whole } from './whole-part.ts'
 
 export interface Runtime {
   readonly settings: Settings
+  /** What the whole Runtime may take at most. Null: it has no such limits. */
+  readonly whole: Whole | null
+  /** Who of those who run this Runtime for its customer may look inside, and for how long. Null: nobody runs it for others. */
+  readonly help: HelpDoors | null
   /** The settings of an area that people may change in the Console, as they hold now. Whoever needs one of them asks here and not `settings`. */
   readonly areaSettings: AreaSettingsNow
   /** Where administrators change them. */
   readonly settingsDesk: SettingsDesk
+  /** The parts of the areas that go on and off (RDY-1): what the settings file names, what each one needs, and what stands still without it. */
+  readonly newParts: PartsInProgram
   /** The rules of the whole organisation (SAF-1). `areaSettings` has them in its answers already. */
   readonly organizationRules: OrganizationRules
   /** With whom in Studio this Runtime is connected, and the keys of releases that people trust on a page (FIN-6). */
@@ -102,6 +119,8 @@ export interface Runtime {
   /** Connections that an administrator sets up on a page, with their secrets. */
   readonly otherAgents: OtherAgentPages
   readonly savedConnections: SavedConnections
+  /** The named secrets of the areas (TOL-1). */
+  readonly secretDesk: SecretDesk
   /** Where each knowledge base is searched, for the page that says it (KBS-7). */
   readonly indexDesk: IndexDesk
   /** Where the owners of documents say which of them agents may decide with. */
@@ -123,6 +142,8 @@ export interface Runtime {
   readonly calculations: Pick<StoredCalculations, 'again'>
   /** The computers on which agents work, for the people who watch, stop and take over. */
   readonly computers: Pick<StoredComputers, 'look' | 'picture' | 'take' | 'giveBack' | 'hand'>
+  /** The same for their workbenches, and the folders of those. */
+  readonly workbenches: Pick<StoredWorkbenches, 'look' | 'take' | 'giveBack' | 'hand' | 'mayWatch' | 'folder' | 'file' | 'cleanUp'>
   /** Whether a page of the web can be opened in a browser, which runs in such a box (CNX-10). */
   hasBrowser?(): Promise<boolean>
   /** The accounts of people in these systems, for what is done in their name. */
@@ -131,6 +152,10 @@ export interface Runtime {
   readonly areaAccess: AreaAccess
   /** How the systems of the catalogue stand that an area has connected. */
   readonly readyConnections: ReadyConnections
+  /** One action of such a system that a person tries on its page. */
+  readonly tries: Pick<Tries, 'start' | 'look' | 'say'>
+  /** All of them, one after the other, with the account that the connection has (RDY-3). */
+  readonly connectionChecks: ConnectionChecks
   /** Runs that wait for a broken connection. */
   readonly repairs: ConnectionRepairs
   /** The only way to a business system, for runs (`act`) and for an operator who takes something back (`undo`). */
@@ -186,6 +211,8 @@ export interface Runtime {
   readonly eventAddresses: AddressDesk
   /** Where an operator repeats a run from one of its steps. */
   readonly repeats: Repeats
+  /** The runs that failed and are tried again as a whole. */
+  readonly series: RunSeries
   /** Where events of other systems show who sent them, and start runs. */
   readonly eventDoor: EventDoor
   /** What happens in the ready connections and starts runs: who asks, where events come in, and whether they could be proven. */
@@ -207,7 +234,11 @@ export interface Runtime {
   readonly budgets: BudgetDesk
   /** What agents cost, by the month and kept for years. */
   readonly usage: UsageDesk
+  /** Makes the reports of the use for any days. */
+  readonly useReports: UseReports
   readonly quality: QualityDesk
+  /** The runs that people have judged at once (EVA-4). */
+  readonly qualityRounds: RoundDesk
   /** Real cases that become tests in Studio, once two people agree (QUA-3). */
   readonly caseTests: CaseTestDesk
   /** What people say to agents, and what these answer. */
@@ -229,6 +260,8 @@ export interface Runtime {
   readonly savedAlerts: SavedAlerts
   /** Questions about runs in plain language (OBS-6). */
   readonly runQuestions: RunQuestionDesk
+  /** The lists of runs that people save as files (SEE-2). */
+  readonly runFiles: RunFileDesk
   /** The search by meaning in the documents that agents read. */
   readonly search: SearchInProgram
   /** The knowledge bases of the areas, for people and for programs with a key. Agents search in them through the gateway. */
@@ -254,6 +287,8 @@ export interface Runtime {
   readonly clock: Clock
   readonly log: Log
   readonly version: string
+  /** Which release this is, and which libraries for programs its page may name (RDY-5). */
+  readonly release: () => { version: string; releases: readonly LibraryRelease[] }
   /** The parts that work by themselves, in the order in which they start. */
   readonly parts: readonly Part[]
   /** True from the moment the program was told to stop. */

@@ -13,7 +13,7 @@
  * under the bar ("Link copied"), and so is a failure: throw a `SaidProblem` to choose its words.
  */
 import { createContext, useContext } from 'react'
-import type { PageBarAction, PageBarEntry, PageBarGroup, PageBarState } from '../components/PageBar'
+import type { PageBarAction, PageBarChip, PageBarEntry, PageBarGroup, PageBarState } from '../components/PageBar'
 import type { SpecsProblem } from '../specs-errors'
 import { PageList, useGiven, usePageList, type Maybe } from './page-list'
 import { DOCUMENT_MENU_GROUPS, type DocumentMenuGroup } from './registries'
@@ -51,6 +51,7 @@ export class DocumentMenu extends PageList<DocumentMenuEntry> {
   /** Runs an entry that another place of the page offers too (**Share**), as if it was chosen in the menu: once at a time, and the bar says what it answered. */
   run: (id: string, name: string, act: () => unknown) => unknown = () => {}
   readonly ownBar = new PageList<OwnBar>()
+  readonly chips = new PageList<PageBarChip>()
 }
 
 /** The menu of the page around; null where a document stands without its frame (shared on its own, a note). */
@@ -88,6 +89,16 @@ export function useOwnBarOfPage(): OwnBar | null {
   const list = useContext(DocumentMenuContext)?.ownBar ?? null
   const [own] = usePageList(list)
   return own ? { ...own, buttons: own.buttons.map((button) => ({ ...button, onSelect: (from) => list?.now(own.id)?.buttons.find(({ id }) => id === button.id)?.onSelect(from) })) } : null
+}
+
+/** Says in the bar what happened on this page, for as long as there is something to answer (SOU-3). The bar has room for one. */
+export function useBarChip(owner: string, chip: Maybe<PageBarChip>): void {
+  useGiven(useContext(DocumentMenuContext)?.chips ?? null, owner, [chip])
+}
+export function useBarChipOfPage(): PageBarChip | null {
+  const list = useContext(DocumentMenuContext)?.chips ?? null
+  const [chip] = usePageList(list)
+  return chip ? { ...chip, onSelect: (from) => list?.now(chip.id)?.onSelect(from) } : null
 }
 
 /** Whether the page has such a menu: a component whose buttons are all in it may have nothing left to draw. */

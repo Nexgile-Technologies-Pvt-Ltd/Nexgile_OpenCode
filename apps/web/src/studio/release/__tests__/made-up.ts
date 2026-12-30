@@ -15,14 +15,15 @@ export const release = (more: Partial<StudioRelease> = {}): StudioRelease => Stu
 })
 
 const ALL_THERE = {
+  branch: { code: 'branch', ok: true, message: '', branch: 'main' },
   check: { code: 'check', ok: true, message: '', errors: 0, findings: [], warnings: 0, warned: [] }, map: { code: 'map', ok: true, message: '', waiting: [], left: 0, total: 5 },
-  known_answers: { code: 'known_answers', ok: true, message: '', wrong: [], left: 0, unchecked: 0, total: 3, at: AT }, tests: { code: 'tests', ok: true, message: '', reasons: [] },
+  known_answers: { code: 'known_answers', ok: true, message: '', wrong: [], left: 0, unchecked: 0, total: 3, at: AT }, tests: { code: 'tests', ok: true, message: '', reasons: [] }, severity: { code: 'severity', ok: true, message: '', looser: [], total: 2 },
   number: { code: 'number', ok: true, message: '', problem: 'none', lowerThan: null, elsewhere: null }, owners: { code: 'owners', ok: true, message: '', waiting: [], left: 0, total: 2 },
   connections: { code: 'connections', ok: true, message: '', refused: [], total: 2 }, second_person: { code: 'second_person', ok: true, message: '', people: 2 }, key: { code: 'key', ok: true, message: '' },
 }
-/** All of them, of which some say something else. The one about ready connections is there only where a rule says something about them. */
+/** All of them, of which some say something else. The ones about its branch, ready connections and how bad a finding is are there only where somebody says something about them. */
 export const needs = (more: Partial<Record<StudioReleaseNeed['code'], object>> = {}): StudioReleaseNeed[] =>
-  STUDIO_RELEASE_NEEDS.filter((code) => code !== 'connections' || more.connections).map((code) => StudioReleaseNeed.parse({ ...ALL_THERE[code], ...(more[code] && { ok: false, message: 'Missing.', ...more[code] }) }))
+  STUDIO_RELEASE_NEEDS.filter((code) => (code !== 'connections' && code !== 'severity' && code !== 'branch') || more[code]).map((code) => StudioReleaseNeed.parse({ ...ALL_THERE[code], ...(more[code] && { ok: false, message: 'Missing.', ...more[code] }) }))
 
 export const report = (more: Partial<StudioTestReport> = {}): StudioTestReport => StudioTestReport.parse({
   id: IDS.created, source: 'file', addedBy: EDDIE, addedAt: AT, result: 'passed', reasons: [], testedAt: AT, ageDays: 3, countsDays: { report: null, organization: null },
@@ -31,7 +32,7 @@ export const report = (more: Partial<StudioTestReport> = {}): StudioTestReport =
     { rule: 'has_must', outcome: 'held', message: '12 cases have to pass.', cases: [] }, { rule: 'must_pass', outcome: 'held', message: 'All passed.', cases: [] }, { rule: 'nothing_forbidden', outcome: 'held', message: 'Nothing happened.', cases: [] },
     { rule: 'enough_runs', outcome: 'held', message: 'Each case ran 5 times.', cases: [] }, { rule: 'not_worse', outcome: 'held', message: 'Nothing is worse.', cases: [] }, { rule: 'cost', outcome: 'held', message: 'It costs the same.', cases: [] },
   ],
-  exceptions: [], counts: { cases: 1_200, must: 12, locked: 0, runs: 6_000 }, notPassed: [], more: false, comparedWith: { version: '1.3.0', digest: DIGEST }, oneAgent: null, judges: [], notGood: [], compared: [], ranIn: 'agent-runtime 0.2.0', ...more,
+  exceptions: [], counts: { cases: 1_200, must: 12, locked: 0, runs: 6_000 }, notPassed: [], more: false, comparedWith: { version: '1.3.0', digest: DIGEST }, oneAgent: null, judges: [], notGood: [], beside: null, compared: [], ranIn: 'agent-runtime 0.2.0', ...more,
 })
 export const BROKEN = report({
   result: 'failed', reasons: [{ code: 'failed', message: 'A rule of the tests is broken: must_pass.' }], comparedWith: null, reserves: [],

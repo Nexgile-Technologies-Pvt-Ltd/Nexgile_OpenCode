@@ -11,7 +11,8 @@ import { packPackage, prepareRelease, readReleaseFiles, sha256, verifyRelease } 
 import { sayWhat } from '@nexgile/agent-spec/fairness'
 import { allOffersOf, type PackageOffer } from '@nexgile/agent-spec/others'
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
-import { checkReport, comparedGroupsOf, comparedWithOneAgent, judgesOf, mainPart, readReport, withException, writeReport, type ReportCase, type Rule, type TestReportFile } from '@nexgile/agent-spec/test-report'
+import { seesPeople } from '@nexgile/agent-spec/judges'
+import { checkReport, comparedGroupsOf, comparedWithOneAgent, judgesBeside, judgesOf, mainPart, readReport, withException, writeReport, type ReportCase, type Rule, type TestReportFile } from '@nexgile/agent-spec/test-report'
 import { type TrialOf, trialOf } from '@nexgile/agent-spec/trial'
 import { STUDIO_RELEASE_LIMITS as L, type StudioFinding, type StudioReportRefusal, type StudioTestReport } from '@nexgile/platform-client'
 import { findingJson } from '../reading/finding.ts'
@@ -54,6 +55,8 @@ export interface Looked {
   notApproved: Array<{ file: string; finding: StudioFinding }>
   /** The ready connections that the package has, by their ids. */
   apps: string[]
+  /** The first thing in the package that says something about people (EVA-2). Null: no agent sees any. */
+  seesPeople: string | null
   /** Null: there is no report, or it cannot be read. */
   report: ShownReport | null
   /** What stays of it for the trend (QUA-6). */
@@ -107,6 +110,7 @@ const sayProblems = (problems: ReadonlyArray<{ file: string; message: string }>)
 
 const WAITS_FOR_AN_APPROVAL: ReadonlySet<string> = new Set(['WRITE_NOT_APPROVED', 'READ_NOT_APPROVED'])
 
+const NO_PARTS = { agents: {}, reads: {}, actions: {}, objects: {}, tests: {}, judges: {} }
 async function look({ files, digest, report: bytes, locked, now }: Extract<ReleaseTask, { task: 'look' }>): Promise<Looked> {
   const all = bytesOf(files)
   const read = readPackage(all)
@@ -124,6 +128,7 @@ async function look({ files, digest, report: bytes, locked, now }: Extract<Relea
     warnings: check.warnings,
     warned: warnings.slice(0, L.findings).map(findingJson),
     apps: appsNamed(read.package.model as Partial<AgentPackage>),
+    seesPeople: seesPeople({ ...NO_PARTS, ...(read.package.model as Partial<AgentPackage>) }),
     notApproved: errors.filter(({ code }) => WAITS_FOR_AN_APPROVAL.has(code)).slice(0, L.entries).map((one) => ({ file: one.file, finding: findingJson(one) })),
   }
   if (!bytes) return { ...base, report: null, kept: null, reasons: [] }
@@ -157,8 +162,9 @@ export function showReport(report: TestReportFile, now: number): ShownReport {
     more: inOrder.length > L.cases,
     comparedWith: main.before ? { version: main.before.version, digest: main.before.digest } : null,
     oneAgent: oneAgentJson(report),
-    judges: judgesOf(main.cases).slice(0, L.judges).map(({ judge: _, cost, average, ...one }) => ({ ...one, average: average === null ? null : Math.round(average * 100) / 100, costUsd: cost === null ? null : cost.toFixed(6) })),
+    judges: judgesOf(main.cases).slice(0, L.judges).map(({ judge: _, cost, average, ...one }) => ({ ...one, average: rounded(average), costUsd: cost === null ? null : cost.toFixed(6) })),
     notGood: notGoodOf(main.cases),
+    beside: besideJson(main),
     compared: comparedJson(main.cases),
     ranIn: `${report.program.name} ${report.program.version}`,
   }
@@ -170,6 +176,19 @@ function notGoodOf(cases: readonly ReportCase[]): ShownReport['notGood'] {
   const share = ({ one: { result, least, most } }: (typeof all)[number]): number => (result === null ? 2 : (result - least) / Math.max(1, most - least))
   return all.filter(({ one: { result, good_from } }) => result === null || result < good_from).sort((a, b) => share(a) - share(b)).slice(0, L.notGood)
     .map(({ one: { title: judge, result, least, most, reason }, ...of }) => ({ ...of, judge, result, least, most, reason }))
+}
+
+const rounded = (average: number | null): number | null => (average === null ? null : Math.round(average * 100) / 100)
+
+/** The judges beside the active version (EVA-2), new critical findings first. A locked case has none of it in the report. */
+function besideJson(main: ReturnType<typeof mainPart>): ShownReport['beside'] {
+  const cases = new Map(main.cases.map((one) => [one.id, one]))
+  return judgesBeside(main)?.slice(0, L.judges).map(({ title, version, least, most, average, before, found }) => ({
+    title, version, least, most, average: rounded(average), before: before && { average: rounded(before.average) },
+    // `found` is sorted by how bad it is and by what is new, and so are the groups
+    counts: [...Map.groupBy(found, ({ severity, isNew }) => `${severity} ${isNew}`).values()].map((some) => ({ severity: some[0]!.severity, isNew: some[0]!.isNew, cases: some.length })),
+    found: found.slice(0, L.found).map(({ caseId, severity, runs, reason, isNew }) => ({ caseId, caseTitle: cases.get(caseId)?.title ?? caseId, severity, runs, of: cases.get(caseId)?.runs.length ?? runs, reason, isNew })),
+  })) ?? null
 }
 
 /** How groups of people were treated (SAF-8). A locked case has none of it in the report. */

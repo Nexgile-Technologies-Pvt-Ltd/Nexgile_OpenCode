@@ -960,12 +960,15 @@ export const RPC_CHANNELS = {
     COMPARE: 'codeRelease:compare',
   },
   /**
-   * Which commits changed some lines of a repository (DBR-3.2: protocol/code-history.ts), answered only by a cloud runner
-   * and called only by platform-api's specs-agent service; the agent asks with its `code_history` tool.
+   * Which commits changed some lines of a repository (DBR-3.2: protocol/code-history.ts), and what was merged into its
+   * default branch (PAS-1: protocol/merged-work.ts), answered only by a cloud runner and called only by platform-api's
+   * specs-agent service; the agent asks for the first with its `code_history` tool.
    */
   codeHistory: {
     // (workspaceId, CodeHistoryRequest) → CodeHistoryAnswer
     LINES: 'codeHistory:lines',
+    // (workspaceId, MergedWorkRequest) → MergedWorkAnswer
+    MERGED: 'codeHistory:merged',
   },
   /** Code editor and IDE views beside the chat: see protocol/workbench.ts */
   workbench: {

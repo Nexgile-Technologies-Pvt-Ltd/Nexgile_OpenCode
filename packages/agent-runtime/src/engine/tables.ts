@@ -10,6 +10,8 @@ import type { Patiently } from './outage.ts'
 export const ENGINE_SCHEMA = 'agent_engine'
 export const LIBRARY_SCHEMA = 'agent_engine_dbos'
 export const SIGNAL_CHANNEL = 'agent_engine_signal'
+/** On the same channel, in front of the run that was canceled. A program that does not know it finds no run of this name. */
+export const CANCELED_SIGN = 'canceled:'
 /** The holder of the runs that no program holds, because they only wait. A program that does not know it takes these runs like those of a worker that is gone. */
 export const PUT_ASIDE = 'put-aside'
 /** What the library finds in its table of runs without an index of its own: who holds those that are at work. */
@@ -340,6 +342,21 @@ export class EngineTables {
   /** Keeps the reason of the first cancel. */
   async keepCancel(runId: string, reason: string): Promise<void> {
     await this.pool.query(`insert into ${ENGINE_SCHEMA}.cancels (run_id, reason) values ($1, $2) on conflict do nothing`, [runId, withoutNull(reason)])
+  }
+
+  /** Tells the other programs, so that whichever has the run breaks off at once what is at work in it. Without it, its next look at the database finds the cancel. */
+  async tellCancel(runId: string): Promise<void> {
+    await this.pool.query('select pg_notify($1, $2)', [SIGNAL_CHANNEL, `${CANCELED_SIGN}${runId}`])
+  }
+
+  /** The program that began the last step of a run, when it has shown itself since `aliveMs`. */
+  async programAt(runId: string, aliveMs: number): Promise<string | null> {
+    const [row] = await this.rows<{ id: string }>(
+      `select w.worker_id as id from (select worker_id from ${ENGINE_SCHEMA}.steps where run_id = $1 order by started_at desc limit 1) s
+         join ${ENGINE_SCHEMA}.workers w on w.worker_id = s.worker_id where w.seen_at > now() - $2 * interval '1 millisecond'`,
+      [runId, aliveMs],
+    )
+    return row?.id ?? null
   }
 
   async isCanceled(runId: string): Promise<boolean> {

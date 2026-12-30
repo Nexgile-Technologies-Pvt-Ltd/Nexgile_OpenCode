@@ -1341,7 +1341,7 @@ describe('internal listener transport (PLT-15 step 9)', () => {
 
 describe('the specs limits (SPC-01)', () => {
   test('defaults, overrides, the startup line, and out-of-range values stop startup naming the variable', () => {
-    expect(loadConfig({}).specs).toEqual({ maxProjectsPerOrg: 200, maxMembersPerProject: 500, maxSpecsPerProject: 500, maxDocumentsPerProject: 1000, maxDocumentBytes: 524_288, maxTitleChars: 200, maxPendingSuggestions: 500 })
+    expect(loadConfig({}).specs).toEqual({ maxProjectsPerOrg: 200, maxMembersPerProject: 500, maxSpecsPerProject: 500, maxDocumentsPerProject: 5000, maxDocumentBytes: 524_288, maxTitleChars: 200, maxPendingSuggestions: 500 })
     const c = loadConfig({
       SPECS_MAX_PROJECTS_PER_ORG: '3',
       SPECS_MAX_MEMBERS_PER_PROJECT: '4',
@@ -1629,10 +1629,11 @@ describe('private Git hosts (PLT-06)', () => {
     expect(redactedConfig(loadConfig({ PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: '10.0.0.0/8' })).git_allow_private_addresses).toEqual(['10.0.0.0/8'])
   })
 
-  test('the made-up Azure DevOps (RPO-3) and Bitbucket (RPO-4) are for development and tests: refused in staging and production, and only an http address', () => {
+  test('the made-up Azure DevOps (RPO-3), Bitbucket (RPO-4) and open Git hosts (BLD-7) are for development and tests: refused in staging and production, and only an http address', () => {
     for (const [name, field, address] of [
       ['AZURE_DEVOPS_FAKE_URL', 'azureDevOpsFakeUrl', 'http://127.0.0.1:4141'],
       ['BITBUCKET_FAKE_URL', 'bitbucketFakeUrl', 'http://127.0.0.1:4142'],
+      ['OPEN_GIT_FAKE_URL', 'openGitFakeUrl', 'http://127.0.0.1:4143'],
     ] as const) {
       for (const env of ['development', 'test']) expect(loadConfig({ NEXGILE_ENV: env, [name]: ` ${address} ` }).gitHosts).toEqual({ allowPrivateAddresses: [], [field]: address })
       expect(loadConfig({ [name]: ' ' }).gitHosts).toEqual({ allowPrivateAddresses: [] })
@@ -1843,17 +1844,18 @@ describe("Nexgile's model (ACC-5)", () => {
 
 describe('what agents may spend', () => {
   test('what an organisation may set for its agents at most: defaults, and each variable', () => {
-    expect(loadConfig({}).agentLimitsMax).toEqual({ specsDayUsd: 1000, recoveryDayUsd: 1000, runsDayUsd: 5000, runUsd: 500, runsAtOnce: 100, jobsAtOnce: 10, answersPerPerson: 500 })
+    expect(loadConfig({}).agentLimitsMax).toEqual({ specsDayUsd: 1000, recoveryDayUsd: 1000, runsDayUsd: 5000, runUsd: 500, requestUsd: 200, runsAtOnce: 100, jobsAtOnce: 10, answersPerPerson: 500 })
     const set = loadConfig({
       AGENT_LIMITS_MAX_SPECS_DAY_USD: '1',
       AGENT_LIMITS_MAX_RECOVERY_DAY_USD: '2',
       AGENT_LIMITS_MAX_RUNS_DAY_USD: '3',
       AGENT_LIMITS_MAX_RUN_USD: '4.5',
+      AGENT_LIMITS_MAX_REQUEST_USD: '8.5',
       AGENT_LIMITS_MAX_RUNS_AT_ONCE: '5',
       AGENT_LIMITS_MAX_JOBS_AT_ONCE: '6',
       AGENT_LIMITS_MAX_ANSWERS_PER_PERSON: '7',
     })
-    expect(set.agentLimitsMax).toEqual({ specsDayUsd: 1, recoveryDayUsd: 2, runsDayUsd: 3, runUsd: 4.5, runsAtOnce: 5, jobsAtOnce: 6, answersPerPerson: 7 })
+    expect(set.agentLimitsMax).toEqual({ specsDayUsd: 1, recoveryDayUsd: 2, runsDayUsd: 3, runUsd: 4.5, requestUsd: 8.5, runsAtOnce: 5, jobsAtOnce: 6, answersPerPerson: 7 })
     for (const [name, wrong] of [['AGENT_LIMITS_MAX_RUN_USD', '0'], ['AGENT_LIMITS_MAX_JOBS_AT_ONCE', '101'], ['AGENT_LIMITS_MAX_RUNS_AT_ONCE', 'many']] as const) expect(() => loadConfig({ [name]: wrong })).toThrow(ConfigError)
   })
 })

@@ -311,7 +311,7 @@ export const heardOfAgents = (tx: OrgTx): Promise<HeardRow[]> =>
  */
 export const projectsOfPackages = (tx: OrgTx): Promise<Array<{ package: string; projectId: string }>> =>
   forNobody(tx, () => tx.named('studio.registry.packages')<{ package: string; projectId: string }>`
-    select distinct on (r.package) r.package, r.project_id as "projectId" from studio_releases r join studio_projects p on p.org_id = r.org_id and p.id = r.project_id and p.deleted_at is null
+    select distinct on (r.package) r.package, coalesce(p.branch_of, p.id) as "projectId" from studio_releases r join studio_projects p on p.org_id = r.org_id and p.id = r.project_id and p.deleted_at is null
     where r.org_id = ${tx.orgId} and r.state in ('published', 'taken_back') order by r.package, r.for_tests, r.published_at desc, r.id desc`)
 
 /** The projects of some people, or of a unit, at which the reader of the transaction may only look (ORG-1, ORG-3). */
@@ -377,7 +377,7 @@ export async function setOwnersNeeded(tx: OrgTx, needed: boolean): Promise<void>
 /** Those of these agents of a project for which somebody answers. */
 export async function agentsWithOwner(tx: OrgTx, projectId: string): Promise<Set<string>> {
   const rows = await tx.named('studio.registry.with_owner')<{ agent: string }>`
-    select agent from studio_registry_notes where org_id = ${tx.orgId} and project_id = ${projectId} and (owner_id is not null or owner_role is not null)`
+    select distinct agent from studio_registry_notes where org_id = ${tx.orgId} and project_id in (${projectId}::uuid, studio_main_project(${projectId}::uuid)) and (owner_id is not null or owner_role is not null)`
   return new Set(rows.map(({ agent }) => agent))
 }
 

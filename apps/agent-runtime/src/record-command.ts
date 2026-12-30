@@ -6,7 +6,7 @@ import { systemClock } from '@nexgile/agent-runtime/clock'
 import { useKeyOfPrograms } from '@nexgile/agent-runtime/keys'
 import { dayAfter, startOfDay } from '@nexgile/agent-runtime/ledger'
 import {
-  CannotDecrypt, type CaseCopy, CaseIsHeld, CaseIsOpen, createRecordVerifier, deletePersonalData, exportCase, exportRecords, type ExportCount, fileNameFor, findCases, type FoundCase, type FoundPlace, type PersonText, personText, type RecordProblem,
+  CannotDecrypt, type CaseCopy, CaseHasDocuments, CaseIsHeld, CaseIsOpen, createRecordVerifier, deletePersonalData, exportCase, exportRecords, type ExportCount, fileNameFor, findCases, type FoundCase, type FoundPlace, type PersonText, personText, type RecordProblem,
   SIGNING_KEY_BYTES, signersOf, TextTooShort, verifyArea, verifyRecord,
 } from '@nexgile/agent-runtime/record'
 import { listAreas, openStore, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
@@ -21,7 +21,7 @@ export const RECORD_USAGE = `Usage: record check --area <area> [--run <run>] [--
        record export --area <area> --from <first day> --to <last day> [--with-personal-data] --out <file>
        record export --area <area> --case <case> --with-personal-data --files <new folder> --out <file>
        record find [--area <area>]… [--text <name, address or number>]…
-       record forget --area <area> --case <case>… --reason <why>
+       record forget --area <area> --case <case>… --reason <why> [--documents <keep or delete>]
        record key
 A day is written as 2026-12-31. Each takes --settings <file> too. Without --text, find reads the texts from the standard input, one on each line.`
 
@@ -31,7 +31,7 @@ const OPTIONS = {
   check: { area: text, run: text, 'public-key': texts },
   export: { area: text, run: text, case: text, from: text, to: text, out: text, files: text, 'with-personal-data': { type: 'boolean' } },
   find: { area: texts, text: texts },
-  forget: { area: text, case: texts, reason: text },
+  forget: { area: text, case: texts, reason: text, documents: text },
   key: {},
 } as const
 const NEEDED: Record<What, readonly string[]> = { check: ['area'], export: ['area', 'out'], find: [], forget: ['area', 'case', 'reason'], key: [] }
@@ -49,6 +49,8 @@ export interface RecordCommand {
   to?: string
   texts: string[]
   reason?: string
+  /** What becomes of those that the cases have put into knowledge bases. Left out: the command asks when there are some. */
+  documents?: 'keep' | 'delete'
   out?: string
   files?: string
   withPersonalData: boolean
@@ -71,6 +73,7 @@ export function readRecordCommand(args: string[]): RecordCommand | null {
   // the files belong to one case, and their names are personal data
   if (what === 'export' && ((others.run !== undefined && isCase) || (others.files !== undefined && !(isCase && withPersonalData)))) return null
   const days = [others.from, others.to].filter((day) => day !== undefined) as string[]
+  if (others.documents !== undefined && others.documents !== 'keep' && others.documents !== 'delete') return null
   if (days.length === 1 || !days.every(isDay) || (days.length > 0 && (days[0]! > days[1]! || others.run !== undefined || isCase))) return null
   return { what: what as What, areas: [area].flat(), cases: [cases].flat(), texts: given, publicKeys, withPersonalData, ...others } as RecordCommand
 }
@@ -275,10 +278,11 @@ function linesOf(one: FoundCase, isOneOfSeveral: boolean): string[] {
 const ROWS: Record<Extract<FoundPlace, { in: 'row' }>['what'], string> = {
   run: 'what the run was given or gave', step: 'the step', action: 'the action', approval: 'the approval', question: 'the question', answer: 'the answer of a person', file: 'the name of the file', read: 'the question of the read', wait: 'what this step waits for',
   tag: 'the tag that a person gave, number',
+  document: 'the name of what a step has put into a knowledge base,',
   sender: 'the event or request that a sender named so', note: 'a note about two sources, for',
   title: 'the title of the conversation', message: 'the message of the person, number', reply: 'the answer of the agent to the message',
   scan: 'the text that was read from a picture, in the file', judge: 'what a judge wrote about the run:', mark: 'the line beside the thumb of', test: 'the test for Studio that somebody made of it,',
-  summary: 'the summary of older messages, number',
+  summary: 'the summary of older messages, number', sheet: 'what stands beside the conversation, number',
 }
 
 function placesOf(places: readonly FoundPlace[]): string[] {
@@ -300,22 +304,35 @@ function placesOf(places: readonly FoundPlace[]): string[] {
   return lines.map((line) => (events.has(line) ? `${named('event', events.get(line)!)} of the run ${line}` : line))
 }
 
-async function forget(store: Store, { areas: [areaId = ''], cases, reason }: RecordCommand, settings: Settings, output: Output): Promise<number> {
+async function forget(store: Store, { areas: [areaId = ''], cases, reason, documents }: RecordCommand, settings: Settings, output: Output): Promise<number> {
   let failed = 0
   await useKeyOfPrograms(store, settings.encryptionKeys)
   for (const caseId of new Set(cases)) {
     try {
-      const runs = await deletePersonalData({ store, clock: systemClock, keys: settings.encryptionKeys }, areaId, caseId, { actor: { kind: 'system' }, reason: reason! })
+      const runs = await deletePersonalData({ store, clock: systemClock, keys: settings.encryptionKeys }, areaId, caseId, { actor: { kind: 'system' }, reason: reason!, documents: documents === 'delete' ? 'erase' : (documents ?? 'ask') })
       if (runs !== null) {
         output.out(`${caseId}: the personal data of the case is deleted, in ${count(runs.length, 'run')}. Files and what the engine kept go within a minute, by the running program.`)
         continue
       }
       output.err(`There is no case ${JSON.stringify(caseId)} in the area ${JSON.stringify(areaId)}`)
     } catch (err) {
-      if (!(err instanceof CaseIsOpen || err instanceof CaseIsHeld)) throw err
-      output.err(err.message)
+      if (err instanceof CaseHasDocuments) for (const line of askAbout(err)) output.err(line)
+      else if (err instanceof CaseIsOpen || err instanceof CaseIsHeld) output.err(err.message)
+      else throw err
     }
     failed++
   }
   return failed === 0 ? 0 : 1
+}
+
+const NAMED = 20
+/** Only the person who gives the command knows whether what a case has left for others may stay there. */
+function askAbout({ caseId, documents }: CaseHasDocuments): string[] {
+  const it = documents.length === 1 ? 'it' : 'them'
+  return [
+    `${caseId}: nothing was deleted. This case has put ${count(documents.length, 'document')} into knowledge bases, where others find ${it}:`,
+    ...documents.slice(0, NAMED).map(({ title, baseTitle, base, isNow }) => `    ${shown(title)} in ${shown(baseTitle)} (${base})${isNow ? '' : ', only in versions of before'}`),
+    ...(documents.length > NAMED ? [`    and ${count(documents.length - NAMED, 'more document')}`] : []),
+    `Say what becomes of ${it}. With --documents keep, ${it === 'it' ? 'it stays' : 'they stay'} there, and nothing leads from ${it} to this case any more. With --documents delete, ${it === 'it' ? 'it goes' : 'they go'} out of every version, and that cannot be undone. Read first what stands in ${it}: personal data can be there too.`,
+  ]
 }

@@ -132,7 +132,7 @@ The same is there [as an API](http.md): `GET /api/v1/areas/{area}/memory` and wh
 
 ### How it grows, and what nobody uses
 
-In an area with `features: [memory]`, the page shows more:
+In an area with the part `memory` ([**New parts**](new-parts.md#turn-a-part-on-and-off), or `features: [memory]` in its settings), the page shows more:
 
 - **What you look for, in your own words**: with something in the search field, the page has the entries that say it, the best one first, each with whom it is about, how it was found and the case that it is from. "By meaning 0.88" is how much it says the same, up to 1. Whoever writes the number of a customer gets their memory. When only words were compared, the page says why. As an API: `GET /api/v1/areas/{area}/memory-found?search=…`.
 - **How it grows**: the entries at the end of each month, those that were used within a year and those that were not, for one agent or for all. The numbers are in a table too.
@@ -174,31 +174,73 @@ The page says who wanted it, when and why. Whoever the entries are about reads t
 
 ## A memory service of another company
 
-The memory of an area is in the database of this Runtime. A company that has a memory service already can keep it there instead: today that is **Mem0** (its platform, version 3 of the interface). It works the same for agents: the same rules, limits, approvals and record.
+The memory of an area is in the database of this Runtime. A company that has a memory service already can keep it there instead. It works the same for agents: the same rules, limits, approvals and record.
 
-**With such a service, texts leave your network.** So nobody but an administrator can connect one, with a reason, and has to say yes to exactly that. The page Memory shows for as long as it is so who said yes, when and why.
+| Service | Of | How the Runtime signs in | What the service does not do, and the Runtime does |
+| --- | --- | --- | --- |
+| **Mem0** (its platform, version 3) | Mem0 | A key | Waits for a yes, holds for a legal case |
+| **Bedrock AgentCore** (its memory) | Amazon | The role of the machine, or an access key | The same, and it deletes an entry when its time is over. A new entry is found there after about a minute |
+| **Azure AI Foundry** (its memory stores, a preview of Microsoft) | Microsoft | The managed identity of the machine, the workload identity of a pod, or a client with a secret | The same as above, it holds the entries of each person apart, and it finds in the whole area: a store of Foundry finds within one person alone |
+| **Vertex AI Memory Bank** (in newer pages of Google: Memory Bank of the Gemini Enterprise Agent Platform) | Google | The service account of the machine, or the key of a service account | Waits for a yes, holds for a legal case |
 
-This was tried with a made-up service that refuses what the documentation of the real one refuses, and not with a real account yet.
+**With such a service, texts leave your network.** So nobody but an administrator can connect one, with a reason, and has to say yes to exactly that. The page Memory shows for as long as it is so who said yes, when and why. An administrator needs no right to read what agents remember for that: without the role of an operator or an auditor they see the services, the numbers and the buttons, and not one entry.
+
+The page **Where memories lie** (Memory, then the button on the card **Where memory is kept**) shows for each of them what it does and what the Runtime does in its place, before anybody connects it. What none of them does stays here in any case: that something waits for a yes, and that an entry stays for a legal case. When somebody is deleted, the service deletes, and the Runtime asks it again whether anything is left.
+
+**Its own drawing of facts stays off.** Each of these services can have a model read a talk and write facts of its own out of it (Mem0: `infer`, AgentCore: memory strategies, Foundry: `update_memories`, Memory Bank: `memories:generate`). The Runtime never asks for that. It gives finished entries only, so that what a person has agreed to, corrected or read on the page is what stands there, word for word.
+
+All four were tried with made-up services that refuse what the documentation of the real ones refuses, and not with a real account yet. The steps for a real account stand in [#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
 
 ### Connect one
 
-On the page Memory, the card **Where memory is kept** has the button **Connect**. It needs `features: [memory, settings]` in the area.
+On the page **Where memories lie**, choose the service and press **Connect**. It needs `features: [memory, settings]` in the area.
 
-1. Make a key at the service. Take a project of its own there, and switch off everything that makes other texts out of what it is given.
-2. Let the Runtime reach the address over https: `api.mem0.ai`, or the one of your own installation. An address inside of your network has to stand under `connectionHosts` of the area.
-3. Press **Connect**, and give the address and the key. The key is stored encrypted, or it stays in the key service of your company (HashiCorp Vault, AWS Secrets Manager, Azure Key Vault) and you name its place.
+1. Make the place [at the service](#what-each-service-needs), and let the Runtime in there: with a key, or in a cloud with the identity that its machine has already.
+2. Let the Runtime reach the address over https: `api.mem0.ai`, the address of the region of your cloud, or the one of your own installation or private line. An address inside of your network has to stand under `connectionHosts` of the area.
+3. Press **Connect**, and say where the memory is and how the Runtime signs in. A key is stored encrypted, or it stays in the key service of your company (HashiCorp Vault, AWS Secrets Manager, Azure Key Vault) and you name its place.
 4. The Runtime tries the service with a made-up entry: whether it takes the key, keeps a text as it is, changes it, and deletes it so that it is gone. When something is not right, the page says what, and nothing of the area has left.
 5. Then the entries go there. Until all of them are there, agents read from the database. The page counts along.
 
-The settings file cannot name a memory service, because then nobody would have said yes with their name. It can ask for a second administrator: `twoPeople: [memoryServices]`. It can also forbid it: `locked: [memoryServices]`.
+The settings file cannot connect a memory service, because then nobody would have said yes with their name. But it says what an administrator may choose:
+
+```yaml
+areas:
+  finance:
+    features: [memory, settings]
+    memory:
+      services: [agentcore, vertex]   # of mem0, agentcore, azurefoundry and vertex. []: none, what agents remember stays in this network
+      waitSeconds: 3                  # so long a step waits for a slow service, 0.2 to 30. Without it: 2
+    connectionHosts: [bedrock-agentcore.eu-central-1.amazonaws.com]   # here the Runtime may sign in as its own machine
+    twoPeople: [memoryServices]       # a second administrator agrees first
+```
+
+- Above the settings file stand the [rules of the whole organization](content-rules.md#what-stands-in-the-rules). They can name the memory services that any area of any Runtime may use, or say that there are none. The page then says so beside each service that nobody can connect, and a new version holds within seconds, without a new start.
+- When a service that is in use is taken out of `memory.services`, nothing more goes there from the next start on, and agents read from the database. An administrator then brings the memory back, so that the service deletes what it has.
+- **Without a key** the Runtime signs in as what it is in the cloud: the role of the instance, of the task or of the pod, the managed identity, the service account. This identity can have rights that an administrator of an area does not have. So whoever runs the Runtime names the address of the service under `connectionHosts` of the area first. Without that, the page refuses it with the line that is missing.
+
+### What each service needs
+
+**Mem0.** A key, in a project of its own. Switch off there everything that makes other texts out of what it is given.
+
+**Bedrock AgentCore.** A memory without strategies, in the region of your choice, and its id, such as `agents-Ab12Cd34Ef`. The role of the Runtime, or the user whose access key you type in as `id:secret`, needs these rights for the ARN of this memory: `bedrock-agentcore:BatchCreateMemoryRecords`, `BatchUpdateMemoryRecords`, `BatchDeleteMemoryRecords`, `GetMemoryRecord`, `ListMemoryRecords`, `RetrieveMemoryRecords` and `UpdateMemoryRecordExpirySpecification`. An entry that nobody has deleted ends there by itself two days after its time, and not before it is 31 days old.
+
+**Azure AI Foundry.** A project and a memory store in it, with the address of the project, such as `https://acme.services.ai.azure.com/api/projects/agents`. The identity of the Runtime needs the role **Foundry User** (before: Azure AI User) for the project. A client signs in with its secret, its client ID and its tenant. In the clouds for the US government and for China the Runtime asks at the sign-in of that cloud. A store has room for three areas of a Runtime.
+
+**Vertex AI Memory Bank.** An instance of Agent Engine, its project, its region and its id, such as `1234567890123456789`. The service account of the Runtime needs the role `roles/aiplatform.memoryUser` in this project. For a key, paste the whole JSON file of the service account.
+
+It can also [keep the conversations of the area](conversations.md#kept-at-vertex-ai-sessions-too), when an administrator says yes to that too. The service account then needs `roles/aiplatform.sessionUser` as well.
+
+The region is where the texts lie: choose it as your company wants it. The Runtime asks only the address of this region.
 
 ### What holds then
 
 - **This database keeps the book and a copy of every text**: who has written what, out of which case, and until when. So nothing is lost while the service is away, and the way back is always open.
 - **Agents get only what stands there.** An entry that somebody has deleted in the service is given to no agent. Which entries fit a question, the service says.
 - **What the [rules of the area](content-checks.md) hide from systems outside stays here.** Such an entry is not sent, not even in part, and agents get it from the database. The page says how many these are.
-- **It costs a step at most two seconds.** When the service has not answered by then, the step goes on with the copy, compared by words, and the record says `service_away`. For the next 30 seconds nobody who waits asks it.
-- **Each area has a name of its own there**, which nobody can guess, and no request goes out without it. Two areas never see the entries of each other, also with the same key.
+- **It costs a step at most two seconds**, or `memory.waitSeconds`. When the service has not answered by then, the step goes on with the copy, compared by words, and the record says `service_away`. For the next 30 seconds nobody who waits asks it.
+- **Each area has a name of its own there**, which nobody can guess, and no request goes out without it. Two areas never see the entries of each other, also with the same key or the same account.
+- **Whose memory it is stands there as a digest.** The number or the address of a customer never goes there as a name, a key or a part of an address. It can stand in the text of an entry, where the rules of the area let it pass.
+- **A service that shows a new entry only after a while** costs nobody an entry: agents get it from the database until it stands there.
 - What is new, corrected or deleted goes to the service within seconds. It is written down in the same transaction, so a program that ends at any place leaves the rest to the next one, and nothing is there twice.
 - **To forget somebody means to forget them there too**: whoever deletes an entry, everything about a customer or the personal data of a case, deletes it in the service. The Runtime then asks the service again whether anything is left, and only then the entry counts as deleted. When the service goes on showing it, the operators have a problem with the code `memory.service_keeps`.
 - **What is kept about me** says that the entries are also at this company.
@@ -207,7 +249,7 @@ The settings file cannot name a memory service, because then nobody would have s
 
 | What the page Problems says | What it means | What to do |
 | --- | --- | --- |
-| Memory service away | It has not answered for a while, or does not take the key. Agents go on with the database, and what is new waits | Give another key on the card, or wait. Nothing is lost |
+| Memory service away | It has not answered for a while, or does not take the key. Agents go on with the database, and what is new waits | Give another key on the card, or wait. Nothing is lost. The Runtime asks it again after two minutes at the latest, one whose quota is used up after ten, and one that names a longer time after that. What you delete here goes there all the same, although it takes nothing new |
 | Changed in the memory service | Somebody has changed or deleted entries there, and not here | **Look at them** on the card. An administrator writes them there again, or deletes them here too |
 | Memory service does not delete | It still shows what it was told to delete | Ask the company behind it. The Runtime goes on asking |
 
@@ -215,18 +257,28 @@ The Runtime looks at each entry again when an agent asks for it, and at least on
 
 ### Bring it back
 
-**Bring it back** on the card needs a reason. From that moment agents read from the database, with every entry in it. The service then deletes everything of this area, and the Runtime asks again whether anything is left. The card shows how much there still is, and at the end that it is over. When the service will never answer again, an administrator can say **Stop asking**. The record keeps how many entries may still be there.
+**Bring it back** on the card needs a reason. From that moment agents read from the database, with every entry in it. The service then deletes everything of this area, and the Runtime asks again whether anything is left. The card shows how much there still is, and at the end that it is over. When the service will never answer again, an administrator can say **Stop asking**. The record keeps how many entries, and how many conversations, may still be there.
 
-Another service, or another address of the same one, comes after the way back: bring the memory back first, and connect the other one then.
+### From one service to another
 
-### How a second service is made
+Choose the other service on the page and press **Connect** there. Nothing has to come back first:
+
+1. The entries go to the new service out of the database, which has a copy of everything. Agents go on with the service of before.
+2. When every entry stands in the new one, agents read there. From this moment on the service of before deletes everything of the area, and the Runtime asks it again whether anything is left.
+3. The page shows how far it is. **Stop** ends the move, and agents go on with the service of before. **Bring everything back** leaves both.
+
+Whoever presses **Stop** a moment too late, when everything has just arrived, is told so, and nothing changes. The same holds for a second administrator who agrees to it later.
+
+One move goes on at a time. The same service at another address, or in another region, comes after the way back: bring the memory back first, and connect the other place then.
+
+### How another service is made
 
 Everything but the talk with the service is there already. `packages/agent-runtime/src/agent-memory/service` has it:
 
-1. `service.ts` is the interface: `check`, `write`, `read`, `correct`, `delete`, `list` and `find`. Write a class for it, as `mem0.ts` is one. A text goes in as it is and comes out as it is, an entry carries its key with it, and what goes wrong is a `ServiceProblem` with `away`, `busy`, `key` or `refused`.
-2. `kinds.ts` gets a line: its name on the page, its public address, and where its key is found. The setting, the form and the routes follow from that.
-3. `src/testing/made-up-memory-service.ts` is how a made-up service looks. Make one that refuses what the real one refuses.
-4. `__tests__/both.integration.ts` asks the same of the database and of a service. Give it yours: when it passes, it can take the place of the other.
+1. `service.ts` is the interface: `check`, `write`, `read`, `correct`, `delete`, `list` and `find`, and `standing` and `close` for those that need them. Write one, as `mem0.ts` or `vertex-memory-bank.ts`. A text goes in as it is and comes out as it is, an entry carries its key with it, and what goes wrong is a `ServiceProblem` with `away`, `busy`, `key` or `refused`. `http.ts` has what all of them need for a talk over HTTP, `owners.ts` the digest that stands for a person, and `identities.ts` the sign-in at the three clouds without a key.
+2. `kinds.ts` gets a line: its name on the page and its company, its public address or how it comes out of the region, what an administrator fills in, the ways to sign in, where its key is found, and what it promises. The setting, the form, the table on the page and the routes follow from that.
+3. `src/testing/made-up-memory-service.ts` and `src/testing/made-up-cloud-memories.ts` are how made-up services look, with their delays and mistakes. Make one that refuses what the real one refuses, with a link to the page that says so.
+4. `__tests__/both.integration.ts` asks the same of the database and of every service. Give it yours: when it passes, it can take the place of the other. `clouds.integration.ts` and `two.integration.ts` then ask what happens with delays, and between two services.
 
 A service that cannot delete, or that makes sentences of its own out of a text, does not pass the trial and cannot be used.
 
@@ -265,7 +317,7 @@ What was [found after the answer](#what-is-worth-keeping-proposed-after-a-case) 
 
 What people do is in the record of the area: `memory.proposal_kept` and `memory.proposal_refused` for an answer, `memory.corrected`, `memory.entry_deleted`, `memory.deleted` for one memory, `memory.deleted_together` for many entries (`what` is `unused`, `subject` or `own`, with their number), `hold.put` and `hold.ended`. Each names the person and the reason, and none has a text of an entry. What somebody does with the entries about themselves needs no reason.
 
-Of a [memory service of another company](#a-memory-service-of-another-company) the record of the area has the change of the setting `memoryServices.<service>` with its reason, and `memory.service_key_stored`, `memory.service_key_removed`, `memory.moved` (all entries are there, with their number), `memory.sent_again`, `memory.deleted_there`, `memory.moved_back` (nothing is left there) and `memory.service_given_up`. None has the key or a text.
+Of a [memory service of another company](#a-memory-service-of-another-company) the record of the area has the change of the setting `memoryServices.<service>` with its reason, and `memory.service_key_stored`, `memory.service_key_removed`, `memory.moved` (all entries are there, with their number, and `from` when they stood in another service before), `memory.sent_again`, `memory.deleted_there`, `memory.moved_back` (nothing is left there) `conversation.deleted_there` (copies of conversations, with their number) and `memory.service_given_up`. None has the key or a text.
 
 ## For developers
 

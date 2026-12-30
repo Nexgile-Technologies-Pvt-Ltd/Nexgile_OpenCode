@@ -4,7 +4,7 @@ import type { SpecDocumentFile } from '@nexgile/platform-client'
 import { formatBytes, formatDate } from '../../format'
 import { Notice } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
-import { failureKey } from './model'
+import { failureKey, isInVolumes } from './model'
 
 export function FileProgress({ file, mayClose = false }: { file: SpecDocumentFile; mayClose?: boolean }) {
   const { t } = useTranslation()
@@ -29,6 +29,7 @@ export function FileProgress({ file, mayClose = false }: { file: SpecDocumentFil
         <span className="font-medium" {...nameProps(name, 120)} /> <span className="text-foreground/70">({formatBytes(file.sizeBytes ?? 0)})</span>
       </p>
       <p className="text-foreground/70">{t('specs.docFiles.until', { date: formatDate(file.expiresAt) })}</p>
+      {isInVolumes(file) && <p data-volumes>{t('specs.docFiles.volumes')}</p>}
       {file.picturesLeftOut !== null && file.picturesLeftOut > 0 && <p data-pictures-left-out={file.picturesLeftOut}>{t('specs.docFiles.picturesLeftOut', { count: file.picturesLeftOut })}</p>}
     </div>
   )

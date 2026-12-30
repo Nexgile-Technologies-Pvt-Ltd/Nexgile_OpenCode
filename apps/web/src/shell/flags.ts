@@ -15,8 +15,8 @@
  * - What is switched off while somebody writes on the page goes only when their words are sent or gone (`typedNow`): the
  *   form would go with them. Until then the platform refuses it and says why, and the words stay in the form.
  */
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
-import type { FlagKey, Me, PlatformClient } from '@nexgile/platform-client'
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
+import { isTryPlace, TRY_SWITCHES, tryPlaceKey, type FlagKey, type Me, type PlatformClient, type TryPlace } from '@nexgile/platform-client'
 import { typedNow } from './kept-typing'
 import { platform } from './platform'
 
@@ -105,6 +105,20 @@ export class FlagsStore {
    */
   isSetOn(scope: FlagScope, key: FlagKey): boolean {
     return this.values.get(scope)?.[key] === true
+  }
+
+  /**
+   * SWI-2: whether the platform said that one system of a connection is on in the organisation: its switch is, and this system behind it, which
+   * is opened by itself. An older platform answers for the switch only.
+   */
+  isPlaceOn(orgId: string, place: TryPlace): boolean {
+    return this.isSetOn(orgId, TRY_SWITCHES[place]) && !this.isPlaceOff(orgId, place)
+  }
+
+  /** Whether the platform said that this system is off, for what shows only while its switch is on anyway. */
+  isPlaceOff(orgId: string, place: TryPlace): boolean {
+    const values: Readonly<Record<string, boolean | undefined>> | undefined = this.values.get(orgId)
+    return values?.[tryPlaceKey(place)] === false
   }
 
   /** Whether the whole answer for `scope` has arrived, not only what came with the session. */
@@ -232,6 +246,26 @@ export function useSetFlag(key: FlagKey, orgId: string | null, store: FlagsStore
   useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
   useEffect(() => store.watch(scope), [store, scope])
   return store.isSetOn(scope, key)
+}
+
+/** `isPlaceOn` and `isPlaceOff` for the kind of any connection, kept fresh as `useSetFlag` keeps it. What is not opened by itself is on. */
+export function useOpenSystems(orgId: string, store: FlagsStore = flagsStore): { isOn(kind: string): boolean; isOff(kind: string): boolean } {
+  const version = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
+  useEffect(() => store.watch(orgId), [store, orgId])
+  return useMemo(
+    () => ({ isOn: (kind: string) => !isTryPlace(kind) || store.isPlaceOn(orgId, kind), isOff: (kind: string) => isTryPlace(kind) && store.isPlaceOff(orgId, kind) }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the store's version says when its answers changed
+    [store, orgId, version],
+  )
+}
+
+/** After a switch was turned here: the menu and the pages follow at once, not with the next look a minute later. The answer may come from an instance that has not heard it yet. */
+export async function followUntil(orgId: string, isSo: () => boolean, store: Pick<FlagsStore, 'load'> = flagsStore, pause = 300): Promise<void> {
+  for (let i = 0; i < 10; i++) {
+    await store.load(orgId)
+    if (isSo()) return
+    await new Promise((resolve) => setTimeout(resolve, pause))
+  }
 }
 
 /** `readOffByDefault` of `key` for the person, loaded and kept fresh while the component shows. */

@@ -1,0 +1,27 @@
+id: credits
+title: Look how many credits are left
+object: company
+connection: apollo
+call: { action: read-use, version: "1" }
+input:
+  type: object
+  properties: {}
+output:
+  type: object
+  properties:
+    credits:
+      type: array
+      title: Credits, by what they are for
+      items:
+        type: object
+        properties:
+          for: { type: string, title: What they are for, enum: [people_and_companies, mobile_phones, exports, recorded_talks, assistant, power_ups, dialer] }
+          all: { type: integer, title: So many there are in a cycle }
+          used: { type: integer, title: So many are used }
+          left: { type: integer, title: So many are left }
+        required: [for, all, used, left]
+  required: [credits]
+state: approved
+source: { kind: service, ref: apollo, place: read-use }
+owner: role:sales-lead
+valid: { from: 2026-01-01, until: null }

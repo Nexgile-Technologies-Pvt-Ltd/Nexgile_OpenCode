@@ -2,7 +2,7 @@
  * One approval as a person reads it: what will happen, what is left of the limits, the data behind it with its source and time, what is
  * different from the request before, what people asked and said, and what this person may do now.
  */
-import { isUndoKey, type ApprovalRequest, type Json, type JsonObject } from '@nexgile/agent-runtime/contracts'
+import { ASK_REASONS, isUndoKey, type ApprovalRequest, type Json, type JsonObject } from '@nexgile/agent-runtime/contracts'
 import { limitsLeft, type LimitLeft } from '@nexgile/agent-runtime/ledger'
 import { filesShown, stepDue, type MayDecide } from '@nexgile/agent-runtime/people'
 import {
@@ -10,6 +10,7 @@ import {
   type ApprovalRow, type DecisionRow, type Kept, type PersonInArea, type QuestionRow,
 } from '@nexgile/agent-runtime/store'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import { shownBefore, ShownBeforeView } from '@nexgile/agent-spec/shown-before'
 import { z } from 'zod'
 import { Id, Time } from '../http/fields.ts'
 import { ComputerPictureView } from '../runs/computer-picture.ts'
@@ -21,7 +22,7 @@ import { asOpenTo } from './files-of-others.ts'
 import { differences, type Difference } from './changes.ts'
 import { dataBehind, Seen } from './data-behind.ts'
 import { Fields, fieldsOfRequest, inOrder, readable } from './fields.ts'
-import { nameOfOutside, OutsideView, outsideView } from './outside-view.ts'
+import { nameOfOutside, OutsideRuleView, OutsideView, outsideView } from './outside-view.ts'
 import { RunOf, runOf } from './run-of.ts'
 import { mayCare, mayDecideNow, Sight, sightOfApproval } from './sight.ts'
 import { atTheirPlaces, sentencesOfApproval, SentencesView } from './sentences-view.ts'
@@ -67,6 +68,11 @@ export const ApprovalView = z.object({
   /** What the action is done with, in the order of the package. */
   input: Values,
   inputFields: Fields,
+  /**
+   * What would come of a yes, as the system itself says: the finished text, who gets it and who is left out. Exactly this is done, and when it is another one by then,
+   * the people are asked again. Its files stand in `files`. Null: its input says all of it, or the values are not `shown`.
+   */
+  shows: ShownBeforeView.nullable(),
   /** The data on which it rests. */
   seen: z.array(Seen.extend({ questionFields: Fields, fields: Fields })),
   /** The answers of agents that the action takes: whether each of their sentences has a source. Only where the package wants that. */
@@ -79,6 +85,8 @@ export const ApprovalView = z.object({
   askedBy: z.string(),
   /** The servers of the company that want a person to look, or that did not answer. `reason`: in the words of the server, null when it gave none or when the values are not `shown`. */
   checks: z.array(z.object({ name: z.string(), reason: z.string().nullable(), isAway: z.boolean() })),
+  /** Why the system itself wants a person to say yes, also when the package asks nobody: everybody can see it, it goes to many people, and so on. */
+  asksFirst: z.array(z.enum(ASK_REASONS)),
   /** It rests on documents, and nobody has held what is done to what approved ones say. */
   hasOpenDocuments: z.boolean(),
   /** The check of the content has marked something that the run has read, such as a hidden order. */
@@ -92,6 +100,8 @@ export const ApprovalView = z.object({
   inFiles: z.array(z.object({ id: Id, name: z.string().nullable(), found: z.array(z.object({ kind: z.string(), by: z.string().nullable(), count: z.int() })), isUnread: z.boolean() })),
   /** An agent works on a computer of its own and wants to press this there: the step of the run that has it, and the page with a mark at what would be pressed. `input` says the rest. */
   computer: z.object({ step: z.string(), picture: ComputerPictureView.nullable() }).nullable(),
+  /** An agent wants a package on its workbench that nobody has named: the step of the run that has it. The yes is for this run. `input` holds the same three. */
+  workbench: z.object({ step: z.string(), from: z.string(), name: z.string(), why: z.string() }).nullable(),
   /** The same was done before, and this person has taken it back. A yes does it once more. */
   takenBack: z.object({ person: z.string().nullable(), at: Time }).nullable(),
   because: z.string().nullable(),
@@ -115,14 +125,16 @@ export const ApprovalView = z.object({
   replacedBy: Id.nullable(),
   /** What the same step of the run asked for before, the newest first. */
   earlier: z.array(z.object({ id: Id, state: State, amount: Money.nullable(), askedAt: Time, endedReason: z.string().nullable(), decisions: z.array(Decision) })),
-  /** What is different from the newest of them. `data`: of a system, whose name is `source`. */
-  changes: z.array(z.object({ in: z.enum(['input', 'amount', 'data']), source: z.string().nullable(), path: z.array(z.string()), before: z.unknown().optional(), now: z.unknown().optional() })),
+  /** What is different from the newest of them. `data`: of a system, whose name is `source`. `shows`: what would come of a yes. */
+  changes: z.array(z.object({ in: z.enum(['input', 'amount', 'data', 'shows']), source: z.string().nullable(), path: z.array(z.string()), before: z.unknown().optional(), now: z.unknown().optional() })),
   /** There are more differences than those in `changes`. */
   hasMoreChanges: z.boolean(),
   questions: z.array(z.object({ id: Id, text: z.string(), askedBy: z.string(), askedAt: Time, state: z.enum(['open', 'answered', 'over', 'withdrawn']), to: z.array(z.string()), role: z.string().nullable(), answer: z.string().nullable(), answeredBy: z.string().nullable(), answeredAt: Time.nullable() })),
   decisions: z.array(Decision),
-  /** People outside the company who were asked too. The answer of one of them is enough, beside the people here whom it needs. Empty while the values are not `shown`. */
+  /** People outside the company who were asked too. All of them together count as one, beside the people here whom it needs. Empty while the values are not `shown`. */
   outside: z.array(OutsideView),
+  /** How many of them have to say yes, and how it stands. Null: nobody outside was asked. */
+  outsideRule: OutsideRuleView.nullable(),
   run: RunOf,
   you: z.object({
     may: z.boolean(),
@@ -202,7 +214,8 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
   const before = shows && earlier[0] ? await load(earlier[0].request) : null
   const pack = await packageOf(runtime, area, found.release)
   const action = pack && Object.hasOwn(pack.actions, request?.actionId ?? '') ? pack.actions[request!.actionId] : undefined
-  const outside = await runtime.store.inArea(area, (tx) => outsideView(tx, { kind: 'approval', id, isOpen: row.state === 'open' }, request?.outside, runtime.outside.parts.isOn(area) && (may.may || mayCare(person))), 'inbox.outside')
+  const isOutsideOn = runtime.outside.parts.isOn(area)
+  const { outside, outsideRule } = await outsideView(runtime, area, row, request?.outside, { may: isOutsideOn && (may.may || mayCare(person)), decides: isOutsideOn && may.may && !found.decisions.some((d) => d.person === personId && d.answer === 'yes') })
   const { changes, hasMore: hasMoreChanges } = request && before ? changesOf(before, (await dataBehind(runtime, area, row.runId, before.observationIds, person)).seen, request, seen) : { changes: [], hasMore: false }
 
   const decisionsOf = (rows: readonly DecisionRow[]): z.input<typeof Decision>[] =>
@@ -213,12 +226,12 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
 
   const view: Omit<ApprovalView, 'trueValues'> = {
     id, state: row.state, values: sight, title: shows ? row.title : '', action: request?.actionId ?? '', takesBack: isUndoKey(row.requestKey), effect: row.effect, amount: shows ? row.amount : null,
-    limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputFields: fieldsOfRequest(action?.input, request ?? {}), seen: seen.map((one) => ({ ...one, ...readable(pack, one) })), seenLeftOut: leftOut,
+    limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputFields: fieldsOfRequest(action?.input, request ?? {}), shows: request?.shows ? shownBefore(request.shows) : null, seen: seen.map((one) => ({ ...one, ...readable(pack, one) })), seenLeftOut: leftOut,
     sentences: request ? await sentencesOfApproval(runtime, { area, runId: row.runId, person }, row.id, request.input) : [],
     files: request ? await asOpenTo(runtime, area, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') }, filesShown(found.files, request.input), request.input) : [],
-    askedBy: row.rule, checks: (request?.checks ?? []).map(({ check, reason, isAway }) => ({ name: check, reason: shows ? reason : null, isAway: isAway === true })), hasOpenDocuments: request?.hasOpenDocuments ?? false, isMarked: request?.isMarked ?? false, isCalculated: request?.isCalculated ?? false,
+    askedBy: row.rule, checks: (request?.checks ?? []).map(({ check, reason, isAway }) => ({ name: check, reason: shows ? reason : null, isAway: isAway === true })), asksFirst: request?.asksFirst ?? [], hasOpenDocuments: request?.hasOpenDocuments ?? false, isMarked: request?.isMarked ?? false, isCalculated: request?.isCalculated ?? false,
     inFiles: (request?.inFiles ?? []).map(({ file, found: kinds, isUnread }) => ({ id: file, name: found.files.find(({ id: one }) => one === file)?.name ?? null, found: kinds.map(({ kind, by, count }) => ({ kind, by: by ?? null, count })), isUnread: isUnread === true })),
-    computer: request?.computer ?? null, takenBack: await takenBackOf(runtime, area, request), because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
+    computer: request?.computer ?? null, workbench: shows ? (request?.workbench ?? null) : null, takenBack: await takenBackOf(runtime, area, request), because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
     peopleNeeded: row.peopleNeeded, role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, endedAt: row.endedAt, endedReason: shows ? row.endedReason : null,
     replacedBy: newest?.id ?? null,
@@ -229,7 +242,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
       answer: shows && q.answer ? textOf(q.answer) : null, answeredBy: q.answeredBy?.name ?? null, answeredAt: q.answeredBy ? q.endedAt : null,
     })),
     decisions: decisionsOf(found.decisions),
-    outside,
+    outside, outsideRule,
     run,
     you: rightsOf(row, may, found.decisions.some((d) => d.person === personId && d.answer === 'yes')),
     names: pack ? namesOfPackage(pack, run.workflow) : NO_NAMES,
@@ -280,13 +293,16 @@ function changesOf(before: ApprovalRequest, dataBefore: readonly z.input<typeof 
     hasMore ||= all.length > MOST_CHANGES
     return all.slice(0, MOST_CHANGES)
   }
-  const as = (part: 'input' | 'amount' | 'data', source: string | null, list: Difference[]) => list.map(({ path, ...values }) => ({ in: part, source, path, ...values }))
+  const as = (part: ApprovalView['changes'][number]['in'], source: string | null, list: Difference[]) => list.map(({ path, ...values }) => ({ in: part, source, path, ...values }))
   const amounts = before.amount?.value === now.amount?.value && before.amount?.currency === now.amount?.currency ? [] : [{ path: [], before: before.amount, now: now.amount }]
   const data = dataNow.flatMap((one) => {
     if (one.values !== 'shown' || one.newest !== null) return []
     const same = dataBefore.find((other) => other.values === 'shown' && other.newest === null && other.source.id === one.source.id && differences(other.question as Json, one.question as Json, 1).length === 0)
     return same ? as('data', one.source.id, between(same.data as Json, one.data as Json)) : []
   })
-  const all = [...as('amount', null, amounts), ...as('input', null, between(before.input, now.input)), ...data]
+  // what only the system reads of it, such as the layout of a letter, is not told apart
+  const [one, other] = [before.shows, now.shows].map((shows) => (shows ? (shownBefore(shows) as unknown as Json) : null))
+  const shows = one && other ? between(one, other) : []
+  const all = [...as('amount', null, amounts), ...as('input', null, between(before.input, now.input)), ...as('shows', null, shows), ...data]
   return { changes: all.slice(0, MOST_CHANGES_OF_ALL), hasMore: hasMore || all.length > MOST_CHANGES_OF_ALL }
 }

@@ -132,7 +132,8 @@ test('from the dialog of Reopen to "It still fits": who builds it is named, hear
   await fits(eddie.page).focus()
   await eddie.page.keyboard.press('Enter')
   await expect(changed(eddie.page)).toHaveCount(0, soon)
-  expect(await eddie.page.evaluate(() => document.activeElement?.closest('[data-item-section]')?.getAttribute('data-item-section') ?? document.activeElement?.tagName)).toBe('acceptance')
+  // it goes there once the page has drawn the answer
+  await expect.poll(() => eddie.page.evaluate(() => document.activeElement?.closest('[data-item-section]')?.getAttribute('data-item-section') ?? document.activeElement?.tagName)).toBe('acceptance')
   await expect.poll(async () => (await clientOf(team).call('specs.workItems.events', { params: { ...org, key: count.key }, query: {} })).items.filter((e) => e.field === 'stillFits').map((e) => [e.actorUserId, e.new]), soon).toEqual([[eddie.userId, ['1.2']]])
   await openShown(eddie.page, team, project, eddie.page.locator('[data-project-home], main').first())
   await expect(eddie.page.locator('[data-wait-kind="reworded_item"]')).toHaveCount(0)

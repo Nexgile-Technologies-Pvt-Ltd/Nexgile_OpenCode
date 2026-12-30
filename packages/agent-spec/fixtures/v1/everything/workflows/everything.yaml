@@ -6,7 +6,7 @@ case: { key: "${input.orderId}", keep: 7d }
 triggers:
   - { id: by-hand, title: By hand, kind: manual, open_to: [role:shop-lead], case_key: "${run.id}", limit: { at_once: 1, per_hour: 10 } }
   - { id: by-program, title: By a program, kind: api, case_key: "${run.id}", limit: { at_once: 1 } }
-  - { id: by-event, title: By an event, kind: event, proof: access_key, case_key: "${run.id}", limit: { at_once: 1 } }
+  - { id: by-event, title: By an event, kind: event, proof: access_key, case_key: "${run.id}", limit: { at_once: 1 }, try_again: { times: 2 } }
   - id: at-night
     title: At night
     kind: schedule
@@ -16,6 +16,7 @@ triggers:
     input: { orderId: all }
     case_key: ${run.id}
     limit: { at_once: 1 }
+    try_again: { times: 5, pause: 30m, longer: true, not_after: "06:00", errors: [system_away, time_up], tell_each: true }
 input: { type: object, properties: { orderId: { type: string } } }
 steps:
   - { id: think, title: Think, description: First., after: [], when: "true", kind: agent, agent: helper, sources: { every_sentence: true, least: "1", below: say_so, model: small }, with: { orderId: a }, retry: { attempts: 2, wait: 1s, errors: any_error }, timeout: 1m, on_failure: continue }
@@ -104,8 +105,14 @@ steps:
   - { id: better, title: Better, description: Then., after: [best], when: "true", kind: improve, agent: helper, with: { orderId: a }, score: { rule: may-close, with: { country: "${output.text}" }, field: who }, good_from: "4.5", at_once: 2, max: 6, without_gain: 2, budget: { money: { amount: "1.00", currency: EUR }, tokens: 200000 }, timeout: 10m, on_failure: stop }
   - { id: shared, title: Shared, description: Then., after: [better], when: "true", kind: plan, agent: helper, goal: Look at it., with: { orderId: a }, tools: [read:one-order], at_once: 2, max: 6, rounds: 2, worker: { model: main, max_model_calls: 5, timeout: 2m, budget: { money: { amount: "0.10", currency: EUR }, tokens: 50000 } }, approval: { to: role:shop-lead, deadline: 2h, stand_in: role:shop-head, give_up: 3h }, budget: { money: { amount: "1.00", currency: EUR }, tokens: 200000 }, timeout: 10m, on_failure: stop }
   - { id: office, title: Office, description: Then., after: [shared], when: "true", kind: computer, agent: helper, goal: Look at the page., with: { orderId: a }, browser: { connection: pages, sites: [shop.example.test, "*.shop.example.test"], start: "https://shop.example.test/${input.orderId}", sign_in: person, without_asking: [Search] }, files: true, commands: { seconds: 20, memory_mb: 256 }, ask: { to: role:shop-lead, deadline: 2h, stand_in: role:shop-head, give_up: 3h }, budget: { money: { amount: "0.50", currency: EUR }, tokens: 50000 }, timeout: 5m, on_failure: stop }
-  - { id: more, title: More, description: Then., after: [office], when: "true", kind: workflow, workflow: everything, with: { orderId: b }, on_failure: stop }
+  - { id: kept, title: Kept, description: Then., after: [office], when: "true", kind: keep-in-knowledge, connection: rules, key: "order-${input.orderId}", name: "Order ${input.orderId}", text: "Order ${input.orderId} is here.", fields: { order: "${input.orderId}", of: [shop] }, readers: [role:shop-lead], hide: [name, email], then: wait, deadline: 3d, on_failure: stop }
+  - { id: files, title: Files, kind: keep-in-knowledge, connection: rules, items: "${steps.every.output}", key: "file-${index}", file: "${steps.letter.output.file}", then: go_on }
+  - { id: there, title: There, kind: keep-in-knowledge, connection: rules, key: "order-${input.orderId}", look: true }
+  - { id: out, title: Out, kind: keep-in-knowledge, connection: rules, key: "order-${input.orderId}", take_out: true }
+  - { id: bench, title: Bench, description: Then., after: [out], when: "true", kind: workbench, agent: helper, goal: Repair the file., with: { orderId: a }, workbench: { image: node, network: { connection: pages, sites: [files.shop.example.test], packages: { npm: [prettier, "@shop/*"], pypi: [pandas], maven: ["org.shop:*"] } }, commands: 50, command_seconds: 60, processors: 1, memory_mb: 512, disk_mb: 256, keep: 7d, ask: { to: role:shop-lead, deadline: 2h, stand_in: role:shop-head, give_up: 3h } }, budget: { money: { amount: "0.50", currency: EUR }, tokens: 100000 }, timeout: 10m, on_failure: stop }
+  - { id: more, title: More, description: Then., after: [bench], when: "true", kind: workflow, workflow: everything, with: { orderId: b }, on_failure: stop }
   - { id: over, title: Over, description: Last., after: [more], when: "true", kind: end, result: closed, state: done, message: "Closed ${input.orderId}." }
 output: { text: "${steps.think.output.text}" }
 deadline: 30d
 on_failure: { steps: [{ id: failed, title: Failed, kind: end, result: failed, state: failed }] }
+safe_again: from_failed_step

@@ -1,0 +1,7 @@
+version: "1.0"
+areas: [files, research]
+en: { title: Tables from texts, line: "Same columns, nothing made up", when: "The same facts out of many texts have to stand in one table" }
+de: { title: Tabellen aus Texten, line: "Gleiche Spalten, nichts erfunden", when: "Aus vielen Texten sollen dieselben Angaben in eine Tabelle" }
+words: table extract fields structured data text mails list rows columns collect tabelle auslesen felder daten sammeln liste angaben spalten
+changes:
+  - { version: "1.0", what: The first version }

@@ -1,19 +1,11 @@
 /** The words of the judges (QUA-1): how one counts, what it says, how often it agrees with people, and why something was refused, by the reason and never by its English sentence. */
 import type { TFunction } from 'i18next'
-import { ENOUGH_MARKS, percentOf } from '@nexgile/agent-spec/judges'
+import { ENOUGH_MARKS, LOOKS_AT, PAGES, percentOf } from '@nexgile/agent-spec/judges'
 import type { JudgeScale } from '@nexgile/agent-spec/schema'
 import type { StudioJudgeAgreement, StudioJudgeCounts, StudioProjectJudge } from '@nexgile/platform-client'
-import { formatNumber, formatPercent } from '../../format'
+import { formatList, formatNumber, formatPercent } from '../../format'
 import { codeOf, detailNumber, detailsOf, detailString, reasonOf, statusOf } from '../../shell/errors'
 import { studioProblem, type StudioProblem } from '../studio-errors'
-
-/** "Model, 1 to 5" */
-export function kindWords(t: TFunction, counts: StudioJudgeCounts): string {
-  const { kind, least, most } = counts
-  if (kind === 'points') return t('studio.judges.kind.points', { count: most, number: formatNumber(most) })
-  if (kind === 'levels') return t('studio.judges.kind.levels', { least: formatNumber(least), most: formatNumber(most) })
-  return t({ yes_no: 'studio.judges.kind.yesNo', percent: 'studio.judges.kind.percent', program: 'studio.judges.kind.program' }[kind])
-}
 
 /** One result on the scale of the judge: "Yes", "85 %" or "3". */
 export function resultWords(t: TFunction, { kind }: Pick<StudioJudgeCounts, 'kind'>, result: number): string {
@@ -43,6 +35,19 @@ export function agreementWords(t: TFunction, { kind }: Pick<StudioJudgeCounts, '
   return formatPercent(percentOf(agreement)!)
 }
 
+/** The same for the list, as the two numbers: "57 of 60". A program finds the same every time. */
+export function agreesWords(t: TFunction, counts: Pick<StudioJudgeCounts, 'kind'>, agreement: Pick<StudioJudgeAgreement, 'compared' | 'agreed'> | null): string {
+  if (counts.kind === 'program' || agreement === null || agreement.compared < ENOUGH_MARKS) return agreementWords(t, counts, agreement)
+  return t('studio.judges.agrees.of', { agreed: formatNumber(agreement.agreed), compared: formatNumber(agreement.compared) })
+}
+
+/** What it looks at, in a few words. One that comes with the program says it itself. */
+export function looksWords(t: TFunction, looks: readonly string[], ready?: string): string {
+  if (ready !== undefined && Object.hasOwn(PAGES, ready)) return PAGES[ready as keyof typeof PAGES].looksAt
+  // a newer service may know more than this page
+  return formatList(LOOKS_AT.filter((one) => looks.includes(one)).map((one) => t(`studio.judges.looksAt.${one}`)))
+}
+
 export const kindOfScale = (scale: JudgeScale): 'yes_no' | 'percent' | 'points' | 'levels' => (typeof scale === 'string' ? scale : 'points' in scale ? 'points' : 'levels')
 
 const REASONS: Readonly<Record<string, string>> = {
@@ -50,7 +55,7 @@ const REASONS: Readonly<Record<string, string>> = {
   broken_judge: 'studio.judges.refused.broken', newer_mark: 'studio.judges.refused.newerMark', measuring: 'studio.judges.refused.measuring', nothing_marked: 'studio.judges.refused.nothingMarked',
   model_unknown: 'studio.judges.refused.modelUnknown', runtime_too_old: 'studio.judges.refused.runtimeTooOld', runtime_silent: 'studio.judges.refused.runtimeSilent', runtime_not_connected: 'studio.judges.refused.runtimeSilent',
   order_not_taken: 'studio.judges.refused.notTaken', area_unknown: 'studio.judges.refused.areaUnknown', area_not_for_tests: 'studio.judges.refused.areaUnknown', program: 'studio.judges.refused.program', too_long: 'studio.judges.refused.tooLong',
-  secret: 'studio.judges.refused.secret',
+  secret: 'studio.judges.refused.secret', newer_severity: 'studio.judges.refused.newerSeverity', looser_than_organisation: 'studio.judges.refused.looser', needs_rules_role: 'studio.judges.refused.needsRulesRole',
 }
 const LIMITS: Readonly<Record<string, string>> = {
   studio_judges: 'studio.judges.refused.tooMany', studio_judge_versions: 'studio.judges.refused.tooManyVersions', studio_judge_answers: 'studio.judges.refused.tooManyAnswers',

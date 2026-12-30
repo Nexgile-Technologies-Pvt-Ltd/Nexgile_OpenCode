@@ -341,6 +341,7 @@ const PendingItem = memo(function PendingItem({ record, ago, shown, changed, cha
           )}
         </p>
       )}
+      {record.sourceRef.requirements?.some((r) => r.unsure) && <p className="text-label-sm text-foreground/80" data-suggestion-unsure="">{t('specs.suggestions.panel.unsureFeature')}</p>}
       <Answered record={record} />
       <SuggestionBasis basis={basisOf(record.id, props.proposed ?? [])} pathname={props.pathname ?? ''} />
       {record.answersThreadId && (

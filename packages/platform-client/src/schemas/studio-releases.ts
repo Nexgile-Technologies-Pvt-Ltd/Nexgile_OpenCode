@@ -53,6 +53,8 @@ export const STUDIO_RELEASE_LIMITS = {
   cases: 200,
   judges: 100,
   notGood: 100,
+  /** Of one judge, the cases in which it found something. All of them are counted. */
+  found: 50,
   /** Comparisons of groups of people, and of each the cases that differ. */
   compared: 100,
   uneven: 20,
@@ -87,8 +89,8 @@ const Base64 = (bytes: number) => z.string().min(1).max(Math.ceil(bytes / 3) * 4
 export const STUDIO_REPORT_SOURCES = ['file', 'runtime'] as const
 export type StudioReportSource = (typeof STUDIO_REPORT_SOURCES)[number]
 
-/** The last one only where several agents work on a case (docs/agents/templates.md). */
-export const STUDIO_TEST_RULES = ['has_must', 'must_pass', 'nothing_forbidden', 'enough_runs', 'not_worse', 'cost', 'better_than_one_agent'] as const
+/** `no_critical` only where a judge says how bad its results are (docs/agents/judges.md), the last one only where several agents work on a case (docs/agents/templates.md). */
+export const STUDIO_TEST_RULES = ['has_must', 'must_pass', 'nothing_forbidden', 'no_critical', 'enough_runs', 'not_worse', 'cost', 'better_than_one_agent'] as const
 export type StudioTestRule = (typeof STUDIO_TEST_RULES)[number]
 /** Nobody can allow a release that breaks one of these. */
 export const STUDIO_RULES_WITHOUT_EXCEPTION: readonly StudioTestRule[] = ['has_must', 'nothing_forbidden']
@@ -130,6 +132,27 @@ export const StudioReportJudge = z.strictObject({
   costUsd: z.string().nullable(),
 })
 export type StudioReportJudge = z.infer<typeof StudioReportJudge>
+
+/** How bad a finding of a judge is (EVA-2, docs/agents/judges.md), the worst first. */
+export const STUDIO_SEVERITIES = ['critical', 'high', 'medium', 'low'] as const
+export const StudioSeverity = z.enum(STUDIO_SEVERITIES)
+export type StudioSeverity = z.infer<typeof StudioSeverity>
+
+/** One judge in this version beside the active one: new critical findings stand before the averages. */
+export const StudioJudgeBeside = z.strictObject({
+  title: z.string(),
+  version: Count.nullable(),
+  least: Count,
+  most: Count,
+  average: z.number().nullable(),
+  /** Of the active version. Null: there is none, or this judge has not looked at it. */
+  before: z.strictObject({ average: z.number().nullable() }).nullable(),
+  /** The cases in which it found something. `isNew`: the active version did better there. Null: nobody knows it. */
+  counts: z.array(z.strictObject({ severity: StudioSeverity, cases: Count, isNew: z.boolean().nullable() })).max(STUDIO_SEVERITIES.length * 2),
+  /** The worst of them, with the reason that the judge gave. */
+  found: z.array(z.strictObject({ caseId: z.string(), caseTitle: z.string(), severity: StudioSeverity, runs: Count, of: Count, reason: z.string(), isNew: z.boolean().nullable() })).max(L.found),
+})
+export type StudioJudgeBeside = z.infer<typeof StudioJudgeBeside>
 
 /** What tests can say about groups of people: `different`: one is treated differently, more than allowed and not by chance; `too_few`: nobody can say it with so few cases. */
 export const STUDIO_FAIRNESS_VERDICTS = ['alike', 'different', 'too_few', 'could_not_run'] as const
@@ -193,6 +216,8 @@ export const StudioTestReport = z.strictObject({
   judges: z.array(StudioReportJudge).max(L.judges),
   /** What they did not find good, the lowest results first. `most`: the best result on the scale. Null: there is no result. */
   notGood: z.array(z.strictObject({ caseId: z.string(), caseTitle: z.string(), judge: z.string(), result: Count.nullable(), least: Count, most: Count, reason: z.string() })).max(L.notGood),
+  /** The same judges beside the active version, by what they found that is new and critical (EVA-2). Null: none of them says how bad its results are. */
+  beside: z.array(StudioJudgeBeside).max(L.judges).nullable(),
   /** How groups of people were treated: those that are not alike first. */
   compared: z.array(StudioReportGroups).max(L.compared),
   /** The program that ran them. */
@@ -232,13 +257,15 @@ export type StudioTestRun = z.infer<typeof StudioTestRun>
 // ── what a release needs ─────────────────────────────────────────────────────
 
 /** In the order in which a page shows them. `key` is needed for the signature and not for a request. */
-export const STUDIO_RELEASE_NEEDS = ['check', 'map', 'known_answers', 'tests', 'number', 'owners', 'connections', 'second_person', 'key'] as const
+export const STUDIO_RELEASE_NEEDS = ['branch', 'check', 'map', 'known_answers', 'tests', 'severity', 'number', 'owners', 'connections', 'second_person', 'key'] as const
 export type StudioReleaseNeedCode = (typeof STUDIO_RELEASE_NEEDS)[number]
 
 const need = <C extends StudioReleaseNeedCode, T extends z.ZodRawShape>(code: C, more: T) =>
   z.strictObject({ code: z.literal(code), ok: z.boolean(), /** What is missing and what to do, for programs and the log of a page. Empty when nothing is. */ message: z.string(), ...more })
 
 export const StudioReleaseNeed = z.discriminatedUnion('code', [
+  /** A release for the real work comes from a branch that may be released (BLD-8). Only of a project that has more than one. */
+  need('branch', { branch: z.string() }),
   /** The check of the package has no error (docs/agents/checks.md). An entry of the map that waits for its approval is in `map`. */
   need('check', {
     errors: Count, findings: z.array(StudioFinding).max(L.findings),
@@ -257,6 +284,11 @@ export const StudioReleaseNeed = z.discriminatedUnion('code', [
   }),
   /** The newest test report about these files proves them. */
   need('tests', { reasons: z.array(Reason).max(20) }),
+  /**
+   * No judge says that a finding is less bad than the organisation does (EVA-2, docs/agents/judges.md#how-bad-a-finding-is). Only for a package with a judge that says how bad its findings
+   * are, or for which the organisation wrote it: else it is not in the list. `looser`: the titles of those that do. `total`: the judges that were looked at.
+   */
+  need('severity', { looser: z.array(z.string()).max(L.entries), total: Count }),
   /**
    * The version number of the package is free, and has no word behind it. `lowerThan`: a newer number was published before, which is no
    * mistake. `elsewhere`: what Runtimes have now under this name was released from another project, and this version takes its place there.
@@ -277,9 +309,10 @@ export const StudioReleaseNeed = z.discriminatedUnion('code', [
   need('connections', { refused: z.array(z.string()).max(L.entries), total: Count }),
   /**
    * Somebody may approve it who changed nothing since the last release. `people`: how many there are. `of`: a rule wants somebody of this unit
-   * or below it; null when the reader does not see that unit.
+   * or below it; null when the reader does not see that unit. `lowered`: a finding of these judges is less bad than in the last release, and the agents see people, so it takes somebody who
+   * may write the rules of the organisation too (EVA-2).
    */
-  need('second_person', { people: Count, of: z.string().nullable().optional() }),
+  need('second_person', { people: Count, of: z.string().nullable().optional(), lowered: z.array(z.string()).max(L.entries).optional() }),
   /** The organisation has a key to sign with. */
   need('key', {}),
 ])
@@ -297,8 +330,15 @@ export type StudioReleaseEditors = z.infer<typeof StudioReleaseEditors>
 export const StudioReleaseApprover = z.strictObject({ person: StudioPerson, role: OrgRoleSchema, versions: Count })
 export type StudioReleaseApprover = z.infer<typeof StudioReleaseApprover>
 
+/** `id`: what stands for a `projectId` in the routes that are about this branch. */
+const BranchOfRelease = z.strictObject({ id: Id, name: z.string() })
+
 /** The release before this one, which the reviewer compares with. */
-export const StudioReleaseBefore = z.strictObject({ id: Id, version: PackageVersion, digest: Digest, projectVersion: ProjectVersion })
+export const StudioReleaseBefore = z.strictObject({
+  id: Id, version: PackageVersion, digest: Digest, projectVersion: ProjectVersion,
+  /** The branch from which it came, when that is another one: a branch goes on from the last release of the one that it was made from. */
+  branch: BranchOfRelease.optional(),
+})
 export type StudioReleaseBefore = z.infer<typeof StudioReleaseBefore>
 
 // ── releases ─────────────────────────────────────────────────────────────────
@@ -338,6 +378,8 @@ export const StudioRelease = z.strictObject({
   againOf: Id.optional(),
   /** Only for `replaced`: the release that signed the same files again. */
   replacedBy: Id.optional(),
+  /** The branch from which it comes. Only of a project that has had more than one. */
+  branch: BranchOfRelease.optional(),
 })
 export type StudioRelease = z.infer<typeof StudioRelease>
 

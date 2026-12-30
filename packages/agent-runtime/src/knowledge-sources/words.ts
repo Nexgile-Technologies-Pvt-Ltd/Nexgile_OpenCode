@@ -1,12 +1,13 @@
 /** Why a page stands where it does in the report of a source, and why a reading came to no good end, in a sentence for people. Programs go by the code. */
-import { whyNotRead } from '../knowledge-bases/keeper.ts'
+import { whyNotRead } from '../knowledge-bases/words.ts'
 import type { ClosedReason } from '@nexgile/document-systems/readers'
 import type { SystemProblemCode } from './document-system.ts'
+import type { WhyNoBrowser } from './in-browser.ts'
 import type { NO_ANSWER } from './rights.ts'
 import type { SiteWhy } from './site.ts'
 import { isNameThere, isSystem } from './there.ts'
 
-type OwnWhy = 'elsewhere' | 'blocked' | 'not_published' | 'being_edited' | 'too_many_rows' | 'export_too_large' | 'unsupported_type' | 'empty_file' | 'scripts' | 'pictures' | 'empty' | 'unreadable' | 'settings' | 'person' | 'most' | 'refused' | 'of_others' | 'leads_out' | 'next_time'
+type OwnWhy = 'elsewhere' | 'blocked' | 'not_published' | 'being_edited' | 'too_many_rows' | 'export_too_large' | 'unsupported_type' | 'empty_file' | 'scripts' | 'pictures' | 'empty' | 'unreadable' | 'settings' | 'person' | 'most' | 'refused' | 'of_others' | 'leads_out' | 'next_time' | 'missing' | 'heavy' | 'page_broke' | 'no_browser' | 'places' | 'is_file' | 'browser_busy'
 
 const OF_PAGE: Record<SiteWhy | OwnWhy, string> = {
   robots: 'The site asks programs in its robots.txt not to read this page.',
@@ -47,6 +48,13 @@ const OF_PAGE: Record<SiteWhy | OwnWhy, string> = {
   of_others: 'A document with this address is in the knowledge base already, and it does not come from this source.',
   leads_out: 'It leads to a page that is not read.',
   next_time: 'Somebody has changed the knowledge base while it was read. It comes with the next reading.',
+  missing: 'The element for which the reading waits did not come, or there was nothing in it.',
+  heavy: 'The page needs more memory in a browser than one page may have.',
+  page_broke: 'The page did not come to an end in the browser. A program on it may run for ever.',
+  no_browser: 'The page shows its text only in a browser, and there was none.',
+  places: 'The page takes its scripts from another place, which the settings of the source do not name.',
+  is_file: 'This is a file and no page. A source that reads files behind links too makes a document of it.',
+  browser_busy: 'All browsers are at work for others. Try it once more in a minute.',
 }
 /** The words that a program may meet in a report, beside those of a file that cannot be read. */
 export const PAGE_WHYS: readonly string[] = Object.keys(OF_PAGE)
@@ -65,7 +73,7 @@ const OF_FILE: Partial<typeof OF_PAGE> = {
 export const whyOfPage = (why: string | null, address = ''): string | null =>
   why === null ? null : ((isNameThere(address) ? OF_FILE[why as keyof typeof OF_PAGE] : undefined) ?? (Object.hasOwn(OF_PAGE, why) ? OF_PAGE[why as keyof typeof OF_PAGE] : whyNotRead(why)))
 
-export type WhyEnded = 'no_answer' | 'busy' | 'too_long' | 'connection' | 'no_room' | 'changed' | 'paused' | 'refused' | 'place_gone' | 'program'
+export type WhyEnded = 'no_answer' | 'busy' | 'too_long' | 'connection' | 'no_room' | 'changed' | 'paused' | 'refused' | 'place_gone' | 'no_browser' | 'program'
 const OF_READING: Record<WhyEnded, string> = {
   no_answer: 'The site gave no good answer.',
   busy: 'The site asked again and again for a pause.',
@@ -76,6 +84,7 @@ const OF_READING: Record<WhyEnded, string> = {
   paused: 'Somebody has paused the source.',
   refused: 'The system does not let the account of the connection in. Its test says what is wrong.',
   place_gone: 'What this source reads is not there any more, or the account of the connection may not see it.',
+  no_browser: 'There was no browser in which its pages could be opened.',
   program: 'The Runtime has failed at the same place again and again. That is a mistake in the Runtime and not in the source. Its log says more under "source_reading_failed".',
 }
 export const READING_WHYS: readonly string[] = Object.keys(OF_READING)
@@ -101,6 +110,15 @@ const OF_PROBLEM: Record<SystemProblemCode, string> = {
   no_secret: 'The connection has no secret yet.',
   held: 'A person holds the connection back, so nothing leaves over it.',
 }
+/** Why there is no browser for the pages of a website, and who can do something about it. */
+const OF_NO_BROWSER: Record<WhyNoBrowser, string> = {
+  no_service: 'This installation runs no sealed boxes. Whoever runs it sets up the service for them.',
+  switched_off: 'The part "sealed_box" is switched off in this area.',
+  no_readers: 'The service of the sealed boxes runs no browsers that read websites (browser.readers in its settings).',
+  away: 'The service of the sealed boxes does not answer now.',
+}
+export const NO_BROWSER_WHYS = Object.keys(OF_NO_BROWSER) as WhyNoBrowser[]
+export const whyNoBrowser = (why: WhyNoBrowser): string => OF_NO_BROWSER[why]
 /** The words that a program may meet beside `refused` and `no_answer`, when a document system was read. */
 export const PROBLEM_WHYS: readonly string[] = Object.keys(OF_PROBLEM)
 export function whyOfReading({ kind = 'website', why, aboutWhy }: { kind?: string; why: string | null; aboutWhy: string | null }): string | null {
@@ -108,6 +126,7 @@ export function whyOfReading({ kind = 'website', why, aboutWhy }: { kind?: strin
   const said = (isSystem(kind) ? OF_SYSTEM[why as WhyEnded] : undefined) ?? (Object.hasOwn(OF_READING, why) ? OF_READING[why as WhyEnded] : 'It could not be read to its end.')
   if (aboutWhy === null) return said
   if (Object.hasOwn(OF_PROBLEM, aboutWhy)) return `${said} ${OF_PROBLEM[aboutWhy as SystemProblemCode]}`
+  if (why === 'no_browser' && Object.hasOwn(OF_NO_BROWSER, aboutWhy)) return `${said} ${OF_NO_BROWSER[aboutWhy as WhyNoBrowser]}`
   if (why !== 'no_answer') return said
   return /^\d+$/.test(aboutWhy) ? `${said} It says ${aboutWhy}.` : `${said} ${whyOfPage(aboutWhy)}`
 }

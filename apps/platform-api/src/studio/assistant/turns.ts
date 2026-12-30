@@ -13,10 +13,13 @@ import { SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentCha
 import { ApiError } from '../../http/errors.ts'
 import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { MAX_STARTING_MS, RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
+import { WorkspaceUnavailableError } from '../../modules/runners/errors.ts'
 import type { RunnerServices } from '../../modules/runners/index.ts'
+import type { Place } from '../../modules/runners/line/work.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId, unreachableCode } from '../../specs/agent-jobs/runner-workspace.ts'
 import { openProject } from '../projects/service.ts'
 import { filesOf } from '../projects/store.ts'
+import { placeForAnswer } from './in-line.ts'
 import { assistantPrompt, nextMessage, WITHOUT_TOOLS, type PromptMessage, type PromptProject } from './prompt.ts'
 import { listDocuments } from './documents.ts'
 import { readFound, readTheDocuments } from './reading.ts'
@@ -36,7 +39,7 @@ const LEAST_TIME_MS = 30_000
 
 export interface AssistantTurnsDeps {
   runnerCalls: RunnerCallDeps
-  runners: Pick<RunnerServices, 'createStudioWorkspace'>
+  runners: Pick<RunnerServices, 'createStudioWorkspace'> & Partial<Pick<RunnerServices, 'line'>>
   /** Where the runner calls the tools (`SPECS_AGENT_MCP_URL`). */
   mcpUrl: string
   enabled: (orgId: string, userId: string) => boolean
@@ -70,6 +73,9 @@ export async function assistantTurnsIdle(): Promise<void> {
   while (running.size > 0) await Promise.allSettled([...running])
 }
 
+/** Whether this instance writes the answer. */
+export const isAnswerHere = (messageId: string): boolean => held.has(messageId)
+
 /** Shutdown: tells the runner to stop the answers of this instance, and ends them. */
 export async function stopAssistantTurns(): Promise<void> {
   isShuttingDown = true
@@ -88,7 +94,7 @@ export function resetAssistantTurnsForTests(): void {
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, Math.max(0, ms)))
 const actingForOf = ({ userId }: Pick<AssistantTurn, 'userId'>) => ({ userId })
 const reasonOf = (error: unknown): string =>
-  error instanceof RunnerCallError ? `${error.reason}${error.detail ? `:${error.detail}` : ''}`.slice(0, 200) : error instanceof ApiError ? error.code : error instanceof Error ? error.name : 'error'
+  error instanceof RunnerCallError ? `${error.reason}${error.detail ? `:${error.detail}` : ''}`.slice(0, 200) : error instanceof ApiError ? error.code : error instanceof WorkspaceUnavailableError ? error.reason : error instanceof Error ? error.name : 'error'
 const usageOf = ({ usage }: { usage?: SpecAgentChatEvent['usage'] }): TurnUsage | null =>
   usage && typeof usage === 'object' ? { costUsd: Number.isFinite(usage.costUsd) ? usage.costUsd : 0, ...(typeof usage.model === 'string' && usage.model ? { model: usage.model } : {}) } : null
 
@@ -174,6 +180,9 @@ async function runTurn(env: AssistantEnv, deps: AssistantTurnsDeps, turn: Assist
   }
   held.set(turn.messageId, self)
   let token: string | null = null
+  let place: Place | null = null
+  /** TIM-4: it waits in line, and this instance has nothing to do with it any more. */
+  let isInLine = false
   let runner: { target: RunnerCallTarget; workspace: string } | null = null
   const end = (how: TurnEnd) =>
     throughOutage(() => finish(env, turn.orgId, turn.messageId, how), {
@@ -184,6 +193,10 @@ async function runTurn(env: AssistantEnv, deps: AssistantTurnsDeps, turn: Assist
     try {
       const workspaceId = (await deps.runners.createStudioWorkspace(turn.orgId)).id
       await env.db.withOrg(turn.orgId, (tx) => setWorkspace(tx, turn.messageId, workspaceId), { name: 'studio.assistant.workspace' })
+      if (isStopped) return
+      place = await placeForAnswer(env, deps.runners.line, turn, workspaceId)
+      isInLine = place === null
+      if (!place) return
       const target: RunnerCallTarget = { orgId: turn.orgId, workspaceId }
       runner = { target, workspace: (await runnerWorkspaceId(deps.runnerCalls, target, { service: SERVICE, actingFor: actingForOf(turn), startingMs: MAX_STARTING_MS, signal: abort.signal })).id }
     } catch (error) {
@@ -192,6 +205,7 @@ async function runTurn(env: AssistantEnv, deps: AssistantTurnsDeps, turn: Assist
       return void (await end({ status: 'failed', errorCode: unreachableCode(error) }))
     }
     if (isStopped) return
+    await place.began()
     const { target, workspace } = runner
 
     const read = await readTheDocuments(env, deps, turn, runner, { signal: abort.signal, deadline: Date.now() + turn.timeoutMs })
@@ -239,8 +253,9 @@ async function runTurn(env: AssistantEnv, deps: AssistantTurnsDeps, turn: Assist
     await end({ status: 'failed', errorCode: 'turn_failed', usage }).catch(() => {})
   } finally {
     abort.abort()
+    place?.stop()
     held.delete(turn.messageId)
-    if (self.lost) {
+    if (self.lost && !isInLine) {
       env.logger.warn('Studio assistant: an answer ended because this instance shuts down', { event: 'studio.assistant.lost', ...ids })
       await end({ status: 'failed', errorCode: 'lost' }).catch(() => {})
     }

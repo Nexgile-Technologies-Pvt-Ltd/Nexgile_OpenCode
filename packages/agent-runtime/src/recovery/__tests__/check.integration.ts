@@ -3,13 +3,14 @@ import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 import { cp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Json, RunScope } from '../../contracts/index.ts'
+import { TalkTexts } from '../../conversations/texts.ts'
 import { migrateEngine, PostgresEngine } from '../../engine/index.ts'
 import { Files, USUAL_FILE_RULES } from '../../files/index.ts'
 import { PostgresLedger } from '../../ledger/index.ts'
 import { finished, type RecordWorld, recordWorld } from '../../record/__tests__/db.ts'
 import { deletePersonalData } from '../../record/index.ts'
 import {
-  addApproval, addObservation, addQuestion, addQuestionFile, addStart, endQuestion, endStep, hideValues, type InboxTimes, type Kept, moveRun, putPerson, putPersonAccess, putConnection, putSecret, putTrigger, sha256, startStep,
+  addApproval, addConversation, addObservation, addOutside, addQuestion, addQuestionFile, addSheetVersion, addStart, addTurn, endQuestion, endStep, hideValues, type InboxTimes, type Kept, moveRun, noteOutsideWord, putPerson, putPersonAccess, putConnection, putSecret, putTrigger, sha256, startStep,
 } from '../../store/index.ts'
 import { until } from '../../testing/cases.ts'
 import { checkRestored, isWhole } from '../index.ts'
@@ -60,7 +61,7 @@ beforeAll(async () => {
   await store.objects.put(`finance/releases/${release.id}/${sha256(seen)}`, seen)
   await w.sql`update releases set archive_digest = ${sha256(seen)}, archive_size = ${seen.length} where area_id = 'finance'`
   await store.asAdministrator((tx) => putPerson(tx, { id: 'sam', issuer: 'https://id.example.com', subject: 's-1', email: 'sam@example.com', name: 'Sam', at }))
-  const kept = Object.fromEntries(await Promise.all(['input', 'output', 'approval', 'question', 'answer', 'result'].map(async (name) => [name, await keep(name)]))) as Record<string, Kept>
+  const kept = Object.fromEntries(await Promise.all(['input', 'output', 'approval', 'question', 'answer', 'result', 'outside'].map(async (name) => [name, await keep(name)]))) as Record<string, Kept>
   await store.inArea('finance', async (tx) => {
     await putTrigger(tx, { id: 'form', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, nextAt: null, at })
     await addStart(tx, { runId: inLine.runId, triggerId: 'form', forPerson: null, accessKey: 'key', content: null, at, waits: true })
@@ -70,6 +71,8 @@ beforeAll(async () => {
     await hideValues(tx, { caseId: over.caseId, tag: 'abcde', values: [{ kind: 'email', digests: ['d'], ciphertext: new Uint8Array([1]), keyId: 'older' }], at })
     await addApproval(tx, { ...times, id: 'approval', runId: over.runId, requestKey: 'a', digest: 'd', rule: 'r', title: 't', effect: 'final', amount: null, request: kept.approval!, role: 'operator', standIn: null, peopleNeeded: 1, notBy: [], ownAllowed: null, wantedBy: [], retries: 0 })
     await addQuestion(tx, { ...times, id: 'question', runId: over.runId, requestKey: 'q', title: 't', request: kept.question!, role: 'operator', toPeople: null, standIn: null, about: null })
+    await addOutside(tx, { id: 'outside', about: 'question', aboutId: 'question', place: 0, at, endsAt: at, is: { why: 'twice' }, enough: 1 })
+    await noteOutsideWord(tx, { id: 'outside', runId: over.runId }, { said: 'yes', answer: kept.outside! })
     await addQuestionFile(tx, { id: 'file', questionId: 'question', personId: 'sam', field: 'photo', name: 'a.txt', type: 'text/plain', digest: sha256(file), size: file.length, addedAt: at })
     await endQuestion(tx, { id: 'question', runId: over.runId, about: null }, { state: 'answered', answer: kept.answer!, reason: null, at })
     await putSecret(tx, { name: 'desk-key', source: 'stored', ciphertext: new Uint8Array([1]), keyId: 'old', by: 'p', at })
@@ -109,12 +112,12 @@ test('every object that somebody deletes is named, and one with other bytes too'
   const all = objects()
   // the input, the answer of a step and a signal that nobody took are with the engine
   expect(all.filter((name) => name.startsWith('_engine/'))).toHaveLength(3)
-  expect(all).toHaveLength(3 + 11 + 2)
+  expect(all).toHaveLength(3 + 12 + 2)
   await lose(all)
   const found = await look()
   expect(found.objects.lost.toSorted()).toEqual(all)
   // the one file in two parts is named once, as people know it. It is of no case yet
-  expect(found.objects).toMatchObject({ lostCount: all.length, named: 13, files: [{ name: 'a.txt', caseKey: null }] })
+  expect(found.objects).toMatchObject({ lostCount: all.length, named: 14, files: [{ name: 'a.txt', caseKey: null }] })
   // of many, only the first are named
   expect((await look(undefined, { most: 2 })).objects).toMatchObject({ lost: [expect.any(String), expect.any(String)], lostCount: all.length })
   expect(isWhole(found)).toBe(false)
@@ -145,9 +148,11 @@ test('every column that can name an object is asked for', async () => {
     where d.table_schema = 'public' and d.column_name like '%digest' order by 1`
   expect(pairs.map(({ name }: { name: string }) => name)).toEqual([
     'action_attempts.input_digest', 'action_attempts.output_digest', 'approvals.request_digest',
+    // of what the row has. A long sheet is named in it
+    'conversation_sheets.digest',
     // of the whole file. The digest of each of its parts stands in "parts"
     'files.digest',
-    'observations.kept_digest', 'question_files.digest', 'questions.answer_digest', 'questions.request_digest', 'releases.archive_digest',
+    'observations.kept_digest', 'outside_people.answer_digest', 'question_files.digest', 'questions.answer_digest', 'questions.request_digest', 'releases.archive_digest',
     // the check of the record reads this one
     'run_events.details_digest',
     'run_steps.input_digest', 'run_steps.output_digest', 'runs.input_digest', 'runs.output_digest',
@@ -186,4 +191,27 @@ test('open runs that the engine does not know, and a copy without the schemas of
   const found = await look(['test', 'old', 'older'])
   expect(found.notInEngine).toEqual([open.runId])
   expect(isWhole(found)).toBe(false)
+})
+
+test('a long sheet beside a conversation lies there too, and a short one does not', async () => {
+  const { runId } = open
+  const [{ releaseId, caseId }] = await w.sql`select release_id as "releaseId", case_id as "caseId" from runs where id = ${runId}`
+  const texts = new TalkTexts(w.t.store.objects)
+  const before = (await look()).objects.named
+  const title = await texts.closeTitle({ areaId: 'finance', runId }, new Uint8Array(32), 'A talk')
+  await w.t.store.inArea('finance', (tx) => addConversation(tx, { id: 'talk', personId: 'sam', package: 'refunds', agent: 'helper', caseId, firstRunId: runId, releaseId, title, beginKey: null, at: w.clock.now(), keepMs: 86_400_000 }))
+  const said = await texts.closeSaid({ areaId: 'finance', runId }, new Uint8Array(32), { text: 'A report, please.' })
+  await w.t.store.inArea('finance', (tx) => addTurn(tx, { conversationId: 'talk', number: 1, runId, key: 'first', body: 'b', said, at: w.clock.now(), isNewer: false }))
+  const put = async (text: string): Promise<void> => {
+    const closed = await texts.closeSheet({ areaId: 'finance', runId }, new Uint8Array(32), { title: 'A report' }, { kind: 'document', text })
+    await w.t.store.inArea('finance', (tx) => addSheetVersion(tx, { conversationId: 'talk', number: null, kind: 'document', by: 'agent', basedOn: null, isForAll: false, runId, turn: 1, requestKey: `${text.length}`, ...closed, digest: sha256(closed.body), size: text.length, rests: [], at: w.clock.now(), mostSheets: 50, mostVersions: 200 }))
+  }
+  await put('short')
+  expect((await look()).objects.named).toBe(before)
+  // it is packed before it is encrypted, so the same word many times would be short
+  await put(Array.from({ length: 60_000 }, (_, at) => (at * 7919) % 100_003).join(' '))
+  expect((await look()).objects).toMatchObject({ named: before + 1, lost: [] })
+  const [name] = objects().filter((one) => one.includes(`${runId}/private-`))
+  await lose([name!])
+  expect((await look()).objects.lost).toEqual([name!])
 })

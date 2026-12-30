@@ -141,7 +141,7 @@ export const readerOfJob = (job: Pick<AgentJobRow, 'requestedBy'>): FileReader =
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null)
 
-const READ_ELSEWHERE: ReadonlySet<unknown> = new Set(['explain_rule', 'feature_second_look', 'skill_try', 'review_questions', 'difference_changes', 'comment_checks', 'meeting_points', 'design_update'])
+const READ_ELSEWHERE: ReadonlySet<unknown> = new Set(['explain_rule', 'feature_second_look', 'skill_try', 'review_questions', 'difference_changes', 'comment_checks', 'meeting_points', 'design_update', 'change_feature_tree', 'weigh_report'])
 
 /**
  * A report as the job routes answer it. What an `explain_rule` (DBR-3.2) or a `feature_second_look` job (RUL-6) read stays

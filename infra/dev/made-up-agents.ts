@@ -1,14 +1,17 @@
 /**
- * The scripted model plays the agents of five examples, so that somebody without a key can try them from the letter to the refund: the return
+ * The scripted model plays the agents of the examples, so that somebody without a key can try them from the letter to the refund: the return
  * desk and its two helpers in packages/adk/examples/returned-goods, the reader of letters in packages/agent-runtime/examples/refund, the
- * help desk in packages/agent-runtime/examples/helpdesk, with which people talk, and the dispatcher in packages/agent-spec/fixtures/v1/parcels,
- * who asks the agent of a freight company, and the buyer on a computer of its own (`made-up-buyer.ts`). It also plays the help desk of the app store (`made-up-help-desk.ts`), keeps the minutes of a conversation that has become long, judges (`made-up-judge.ts`), and answers questions about runs (`asked-about-runs.ts`). It is a program of a few rules and does what their instructions say, with what their tools give. Whoever asks something else gets the fixed
+ * help desk in packages/agent-runtime/examples/helpdesk, with which people talk, whoever sorts letters in the package of `nexgile-agents init` and
+ * in the first example of each kit (packages/adk/README.md, sdks/python/README.md), and the dispatcher in packages/agent-spec/fixtures/v1/parcels,
+ * who asks the agent of a freight company, the buyer on a computer of its own (`made-up-buyer.ts`), the two of the data team who repair a delivery of files on a workbench (`made-up-data-clerk.ts`), and whoever shows the turnover beside the chat (`made-up-turnover.ts`). It also plays the help desk of the app store (`made-up-help-desk.ts`), keeps the minutes of a conversation that has become long, judges (`made-up-judge.ts`), and answers questions about runs (`asked-about-runs.ts`). It is a program of a few rules and does what their instructions say, with what their tools give. Whoever asks something else gets the fixed
  * sentence.
  */
 import { playRunQuestion } from './asked-about-runs.ts'
 import { buyer } from './made-up-buyer.ts'
+import { dataTeam } from './made-up-data-clerk.ts'
 import { playHelpDeskOfStore } from './made-up-help-desk.ts'
 import { isJudge, playJudge } from './made-up-judge.ts'
+import { playTurnover } from './made-up-turnover.ts'
 import { messageText, offeredToolName, type FakeResponder, type FakeTurn } from '../../apps/electron/e2e/support/fake-llm-server.ts'
 
 interface Message { role: string; content: unknown }
@@ -43,6 +46,11 @@ const REASONS: Array<[string, RegExp]> = [
   ['broken', /broken|damaged|cracked|scratch|kaputt|besch\u00e4digt|zerbrochen/i],
   ['late', /\blate\b|weeks? after|versp\u00e4tet|zu sp\u00e4t/i],
   ['wrong-item', /wrong|not what|falsch/i],
+]
+/** What a letter is about, for the first package that somebody makes: `nexgile-agents init`, and the first example of each kit. */
+const TOPICS: Array<[string, RegExp]> = [
+  ['refund', /money back|refund|broken|damaged|geld zur\u00fcck|erstatt|kaputt|besch\u00e4digt|zerbrochen/i],
+  ['delivery', /deliver|parcel|arriv|where is|liefer|paket|wo ist|wo bleibt/i],
 ]
 /** Why the person of a conversation wants it: what they said last counts more than what they said about something else before. */
 const reasonIn = (said: readonly string[]): string => said.toReversed().map((words) => REASONS.find(([, one]) => one.test(words))?.[0]).find((reason) => reason !== undefined) ?? 'other'
@@ -220,6 +228,12 @@ export const playMadeUpAgents: FakeResponder = (body) => {
     return typeof turn === 'string' ? { content: turn } : call(turn.tool, turn.input)
   }
 
+  if (tool('^run$') && tool('^write_file$')) {
+    const told = messages.filter(({ role }) => role !== 'tool' && role !== 'assistant').map(messageText).join('\n')
+    const turn = dataTeam({ told, answers: seen.map(messageText) })
+    return typeof turn === 'string' ? { content: turn } : call(turn.tool, turn.input)
+  }
+
   const [goods, books] = [tool('goods-helper'), tool('books-helper')]
   if (goods && books) {
     const returnId = Number(fieldOf(input, 'returnId'))
@@ -254,6 +268,16 @@ export const playMadeUpAgents: FakeResponder = (body) => {
     const turn = playHelpDeskOfStore({ said, name: who && (JSON.parse(who) as { name?: string }).name, before: texts('assistant', messages.slice(0, place)), answers: texts('tool', messages.slice(place)) }, { guides, ticket, open, order }, (content) => dataIn([{ role: 'tool', content }]))
     return { ...turn, ...(turn.content !== undefined && { everyMs: 25 }) }
   }
+  const [listTurnover, showSheet] = [tool('list-turnover'), tool('^show-sheet$')]
+  if (listTurnover && showSheet) {
+    const place = messages.findLastIndex(({ role }) => role === 'user')
+    const written = messageText(messages[place] ?? {})
+    // what the person has written stands before the first thing that the Runtime tells
+    const last = written.replace(OLDER, '').split(/\n+(?=These sheets stand beside the chat:)|\n+(?=<data-|\[Sent on )/)[0]!
+    const answers = messages.slice(place).filter(({ role }) => role === 'tool').map(messageText)
+    const turn = playTurnover({ last, sheets: written.slice(last.length), answers }, { list: listTurnover, show: showSheet }, (content) => dataIn([{ role: 'tool', content }]))
+    return { ...turn, ...(turn.content !== undefined && { everyMs: 25 }) }
+  }
   const [ask, move] = [tool('ask-freight'), tool('move-delivery')]
   if (ask && move) return playDispatcher({ question: String(fieldOf(input, 'question') ?? ''), number: fieldOf(input, 'number') }, seen.map(messageText), { ask, move })
   const listInvoices = tool('list-invoices')
@@ -267,6 +291,10 @@ export const playMadeUpAgents: FakeResponder = (body) => {
     const [invoice] = fits
     if (fits.length !== 1 || !invoice) return say({ invoiceId: 'none', amount: '0.00', reason: 'other' })
     return say({ invoiceId: invoice.id, amount: amountIn(letter) ?? invoice.total, reason: REASONS.find(([, words]) => words.test(letter))?.[0] ?? 'other' })
+  }
+  if (offered.length === 0 && messages.some((message) => message.role !== 'user' && messageText(message).includes('choose the topic that fits best'))) {
+    const letter = letterIn(input)
+    return say({ topic: TOPICS.find(([, words]) => words.test(letter))?.[0] ?? 'other' })
   }
   const getReturn = tool('get-return')
   if (getReturn) {

@@ -7,16 +7,18 @@ import type { Clock, JsonObject } from '../contracts/index.ts'
 import { type Files, nameOfPage } from '../files/index.ts'
 import type { InsideRules } from '../http/index.ts'
 import {
-  beginPages, type FileGiver, type FoundLink, getBase, getSource, type HeldReading, holdReading, keepReadFiles, type KnownPage, type NextPage, nextPages, pagesBesideBase, type ReadingRow, type SavedPage, savePage, type SourceRow, type Store, StoreError, takePagesAgain,
+  beginPages, type FileGiver, type FoundLink, getBase, getSource, type HeldReading, holdReading, type HowRead, keepReadFiles, type KnownPage, type NextPage, nextPages, pagesBesideBase, type ReadingRow, type SavedPage, savePage, type SourceRow, type Store, StoreError, takePagesAgain,
 } from '../store/index.ts'
-import { isTaken } from './addresses.ts'
+import { hasRoute, isTaken, withoutRoute } from './addresses.ts'
 import { eachAtOnce, type Ended, endingOf, GivenUp, LONGEST_READING_MS, LONGEST_REST_MS, Rest, Taken, type Work } from './ending.ts'
 import { AT_ONCE } from './gates.ts'
+import { type BrowsersForPages, InBrowser, NoBrowser, type Opened } from './in-browser.ts'
 import { keepFile } from './keep-file.ts'
+import { type Document, lookAtPage } from './look.ts'
 import type { PageReader } from './page-reader.ts'
 import type { Got, SiteParts, SiteSignIn } from './site.ts'
 import { canBeRead, Site } from './site.ts'
-import { addressesOf, websiteOf } from './settings.ts'
+import { addressesOf, type WebsiteSettings, websiteOf } from './settings.ts'
 
 /** So many pages of a source are on their way to the same moment, over all of its hosts. */
 const MOST_WAYS = 6
@@ -28,8 +30,10 @@ const SHORT_REST_MS = 60_000
 const MOST_BUSY = 3
 const KEEP_FILES_EVERY_MS = 600_000
 const KEEP_FILES_MS = 86_400_000
-/** What stands beside the fields of a sign-in is the page. Fewer words are only the sign-in. */
-const WORDS_BESIDE_A_SIGN_IN = 60
+/** Until somebody looks again whether a browser is free, or whether there is one now. */
+const NEXT_BROWSER_MS = 60_000
+/** The same page for every address behind `#/` is fetched once. */
+const MOST_SHELLS = 5
 
 export interface WebsiteParts extends SiteParts {
   store: Store
@@ -40,6 +44,8 @@ export interface WebsiteParts extends SiteParts {
   insideOf(areaId: string): InsideRules
   /** What a connection of the area signs in with. Null: the area has no such connection, or it signs in in another way. */
   signInOf(areaId: string, connection: string): Promise<SiteSignIn | null>
+  /** For pages that show their text only after their scripts have run. Null: there are none. */
+  browsers?: BrowsersForPages | null
 }
 
 export const readWebsite = (parts: WebsiteParts, work: Work): Promise<Ended> => endingOf(parts, work, () => new WebsiteReading(parts, work).run())
@@ -55,6 +61,11 @@ const isOfTheSite = (got: Got): boolean => got.kind === 'no' && got.how === 'bro
 class WebsiteReading {
   private source!: SourceRow
   private site!: Site
+  private settings!: WebsiteSettings
+  private browser: InBrowser | null = null
+  /** There was no browser. Until this moment nobody asks for one again. */
+  private noBrowserUntil = 0
+  private readonly shells = new Map<string, Promise<Got>>()
   private takes!: (url: URL) => boolean
   private addresses!: ReturnType<typeof addressesOf>
   private most = 0
@@ -80,14 +91,25 @@ class WebsiteReading {
     const settings = websiteOf(source.settings)
     const signIn = settings.connection === null ? null : await this.parts.signInOf(areaId, settings.connection)
     if (settings.connection !== null && signIn === null) throw new GivenUp('connection', settings.connection)
-    this.addresses = addressesOf(settings.start)
+    const withRoutes = settings.read !== 'plain'
+    this.settings = settings
+    this.addresses = addressesOf(settings.start, withRoutes)
     const { hosts } = this.addresses
-    this.takes = (url) => hosts.has(url.host) && canBeRead(url, settings.files) && isTaken(settings, url)
+    this.takes = (url) => hosts.has(url.host) && (withRoutes || !hasRoute(url.href)) && canBeRead(url, settings.files) && isTaken(settings, url)
     this.most = settings.most
     this.depth = settings.depth
-    this.site = new Site(this.parts, { hosts, inside: this.parts.insideOf(areaId), files: settings.files, signIn })
-    await this.begin(settings.start)
+    this.site = new Site(this.parts, { hosts, inside: this.parts.insideOf(areaId), files: settings.files, signIn, places: new Set(settings.places) })
+    this.browser = await this.browserFor(settings)
+    try {
+      await this.readPages(settings, hosts.size)
+    } finally {
+      await this.browser?.close()
+    }
+  }
 
+  private async readPages(settings: WebsiteSettings, hosts: number): Promise<void> {
+    const { source, work: { reading, signal } } = this
+    await this.begin(settings.start)
     for (;;) {
       signal.throwIfAborted()
       const now = this.parts.clock.now().getTime()
@@ -101,7 +123,7 @@ class WebsiteReading {
       }
       const pages = await this.inArea<NextPage[]>('sources.next', (tx) => nextPages(tx, source.id, reading.number, PAGES_AT_ONCE))
       if (pages.length === 0) return
-      await this.readAll(pages, Math.min(MOST_WAYS, AT_ONCE * hosts.size))
+      await this.readAll(pages, Math.min(MOST_WAYS, AT_ONCE * hosts))
       if (pages[0]!.turn === 0) await this.isThere()
     }
   }
@@ -136,7 +158,7 @@ class WebsiteReading {
     const { source, work: { reading } } = this
     const all = await this.inArea<Awaited<ReturnType<typeof pagesBesideBase>>>('sources.starts', async (tx) => pagesBesideBase(tx, (await getBase(tx, source.base))!, source))
     const why = noStartOf(all.filter(({ asked, depth }) => depth === 0 && asked === reading.number))
-    if (why !== null) throw new GivenUp('no_answer', why)
+    if (why !== null) throw why === 'no_browser' ? new GivenUp(why, null) : new GivenUp('no_answer', why)
   }
 
   private readAll(pages: NextPage[], ways: number): Promise<void> {
@@ -149,6 +171,7 @@ class WebsiteReading {
   // --- One page -----------------------------------------------------------------------------------------------------------------------------
 
   private async read(page: NextPage, signal: AbortSignal): Promise<void> {
+    const from = performance.now()
     const got = await this.ask(page, signal)
     if (isOfTheSite(got)) {
       this.lost.push(page.address)
@@ -158,7 +181,7 @@ class WebsiteReading {
         this.lost = []
       }
     } else this.lost = []
-    const { saved, links, isAll } = await this.savedOf(page, got, signal)
+    const { saved, links, isAll } = await this.savedOf(page, got, signal, () => Math.round(performance.now() - from))
     const { store } = this.parts
     const { areaId, held, until } = this.work
     const keep = (what: SavedPage, to: FoundLink[]) => store.inArea(areaId, (tx) => savePage(tx, held, page.address, what, { links: to, isAll, most: this.most, deepest: this.depth, until: until() }), 'sources.page')
@@ -175,23 +198,81 @@ class WebsiteReading {
     if (!isIn) throw new Taken()
   }
 
-  private async ask({ address, before, turn }: NextPage, signal: AbortSignal): Promise<Got> {
-    const { gates } = this.parts
+  private async ask({ address, before, turn, way }: NextPage, signal: AbortSignal): Promise<Got> {
+    if (hasRoute(address)) return this.shellOf(address, signal)
+    // a first page comes whole each time: from there the way goes to pages that are new. And of a page that is empty without its scripts the site only knows that the empty one is the same
+    return this.asked(address, turn === 0 || way === 'browser' || this.settings.read === 'browser' ? null : before, signal)
+  }
+
+  private async asked(address: string, before: NextPage['before'], signal: AbortSignal): Promise<Got> {
     for (let tries = 1; ; tries++) {
-      // a first page comes whole each time: from there the way goes to pages that are new
-      const got = await this.site.get(address, turn === 0 ? null : before, signal)
+      const got = await this.site.get(address, before, signal)
       if (got.kind !== 'no' || got.how !== 'busy') return got
-      const waitMs = got.waitMs ?? 5_000 * 4 ** (tries - 1)
-      gates.rest(new URL(address).host, Math.min(waitMs, LONGEST_REST_MS))
-      if (waitMs > SHORT_REST_MS || tries === MOST_BUSY) throw new Rest('busy', String(got.status), waitMs, this.lost)
+      this.leaveAlone(address, got, tries)
     }
   }
 
-  private async savedOf(page: NextPage, got: Got, signal: AbortSignal): Promise<{ saved: SavedPage; links: FoundLink[]; isAll?: boolean }> {
+  /** The site has asked for a pause. A short one is made here, and with a long one the reading rests. */
+  private leaveAlone(address: string, { waitMs: said, status }: { waitMs?: number | null; status: number | null }, tries: number): void {
+    const waitMs = said ?? 5_000 * 4 ** (tries - 1)
+    this.parts.gates.rest(new URL(address).host, Math.min(waitMs, LONGEST_REST_MS))
+    if (waitMs > SHORT_REST_MS || tries === MOST_BUSY) throw new Rest('busy', String(status), waitMs, this.lost)
+  }
+
+  /** What the site gives for every address behind the `#` of a page. */
+  private async shellOf(address: string, signal: AbortSignal): Promise<Got> {
+    const plain = withoutRoute(address)
+    let shell = this.shells.get(plain)
+    if (!shell) {
+      shell = this.asked(plain, null, signal)
+      this.shells.set(plain, shell)
+      if (this.shells.size > MOST_SHELLS) this.shells.delete(this.shells.keys().next().value!)
+      shell.then(({ kind }) => kind === 'no' && this.shells.delete(plain), () => this.shells.delete(plain))
+    }
+    const got = await shell
+    // whoever is led on keeps what stands behind the "#"
+    return got.kind === 'moved' ? { ...got, to: withoutRoute(got.to) + new URL(address).hash } : got
+  }
+
+  // --- In a browser -------------------------------------------------------------------------------------------------------------------------
+
+  private async browserFor({ read, waitsFor, most }: WebsiteSettings): Promise<InBrowser | null> {
+    if (read === 'plain') return null
+    const { parts: { browsers }, work: { areaId } } = this
+    const missing = browsers ? await browsers.missing(areaId) : 'no_service'
+    if (browsers && (missing === null || missing === 'away')) return new InBrowser({ readers: browsers.readers, language: null }, this.site, { waitsFor, most }, `${areaId}/${this.source.id}`)
+    // the others are read, and each page that needs one says so in the report
+    if (read === 'browser') throw new GivenUp('no_browser', missing)
+    return null
+  }
+
+  /** Null: there is no browser now. */
+  private async open(address: string, document: Document, signal: AbortSignal): Promise<Opened | null> {
+    if (!this.browser || performance.now() < this.noBrowserUntil) return null
+    for (let tries = 1; ; tries++) {
+      try {
+        const opened = await this.browser.open(address, document, signal)
+        if (opened.kind !== 'no' || opened.how !== 'busy') return opened
+        this.leaveAlone(address, opened, tries)
+      } catch (err) {
+        if (!(err instanceof NoBrowser)) throw err
+        // the others who read a website have them all, and one of them will end
+        if (err.isBusy) throw new Rest('no_browser', null, NEXT_BROWSER_MS, this.lost, false)
+        if (this.settings.read === 'browser') throw new Rest('no_browser', null, null, this.lost)
+        this.noBrowserUntil = performance.now() + NEXT_BROWSER_MS
+        return null
+      }
+    }
+  }
+
+  // --- What came of it ----------------------------------------------------------------------------------------------------------------------
+
+  private async savedOf(page: NextPage, got: Got, signal: AbortSignal, tookMs: () => number): Promise<{ saved: SavedPage; links: FoundLink[]; isAll?: boolean }> {
     const { address, depth, isLeftOut, before } = page
     const url = new URL(address)
     if (got.kind === 'no') return { saved: { said: got.how === 'busy' ? 'broken' : got.how, why: got.why, status: got.status, leadsTo: got.leadsTo ?? null }, links: [] }
-    if (got.kind === 'same') return { saved: { said: 'same', status: 304 }, links: [] }
+    const plain: HowRead = { way: 'plain', ms: tookMs() }
+    if (got.kind === 'same') return { saved: { said: 'same', status: 304, how: plain }, links: [] }
     if (got.kind === 'moved') return this.ledTo(page, got.to, got.status)
     const takes = this.takes(url) && !isLeftOut
     const said = { etag: got.etag, modified: got.modified }
@@ -199,42 +280,37 @@ class WebsiteReading {
       const digest = sha256(got.bytes)
       const mark = sha256(digest, got.name!)
       const file = !takes || before?.mark === mark ? null : await this.keep(got.name!, got.type, got.bytes)
-      if (typeof file === 'object' && file !== null) return { saved: { said: 'other', why: file.why, status: 200 }, links: [] }
-      return { saved: { said: 'page', status: 200, text: { ...said, title: isLeftOut ? null : got.name, canonical: null, digest, mark, changedOn: dateOf(got.modified), file, marks: [], about: { isFile: true } } }, links: [] }
+      if (typeof file === 'object' && file !== null) return { saved: { said: 'other', why: file.why, status: 200, how: plain }, links: [] }
+      return { saved: { said: 'page', status: 200, how: plain, text: { ...said, title: isLeftOut ? null : got.name, canonical: null, digest, mark, changedOn: dateOf(got.modified), file, marks: [], about: { isFile: true } } }, links: [] }
     }
 
-    const read = await this.parts.reader(got.bytes, { address, charset: got.charset }, signal)
-    if (!read) return { saved: { said: 'other', why: 'unreadable', status: 200 }, links: [] }
-    if (read.goesTo !== null && read.goesTo !== address) {
-      const to = this.addresses.asWritten(read.goesTo)
-      if (to && to.href !== address) return this.addresses.hosts.has(to.host) ? this.ledTo(page, to.href, 200) : { saved: { said: 'broken', why: 'other_site', status: 200, leadsTo: to.href }, links: [] }
-    }
+    const { how, seen, end } = await lookAtPage({ reader: this.parts.reader, settings: this.settings, addresses: this.addresses, open: (...one) => this.open(...one), tookMs }, address, got, signal)
+    if (end.kind === 'moved') return this.ledTo(page, end.to, 200, how)
+    if (!seen) return { saved: { ...(end as Extract<typeof end, { kind: 'no' }>), how }, links: [] }
+    const read = seen
     const found = read.isEnd ? [] : read.links
     const canonical = read.canonical === null ? null : (this.addresses.asWritten(read.canonical)?.href ?? null)
     // the address that it calls its own is as near as itself, and most pages have a link to it too
     const own = canonical === null || canonical === address ? [] : this.linksOf([canonical], depth)
     const links = [...own, ...this.linksOf(found, depth + 1).filter((link) => own.every((one) => one.address !== link.address))]
     const isAll = depth < this.depth || found.length === 0
-    if (read.isClosed) return { saved: { said: 'closed', why: 'noindex', status: 200 }, links }
-    const words = read.text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length
-    if (read.asksForPassword && words < WORDS_BESIDE_A_SIGN_IN) return { saved: { said: 'closed', why: 'sign_in', status: 200 }, links }
-    if (words === 0 || read.needsScripts) return { saved: { said: 'other', why: read.needsScripts ? 'scripts' : read.hasPictures ? 'pictures' : 'empty', status: 200 }, links }
+    if (end.kind === 'no') return { saved: { said: end.said, why: end.why, status: end.status, leadsTo: end.leadsTo ?? null, how }, links }
     const digest = sha256(read.text.normalize('NFC').replace(/\s+/g, ' '))
     const title = read.title ?? titleOf(url)
     const mark = sha256(digest, title)
     // the first line of a file can say what the document is called, and which fields it has. A site does not say that
     const file = !takes || before?.mark === mark ? null : await this.keep(nameOfPage(title), 'text/markdown', new TextEncoder().encode(read.text.startsWith('---') ? `\n${read.text}` : read.text))
-    if (typeof file === 'object' && file !== null) return { saved: { said: 'other', why: file.why, status: 200 }, links }
+    if (typeof file === 'object' && file !== null) return { saved: { said: 'other', why: file.why, status: 200, how }, links }
     const about = { notes: read.notes, noticed: read.noticed, anchors: read.anchors } as unknown as JsonObject
     const known = { ...said, canonical, digest, mark, changedOn: dateOf(read.changedOn) ?? dateOf(got.modified), file }
     // of what somebody has taken out, nothing is kept that a person can read
-    return { saved: { said: 'page', status: 200, text: isLeftOut ? { ...known, title: null, marks: [], about: {} } : { ...known, title, marks: read.marks, about } }, links, isAll }
+    return { saved: { said: 'page', status: 200, how, text: isLeftOut ? { ...known, title: null, marks: [], about: {} } : { ...known, title, marks: read.marks, about } }, links, isAll }
   }
 
   /** The page stands at another address. That one is as many clicks away. */
-  private ledTo({ depth }: NextPage, to: string, status: number): { saved: SavedPage; links: FoundLink[] } {
+  private ledTo({ depth }: NextPage, to: string, status: number, how: HowRead | null = null): { saved: SavedPage; links: FoundLink[] } {
     const href = this.addresses.asWritten(to)?.href ?? to
-    return { saved: { said: 'moved', status, leadsTo: href }, links: this.linksOf([href], depth) }
+    return { saved: { said: 'moved', status, leadsTo: href, how }, links: this.linksOf([href], depth) }
   }
 
   /** Those that the source takes. The way from a first page to the next one is gone also where it is not taken: there are the links to the others. */
@@ -264,7 +340,7 @@ const isOfTheValues = (err: unknown): boolean => err instanceof StoreError && /^
 
 /** `https://help.example.com/guides/late-orders.html`: "late orders" */
 function titleOf(url: URL): string {
-  const last = url.pathname.split('/').filter((part) => part !== '').at(-1)
+  const last = (hasRoute(url.href) ? url.hash.replace(/^#!?|\?.*$/g, '') : url.pathname).split('/').filter((part) => part !== '').at(-1)
   if (last === undefined) return url.host
   let name = last
   try {

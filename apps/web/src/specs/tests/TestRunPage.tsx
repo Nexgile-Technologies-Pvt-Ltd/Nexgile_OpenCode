@@ -1045,6 +1045,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
                 stopping={stopping}
                 problem={agentProblem}
                 onStop={() => void stopAgent()}
+                onChanged={() => void loadAgent()}
               />
             ) : null
           }

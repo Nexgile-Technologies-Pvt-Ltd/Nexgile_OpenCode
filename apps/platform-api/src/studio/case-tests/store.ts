@@ -80,7 +80,7 @@ export async function projectOf(tx: OrgTx, runtimeId: string, { package: name, d
   const head = `(^|\\n)name:[ \\t]*["']?${name}["']?[ \\t]*(#[^\\n]*)?(\\r?\\n|$)`
   const [found] = await tx.named('studio.case_tests.project')<{ id: string }>`
     with near as materialized (
-      select p.id, p.updated_at from studio_projects p join studio_runtimes t on t.org_id = p.org_id and t.id = ${runtimeId}
+      select p.id, p.updated_at, p.branch_of is null as "isMain" from studio_projects p join studio_runtimes t on t.org_id = p.org_id and t.id = ${runtimeId}
         left join org_units its on its.org_id = t.org_id and its.id = t.unit_id left join org_units u on u.org_id = p.org_id and u.id = p.unit_id
       where p.org_id = ${tx.orgId} and p.deleted_at is null and (its.id is null or u.id is null or u.id = any(its.path) or its.id = any(u.path))),
     released as (
@@ -88,7 +88,7 @@ export async function projectOf(tx: OrgTx, runtimeId: string, { package: name, d
       where r.org_id = ${tx.orgId} and r.package = ${name} and r.state in ('published', 'taken_back')),
     has as (
       select n.id, 2 as rank, false as for_tests, n.updated_at as at from near n join studio_files f on f.org_id = ${tx.orgId} and f.project_id = n.id and f.path = 'agent-package.yaml' and f.to_version is null
-      where not exists (select 1 from released) and f.content ~ ${head})
+      where n."isMain" and not exists (select 1 from released) and f.content ~ ${head})
     select id from (select * from released union all select * from has) one order by rank, for_tests, at desc, id limit 1`
   return found?.id ?? null
 }

@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import ClassVar, Literal
 
 from nexgile_adk._yaml import Json
+from nexgile_adk.computing import Workbench
 from nexgile_adk.data import Fields, maybe_shape, shape_of
 from nexgile_adk.entries import Action, BusinessObject, Read, Rule
 from nexgile_adk.expr import Expr
@@ -33,6 +34,9 @@ from nexgile_adk.part import (
 )
 from nexgile_adk.resources import Model, Skill, Template
 
+SheetKind = Literal["page", "chart", "table", "document", "diagram", "picture", "code"]
+"""What an agent can put beside a chat."""
+
 __all__ = [
     "Agent",
     "AnswerSources",
@@ -43,6 +47,7 @@ __all__ = [
     "History",
     "Memory",
     "Prompt",
+    "SheetKind",
     "Team",
     "WriteFiles",
     "agent",
@@ -269,6 +274,7 @@ def chat(
     history: History | None = None,
     knows: Sequence[Literal["name", "email"]] | None = None,
     examples: Sequence[str] | None = None,
+    sheets: Sequence[SheetKind] | None = None,
 ) -> Chat:
     """People talk with an agent: ``chat(open_to=[role("employee")], time_zone="Europe/Berlin", keep="30d", max_turns=100, budget=money("2.00", "EUR"))``.
 
@@ -277,12 +283,13 @@ def chat(
     person, and may cost ``budget`` from its first message to its last. ``history`` says what the agent hears of what was said before; without it,
     that is the last 8 messages word for word and a summary of the older ones. ``knows`` is what the model is told of the person who writes, ``["name", "email"]``;
     without it, it does not hear who writes. ``examples`` are at most three questions with which people can begin, such as
-    ``"How do I send a chair back?"``: the page for employees offers them.
+    ``"How do I send a chair back?"``: the page for employees offers them. ``sheets`` is what the agent may put beside the chat, with versions, such as
+    ``["chart", "table", "document"]``: a program takes the numbers from what it has read. Without it, the agent answers in words.
     """
     return Chat(
         written(
             open_to=open_to, time_zone=time_zone, keep=maybe_duration(keep), max_turns=max_turns,
-            budget=written(money=money_fields(budget), tokens=budget_tokens), history=history and history.value, knows=knows, examples=examples,
+            budget=written(money=money_fields(budget), tokens=budget_tokens), history=history and history.value, knows=knows, examples=examples, sheets=sheets,
         ),
         history.uses if history else (),
     )  # fmt: skip
@@ -325,6 +332,7 @@ def agent(
     always_read: Sequence[Skill | str] | None = None,
     memory: Memory | None = None,
     calculate: Calculate | None = None,
+    workbench: Workbench | None = None,
     write_files: WriteFiles | None = None,
     input: Fields | None = None,
     output: Fields,
@@ -355,6 +363,7 @@ def agent(
     rules that it ``knows``. An answer of another shape than ``output`` is refused. ``budget``, ``max_model_calls`` and ``timeout`` are for one
     step; the step ends before the call that would pass the budget, which is also for its helpers. ``team`` says whom it can ask,
     ``memory`` what it remembers from one case for the next one, ``calculate`` that it may calculate with code,
+    ``workbench=computing.workbench("python", keep="14d")`` that it has a computer with a shell in every step of the kind ``agent`` that it does,
     ``write_files`` which files it writes into the case, and ``chat`` who may talk with it. ``open_to`` names the packages whose agents may ask
     this one as a helper: without it, no other package can. ``sign_of_life`` is a question that changes
     nothing, such as "Which refunds do you take care of?": the agent is asked it from time to time, without a tool, to see that it answers.
@@ -376,7 +385,8 @@ def agent(
         knows=None if knows is None else [used.ref(entry) for entry in knows],
         skills=None if skills is None else [used.id(one) for one in skills],
         always_read=None if always_read is None else [used.id(one) for one in always_read], memory=None if memory is None else memory.value,
-        calculate=None if calculate is None else calculate.value, write_files=None if write_files is None else write_files.value,
+        calculate=None if calculate is None else calculate.value, workbench=None if workbench is None else workbench.value,
+        write_files=None if write_files is None else write_files.value,
         input=maybe_shape(input), output=shape_of(output), sources=None if held is None else held.value, chat=None if chat is None else chat.value,
         team=None if team is None else team.value, open_to=open_to, budget=written(money=money_fields(budget), tokens=budget_tokens),
         sign_of_life=None if sign_of_life is None else written(question=sign_of_life), max_model_calls=max_model_calls, max_answer_tokens=max_answer_tokens,
@@ -390,6 +400,7 @@ def agent(
             *used.parts,
             *(part for one in asked or () for part in one.uses),
             *(() if team is None else team.uses),
+            *(() if workbench is None else workbench.uses),
             *(() if write_files is None else write_files.uses),
             *(() if chat is None else chat.uses),
             *(() if memory is None else memory.uses),

@@ -1,9 +1,10 @@
 /** The first depth: what happened, in sentences, with the values beside them. */
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
+import type { Answer } from '../../api/client.ts'
 import { withLateTexts } from '../../i18n/index.ts'
 import { byName, GivenFiles, nameOfFile } from '../../inbox/pages/GivenFiles.tsx'
 import { OpenPage } from '../../shell/OpenPage.tsx'
-import { useTexts } from '../../state/console.tsx'
+import { usePlace, useTexts } from '../../state/console.tsx'
 import { keyOf, type StoryGroup, type StoryItem, type StoryLine } from '../story.ts'
 import type { Times } from '../times.ts'
 import type { ValueState } from '../types.ts'
@@ -17,9 +18,13 @@ import { Dot } from './StateMark.tsx'
 /** Few runs have a program that an agent has written. */
 const AGAIN = { path: 'runs/program-again', load: async () => (await withLateTexts(import('./ProgramAgain.tsx'), 'inbox.data', 'made', 'runs.code')).ProgramAgain }
 
+/** Only in an area where calls are judged. */
+const SCORE = { path: 'runs/score', load: async () => (await withLateTexts(import('../../quality/pages/AtItsPlace.tsx'), 'quality', 'severity')).AtItsPlace }
+
 /** Groups with so many entries stand open. */
 const SMALL = 6
 
+type JudgedCall = Answer<'quality.run'>['calls'][number]
 interface Shown {
   times: Times
   /** On paper nothing can be opened, so everything is. */
@@ -32,11 +37,19 @@ interface Shown {
   filePath?: (file: string) => string
   /** Where a program of an agent can run once more. */
   runsAgain?: { area: string; run: string }
+  /** The line that somebody was sent to, and the groups around it (EVA-1). */
+  wanted?: { line: StoryLine; inside: readonly StoryGroup[] }
+  /** What judges say about single calls, each at its line (EVA-3). */
+  scores?: { area: string; of: ReadonlyMap<StoryLine, JudgedCall> }
 }
+
+const isOnTheWay = (item: StoryItem, { wanted }: Pick<Shown, 'wanted'>): boolean => wanted !== undefined && (item.kind === 'line' ? item === wanted.line : wanted.inside.includes(item))
+/** So many lines have to be there, so that the one that is wanted is among them. */
+const upTo = (items: readonly StoryItem[], shown: Pick<Shown, 'wanted'>): number => items.findIndex((item) => isOnTheWay(item, shown)) + 1
 
 export function StoryView({ items, ...shown }: Shown & { items: readonly StoryItem[] }) {
   return (
-    <LongList items={items} keyOf={keyOf} isWhole={shown.isWhole} className="max-w-3xl">
+    <LongList items={items} keyOf={keyOf} isWhole={shown.isWhole} upTo={upTo(items, shown)} className="max-w-3xl">
       {(item, before) => (
         <>
           {(!before || shown.times.day(before.at) !== shown.times.day(item.at)) && (
@@ -56,15 +69,17 @@ function Item({ item, isInside = false, ...shown }: Shown & { item: StoryItem; i
       <time dateTime={item.at} className="text-label whitespace-nowrap text-secondary tabular-nums">
         {shown.times.time(item.at)}
       </time>
-      {item.kind === 'line' ? <Line line={item} {...(!shown.isWhole && { actionPath: shown.actionPath, eventsPath: shown.eventsPath, filePath: shown.filePath, runsAgain: shown.runsAgain })} /> : <Group group={item} {...shown} />}
+      {item.kind === 'line' ? <Line line={item} isWanted={isOnTheWay(item, shown)} {...(!shown.isWhole && { actionPath: shown.actionPath, eventsPath: shown.eventsPath, filePath: shown.filePath, runsAgain: shown.runsAgain, scores: shown.scores })} /> : <Group group={item} {...shown} />}
     </li>
   )
 }
 
-function Line({ line, actionPath, eventsPath, filePath, runsAgain }: { line: StoryLine } & Pick<Shown, 'actionPath' | 'eventsPath' | 'filePath' | 'runsAgain'>) {
+function Line({ line, isWanted, actionPath, eventsPath, filePath, runsAgain, scores }: { line: StoryLine; isWanted: boolean } & Pick<Shown, 'actionPath' | 'eventsPath' | 'filePath' | 'runsAgain' | 'scores'>) {
   const { t } = useTexts()
+  const score = scores?.of.get(line)
+  const box = useWanted<HTMLDivElement>(isWanted)
   return (
-    <div className="min-w-0">
+    <div ref={box} {...(isWanted && { tabIndex: -1, className: '-mx-2 min-w-0 rounded-md bg-fill-selected px-2 py-1 outline-none focus-visible:outline-2 focus-visible:outline-focus', 'data-wanted': line.number })} {...(!isWanted && { className: 'min-w-0' })}>
       <p className="flex gap-2">
         <Dot tone={line.tone} className="mt-2" />
         <span className="min-w-0 break-words">{line.text}</span>
@@ -91,9 +106,26 @@ function Line({ line, actionPath, eventsPath, filePath, runsAgain }: { line: Sto
           </Link>
         </p>
       )}
+      {score && (
+        <div className="mt-1 ml-4">
+          <OpenPage page={SCORE} area={scores!.area} one={score} />
+        </div>
+      )}
       {line.program !== undefined && runsAgain && <OpenPage page={AGAIN} {...runsAgain} number={line.program} />}
     </div>
   )
+}
+
+/** Brings the reader to this part, each time that somebody goes there. */
+export function useWanted<E extends HTMLElement>(isWanted: boolean) {
+  const place = usePlace()
+  const box = useRef<E>(null)
+  useEffect(() => {
+    if (!isWanted) return
+    box.current?.scrollIntoView({ block: 'center' })
+    box.current?.focus({ preventScroll: true })
+  }, [isWanted, place])
+  return box
 }
 
 /** The values of a sentence, or why they are not there. */
@@ -144,9 +176,15 @@ export function Values({ facts, state, bytes = 0 }: { facts: readonly Fact[]; st
 
 function Group({ group, ...shown }: Shown & { group: StoryGroup }) {
   const [isOpen, setOpen] = useState<boolean | null>(null)
-  const open = shown.isWhole || (isOpen ?? group.items.length <= SMALL)
+  const isOnWay = isOnTheWay(group, shown)
+  const place = usePlace()
+  // whoever is sent to a line in it finds it open, and can close it again
+  useEffect(() => {
+    if (isOnWay) setOpen(true)
+  }, [isOnWay, place])
+  const open = shown.isWhole || (isOpen ?? (isOnWay || group.items.length <= SMALL))
   const inside = (
-    <LongList items={group.items} keyOf={keyOf} isWhole={shown.isWhole} className="mt-1 border-l border-subtle pl-3">
+    <LongList items={group.items} keyOf={keyOf} isWhole={shown.isWhole} upTo={upTo(group.items, shown)} className="mt-1 border-l border-subtle pl-3">
       {(item) => <Item item={item} isInside {...shown} />}
     </LongList>
   )

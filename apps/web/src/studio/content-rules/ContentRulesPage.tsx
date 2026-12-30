@@ -1,13 +1,14 @@
 /**
  * The content rules of the whole organisation, `/o/:orgSlug/studio/content-rules` (SAF-1, docs/agents/content-rules.md#in-studio): what no agent may take in
  * or give out. Whoever may write changes the draft right here, a second person approves it, and the page says in which area of which Runtime a version
- * works. `?version=` shows an older one, `?set=` a ready set of rules for a law (SAF-8), and `?page=key` the key that signs.
+ * works. `?version=` shows an older one, `?set=` a ready set of rules for a law (SAF-8), `?view=sets` all of them with what is missing, `?view=report` how they
+ * held in a time (GRD-1), and `?page=key` the key that signs.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import type { LawSetId } from '@nexgile/agent-spec/content-rules'
-import type { PlatformClient, StudioContentRulesAt, StudioContentRulesPage } from '@nexgile/platform-client'
+import { memberAllows, type PlatformClient, type StudioContentRulesAt, type StudioContentRulesPage } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
@@ -30,21 +31,31 @@ import { useKept } from '../tests/use-kept'
 import { studioProblem } from '../studio-errors'
 import { CloudChecks, OwnChecks } from './Checks'
 import { AskDialog, DespiteLine, DifferenceDialog, DraftCard, type StepProps, toReview } from './Draft'
+import { type FitCardProps, OnlyTopicsCard, SenseCard } from './FitRules'
 import { Harmful } from './Harmful'
 import { OwnRules, Readable, Topics } from './Lists'
+import { LawsPage } from './LawsPage'
+import { Memory } from './Memory'
 import { Models, Others } from './Others'
 import type { CardProps } from './parts'
-import { Refused, SMALL_BUTTON } from './parts'
+import { placeOf, Refused, SMALL_BUTTON } from './parts'
 import { PersonalData } from './PersonalData'
 import { SetPage } from './SetPage'
 import { setIn, Sets, SetsAdd } from './Sets'
-import { rulesOf } from './rules'
+import { fitRulesOf, rulesOf, withFit } from './rules'
 import { Sources } from './Sources'
+import { type AskedReport, askedIn } from './time'
+import { TimeReportPage } from './TimeReportPage'
 import { type RulesPage, useRules } from './use-rules'
 import { type SetsSeen, useSetsSeen } from './use-sets'
 import { FileLink, GoBack, Versions } from './Versions'
 import { everywhereWords, nameOr } from './words'
 import { Where } from './Where'
+
+/** What an agent speaks about has the same cards here and in a project. */
+const fitCard = ({ rules, edit }: CardProps): FitCardProps => ({
+  rules: fitRulesOf(rules), edit: edit && { place: placeOf(edit, 'fit'), isLocal: false, choose: (change) => edit.choose(withFit(change)), save: (change) => edit.save(withFit(change)) },
+})
 
 /** Every rule of a version. Without `edit` nothing can be changed. */
 const Rules = (props: CardProps) => (
@@ -53,6 +64,8 @@ const Rules = (props: CardProps) => (
     <PersonalData {...props} />
     <Harmful {...props} />
     <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
+      <OnlyTopicsCard {...fitCard(props)} />
+      <SenseCard {...fitCard(props)} />
       <CloudChecks {...props} />
       <OwnChecks {...props} />
       <Topics {...props} />
@@ -60,6 +73,7 @@ const Rules = (props: CardProps) => (
       <Models {...props} />
       <Readable {...props} />
       <Sources {...props} />
+      <Memory {...props} />
     </div>
     <Others {...props} />
   </div>
@@ -106,14 +120,25 @@ interface ViewProps {
   sets: SetsSeen
   /** The ready set that is open, or null. */
   set: LawSetId | null
+  /** All sets with what is missing, or how they held in a time. Null: neither. */
+  view?: LawsView | null
+  asked?: AskedReport | null
+  /** The person may open and save the report for a time. */
+  mayReport?: boolean
+}
+export type LawsView = 'sets' | 'report'
+const VIEWS: Record<LawsView, { title: string; intro: string }> = {
+  sets: { title: 'studio.contentRules.sets.laws.title', intro: 'studio.contentRules.sets.noAdvice' },
+  report: { title: 'studio.contentRules.sets.time.title', intro: 'studio.contentRules.sets.time.intro' },
 }
 
-export function ContentRulesView({ of, client, orgId, slug, older, isKeyOpen, sets, set }: ViewProps) {
+export function ContentRulesView({ of, client, orgId, slug, older, isKeyOpen, sets, set, view = null, asked = null, mayReport = false }: ViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
-  useShellTitle('studio.contentRules.pageTitle')
+  const { title, intro } = view ? VIEWS[view] : { title: 'studio.contentRules.pageTitle', intro: 'studio.contentRules.intro' }
+  useShellTitle(title)
   const { page, error, again, rules, notSaved, isSaving, save, choose, take } = of
-  const here = isKeyOpen ? 'key' : older !== null ? String(older) : (set ?? '')
+  const here = isKeyOpen ? 'key' : older !== null ? String(older) : (view ?? set ?? '')
   /** What was done, and on which page of these rules somebody reads it: on another one it is old. */
   const [saidAt, setSaidAt] = useState<{ words: string; at: string } | null>(null)
   const said = saidAt?.at === here ? saidAt.words : null
@@ -130,16 +155,21 @@ export function ContentRulesView({ of, client, orgId, slug, older, isKeyOpen, se
   const draft = page?.draft ?? null
   const mayEdit = page !== null && page.mayWrite && !page.isPersonal && (!draft || draft.version.state === 'draft')
   const mayAsk = mayEdit && draft !== null && draft.changes.length > 0
-  const isMain = older === null && !isKeyOpen && set === null
+  const isSide = older !== null || isKeyOpen
+  const isMain = !isSide && set === null && view === null
+  const editing = mayEdit ? { choose, save, orgId } : null
+  // a set and the report lead back to all of the sets, and these to the rules
+  const [back, backTo] = isMain ? [studioPath(slug), 'studio.project.back'] : !isSide && (view === 'report' || view === null) ? [studioContentRulesPath(slug, { view: 'sets' }), VIEWS.sets.title] : [studioContentRulesPath(slug), 'studio.contentRules.pageTitle']
   return (
     <div className={STUDIO_PAGE} data-content-rules="" data-ready={page ? '' : undefined} data-saving={isSaving || undefined}>
       <header className="flex min-w-0 flex-col items-start gap-3">
-        <ShellLink href={isMain ? studioPath(slug) : studioContentRulesPath(slug)} className={PROJECT_BACK}><ArrowLeft aria-hidden="true" className="size-4 text-accent rtl:rotate-180" />{t(isMain ? 'studio.project.back' : 'studio.contentRules.pageTitle')}</ShellLink>
+        <ShellLink href={back} className={PROJECT_BACK}><ArrowLeft aria-hidden="true" className="size-4 text-accent rtl:rotate-180" />{t(backTo)}</ShellLink>
         <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-3 sm:gap-6">
           <div className="flex min-w-0 max-w-5xl flex-1 basis-96 flex-col gap-1">
-            <h1 ref={heading} tabIndex={-1} className={PAGE_TITLE}>{t('studio.contentRules.pageTitle')}</h1>
-            <p className={PAGE_DESCRIPTION}>{t('studio.contentRules.intro')}</p>
+            <h1 ref={heading} tabIndex={-1} className={PAGE_TITLE}>{t(title)}</h1>
+            <p className={PAGE_DESCRIPTION}>{t(intro)}</p>
           </div>
+          {!isSide && view === 'sets' && mayReport && <ShellLink href={studioContentRulesPath(slug, { view: 'report' })} className={`${SECONDARY_BUTTON_CLASS} ${HEADER_ACTION}`} {...{ 'data-laws-to-report': '' }}>{t('studio.contentRules.sets.time.open')}</ShellLink>}
           {page && isMain && (
             <div className="flex min-w-0 flex-wrap items-center gap-3">
               <Badge page={page} />
@@ -155,11 +185,13 @@ export function ContentRulesView({ of, client, orgId, slug, older, isKeyOpen, se
       {!page && error === null && <LoadingRows label={t('studio.contentRules.reading')} />}
       {page && isKeyOpen && <Key client={client} orgId={orgId} onSay={setSaid} onChanged={again} />}
       {page && older !== null && !isKeyOpen && <Older key={older} number={older} {...steps} page={page} />}
-      {page && set !== null && older === null && !isKeyOpen && (
+      {page && !isSide && view === 'report' && <TimeReportPage client={client} orgId={orgId} slug={slug} page={page} asked={asked} mayReport={mayReport} />}
+      {page && !isSide && view !== 'report' && (view === 'sets' || set !== null) && (
         <>
           <Note page={page} slug={slug} />
           <Refused error={notSaved} />
-          <SetPage key={set} id={set} rules={rules} edit={mayEdit ? { choose, save, orgId } : null} client={client} orgId={orgId} page={page} sets={sets} />
+          {view === 'sets' ? <LawsPage rules={rules} edit={editing} page={page} slug={slug} sets={sets} set={set} />
+            : <SetPage key={set} id={set!} rules={rules} edit={editing} client={client} orgId={orgId} slug={slug} page={page} sets={sets} />}
         </>
       )}
       {page && isMain && (
@@ -171,13 +203,13 @@ export function ContentRulesView({ of, client, orgId, slug, older, isKeyOpen, se
               <>
                 <Where number={page.newest?.version.number ?? null} runtimes={page.runtimes} now={serverNow()} orgSlug={slug} />
                 {draft && <DraftCard {...steps} page={page} isSaving={isSaving} />}
-                {!page.isPersonal && <Sets rules={rules} edit={mayEdit ? { choose, save, orgId } : null} page={page} slug={slug} sets={sets} />}
+                {!page.isPersonal && <Sets rules={rules} edit={editing} page={page} slug={slug} sets={sets} />}
                 {page.newest && <Newest at={page.newest} orgId={orgId} mayLoad={page.mayWrite} />}
                 {page.newest && <Versions {...steps} page={page} open={draft ? null : page.newest.version.number} />}
               </>
             )}
           >
-            <Rules rules={rules} edit={mayEdit ? { choose, save, orgId } : null} />
+            <Rules rules={rules} edit={editing} />
           </Columns>
           {isAsking && draft && <AskDialog {...steps} page={page} onClose={() => setAsking(false)} />}
         </>
@@ -262,7 +294,8 @@ function ContentRules({ client }: { client: RulesClient }) {
     if (switchedOff) void flagsStore.load(org.orgId)
   }, [switchedOff, org.orgId])
   if (switchedOff) return <FeatureDisabledPage flag="studio.gaps.saf" />
-  return <ContentRulesView of={of} client={client} orgId={org.orgId} slug={org.slug} older={older} isKeyOpen={query.get('page') === 'key'} sets={sets} set={setIn(query)} />
+  const view = query.get('view')
+  return <ContentRulesView of={of} client={client} orgId={org.orgId} slug={org.slug} older={older} isKeyOpen={query.get('page') === 'key'} sets={sets} set={setIn(query)} view={view === 'sets' || view === 'report' ? view : null} asked={view === 'report' ? askedIn(query) : null} mayReport={memberAllows(org, 'audit.read')} />
 }
 
 /** Another organisation starts anew: nothing of the one before shows. */

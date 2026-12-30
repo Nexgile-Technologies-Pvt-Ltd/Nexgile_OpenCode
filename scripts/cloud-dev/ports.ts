@@ -29,6 +29,7 @@ export const STACK_PORTS: StackPort[] = [
   { env: 'NEXGILE_DEV_DOCUMENTS_PORT', default: 4140, label: 'fake Microsoft and Confluence (SRC-2)' },
   { env: 'NEXGILE_DEV_AZURE_DEVOPS_PORT', default: 4141, label: 'fake Azure DevOps (RPO-3)' },
   { env: 'NEXGILE_DEV_BITBUCKET_PORT', default: 4142, label: 'fake Bitbucket (RPO-4)' },
+  { env: 'NEXGILE_DEV_OPEN_GIT_PORT', default: 4143, label: 'fake open Git hosts (BLD-7)' },
   { env: 'NEXGILE_DEV_WEB_PORT', default: 5180, label: 'web app' },
   { env: 'NEXGILE_DEV_FRAMES_PORT', default: 5181, label: 'frames origin (WEB-13)' },
   { env: 'NEXGILE_DEV_PG_PORT', default: 5442, label: 'PostgreSQL', compose: 'postgres' },
@@ -52,8 +53,9 @@ export const STACK_PORTS: StackPort[] = [
   { env: 'NEXGILE_DEV_MADE_UP_WEB_PORT', default: 4158, label: 'made-up web of the agent stack: searches, and sites behind a proxy (CNX-10)', profile: 'agents' },
   { env: 'NEXGILE_DEV_WAREHOUSES_PORT', default: 4160, label: 'made-up warehouses of the agent stack, with the five ports after it (DAT-2)', profile: 'agents' },
   { env: 'NEXGILE_DEV_WEBSITE_PORT', default: 4166, label: 'made-up website of the agent stack (KBS-6)', profile: 'agents' },
-  { env: 'NEXGILE_DEV_INDEXES_PORT', default: 4167, label: 'made-up indexes of the agent stack, with the three ports after it (KBS-7)', profile: 'agents' },
   { env: 'NEXGILE_DEV_DOCUMENT_COMPANY_PORT', default: 4172, label: 'made-up document systems of the agent stack, behind a proxy (KBS-8)', profile: 'agents' },
+  { env: 'NEXGILE_DEV_MEMORIES_PORT', default: 4173, label: 'made-up memory services of the agent stack, behind a proxy (REM-1)', profile: 'agents' },
+  { env: 'NEXGILE_DEV_INDEXES_PORT', default: 4180, label: 'made-up indexes of the agent stack, with the eight ports after it (KBS-7)', profile: 'agents' },
   { env: 'NEXGILE_DEV_AGENT_CONSOLE_PORT', default: 5182, label: 'agent console (AFD-5)', profile: 'agents' },
   { env: 'NEXGILE_DEV_AGENTS_PG_PORT', default: 5443, label: 'PostgreSQL of the agent stack (AFD-5)', profile: 'agents' },
 ]

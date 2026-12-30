@@ -207,7 +207,7 @@ describe('specs:runAgentJob', () => {
       t.setUsage({ inputTokens: 1200, outputTokens: 300, costUsd: 0.0123 })
       setTimeout(() => t.finish(REPLY), 10)
     })
-    const ack = await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ workingDirectory: checkout, llmConnection: 'deepseek', model: 'deepseek-chat' }))
+    const ack = await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ workingDirectory: checkout, llmConnection: 'deepseek', model: 'deepseek-chat', thinking: 'off' }))
     expect(ack).toEqual({ sessionId: 's1' })
     expect(h.created).toEqual([{
       workspaceId: WORKSPACE_ID,
@@ -221,6 +221,7 @@ describe('specs:runAgentJob', () => {
         workingDirectory: checkout,
         llmConnection: 'deepseek',
         model: 'deepseek-chat',
+        thinkingLevel: 'off',
       },
       internal: { emitCreatedEvent: false },
     }])

@@ -4,7 +4,7 @@ A supplier, a customer or another department can hand work to one of your workfl
 
 A task that comes in over A2A is a run like every other one. So nothing here is a second way around anything: the limits, the budgets, the approvals, the Stop button, the [content checks](content-checks.md) and the [record](record.md) are those of a [start over REST](starts.md), and a program can do nothing more over A2A than over REST.
 
-It is off until the area has `features: [a2a]` ([new-parts.md](new-parts.md)). Files that come with a message need `files`, calls to an address of the other side need `programs`, and agents with which people talk need `chat`.
+It is off until an administrator [turns `a2a` on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or the settings of the area have `features: [a2a]`. Files that come with a message need `files`, calls to an address of the other side need `programs`, and agents with which people talk need `chat`.
 
 ## Switch one on
 

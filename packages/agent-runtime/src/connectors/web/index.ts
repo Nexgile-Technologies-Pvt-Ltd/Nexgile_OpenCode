@@ -2,5 +2,5 @@
 export { browserInBox, type BrowserBoxes } from './box-browser.ts'
 export type { Browsed, BrowseAsked, BrowserStep, Control, WebBrowser } from './browser.ts'
 export { createWebConnector, type WebConnectorOptions } from './connector.ts'
-export { type SearchName, SEARCHES, USUAL_PLACE, USUALLY_HIDDEN, type WebSettings, WebSettingsSchema, webSettingsProblem } from './settings.ts'
+export { filesOfMirror, type Mirror, type SearchName, SEARCHES, USUAL_PLACE, USUALLY_HIDDEN, type WebSettings, WebSettingsSchema, webSettingsProblem } from './settings.ts'
 export { type AllowedSites, allowedSites } from './sites.ts'

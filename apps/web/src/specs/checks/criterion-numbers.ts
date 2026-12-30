@@ -12,6 +12,9 @@
  * - **Two lists put together have each number once.** A criterion that comes under another list's gets a new number when
  *   one above it has the same: its number named two criteria before.
  *
+ * - **On the page of a feature a list of bullets that somebody begins there becomes a numbered one** (DPH-1, with
+ *   `specs.full_depth`): a criterion has a number, and the list is where it comes from.
+ *
  * Only what this person changes here is numbered: what comes from others, and undo, arrive through co-editing with their
  * numbers. Criteria that are written with their ID first (`2.3 WHEN …`) are named by that ID, and are left alone. Other
  * numbered lists count as in any text.
@@ -27,6 +30,7 @@ import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/p
 import { Mapping } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
+import { isWholeCriteriaHeading } from '@nexgile/spec-model/requirement-form'
 import { listNumbers, requirementIdOfHeading, writtenItemOf } from './ears-insert'
 
 interface CriterionItem {
@@ -57,6 +61,17 @@ function readHeading(node: ProseMirrorNode): Heading {
     headings.set(node, heading)
   }
   return heading
+}
+
+/** **Acceptance Criteria:** as a line in bold, or with its colon, in the place of the heading. */
+function isCriteriaLabel(block: ProseMirrorNode): boolean {
+  if (block.type.name !== N.paragraph || block.childCount === 0 || !isWholeCriteriaHeading(block.textContent)) return false
+  if (block.textContent.trim().endsWith(':')) return true
+  let isBold = true
+  block.forEach((child) => {
+    isBold &&= child.marks.some((mark) => mark.type.name === N.bold)
+  })
+  return isBold
 }
 
 /** Whether an item of the list is written with its ID first; it depends on the requirement that the list is under. */
@@ -100,6 +115,10 @@ function readCriteria(doc: ProseMirrorNode): CriterionItem[][] {
         items = null
         written = false
       }
+      return
+    }
+    if (requirementId !== null && isCriteriaLabel(block)) {
+      inCriteria = true
       return
     }
     if (!inCriteria || requirementId === null || block.type.name !== N.orderedList || written) return
@@ -201,7 +220,36 @@ const numbersKey = new PluginKey<DecorationSet>('specCriterionNumbers')
 /** Whether co-editing brought `tr`: another person's change, an undo, or the document as it was read. */
 const fromElsewhere = (tr: Transaction) => tr.getMeta(ySyncPluginKey) !== undefined
 
-export function criterionNumbersPlugin(): Plugin<DecorationSet> {
+/**
+ * The list of bullets that somebody begins under a criteria heading, as a numbered list. Only one that begins there: its first
+ * item is still empty, and there was none before. True when something was to change.
+ */
+export function numberNewBullets(tr: Transaction, before: ProseMirrorNode): boolean {
+  let inCriteria = false
+  let hasList = false
+  let at: number | null = null
+  tr.doc.forEach((block, pos) => {
+    if (block.type.name === N.heading) {
+      inCriteria = readHeading(block).isCriteria
+      hasList = false
+    } else if (isCriteriaLabel(block)) {
+      inCriteria = true
+      hasList = false
+    } else if (block.type.name === N.orderedList) hasList = true
+    else if (block.type.name === N.bulletList) {
+      if (inCriteria && !hasList && block.childCount === 1 && !hasText(block)) at = pos
+      hasList = true
+    }
+  })
+  if (at === null) return false
+  const same = at < before.content.size ? before.nodeAt(at) : null
+  if (same?.type.name === N.bulletList) return false
+  tr.setNodeMarkup(at, tr.doc.type.schema.nodes[N.orderedList], { start: 1 })
+  return true
+}
+
+/** `numbersBullets`: a list of bullets under a criteria heading becomes a numbered one (asked at each edit). */
+export function criterionNumbersPlugin(numbersBullets: () => boolean = () => false): Plugin<DecorationSet> {
   return new Plugin<DecorationSet>({
     key: numbersKey,
     state: {
@@ -216,7 +264,8 @@ export function criterionNumbersPlugin(): Plugin<DecorationSet> {
       const mapping = new Mapping()
       for (const tr of transactions) mapping.appendMapping(tr.mapping)
       const tr = after.tr
-      return numberCriteria(tr, before.doc, mapping) ? tr : null
+      const isNumbered = numbersBullets() && numberNewBullets(tr, before.doc)
+      return numberCriteria(tr, before.doc, mapping) || isNumbered ? tr : null
     },
   })
 }

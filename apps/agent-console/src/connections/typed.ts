@@ -13,8 +13,10 @@ export interface Typed {
   endsOn: string
   /** For so many days the one of before goes on. */
   goesOn: '0' | '1' | '7' | '30'
+  /** The secret of the area that it uses in place of one of its own. Null: its own. */
+  shared: string | null
 }
-const NOTHING: Typed = { given: {}, isReplacing: false, endsOn: '', goesOn: '1' }
+const NOTHING: Typed = { given: {}, isReplacing: false, endsOn: '', goesOn: '1', shared: null }
 
 /** By the form in which it was typed. The page has a new one of these for each connection that somebody opens. */
 export type TypedNow = Map<string, Typed>

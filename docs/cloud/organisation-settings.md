@@ -15,7 +15,7 @@ a wide screen the pages are listed on the left; on a phone, pick one from the li
 |---|---|
 | Organisation | Setup, General, Data |
 | People | Members, Guests, Single sign-on |
-| Code and agents | Workspaces, Git, AI, Automations |
+| Code and agents | Workspaces, Git, AI, Automations, New parts of Studio, Design of emails |
 | Documents | Knowledge, Connections, Files nobody can read |
 | Security | Secrets, Network access, API tokens, Audit log |
 | Usage | Usage and plan, Billing, Activity |
@@ -36,6 +36,8 @@ A group without a page that your role can see is not shown.
 | Git | install, remove, refresh | as owner | read only | read only |
 | AI | shared AI connections, the rules for AI | as owner | read only | read only |
 | Automations | pause and resume every automation | as owner | read only | read only |
+| New parts of Studio | turn on what is open, turn it off, ask for the rest | as owner | read only | read only |
+| Design of emails | make, change, take into use, delete; the pages that may stand in front | as owner | read only | read only |
 | Knowledge | the organisation's knowledge files and the rules for files | as owner | read only | read only |
 | Connections | the document systems knowledge is read from | as owner | not shown | not shown |
 | Files nobody can read | the copies whose readers are not known, with the reason | as owner | not shown | not shown |
@@ -380,3 +382,11 @@ organisation's own changes, and threads and tasks that finished or failed in wor
 **Pause all automations** stops every automation of the organisation: new runs are skipped, and those that are queued or running
 are cancelled within a minute. Each project's Automations page says that they are paused. **Resume** lets them run again. Every
 member sees whether they run ([automations](../specs/automations.md)).
+
+## New parts of Studio
+
+The 17 groups of what is new in Studio, each with what people get, what it needs and how it was tried. Nexgile opens a group for an
+organisation. An owner or an admin turns it on and off, each time with a reason, and asks for a group that is not open yet.
+Everybody else sees what is on. Turning a group off deletes nothing, and the window says before what stops and which rules hold all
+the same. The page is in the menu only where Studio is on
+([New parts](../agents/new-parts.md#new-parts-of-an-organisation)).

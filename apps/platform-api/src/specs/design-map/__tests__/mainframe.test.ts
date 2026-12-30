@@ -183,7 +183,7 @@ describe('Java that came without its build file', () => {
   const at = 'java/src/main/java/life/harbour/portal'
   test('a class that answers requests, or the folder of a web application, shows that it runs', () => {
     expect(find({ [`${at}/ClaimController.java`]: '', [`${at}/claims/Rules.java`]: '' })).toEqual([
-      { name: 'Portal', key: 'portal', kind: 'service', line: null, code: [{ repository: 'acme/policies', path: 'java' }], uses: [], seenIn: [`acme/policies//${at}/ClaimController.java`] },
+      { name: 'Portal', called: 'portal', key: 'portal', kind: 'service', line: null, code: [{ repository: 'acme/policies', path: 'java' }], uses: [], seenIn: [`acme/policies//${at}/ClaimController.java`] },
     ])
     expect(said(find({ 'shop/WebContent/WEB-INF/web.xml': '', 'shop/src/Cart.java': '' }))).toEqual(['application Shop'])
     expect(said(find({ 'src/main/java/com/acme/api/OrderResource.java': '' }, 'acme/orders'))).toEqual(['service Acme'])

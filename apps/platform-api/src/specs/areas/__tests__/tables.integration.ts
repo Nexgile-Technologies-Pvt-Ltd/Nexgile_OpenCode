@@ -35,6 +35,7 @@ const WITHOUT: Record<string, string> = {
   meeting_choices: 'the same: which of their meetings a person lets into a project',
   org_word_templates: 'the organisation\'s Word template',
   published_page_edits: 'ids and sums of changes on published pages (SRC-18): written and read by the job that publishes, and counted together with `published_pages`, which has the filter',
+  requirement_case_lists: 'the cases that every requirement of the project goes through (DPH-3), which each page of theirs shows; no word of a document',
   relay_orders: 'encrypted orders to a relay and their answers (SRC-10): read by the relay and by the job that waits; its Admins see how many wait',
   shared_requirement_versions: 'published for every project of the organisation (SGN-6); the lists of the publishing project are no route in AREA_ROUTES',
   shared_requirements: 'the same: whether a place of use is one to decide does not depend on who reads it',
@@ -52,6 +53,7 @@ const WITHOUT: Record<string, string> = {
   studio_improvements: 'the same: a change for it that a Runtime tries (QUA-5)',
   studio_improve_decisions: 'the same: what people said to these changes (QUA-5)',
   studio_try_pins: 'answers of its tries that somebody keeps for the next ones (FLW-10): the same, and one that is somebody\'s own is told to them alone (studio/tries/pins.ts)',
+  studio_branches: 'the same: what a branch of it is called after, and what may be done with it (BLD-8)',
   studio_answer_marks: 'the same: whether an answer of its tries was right (DAT-6)',
   studio_versions: 'the same',
   studio_class_cases: 'the same: a case of a step whose right class people say (FLW-6)',
@@ -75,6 +77,7 @@ const WITHOUT: Record<string, string> = {
   studio_text_uses: 'the same',
   studio_text_shares: 'the same',
   studio_registry_notes: 'the same',
+  workspace_line: 'which work waits for a workspace or runs in one, by ids (TIM-4): the line shows the name of a project only to whoever may open it (modules/runners/line/)',
   spec_work_item_statuses: 'the names of the project\'s statuses, which every item of theirs has',
 }
 
@@ -163,6 +166,7 @@ const AS_OWNER: Record<string, string> = {
   studio_given_writers: 'the ids of members of the own organisation who wrote in a version that was given: for who may approve what they take',
   studio_given_origin: 'what became of a project from which the own organisation has a copy: its title, its maker, and why it is gone',
   studio_given_uses: 'how many projects of other organisations began with an own one: only the number',
+  studio_main_project: 'to which project of the own organisation a branch belongs, by its id (BLD-8)',
   studio_project_grant: 'the decision for one project with whether it stands in a unit, for the check before each request (ORG-3)',
   studio_releases_shut: 'the digests and names of packages of which only projects have a release that are shut to the reader: what a Runtime says of them is left out',
   org_unit_rights: 'the decision itself: which units of an organisation a person sees, and what they may do there, by id (ORG-3)',
@@ -173,6 +177,7 @@ const AS_OWNER: Record<string, string> = {
   my_setup_handovers: 'the steps of a setup handed to the signed-in person, with the name of the organisation: it reads nothing of a project',
   // Studio, which has no parts
   studio_trials_open: 'how many trials there are in the whole installation: a number',
+  studio_hosted_open: 'how many hosted Runtimes there are in a region of the installation: a number',
   studio_test_runtime: 'the one Runtime of ours, the same row for every organisation: it names no project, document or person',
 }
 

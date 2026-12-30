@@ -38,10 +38,17 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   answerQuestions: 'web.titles.answerQuestions',
   // Only sends the tab on, or says that it cannot: RunLinkPage
   runLink: null,
+  // The list, or the connection that is open: TriesPage
+  connectionTries: null,
+  connectionTry: null,
   // The same: TryLinkPage
   tryLink: null,
+  // The same: ReadyProjectRedirect
+  readyProject: null,
   // The list or the project that is open: GivenProjectsPage
   givenProjects: null,
+  // HostedRuntimesPage
+  hostedRuntimes: null,
   // The tab's name: AccountLayout
   account: null,
   accountTab: null,

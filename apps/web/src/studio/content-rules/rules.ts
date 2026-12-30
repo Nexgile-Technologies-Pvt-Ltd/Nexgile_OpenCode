@@ -6,8 +6,9 @@ import {
   type AwayRule, CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, type ContentPlace, type ContentRule, type ContentShape, type FoundRule, HARM_AT_FIRST, HARM_LEVELS, harmIn, type HarmLevels, type HarmRule, type HarmSetting, isSameHarm,
   looksForAnyHarm, NO_HARM_PLACES, PERSONAL_SHAPES, writtenSays,
 } from '@nexgile/agent-spec/content'
-import { findLawSet, isSameWritten, type LawSetId, type SetAnswer, type SetInUse, type SetLawyer, type ShownOwnRule, type ShownRules, type SourcesRule, sourcesRuleOf, switchedOff, switchedOn, type WrittenRules } from '@nexgile/agent-spec/content-rules'
+import { allowsMemoryService, findLawSet, isSameWritten, KNOWN_MEMORY_SERVICES, type LawSetId, type SetAnswer, type SetInUse, type SetLawyer, type ShownOwnRule, type ShownRules, type SourcesRule, sourcesRuleOf, switchedOff, switchedOn, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import type { StudioContentRulesAt } from '@nexgile/platform-client'
+import type { FitChange, FitRules } from './fit-rules'
 
 /** The own rules of the organisation, and beside them the ready sets that are on (SAF-8). */
 export type Rules = ShownRules & Pick<WrittenRules, 'sets'>
@@ -28,9 +29,9 @@ const said = <T extends object>(fields: T): T => Object.fromEntries(Object.entri
 
 /** Whatever says nothing any more is left out, so that a version never holds an empty list. */
 export function withContent(rules: Rules, change: Partial<Content>): Rules {
-  const { harm, sources, ...others } = { ...rules.content, ...change }
-  // an empty `harm` says something: somebody looks for self-harm. So does an empty `sources`: the usual share, and a person
-  return said({ ...rules, content: { ...said(others), ...(harm !== undefined && harm !== null && { harm }), ...(sources && { sources }) } })
+  const { harm, sources, sense, ...others } = { ...rules.content, ...change }
+  // an empty `harm` says something: somebody looks for self-harm. So does an empty `sources`: the usual share, and a person. And an empty `sense`: the usual rule about texts without any
+  return said({ ...rules, content: { ...said(others), ...(harm !== undefined && harm !== null && { harm }), ...(sources && { sources }), ...(sense && { sense }) } })
 }
 
 // ── kinds of data ────────────────────────────────────────────────────────────
@@ -107,6 +108,14 @@ export const sourcesOf = ({ content }: Rules): SourcesRule | null => (content?.s
 /** Both parts are written, so that a version says what somebody has seen when they chose. Null: it says nothing any more. */
 export const withSources = (change: Partial<SourcesRule> | null): Change => (rules) => withContent(rules, { sources: change === null ? undefined : { ...(sourcesOf(rules) ?? sourcesRuleOf({})), ...change } })
 
+// ── only these topics, and texts without sense ───────────────────────────────
+
+export const fitRulesOf = ({ content }: Rules): FitRules => ({ onlyTopics: (content?.onlyTopics ?? null) as FitRules['onlyTopics'], sense: (content?.sense ?? null) as FitRules['sense'] })
+export const withFit = (change: FitChange): Change => (rules) => {
+  const { onlyTopics, sense } = change(fitRulesOf(rules))
+  return withContent(rules, { onlyTopics: (onlyTopics ?? undefined) as Content['onlyTopics'], sense: (sense ?? undefined) as Content['sense'] })
+}
+
 // ── checks outside ───────────────────────────────────────────────────────────
 
 /** The services of clouds, in the order in which the page names them. Each is asked by its kind, whatever a Runtime calls it. */
@@ -173,6 +182,27 @@ export const differenceOf = (was: readonly string[], is: readonly string[]): { a
 export const withModels = (change: { names: { added: string[]; gone: string[] }; labels: { added: string[]; gone: string[] } }): Change => (rules) =>
   said({ ...rules, models: said({ names: withWords(rules.models?.names, change.names), labels: withWords(rules.models?.labels, change.labels) }) })
 
+// ── where agents remember ────────────────────────────────────────────────────
+
+/** `areas`: nothing is said. `nowhere`: only in the database of the Runtime. */
+export type MemoryChoice = 'areas' | 'nowhere' | 'some'
+export const memoryChoiceOf = ({ memory }: Rules): MemoryChoice => (!memory ? 'areas' : memory.services.length === 0 ? 'nowhere' : 'some')
+/** Those that this page knows, and those that somebody has written elsewhere. */
+export const memoryServicesOf = ({ memory }: Rules): Array<{ id: string; isAllowed: boolean }> =>
+  [...new Set([...Object.keys(KNOWN_MEMORY_SERVICES), ...(memory?.services ?? [])])].map((id) => ({ id, isAllowed: allowsMemoryService(memory, id) }))
+
+/** `some` begins with all that there are, and the person takes away what is not wanted. */
+export const withMemory = (choice: MemoryChoice): Change => (rules) => {
+  const { memory: _, ...others } = rules
+  if (choice === memoryChoiceOf(rules)) return rules
+  return choice === 'areas' ? others : { ...others, memory: { services: choice === 'nowhere' ? [] : Object.keys(KNOWN_MEMORY_SERVICES) } }
+}
+/** Without the last one it is nowhere. Where somebody else has left it to the areas meanwhile, taking one away allows the others. */
+export const withMemoryService = (id: string, isAllowed: boolean): Change => (rules) => {
+  const services = memoryServicesOf(rules).filter((one) => (one.id === id ? isAllowed : one.isAllowed)).map((one) => one.id)
+  return { ...rules, memory: { services } }
+}
+
 // ── ready sets for laws ──────────────────────────────────────────────────────
 
 /** Switching a set on again takes in what a newer edition of it adds. Its answers stay. */
@@ -184,7 +214,7 @@ const inSet = (id: LawSetId, change: (set: SetInUse) => SetInUse): Change => (ru
   return set ? { ...rules, sets: { ...rules.sets, [id]: change(set) } } : rules
 }
 /** Null: the answer goes. The server writes down who answered, and when. */
-export const withAnswer = (id: LawSetId, rule: string, answer: Pick<SetAnswer, 'says' | 'words'> | null): Change => inSet(id, ({ answers, ...set }) => {
+export const withAnswer = (id: LawSetId, rule: string, answer: Pick<SetAnswer, 'says' | 'words' | 'on' | 'value'> | null): Change => inSet(id, ({ answers, ...set }) => {
   const { [rule]: _, ...others } = answers ?? {}
   const next = answer ? { ...others, [rule]: answer } : others
   return { ...set, ...(Object.keys(next).length > 0 && { answers: next }) }

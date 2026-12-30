@@ -5,12 +5,14 @@
 import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { asAsked, innerName, inputFileName, isSameInput, named, ordered, ownValues, RecordingSchema, stepName, tapeLines, withNamesOfFiles, type AskedOfModel, type GivenFile, type OwnValues, type RecordedCall, type RecordedRun, type Recording, type TapeLine } from '@nexgile/agent-spec/recording'
-import { AT_WORK, type CameAlong, type JsonObject, type ModelClient, type ModelRequest, type ToolConnector, type ToolOutcome } from '@nexgile/agent-runtime/contracts'
+import type { TopicsByMeaning } from '@nexgile/agent-runtime/agent-step'
+import { AT_WORK, type CameAlong, type DurableEngine, type JsonObject, type ModelAnswer, type ModelClient, type ModelRequest, type ToolConnector, type ToolOutcome } from '@nexgile/agent-runtime/contracts'
 import { stepAtWork } from '@nexgile/agent-runtime/engine'
 import { type Files, filesStandingIn } from '@nexgile/agent-runtime/files'
 import type { AroundCalls, PeopleAccess } from '@nexgile/agent-runtime/gateway'
 import type { FunctionResult, Functions, InnerRuns } from '@nexgile/agent-runtime/interpreter'
 import type { KeptRefusal, KeptValues } from '@nexgile/agent-runtime/kept-values'
+import { type BaseDesk, baseSignal, type DoneInBase, type LookedUp, NotKept, type PlaceOfStep } from '@nexgile/agent-runtime/knowledge-bases'
 import { inputDigest } from '@nexgile/agent-runtime/ledger'
 import type { PostgresQuestions } from '@nexgile/agent-runtime/people'
 import { innerRunId } from '@nexgile/agent-runtime/runs'
@@ -62,6 +64,13 @@ export const stepOf = (key: string): string => /^@?[^/@]+(?:\/\d+)*(?:\/back-\d+
 
 /** What the Runtime itself writes into a text for a model, and what is another one in each run: the border around data, which has a digest of it, and where a long answer is kept. */
 const DRAWN = /<\/?data-[0-9a-f]{16}\b|\b(?:observation|receipt|attempt) [0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g
+
+/** How long the vendor took is of that moment. A replay asks no vendor, so nobody measures it there. */
+function withoutTimes({ measured: _, left, ...answer }: ModelAnswer): ModelAnswer {
+  if (!left) return answer
+  const { measured: _ofLeft, ...rest } = left
+  return { ...answer, left: rest }
+}
 
 const askedOf = ({ role, instructions, messages, tools }: ModelRequest, own: OwnValues): AskedOfModel => {
   const digest = (value: unknown): string => inputDigest(ordered(asAsked(value, own)).replaceAll(DRAWN, '')).slice(0, 16)
@@ -207,6 +216,12 @@ export class Tape {
     const { player } = this
     return {
       ...(client.takesPictures && { takesPictures: (request) => client.takesPictures!(request) }),
+      ...(client.hasModel && {
+        hasModel: async ({ role, ...of }) => {
+          const { has } = await this.through(of.areaId, role, { does: 'has_model' }, {}, async () => ({ has: await client.hasModel!({ role, ...of }) }), () => ({ has: true }))
+          return has
+        },
+      }),
       ...(client.levelsFor && { levelsFor: (request) => client.levelsFor!(request) }),
       highestCost: async (request) => {
         const place = await this.place(request.areaId)
@@ -223,7 +238,9 @@ export class Tape {
         const asked = askedOf(request, place.own)
         if (player) return player.askModel(place, asked, JSON.stringify([request.instructions, request.messages]))
         const answer = await client.call(request, signal, watch)
-        this.keep(place, { kind: 'model', asked, answer })
+        // a replay is not broken off at the same moment
+        if (answer.kind === 'failed' && answer.code === 'canceled') return answer
+        this.keep(place, { kind: 'model', asked, answer: withoutTimes(answer) })
         return answer
       },
     }
@@ -272,6 +289,28 @@ export class Tape {
     }
   }
 
+  /** The settings of an area and its search are others in a replay. `without`: what holds when nobody asked then, and the next call says that it is another one. */
+  private async through<T extends object>(areaId: string, connection: string, operation: JsonObject, input: JsonObject, ask: () => Promise<T>, without: () => T): Promise<T> {
+    const place = await this.place(areaId)
+    if (!place) return ask()
+    const asked = asAsked({ connection, operation, input }, place.own)
+    if (this.player) {
+      const said = this.player.askKept<T>(place, asked, JSON.stringify(input))
+      return 'refused' in said ? without() : said
+    }
+    const answer = await ask()
+    this.keep(place, { kind: 'kept', asked, answer })
+    return answer
+  }
+
+  /** Who says without a model to which topics a text belongs (GRD-5). */
+  topics(topics: TopicsByMeaning): TopicsByMeaning {
+    return {
+      has: async (areaId) => (await this.through(areaId, 'topics', { does: 'has' }, {}, async () => ({ has: await topics.has(areaId) }), () => ({ has: false }))).has,
+      judge: (of, list, before, text, signal) => this.through(of.areaId, 'topics', { does: 'judge' }, { text: inputDigest(JSON.stringify([list, before, text])) }, () => topics.judge(of, list, before, text, signal), () => ({ problem: 'no_vector' as const })),
+    }
+  }
+
   /** What earlier runs have kept is from outside of this one, and what other runs change at the same time too. */
   kept(kept: KeptValues): KeptValues {
     const { player } = this
@@ -288,6 +327,46 @@ export class Tape {
       find: (place, values) => through(place.scope.areaId, place.workflow, { does: 'find' }, Object.fromEntries(values.map(({ name, key }) => [name, key])), () => kept.find(place, values)),
       change: (place, one, deed) =>
         through(place.scope.areaId, place.workflow, { does: deed.way, name: one.name }, { key: one.key, value: deed.value, ...(deed.onlyIf !== undefined && { only_if: deed.onlyIf }) }, () => kept.change(place, one, deed)),
+    }
+  }
+
+  /**
+   * What steps do with knowledge bases (KNW-10): the bases of the replay are empty, and nobody reads or approves anything in them. So a run hears
+   * what it heard then, also that its documents answer now.
+   */
+  bases(bases: BaseDesk, engine: Pick<DurableEngine, 'signal'>): BaseDesk {
+    const { player } = this
+    const through = async <T extends object>({ scope: { areaId } }: PlaceOfStep, base: string, does: string, input: JsonObject, ask: () => Promise<T>, isWhole: (answer: T) => boolean = () => true): Promise<T> => {
+      const place = await this.place(areaId)
+      if (!place) return ask()
+      const asked = asAsked({ connection: base, operation: { does }, input }, place.own)
+      if (player) {
+        const said = player.askKept<T>(place, asked, JSON.stringify(input))
+        if ('refused' in said) throw new NotKept(said.refused, said.says)
+        return said
+      }
+      try {
+        const answer = await ask()
+        if (isWhole(answer)) this.keep(place, { kind: 'kept', asked, answer })
+        return answer
+      } catch (error) {
+        // what goes better a little later is asked once more
+        if (error instanceof NotKept && !error.again) this.keep(place, { kind: 'kept', asked, answer: { refused: error.code, says: error.message } })
+        throw error
+      }
+    }
+    return {
+      isForTests: (areaId, base) => bases.isForTests(areaId, base),
+      addressOf: (place) => bases.addressOf(place),
+      look: async (place, base, keys) => (await through<{ found: LookedUp[] }>(place, base.base, 'look', { step: place.step, keys: [...keys] }, async () => ({ found: await bases.look(place, base, keys) }))).found,
+      change: async (place, base, deed) => {
+        const put = deed.put.map(({ key, title, fields, readers, content }) => ({ key, title, fields, readers, content: inputDigest('text' in content ? content.text : content.digest) }))
+        const done = await through<DoneInBase>(place, base.base, 'change', JSON.parse(JSON.stringify({ step: place.step, put, remove: deed.remove, waits: deed.waits })) as JsonObject, () => bases.change(place, base, deed))
+        if (player && deed.waits && done.result === null) await engine.signal({ runId: place.scope.runId, name: baseSignal(place.step), signalId: `${baseSignal(place.step)}:replay`, value: null })
+        return done
+      },
+      whatBecame: async (place) => (await through<{ became: DoneInBase | null }>(place, place.id, 'what_became', { step: place.step }, async () => ({ became: await bases.whatBecame(place) }), ({ became }) => became !== null && became.result !== null)).became,
+      forget: async (place) => (player ? undefined : bases.forget(place)),
     }
   }
 

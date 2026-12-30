@@ -1,12 +1,19 @@
-/** The filters that a person keeps, and those that others share with the area. A view keeps what is asked for, never the runs: everybody finds their own with it. */
-import { useEffect, useId, useRef, useState } from 'react'
+/**
+ * The filters that a person keeps, and those that others share with the area. A view keeps what is asked for and how the table is arranged, never the runs:
+ * everybody finds their own with it. Beside that, what the filter finds can be saved as a file.
+ */
+import { type MouseEvent, useEffect, useId, useRef, useState } from 'react'
 import { ApiError, type Answer } from '../../api/client.ts'
-import { useAnswer, useConsole, useTexts, type Shown } from '../../state/console.tsx'
+import type { AreaOfMe } from '../../pages/index.ts'
+import { useConsole, useTexts, type Shown } from '../../state/console.tsx'
+import { Button } from '../../ui/Button.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
+import { Menu } from '../../ui/Menu.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
-import { ReasonDialog, type Failure } from '../../ui/ReasonDialog.tsx'
+import { Asking, ReasonDialog, type Failure } from '../../ui/ReasonDialog.tsx'
+import { arrangedBy, isSameLook, type ViewLook } from '../arranged.ts'
 import { type Filter, keptOf } from '../filter.ts'
 import { type Choices, filterWords, isUnchanged } from '../find-words.ts'
 
@@ -15,24 +22,34 @@ type Views = Shown<Answer<'run_views.list'>>
 
 const LONGEST = 100
 
+/** How the table is arranged now, as a view and a file take it. */
+export type LookNow = Omit<ViewLook, 'hidden' | 'columns'> & { columns: NonNullable<ViewLook['columns']> }
+
 export interface RunViewsProps {
-  area: string
+  area: AreaOfMe
   views: Views
   /** The one that the filter came from, as the address has it. */
   chosen: View | undefined
+  /** The table is arranged in another way than the chosen one says. */
+  isChanged: boolean
   filter: Filter
+  look: LookNow
   choices: Choices | undefined
   timeZone: string
-  onView(filter: Filter, view: string): void
+  /** `look`: how the view arranges the table. Without it, the table stays as it is. */
+  onView(filter: Filter, view: string, look?: ViewLook | null): void
+  /** What the filter finds is wanted as a file. */
+  onFile(format: 'csv' | 'jsonl'): void
 }
 
-export function RunViews({ area, views, chosen, filter, choices, timeZone, onView }: RunViewsProps) {
+export function RunViews({ area, views, chosen, isChanged: isArranged, filter, look, choices, timeZone, onView, onFile }: RunViewsProps) {
   const texts = useTexts()
   const { t } = texts
+  const [isKeeping, setKeeping] = useState(false)
   const all = views.data?.views ?? []
   const [own, others] = [all.filter(({ owner }) => owner.isMe), all.filter(({ owner }) => !owner.isMe)]
-  const isChanged = chosen !== undefined && !isUnchanged(chosen, filter)
-  const shared = { area, views, filter, words: filterWords(texts, { ...filter, search: undefined }, choices, timeZone), onView }
+  const isChanged = chosen !== undefined && (isArranged || !isUnchanged(chosen, filter))
+  const shared = { area: area.id, views, filter, words: filterWords(texts, { ...filter, search: undefined }, choices, timeZone), onView }
   const option = (view: View) => (
     <option key={view.id} value={view.id}>
       {visible(view.name)}
@@ -40,20 +57,37 @@ export function RunViews({ area, views, chosen, filter, choices, timeZone, onVie
       {!view.owner.isMe && ` (${visible(view.owner.name)})`}
     </option>
   )
+  /** From the menu, which closes: the focus stands on its button, and comes back to it when what it opens is closed. */
+  const save = (what: 'view' | 'csv' | 'jsonl', close: () => void) => ({ currentTarget }: MouseEvent<HTMLElement>): void => {
+    close()
+    currentTarget.closest('details')?.querySelector('summary')?.focus()
+    if (what === 'view') setKeeping(true)
+    else onFile(what)
+  }
   return (
     <>
       <select
         aria-label={t('runs.views')} value={chosen?.id ?? ''} className={`${FIELD} min-w-44 max-sm:flex-1 sm:w-56`}
         onChange={({ target: { value } }) => {
           const view = all.find(({ id }) => id === value)
-          onView(view ? (view.filter as Filter) : filter, view?.id ?? '')
+          if (view) onView(view.filter as Filter, view.id, view.look)
+          else onView(filter, '')
         }}
       >
         <option value="">{t(all.length === 0 ? 'runs.views.none' : 'runs.views.choose')}</option>
         {own.length > 0 && <optgroup label={t('runs.views.own')}>{own.map(option)}</optgroup>}
         {others.length > 0 && <optgroup label={t('runs.views.shared')}>{others.map(option)}</optgroup>}
       </select>
-      <KeepView {...shared} chosen={isChanged && chosen.mayChange ? chosen : undefined} />
+      <Menu label={t('runs.views.save')} hasArrow className="w-72">
+        {(close) =>
+          (['view', 'csv', 'jsonl'] as const).map((what) => (
+            <Button key={what} aria-haspopup={what === 'view' ? 'dialog' : undefined} className="justify-start border-transparent text-start" onClick={save(what, close)}>
+              {t(`runs.views.save.${what}`)}
+            </Button>
+          ))
+        }
+      </Menu>
+      {isKeeping && <KeepView {...shared} look={look} chosen={isChanged && chosen.mayChange ? chosen : undefined} close={() => setKeeping(false)} />}
       {chosen?.mayChange && (
         <>
           <EditView key={chosen.id} {...shared} chosen={chosen} />
@@ -70,7 +104,7 @@ interface DialogProps {
   filter: Filter
   /** What it asks for, in a line. */
   words: string
-  onView(filter: Filter, view: string): void
+  onView: RunViewsProps['onView']
 }
 
 /** What the Runtime says no to, in the words of the page. */
@@ -118,16 +152,16 @@ function Fields({ written, isMissing, onWrite }: { written: Written; isMissing: 
   )
 }
 
-/** Keeps the filter as a new view, or in the one that it came from. */
-function KeepView({ area, views, filter, words, onView, chosen }: DialogProps & { chosen: View | undefined }) {
+/** Keeps the filter and the table as a new view, or in the one that they came from. */
+function KeepView({ area, views, filter, words, onView, look, chosen, close }: DialogProps & { look: LookNow; chosen: View | undefined; close(): void }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const [written, setWritten] = useState<Written>({ name: '', isShared: false })
-  const [isNew, setNew] = useState(true)
-  const [isMissing, setMissing] = useState(false)
   /** As the person has seen it. What somebody else makes of it while the dialog is open, the Runtime has to notice. */
-  const [seen, setSeen] = useState<View>()
-  const kept = useRef({ id: '', name: '' })
+  const [seen] = useState(chosen)
+  const [isNew, setNew] = useState(seen === undefined)
+  const [isMissing, setMissing] = useState(false)
+  const kept = useRef({ id: '', name: '', look: { ...look, hidden: 0 } })
   const before = useRef<ReadonlySet<string>>(new Set())
   const change = isNew ? undefined : seen
   const name = change?.name ?? written.name.trim()
@@ -135,25 +169,19 @@ function KeepView({ area, views, filter, words, onView, chosen }: DialogProps & 
     before.current = new Set(views.data?.views.map(({ id }) => id))
     const params = { area }
     const { id } = change
-      ? await client('run_views.change', { params: { ...params, view: change.id }, body: { version: change.version, name: change.name, isShared: change.isShared, filter: keptOf(filter) } })
-      : await client('run_views.add', { params, body: { name, isShared: written.isShared, filter: keptOf(filter) } })
-    kept.current = { id, name }
+      ? await client('run_views.change', { params: { ...params, view: change.id }, body: { version: change.version, name: change.name, isShared: change.isShared, filter: keptOf(filter), look } })
+      : await client('run_views.add', { params, body: { name, isShared: written.isShared, filter: keptOf(filter), look } })
+    kept.current = { id, name, look: { ...look, hidden: 0 } }
   }
   /** After an answer that got lost, the list says it. */
   const hasArrived = (): boolean => {
-    const found = views.data?.views.find((one) => one.owner.isMe && (change ? one.id === change.id && one.version > change.version && isUnchanged(one, filter) : one.name === name && !before.current.has(one.id)))
-    if (found) kept.current = { id: found.id, name }
+    const found = views.data?.views.find((one) => one.owner.isMe && (change ? one.id === change.id && one.version > change.version && isUnchanged(one, filter) && isSameLook(one.look, arrangedBy(kept.current.look)) : one.name === name && !before.current.has(one.id)))
+    if (found) kept.current = { ...kept.current, id: found.id, name }
     return found !== undefined
   }
   return (
-    <ReasonDialog
-      label={t('runs.views.keep')} title={t('runs.views.keep')} confirm={t('runs.views.keep.now')} confirmLook="main" reasonLabel={null}
-      onOpen={() => {
-        setSeen(chosen)
-        setNew(chosen === undefined)
-        setWritten({ name: '', isShared: false })
-        setMissing(false)
-      }}
+    <Asking
+      look="main" title={t('runs.views.keep')} confirm={t('runs.views.keep.now')} reasonLabel={null} close={close}
       isReady={() => {
         setMissing(name === '')
         return name !== ''
@@ -162,10 +190,11 @@ function KeepView({ area, views, filter, words, onView, chosen }: DialogProps & 
       said={() => t('runs.views.kept', { name: kept.current.name })}
       onDone={() => {
         void views.refresh()
-        onView(filter, kept.current.id)
+        onView(filter, kept.current.id, kept.current.look)
       }}
     >
       <p className="text-label break-words text-secondary">{words}</p>
+      <p className="text-label text-secondary">{t('runs.views.keep.look')}</p>
       {filter.search !== undefined && <Notice>{t('runs.views.noSearch', { search: visible(filter.search) })}</Notice>}
       {seen && (
         <fieldset className="text-label">
@@ -179,7 +208,7 @@ function KeepView({ area, views, filter, words, onView, chosen }: DialogProps & 
         </fieldset>
       )}
       {isNew && <Fields written={written} isMissing={isMissing && name === ''} onWrite={(more) => setWritten({ ...written, ...more })} />}
-    </ReasonDialog>
+    </Asking>
   )
 }
 

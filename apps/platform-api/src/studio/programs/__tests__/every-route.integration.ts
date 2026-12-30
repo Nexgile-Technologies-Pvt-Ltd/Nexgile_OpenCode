@@ -4,7 +4,7 @@
  * itself, because the list is the table of routes. Run by `bun run test:platform studio/programs` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { API_TOKEN_SCOPE_NAMES, ROUTES, STUDIO_PEOPLE_ONLY, STUDIO_SCOPES, type AnyRouteDef, type StudioScope } from '@nexgile/platform-client'
+import { API_TOKEN_SCOPE_NAMES, ROUTES, STUDIO_AUDIT_SCOPE, STUDIO_PEOPLE_ONLY, STUDIO_SCOPES, type AnyRouteDef, type StudioScope } from '@nexgile/platform-client'
 import { callWith, mintToken, type MintedToken } from '../../../../test/helpers/api-tokens.ts'
 import { requestFor } from '../../../../test/helpers/isolation.ts'
 import type { Answer, Person } from '../../../../test/helpers/two-orgs.ts'
@@ -15,7 +15,10 @@ import { accessWorld, type AccessWorld } from '../../access/__tests__/access-wor
 setDefaultTimeout(900_000)
 
 const routeOf = (id: string) => (ROUTES as Record<string, AnyRouteDef>)[id]!
-const FOR_PROGRAMS = STUDIO_ROUTE_IDS.filter((id) => routeOf(id).auth === 'session_or_token')
+const isForAudit = (id: string) => routeOf(id).scopes?.[0] === STUDIO_AUDIT_SCOPE
+const FOR_PROGRAMS = STUDIO_ROUTE_IDS.filter((id) => routeOf(id).auth === 'session_or_token' && !isForAudit(id))
+/** What only Owners, Admins and auditors read, with the right of the audit log (GRD-1). */
+const FOR_AUDIT = STUDIO_ROUTE_IDS.filter(isForAudit)
 const FOR_PEOPLE = STUDIO_ROUTE_IDS.filter((id) => routeOf(id).auth === 'session')
 const rightOf = (id: string) => routeOf(id).scopes![0] as StudioScope
 
@@ -28,17 +31,21 @@ const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
     access.get access.open access.find access.add access.change access.remove access.settings access.updateSettings access.shut access.letIn access.people access.person access.personProjects
     groups.list groups.create groups.get groups.find groups.update groups.delete groups.add groups.remove notes.people
     units.create units.sight units.get units.rename units.lookAtMove units.move units.lookAtClose units.close units.people units.find units.addPerson units.changePerson units.removePerson
-    units.rules units.setRules units.placeProject units.placeRuntime units.placeText units.placeEntry`,
+    units.rules units.setRules units.placeProject units.placeRuntime units.placeText units.placeEntry
+    branches.rules`,
   unlock: 'locks.lock locks.unlock tests.updateSet tests.deleteSet tests.decide tests.lock',
   marks: 'judges.mark rounds.judge classes.add classes.mark answers.mark answers.unmark answers.done',
   store: 'store.delete store.withdraw store.bringBack store.decide given.report giving.allow giving.send giving.takeBack',
-  skills: 'skills.decide',
-  runtimes: 'runtimes.create runtimes.rename runtimes.delete runtimes.newCode runtimes.takeBack trial.create trial.wake trial.end trial.enter trial.send',
-  git: 'git.connect git.disconnect git.decide',
+  skills: 'skills.decide skills.decideAll',
+  runtimes: `
+    runtimes.create runtimes.rename runtimes.delete runtimes.newCode runtimes.takeBack trial.create trial.wake trial.end trial.enter trial.send
+    hosted.order hosted.resize hosted.setKey hosted.renewKey hosted.setSignIn hosted.allow hosted.disallow hosted.setDomain hosted.lookAtDomain hosted.useDomain hosted.settings hosted.setSettings hosted.leave hosted.stay hosted.end hosted.export hosted.exportKeys
+    hosted.setTold hosted.tryTold hosted.askHelp hosted.endHelp`,
+  git: 'git.connect git.disconnect git.owners git.make git.decide',
   assistant: `
     assistant.get assistant.start assistant.addDocument assistant.removeDocument assistant.chat assistant.send assistant.events assistant.stop assistant.delete assistant.draft assistant.accept assistant.refuse
     improve.take improve.refuse improve.allow`,
-  settings: 'registry.settings contentRules.file contentRules.save contentRules.goBack contentRules.discard contentRules.ask contentRules.withdraw contentRules.addExample contentRules.changeExample contentRules.deleteExample contentRules.begin',
+  settings: 'registry.settings skills.allow parts.stops parts.turn parts.ask judges.severity contentRules.file contentRules.save contentRules.goBack contentRules.discard contentRules.ask contentRules.withdraw contentRules.addExample contentRules.changeExample contentRules.deleteExample contentRules.begin mailDesigns.create mailDesigns.delete mailDesigns.save mailDesigns.discard mailDesigns.goBack mailDesigns.test mailDesigns.use mailDesigns.statement mailDesigns.sign mailDesigns.withdraw mailDesigns.allowFront mailDesigns.removeFront',
 }
 /** What a program asks for with `studio:release`, and nothing else of Studio. */
 const RELEASE = ['studio.pipeline.release', 'studio.releases.ask', 'studio.releases.signAgain', 'studio.releases.withdraw']
@@ -61,7 +68,11 @@ beforeAll(async () => {
 })
 afterAll(() => s?.close())
 
-const setUp = (id: string): Promise<FixtureSetup> => (ISOLATION_FIXTURES as Record<string, IsolationFixture>)[id]!.setup!(s.c)
+const setUp = async (id: string): Promise<FixtureSetup> => {
+  // the routes `studio.parts.*` find an organisation that has turned a part off: for all others every part is on
+  if (!id.startsWith('studio.parts.') && ((await s.w.t.admin`delete from org_studio_parts where org_id = ${s.A} returning part`) as unknown[]).length > 0) await s.w.deps.flags.refresh()
+  return (ISOLATION_FIXTURES as Record<string, IsolationFixture>)[id]!.setup!(s.c)
+}
 const ask = (id: string, token: MintedToken, input: FixtureRequest): Promise<Answer> => {
   const { method, path, body } = requestFor(routeOf(id), input)
   s.w.clock.now += 1_000
@@ -105,7 +116,8 @@ test('the list: each route of Studio has one right or a reason, and what only pe
   expect(Object.keys(PEOPLE).sort()).toEqual([...STUDIO_PEOPLE_ONLY].sort())
   const named = Object.entries(PEOPLE).flatMap(([why, ids]) => ids.trim().split(/\s+/).map((id) => [`studio.${id}`, why]))
   expect(FOR_PEOPLE.map((id) => [id, routeOf(id).peopleOnly!]).sort()).toEqual(named.sort())
-  expect(FOR_PROGRAMS.length + FOR_PEOPLE.length).toBe(STUDIO_ROUTE_IDS.length)
+  expect(FOR_AUDIT).toEqual(['studio.contentRules.timeReport', 'studio.contentRules.timeFile'])
+  expect(FOR_PROGRAMS.length + FOR_PEOPLE.length + FOR_AUDIT.length).toBe(STUDIO_ROUTE_IDS.length)
   expect(FOR_PROGRAMS.filter((id) => !(STUDIO_SCOPES as readonly string[]).includes(rightOf(id)) || routeOf(id).scopes!.length !== 1)).toEqual([])
   expect(FOR_PROGRAMS.filter((id) => rightOf(id) === 'studio:release')).toEqual(RELEASE)
   // whatever changes something needs more than the right to read. These only look at the text in their body, and keep nothing
@@ -125,6 +137,19 @@ test('the right of the route: with the other two, and with every right outside S
   expect(await notRefused(FOR_PROGRAMS, (id) => tokenOf(eddie, STUDIO_SCOPES.filter((name) => name !== rightOf(id))), scopeMissing)).toEqual([])
 })
 
+test('what auditors read: the right of the audit log opens it for whoever may read that, and no right of Studio does', async () => {
+  const { owner, viewer } = s.c.members.A
+  const missing = () => ({ status: 403, code: 'forbidden', details: { requiredScopes: [STUDIO_AUDIT_SCOPE] } })
+  const without = await tokenOf(owner, API_TOKEN_SCOPE_NAMES.filter((name) => name !== STUDIO_AUDIT_SCOPE))
+  expect(await notRefused(FOR_AUDIT, async () => without, missing)).toEqual([])
+  for (const id of FOR_AUDIT) {
+    const { input } = await setUp(id)
+    expect([id, (await askAs(id, owner, input)).status, (await ask(id, await tokenOf(owner, [STUDIO_AUDIT_SCOPE]), input)).status]).toEqual([id, 200, 200])
+    // a right never gives more than the person has
+    for (const who of [eddie, viewer]) expect([id, (await askAs(id, who, input)).status, (await ask(id, await tokenOf(who, [STUDIO_AUDIT_SCOPE]), input)).status]).toEqual([id, 403, 403])
+  }
+})
+
 /** Requests of the isolation suite that Eddie, a signed-in Editor, is refused too: the program gets his answer. */
 const REFUSED_TO_HIM: Record<string, number> = {
   // the view belongs to somebody else
@@ -141,6 +166,11 @@ const REFUSED_TO_HIM: Record<string, number> = {
   'studio.classes.measure': 404,
   // no repository is connected
   'studio.skills.look': 404,
+  'studio.skills.take': 404,
+  // the skill was written here, and comes from no repository
+  'studio.skills.lookAgain': 409,
+  'studio.skills.newer': 409,
+  'studio.skills.takeNewer': 409,
   // nobody at Nexgile has said yes to it yet: only who sent it, and who may send, see that it waits
   'studio.given.get': 404,
   'studio.given.compare': 404,

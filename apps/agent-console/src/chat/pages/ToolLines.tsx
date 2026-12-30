@@ -52,7 +52,7 @@ function ToolLine({ place, conversation, tool, waits, times }: Omit<ToolLinesPro
     <>
       <span className="font-medium break-words">{isUnread ? t('chat.tool.file') : toolTitle(texts, tool)}</span>
       <span className="text-secondary">
-        {[kind === 'read' || kind === 'action' || kind === 'code' || kind === 'write' || isUnread ? null : t(`chat.tool.kind.${kind}`), state, tool.ms === null ? null : lengthIn(language, tool.ms)].filter((part) => part !== null).map((part) => ` · ${part}`)}
+        {[kind === 'read' || kind === 'action' || kind === 'code' || kind === 'write' || kind === 'sheet' || isUnread ? null : t(`chat.tool.kind.${kind}`), state, tool.ms === null ? null : lengthIn(language, tool.ms)].filter((part) => part !== null).map((part) => ` · ${part}`)}
       </span>
     </>
   )

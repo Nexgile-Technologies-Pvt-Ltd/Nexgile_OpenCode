@@ -9,13 +9,17 @@ export interface Words {
   label: TextKey | null
   hint: TextKey | null
   /** Where the words come with the description of a system, in the language of the person. They stand in the place of `label` and `hint`. */
-  said?: { label: string; example: string | null }
+  said?: { label: string; hint?: string; example: string | null }
   /** What the label names, such as a site. */
   values?: Readonly<Record<string, string>>
 }
 /** The words themselves. `name`: how the settings call it, for whatever these words do not know. */
 export const labelIn = (t: Texts['t'], { label, said, values }: Words, name: string): string => said?.label ?? (label ? t(label, values) : visible(name))
-export const hintIn = (t: Texts['t'], { hint, said }: Words): string | undefined => (said ? (said.example === null ? undefined : t('connect.app.example', { example: said.example })) : hint ? t(hint) : undefined)
+export function hintIn(t: Texts['t'], { hint, said }: Words): string | undefined {
+  if (!said) return hint ? t(hint) : undefined
+  const all = [said.hint, said.example === null ? undefined : t('connect.app.example', { example: said.example })].filter((one) => one !== undefined)
+  return all.length === 0 ? undefined : all.join(' ')
+}
 export const NO_WORDS: Words = { label: null, hint: null }
 const words = (label: TextKey, hint: TextKey | null = null): Words => ({ label, hint })
 
@@ -136,6 +140,10 @@ const CHOICES: Readonly<Record<string, Readonly<Record<string, TextKey | null>>>
   written: { hex: 'connect.choice.hex', base64: 'connect.choice.base64' },
   key_is: { text: 'connect.choice.key_is.text', hex: 'connect.choice.hex', base64: 'connect.choice.base64' },
   time_as: { seconds: 'connect.choice.time_as.seconds', milliseconds: 'connect.choice.time_as.milliseconds', iso: 'connect.choice.time_as.iso' },
+  server: {
+    github: 'connect.choice.server.github', gitlab: 'connect.choice.server.gitlab', bitbucket: 'connect.choice.server.bitbucket', bitbucket_server: 'connect.choice.server.bitbucket_server',
+    azure_devops: 'connect.choice.server.azure_devops', other: 'connect.choice.server.other',
+  },
   search: { brave: 'connect.choice.search.brave', tavily: 'connect.choice.search.tavily', anthropic: 'connect.choice.search.anthropic', openai: 'connect.choice.search.openai' },
   password_as: { digest: 'connect.choice.password_as.digest', text: 'connect.choice.password_as.text' },
 }
@@ -230,26 +238,67 @@ const PLACES_OF_WEB: Readonly<Record<string, Words>> = {
   forms: words('connect.field.forms', 'connect.field.forms.hint'),
   sign_ins: words('connect.field.sign_ins', 'connect.field.sign_ins.hint'),
   'sign_ins.name': words('connect.field.sign_ins.name'),
+  programs: words('connect.field.programs', 'connect.field.programs.hint'),
+  packages: words('connect.field.packages', 'connect.field.packages.hint'),
+  'packages.npm': words('connect.field.packages.npm'),
+  'packages.pypi': words('connect.field.packages.pypi'),
+  'packages.maven': words('connect.field.packages.maven'),
+  'packages.npm.address': words('connect.field.packages.address', 'connect.field.packages.address.npm'),
+  'packages.pypi.address': words('connect.field.packages.address', 'connect.field.packages.address.pypi'),
+  'packages.maven.address': words('connect.field.packages.address', 'connect.field.packages.address.maven'),
   hide: words('connect.web.hide'),
   at_once: words('connect.field.at_once.search', 'connect.field.at_once.hint'),
   per_second: words('connect.field.per_second.search', 'connect.field.per_second.search.hint'),
 }
+/** The same for every kind of package. */
+const OF_PACKAGES: Readonly<Record<string, Words>> = {
+  only: words('connect.field.packages.only', 'connect.field.packages.only.hint'),
+  hosts: words('connect.field.packages.hosts', 'connect.field.packages.hosts.hint'),
+  login: words('connect.field.packages.login', 'connect.field.packages.login.hint'),
+  'login.name': words('connect.field.user'),
+}
+const PACKAGE_PLACE = /^packages\.\w+\.(.+)$/
 const BY_MODEL = ['anthropic', 'openai']
 const OF_SEARCH = ['url', 'tls', 'country', 'language', 'at_once', 'per_second']
 /** Of the web. Who searches is asked at once, although pages can be opened without a search. */
 export const OF_WEB: FormWords = {
   ...OF_SERVICE,
-  field: (place) => PLACES_OF_WEB[place] ?? fieldWords(place),
-  // everything but the key of the search is the password of an account on a site
-  part: (part) => (part.name === 'key' ? partWords(part) : { label: 'connect.part.site', hint: null, values: { site: visible(part.name) } }),
+  field: (place) => PLACES_OF_WEB[place] ?? OF_PACKAGES[PACKAGE_PLACE.exec(place)?.[1] ?? ''] ?? fieldWords(place),
+  // everything but the key of the search is the password of an account, on a site or where packages are
+  part: (part) => (part.name === 'key' ? partWords(part) : part.name.startsWith('packages.') ? { label: 'connect.part.packages', hint: null, values: { from: visible(part.name.slice('packages.'.length)) } } : { label: 'connect.part.site', hint: null, values: { site: visible(part.name) } }),
   entry: (place) => (place === 'sign_ins' ? 'connect.entry.site' : null),
   none: (place) => (place === 'search' ? 'connect.choice.search.none' : null),
   stands(place, { values }) {
     const search = values.search ?? ''
-    if (place === 'search' || place === 'browser') return 'first'
+    if (['sites', 'search', 'browser', 'programs', 'packages'].includes(place) || /^packages\.\w+(\.(address|only))?$/.test(place)) return 'first'
     if (place === 'model') return BY_MODEL.includes(search) ? 'first' : null
     if (place === 'forms' || place === 'sign_ins') return isShown({ values }, 'browser') ? 'first' : null
     return search === '' && OF_SEARCH.includes(place) ? null : 'more'
   },
 }
-export const wordsOfKind = (kind: string): FormWords => (kind === 'sharepoint' ? OF_SITES : kind === 'app' ? OF_APP : kind === 'web' ? OF_WEB : OF_SERVICE)
+const PLACES_OF_GIT: Readonly<Record<string, Words>> = {
+  server: words('connect.field.server'),
+  url: words('connect.field.url', 'connect.field.url.git.hint'),
+  repositories: words('connect.field.repositories', 'connect.field.repositories.hint'),
+  branches: words('connect.field.branches', 'connect.field.branches.hint'),
+  never: words('connect.field.never.files', 'connect.field.never.files.hint'),
+  hide: words('connect.git.hide'),
+  author_email: words('connect.field.author_email', 'connect.field.author_email.hint'),
+  'app.app_id': words('connect.field.app_id'),
+  'app.installation_id': words('connect.field.installation_id', 'connect.field.installation_id.hint'),
+}
+const WAYS_OF_GIT: Readonly<Record<string, Words>> = {
+  token: words('connect.way.token', 'connect.way.token.more'),
+  app: words('connect.way.app.github', 'connect.way.app.github.more'),
+  none: words('connect.way.none', 'connect.way.none.git.more'),
+}
+/** These have no address that everybody knows. */
+export const HAS_ITS_OWN_ADDRESS: readonly string[] = ['azure_devops', 'bitbucket_server', 'other']
+/** Of a Git server (docs/agents/repositories.md). */
+export const OF_GIT: FormWords = {
+  ...OF_SERVICE,
+  way: (way) => WAYS_OF_GIT[way] ?? wayWords(way),
+  field: (place) => PLACES_OF_GIT[place] ?? fieldWords(place),
+  stands: (place, { values }) => (place === 'url' ? (HAS_ITS_OWN_ADDRESS.includes(values.server ?? '') ? 'first' : 'more') : place === 'branches' || place === 'never' ? 'first' : 'more'),
+}
+export const wordsOfKind = (kind: string): FormWords => (kind === 'git' ? OF_GIT : kind === 'sharepoint' ? OF_SITES : kind === 'app' ? OF_APP : kind === 'web' ? OF_WEB : OF_SERVICE)

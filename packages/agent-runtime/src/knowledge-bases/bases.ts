@@ -15,7 +15,7 @@ import { type OutsideIndex, type OutsideOfBases, USUAL_SETTINGS } from '../searc
 import {
   deleteSource, erasePage, leaveRemovedOut, listSources, sourcesOfDocuments,
   addBase, addChange, addRemovalOf, type AreaTx, countReadBefore, type BaseDocumentRow, type BaseNow, type BaseRow, type BaseSettings, type ChangeRow, compareEditions, countBaseDocuments, countRoles, deleteBase, type Differences, type DocumentFilter, eraseDocument, type FileGiver, type FileRow, getArea, getBase, getBaseDocument,
-  forgetUnreadable, getChange, getFile, getVersion, hasBaseFor, lastOf, letAnswer, listBaseDocuments, listBases, listChanges, listUnreadable, listVersions, listWorse, sizeOfReadable, forgetMarksOf, hiddenThere, type MadeBy, makeVersionLike, type NewItem, pageOf, readDocumentParts, readersOf, refuseWaiting, setBase, setReaders, type Store, type UnreadableRow, type VersionRow, withdrawApproval, type Worse,
+  forgetUnreadable, getChange, getFile, getVersion, hasBaseFor, lastOf, letAnswer, listBaseDocuments, listBases, listChanges, listUnreadable, listVersions, listWorse, sizeOfReadable, forgetMarksOf, hiddenThere, type MadeBy, makeVersionLike, type NewBaseSettings, type NewItem, pageOf, readDocumentParts, readersOf, refuseWaiting, setBase, setReaders, type Store, type UnreadableRow, type VersionRow, withdrawApproval, type Worse,
 } from '../store/index.ts'
 import { splitHead } from './head.ts'
 import { baseFor, BaseRefused, editionFor, fromOutside, standsOutside, versionFor } from './allowed.ts'
@@ -73,6 +73,8 @@ export interface IndexOfBase {
   title: string
   /** Null: the Runtime has not made it yet. */
   index: string | null
+  /** The Runtime writes the texts of the documents there, and not their vectors alone. */
+  texts: boolean
 }
 
 export interface GivenDocument {
@@ -197,13 +199,13 @@ export class KnowledgeBases {
     }, 'bases.choices')
   }
 
-  async make(areaId: string, asker: Asker, { id, ...settings }: BaseSettings & { id: string }): Promise<BaseView> {
+  async make(areaId: string, asker: Asker, { id, ...settings }: NewBaseSettings & { id: string }): Promise<BaseView> {
     if (!mayMake(asker)) throw new BaseRefused('not_allowed', 'This needs the role administrator or builder in this area.')
     const { store, clock } = this.parts
     await store.inArea(areaId, async (tx) => {
       if ((await listBases(tx)).length >= MOST_BASES) throw new BaseRefused('too_many', `This area has ${MOST_BASES} knowledge bases, and there can be no more.`)
       if (!(await addBase(tx, { ...settings, id, madeBy: madeByOf(asker), settings: USUAL_SETTINGS }, clock.now()))) throw new BaseRefused('exists', `There is a knowledge base with the name "${id}" already. Choose another one.`)
-      await addAreaEvent(tx, clock, { type: 'base.made', v: 1, actor: actorOf(madeByOf(asker)), details: { base: id, ...saidOf(settings) } })
+      await addAreaEvent(tx, clock, { type: 'base.made', v: 1, actor: actorOf(madeByOf(asker)), details: { base: id, ...saidOf({ ...settings, writers: settings.writers ?? [] }) } })
     }, 'bases.make')
     return this.get(areaId, asker, id)
   }
@@ -230,6 +232,8 @@ export class KnowledgeBases {
       await tellBaseOwners(tx, at)
       await addAreaEvent(tx, clock, { type: 'base.changed', v: 1, actor: actorOf(madeByOf(asker)), details: { base: id, before, after, ...(answers && { version: base.latest }) } })
     }, 'bases.set')
+    // a run can wait for what answers now
+    this.parts.ring()
     return this.get(areaId, asker, id)
   }
 
@@ -241,15 +245,16 @@ export class KnowledgeBases {
     const index = this.indexOf(areaId, id)
     if (index) throw new BaseRefused('has_index', `This knowledge base ${index.use === 'read' ? 'is searched in an index' : 'keeps its vectors in an index'} of ${index.title}. An administrator takes that away first, and then it can be deleted.`)
     const users = (await usersOf(areaId)).get(id) ?? []
-    if (users.length > 0) throw new BaseRefused('in_use', `${namesOf(users)} ${users.length === 1 ? 'searches' : 'search'} in this knowledge base. Install releases that do not name it, and wait for the end of their open runs. Then it can be deleted.`)
+    if (users.length > 0) throw new BaseRefused('in_use', `${namesOf(users)} ${new Set(users.map(({ package: of, kind, id }) => `${of} ${kind} ${id}`)).size === 1 ? 'uses' : 'use'} this knowledge base. Install releases that do not name it, and wait for the end of their open runs. Then it can be deleted.`)
     await store.inArea(areaId, async (tx) => {
       const { base } = await baseFor(tx, asker, id, 'set', { holds: true })
       // the texts of a reading that goes on belong to no document yet
       for (const source of await listSources(tx, id)) await deleteSource(tx, source.id)
-      await deleteBase(tx, base)
+      await deleteBase(tx, base, clock.now())
       await tellBaseOwners(tx, clock.now())
       await addAreaEvent(tx, clock, { type: 'base.deleted', v: 1, actor: actorOf(madeByOf(asker)), details: { base: id, version: base.latest } })
     }, 'bases.remove')
+    this.parts.ring()
   }
 
   // --- Documents ----------------------------------------------------------------------------------------------------------------------------
@@ -289,11 +294,12 @@ export class KnowledgeBases {
             // the same text once more, about which something else is known now
             if (!before?.file) throw new BaseRefused('bad_file', before ? `The file of the document "${key}" is not here any more. Send it once more.` : `There is no document "${key}" in this knowledge base yet, so say what stands in it: send a text or a file.`)
             known.add(before.file)
-            return { what: 'put', name: key, title: title ?? before.title, changedOn: changedOn ?? before.changedOn, source: before.source, about: before.about, readers, file: before.file, ...said }
+            return { what: 'put', name: key, title: title ?? before.title, changedOn: changedOn ?? before.changedOn, source: before.source, about: before.about, kept: before.kept, readers, file: before.file, ...said }
           }
           // a file says itself what it is called, once it is read
           const called = title ?? (text === undefined ? null : splitHead(new TextEncoder().encode(text)).title ?? before?.title ?? key)
-          return { what: 'put', name: key, title: called, changedOn: changedOn ?? null, source: null, readers, file: given, ...said }
+          // the next run of the same package still replaces what a person has put right
+          return { what: 'put', name: key, title: called, changedOn: changedOn ?? null, source: null, kept: before?.kept ? { package: before.kept.package } : null, readers, file: given, ...said }
         })
         const number = await addChange(tx, base.id, madeByOf(asker), [...items, ...remove.map((name): NewItem => ({ what: 'remove', name }))], clock.now(), known)
         if (number === null) throw new BaseRefused('bad_file', 'One of these files belongs to something else by now, or its time is over. Send it again.')
@@ -595,6 +601,7 @@ export class KnowledgeBases {
       await tellBaseOwners(tx, at)
       await addAreaEvent(tx, clock, { type: 'base.approved', v: 1, actor: actorOf(madeByOf(asker)), details: { base: id, version: number, until, isNew: number > base.inUse } })
     }, 'bases.approve')
+    this.parts.ring()
   }
 
   /** Agents do not decide by the version in use any more. They still explain with it. */
@@ -614,7 +621,7 @@ export class KnowledgeBases {
   /** Nothing of what waits ever answers. The next change builds on what answers now. */
   async refuse(areaId: string, asker: Asker, id: string, note: string): Promise<VersionRow> {
     const { store, clock } = this.parts
-    return store.inArea(areaId, async (tx) => {
+    const next = await store.inArea(areaId, async (tx) => {
       const { base } = await baseFor(tx, asker, id, 'approve', { holds: true })
       if (base.latest === base.inUse) throw new BaseRefused('not_waiting', 'No version of this knowledge base waits for you.')
       const at = clock.now()
@@ -627,12 +634,14 @@ export class KnowledgeBases {
       await addAreaEvent(tx, clock, { type: 'base.refused', v: 1, actor: actorOf(madeByOf(asker)), details: { base: id, versions: count, version: next.number } })
       return this.versionNow(tx, base, asker, next.number)
     }, 'bases.refuse')
+    this.parts.ring()
+    return next
   }
 
   /** The documents of an older version once more, as the next one. Where the owner has to approve, it answers at once only when the owner goes back. */
   async back(areaId: string, asker: Asker, id: string, number: number): Promise<VersionRow> {
     const { store, clock } = this.parts
-    return store.inArea(areaId, async (tx) => {
+    const made = await store.inArea(areaId, async (tx) => {
       const { base, may } = await baseFor(tx, asker, id, 'change', { holds: true })
       const version = await versionFor(tx, base, may, number)
       const at = clock.now()
@@ -647,6 +656,8 @@ export class KnowledgeBases {
       await addAreaEvent(tx, clock, { type: 'base.version', v: 1, actor: actorOf(madeByOf(asker)), details: { ...ofVersion(base, next), change: null, answers } })
       return this.versionNow(tx, base, asker, next.number)
     }, 'bases.back')
+    this.parts.ring()
+    return made
   }
 
   private async versionNow(tx: AreaTx, base: BaseRow, asker: Asker, number: number): Promise<VersionRow> {
@@ -675,16 +686,17 @@ const notForYou = () => new BaseRefused('not_there', 'There is no such document 
 
 /** Whose the files are that this one hands in for a base. */
 export const giverOf = ({ kind, id }: Asker): FileGiver => ({ kind: kind === 'person' ? 'person' : 'api', id })
-const settingsIn = ({ title, about, owner, editors, searchers, agents, needsApproval, forTests, keepDays }: BaseRow): BaseSettings => ({ title, about, owner, editors, searchers, agents, needsApproval, forTests, keepDays })
+const settingsIn = ({ title, about, owner, editors, searchers, agents, writers, needsApproval, forTests, keepDays }: BaseRow): BaseSettings => ({ title, about, owner, editors, searchers, agents, writers, needsApproval, forTests, keepDays })
 const tokenOf = (base: BaseRow): string => createHash('sha256').update(JSON.stringify(settingsIn(base))).digest('hex').slice(0, 24)
 /** For the record: who may do what. What people have written about the base stays out of it. */
-const saidOf = ({ owner, editors, searchers, agents, needsApproval, forTests, keepDays }: BaseSettings) => ({ owner, editors: [...editors], searchers: [...searchers], agents: [...agents], needsApproval, forTests, keepDays })
+const saidOf = ({ owner, editors, searchers, agents, writers, needsApproval, forTests, keepDays }: BaseSettings) => ({ owner, editors: [...editors], searchers: [...searchers], agents: [...agents], writers: [...writers], needsApproval, forTests, keepDays })
 const namesOf = (users: readonly BaseUser[]): string => {
-  const names = users.map(({ package: name, title }) => `"${title}" (${name})`)
+  // a workflow that brings documents and searches too stands there twice
+  const names = [...new Set(users.map(({ package: name, title }) => `"${title}" (${name})`))]
   return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 }
 const TOO_LARGE: ReadonlySet<FileProblem> = new Set(['file_too_large', 'more_than_said'])
-const ofFile = ({ reason, message }: { reason: FileProblem; message: string }): BaseRefused => new BaseRefused(TOO_LARGE.has(reason) ? 'file_too_large' : reason === 'too_many_files' || reason === 'area_full' ? reason : 'bad_file', message)
+const ofFile = ({ reason, message }: { reason: FileProblem; message: string }): BaseRefused => new BaseRefused(TOO_LARGE.has(reason) ? 'file_too_large' : reason === 'too_many_files' || reason === 'area_full' || reason === 'runtime_full' ? reason : 'bad_file', message)
 async function* once(bytes: Uint8Array): AsyncGenerator<Uint8Array> {
   yield bytes
 }

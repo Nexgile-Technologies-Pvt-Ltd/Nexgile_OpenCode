@@ -38,6 +38,7 @@ import { lockMembership } from './access.ts'
 import { checkCapacity } from './capacity.ts'
 import { quotaExceeded, runnerProviderNotConfigured, workspaceDeletedConflict } from './errors.ts'
 import type { StopReason } from './index.ts'
+import type { Line } from './line/line.ts'
 import type { RunnerProvider } from './provider.ts'
 import { countRunning, countWorkspaces, getWorkspace, insertEvent, insertWorkspace, lockOrgLimits, lockRepositoryRows, lockWorkspace, orgSuspended, repositoriesOf, setDesiredState, type WorkspaceRow } from './store.ts'
 import { createWorkspaceDeletionRequest, type DeletionSource } from '../../privacy/requests.ts'
@@ -94,6 +95,8 @@ export interface AgentWorkspaceDeps {
   requestStop(tx: OrgTx, ws: WorkspaceRow, reason: StopReason): Promise<boolean>
   /** Queue the reconcile after the change commits (RunnerServices.kick). */
   kick(orgId: string, workspaceId: string): Promise<void>
+  /** TIM-4: while others wait for a workspace, a new one is made without a machine, and its first work asks for one. */
+  line: Pick<Line, 'isOn' | 'hasRoom'>
   /** `capacity_rejected_total` (OPS-13). */
   capacityRejected?: Pick<Counter, 'inc'>
 }
@@ -160,17 +163,18 @@ export async function createAgentWorkspace(deps: AgentWorkspaceDeps, input: Agen
 
 type NewAgentWorkspace = Pick<Parameters<typeof insertWorkspace>[1], 'name' | 'ownerUserId' | 'kind' | 'specProjectId' | 'resourceClass' | 'idleStopMinutes' | 'timeZone' | 'repositoryIds'>
 
-/** The row of a new agent workspace, which starts at once. The caller holds the organisation's limit lock. */
+/** The row of a new agent workspace, which starts at once when there is room. The caller holds the organisation's limit lock. */
 async function insertNew(deps: AgentWorkspaceDeps, provider: RunnerProvider, tx: OrgTx, ws: NewAgentWorkspace, repositories: number): Promise<string> {
   // An organisation an operator suspended runs nothing (OPS-13; read under the limit lock a suspension takes).
   if (await orgSuspended(tx)) throw new ApiError('org_suspended')
-  await deps.quota.beforeCreate(tx, ws.resourceClass)
+  const starts = !deps.line.isOn(tx.orgId) || (await deps.line.hasRoom(tx))
+  await deps.quota.beforeCreate(tx, ws.resourceClass, starts)
   // A new workspace starts at once: the environment's cap too (OPS-13).
-  await checkCapacity(tx, deps.config.maxRunningRunners, deps.capacityRejected)
+  if (starts) await checkCapacity(tx, deps.config.maxRunningRunners, deps.capacityRejected)
   const id = Bun.randomUUIDv7()
   const at = new Date(deps.now())
-  await insertWorkspace(tx, { ...ws, id, provider: provider.name, ownerAccess: false, desiredReason: 'created', at })
-  await insertEvent(tx, id, null, 'pending', 'created', AGENT_WORKSPACE_ACTOR, at)
+  await insertWorkspace(tx, { ...ws, id, provider: provider.name, ownerAccess: false, desiredReason: 'created', at, initiallyStopped: !starts })
+  await insertEvent(tx, id, null, starts ? 'pending' : 'stopped', 'created', AGENT_WORKSPACE_ACTOR, at)
   await deps.auditSink.record(
     {
       action: 'workspace.created',

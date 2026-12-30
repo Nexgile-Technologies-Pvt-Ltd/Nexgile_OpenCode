@@ -23,6 +23,12 @@ export interface Chosen {
   starts: ReadonlySet<string> | null
 }
 
+/** What is open with these settings: "everything" leaves out what an area has to name (`when_named`). */
+export function openIn({ actions: all }: Pick<AppDescription, 'actions'>, { actions, starts }: Chosen): Chosen {
+  const named = actions === null && Object.values(all).some((one) => one.when_named)
+  return { actions: named ? new Set(Object.keys(all).filter((id) => !all[id]!.when_named)) : actions, starts }
+}
+
 /** What of a connection its rights depend on. */
 export interface SignedInAs {
   /** A program signs in without a person: some rights have other names then, and some do not exist. */
@@ -43,8 +49,9 @@ export const isForPeopleOnly = (app: Rights, { right, right_with: more = {}, per
   only === true || [right, ...Object.values(more)].every((one) => rightsOf({ right: one }).some((name) => ofProgram(app, name) === null))
 
 /** The fewest rights with which these actions and starts work, by the names that they have for whoever signs in. An id that the system does not have needs none. */
-export function rightsNeeded(app: Pick<AppDescription, 'rights' | 'actions' | 'starts' | 'fields_of' | 'acts_for'>, { actions, starts }: Chosen = { actions: null, starts: null }, { isProgram = false, hasMailboxes = false }: SignedInAs = {}): string[] {
-  const of = <One,>(all: Readonly<Record<string, One>>, chosen: ReadonlySet<string> | null) => Object.entries(all).filter(([id]) => chosen === null || chosen.has(id)).map(([, one]) => one)
+export function rightsNeeded(app: Pick<AppDescription, 'rights' | 'actions' | 'starts' | 'fields_of' | 'acts_for'>, chosen: Chosen = { actions: null, starts: null }, { isProgram = false, hasMailboxes = false }: SignedInAs = {}): string[] {
+  const { actions, starts } = openIn(app, chosen)
+  const of = <One,>(all: Readonly<Record<string, One>>, some: ReadonlySet<string> | null) => Object.entries(all).filter(([id]) => some === null || some.has(id)).map(([, one]) => one)
   const used = of(app.actions, actions)
   // somebody has to say which fields the company has added
   const looks = app.fields_of !== undefined && used.some((one) => one.own_fields !== undefined) ? [app.fields_of] : []

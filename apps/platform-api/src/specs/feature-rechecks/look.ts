@@ -49,6 +49,9 @@ export const RECHECK_LOOK_JOB = 'specs.recheck.look'
 /** The first list of a large repository's files takes some minutes, and the look waits for it. */
 export const RECHECK_LOOK_ATTEMPTS = 60
 
+/** Features whose files are compared at the same time, and in memory together. */
+const FEATURES_AT_ONCE = 8
+
 export interface RecheckLookEnv extends CoverageEnv, RecheckEvents {
   evidence: CodeCheckEnv
   /** The kill switch `specs.feature_rechecks` for an organisation. */
@@ -71,9 +74,8 @@ export async function queueLook(tx: OrgTx, recheckId: string, now: number): Prom
 
 // ── reading files at two commits ────────────────────────────────────────────
 
-/** The files of pairs at both commits; one that holds no text, or too much of it, is left out. */
-export async function readPairs(host: GitHostClient, ref: RepoRef, repo: Pick<ProjectRepository, 'codePage'>, commits: { from: string; to: string }, pairs: readonly PairToRead[]): Promise<FilePair[]> {
-  const slot = atMost(READS_AT_ONCE)
+/** The files of pairs at both commits; one that holds no text, or too much of it, is left out. `slot`: of whoever reads for several features at once. */
+export async function readPairs(host: GitHostClient, ref: RepoRef, repo: Pick<ProjectRepository, 'codePage'>, commits: { from: string; to: string }, pairs: readonly PairToRead[], slot = atMost(READS_AT_ONCE)): Promise<FilePair[]> {
   const lines = (commit: string, path: string | null): Promise<string[] | null | 'unread'> =>
     path === null
       ? Promise.resolve(null)
@@ -269,6 +271,8 @@ async function lookAtRepository(env: RecheckLookEnv, orgId: string, project: Pro
   }
   // of lines that changed: also those of now, which are the ones in the file of before when they changed before that
   const linesOf = (id: string) => (path: string) => (evidence.get(id) ?? []).flatMap((e) => (e.state !== 'gone' && (e.nowPath ?? e.path) === path ? [e.lines, ...(e.nowLines ? [e.nowLines] : [])] : []))
+  // some features beside each other, which wait for the host most of the time; it is asked for as many files at once as for one
+  const [feature, read] = [atMost(FEATURES_AT_ONCE), atMost(READS_AT_ONCE)]
   const byBase = new Map<string, string[]>()
   for (const id of features) {
     if (!targets.has(id) && !evidence.has(id) && !commits.has(id)) continue
@@ -308,13 +312,13 @@ async function lookAtRepository(env: RecheckLookEnv, orgId: string, project: Pro
     }
     const { moved } = changesOfTrees(before.files, tree.files, renamesOf(await compare(host, ref, from, tree.commitSha)))
     const trees: TwoTrees = { before: before.files, now: tree.files, moved, isCode }
-    for (const id of ids) {
+    const compareOne = async (id: string) => {
       const known = commits.get(id)!.foundAt.getTime()
       const lost = (evidence.get(id) ?? []).filter((e) => e.state !== 'checked' && e.changedAt !== null && e.changedAt.getTime() > known)
       // other quotes or a line broken differently took nothing away
       const rewritten = lost.filter(isWrittenDifferently)
       const lostSince = lost.length > rewritten.length
-      const { files, pairs, others, moved: elsewhere, changed, gone, ...said } = await compareFeature(codeOf(id), trees, linesOf(id), lostSince, room, (p) => readPairs(host, ref, repo, { from, to: tree.commitSha }, p))
+      const { files, pairs, others, moved: elsewhere, changed, gone, ...said } = await compareFeature(codeOf(id), trees, linesOf(id), lostSince, room, (p) => readPairs(host, ref, repo, { from, to: tree.commitSha }, p, read))
       const counts = { moved: elsewhere, changed, gone }
       out.files.set(id, files)
       // its commit stays, whatever else is read: it was not compared
@@ -328,6 +332,7 @@ async function lookAtRepository(env: RecheckLookEnv, orgId: string, project: Pro
         }
       }
     }
+    await Promise.all(ids.map((id) => feature(() => compareOne(id))))
   }
   return out
 }

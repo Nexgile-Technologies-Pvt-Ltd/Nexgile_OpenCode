@@ -22,6 +22,18 @@ public final class Api {
         connections.test POST /api/v1/areas/{area}/connections/{connection}/test
         connections.uses GET /api/v1/areas/{area}/connections/{connection}/uses
         connections.changes GET /api/v1/areas/{area}/connections/{connection}/changes
+        secrets.list GET /api/v1/areas/{area}/secrets
+        secrets.make POST /api/v1/areas/{area}/secrets
+        secrets.choices GET /api/v1/areas/{area}/secret-choices
+        secrets.get GET /api/v1/areas/{area}/secrets/{secret}
+        secrets.change PUT /api/v1/areas/{area}/secrets/{secret}
+        secrets.delete DELETE /api/v1/areas/{area}/secrets/{secret}
+        secrets.history GET /api/v1/areas/{area}/secrets/{secret}/history
+        secrets.put_value POST /api/v1/areas/{area}/secrets/{secret}/value
+        secrets.test POST /api/v1/areas/{area}/secrets/{secret}/test
+        secrets.take POST /api/v1/areas/{area}/secrets/{secret}/take
+        secrets.drop POST /api/v1/areas/{area}/secrets/{secret}/drop
+        secrets.end_old POST /api/v1/areas/{area}/secrets/{secret}/end-old
         mcp_servers.list GET /api/v1/areas/{area}/mcp-servers
         other_agents.list GET /api/v1/areas/{area}/other-agents
         other_agents.get GET /api/v1/areas/{area}/other-agents/{connection}
@@ -44,11 +56,23 @@ public final class Api {
         alerts.told GET /api/v1/areas/{area}/told-alerts
         alerts.told_one GET /api/v1/areas/{area}/told-alerts/{id}
         usage.get GET /api/v1/areas/{area}/usage
+        usage.report GET /api/v1/areas/{area}/usage/report
         quality.list GET /api/v1/areas/{area}/quality
         quality.days GET /api/v1/areas/{area}/quality/days
         quality.runs GET /api/v1/areas/{area}/quality/runs
         quality.choices GET /api/v1/areas/{area}/quality/choices
         quality.run GET /api/v1/areas/{area}/runs/{run}/quality
+        quality.talk GET /api/v1/areas/{area}/conversations/{conversation}/quality
+        quality_rounds.look POST /api/v1/areas/{area}/quality/rounds/look
+        quality_rounds.start POST /api/v1/areas/{area}/quality/rounds
+        quality_rounds.list GET /api/v1/areas/{area}/quality/rounds
+        quality_rounds.get GET /api/v1/areas/{area}/quality/rounds/{round}
+        quality_rounds.change PATCH /api/v1/areas/{area}/quality/rounds/{round}
+        quality_rounds.delete DELETE /api/v1/areas/{area}/quality/rounds/{round}
+        quality_rounds.runs GET /api/v1/areas/{area}/quality/rounds/{round}/runs
+        quality_rounds.reasons GET /api/v1/areas/{area}/quality/rounds/{round}/reasons
+        quality_rounds.stop POST /api/v1/areas/{area}/quality/rounds/{round}/stop
+        quality_rounds.file GET /api/v1/areas/{area}/quality/rounds/{round}/file
         case_tests.list GET /api/v1/areas/{area}/case-tests
         case_tests.get GET /api/v1/areas/{area}/case-tests/{test}
         releases.list GET /api/v1/areas/{area}/releases
@@ -63,12 +87,23 @@ public final class Api {
         runs.failed GET /api/v1/areas/{area}/runs/failed
         runs.computers GET /api/v1/areas/{area}/runs/{run}/computers
         runs.computer_picture GET /api/v1/areas/{area}/runs/{run}/computers/pictures/{digest}
+        runs.workbenches GET /api/v1/areas/{area}/runs/{run}/workbenches
+        runs.workbench_acts GET /api/v1/areas/{area}/runs/{run}/workbenches/acts
+        runs.workbench_folder GET /api/v1/areas/{area}/runs/{run}/workbenches/folder
+        runs.workbench_file GET /api/v1/areas/{area}/runs/{run}/workbenches/folder/file
+        runs.tries GET /api/v1/areas/{area}/runs/{run}/tries
+        runs.try_now POST /api/v1/areas/{area}/runs/{run}/tries/now
+        runs.stop_tries POST /api/v1/areas/{area}/runs/{run}/tries/stop
         troubles.list GET /api/v1/areas/{area}/troubles
         stops.list GET /api/v1/areas/{area}/stops
         stops.set POST /api/v1/areas/{area}/stops
         stops.lift DELETE /api/v1/areas/{area}/stops/{stop}
         recovery.get GET /api/v1/areas/{area}/recovery
         organization_rules.get GET /api/v1/areas/{area}/organization-rules
+        evidence.get GET /api/v1/areas/{area}/evidence
+        evidence.exceptions GET /api/v1/areas/{area}/evidence/exceptions
+        evidence.changes GET /api/v1/areas/{area}/evidence/changes
+        evidence.files GET /api/v1/areas/{area}/evidence/files
         studio.page GET /api/v1/areas/{area}/studio
         studio.releases GET /api/v1/areas/{area}/studio/releases
         studio.install POST /api/v1/areas/{area}/studio/releases/{digest}/install
@@ -135,6 +170,7 @@ public final class Api {
         knowledge_facts.ask POST /api/v1/areas/{area}/knowledge-bases/{base}/facts/questions
         knowledge_bases.sources GET /api/v1/areas/{area}/knowledge-bases/{base}/sources
         knowledge_bases.add_source POST /api/v1/areas/{area}/knowledge-bases/{base}/sources
+        knowledge_bases.try_page POST /api/v1/areas/{area}/knowledge-bases/{base}/try-page
         knowledge_bases.source GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}
         knowledge_bases.set_source PATCH /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}
         knowledge_bases.delete_source DELETE /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}
@@ -160,6 +196,9 @@ public final class Api {
         settings.changes GET /api/v1/areas/{area}/settings/changes
         settings.get_change GET /api/v1/areas/{area}/settings/changes/{number}
         settings.proposals GET /api/v1/areas/{area}/settings/proposals
+        new_parts.list GET /api/v1/areas/{area}/new-parts
+        new_parts.changes GET /api/v1/areas/{area}/new-parts/changes
+        new_parts.stops GET /api/v1/areas/{area}/new-parts/{part}/stops
         models.list GET /api/v1/areas/{area}/models
         models.places_to_try GET /api/v1/areas/{area}/models/try
         models.catalogue GET /api/v1/areas/{area}/models/catalogue
@@ -218,13 +257,22 @@ public final class Api {
         runs.numbers GET /api/v1/areas/{area}/runs/numbers
         runs.uses GET /api/v1/areas/{area}/runs/uses
         runs.choices GET /api/v1/areas/{area}/runs/choices
+        runs.rows GET /api/v1/areas/{area}/runs/rows
+        run_files.list GET /api/v1/areas/{area}/run-files
+        run_files.make POST /api/v1/areas/{area}/run-files
+        run_files.get GET /api/v1/areas/{area}/run-files/{file}
+        run_files.delete DELETE /api/v1/areas/{area}/run-files/{file}
+        run_files.content GET /api/v1/areas/{area}/run-files/{file}/content
         runs.picture GET /api/v1/areas/{area}/runs/{run}/picture
         runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
+        runs.times GET /api/v1/areas/{area}/runs/{run}/times
+        models.times GET /api/v1/areas/{area}/models/times
         runs.decision GET /api/v1/areas/{area}/runs/{run}/decision
         runs.decision_page GET /api/v1/areas/{area}/runs/{run}/decision/page
         outside_rules.get GET /api/v1/areas/{area}/outside
         webhooks.list GET /api/v1/areas/{area}/webhooks
         webhook_calls.list GET /api/v1/areas/{area}/webhook-calls
+        libraries.get GET /api/v1/areas/{area}/libraries
         telemetry.content GET /api/v1/areas/{area}/telemetry/content
         worker.next POST /api/v1/worker/next
         worker.alive POST /api/v1/worker/calls/{ticket}/alive
@@ -259,22 +307,24 @@ public final class Api {
      * @param bases can be null
      * @param alerts can be null
      * @param studio can be null
+     * @param help can be null
      */
-    public record MeAreasSees(Boolean starts, Boolean runs, Boolean bases, Boolean alerts, Boolean studio) {
+    public record MeAreasSees(Boolean starts, Boolean runs, Boolean bases, Boolean alerts, Boolean studio, Boolean help) {
         static MeAreasSees of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new MeAreasSees(As.read(it, "starts", As::flag), As.read(it, "runs", As::flag), As.read(it, "bases", As::flag), As.read(it, "alerts", As::flag), As.read(it, "studio", As::flag));
+            return new MeAreasSees(As.read(it, "starts", As::flag), As.read(it, "runs", As::flag), As.read(it, "bases", As::flag), As.read(it, "alerts", As::flag), As.read(it, "studio", As::flag), As.read(it, "help", As::flag));
         }
     }
 
     /**
      * Of {@code me.get}.
-     * @param features a2a, alerts, answer_sources, budgets, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, models, organization_rules, outside_index, programs, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web; can be null
+     * @param features a2a, alerts, answer_sources, budgets, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, models, organization_rules, outside_index, programs, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench; can be null
+     * @param isCheck can be null
      */
-    public record MeAreas(String id, String name, List<String> roles, MeAreasSees sees, List<String> features) {
+    public record MeAreas(String id, String name, List<String> roles, MeAreasSees sees, List<String> features, Object isCheck) {
         static MeAreas of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new MeAreas(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "roles", As.list(As::text)), As.read(it, "sees", MeAreasSees::of), As.read(it, "features", As.list(As::text)));
+            return new MeAreas(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "roles", As.list(As::text)), As.read(it, "sees", MeAreasSees::of), As.read(it, "features", As.list(As::text)), As.read(it, "isCheck", As::any));
         }
     }
 
@@ -512,16 +562,44 @@ public final class Api {
 
     /**
      * Of {@code runs.start}.
+     * @param pause can be null
+     * @param longer can be null
+     * @param notAfter can be null
+     * @param errors system_away, time_up, any; can be null
+     * @param begins unchanged, from_start, from_failed_step; can be null
+     * @param tellEach can be null
+     */
+    public record StartRequestTryAgain(Long times, String pause, Boolean longer, String notAfter, List<String> errors, String begins, Boolean tellEach) {
+        static StartRequestTryAgain of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new StartRequestTryAgain(As.read(it, "times", As::whole), As.read(it, "pause", As::text), As.read(it, "longer", As::flag), As.read(it, "notAfter", As::text), As.read(it, "errors", As.list(As::text)), As.read(it, "begins", As::text), As.read(it, "tellEach", As::flag));
+        }
+    }
+
+    /**
+     * Of {@code runs.start}.
      * @param package_ can be null
      * @param trigger can be null
      * @param inMyName can be null
      * @param trial can be null
      * @param webhook can be null
+     * @param tryAgain can be null
      */
-    public record StartRequest(Map<String, Object> input, String package_, String trigger, Boolean inMyName, Boolean trial, StartRequestWebhook webhook) {
+    public record StartRequest(Map<String, Object> input, String package_, String trigger, Boolean inMyName, Boolean trial, StartRequestWebhook webhook, StartRequestTryAgain tryAgain) {
         static StartRequest of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new StartRequest(As.read(it, "input", As.map(As::any)), As.read(it, "package", As::text), As.read(it, "trigger", As::text), As.read(it, "inMyName", As::flag), As.read(it, "trial", As::flag), As.read(it, "webhook", StartRequestWebhook::of));
+            return new StartRequest(As.read(it, "input", As.map(As::any)), As.read(it, "package", As::text), As.read(it, "trigger", As::text), As.read(it, "inMyName", As::flag), As.read(it, "trial", As::flag), As.read(it, "webhook", StartRequestWebhook::of), As.read(it, "tryAgain", StartRequestTryAgain::of));
+        }
+    }
+
+    /**
+     * Of {@code runs.start}.
+     * @param what tokens, runs
+     */
+    public record StartedWaitsForOwn(String what, Long limit, Long left) {
+        static StartedWaitsForOwn of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new StartedWaitsForOwn(As.read(it, "what", As::text), As.read(it, "limit", As::whole), As.read(it, "left", As::whole));
         }
     }
 
@@ -531,12 +609,19 @@ public final class Api {
      * @param package_ can be null
      * @param agent can be null
      * @param unit can be null
-     * @param per day, week, month
+     * @param per hour, day, week, month, any_60_minutes, any_24_hours, any_7_days
+     * @param isClosed can be null
+     * @param isCall can be null
+     * @param isSlow can be null
+     * @param share full, grows; can be null
+     * @param says can be null
+     * @param own can be null
+     * @param seconds can be null
      */
-    public record StartedWaitsFor(String for_, String package_, String agent, String unit, String per, OffsetDateTime until, Boolean isHeld, String message) {
+    public record StartedWaitsFor(String for_, String package_, String agent, String unit, String per, OffsetDateTime until, Boolean isHeld, Object isClosed, Object isCall, Object isSlow, String share, String says, StartedWaitsForOwn own, Long seconds, String message) {
         static StartedWaitsFor of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new StartedWaitsFor(As.read(it, "for", As::text), As.read(it, "package", As::text), As.read(it, "agent", As::text), As.read(it, "unit", As::text), As.read(it, "per", As::text), As.read(it, "until", As::time), As.read(it, "isHeld", As::flag), As.read(it, "message", As::text));
+            return new StartedWaitsFor(As.read(it, "for", As::text), As.read(it, "package", As::text), As.read(it, "agent", As::text), As.read(it, "unit", As::text), As.read(it, "per", As::text), As.read(it, "until", As::time), As.read(it, "isHeld", As::flag), As.read(it, "isClosed", As::any), As.read(it, "isCall", As::any), As.read(it, "isSlow", As::any), As.read(it, "share", As::text), As.read(it, "says", As::text), As.read(it, "own", StartedWaitsForOwn::of), As.read(it, "seconds", As::whole), As.read(it, "message", As::text));
         }
     }
 
@@ -1132,6 +1217,32 @@ public final class Api {
     /**
      * Of {@code runs.get}.
      * @param title can be null
+     * @param what put, remove
+     * @param why can be null
+     */
+    public record RunInfoKnowledgeDocuments(String name, String title, String what, Boolean wasThere, String why) {
+        static RunInfoKnowledgeDocuments of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new RunInfoKnowledgeDocuments(As.read(it, "name", As::text), As.read(it, "title", As::text), As.read(it, "what", As::text), As.read(it, "wasThere", As::flag), As.read(it, "why", As::text));
+        }
+    }
+
+    /**
+     * Of {@code runs.get}.
+     * @param baseTitle can be null
+     * @param state reads, waits, answers, refused, unreadable, replaced, gone
+     * @param version can be null
+     */
+    public record RunInfoKnowledge(String step, OffsetDateTime at, String base, String baseTitle, String state, Long version, Long count, List<RunInfoKnowledgeDocuments> documents, Boolean mayOpen) {
+        static RunInfoKnowledge of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new RunInfoKnowledge(As.read(it, "step", As::text), As.read(it, "at", As::time), As.read(it, "base", As::text), As.read(it, "baseTitle", As::text), As.read(it, "state", As::text), As.read(it, "version", As::whole), As.read(it, "count", As::whole), As.read(it, "documents", As.list(RunInfoKnowledgeDocuments::of)), As.read(it, "mayOpen", As::flag));
+        }
+    }
+
+    /**
+     * Of {@code runs.get}.
+     * @param title can be null
      */
     public record RunInfoFactsTools(String id, String title, Long times, Long errors, Long tookMs) {
         static RunInfoFactsTools of(Object json) {
@@ -1153,16 +1264,34 @@ public final class Api {
 
     /**
      * Of {@code runs.get}.
+     * @param what tokens, runs
+     */
+    public record RunInfoBudgetOwn(String what, Long limit, Long left) {
+        static RunInfoBudgetOwn of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new RunInfoBudgetOwn(As.read(it, "what", As::text), As.read(it, "limit", As::whole), As.read(it, "left", As::whole));
+        }
+    }
+
+    /**
+     * Of {@code runs.get}.
      * @param for_ unit, area, package, other_packages, agent, person, access_key
      * @param package_ can be null
      * @param agent can be null
      * @param unit can be null
-     * @param per day, week, month
+     * @param per hour, day, week, month, any_60_minutes, any_24_hours, any_7_days
+     * @param isClosed can be null
+     * @param isCall can be null
+     * @param isSlow can be null
+     * @param share full, grows; can be null
+     * @param says can be null
+     * @param own can be null
+     * @param seconds can be null
      */
-    public record RunInfoBudget(String for_, String package_, String agent, String unit, String per, OffsetDateTime until, Boolean isHeld, String message) {
+    public record RunInfoBudget(String for_, String package_, String agent, String unit, String per, OffsetDateTime until, Boolean isHeld, Object isClosed, Object isCall, Object isSlow, String share, String says, RunInfoBudgetOwn own, Long seconds, String message) {
         static RunInfoBudget of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new RunInfoBudget(As.read(it, "for", As::text), As.read(it, "package", As::text), As.read(it, "agent", As::text), As.read(it, "unit", As::text), As.read(it, "per", As::text), As.read(it, "until", As::time), As.read(it, "isHeld", As::flag), As.read(it, "message", As::text));
+            return new RunInfoBudget(As.read(it, "for", As::text), As.read(it, "package", As::text), As.read(it, "agent", As::text), As.read(it, "unit", As::text), As.read(it, "per", As::text), As.read(it, "until", As::time), As.read(it, "isHeld", As::flag), As.read(it, "isClosed", As::any), As.read(it, "isCall", As::any), As.read(it, "isSlow", As::any), As.read(it, "share", As::text), As.read(it, "says", As::text), As.read(it, "own", RunInfoBudgetOwn::of), As.read(it, "seconds", As::whole), As.read(it, "message", As::text));
         }
     }
 
@@ -1178,17 +1307,19 @@ public final class Api {
      * @param error can be null
      * @param goesOnFrom can be null
      * @param repeats can be null
+     * @param hasTries can be null
      * @param lastEventAt can be null
      * @param values shown, own, own_conversation, hidden, conversation, deleted
      * @param conversation can be null
      * @param searches can be null
+     * @param knowledge can be null
      * @param facts can be null
      * @param budget can be null
      */
-    public record RunInfo(String id, String caseKey, String subject, String package_, String workflow, String state, RunInfoStartedBy startedBy, Boolean isTest, OffsetDateTime createdAt, OffsetDateTime endedAt, OffsetDateTime deadlineAt, String costUsd, List<RunInfoWaitsFor> waitsFor, RunInfoDoor door, RunInfoRelease release, String parentRunId, List<RunInfoChildren> children, RunInfoOthers others, RunInfoError error, RunInfoGoesOnFrom goesOnFrom, RunInfoRepeats repeats, List<RunInfoRepeatedBy> repeatedBy, Boolean isSettled, Long events, OffsetDateTime lastEventAt, String values, String conversation, Boolean recordDeleted, Boolean hasDecisionRecord, RunInfoNames names, Map<String, String> searches, RunInfoFacts facts, RunInfoBudget budget) {
+    public record RunInfo(String id, String caseKey, String subject, String package_, String workflow, String state, RunInfoStartedBy startedBy, Boolean isTest, OffsetDateTime createdAt, OffsetDateTime endedAt, OffsetDateTime deadlineAt, String costUsd, List<RunInfoWaitsFor> waitsFor, RunInfoDoor door, RunInfoRelease release, String parentRunId, List<RunInfoChildren> children, RunInfoOthers others, RunInfoError error, RunInfoGoesOnFrom goesOnFrom, RunInfoRepeats repeats, List<RunInfoRepeatedBy> repeatedBy, Boolean hasTries, Boolean isSettled, Long events, OffsetDateTime lastEventAt, String values, String conversation, Boolean recordDeleted, Boolean hasDecisionRecord, RunInfoNames names, Map<String, String> searches, List<RunInfoKnowledge> knowledge, RunInfoFacts facts, RunInfoBudget budget) {
         static RunInfo of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new RunInfo(As.read(it, "id", As::text), As.read(it, "caseKey", As::text), As.read(it, "subject", As::text), As.read(it, "package", As::text), As.read(it, "workflow", As::text), As.read(it, "state", As::text), As.read(it, "startedBy", RunInfoStartedBy::of), As.read(it, "isTest", As::flag), As.read(it, "createdAt", As::time), As.read(it, "endedAt", As::time), As.read(it, "deadlineAt", As::time), As.read(it, "costUsd", As::text), As.read(it, "waitsFor", As.list(RunInfoWaitsFor::of)), As.read(it, "door", RunInfoDoor::of), As.read(it, "release", RunInfoRelease::of), As.read(it, "parentRunId", As::text), As.read(it, "children", As.list(RunInfoChildren::of)), As.read(it, "others", RunInfoOthers::of), As.read(it, "error", RunInfoError::of), As.read(it, "goesOnFrom", RunInfoGoesOnFrom::of), As.read(it, "repeats", RunInfoRepeats::of), As.read(it, "repeatedBy", As.list(RunInfoRepeatedBy::of)), As.read(it, "isSettled", As::flag), As.read(it, "events", As::whole), As.read(it, "lastEventAt", As::time), As.read(it, "values", As::text), As.read(it, "conversation", As::text), As.read(it, "recordDeleted", As::flag), As.read(it, "hasDecisionRecord", As::flag), As.read(it, "names", RunInfoNames::of), As.read(it, "searches", As.map(As::text)), As.read(it, "facts", RunInfoFacts::of), As.read(it, "budget", RunInfoBudget::of));
+            return new RunInfo(As.read(it, "id", As::text), As.read(it, "caseKey", As::text), As.read(it, "subject", As::text), As.read(it, "package", As::text), As.read(it, "workflow", As::text), As.read(it, "state", As::text), As.read(it, "startedBy", RunInfoStartedBy::of), As.read(it, "isTest", As::flag), As.read(it, "createdAt", As::time), As.read(it, "endedAt", As::time), As.read(it, "deadlineAt", As::time), As.read(it, "costUsd", As::text), As.read(it, "waitsFor", As.list(RunInfoWaitsFor::of)), As.read(it, "door", RunInfoDoor::of), As.read(it, "release", RunInfoRelease::of), As.read(it, "parentRunId", As::text), As.read(it, "children", As.list(RunInfoChildren::of)), As.read(it, "others", RunInfoOthers::of), As.read(it, "error", RunInfoError::of), As.read(it, "goesOnFrom", RunInfoGoesOnFrom::of), As.read(it, "repeats", RunInfoRepeats::of), As.read(it, "repeatedBy", As.list(RunInfoRepeatedBy::of)), As.read(it, "hasTries", As::flag), As.read(it, "isSettled", As::flag), As.read(it, "events", As::whole), As.read(it, "lastEventAt", As::time), As.read(it, "values", As::text), As.read(it, "conversation", As::text), As.read(it, "recordDeleted", As::flag), As.read(it, "hasDecisionRecord", As::flag), As.read(it, "names", RunInfoNames::of), As.read(it, "searches", As.map(As::text)), As.read(it, "knowledge", As.list(RunInfoKnowledge::of)), As.read(it, "facts", RunInfoFacts::of), As.read(it, "budget", RunInfoBudget::of));
         }
     }
 

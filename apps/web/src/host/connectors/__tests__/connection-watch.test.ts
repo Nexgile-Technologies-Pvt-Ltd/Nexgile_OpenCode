@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, type Workspace } from '@nexgile/platform-client'
 import type { TransportConnectionState } from '@nexgile/app-ui/transport/client'
 import type { AgentsClient } from '../../../cloud/agents/workspaces-store'
-import { workspace } from '../../../cloud/agents/__tests__/fixtures'
+import { inLine, workspace } from '../../../cloud/agents/__tests__/fixtures'
 import { ERROR_AFTER_CLOSES, LIMITED_AFTER_CLOSES, STABLE_AFTER_MS, START_AT_MOST_EVERY_MS, WAKING_RETRY_AFTER_MS } from '../close-codes'
 import { ConnectionWatch, type WatchedClient } from '../connection-watch'
 
@@ -143,6 +143,42 @@ function setup(answers: Parameters<typeof fakePlatform>[0] = {}) {
   const screen = () => watch.getSnapshot().screen
   return { watch, client, clock, platform, reports, crumbs, seen, screen }
 }
+
+describe('TIM-4: a workspace that waits in line for its start', () => {
+  test('the gateway asked for it and all are busy: the page shows its place, and connects again when the view says that it runs', async () => {
+    const { watch, client, screen, platform } = setup({ 'workspaces.get': [got(inLine({ stateReason: 'idle' }))] })
+    client.connected()
+    client.closed(4101)
+    await settle()
+    expect([screen(), client.holds, platform.calls]).toEqual(['line', 1, ['workspaces.get']])
+    watch.retry()
+    expect([screen(), client.holds, client.count('reconnectNow')]).toEqual(['none', 0, 1])
+  })
+
+  test('one that fell asleep is started by this tab and waits; somebody else stopped or a failed one that waits shows its place too', async () => {
+    const asleep = setup({ 'workspaces.get': [got(workspace({ state: 'stopped', stateReason: 'idle' }))], 'workspaces.start': [got(inLine({ stateReason: 'idle' }))] })
+    asleep.client.closed(4102)
+    await settle()
+    expect([asleep.screen(), asleep.client.holds, asleep.platform.calls]).toEqual(['line', 1, ['workspaces.get', 'workspaces.start']])
+    for (const ws of [inLine({ stateReason: 'api_stop' }), inLine({ state: 'failed', stateReason: 'provider_error' })]) {
+      const other = setup({ 'workspaces.get': [got(ws)] })
+      other.client.closed(4102)
+      await settle()
+      expect([other.screen(), other.platform.calls]).toEqual(['line', ['workspaces.get']])
+    }
+  })
+
+  test('one that began, found no free machine and waits again says so, although it was being woken', async () => {
+    const { client, screen } = setup({ 'workspaces.get': [got(workspace({ state: 'starting', stateReason: 'idle' })), got(inLine({ stateReason: 'idle' }))] })
+    client.connected()
+    client.closed(4101)
+    await settle()
+    expect(screen()).toBe('waking')
+    client.closed(4101)
+    await settle()
+    expect(screen()).toBe('line')
+  })
+})
 
 test('short product switches keep the connection and longer pauses do not count as transport failures', () => {
   const { watch, client, clock, screen } = setup()

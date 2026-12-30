@@ -7,7 +7,7 @@
  * go in the other way, several at once.
  */
 import { changingGrants, MYSQL_TIMEOUT, mysqlBegin, mysqlFailure, mysqlVersion, SqlFailed, wrongMysql } from '@nexgile/agent-ontology/from-sql'
-import type { Connection, FieldPacket } from 'mysql2'
+import type { Connection, ConnectionOptions, FieldPacket } from 'mysql2'
 import { MAX_READ_MS, type AccountReport, type Column, type Question, type RawAnswer, type ReadRequest, type Session } from './driver.ts'
 import { ifGoneBefore, ownCertificateFailure, SqlFailure } from './failure.ts'
 import { shortest } from './fit.ts'
@@ -112,7 +112,8 @@ type Settings = SettingsOf<'mysql' | 'mariadb'>
 type Cell = string | number | Buffer | null
 type Row = Cell[]
 
-async function connect(settings: Settings, { password, certificate }: DatabaseSecret, signal: AbortSignal): Promise<Connection> {
+/** `more`: what another reader of this protocol wants in another way. */
+export async function connect(settings: Omit<Settings, 'system' | 'sign_in'>, { password, certificate }: DatabaseSecret, signal: AbortSignal, more: Partial<ConnectionOptions> = {}): Promise<Connection> {
   signal.throwIfAborted()
   // only who reads such a database loads its driver
   const { default: mysql } = await import('mysql2')
@@ -136,6 +137,7 @@ async function connect(settings: Settings, { password, certificate }: DatabaseSe
     bigNumberStrings: true,
     dateStrings: true,
     jsonStrings: true,
+    ...more,
   } as Parameters<typeof mysql.createConnection>[0])
   // an error of a connection that nobody uses at the moment must not end the program
   connection.on('error', () => {})
@@ -143,7 +145,7 @@ async function connect(settings: Settings, { password, certificate }: DatabaseSe
   return connection
 }
 
-function close(connection: Connection): void {
+export function close(connection: Connection): void {
   connection.destroy()
   ;(connection as unknown as { stream?: { destroy(): void } }).stream?.destroy()
 }
@@ -502,7 +504,7 @@ const codeOf = (error: unknown): string => (error as { code?: string } | null)?.
 const isLost = (error: unknown): boolean => [1053, 1077, 1079, 1080, 1152, 1153, 1158, 1159, 1160, 1161, 1184, 1927, 4031].includes(numberOf(error)) || /^(PROTOCOL_|ECONN|EPIPE|ETIMEDOUT|ERR_STREAM|EHOSTUNREACH|ENOTFOUND|EAI_AGAIN)/.test(codeOf(error)) || /closed state|Connection lost/i.test((error as { message?: string } | null)?.message ?? '')
 
 /** Nothing was asked yet: whatever went wrong, no read has reached the database. */
-function connectFailure(error: unknown): Error {
+export function connectFailure(error: unknown): Error {
   const [number, code, message] = [numberOf(error), codeOf(error), (error as { message?: string } | null)?.message ?? '']
   const own = ownCertificateFailure(`${code} ${codeOf((error as { cause?: unknown } | null)?.cause)} ${message}`)
   if (own) return own

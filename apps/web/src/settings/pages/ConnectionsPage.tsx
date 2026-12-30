@@ -23,7 +23,7 @@ import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatNumber } from '../../format'
 import { LOCKED, Notice, PrimaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
-import { flagsStore, useFlag } from '../../shell/flags'
+import { flagsStore, useFlag, useOpenSystems } from '../../shell/flags'
 import { useSession } from '../../shell/session'
 import { KNOWLEDGE_STATES_FLAG } from '../../specs/knowledge/state-model'
 import { KNOWLEDGE_OWNERS_FLAG } from '../../specs/knowledge/owner-model'
@@ -72,9 +72,8 @@ export default function ConnectionsPage() {
   const daysOn = useFlag(KNOWLEDGE_VALIDITY_FLAG, org.orgId)
   const ownersOn = useFlag(KNOWLEDGE_OWNERS_FLAG, org.orgId)
   const systemsOn = useFlag('specs.connected_systems', org.orgId)
-  useFlag('specs.arriving_meetings', org.orgId)
-  // off until someone turns it on (KNW-6): what is connected can still be paused and removed
-  const meetingsOn = enabled && flagsStore.isSetOn(org.orgId, 'specs.arriving_meetings')
+  // each system is off until someone turns it on (KNW-6, SWI-2): what is connected can still be paused and removed
+  const systems = useOpenSystems(org.orgId)
   const careOn = useFlag('specs.knowledge_connection_care', org.orgId)
   const { session } = useSession()
   const [snapshot, list] = usePagedList<KnowledgeConnection>(`connections:${org.orgId}`, async () => ({
@@ -195,7 +194,7 @@ export default function ConnectionsPage() {
       {!enabled && <Notice tone="info">{t('web.settings.connections.off')}</Notice>}
       {enabled && !relaysOn && snapshot.items.some(c => c.kind === 'relay') && <Notice tone="info"><span data-relays-off="">{t('web.settings.connections.relay.off')}</span></Notice>}
       {enabled && !systemsOn && snapshot.items.some(c => c.kind === 'mcp') && <Notice tone="info"><span data-systems-off="">{t('web.settings.connections.mcp.switchedOff')}</span></Notice>}
-      {enabled && !meetingsOn && snapshot.items.some(c => isMeetingKind(c.kind)) && <Notice tone="info"><span data-meetings-off="">{t('web.settings.connections.meetings.switchedOff')}</span></Notice>}
+      {enabled && snapshot.items.some(c => isMeetingKind(c.kind) && !systems.isOn(c.kind)) && <Notice tone="info"><span data-meetings-off="">{t('web.settings.connections.meetings.switchedOff')}</span></Notice>}
       {notice && <div ref={told} tabIndex={-1} className="outline-none"><Notice tone="info">{notice}</Notice></div>}
       {orphan && <ProblemNotice problem={problem.problem} />}
       {snapshot.status === 'loading' && snapshot.items.length === 0 && <SettingsLoading />}
@@ -203,7 +202,7 @@ export default function ConnectionsPage() {
       {snapshot.status === 'ready' && snapshot.items.length === 0 && (
         <ListEmpty icon={Cable} title={t('web.settings.connections.empty')}>{t('web.settings.connections.emptyHint')}</ListEmpty>
       )}
-      {canChoose && snapshot.items.some(c => KNOWLEDGE_CHOOSABLE_KINDS.includes(c.kind)) && (
+      {canChoose && snapshot.items.some(c => KNOWLEDGE_CHOOSABLE_KINDS.includes(c.kind) && systems.isOn(c.kind)) && (
         <p className="text-label-sm" data-connection-choose="">
           {t('web.settings.connections.chooseNext')}{' '}
           <ShellLink href={`/o/${encodeURIComponent(org.slug)}/settings/knowledge`} className="font-medium text-accent underline underline-offset-2">{t('web.settings.connections.chooseNextLink')}</ShellLink>
@@ -223,7 +222,7 @@ export default function ConnectionsPage() {
             now={serverNow()}
             running={running?.id === connection.id ? running.action : null}
             signing={signing.of(connection.id)}
-            enabled={connection.kind === 'relay' ? relaysOn : connection.kind === 'mcp' ? enabled && systemsOn : isMeetingKind(connection.kind) ? meetingsOn : enabled}
+            enabled={connection.kind === 'relay' ? relaysOn : connection.kind === 'mcp' ? enabled && systemsOn : isMeetingKind(connection.kind) ? enabled && systems.isOn(connection.kind) : enabled}
             states={statesOn && hasStates(connection.kind)}
             days={daysOn && hasColumns(connection.kind)}
             owner={ownersOn && hasColumns(connection.kind)}

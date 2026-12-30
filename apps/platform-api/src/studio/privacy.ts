@@ -5,6 +5,7 @@
  * cases; which tests of real cases they took over or declined, `studio-case-tests.json` (QUA-3); what they did with releases, `studio-releases.json` (STU-8); and what they put in the app store or decided about it,
  * `studio-store.json` (#1775); what they allowed, sent, took back or reported of projects for other organisations, `studio-given.json` (LIB-4); and the versions of shared texts and skills that they wrote, approved or refused, `studio-texts.json` (#1771), each with their words about it; and
  * the versions of decision tables in the library that they wrote, approved or refused, `studio-decision-tables.json` (FLW-4), without the tables;
+ * the designs for emails that they took into use, and the pages before ours that they allowed, `studio-mail-designs.json` (STP-3), without the designs;
  * the versions of judges that they wrote and the answers that they marked for one, `studio-judges.json` (QUA-1); for which cases of a step they said
  * which class is right, `studio-class-cases.json` (FLW-6), without the cases; what they did with the content rules of the organisation, `studio-content-rules.json` (SAF-1), without the rules, and which examples for them they wrote (SAF-2), without the texts; the agents that they answer for
  * with the lists of agents that they keep, `studio-agents.json` (LIB-1); and what they locked, unlocked and asked to unlock in projects,
@@ -160,6 +161,15 @@ interface ClassRow {
   marked_at: Date
 }
 
+interface MailDesignStepRow {
+  org_id: string
+  design_id: string | null
+  title: string
+  number: number | null
+  step: string
+  at: Date
+  words: string | null
+}
 interface RulesStepRow {
   org_id: string
   /** Null: of an example, which belongs to no version. */
@@ -212,6 +222,7 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
   const tables: DecisionTableRow[] = []
   const judges: JudgeRow[] = []
   const classes: ClassRow[] = []
+  const mailDesigns: MailDesignStepRow[] = []
   const rules: RulesStepRow[] = []
   const agents: AgentsRow[] = []
   const locks: LockStepRow[] = []
@@ -294,13 +305,26 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
         { name: 'studio.export', userId: ctx.userId },
       )),
     )
+    mailDesigns.push(
+      ...(await ctx.db.withOrg(
+        org_id,
+        (tx) => tx.named('studio.export_mail_designs')<MailDesignStepRow>`
+          select v.org_id, v.design_id, v.title, v.number, s.step, s.at, null as words from studio_mail_design_versions v cross join lateral (values
+            ('taken_into_use', v.taken_by, v.taken_at), ('signed', v.signed_by, v.signed_at)) as s (step, person, at)
+          where v.org_id = ${tx.orgId} and s.person = ${ctx.userId}
+          union all
+          select org_id, null, address, null, 'allowed_page', added_at, reason from studio_mail_fronts where org_id = ${tx.orgId} and added_by = ${ctx.userId}
+          order by at, title, number, step`,
+        { name: 'studio.export', userId: ctx.userId },
+      )),
+    )
     judges.push(
       ...(await ctx.db.withOrg(
         org_id,
         (tx) => tx.named('studio.export_judges')<JudgeRow>`
           select v.org_id, v.judge_id::text as judge, v.title, v.version, null as answer_id, null::int as mark, v.written_at as at, v.note from studio_judge_versions v where v.org_id = ${tx.orgId} and v.written_by = ${ctx.userId}
           union all
-          select a.org_id, coalesce(a.judge_id::text, a.ready), v.title, null, a.id::text, a.mark, a.marked_at, '' from studio_judge_answers a
+          select a.org_id, coalesce(a.ready, a.judge_id::text), v.title, null, a.id::text, a.mark, a.marked_at, '' from studio_judge_answers a
             left join studio_judges j on j.org_id = a.org_id and j.id = a.judge_id left join studio_judge_versions v on v.org_id = j.org_id and v.judge_id = j.id and v.version = j.version
           where a.org_id = ${tx.orgId} and a.marked_by = ${ctx.userId} order by at`,
         { name: 'studio.export', userId: ctx.userId },
@@ -429,6 +453,11 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
     tables.map((r) => ({ orgId: r.org_id, tableId: r.table_id, title: r.title, version: r.version, step: r.step, at: new Date(r.at).toISOString(), words: r.words })),
   )
   ctx.count('studioDecisionTables', tables.length)
+  ctx.archive.addRedactedJson(
+    'studio-mail-designs.json',
+    mailDesigns.map((r) => ({ orgId: r.org_id, designId: r.design_id, title: r.title, version: r.number, step: r.step, at: new Date(r.at).toISOString(), words: r.words })),
+  )
+  ctx.count('studioMailDesigns', mailDesigns.length)
   ctx.archive.addRedactedJson(
     'studio-judges.json',
     judges.map((r) => ({ orgId: r.org_id, judge: r.judge, title: r.title, at: new Date(r.at).toISOString(), ...(r.answer_id === null ? { version: r.version, words: r.note } : { answerId: r.answer_id, mark: r.mark }) })),

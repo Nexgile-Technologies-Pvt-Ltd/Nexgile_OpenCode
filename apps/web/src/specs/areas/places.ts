@@ -8,7 +8,7 @@ import type { ProjectTab } from '../components/project-places'
 import type { SpecsRoute } from '../paths'
 
 export const PART_PAGES: ReadonlySet<SpecsRoute['page']> = new Set<SpecsRoute['page']>([
-  'project', 'requirements', 'contents', 'spec', 'contract', 'specPlan', 'features', 'feature', 'items', 'epics', 'item', 'tests', 'testCase', 'knowledge', 'knowledgeFile', 'drawings', 'drawing', 'documentFile', 'ask', 'stageList', 'waits', 'differences', 'difference',
+  'project', 'requirements', 'contents', 'spec', 'contract', 'specPlan', 'features', 'feature', 'items', 'epics', 'item', 'tests', 'testCase', 'knowledge', 'knowledgeFile', 'drawings', 'drawing', 'documentFile', 'ask', 'takeOver', 'stageList', 'waits', 'differences', 'difference',
 ])
 
 export const PART_TABS: ReadonlySet<ProjectTab> = new Set<ProjectTab>(['specs', 'items', 'tests', 'features', 'knowledge', 'ask'])

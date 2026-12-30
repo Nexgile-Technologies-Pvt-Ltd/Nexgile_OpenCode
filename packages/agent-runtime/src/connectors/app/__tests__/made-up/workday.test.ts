@@ -332,4 +332,5 @@ test('more questions than Workday takes are told as that, and an access that has
   world.apps.limits(false)
   world.apps.fault({ fault: 'token_ended', service: 'workday' })
   expect(await world.connector.read(world.call('find-units', {}))).toMatchObject({ code: 'sign_in_needed' })
-})
+  // the service says how many seconds to wait, up to ten, and the connector does wait
+}, 30_000)

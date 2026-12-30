@@ -116,7 +116,7 @@ describe('fields', () => {
 describe('values', () => {
   test('the kinds of a step: the one that its fields speak for is the best', () => {
     const { labels, pick } = ask(refund, REFUND, '    kind: rule\n', '    kind: §\n')
-    expect(labels).toHaveLength(22)
+    expect(labels).toHaveLength(24)
     expect([pick('rule').isBest, pick('read').isBest]).toEqual([true, undefined])
     expect(ask(refund, REFUND, '    kind: rule\n    rule: refund-allowed\n', '    kind: re§\n').replaced).toBe('re')
   })

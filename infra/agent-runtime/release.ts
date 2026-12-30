@@ -6,7 +6,8 @@
  *     --image <registry>/agent-runtime@sha256:… --part linux/amd64=sha256:… --part linux/arm64=sha256:… \
  *     --box-image <registry>/agent-box@sha256:… --box-part linux/amd64=sha256:… --box-part linux/arm64=sha256:… \
  *     --browser-image <registry>/agent-browser@sha256:… --browser-part linux/amd64=sha256:… --browser-part linux/arm64=sha256:… \
- *     --office-image <registry>/agent-office@sha256:… --office-part linux/amd64=sha256:… --office-part linux/arm64=sha256:…
+ *     --office-image <registry>/agent-office@sha256:… --office-part linux/amd64=sha256:… --office-part linux/arm64=sha256:… \
+ *     --workbench-image <registry>/agent-workbench-node@sha256:… --workbench-part node=linux/amd64=sha256:… --workbench-part node=linux/arm64=sha256:… …
  */
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -14,6 +15,9 @@ import { parseArgs } from 'node:util'
 
 const DIGEST = /^sha256:[0-9a-f]{64}$/
 const VERSION = /^\d+\.\d+\.\d+(-[0-9a-z.-]+)?$/
+
+/** What an agent that works with a shell finds beside it. Each is an image, `agent-workbench-<name>`. */
+export const WORKBENCHES = ['general', 'python', 'node', 'java'] as const
 
 export interface Image {
   /** The image for every processor: `<registry>/<name>@sha256:…`. */
@@ -32,6 +36,8 @@ export interface Release {
   browser: Image
   /** The Runtime with LibreOffice, for the service that opens files of old Office programs. Only an installation with `office.enabled` loads it. */
   office: Image
+  /** The sealed boxes in which agents work with a shell. Only an installation with `workbenches.enabled` loads them. */
+  workbenches: Record<(typeof WORKBENCHES)[number], Image>
 }
 
 /** Gives a value to the one empty entry of a block of values.yaml, such as `image:` or `boxes:`. */
@@ -48,7 +54,7 @@ const named = (values: string, block: RegExp, { image }: Image) => {
 }
 
 /** Every image of an installation, with its digest. */
-export function imageList({ version, runtime, box, browser, office }: Release): string {
+export function imageList({ version, runtime, box, browser, office, workbenches }: Release): string {
   const about = (name: string, { image, parts }: Image) => [
     `#   docker buildx imagetools create --tag <your registry>/${name}:${version} ${image}`,
     image,
@@ -71,13 +77,16 @@ export function imageList({ version, runtime, box, browser, office }: Release): 
     '# The service that opens files of old Office programs, such as .doc and .xls. Only an installation with "office.enabled: true" needs it:',
     ...about('agent-office', office),
     '',
+    '# The sealed boxes in which agents work with a shell. Only an installation with "workbenches.enabled: true" needs them, and of them only what its agents use:',
+    ...WORKBENCHES.flatMap((name) => about(`agent-workbench-${name}`, workbenches[name])),
+    '',
   ].join('\n')
 }
 
 /** Writes the folder `<out>/nexgile-agents`, which `helm package` takes. */
 export function writeChart(release: Release, out: string): string {
   if (!VERSION.test(release.version)) throw new Error(`"${release.version}" is no version such as 1.4.0.`)
-  for (const { image, parts } of [release.runtime, release.box, release.browser, release.office]) {
+  for (const { image, parts } of [release.runtime, release.box, release.browser, release.office, ...WORKBENCHES.map((name) => release.workbenches[name])]) {
     const [repository, digest] = image.split('@')
     if (!repository || !DIGEST.test(digest ?? '')) throw new Error(`"${image}" has to be named by its digest: <registry>/<name>@sha256:<64 hex>.`)
     for (const [processor, one] of Object.entries(parts)) if (!DIGEST.test(one)) throw new Error(`${repository} for ${processor} has no digest.`)
@@ -90,8 +99,12 @@ export function writeChart(release: Release, out: string): string {
   writeFileSync(chart, `${readFileSync(chart, 'utf8').replace(/^version: .*$/m, `version: ${release.version}`)}appVersion: "${release.version}"\n`)
   const values = join(folder, 'values.yaml')
   const block = (name: string) => new RegExp(`^${name}:\\n(?:[ #].*\\n|\\n)+`, 'm')
-  const filledIn: Array<[string, Image]> = [['image', release.runtime], ['boxes', release.box], ['browser', release.browser], ['office', release.office]]
-  writeFileSync(values, filledIn.reduce((text, [name, image]) => named(text, block(name), image), readFileSync(values, 'utf8')))
+  const workbench = (name: string) => new RegExp(`(?<=^workbenches:\\n(?:[ #].*\\n)*)    ${name}:\\n(?:      .*\\n)+`, 'm')
+  const filledIn: Array<[RegExp, Image]> = [
+    [block('image'), release.runtime], [block('boxes'), release.box], [block('browser'), release.browser], [block('office'), release.office],
+    ...WORKBENCHES.map((name): [RegExp, Image] => [workbench(name), release.workbenches[name]]),
+  ]
+  writeFileSync(values, filledIn.reduce((text, [where, image]) => named(text, where, image), readFileSync(values, 'utf8')))
   writeFileSync(join(folder, 'images.txt'), imageList(release))
   return folder
 }
@@ -99,11 +112,16 @@ export function writeChart(release: Release, out: string): string {
 if (import.meta.main) {
   const one = { type: 'string' } as const
   const each = { type: 'string', multiple: true } as const
-  const { values } = parseArgs({ options: { version: one, image: one, part: each, 'box-image': one, 'box-part': each, 'browser-image': one, 'browser-part': each, 'office-image': one, 'office-part': each, out: one } })
-  const { version, image, part = [], 'box-image': boxImage, 'box-part': boxPart = [], 'browser-image': browserImage, 'browser-part': browserPart = [], 'office-image': officeImage, 'office-part': officePart = [], out } = values
+  const { values } = parseArgs({ options: { version: one, image: one, part: each, 'box-image': one, 'box-part': each, 'browser-image': one, 'browser-part': each, 'office-image': one, 'office-part': each, 'workbench-image': each, 'workbench-part': each, out: one } })
+  const { version, image, part = [], 'box-image': boxImage, 'box-part': boxPart = [], 'browser-image': browserImage, 'browser-part': browserPart = [], 'office-image': officeImage, 'office-part': officePart = [], 'workbench-image': benchImages = [], 'workbench-part': benchParts = [], out } = values
+  const parts = (words: string[]) => Object.fromEntries(words.map((word) => word.split('=') as [string, string]))
   if (!version || !image || !boxImage || !browserImage || !officeImage || !out || [part, boxPart, browserPart, officePart].some((all) => all.length === 0)) {
     throw new Error('Give --version, --image and --part (for each processor), the same with --box-image and --box-part, with --browser-image and --browser-part, and with --office-image and --office-part, and --out.')
   }
-  const parts = (words: string[]) => Object.fromEntries(words.map((word) => word.split('=') as [string, string]))
-  console.log(writeChart({ version, runtime: { image, parts: parts(part) }, box: { image: boxImage, parts: parts(boxPart) }, browser: { image: browserImage, parts: parts(browserPart) }, office: { image: officeImage, parts: parts(officePart) } }, out))
+  const workbenches = Object.fromEntries(WORKBENCHES.map((name) => {
+    const its = { image: benchImages.find((one) => one.includes(`/agent-workbench-${name}@`)), parts: benchParts.filter((one) => one.startsWith(`${name}=`)).map((one) => one.slice(name.length + 1)) }
+    if (!its.image || its.parts.length === 0) throw new Error(`Give --workbench-image and --workbench-part (for each processor) for agent-workbench-${name}.`)
+    return [name, { image: its.image, parts: parts(its.parts) }]
+  })) as Release['workbenches']
+  console.log(writeChart({ version, runtime: { image, parts: parts(part) }, box: { image: boxImage, parts: parts(boxPart) }, browser: { image: browserImage, parts: parts(browserPart) }, office: { image: officeImage, parts: parts(officePart) }, workbenches }, out))
 }

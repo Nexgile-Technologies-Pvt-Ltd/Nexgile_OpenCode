@@ -127,6 +127,19 @@ describe('a change of somebody else', () => {
     expect(kept).toEqual(expect.arrayContaining(['Bravo', 'Charlie', 'Delta', 'Echo']))
   })
 
+  test('a criterion that is split in two, and two that become one: what stands at its end stays at its words, and the others stay', () => {
+    const endOf = (doc: ProseMirrorNode, words: string) => placeOf(doc, words)! + words.length
+    for (const name of ['Alpha', 'Bravo', 'Delta']) {
+      const split = whenTheOther((tr, at) => tr.split(at(`${name} is kept`) + name.length, 2)).at(-1)!
+      expect(split.doc.nodeSize).toBe(split.before.nodeSize + 4)
+      expect(followed(split)).toEqual({ kept: NAMES, lost: [] })
+      const at = editMapping(split).mapResult(endOf(split.before, `${name} is kept`), 1)
+      expect([name, at.deleted, at.pos]).toEqual([name, false, endOf(split.doc, name)])
+    }
+    const joined = whenTheOther((tr, _at, item) => tr.join(item('Charlie').from, 2)).at(-1)!
+    expect(followed(joined)).toEqual({ kept: ['Alpha', 'Bravo', 'Delta', 'Echo'], lost: ['Charlie'] })
+  })
+
   test('two criteria changed at once, and one of the other requirement', () => {
     const seen = whenTheOther((tr, at) => tr.insertText('yy', at('Echo') + 4).insertText('x', at('Charlie') + 7).insertText('z', at('Alpha') + 5))
     for (const tr of seen) expect(followed(tr)).toEqual({ kept: NAMES, lost: [] })

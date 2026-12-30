@@ -5,7 +5,7 @@
 import { createHash, createPrivateKey, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto'
 import {
   STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS, StudioLinkCaseTaken, studioLinkSignedText, StudioLinkNews, StudioLinkNowTold, StudioLinkPaired, StudioLinkTestsTaken, StudioLinkTold, textKeysOf,
-  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkNow, type StudioLinkPair, type StudioLinkTestsWanted, type TextKeys, type OrderProgress,
+  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkNow, type StudioLinkPair, type StudioLinkProofDay, type StudioLinkTestsWanted, type TextKeys, type OrderProgress,
 } from '@nexgile/agent-spec/studio-link'
 import { RULES_FILE_MOST_BYTES } from '@nexgile/agent-spec/content-rules'
 import type { Clock } from '../contracts/index.ts'
@@ -185,6 +185,11 @@ export class StudioClient {
   /** What waits in each area, what is left of its budget, and what the Runtime keeps back. An older Studio knows no such message: `not_found`. */
   async tellNow(now: StudioLinkNow, signal?: AbortSignal): Promise<StudioLinkNowTold> {
     return StudioLinkNowTold.safeParse(json(await this.signed('POST', '/now', { body: JSON.stringify(now), ...(signal && { signal }) }))).data ?? {}
+  }
+
+  /** What the record of each area held on some days that proves the rules of a ready set. An older Studio knows no such message: `not_found`. */
+  async tellProofs(days: readonly StudioLinkProofDay[], signal?: AbortSignal): Promise<void> {
+    await this.signed('POST', '/proofs', { body: JSON.stringify({ days } satisfies { days: readonly StudioLinkProofDay[] }), ...(signal && { signal }) })
   }
 
   /** Gives a test out of a real case. Null: Studio has it, also when it had it before. An older Studio knows no such message: `not_found`. */

@@ -95,6 +95,8 @@ export interface AgentChatTurnPromptInput {
   followUpSkill: string[]
   /** The references' lines within `budget` characters, with and without the tools. */
   references: (withTools: boolean, budget: number) => string[]
+  /** TIM-1: what comes after the question when its answer goes on in a new turn, for a session that holds what it did, and for one that does not. */
+  goesOn?: ((continued: boolean) => string[]) | null;
   /** What the person looks at now, for a session that holds the chat, when it changed; null when not. */
   contextNow: string[] | null
   /** The runner's limit of a prompt. */
@@ -108,8 +110,10 @@ export function agentChatTurnPrompts(input: AgentChatTurnPromptInput): { prompt:
   const withoutTools = buildAgentChatInstructions({ ...base, toolsAvailable: false, knowledgeAvailable: false })
   const fit = (tools: boolean, render: (references: string[]) => string) => agentChatFitSources((budget) => render(input.references(tools, budget)), input.maxChars)
   return {
-    prompt: fit(true, (references) => renderAgentChatTurn({ instructions: withTools, messages, summary, continued: false, references, skill: input.skill(true) })),
-    promptWithoutTools: fit(false, (references) => renderAgentChatTurn({ instructions: withoutTools, messages, summary, continued: false, references, skill: input.skill(false) })),
-    followUp: fit(true, (references) => renderAgentChatTurn({ instructions: withTools, messages, continued: true, contextNow: input.contextNow, references, skill: input.followUpSkill })),
+    prompt: fit(true, (references) => renderAgentChatTurn({ instructions: withTools, messages, summary, continued: false, references, skill: input.skill(true), after: input.goesOn?.(false) })),
+    promptWithoutTools: fit(false, (references) => renderAgentChatTurn({ instructions: withoutTools, messages, summary, continued: false, references, skill: input.skill(false), after: input.goesOn?.(false) })),
+    followUp: fit(true, (references) => input.goesOn
+      ? renderAgentChatTurn({ instructions: withTools, messages, continued: true, after: input.goesOn(true) })
+      : renderAgentChatTurn({ instructions: withTools, messages, continued: true, contextNow: input.contextNow, references, skill: input.followUpSkill })),
   }
 }

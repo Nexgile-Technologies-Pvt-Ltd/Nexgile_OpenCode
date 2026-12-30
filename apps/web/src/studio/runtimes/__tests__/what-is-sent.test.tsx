@@ -9,10 +9,10 @@ import { SENT, WhatIsSent } from '../WhatIsSent'
 
 /** The messages that a Runtime sends, by the route that takes them. An answer is what somebody in Studio has asked for. */
 const MESSAGES: Record<string, keyof typeof link | null> = {
-  pair: 'StudioLinkPair', ask: 'StudioLinkAsk', numbers: 'StudioLinkNumbers', agents: 'StudioLinkAgents', now: 'StudioLinkNow', cases: 'StudioLinkCase', tests: 'StudioLinkTestsWanted', progress: null, answer: null,
+  pair: 'StudioLinkPair', ask: 'StudioLinkAsk', numbers: 'StudioLinkNumbers', agents: 'StudioLinkAgents', now: 'StudioLinkNow', cases: 'StudioLinkCase', tests: 'StudioLinkTestsWanted', proofs: 'StudioLinkProofDays', progress: null, answer: null,
 }
 /** What stands in a list of a message and has fields of its own. */
-const INSIDE = ['StudioLinkArea', 'StudioLinkDay', 'StudioLinkAgentDay', 'StudioLinkAgent', 'StudioLinkAreaNow'] as const
+const INSIDE = ['StudioLinkArea', 'StudioLinkDay', 'StudioLinkAgentDay', 'StudioLinkAgent', 'StudioLinkAreaNow', 'StudioLinkProofDay', 'StudioLinkFact'] as const
 /** Which sentence says it. */
 const SAID: Record<keyof typeof SENT, readonly string[]> = {
   itself: ['Pair.code', 'Pair.publicKey', 'Pair.version', 'Ask.link', 'Ask.version', 'Ask.takes', 'Ask.health', 'Ask.clockBehindMs', 'Ask.busy', 'Ask.waiting', 'Ask.free', 'Ask.heard', 'Ask.wait', 'Ask.textKey'],
@@ -23,8 +23,8 @@ const SAID: Record<keyof typeof SENT, readonly string[]> = {
   ],
   now: ['Now.keepsBack', 'Now.areas', 'AreaNow.id', 'AreaNow.waiting', 'AreaNow.budget'],
   console: ['Now.console'],
-  rules: ['Ask.releases', 'Ask.rules', 'Ask.contentRules'],
-  proofs: ['AreaNow.proofs'],
+  rules: ['Ask.releases', 'Ask.rules', 'Ask.contentRules', 'Ask.limits'],
+  proofs: ['AreaNow.proofs', 'AreaNow.facts', 'ProofDays.days', ...['day', 'area', 'counts', 'facts', 'whole'].map((name) => `ProofDay.${name}`), ...['fact', 'value', 'changed'].map((name) => `Fact.${name}`)],
   asked: ['progress', 'answer'],
   cases: ['Case.id', 'Case.package', 'Case.version', 'Case.digest', 'Case.test', ...['id', 'package', 'version', 'digest', 'area'].map((name) => `TestsWanted.${name}`)],
 }

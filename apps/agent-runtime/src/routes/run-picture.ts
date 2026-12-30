@@ -55,8 +55,9 @@ export const runPictureRoutes = [
       /**
        * `hidden`: the caller may not see the values of cases. `other_person`: the run has read something with the own access of a person, and a step does not say
        * what of it is in its input. `conversation`: the run belongs to the conversation of another person. `deleted`: the personal data of the case was deleted.
+       * `left`: something of it left the record after the run, because the terms of a system do not allow to keep it.
        */
-      values: z.enum(['shown', 'hidden', 'other_person', 'conversation', 'deleted']),
+      values: z.enum(['shown', 'hidden', 'other_person', 'conversation', 'deleted', 'left']),
       /** The run has not done this step: it repeats another one and has the result from this run. `output` stands here because no event of the run has it. */
       taken: z.object({ run: Id, output: z.unknown() }).nullable(),
       /** What this step of a workflow has asked a business system to do, the last time: `actions.look` asks the system what became of it. Null: it has asked for nothing. */
@@ -66,12 +67,13 @@ export const runPictureRoutes = [
       const { store } = runtime
       const found = await store.inArea(area, async (tx) => ((await isThere(tx, runId, caller, area)) ? { facts: (await getRunFacts(tx, runId))!, given: await inputOfStep(tx, runId, step) } : null), 'runs.step_input')
       if (!found) throw noSuchRun()
-      const { facts, given: { input, taken, actionId: action } } = found
-      const without = (values: 'hidden' | 'other_person' | 'conversation' | 'deleted') => ({ input: null, values, taken: null, action })
+      const { facts, given: { input, hasLeft, taken, actionId: action } } = found
+      const without = (values: 'hidden' | 'other_person' | 'conversation' | 'deleted' | 'left') => ({ input: null, values, taken: null, action })
       if (facts.valuesDeleted || facts.recordDeleted) return without('deleted')
       if (!maySeeValues(caller, area)) return without('hidden')
       const others = await othersDataOf(runtime, area, runId, readerOf(caller, area))
       if (others.isThere) return without(others.isTalk ? 'conversation' : 'other_person')
+      if (hasLeft) return without('left')
       const load = async (kept: Kept | undefined): Promise<Json> => (kept === undefined ? null : await store.load(area, kept))
       try {
         return { input: await load(input), values: 'shown' as const, taken: taken && { run: taken.runId, output: await load(taken.output) }, action }

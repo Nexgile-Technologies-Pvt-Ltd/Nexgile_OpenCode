@@ -1,6 +1,6 @@
 /** One message on the page of a conversation: what the person said, or the answer with its cards, its sources and how it stands. */
 import { memo, useRef, useState, type ReactNode } from 'react'
-import { addressOf, ApiError, Unreachable } from '../../api/client.ts'
+import { addressOf, type Answer, ApiError, Unreachable } from '../../api/client.ts'
 import { withLateTexts, type TextKey } from '../../i18n/index.ts'
 import { toldSentence } from '../../runs/budget.ts'
 import type { Times } from '../../runs/times.ts'
@@ -13,21 +13,28 @@ import { Icon } from '../../ui/Icon.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import type { Entry } from '../entries.ts'
+import { sheetsOf } from '../sheets.ts'
 import { tablesOf } from '../tables.ts'
 import { heldInWords, heldOf } from '../held.ts'
 import { type AnswerMessage, isOver, type Part, partsOf, type PersonMessage, type Talk, textOf } from '../talk.ts'
-import { drawsPicture, problemWords } from '../words.ts'
+import { drawsPicture, problemWords, showsSheet } from '../words.ts'
 import { AgentTile } from './AgentTile.tsx'
 import { AnswerButtons } from './AnswerButtons.tsx'
 import { AnswerText, type AnswerTextProps } from './AnswerText.tsx'
 import type { TalkPlace } from './Card.tsx'
 import { NotTaken } from './NotTaken.tsx'
+import type { SheetCardsProps } from './SheetCards.tsx'
 import { TABLE, ToolLines } from './ToolLines.tsx'
 
 /** Loaded with the first file that an agent has made. */
 const MADE = { path: 'files/made', load: async () => (await withLateTexts(import('../../files/MadeFile.tsx'), 'inbox.problem', 'made')).MadeFile }
-/** Loaded with the first thing that somebody is asked: most answers ask nothing. */
-const CARD = { path: 'chat/card', load: async () => (await withLateTexts(import('./AskedCard.tsx'), 'chat', 'content.kind', 'documents', 'inbox.data', 'inbox.now', 'inbox.problem', 'inbox.question', 'inbox.sight', 'runs.content')).AskedCard }
+/** Loaded with the first chart, table or document that stands beside a conversation. */
+const SHEETS = { path: 'chat/sheet-cards', load: async () => (await withLateTexts(import('./SheetCards.tsx'), 'figures', 'sheet')).SheetCards }
+/** Loaded with the first answer that was judged. */
+const SCORES = { path: 'chat/scores', load: async () => (await withLateTexts(import('../../quality/pages/AtItsPlace.tsx'), 'quality', 'severity')).AtItsPlace }
+/** Loaded with the first thing that somebody is asked: most answers ask nothing, and hardly one asks for a yes and for something to know. */
+const APPROVAL = { path: 'chat/approval', load: async () => (await withLateTexts(import('./ApprovalCard.tsx'), 'chat', 'content.kind', 'inbox.data', 'inbox.done', 'inbox.now', 'inbox.problem', 'inbox.question', 'inbox.sight', 'runs.content')).ApprovalCard }
+const QUESTION = { path: 'chat/question', load: async () => (await withLateTexts(import('./QuestionCard.tsx'), 'chat', 'content.kind', 'documents', 'inbox.done', 'inbox.problem', 'inbox.question')).QuestionCard }
 
 export interface TalkEntryProps {
   entry: Entry
@@ -39,6 +46,10 @@ export interface TalkEntryProps {
   talk: Talk
   times: Times
   onSource: AnswerTextProps['onSource']
+  /** What stands beside the conversation, and how to open it. */
+  sheets: Pick<SheetCardsProps, 'about' | 'open' | 'onOpen'>
+  /** What judges say about this answer, for whoever sees the scores of the area (EVA-3). */
+  judged: Answer<'quality.talk'>['answers'][number] | undefined
 }
 
 /** Words come in many times a second, and only the last one of perhaps a thousand messages changes with them. */
@@ -55,7 +66,6 @@ function Said({ message, place, times }: Pick<TalkEntryProps, 'place' | 'times'>
   const { address } = useConsole()
   const text = textOf(message)
   const files = partsOf(message, 'file')
-  const before = partsOf(message, 'before')[0]?.messages ?? []
   return (
     <article aria-label={t('chat.you.at', { at: times.moment(message.at) })} className="ms-auto w-fit max-w-[85%] min-w-0 rounded-2xl bg-accent-tint px-4 py-2.5">
       {message.isReadable ? <p dir="auto" className="break-words whitespace-pre-wrap">{visible(text)}</p> : <p className="text-secondary">{t('chat.notReadable')}</p>}
@@ -68,25 +78,39 @@ function Said({ message, place, times }: Pick<TalkEntryProps, 'place' | 'times'>
           ))}
         </ul>
       )}
-      {before.length > 0 && (
-        <details className="mt-2 text-label">
-          <summary className="min-h-6 text-secondary pointer-coarse:min-h-11">{t('chat.before', { count: before.length })}</summary>
-          <ul className="mt-1 max-h-64 space-y-2 overflow-y-auto" tabIndex={0} aria-label={t('chat.before', { count: before.length })}>
-            {before.map(({ by, at, text: words }, index) => (
-              <li key={index} className="min-w-0">
-                <p className="text-secondary">
-                  <bdi>{visible(by)}</bdi> · {times.moment(at)}
-                </p>
-                <p dir="auto" className="break-words whitespace-pre-wrap">
-                  {visible(words)}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
+      {partsOf(message, 'before').map(({ from, messages }) => {
+        const words = t(from === 'elsewhere' ? 'chat.before.elsewhere' : 'chat.before', { count: messages.length })
+        return (
+          <details key={from} className="mt-2 text-label">
+            <summary className="min-h-6 text-secondary pointer-coarse:min-h-11">{words}</summary>
+            <OfOthers messages={messages} isOwn={from === 'elsewhere'} label={words} times={times} className="mt-1 max-h-64 overflow-y-auto" />
+          </details>
+        )
+      })}
       <p className="mt-1 text-end text-label text-secondary">{times.time(message.at)}</p>
     </article>
+  )
+}
+
+/** In a conversation at a memory service, the messages of the person themselves have this name. */
+const PERSON = 'user'
+
+/** What others have said, and what the person has said at another place (`isOwn`). */
+export function OfOthers({ messages, isOwn, label, times, className }: { messages: Part<'before'>['messages']; isOwn: boolean; label: string; times: Times; className: string }) {
+  const { t } = useTexts()
+  return (
+    <ul className={`space-y-2 ${className}`} tabIndex={0} aria-label={label}>
+      {messages.map(({ by, at, text }, index) => (
+        <li key={index} className="min-w-0">
+          <p className="text-secondary">
+            <bdi>{isOwn && by === PERSON ? t('chat.you') : visible(by)}</bdi> · {times.moment(at)}
+          </p>
+          <p dir="auto" className="break-words whitespace-pre-wrap">
+            {visible(text)}
+          </p>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -100,7 +124,7 @@ function FileChip({ file, href }: { file: Part<'file'>; href: string }) {
   )
 }
 
-function Answered({ entry: { message, blocks, isFirst, isLast }, place, conversation, agent, asked, talk, times, onSource }: Omit<TalkEntryProps, 'entry'> & { entry: Extract<Entry, { by: 'agent' }> }) {
+function Answered({ entry: { message, blocks, isFirst, isLast }, place, conversation, agent, asked, talk, times, onSource, sheets, judged }: Omit<TalkEntryProps, 'entry'> & { entry: Extract<Entry, { by: 'agent' }> }) {
   const texts = useTexts()
   const { t } = texts
   if (!isFirst && !isLast && blocks.length === 0) return null
@@ -122,14 +146,18 @@ function Answered({ entry: { message, blocks, isFirst, isLast }, place, conversa
         {blocks.map((block, index) =>
           block.kind === 'text' ? (
             <AnswerText key={index} text={block.text} from={block.from} held={held} sources={sources} isWritten={isWritten && index === blocks.length - 1} onSource={onSource} />
+          ) : block.asked.kind === 'approval' ? (
+            <OpenPage key={block.asked.id} page={APPROVAL} place={place} asked={block.asked} tool={tools.find(({ call }) => call === block.asked.call)} times={times} />
           ) : (
-            <OpenPage key={block.asked.id} page={CARD} place={place} asked={block.asked} tool={tools.find(({ call }) => call === block.asked.call)} times={times} />
+            <OpenPage key={block.asked.id} page={QUESTION} place={place} asked={block.asked} times={times} />
           ),
         )}
         {isLast && held && <p className="text-label text-secondary">{heldInWords(texts, held)}</p>}
         {isLast && message.isReadable && tablesOf(message).map(({ id }) => <OpenPage key={id} page={TABLE} area={place.area.id} conversation={conversation} id={id} />)}
+        {isLast && message.isReadable && sheetsOf(message).length > 0 && <OpenPage page={SHEETS} shown={sheetsOf(message)} {...sheets} />}
         {isLast && partsOf(message, 'file').map((file) => <OpenPage key={file.id} page={MADE} area={place.area.id} file={file} />)}
         {isLast && <HowItStands place={place} answer={message} conversation={conversation} talk={talk} times={times} />}
+        {isLast && judged && <OpenPage page={SCORES} area={place.area.id} one={judged} />}
         {isLast && isOver(message) && message.isReadable && <AnswerButtons place={place} answer={message} talk={talk} />}
       </div>
     </article>
@@ -153,7 +181,7 @@ function HowItStands({ place, answer, conversation, talk, times }: Pick<TalkEntr
       return (
         <Quiet>
           <span aria-hidden className="size-4 shrink-0 rounded-full border-2 border-accent border-t-transparent motion-safe:animate-spin" />
-          {tool?.tool.kind === 'code' ? t('chat.state.calculates') : tool?.tool.kind === 'file' ? t('chat.state.opens') : tool?.tool.kind === 'write' ? t(drawsPicture(tool) ? 'chat.state.draws' : 'chat.state.writes') : tool ? t('chat.state.uses', { tool: visible(tool.title) }) : t('chat.state.works')}
+          {tool?.tool.kind === 'code' ? t('chat.state.calculates') : tool?.tool.kind === 'file' ? t('chat.state.opens') : tool?.tool.kind === 'write' ? t(drawsPicture(tool) ? 'chat.state.draws' : 'chat.state.writes') : tool && showsSheet(tool) ? t('chat.state.shows') : tool ? t('chat.state.uses', { tool: visible(tool.title) }) : t('chat.state.works')}
         </Quiet>
       )
     }

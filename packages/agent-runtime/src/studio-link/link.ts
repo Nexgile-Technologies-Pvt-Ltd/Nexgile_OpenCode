@@ -3,18 +3,18 @@
  * numbers of each day. It is never in the way of the work: nothing here is needed to start, end or stop a run, to ask for an approval, or
  * to be ready. When Studio is away, it tries again, and what it did not tell is told later.
  */
-import { LAW_SETS, PROOFS } from '@nexgile/agent-spec/content-rules'
-import { readOrder, STUDIO_LINK_DAY_NUMBERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_PROOFS_MOST, STUDIO_LINK_VERSION, type StudioLinkArea, type StudioLinkAreaNow, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkAreaBudget, type StudioLinkCase, type StudioLinkDay, type StudioLinkDayNumber, type StudioLinkNews, type StudioLinkNumber, type StudioLinkOrderKind, type StudioLinkProofs, type StudioLinkRelease, type StudioLinkTestsTaken, type StudioLinkTestsWanted, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkTakes, type SystemWithFields, takesOrder, type OrderProgress } from '@nexgile/agent-spec/studio-link'
+import { readOrder, STUDIO_LINK_DAY_NUMBERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_PROOF_DAYS, STUDIO_LINK_PROOFS_MOST, STUDIO_LINK_VERSION, type StudioLinkArea, type StudioLinkAreaNow, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkAreaBudget, type StudioLinkCase, type StudioLinkDay, type StudioLinkDayNumber, type StudioLinkNews, type StudioLinkNumber, type StudioLinkOrderKind, type StudioLinkProofDay, type StudioLinkProofs, type StudioLinkRelease, type StudioLinkTestsTaken, type StudioLinkTestsWanted, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkLimitNow, type StudioLinkTakes, type SystemWithFields, takesOrder, type OrderProgress } from '@nexgile/agent-spec/studio-link'
 import { pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
 import type { OrganizationRules } from '../organization-rules/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import type { StudioTrust } from '../studio-trust/index.ts'
-import { addTrouble, getStudioLink, getStudioReleases, keepBackFromStudio, listAgentSigns, listUntoldAgentDays, listUntoldDays, markAgentDaysTold, markDaysTold, noteStudioAnswer, putStudioContentRules, putStudioReleases, putStudioRules, readProofs, readStudioArea, readWaitingForPeople, sha256, type Store, type StudioDay, type StudioLinkRow } from '../store/index.ts'
+import { addTrouble, getStudioLink, getStudioReleases, keepBackFromStudio, listAgentSigns, listUntoldAgentDays, listUntoldDays, listUntoldProofDays, markAgentDaysTold, markDaysTold, markProofDaysTold, noteStudioAnswer, putStudioContentRules, putStudioReleases, putStudioRules, putStudioShares, readProofs, readStudioArea, readWaitingForPeople, sha256, type Store, type StudioDay, type StudioLinkRow } from '../store/index.ts'
 import { StudioAway, type StudioClient, StudioRefused } from './client.ts'
 import { acceptedOrder, answerWith, failure, HeardTalk, OrderFailed, type OrderInput, OrderLeft, type OrderRunners, takesOf } from './orders.ts'
 import { clientOf } from './pairing.ts'
+import { type AreaProofs, type FactsNow, type SetsHeld, typesAsked } from './proofs.ts'
 
 /** What the log says. No field has a text of Studio or of a run in it. */
 export type StudioSaying =
@@ -24,7 +24,7 @@ export type StudioSaying =
   | { event: 'studio_refused'; code: string }
   | { event: 'studio_clock_wrong'; behindSeconds: number }
   | { event: 'studio_releases'; releases: number }
-  | { event: 'studio_rules'; sets: number; budgets: number }
+  | { event: 'studio_rules'; sets: number; budgets: number; limits: number }
   /** The settings keep back the cost, and it goes to Studio all the same, for a budget of a unit alone. */
   | { event: 'studio_cost_counts' }
   | { event: 'studio_content_rules_not_taken'; number: number; why: string }
@@ -51,6 +51,8 @@ export interface StudioLinkOptions {
   agentsOf(area: string): Promise<Array<{ package: string; agent: string }>>
   /** The budget of money of a whole area, as it is now. Null: it has none. */
   budgetOf?(area: string): Promise<StudioLinkAreaBudget | null>
+  /** Where the limits of units stand that Studio divides between Runtimes. Left out: this program holds none, and Studio hears so. */
+  limits?(): Promise<StudioLinkLimitNow[]>
   /** The numbers that the settings keep back from Studio. */
   keepsBack?: readonly StudioLinkNumber[]
   /** The address of the Console. Null: the settings do not let Studio know it. */
@@ -60,6 +62,8 @@ export interface StudioLinkOptions {
   runners?: OrderRunners
   /** The content rules of the whole organisation (SAF-1). */
   contentRules?: Pick<OrganizationRules, 'now' | 'notHeldIn' | 'take' | 'offer' | 'onChange'>
+  /** How the settings, the people and the keys of an area stand, and what its record held on each day (GRD-1). Left out: nothing of it is told. */
+  proofs?: Pick<AreaProofs, 'isOn' | 'look' | 'forStudio' | 'countDays'>
   /** Is told when people trust another key on a page (FIN-6): rules that were refused for their key are looked at again. */
   trust?: Pick<StudioTrust, 'onChange'>
   /** Tests out of real cases to which two people have agreed (QUA-3): each is given to Studio through `post`, until Studio has it. Left out: no area gives out any. */
@@ -91,10 +95,14 @@ const SHORT_EVERY_MS = 10 * SECOND
 /** So many answers may come at once, one after another, as with several orders. After that something is wrong there, and a second passes between two questions. */
 const QUICK = 20
 const TELL_EVERY_MS = 5 * MINUTE
+/** Between two questions that begin because a share of a limit is not enough. */
+const HURRY_MS = 2 * SECOND
 /** What Studio has of the agents of an area is told again after this time, for a Studio that came back from a backup. */
 const TELL_AGENTS_AGAIN_MS = 6 * 60 * MINUTE
 /** What proves the rules of a set is counted again after this time. */
 const PROOFS_EVERY_MS = 60 * MINUTE
+/** A setting that breaks a rule of a set stands in Studio within a minute: so often somebody looks. */
+const FACTS_EVERY_MS = 15 * SECOND
 /** They come without a package. */
 const ABOUT_NO_DRAFT: ReadonlySet<string> = new Set(['judge', 'tables', 'fields', 'text', 'classify', 'groups'] satisfies StudioLinkOrderKind[])
 /** What the messages take as the code of a trouble or the name of a part. */
@@ -102,6 +110,8 @@ const WORD = /^[a-z][a-z0-9._-]{0,99}$/
 /** Packages that are active, in all areas of one question together: more would not fit into it. */
 const MOST_ACTIVE = 5000
 
+/** To see whether they are others. The clock of the database is a second or two away now and then: that alone is no news. */
+const factsText = (facts: FactsNow): string => JSON.stringify({ ...facts, ...(typeof facts.clock_off_seconds === 'number' && { clock_off_seconds: Math.floor(facts.clock_off_seconds / 3) }) })
 /** 0 when the clock was set back meanwhile. */
 const secondsFrom = (since: Date, now: Date): number => Math.max(0, Math.round((now.getTime() - since.getTime()) / SECOND))
 /** The order is not this program's any more: somebody ended it, it was given to another program, or the Runtime was disconnected. */
@@ -134,7 +144,7 @@ export class StudioLink {
     }
     const heard = [this.options.contentRules?.onChange(again), this.options.trust?.onChange(again)]
     this.stopHearing = () => heard.forEach((stop) => stop?.())
-    this.loops = Promise.all([this.askAgainAndAgain(), this.tellAgainAndAgain(teller), this.giveAgainAndAgain(teller)])
+    this.loops = Promise.all([this.askAgainAndAgain(), this.tellAgainAndAgain(teller), this.giveAgainAndAgain(teller), this.lookAgainAndAgain(teller)])
   }
 
   /** Takes no new order. What is at work may answer until `deadline`; after it, another program goes on with it. */
@@ -243,7 +253,8 @@ export class StudioLink {
   }
 
   private async question(wait: boolean): Promise<StudioLinkAsk> {
-    const { areas, store, takes, runners = {}, version, health, codeOf } = this.options
+    const { areas, store, takes, runners = {}, version, health, codeOf, limits } = this.options
+    this.askedAt = this.options.clock.now().getTime()
     const { ready, parts } = await health()
     const troubles = new Map<string, number>()
     const said: StudioLinkAsk['areas'] = []
@@ -259,12 +270,25 @@ export class StudioLink {
     return StudioLinkAsk.parse({
       link: STUDIO_LINK_VERSION, version, takes: takesOf({ takes, runners }),
       health: { ready, parts: parts.filter((part) => WORD.test(part)).slice(0, 50), troubles: [...troubles].filter(([code]) => WORD.test(code)).slice(0, 100).map(([code, count]) => ({ code, count })) },
-      areas: said, releases: takes.includes('releases') && row.hasSigningKeys ? row.releasesDigest : null, ...(takes.includes('rules') && { rules: row.rulesDigest }), clockBehindMs: client.clockBehindMs,
+      areas: said, releases: takes.includes('releases') && row.hasSigningKeys ? row.releasesDigest : null, ...(takes.includes('rules') && { rules: row.rulesDigest, ...(limits && { limits: await limits() }) }), clockBehindMs: client.clockBehindMs,
       ...this.places(), wait,
       ...(contentRules && { contentRules }),
       ...(runners.text && takesOrder(takes, 'text') && { textKey: (await client.textKeys()).publicKey }),
     } satisfies StudioLinkAsk)
   }
+
+  /** A share of a limit will soon not be enough: a question that is open is asked again, with what is needed. Not more often than `HURRY_MS`. */
+  hurry(): void {
+    const waitMs = Math.max(0, this.askedAt + HURRY_MS - this.options.clock.now().getTime())
+    if (this.isStopping || this.hurries) return
+    this.hurries = true
+    void pause(this.options.clock, Math.min(waitMs, HURRY_MS), this.over.signal).catch(() => {}).then(() => {
+      this.hurries = false
+      if (!this.isStopping) this.wake.abort()
+    })
+  }
+  private hurries = false
+  private askedAt = 0
 
   /** Which orders are at work here, and for how many more there is room. Those that wait take no place, as far as Studio takes them beside the others. */
   private places(): Pick<StudioLinkAsk, 'busy' | 'waiting' | 'free' | 'heard'> {
@@ -285,7 +309,7 @@ export class StudioLink {
     if (wasFull && this.places().free > 0) this.wake.abort()
   }
 
-  private async take({ row, client }: { row: StudioLinkRow; client: StudioClient }, { orders, stopped, said = [], releases, rules, contentRules }: StudioLinkNews): Promise<void> {
+  private async take({ row, client }: { row: StudioLinkRow; client: StudioClient }, { orders, stopped, said = [], releases, rules, shares, contentRules }: StudioLinkNews): Promise<void> {
     for (const id of stopped) {
       if (this.working.has(id)) this.options.say({ event: 'studio_order_stopped', order: id })
       this.working.get(id)?.stopped.abort()
@@ -301,9 +325,13 @@ export class StudioLink {
       this.options.say({ event: 'studio_releases', releases: releases.releases.length })
     }
     // whoever takes no rules has not asked for them
-    if (rules && this.options.takes.includes('rules')) {
-      await this.options.store.asAdministrator((tx) => putStudioRules(tx, row.publicKey, rules), 'studio.rules')
-      this.options.say({ event: 'studio_rules', sets: rules.sets.length, budgets: rules.budgets.length })
+    if ((rules || shares) && this.options.takes.includes('rules')) {
+      // both in one: a limit never stands there without the share by which it holds
+      await this.options.store.asAdministrator(async (tx) => {
+        if (rules) await putStudioRules(tx, row.publicKey, rules)
+        if (shares) await putStudioShares(tx, row.publicKey, shares)
+      }, 'studio.rules')
+      if (rules) this.options.say({ event: 'studio_rules', sets: rules.sets.length, budgets: rules.budgets.length, limits: rules.limits?.length ?? 0 })
     }
   }
 
@@ -467,26 +495,40 @@ export class StudioLink {
     }
   }
 
-  /** Tells of every area what waits there for people and what is left of its budget, and what the settings keep back. A Studio that is older than this message is asked again after an hour. */
+  /**
+   * Tells of every area what waits there for people, what is left of its budget and how its settings stand, and what the settings keep back. A Studio that is
+   * older than this message is asked again after an hour. One after the other: two of its callers would tell what was before after what is now.
+   */
   async tellNow(): Promise<void> {
+    const turn = this.now.turn.then(() => this.tellHowItIs())
+    this.now.turn = turn.catch(() => {})
+    await turn
+  }
+
+  private async tellHowItIs(): Promise<void> {
     const { clock, areas, store, budgetOf, console, say } = this.options
     const now = clock.now().getTime()
     if (Math.abs(now - this.now.unknownAt) < SAY_AGAIN_MS) return
     const link = await this.open()
     if (!link || link.row.refused !== null) return
     const told: StudioLinkAreaNow[] = []
-    const types = this.typesOfProofs()
+    const held = this.setsToProve()
+    const facts = new Map<string, FactsNow>()
     for (const { id } of areas.slice(0, L.areas)) {
       this.over.signal.throwIfAborted()
       const waiting = this.keptBack.has('waiting') ? null : await store.inArea(id, readWaitingForPeople, 'studio.waiting')
-      told.push({ id, waiting: waiting && { runs: waiting.runs, since: waiting.since?.toISOString() ?? null }, budget: (!this.keptBack.has('budget') && (await budgetOf?.(id))) || null, ...(types && { proofs: await this.proofsOf(id, types, now) }) })
+      told.push({
+        id, waiting: waiting && { runs: waiting.runs, since: waiting.since?.toISOString() ?? null }, budget: (!this.keptBack.has('budget') && (await budgetOf?.(id))) || null,
+        ...(held && { proofs: await this.proofsOf(id, typesAsked(held.sets), now) }), ...(held && (await this.factsOf(id, held, facts))),
+      })
     }
     const text = JSON.stringify([link.row.publicKey, told, console])
     // a budget of a unit can come at any time, and then it counts the cost that is kept back
-    if (this.now.told?.text === text && Math.abs(now - this.now.told.at) < (this.keptBack.has('cost') ? TELL_EVERY_MS : TELL_AGENTS_AGAIN_MS)) return
+    if (this.now.told?.text === text && Math.abs(now - this.now.told.at) < (this.keptBack.has('cost') ? TELL_EVERY_MS : TELL_AGENTS_AGAIN_MS)) return void (this.now.facts = facts)
     try {
       const { costCounts = false } = await link.client.tellNow({ keepsBack: [...this.keptBack], areas: told, ...(console && { console }) }, this.over.signal)
       this.now.told = { text, at: now }
+      this.now.facts = facts
       const counts = this.keptBack.has('cost') && costCounts
       if (counts && !this.now.costCounts) say({ event: 'studio_cost_counts' })
       this.now.costCounts = counts
@@ -496,12 +538,87 @@ export class StudioLink {
     }
   }
 
-  /** Which events prove the rules of the ready sets for laws in the version that holds here (SAF-8). Null: it has none, or the settings keep them back. */
-  private typesOfProofs(): string[] | null {
-    const sets = this.keptBack.has('proofs') ? [] : (this.options.contentRules?.now.held?.version.sets ?? [])
-    const types = new Set(LAW_SETS.flatMap(({ id, rules }) => (sets.some((set) => set.id === id) ? rules.flatMap(({ proof }) => proof.flatMap((one) => PROOFS[one])) : [])))
-    return sets.length === 0 ? null : [...types].sort()
+  /** The ready sets for laws in the version that holds here. Null: it has none, or the settings keep back what proves them. */
+  private setsToProve(): SetsHeld | null {
+    const { number = 0, sets = [] } = (!this.keptBack.has('proofs') && this.options.contentRules?.now.held?.version) || {}
+    return sets.length === 0 ? null : { number, sets }
   }
+  /** The areas that have the part `organization_rules`. */
+  private get areasToProve(): ReadonlyArray<{ id: string }> {
+    const { areas, proofs } = this.options
+    return areas.slice(0, L.areas).filter(({ id }) => proofs?.isOn(id))
+  }
+
+  private async factsOf(area: string, held: SetsHeld, all: Map<string, FactsNow>): Promise<Pick<StudioLinkAreaNow, 'facts'>> {
+    const { proofs } = this.options
+    if (!proofs?.isOn(area)) return {}
+    const facts = await proofs.look(area, held)
+    all.set(area, facts)
+    return { facts: await proofs.forStudio(area, facts) }
+  }
+
+  /** Looks at the numbers of the settings, the people and the keys, and tells them at once when one is another than Studio has. */
+  async lookAtFacts(): Promise<void> {
+    const { proofs, clock } = this.options
+    const held = this.setsToProve()
+    // a Studio that does not know the message hears nothing sooner than in `tellNow`, but the days are noted all the same
+    if (!held || !proofs || !(await this.open())) return
+    let isOther = false
+    for (const { id } of this.areasToProve) {
+      this.over.signal.throwIfAborted()
+      const facts = await proofs.look(id, held)
+      isOther ||= factsText(facts) !== factsText(this.now.facts.get(id) ?? {})
+    }
+    if (isOther && Math.abs(clock.now().getTime() - this.now.unknownAt) >= SAY_AGAIN_MS) await this.tellNow()
+  }
+
+  private async lookAgainAndAgain(teller: { readonly isTaken: boolean }): Promise<void> {
+    const { clock, onError, proofs } = this.options
+    const { signal } = this.over
+    while (proofs && !signal.aborted) {
+      try {
+        if (teller.isTaken) await this.lookAtFacts()
+      } catch (err) {
+        if (signal.aborted) return
+        if (!(err instanceof StudioAway || (err instanceof StudioRefused && err.code !== 'bad_request'))) onError(err)
+      }
+      await pause(clock, FACTS_EVERY_MS, signal).catch(() => {})
+    }
+  }
+
+  /**
+   * Counts what the record of each area held on the days that are not over for good, once an hour, and tells every day that changed. A Studio that is older
+   * than this message is asked again after an hour, and gets the days then.
+   */
+  async tellProofs(): Promise<void> {
+    const { store, clock, proofs } = this.options
+    if (!proofs || !this.setsToProve() || !(await this.open())) return
+    const now = clock.now().getTime()
+    if (Math.abs(now - this.proven.countedAt) >= PROOFS_EVERY_MS) {
+      // after a long time away an area has many days, and they come in pieces, each in a transaction of its own
+      for (const { id } of this.areasToProve) do this.over.signal.throwIfAborted()
+      while (await proofs.countDays(id))
+      this.proven.countedAt = now
+    }
+    if (Math.abs(now - this.proven.unknownAt) < SAY_AGAIN_MS) return
+    try {
+      for (;;) {
+        this.over.signal.throwIfAborted()
+        const link = await this.open()
+        if (!link || link.row.refused !== null) return
+        const days = await store.asAdministrator((tx) => listUntoldProofDays(tx, STUDIO_LINK_PROOF_DAYS), 'studio.proof_days')
+        if (days.length === 0) return
+        await link.client.tellProofs(days.map(({ isWhole, version: _, ...day }) => ({ ...day, counts: day.counts as StudioLinkProofDay['counts'], facts: day.facts as StudioLinkProofDay['facts'], whole: isWhole })), this.over.signal)
+        await store.asAdministrator(async (tx) => {
+          if ((await getStudioLink(tx))?.publicKey === link.row.publicKey) await markProofDaysTold(tx, days)
+        }, 'studio.told')
+      }
+    } catch (err) {
+      if (!(err instanceof StudioRefused && err.code === 'not_found')) throw err
+      this.proven.unknownAt = now
+    }
+  }
+  private readonly proven = { countedAt: Number.NEGATIVE_INFINITY, unknownAt: Number.NEGATIVE_INFINITY }
 
   /** Counted once an hour, or when another version asks for others. */
   private async proofsOf(area: string, types: string[], now: number): Promise<StudioLinkProofs> {
@@ -518,7 +635,8 @@ export class StudioLink {
   private readonly counted = new Map<string, { of: string; at: number; proofs: StudioLinkProofs }>()
 
   /** `costCounts`: the settings keep back the cost, and a budget of a unit counts it all the same (`StudioLinkNowTold`). */
-  private readonly now: { unknownAt: number; told: { text: string; at: number } | null; costCounts: boolean } = { unknownAt: Number.NEGATIVE_INFINITY, told: null, costCounts: false }
+  private readonly now: { unknownAt: number; told: { text: string; at: number } | null; costCounts: boolean; /** Of each area, as Studio has them. */ facts: Map<string, FactsNow>; /** The one that tells now. */ turn: Promise<void> } =
+    { unknownAt: Number.NEGATIVE_INFINITY, told: null, costCounts: false, facts: new Map(), turn: Promise.resolve() }
 
   /**
    * Tells what each agent did and whether it answers. A Studio that is older than this message is asked again after an hour. The numbers of one
@@ -594,6 +712,7 @@ export class StudioLink {
           // first, because its answer says whether the cost of the days may stay here
           await this.tellNow()
           await this.tellDays()
+          await this.tellProofs()
           await this.tellAgents()
         } else wait = LOOK_MS
       } catch (err) {

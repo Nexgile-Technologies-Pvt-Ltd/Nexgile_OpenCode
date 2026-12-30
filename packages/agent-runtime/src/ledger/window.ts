@@ -60,17 +60,40 @@ const wallOf = (at: number, timeZone: string): number => {
   return Date.UTC(l.year, l.month - 1, l.day, l.hour, l.minute, l.second)
 }
 
-/** The first moment of a day of the calendar in a time zone. A day whose midnight is left out begins when the clock was put forward. */
-export function startOfDay(year: number, month: number, day: number, timeZone: string): Date {
-  const wall = Date.UTC(year, month - 1, day)
+/**
+ * The moment at which the clock on the wall shows this, given as if it were UTC. Of an hour that is there twice, the first one counts. An hour that is
+ * left out gives the moment at which the clock was put forward: so a later time on the wall is never an earlier moment.
+ */
+function momentAt(wall: number, timeZone: string): number {
   const offsetAt = (at: number) => wallOf(at, timeZone) - Math.floor(at / 1000) * 1000
   const before = offsetAt(wall - DAY)
   const after = offsetAt(wall + DAY)
-  // the larger offset is the earlier moment: of a midnight that exists twice, the first one counts
+  // the larger offset is the earlier moment
   for (const offset of [Math.max(before, after), Math.min(before, after)]) {
-    if (offsetAt(wall - offset) === offset) return new Date(wall - offset)
+    if (offsetAt(wall - offset) === offset) return wall - offset
   }
-  return new Date(wall - before)
+  // the clock was put forward between these two
+  let [early, late] = [wall - after, wall - before]
+  while (late - early > 1000) {
+    const middle = Math.floor((early + late) / 2000) * 1000
+    if (offsetAt(middle) === before) early = middle
+    else late = middle
+  }
+  return late
+}
+
+/** The first moment of a day of the calendar in a time zone. A day whose midnight is left out begins when the clock was put forward. */
+export const startOfDay = (year: number, month: number, day: number, timeZone: string): Date => new Date(momentAt(Date.UTC(year, month - 1, day), timeZone))
+
+/**
+ * The moment at which the clock on the wall showed the same, so many days or months of the calendar before. A month that has no such day is over then:
+ * a month before the 31st of March is the end of February.
+ */
+export function sameClockBefore(at: Date, { days = 0, months = 0 }: { days?: number; months?: number }, timeZone: string): Date {
+  const { year, month, day, hour, minute, second } = localOf(at.getTime(), timeZone)
+  const wall = Date.UTC(year, month - 1 - months, day - days, hour, minute, second)
+  const over = months === 0 ? wall : Math.min(wall, Date.UTC(year, month - months, 1))
+  return new Date(momentAt(over, timeZone) + (over === wall ? at.getTime() % 1000 : 0))
 }
 
 const two = (n: number): string => String(n).padStart(2, '0')
@@ -89,10 +112,16 @@ export const END_NOTICE_DAYS = 14
 export const dayAfter = (day: string, days: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10)
 
 /** A moment as people of the area read it, such as `2027-03-28 at 01:00 (Europe/Berlin)`. */
-export function momentOf(at: Date, timeZone: string): string {
+export const momentOf = (at: Date, timeZone: string): string => `${dayOf(at, timeZone)} at ${timeOf(at, timeZone)} (${timeZone})`
+
+/** What a clock of the area shows, such as `01:00`. */
+export function timeOf(at: Date, timeZone: string): string {
   const { hour, minute } = localOf(at.getTime(), timeZone)
-  return `${dayOf(at, timeZone)} at ${[hour, minute].map((part) => String(part).padStart(2, '0')).join(':')} (${timeZone})`
+  return [hour, minute].map((part) => String(part).padStart(2, '0')).join(':')
 }
+
+/** When the clock on the wall shows this hour on a day of the calendar, such as eight in the morning. */
+export const hourOfDay = (day: string, hour: number, timeZone: string): Date => new Date(momentAt(Date.parse(`${day}T00:00:00Z`) + hour * HOUR, timeZone))
 
 /** The moment at which this day of the calendar is over in a time zone. */
 export function endOfDay(day: string, timeZone: string): Date {

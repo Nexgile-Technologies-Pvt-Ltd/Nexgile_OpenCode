@@ -37,7 +37,7 @@ const auditOf = async (id: string): Promise<Record<string, Array<{ actor: string
   const found = await Promise.all(NAMES.map(async (action) => [action.slice('studio.tests.'.length), (await auditRows(sql(), s.m.c.orgA.id, action)).filter((row) => row.target_id === id).map((row) => ({ actor: row.actor_id, details: row.details as Record<string, unknown> }))] as const))
   return Object.fromEntries(found.filter(([, rows]) => rows.length > 0))
 }
-const rowsOf = (set: string) => sql()<Array<{ case_id: string; state: string; locked: boolean; text: string }>>`select case_id, state, locked, c::text as text from studio_test_cases c where set_id = ${set} order by case_id`
+const rowsOf = async (set: string): Promise<Array<{ case_id: string; state: string; locked: boolean; text: string }>> => await sql()<Array<{ case_id: string; state: string; locked: boolean; text: string }>>`select case_id, state, locked, c::text as text from studio_test_cases c where set_id = ${set} order by case_id`
 const byAmount = (cases: readonly StudioTestCase[], amount: string): StudioTestCase => cases.find(({ input }) => input.amount === amount)!
 const caseOf = async (id: string, set: string, amount: string) => byAmount((await s.cases(id, set)).cases, amount)
 const rule = REFUND.find(({ path }) => path === RULE_FILE)!

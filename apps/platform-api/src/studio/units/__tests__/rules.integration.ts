@@ -11,7 +11,7 @@ import { unitsWorld, type UnitsWorld } from './units-world.ts'
 
 setDefaultTimeout(120_000)
 
-const NOTHING: StudioUnitRuleSet = { models: null, connections: null, monthUsd: null, approverOfUnit: false, content: [] }
+const NOTHING: StudioUnitRuleSet = { models: null, connections: null, monthUsd: null, approverOfUnit: false, content: [], limits: [] }
 const CARDS = { kind: 'card', place: 'to_model', rule: 'hide' }
 
 let s: UnitsWorld
@@ -51,9 +51,9 @@ describe('rules from above', () => {
   test('without any everything is allowed, and nobody is asked for more', async () => {
     const at = await look(fiona, finance)
     expect(at).toEqual({
-      unit: { id: finance, name: 'Finance' }, above: at.here, here: { models: null, connections: { only: null, not: [] }, budget: null, approverOf: null, content: [] },
+      unit: { id: finance, name: 'Finance' }, above: at.here, here: { models: null, connections: { only: null, not: [] }, budget: null, approverOf: null, content: [], limits: [] },
       sets: [{ layer: 'given', number: 0, rules: NOTHING, by: null, at: null }, { layer: 'own', number: 0, rules: NOTHING, by: null, at: null }],
-      writes: { layer: 'own', budgetOnly: false }, costUsd: '0', modelsKnown: [], approvers: { now: 2, ofUnit: 0 }, runtimes: { all: 0, take: 0 },
+      writes: { layer: 'own', budgetOnly: false }, costUsd: '0', modelsKnown: [], approvers: { now: 2, ofUnit: 0 }, runtimes: { all: 0, take: 0, divides: 0 }, limitsNow: [],
     })
     expect(await look(victor, 'company')).toMatchObject({ unit: null, writes: null, sets: [{ layer: 'own', number: 0 }], approvers: { now: 2, ofUnit: 2 } })
   })
@@ -63,7 +63,7 @@ describe('rules from above', () => {
     const given = await write(adam, europe, { models: ['small', 'large'], monthUsd: '4000.50', approverOfUnit: true, content: [CARDS] })
     expect(given.writes).toEqual({ layer: 'given', budgetOnly: false })
     expect(given.above).toMatchObject({ models: ['large', 'open', 'small'], budget: { of: null, monthUsd: '10000' }, approverOf: null })
-    expect(given.here).toEqual({ models: ['large', 'small'], connections: { only: null, not: [] }, budget: { of: { id: europe, name: 'Europe' }, monthUsd: '4000.5' }, approverOf: { id: europe, name: 'Europe' }, content: [CARDS] })
+    expect(given.here).toEqual({ models: ['large', 'small'], connections: { only: null, not: [] }, budget: { of: { id: europe, name: 'Europe' }, monthUsd: '4000.5' }, approverOf: { id: europe, name: 'Europe' }, content: [CARDS], limits: [] })
     // Erik manages Europe: what it was given is above what he writes
     const own = await write(erik, europe, { connections: { not: ['todoist'] }, content: [{ ...CARDS, rule: 'refuse' }] })
     expect(own.above).toEqual(given.here)

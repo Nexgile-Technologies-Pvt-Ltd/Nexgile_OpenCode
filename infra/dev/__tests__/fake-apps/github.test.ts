@@ -75,7 +75,7 @@ describe('the installed app', () => {
   it('gets a token for an hour, and works as itself in the repositories that it was given', async () => {
     const { status, body } = await access()
     expect([status, body.expires_at]).toEqual([201, '2027-03-31T10:00:00Z'])
-    expect((await api('/installation/repositories', 'GET', undefined, body.token)).body.repositories.map((one: { full_name: string }) => one.full_name).sort()).toEqual(['acme/handbook', 'acme/shop'])
+    expect((await api('/installation/repositories', 'GET', undefined, body.token)).body.repositories.map((one: { full_name: string }) => one.full_name).sort()).toEqual(['acme/handbook', 'acme/shop', 'acme/tools'])
     await api(`${SHOP}/issues/2/comments`, 'POST', { body: 'From the app' }, body.token)
     expect(issueOf('acme/shop#2').comments.at(-1).by).toBe(DEV_GITHUB.login)
     later(60 * MINUTE + 1_000)
@@ -234,6 +234,6 @@ test('GraphQL refuses inside of an answer with 200', async () => {
   const gone = await graph('query ($o: String!, $n: String!) { repository(owner: $o, name: $n) { nameWithOwner } }', { o: 'acme', n: 'payroll' })
   expect([gone.status, gone.body.data.repository, gone.body.errors[0].type]).toEqual([200, null, 'NOT_FOUND'])
   const odd = await graph('{ viewer { login colour } }')
-  expect([odd.status, odd.body.errors[0].message]).toEqual([200, expect.stringContaining('"colour"') as unknown as string])
+  expect([odd.status, odd.body.errors[0].message]).toEqual([200, "Field 'colour' doesn't exist on type 'User'"])
   expect((await graph('{ viewer { login } }')).body).toEqual({ data: { viewer: { login: 'eddie' } } })
 })

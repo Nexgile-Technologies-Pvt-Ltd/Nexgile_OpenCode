@@ -37,6 +37,12 @@ function isOfGoogle(address: string, own: string | undefined): boolean {
   return hostname.endsWith('.googleapis.com') || hostname === 'accounts.google.com' || hostname === own?.toLowerCase()
 }
 
+/** For a store of vectors at Google. `host`: of the settings. `isHidden`: nobody on the way there can read along. */
+export function isKeyFileOfGoogle(text: string, { host, isHidden }: { host: string | undefined; isHidden(address: string): boolean }): boolean {
+  const { success, data } = KEY_FILE.safeParse(jsonOf(text))
+  return success && isHidden(data.token_uri) && isOfGoogle(data.token_uri, host)
+}
+
 /** Rejects with a `SqlFailure` that says which parts there have to be, and never what is there. */
 export function secretOf(settings: SqlSettings, text: string): DatabaseSecret {
   const way = wayOf(settings)

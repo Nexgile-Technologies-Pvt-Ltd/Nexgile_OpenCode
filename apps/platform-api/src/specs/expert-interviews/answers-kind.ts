@@ -10,6 +10,7 @@ import type { OrgTx } from '@nexgile/db'
 import { EXPERT_INTERVIEW_LIMITS } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { buildExpertAnswersPrompt, EXPERT_INTERVIEW, parseExpertAnswers, type AnswerOfExpert, type FeatureOfExpert } from '@nexgile/spec-model/expert-interview'
+import { MAX_FEATURES_PER_PROJECT } from '@nexgile/spec-model/features'
 import { languageToWrite } from '../agent-language.ts'
 import { AgentJobTargetGone } from '../agent-jobs/document-kinds.ts'
 import { refuseOtherFields } from '../agent-jobs/kinds/report.ts'
@@ -24,7 +25,7 @@ import { interviewIdOf } from './questions-kind.ts'
 import { changeInterview, EXPERT_ANSWERS_KIND, insertQuestions, insertStatements, lockInterview, personNamed, questionsOf, readInterview, statementsOf, uuids, writeRead, type InterviewRow, type NewStatement, type StatementRow, type QuestionRow } from './store.ts'
 
 /** Features a prompt names; the rules of the first ones, up to `EXPERT_INTERVIEW.rules`. */
-const FEATURES = 200
+const FEATURES = MAX_FEATURES_PER_PROJECT
 /** Places between the sentences of two questions. */
 const STATEMENTS = EXPERT_INTERVIEW.statements
 
@@ -49,13 +50,13 @@ async function featuresFor(tx: OrgTx, interview: InterviewRow, asked: readonly Q
     where org_id = ${tx.orgId} and project_id = ${interview.projectId} and kind = 'feature' and spec_id is null and deleted_at is null and retired_at is null order by id in ${uuids(tx, about)} desc, title, id limit ${FEATURES}`
   const place = new Map(about.map((id, i) => [id, i]))
   const ordered = [...rows].sort((a, b) => (place.get(a.id) ?? about.length) - (place.get(b.id) ?? about.length))
-  const rules = await checkableRules(tx, interview.projectId, ordered.map((f) => f.id))
+  const rulesOf = Map.groupBy(await checkableRules(tx, interview.projectId, ordered.map((f) => f.id)), (r) => r.documentId)
   // what became a suggestion that somebody decided is in the document, or is not to be
   const open = (s: StatementRow) => (s.what === 'change' || s.what === 'same') && s.state !== 'refused' && s.suggestionStatus !== 'accepted' && s.suggestionStatus !== 'rejected'
   const said = new Map((await statementsOf(tx, [interview.id])).filter(open).map((s) => [s.ruleId, s.text]))
   let room: number = EXPERT_INTERVIEW.rules
   const features = ordered.map((f) => {
-    const own = rules.filter((r) => r.documentId === f.id).slice(0, room)
+    const own = (rulesOf.get(f.id) ?? []).slice(0, room)
     room -= own.length
     return { id: f.id, title: f.title, rules: own.map((r) => ({ ref: r.ref, text: said.get(r.id) ?? r.text, said: (said.get(r.id) ?? r.text) !== r.text })), ruleIds: own.map((r) => r.id) }
   })

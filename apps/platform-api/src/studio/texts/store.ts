@@ -68,7 +68,7 @@ export const inProjects = (tx: OrgTx, only: string | null = null) => tx.fragment
       group by t.id, f.project_id having bool_or(f.path = 'skills/' || t.name || '/SKILL.md')),
     known as materialized (select text_id, coalesce(folder_sha256, sha256) as sum, max(version) as same from studio_text_versions where org_id = ${tx.orgId} group by 1, 2)
     select f.text_id, p.id, p.title, s.same, u.version as taken
-    from studio_projects p join folders f on f.project_id = p.id
+    from studio_projects p join folders f on f.project_id = p.id ${only === null ? tx.fragment`and p.branch_of is null` : tx.fragment``}
       left join studio_text_uses u on u.org_id = p.org_id and u.project_id = p.id and u.text_id = f.text_id
       left join known s on s.text_id = f.text_id and s.sum = f.sum
     where p.org_id = ${tx.orgId} and p.deleted_at is null) h`
@@ -144,6 +144,11 @@ export interface NewVersion {
   state: Exclude<VersionState, 'refused'>
   notices: readonly SkillNotice[]
   source: StudioSkillSource
+  /**
+   * Where it stands beside the repository that a skill came from (BLD-7). It came from there now, with this sum of its folder, and `upstream` are the
+   * files that stand otherwise there. Or it was made from this version, and stands where that one does. Null: neither.
+   */
+  from: { sum: string; upstream: ReadonlyArray<{ path: string; content: string | null }> | null } | number | null
   note: string
   userId: string
   at: Date
@@ -167,10 +172,18 @@ async function insertVersion(tx: OrgTx, id: string, name: string, v: NewVersion)
   const own = Buffer.byteLength(v.file)
   const [folder, size] = [v.files.length === 0 ? null : sumOfFolder(name, [{ path: 'SKILL.md', sha256: v.sha256 }, ...v.files]), v.files.reduce((sum, { sizeBytes }) => sum + sizeBytes, own)]
   await tx.named('studio.texts.insert_version')`
-    insert into studio_text_versions (org_id, text_id, version, title, description, file, sha256, characters, note, written_by, written_at, state, folder_sha256, files, size_bytes, programs, notices, source)
+    insert into studio_text_versions (org_id, text_id, version, title, description, file, sha256, characters, note, written_by, written_at, state, folder_sha256, files, size_bytes, programs, notices, source, origin, origin_sum, upstream)
     values (${tx.orgId}, ${id}, ${v.version}, ${v.title}, ${v.description}, ${v.file}, ${v.sha256}, ${v.characters}, ${v.note}, ${v.userId}, ${v.at}, ${v.state}, ${folder}, ${v.files.length + 1}, ${size},
-      ${v.files.filter(({ path }) => isProgram(path)).length}, (${{ list: v.notices }}::jsonb)->'list', ${v.source.kind === 'hand' ? null : v.source}::jsonb)`
+      ${v.files.filter(({ path }) => isProgram(path)).length}, (${{ list: v.notices }}::jsonb)->'list', ${v.source.kind === 'hand' ? null : v.source}::jsonb,
+      ${typeof v.from === 'number' ? tx.fragment`(select o.origin from studio_text_versions o where o.org_id = ${tx.orgId} and o.text_id = ${id} and o.version = ${v.from})` : tx.fragment`${v.from && v.version}::int`},
+      ${typeof v.from === 'number' ? null : v.from?.sum ?? null}, (${typeof v.from === 'number' || !v.from?.upstream ? null : { list: v.from.upstream }}::jsonb)->'list')`
   await putFiles(tx, id, v.version, v.files)
+}
+
+/** This version is what stands in a repository (BLD-7), which nobody knew when it came in. */
+export async function setOrigin(tx: OrgTx, id: string, version: number, sum: string): Promise<void> {
+  await tx.named('studio.texts.set_origin')`
+    update studio_text_versions set origin = version, origin_sum = ${sum}, upstream = null where org_id = ${tx.orgId} and text_id = ${id} and version = ${version}`
 }
 
 /** Keeps the files of a new version: those that are the same as in the version before it stay where they are. */
@@ -205,7 +218,7 @@ export async function addVersion(tx: OrgTx, id: string, name: string, v: NewVers
   if (v.version > keep) await forgetOldest(tx, id, keep)
 }
 
-/** Leaves the newest `keep` versions, the one that projects take, and those that a project has or had when it changed the text. */
+/** Leaves the newest `keep` versions, the one that projects take, those that a project has or had when it changed the text, and those that came from a repository while a later one stands on them (BLD-7). */
 async function forgetOldest(tx: OrgTx, id: string, keep: number): Promise<void> {
   // a project that is shut to the person has its version too
   await forNobody(tx, async () => {
@@ -213,6 +226,7 @@ async function forgetOldest(tx: OrgTx, id: string, keep: number): Promise<void> 
       delete from studio_text_versions v using studio_texts t
       where v.org_id = ${tx.orgId} and v.text_id = ${id} and t.org_id = v.org_id and t.id = v.text_id and v.version <> t.version
         and v.version <= (select o.version from studio_text_versions o where o.org_id = v.org_id and o.text_id = v.text_id order by o.version desc offset ${keep} limit 1)
+        and not exists (select 1 from studio_text_versions l where l.org_id = v.org_id and l.text_id = v.text_id and l.origin = v.version and l.version > v.version)
         and not exists (select 1 from studio_text_uses u where u.org_id = v.org_id and u.text_id = v.text_id and u.version = v.version)
         and v.version <> all(array(select h.same from ${inProjects(tx)} where h.text_id = ${id} and h.same is not null))`
     await tx.named('studio.texts.forget_files')`
@@ -275,7 +289,7 @@ export const standingIn = (tx: OrgTx, projectId: string): Promise<Standing[]> =>
 export const notFor = async (tx: OrgTx, projectId: string): Promise<Set<string>> =>
   new Set((await tx.named('studio.texts.not_for')<{ id: string }>`
     select t.id from studio_texts t where t.org_id = ${tx.orgId} and t.audience = 'projects'
-      and not exists (select 1 from studio_text_shares s where s.org_id = t.org_id and s.text_id = t.id and s.project_id = ${projectId})`).map(({ id }) => id))
+      and not exists (select 1 from studio_text_shares s where s.org_id = t.org_id and s.text_id = t.id and s.project_id = studio_main_project(${projectId}::uuid))`).map(({ id }) => id))
 
 export async function setUse(tx: OrgTx, projectId: string, textId: string, version: number, at: Date): Promise<void> {
   await tx.named('studio.texts.set_use')`

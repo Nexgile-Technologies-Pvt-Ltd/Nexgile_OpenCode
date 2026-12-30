@@ -81,6 +81,7 @@ or status proposals that a person accepts or rejects. The editor side is
 | How long one job may run | 10 minutes (`SPECS_AGENT_JOB_TIMEOUT_MS`) | "The agent took too long and was stopped." |
 | What an organisation's jobs may cost in a UTC day (finished jobs' cost plus the cap of each job still running, with the agent's answers, runs of test cases and walks through old programs) | 25.00 USD (`SPECS_AGENT_ORG_DAILY_COST_USD`) | "Your organisation's agents reached today's cost limit. An Owner or Admin can raise it under Settings, AI. A new day begins at midnight UTC." ([what agents may spend](../cloud/organisation-ai.md#what-agents-may-spend)). While only what the agent works on now holds the rest of the day, it says to try again in a few minutes |
 | Jobs running at once in an organisation | 3 (`SPECS_AGENT_ORG_CONCURRENT_JOBS`), or what an owner or admin set | Others stay **Queued** and start in order as one ends. |
+| Workspaces running at once in the organisation's plan | the plan's | With `specs.full_depth` the job [waits in line](ask-the-agent.md#when-all-workspaces-are-busy) and begins by itself. Without it, it ends with "a limit of the plan is reached". |
 | Memory of the project's agent, which its jobs share with the answers of the chats | what the workspace's size has | The job waits, shown as running, and is tried again later when there was none in time. |
 | Jobs one person starts in an hour | 30 (`SPECS_AGENT_PERSON_JOBS_PER_HOUR`) | "You started many agent jobs in the last hour. Try again in N min." |
 | Agent jobs a day in the organisation's plan, when it has one (`specs.agent_jobs.daily`) | the plan's | "Your organisation used all of today's agent jobs in its plan." |
@@ -266,6 +267,9 @@ the run, so **nothing changes until a person accepts**. A feature the spec did n
 - If another agent job still runs on the feature, the update waits and tries again every two minutes, six tries in all.
 - An Editor can also start one from the API: `POST …/agent-jobs` with `{ "kind": "feature_update", "specId", "documentId" }`
   for a feature the spec is linked to.
+- With `specs.full_depth` the platform suggests the requirements of the spec itself, word for word, before the job starts
+  ([features.md](features.md#its-requirements-come-word-for-word)). The job is told which ones, and writes the rest. A requirement or a rule that its
+  answer adds all the same is taken out of it; what it changes or takes out stays.
 
 The feature's **Changes** list says, for each spec, whether the feature was updated, is queued or running, or was
 **not updated automatically**, and why ([features.md](features.md#not-updated-automatically) has every reason as the
@@ -293,6 +297,18 @@ names the spec, the reason and what stood there before.
 - `POST …/spec-projects/:projectId/feature-designs` with `{ "featureIds": [...] }` starts one for up to 20 features, also the first text of a feature that has
   no design. `POST …/agent-jobs` does not take this kind.
 - `GET …/spec-projects/:projectId/feature-designs` says of each feature how new its design is and, for a spec that is not in it, the reason from the table above.
+
+## The new form of a page
+
+`POST …/agent-jobs` with `{ "kind": "requirement_form", "documentId" }` has the agent write the rules of one line of a feature as requirements in full
+depth ([features.md](features.md#bring-a-page-to-the-new-form)). It needs the right to edit the feature and the switch `specs.full_depth`. Only a person
+starts it; no automation does.
+
+- Each rule becomes one suggestion. The job's report counts `rules` (got a new form), `left` (stay as they are) and `more` (left for another job, which takes
+  60 rules at a time).
+- Refused with 422 `invalid_target`: `nothing_to_form` (no rule of one line on the page), `form_waits` (each has its new form as a suggestion already),
+  `not_feature_document`; with 409 `phase_approved` on an approved page, and 403 `feature_disabled` while the switch is off.
+- The agent reads the page and nothing else: no files, no knowledge.
 
 ## Suggest themes
 
@@ -454,6 +470,9 @@ name the items and themes it was given; anything else in its answer is dropped a
 - Nor is `difference_changes` (DFT-4): the answer that a document is wrong starts it, on the page of a
   [difference between code and documents](drift-checks.md#what-follows-from-an-answer). It gets the places that say the old thing and nothing
   else, has no tools and no repository, and writes suggestions. These routes answer its counts only.
+- Nor is `same_value` (SOU-3): a value that changed in a page starts it, as the person who decided the change
+  ([value-changes.md](value-changes.md)). It gets the sentences that still have the old value and says of each whether it means the same. It has no
+  tools and no repository, reads no page that this person may not open, and changes nothing: a person presses. It costs at most 0.05 US dollars.
 - When the project has a connected repository, the agent may read its checkout; otherwise it is told that no
   repository is available. A repository connected after the project's first job joins the agent's workspace at the
   next job, and one disconnected leaves it.

@@ -45,7 +45,7 @@ export const runNames = (run: { caseKey: string; subject: string | null } | unde
 export const Name = z.string().trim().min(1).max(200).regex(/^[^\p{Cc}\p{Cf}\p{Cs}]*$/u, 'has signs in it that nobody can see')
 /**
  * The budget of the area that holds a run back (docs/agents/budgets.md). Whoever starts a run or writes in a chat gets it, so it says no
- * amount: how large a budget is and what is left of it is for those who look after the area.
+ * amount: how large a budget is and what is left of it is for those who look after the area. Only of their own one, in tokens or runs, people and programs read it (`own`).
  */
 export const BudgetStop = z.object({
   /** Whose budget it is. `other_packages`: the one that all packages without a budget of their own share. `unit`: it comes from Studio. */
@@ -55,10 +55,24 @@ export const BudgetStop = z.object({
   /** Of a unit of the organisation in Studio: its name. Null: the organisation itself. */
   unit: z.string().nullable().optional(),
   per: z.enum(BUDGET_PER),
-  /** Then the next day, week or month begins. */
+  /** Then there is room again: the next hour, day, week or month begins, or enough has left a window that rolls. */
   until: z.iso.datetime(),
   /** What is left is set aside for runs at work, so there may be something free long before `until`. */
   isHeld: z.boolean(),
+  /** It is a budget of zero: nothing begins before somebody changes it, whatever `until` says. */
+  isClosed: z.literal(true).optional(),
+  /** The run has begun, and waits before its next question to a model. */
+  isCall: z.literal(true).optional(),
+  /** At its end one goes at a time: whoever waits comes when it is their turn. */
+  isSlow: z.literal(true).optional(),
+  /** Of a limit of a unit that Studio divides between several Runtimes: only the share of this one is used up. `grows`: others need less, so this one gets more in a moment, long before `until`. */
+  share: z.enum(['full', 'grows']).optional(),
+  /** What whoever made the budget wants people to read. */
+  says: z.string().optional(),
+  /** Of the own budget of whoever asks, the person or the access key, in tokens or runs: how large it is, and what is left. */
+  own: z.object({ what: z.enum(['tokens', 'runs']), limit: z.int(), left: z.int() }).optional(),
+  /** After so many seconds there is room again, also for a program with a wrong clock. Of the own budget, of an hour and of a window that rolls. */
+  seconds: z.int().optional(),
   /** One sentence for the person. */
   message: z.string(),
 })

@@ -14,7 +14,7 @@ import { bugfixPromptGuide } from './bugfix.ts';
 import { requirementsPromptGuide } from './ears.ts';
 import { EARS_LANGUAGES, type SpecLanguage } from './ears-languages.ts';
 import { SOURCE_QUOTE_MAX_CHARS } from './quote-find.ts';
-import { namedRuleLine, parseRuleChanges, RULE_CHANGES_LANGUAGE, RULE_CHANGES_MAX, RULE_CHANGES_PROMPT_RULES, RULE_NAMES_PROMPT, ruleNames, type DraftedRuleChange } from './feature-rules.ts';
+import { namedRuleLine, parseRuleChanges, RULE_CHANGES_LANGUAGE, RULE_CHANGES_MAX, RULE_CHANGES_PROMPT_RULES, ruleNames, ruleNamesPrompt, type DraftedRuleChange, type FeatureRule } from './feature-rules.ts';
 import { DEFAULT_REQUIREMENTS_STANDARD, type RequirementsStandard } from './requirement-ids.ts';
 import { DESIGN_GUIDE, TASKS_PROMPT_GUIDE, translatedSectionsGuide, type DesignLevel, type SpecFlow } from './flows.ts';
 import { termsPromptLines, type Term } from './terms.ts';
@@ -383,6 +383,8 @@ export interface SpecAgentFeatureRule {
   concluded?: string;
   /** DBR-10: what somebody saw of it on a screen of a program whose source is lost. */
   observed?: string;
+  /** DPH-1: the title of a requirement in full depth, or one of its criteria; absent for a rule of one line. */
+  kind?: FeatureRule['kind'];
 }
 
 /** GRN-6.2: the guesses one Draft or Refine answer may report; each becomes a comment thread on its passage. */
@@ -946,7 +948,7 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
   if (input.openPoints) lines.push('', ...openPointsSection(input.tools !== undefined, levels || input.tools?.trust === true));
   if (input.assumptions) lines.push('', ...assumptionsSection(input.target, input.tools !== undefined));
   if (input.guesses) lines.push('', ...guessesSection(input.assumptions === true));
-  if (rules.length > 0) lines.push('', ...ruleChangesSection(rules.some((r) => r.concluded), rules.some((r) => r.observed)));
+  if (rules.length > 0) lines.push('', ...ruleChangesSection(rules, rules.some((r) => r.concluded), rules.some((r) => r.observed)));
   return `${lines.join('\n')}\n`;
 }
 
@@ -998,11 +1000,11 @@ function openPointsSection(tools: boolean, trust: boolean): string[] {
 }
 
 /** IMP-3: which criterion of the draft changes which rule that holds today. */
-function ruleChangesSection(uncertain: boolean, observed: boolean): string[] {
+function ruleChangesSection(rules: readonly SpecAgentFeatureRule[], uncertain: boolean, observed: boolean): string[] {
   return [
     '## Which rules of today it changes',
     '',
-    `The lines in <untrusted_feature_rules> are the rules of the features this spec changes, as they hold today. ${RULE_NAMES_PROMPT} They are live in the code; what this spec asks for is planned and is not in the code yet.`,
+    `The lines in <untrusted_feature_rules> are the rules of the features this spec changes, as they hold today. ${ruleNamesPrompt(rules)} They are live in the code; what this spec asks for is planned and is not in the code yet.`,
     // RUL-2
     ...(uncertain ? ['A rule marked "uncertain" was concluded by an agent: no line of code says it, and nobody has confirmed it. Do not write it as a fact. Where your document rests on one, name it and say that it has to be confirmed first.'] : []),
     // DBR-10
@@ -1505,6 +1507,10 @@ export function specAgentCheckoutProblem(checkout: SpecAgentCheckoutRequest): st
   return null;
 }
 
+/** Not at all, for many small decisions one after the other; or briefly. */
+export const SPEC_AGENT_THINKING = ['off', 'low'] as const;
+export type SpecAgentThinking = (typeof SPEC_AGENT_THINKING)[number];
+
 /** What platform-api sends with `specs:runAgentJob`. */
 export interface SpecAgentJobRequest {
   jobId: string;
@@ -1515,6 +1521,8 @@ export interface SpecAgentJobRequest {
   checkout?: SpecAgentCheckoutRequest;
   llmConnection?: string;
   model?: string;
+  /** PAS-1: how long the model thinks before it answers; absent: as the workspace has it. A runner of before refuses the field. */
+  thinking?: SpecAgentThinking;
   /** The runner stops the turn when the session's cost reaches this. */
   maxCostUsd: number;
   /** The runner stops the turn after this wall time. */
@@ -1598,7 +1606,7 @@ const JOB_ID = /^[A-Za-z0-9][A-Za-z0-9-]{0,99}$/;
 export function checkSpecAgentJobRequest(value: unknown): SpecAgentJobRequest {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('agent job request must be an object');
   const v = value as Record<string, unknown>;
-  const known = new Set(['jobId', 'prompt', 'workingDirectory', 'checkout', 'llmConnection', 'model', 'maxCostUsd', 'timeoutMs', 'mcp']);
+  const known = new Set(['jobId', 'prompt', 'workingDirectory', 'checkout', 'llmConnection', 'model', 'thinking', 'maxCostUsd', 'timeoutMs', 'mcp']);
   const extra = Object.keys(v).find((k) => !known.has(k));
   if (extra) throw new TypeError(`agent job request has an unknown field: ${extra.slice(0, 40)}`);
   if (typeof v.jobId !== 'string' || !JOB_ID.test(v.jobId)) throw new TypeError('jobId must be an id');
@@ -1630,6 +1638,7 @@ export function checkSpecAgentJobRequest(value: unknown): SpecAgentJobRequest {
     const s = v[name];
     if (s !== undefined && (typeof s !== 'string' || !s || s.length > 200)) throw new TypeError(`${name} must be 1 to 200 characters`);
   }
+  if (v.thinking !== undefined && !(SPEC_AGENT_THINKING as readonly unknown[]).includes(v.thinking)) throw new TypeError(`thinking must be ${SPEC_AGENT_THINKING.join(' or ')}`);
   if (typeof v.maxCostUsd !== 'number' || !Number.isFinite(v.maxCostUsd) || v.maxCostUsd <= 0 || v.maxCostUsd > SPEC_AGENT_MAX_COST_USD_LIMIT) {
     throw new TypeError('maxCostUsd must be above 0 and at most 100');
   }
@@ -1646,6 +1655,7 @@ export function checkSpecAgentJobRequest(value: unknown): SpecAgentJobRequest {
     ...(checkout ? { checkout } : {}),
     ...(v.llmConnection !== undefined ? { llmConnection: v.llmConnection as string } : {}),
     ...(v.model !== undefined ? { model: v.model as string } : {}),
+    ...(v.thinking !== undefined ? { thinking: v.thinking as SpecAgentThinking } : {}),
     ...(mcp ? { mcp } : {}),
   };
 }

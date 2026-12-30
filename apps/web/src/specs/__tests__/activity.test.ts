@@ -43,6 +43,25 @@ describe('activityWords', () => {
     expect(words('test_case.rule_linked')).toBe('Alice linked a test case to a rule')
   })
 
+  test('BIG-2: a page that arrived with the text of the agent says who took it over; one that a person made says so as before', () => {
+    const made = (verb: string, data: Record<string, unknown>, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb, objectType: 'spec_document', data, ...over }))
+    expect(made('specs.project_document.created', { kind: 'feature', by_agent: true })).toBe('Alice took over a feature that the agent wrote')
+    expect(made('specs.design_document.created', { by_agent: true })).toBe('Alice took over a design document that the agent wrote')
+    expect(made('specs.spec.created', { by_agent: true }, { objectType: 'spec', objectId: SPEC })).toBe('Alice took over Dark mode toggle, which the agent wrote')
+    expect(made('specs.project_document.created', { kind: 'feature' })).toBe('Alice added a feature')
+    expect(made('specs.design_document.created', { by_agent: 'x' })).toBe('Alice added a design document')
+    expect(made('specs.spec.created', {}, { objectType: 'spec', objectId: SPEC })).toBe('Alice created Dark mode toggle')
+  })
+
+  test('PAS-2: the work that is already done: who corrected it, made work items of it or took them back, and how many', () => {
+    const did = (data: Record<string, unknown>) => say(entry({ verb: 'specs.past_work.changed', objectType: 'past_work', data }))
+    expect(did({ change: 'corrected' })).toBe('Alice corrected the work that is already done')
+    expect(did({ change: 'taken_over', items: 1_140, phases: 7 })).toBe('Alice made work items of the work that is already done: 1,140')
+    expect(did({ change: 'taken_back', items: 96, phases: 7 })).toBe('Alice took back work items of the work that is already done: 96')
+    expect(did({ change: 'started' })).toBe('Alice worked on reading the work that is already done from the history of the code')
+    expect(did({ change: 'toString' })).toBe(did({ change: 'started' }))
+  })
+
   test('a suggestion names the spec of its document; entries that follow each other and say the same are one row with their number', () => {
     const accepted = (id: string, over: Partial<SpecActivityEntry> = {}) => entry({ id, verb: 'specs.suggestion.accepted', objectType: 'spec_suggestion', objectId: id, ...over })
     expect(say(accepted('1', { specId: SPEC }))).toBe('Alice accepted a suggested change in Dark mode toggle')
@@ -81,6 +100,14 @@ describe('activityWords', () => {
     expect(en(words().key, words().values)).toBe(`${long.slice(0, 79)}… suggested a change to ${long.slice(0, 79)}…`)
     const whole = words((name) => name)
     expect(en(whole.key, whole.values)).toBe(`${long} (Alice) suggested a change to ${long}`)
+  })
+
+  test('DPH-3: the list of cases and how requirements stand with it, without the words of either', () => {
+    const words = (verb: string, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb: `specs.${verb}`, objectType: 'spec_project', ...over }))
+    expect(words('requirement_cases.updated')).toBe('Alice changed the list of cases')
+    expect(words('requirement_cases.reset')).toBe("Alice gave up the project's own list of cases")
+    expect(words('requirement_case.said', { data: { case: 'no_right', state: 'not_needed' } })).toBe('Alice said how a requirement stands with a case')
+    expect(words('requirement_case.checked', { source: 'agent' })).toBe("Alice's agent checked which cases the requirements answer")
   })
 
   test('SGN-2: somebody in no list of the project (a guest, a person who left) reads by the name in the entry; a guest as one', () => {

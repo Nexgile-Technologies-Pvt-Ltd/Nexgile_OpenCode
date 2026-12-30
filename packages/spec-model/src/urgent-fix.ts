@@ -9,7 +9,7 @@
  */
 import { escapeUntrustedData, untrustedAttr } from './agent-jobs.ts';
 import { EARS_LANGUAGES, type SpecLanguage } from './ears-languages.ts';
-import { featureRuleSectionOf, namedRuleLine, parseFeatureRules, RULE_NAMES_PROMPT, ruleKey, ruleNamed, ruleNames, splitRuleRef, type FeatureRule, type FeatureRuleSection } from './feature-rules.ts';
+import { featureRuleSectionOf, namedRuleLine, parseFeatureRules, ruleKey, ruleLead, ruleNamed, ruleNames, ruleNamesPrompt, splitRuleRef, type FeatureRule, type FeatureRuleSection } from './feature-rules.ts';
 import { featureHeadingLanguage } from './features.ts';
 import { fencedBlocks } from './text-ends.ts';
 
@@ -190,7 +190,7 @@ export function buildUrgentFixPrompt(input: UrgentFixPromptInput): string {
     '## Task',
     '',
     '1. Say what is different for the people who use the product: what happened before, what happens now. Say nothing about how the code does it.',
-    `2. Compare it with the rules in <untrusted_features>. They say what the product did before the fix. ${RULE_NAMES_PROMPT} Name each rule that is no longer true, with its new wording, or say that it is gone. Name a rule only when the difference shows that it changed.`,
+    `2. Compare it with the rules in <untrusted_features>. They say what the product did before the fix. ${ruleNamesPrompt(rules.map((r) => r.rule))} Name each rule that is no longer true, with its new wording, or say that it is gone. Name a rule only when the difference shows that it changed.`,
     ...(whole.length > 0
       ? ['   A change inside one function holds for what that function is given, and for nothing else. Read in <untrusted_files_after> who calls it and with what, and what the callers still do with the same data beside it. A rule about something the callers do as before stays as it is.']
       : []),
@@ -365,6 +365,9 @@ export const removedRuleNote = (why: string, language: SpecLanguage = 'en'): str
  * `markdown` with `changes` made: a changed rule keeps its list marker and its id, a removed one leaves a line in
  * italics that says why, and a new one goes after the last rule of its section (the section is added when the document
  * has none). Every other line stays as it is, byte for byte.
+ *
+ * A requirement in full depth leaves with its story and its criteria, and a new rule never becomes one of its criteria: it
+ * goes after the last rule of one line, else before the first requirement.
  */
 export function applyUrgentFixChanges(markdown: string, changes: readonly UrgentFixChange[]): string {
   const eol = markdown.includes('\r\n') ? '\r\n' : '\n';
@@ -378,10 +381,10 @@ export function applyUrgentFixChanges(markdown: string, changes: readonly Urgent
     const [, marker = '', rest = ''] = MARKER.exec(lines[c.rule.line] ?? '') ?? [];
     if (c.action === 'remove') {
       // a heading that is a rule: its id leaves with it, the lines under it are rules of their own
-      edits.push({ from: c.rule.line, to: c.rule.endLine, with: [`${marker.trimStart().startsWith('#') ? '' : marker}${removedRuleNote(c.why, language)}`] });
+      edits.push({ from: c.rule.line, to: c.rule.blockEnd ?? c.rule.endLine, with: [`${marker.trimStart().startsWith('#') ? '' : marker}${removedRuleNote(c.why, language)}`] });
       continue;
     }
-    const ref = splitRuleRef(rest).lead;
+    const ref = ruleLead(rest, c.rule.kind);
     edits.push({ from: c.rule.line, to: c.rule.endLine, with: [`${marker}${ref}${ref || marker ? c.text : asLine(c.text)}`] });
   }
   for (const section of ['requirements', 'behaviour'] as const) {
@@ -394,7 +397,9 @@ export function applyUrgentFixChanges(markdown: string, changes: readonly Urgent
 }
 
 function additions(lines: readonly string[], rules: readonly FeatureRule[], section: FeatureRuleSection, texts: readonly string[], language: SpecLanguage): { from: number; to: number; with: string[] } {
-  const last = rules.filter((r) => r.section === section && /^\s*(?:[-*+]|\d{1,9}[.)])[ \t]/.test(lines[r.line] ?? '')).at(-1);
+  const deep = rules.filter((r) => r.section === section && r.kind === 'requirement');
+  const isInside = (r: FeatureRule) => deep.some((d) => r.line >= d.line && r.line < (d.blockEnd ?? d.endLine));
+  const last = rules.filter((r) => r.section === section && !isInside(r) && /^\s*(?:[-*+]|\d{1,9}[.)])[ \t]/.test(lines[r.line] ?? '')).at(-1);
   if (last) {
     const line = lines[last.line]!;
     const ordered = ORDERED.exec(line);
@@ -402,6 +407,7 @@ function additions(lines: readonly string[], rules: readonly FeatureRule[], sect
     return { from: last.endLine, to: last.endLine, with: texts.map((t, i) => `${marker(i)}${t}`) };
   }
   const items = texts.map((t) => `- ${t}`);
+  if (deep[0]) return { from: deep[0].line, to: deep[0].line, with: [...items, ''] };
   const heading = lines.findIndex((l) => featureRuleSectionOf(l) === section);
   if (heading < 0) {
     let end = lines.length;

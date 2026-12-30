@@ -37,8 +37,8 @@ describe('the settings file', () => {
   test('every setting of an area is either for pages or for the file alone, and none is for both', () => {
     const { id, written, ...area } = read().areas[0]!
     const pages = Object.keys(SETTINGS_OF_PAGES)
-    // the models of an area, and its own connections to them, stand beside `areas`
-    expect([...pages, ...SETTINGS_OF_THE_FILE].toSorted()).toEqual([...Object.keys(area), 'memoryServices', 'models', 'modelConnections'].toSorted())
+    // the models of an area, and its own connections to them, stand beside `areas`; its parts stand there as "features"
+    expect([...pages, ...SETTINGS_OF_THE_FILE].toSorted()).toEqual([...Object.keys(area), 'memoryServices', 'models', 'modelConnections', 'parts'].toSorted())
     expect(Object.keys(kinds())).toEqual(pages)
     expect([id, written]).toEqual(['finance', ['name', 'timeZone', 'roles', 'models.main', 'models.reserve']])
   })
@@ -69,6 +69,7 @@ describe('the kinds', () => {
       { when: { kind: 'queue_long', runs: 100 }, tell: [{ by: 'email', roles: ['operator'] }] },
       { when: { kind: 'approval_waits' }, forMinutes: 1440, tell: [{ by: 'email', group: true }, { by: 'teams', name: 'Finance' }, { by: 'webhook', address: 'https://on-call.example.com/agents', onlyIfFailed: true }], againMinutes: null, quiet: { from: '22:00', to: '07:00', weekends: true }, on: false },
     ],
+    secrets: [{}, { title: 'Shop key', about: 'Orders of the web shop', owner: 'administrator', renewBy: '2027-06-30' }],
     budgets: [{ for: 'area', per: 'day', money: '20.00', atEnd: 'wait' }, { for: 'agent', package: 'help-desk', agent: 'clerk', per: 'month', tokens: 1_000_000, atEnd: 'refuse' }, { for: 'person', per: 'week', runs: 1, atEnd: 'warn' }],
     channels: [
       { appId: '0f1e2d3c-4b5a-4968-8776-655443322110', tenant: 'acme.onmicrosoft.com', name: 'Finance agents', agents: ['help-desk.clerk'] },
@@ -100,19 +101,22 @@ describe('the kinds', () => {
     modelFacts: [{ connection: 'house', model: 'small', prices: { input: '2.40', output: '12.00' }, ends: '2027-06-30', instead: 'larger' }, { connection: 'house', model: 'own', contextTokens: 131_072, tools: true }],
     observationDays: [1, 36_500],
     pageOwners: [[], ['finance-lead', 'it']],
+    parts: [true, false],
     quality: [{ package: 'help-desk', agent: 'clerk', judges: [{ judge: 'polite' }, { ready: 'tone', version: 1 }], percent: 5, atLeast: 20, atMost: 200, money: '1.00', warnUnder: 4 }, { package: 'help-desk', agent: 'clerk', judges: [{ judge: 'polite' }], percent: 100, atMost: 1, money: '0.01' }],
+    qualityRounds: [{}, { money: '0.50' }],
     runQuestions: [{}, { model: 'fast', money: '0.50' }],
     schedules: [
       { title: 'Letters to customers', at: ['0 7 * * 1-5', '30 12 L * *'], timeZone: 'Europe/Berlin', leaveOut: { holidays: 'de-be', days: ['2027-05-07'] }, catchUp: { all: 5 }, whileRunning: 'wait', input: { order: { time: 'day_before' }, pieces: { value: 3 } }, case: 'each_time' },
       { title: 'Each hour', at: ['0 * * * *'], timeZone: 'UTC', catchUp: 'none', whileRunning: 'leave_out', input: {} },
     ],
+    tellsWhoChanged: [true, false],
     testsFromCases: [true, false],
-    usage: [{}, { months: 1, byPerson: false }, { costCentres: [{ id: '4711', title: 'Service', groups: ['service-team'] }, { id: 'K 9' }], costCentre: '4711', costCentreFrom: 'order.cost_centre' }],
+    usage: [{}, { months: 1, byPerson: false }, { costCentres: [{ id: '4711', title: 'Service', groups: ['service-team'] }, { id: 'K 9' }], costCentre: '4711', costCentreFrom: 'order.cost_centre' }, { saves: [{ package: 'help-desk', workflow: 'refund', minutes: 12 }, { package: 'help-desk', agent: 'clerk', minutes: 0.5 }] }],
     work: [{}, { name: 'Acme agents', colour: '#123abc', sign: 'AG', about: { en: 'The IT team runs this.', any: 'Das macht die IT.' }, contact: 'it-help@acme.test' }, { sign: PNG }],
   }
   test('what is written is read again as the same, for each of them', () => {
     const all = kinds()
-    const keyOf = (name: string) => ({ channels: 'teams', memoryServices: 'mem0', schedules: 'orders_returns__k3f9a2xy', eventAddresses: 'orders_returns__k3f9a2xy' })[name] ?? 'main'
+    const keyOf = (name: string) => ({ channels: 'teams', memoryServices: 'mem0', schedules: 'orders_returns__k3f9a2xy', eventAddresses: 'orders_returns__k3f9a2xy', parts: 'chat' })[name] ?? 'main'
     for (const [name, values] of Object.entries(samples) as Array<[keyof typeof samples, Json[]]>) {
       const { read: take, write } = all[name] as { read(area: string, value: Json, key: string | null): { ok: true; value: any } | { ok: false }; write(value: any): Json }
       for (const value of values) {
@@ -183,6 +187,18 @@ describe('the kinds', () => {
       expect([testsFromCases.read('finance', 'yes', null).ok, testsFromCases.read('finance', null, null).ok, testsFromCases.second]).toEqual([false, false, 'looser'])
     }
     expect([kinds().testsFromCases.ofFile('finance'), kinds().testsFromCases.isInFile('finance')]).toEqual([true, false])
+  })
+
+  test('the names of those who change settings: no page lets Studio know them where the file says no, and allowing it needs a second person', () => {
+    for (const [file, joined] of [[true, [true, false]], [false, [false, false]]] as const) {
+      const { tellsWhoChanged } = kinds(`tellsWhoChanged: ${file}`)
+      const { console: how, looser } = tellsWhoChanged
+      if (how.how !== 'stricter') throw new Error('a page could allow it')
+      expect([tellsWhoChanged.ofFile('finance'), tellsWhoChanged.isInFile('finance'), [true, false].map((own) => how.join(file, own))]).toEqual([file, true, [...joined]])
+      expect([looser!(false, true), looser!(true, false), looser!(true, true)]).toEqual([[{ path: [], message: 'lets Studio know the names of those who change settings' }], [], []])
+      expect([tellsWhoChanged.read('finance', 'yes', null).ok, tellsWhoChanged.read('finance', null, null).ok, tellsWhoChanged.second]).toEqual([false, false, 'looser'])
+    }
+    expect([kinds().tellsWhoChanged.ofFile('finance'), kinds().tellsWhoChanged.isInFile('finance')]).toEqual([false, false])
   })
 
   test('improving with real cases: off without it, only in an area for tests, and a page that lets more out needs a second person', () => {

@@ -13,7 +13,7 @@
  * wait. So each transaction changes them last, after the attempt and the record of the run. With the same order everywhere, no two wait for
  * each other.
  */
-import { type Actor, type Claim, type ClaimResult, type Json, type JsonObject, type Ledger, LedgerRefused, type LimitUse, type Problem, type Settlement } from '../contracts/index.ts'
+import { type Actor, type Claim, type ClaimResult, type Json, type JsonObject, type Ledger, LedgerRefused, type LimitUse, type Problem, type Settlement, type Turn } from '../contracts/index.ts'
 import {
   addAttempt,
   contradictAttempt,
@@ -21,6 +21,7 @@ import {
   endAttempt,
   endLooksAtFailures,
   wentOutBefore,
+  takeMemoryOver,
   findAttempt,
   findAttemptOfRequest,
   findContradictedFailure,
@@ -29,6 +30,7 @@ import {
   getAttempt,
   holdWorkingTalk,
   listAttempts,
+  memoriesOfRun,
   lockAttempt,
   markAttemptAnswered,
   markAttemptLooked,
@@ -53,8 +55,9 @@ import { inputDigest, isUsableKey, keyDigest, sentKey } from './key.ts'
 import { counterIdOf, usedOf } from './left.ts'
 import { type SameInput, sameInput } from './same-input.ts'
 import { lookAgainIn, nextLookIn, SETTLED_LOOKS_MS, UNSEEN_MS } from './schedule.ts'
-import { LATE_ANSWER_MS, nextLookAt } from './states.ts'
+import { LATE_ANSWER_MS, MOST_SENDS, nextLookAt } from './states.ts'
 import type { ClaimOptions, Contradiction, ContradictionKind, CouldNotTell, Evidence, EvidenceFrom, EvidenceResult, LedgerAttempt, PersonsAnswer } from './types.ts'
+import { turnOf, type Waiting } from './turns.ts'
 import { windowOf, type Window } from './window.ts'
 
 export interface LedgerOptions {
@@ -154,15 +157,16 @@ export class PostgresLedger implements Ledger {
       return null
     }
 
-    await endLooksAtFailures(tx, claim.actionId, digests.key)
-    await this.onChange(tx, { what: 'claimed', attempt: mine })
+    const hasMemory = await endLooksAtFailures(tx, claim.actionId, digests.key)
+    const attempt = (hasMemory ? await takeMemoryOver(tx, mine.id, later(at, -SETTLED_LOOKS_MS[0])) : null) ?? mine
+    await this.onChange(tx, { what: 'claimed', attempt })
     // the counters last (see the head of this file). Without its amounts nothing of this attempt stays
     for (const { use, counterId, window } of inOrder(claim.limits, at, caseId)) {
       const taken = await reserveAmount(tx, { attemptId: mine.id, counterId, limit: use.counter, window: window.key, windowEndsAt: window.end, currency: use.currency ?? '', amount: use.amount, max: use.max, at })
       if (taken.kind === 'over_limit') throw new Without({ kind: 'over_limit', counter: use.counter, left: taken.left })
       if (taken.kind === 'other_currency') throw new Without({ kind: 'refused', code: 'other_currency', message: `This limit counts ${taken.currency || 'pieces'}. An amount in ${use.currency ?? 'no currency'} is not converted.` })
     }
-    return mine
+    return attempt
   }
 
   /** Who has this key now, without taking it: what `claim` would answer when it is not free. Null: it is free. */
@@ -265,7 +269,9 @@ export class PostgresLedger implements Ledger {
         if (evidence.saw === 'at_work') return { kind: 'same', attempt: a.state === 'sent' ? await this.waits(tx, a, now, evidence) : a }
         if (a.state !== 'sent') return evidence.saw === 'not_happened' ? this.didNotHappen(tx, a, now, from, evidence) : this.lookedAgain(tx, a, now, from, false)
 
-        const answerBy = from === 'answer' && now < a.answerBy! ? now : a.answerBy!
+        const clearIn = from === 'answer' && evidence.saw === 'unclear' && a.keyIsSent && a.sent < MOST_SENDS ? Math.min(evidence.clearInMs ?? 0, MOST_CLEAR_MS) : 0
+        // a call is worth something only when it can say more than the one before it, and there are few of them
+        const answerBy = clearIn > 0 ? later(now, clearIn) : from === 'answer' && now < a.answerBy! ? now : a.answerBy!
         const lateUntil = later(answerBy, a.lateMs)
         if (evidence.saw === 'not_happened' && evidence.ofAttempt) return this.didNotHappen(tx, a, now, from, evidence)
         const open = { answerBy, keyIsSent: a.keyIsSent, looks: a.looks, lookedAt: a.lookedAt }
@@ -295,6 +301,17 @@ export class PostgresLedger implements Ledger {
   /** What a connector writes down about a call that is out, for the next call of the same attempt. Rejects when the attempt has its end. */
   async writeDown(areaId: string, attemptId: string, memory: JsonObject): Promise<void> {
     if (!(await this.store.inArea(areaId, (tx) => keepAttemptMemory(tx, attemptId, memory), 'ledger.write_down'))) throw new LedgerRefused(attemptId, 'unknown', 'sent', 'it is over')
+  }
+
+  /** The turn of an attempt with a thing that takes no condition with a change. `of`: what says which one it is. Null: others had it all the time. */
+  turn(areaId: string, attemptId: string, of: Json, waiting: Waiting): Promise<Turn | null> {
+    return turnOf(this.store, areaId, { name: inputDigest(of), holder: inputDigest(attemptId) }, waiting)
+  }
+
+  /** What connectors have written down in this run for the other attempts with these actions, and the turn that holds these off. Null: others had it all the time. */
+  async inRun(areaId: string, attempt: { attemptId: string; runId: string }, of: { connection: string; actions: readonly string[] }, waiting: Waiting): Promise<{ turn: Turn; written: JsonObject[] } | null> {
+    const turn = await this.turn(areaId, attempt.attemptId, ['in_run', attempt.runId, of.connection], waiting)
+    return turn && { turn, written: await this.store.inArea(areaId, (tx) => memoriesOfRun(tx, attempt.runId, of.actions, attempt.attemptId), 'ledger.in_run') }
   }
 
   async get(areaId: string, attemptId: string): Promise<LedgerAttempt | null> {
@@ -485,6 +502,9 @@ function assertWhole({ person, where, words }: CouldNotTell): void {
   const missing = person.trim() === '' ? 'the person' : where.trim() === '' ? 'the place where the person looked' : words.trim() === '' ? 'what the person saw' : null
   if (missing) throw new TypeError(`ledger: an answer needs ${missing}`)
 }
+
+/** Whatever a system says, nobody waits longer for the next call. */
+const MOST_CLEAR_MS = 5 * 60_000
 
 /** So long after a failure that only a look or a person saw, its work can still come. */
 const DOUBT_MS = SETTLED_LOOKS_MS.reduce((sum, ms) => sum + ms, 0)

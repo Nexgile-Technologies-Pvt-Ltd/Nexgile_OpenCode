@@ -68,6 +68,8 @@ export interface ClientOptions {
   fetch?: (url: string, init: RequestInit) => Promise<Response>
   /** For whom the page is drawn. When somebody else has signed in in another window of the browser, the Runtime says that this session is over, and does nothing in the wrong name. */
   person?(): string | null
+  /** So many seconds ago somebody did something on the page (`state/last-use.ts`). */
+  idleSeconds?(): number
   /** Longer than that nobody waits. */
   timeoutMs?: number
   /** After each request: whether the Runtime answered, and with which build. A caller who gave up says nothing about it. */
@@ -94,6 +96,8 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 
 /** The reason of an error: the disk of the database or of the object store is full. */
 export const DISK_FULL = 'disk_full'
+/** The same for the storage that a whole Runtime may take, where it has a limit: what is at work goes on, and nothing new begins. */
+export const RUNTIME_FULL = 'runtime_full'
 
 /** The error in an answer of the Runtime, or null when the answer is of something else, such as a proxy. */
 function errorIn(status: number, body: unknown): ApiError | null {
@@ -109,7 +113,10 @@ type StreamId = 'conversations.events'
 export type OpenStream = <Id extends StreamId>(id: Id, input: CallInput<Id>, options: { signal: AbortSignal; lastEvent?: number }) => Promise<ReadableStream<Uint8Array>>
 
 /** The ids that the Runtime makes at a sign-in have plain letters. With any other letter in a header the browser would send no request at all. */
-const forPerson = (person: string | null | undefined): Record<string, string> => (person ? { 'x-runtime-person': encodeURIComponent(person) } : {})
+const ofPage = ({ person, idleSeconds }: Pick<ClientOptions, 'person' | 'idleSeconds'>): Record<string, string> => {
+  const drawnFor = person?.()
+  return { ...(drawnFor && { 'x-runtime-person': encodeURIComponent(drawnFor) }), ...(idleSeconds && { 'x-runtime-idle': String(idleSeconds()) }) }
+}
 
 /** The same rules as for `createClient`: a stream from something in between is none, and a no of the Runtime is an `ApiError`. */
 export function createOpenStream({ base, onAnswer = () => {}, ...options }: Omit<ClientOptions, 'timeoutMs'>): OpenStream {
@@ -122,7 +129,7 @@ export function createOpenStream({ base, onAnswer = () => {}, ...options }: Omit
       return new Unreachable(false)
     }
     const response = await send(new URL(addressOf(id, params, query), base).href, {
-      method: 'GET', headers: { accept: 'text/event-stream', ...forPerson(options.person?.()), ...(lastEvent !== undefined && { 'last-event-id': String(lastEvent) }) }, credentials: 'same-origin', redirect: 'error', cache: 'no-store', signal,
+      method: 'GET', headers: { accept: 'text/event-stream', ...ofPage(options), ...(lastEvent !== undefined && { 'last-event-id': String(lastEvent) }) }, credentials: 'same-origin', redirect: 'error', cache: 'no-store', signal,
     }).catch(() => {
       throw lost()
     })
@@ -138,11 +145,43 @@ export function createOpenStream({ base, onAnswer = () => {}, ...options }: Omit
   }
 }
 
+/** A route whose answer is a file that the Runtime makes, and that can also say why it makes none. */
+type FileId = 'conversations.sheet_file'
+export type FetchFile = <Id extends FileId>(id: Id, input: CallInput<Id>) => Promise<Blob>
+
+/** The same rules once more. A page that only links to a file needs none of this: here the page says what is wrong. */
+export function createFetchFile({ base, onAnswer = () => {}, timeoutMs = 90_000, ...options }: ClientOptions): FetchFile {
+  const send = options.fetch ?? ((url, init) => globalThis.fetch(url, init))
+  return async (id, input) => {
+    const { params, query } = input as { params?: Record<string, unknown>; query?: Record<string, unknown> }
+    const lost = () => {
+      onAnswer({ reached: false, signedOut: false, build: null })
+      return new Unreachable(false)
+    }
+    const response = await send(new URL(addressOf(id, params, query), base).href, { method: 'GET', headers: ofPage(options), credentials: 'same-origin', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) }).catch(() => {
+      throw lost()
+    })
+    const build = response.headers.get('x-runtime-build')
+    // what something in between has sent is no file of the Runtime
+    if (response.ok && response.headers.get('content-disposition')?.startsWith('attachment')) {
+      const file = await response.blob().catch(() => {
+        throw lost()
+      })
+      onAnswer({ reached: true, signedOut: false, build })
+      return file
+    }
+    const error = errorIn(response.status, await response.json().catch(() => null))
+    if (response.ok || error === null || error.code === 'unavailable') throw lost()
+    onAnswer({ reached: true, signedOut: response.status === 401, build })
+    throw error
+  }
+}
+
 /**
  * Not the Runtime is away but a system of the company, and the page has a sentence for that: the index of a knowledge base (KBS-7), or a document
  * system that it reads (KBS-8). Or its disk is full (`DISK_FULL`): then everything can be read, and each change is refused until somebody makes room.
  */
-const SAYS_WHAT_IS_AWAY: ReadonlySet<string> = new Set(['index_away', 'system_away', DISK_FULL])
+const SAYS_WHAT_IS_AWAY: ReadonlySet<string> = new Set(['index_away', 'system_away', DISK_FULL, RUNTIME_FULL])
 
 export function createClient({ base, timeoutMs = 20_000, onAnswer = () => {}, ...options }: ClientOptions): Client {
   const send = options.fetch ?? ((url, init) => globalThis.fetch(url, init))
@@ -161,7 +200,7 @@ export function createClient({ base, timeoutMs = 20_000, onAnswer = () => {}, ..
       const time = AbortSignal.timeout(longest)
       response = await send(url, {
         method,
-        headers: { accept: 'application/json', ...forPerson(options.person?.()), ...(body !== undefined && { 'content-type': file ?? 'application/json' }), ...(idempotencyKey !== undefined && { 'idempotency-key': idempotencyKey }) },
+        headers: { accept: 'application/json', ...ofPage(options), ...(body !== undefined && { 'content-type': file ?? 'application/json' }), ...(idempotencyKey !== undefined && { 'idempotency-key': idempotencyKey }) },
         body: body === undefined ? undefined : file ? (body as Blob) : JSON.stringify(body),
         credentials: 'same-origin',
         // A sign-in page of a proxy in front would answer 200 with a document

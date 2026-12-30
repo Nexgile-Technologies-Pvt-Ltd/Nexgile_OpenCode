@@ -36,6 +36,10 @@ export interface WebPage {
   asksForPassword: boolean
   /** Without scripts, it shows nothing or only that they are missing. */
   needsScripts: boolean
+  /** It has come empty, or nearly so, and the place in which its scripts would put the text is there. A page that has its text is never one of them. */
+  comesEmpty: boolean
+  /** Whether the element of `waitsFor` is there, with something in it. Null: nobody has asked for one. */
+  hasAwaited: boolean | null
   hasPictures: boolean
   /** Every word of the page that is not shown, also in the parts that are not in its text: somebody may have put an order for a model there. */
   hidden: string
@@ -64,12 +68,35 @@ const KEPT_FROM_PROGRAMS = '[an email address that this page shows only to peopl
 /** Into such an element a site draws its page with scripts. */
 const DRAWN_INTO = new Set(['root', 'app', '__next', '__nuxt', 'gatsby-focus-wrapper'])
 
-export function readWebPage(html: string): WebPage {
+/** What whoever looks after a website has said about its pages, as in a style sheet: `main article`, `nav, .cookie`. */
+export interface PageRules {
+  waitsFor?: string | null
+  leavesOut?: string | null
+}
+
+const LONGEST_SELECTOR = 500
+/** Whether this names elements of a page. */
+export function isSelector(text: string): boolean {
+  if (text.trim() === '' || text.length > LONGEST_SELECTOR) return false
+  return elementsFor(parseHtml(''), text) !== null
+}
+/** Null: this is no selector. */
+function elementsFor(page: HtmlElement, selector: string): HtmlElement[] | null {
+  try {
+    const found = page.ownerDocument.querySelectorAll(selector)
+    return Array.from({ length: found.length }, (_, n) => found.item(n))
+  } catch {
+    return null
+  }
+}
+
+export function readWebPage(html: string, { waitsFor = null, leavesOut = null }: PageRules = {}): WebPage {
   // a sign that no text can have, and that no browser shows
   const page = parseHtml(withoutMarks(html).replaceAll('\0', ''))
+  const hasAwaited = waitsFor === null ? null : (elementsFor(page, waitsFor) ?? []).some((el) => hasWords(el.textContent) || HOLDS.has(el.localName) || elementsOf(el).some(({ localName }) => HOLDS.has(localName)))
   const head = page.parentNode && isElement(page.parentNode) ? page.parentNode : page
-  const all = elementsOf(head)
-  const named = Map.groupBy(all, ({ localName }) => localName)
+  let all = elementsOf(head)
+  let named = Map.groupBy(all, ({ localName }) => localName)
   const of = (name: string): HtmlElement[] => named.get(name) ?? []
   const meta = (...names: string[]): string => of('meta').flatMap((el) => (names.includes((attribute(el, 'name') || attribute(el, 'property') || attribute(el, 'itemprop')).toLowerCase()) ? [attribute(el, 'content')] : [])).find((content) => content !== '') ?? ''
 
@@ -83,6 +110,15 @@ export function readWebPage(html: string): WebPage {
     goesTo: of('meta').flatMap((el) => (attribute(el, 'http-equiv').toLowerCase() === 'refresh' ? (/^\s*0*(?:\.\d+)?\s*[;,]\s*(?:url\s*=\s*)?["']?([^"']+)/i.exec(attribute(el, 'content'))?.[1]?.trim() ?? []) : []))[0] ?? null,
     isClosed: says('noindex'), isEnd: says('nofollow'),
     changedOn: meta('article:modified_time', 'og:updated_time', 'datemodified', 'last-modified', 'dcterms.modified') || null,
+  }
+  // what is left out is no text. A menu among it still says where the other pages are, and what the page asks of programs holds
+  const without = leavesOut === null ? [] : (elementsFor(page, leavesOut) ?? []).filter((el) => el !== page && el.localName !== 'html' && el.parentNode)
+  if (without.length > 0) {
+    without.forEach(remove)
+    all = elementsOf(head)
+    named = Map.groupBy(all, ({ localName }) => localName)
+  }
+  const shown = {
     asksForPassword: of('input').some((el) => attribute(el, 'type').toLowerCase() === 'password'),
     hasPictures: [...of('img'), ...of('svg'), ...of('canvas'), ...of('picture')].length > 0,
   }
@@ -96,6 +132,8 @@ export function readWebPage(html: string): WebPage {
   for (const el of all) if (el.hasAttribute('data-cfemail')) el.textContent = KEPT_FROM_PROGRAMS
   const counts = countAll(page)
   const text = mainOf(page, counts)
+  const places = hasScripts ? emptyPlaces(text === page ? all : [...elementsOf(text), ...all.filter(isForTheText)]) : []
+  const isElsewhere = elementsOf(text).some((el) => (el.localName === 'canvas' && hasScripts) || isOwnFrame(el))
   leaveOutBeside(text, text !== page, counts)
   setApart(text)
   const ones = elementsOf(text).filter(({ localName }) => localName === 'h1').map(textOf).filter(hasWords)
@@ -105,12 +143,40 @@ export function readWebPage(html: string): WebPage {
   const { markdown, notes } = convertPage(text, { hasStyleSheet: hasStyles(html) })
   const count = words(markdown)
   return {
-    ...about, links, markdown, notes, headings,
+    ...about, ...shown, links, markdown, notes, headings,
     title: (ones.length === 1 ? ones[0]! : titles.shown || titles.site || ones[0]) || null,
-    needsScripts: hasScripts && (count === 0 ? isDrawn || !about.hasPictures : isDrawn && count < 10),
-    hidden,
+    needsScripts: hasScripts && (count === 0 ? isDrawn || !shown.hasPictures : isDrawn && count < 10),
+    comesEmpty: (isElsewhere && count < NEARLY_EMPTY) || (hasScripts && (count === 0 || (count < NEARLY_EMPTY && (isDrawn || places.length > 0 || WAITS.test(markdown))) || (count < HARDLY_ANY && places.some(isForTheText)))),
+    hasAwaited, hidden,
   }
 }
+
+/** Fewer words than this are a heading and a footer around a place that is still empty. */
+const NEARLY_EMPTY = 30
+/** And so few when the place is the one for the text of the page itself: some sites have much around it. */
+const HARDLY_ANY = 60
+const FEW = 8
+/** Something to see or to fill in, so a place with it is not empty. */
+const HOLDS = new Set(['img', 'picture', 'video', 'audio', 'iframe', 'object', 'embed', 'input', 'select', 'textarea', 'button', 'svg', 'form'])
+const isForTheText = (el: HtmlElement): boolean => ['main', 'article', 'app-root'].includes(el.localName) || attribute(el, 'role').toLowerCase() === 'main' || DRAWN_INTO.has(attribute(el, 'id')) || ['content', 'main'].includes(attribute(el, 'id').toLowerCase())
+/** "Loading…", in a line of its own, or that a page needs scripts. Each line is looked at once: a page of empty lines would take long otherwise. */
+const WAITS = /^[^\w\r\n]*(?:(?:loading|please wait|one moment|just a moment|lädt|laden|wird geladen|inhalte? wird|bitte warten|einen moment|chargement|cargando|caricamento|carregando|ładowanie|laddar|načítání)(?!\p{L})(?:\s+\S+){0,3}[^\w\r\n]*|.{0,80}enable javascript.{0,80})$/imu
+
+/** A page of the same website that is shown in a part of this one. */
+const isOwnFrame = (el: HtmlElement): boolean => ['iframe', 'frame'].includes(el.localName) && !isHiddenHere(el) && /^(?!\s*(?:[a-z][a-z\d+.-]*:|\/\/|#|$))/i.test(attribute(el, 'src'))
+
+/** Places without a word and without anything to see, into which a script can put a part of the text. */
+function emptyPlaces(all: readonly HtmlElement[]): HtmlElement[] {
+  return all.filter((el) => {
+    const [name, id] = [el.localName, attribute(el, 'id')]
+    // an element of the page's own can have a few words that stand there until its script has run
+    const isOwn = name.includes('-') && !BESIDE_THE_TEXT.test(name)
+    const isPlace = isOwn || isForTheText(el) || ['article', 'section'].includes(name) || (name === 'div' && id !== '' && !BESIDE_THE_TEXT.test(id))
+    return isPlace && !isHiddenHere(el) && (isOwn ? words(el.textContent ?? '') < FEW : !hasWords(el.textContent)) && !elementsOf(el).some(({ localName }) => HOLDS.has(localName))
+  })
+}
+/** What scripts put there is no text of the page: a chat, a window, what counts the visitors. */
+const BESIDE_THE_TEXT = /fb-root|chat|captcha|modal|popup|toast|snack|portal|tooltip|overlay|dialog|gtm|analytics|tracking|cookie|consent|banner|search|newsletter|advert|(?:^|[-_])ads?(?:$|[-_])|sentinel|progress|backdrop/i
 
 /** The words in parts that nobody sees who opens the page. */
 function hiddenWords(page: HtmlElement): string {

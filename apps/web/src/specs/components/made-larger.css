@@ -15,6 +15,9 @@
 
     /* The page of a document fills its place and scrolls inside (project-frame.css, document-frame.css) */
     & .project-page-whole { position: relative; inset: auto; }
+    /* So does any other page of a project, below its bar */
+    & [data-specs-page] > .project-page-list { position: relative; inset: auto; }
+    & .project-page-list > .project-page-scroll { flex: none; overflow: visible; }
     & .frame-scroll { overflow: visible; }
     /* On a phone the tree or the panel stands in the place of the text, whose length is not theirs */
     & .document-frame > .frame-text[inert] { height: 0; overflow: hidden; }

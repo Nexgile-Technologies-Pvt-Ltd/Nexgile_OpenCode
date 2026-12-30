@@ -45,6 +45,8 @@ export interface StepPanelProps {
 /** Whoever chose the kind of a step does not choose it again: another kind has other fields. `others`: fields that the page asks for in its own way. */
 const isHidden = (at: number, others: readonly string[]) => (path: readonly (string | number)[]) => path.length === at + 1 && ['kind', ...others].includes(String(path.at(-1)))
 const RESULTS = ['results'] as const
+/** A document in a knowledge base: where, under which key, what it is called, what is in it. What the step waits for stands below. */
+const KEPT = { first: ['title', 'connection', 'key', 'name', 'file', 'text'], opened: ['name', 'file', 'text', 'then'] } as const
 
 export const StepPanel = forwardRef<HTMLHeadingElement, StepPanelProps>(function StepPanel({ editing, context, picture, step, path, onClose, onMove, onMoveTo, onCopy, onRemove, onOpenThing, onNewThing, onRenamed, tries = null, more }, heading) {
   const { t } = useTranslation()
@@ -86,7 +88,7 @@ export const StepPanel = forwardRef<HTMLHeadingElement, StepPanelProps>(function
       {reshapes && <ResultsForm editing={editing} context={context} step={step} at={stepAt(picture, step)} file={path} tries={tries!} onOpen={onOpenThing} onNew={onNewThing} />}
       {step.known === 'script' && <ScriptForm editing={editing} step={step} path={path} title={title} tries={tries} />}
       {starts && <OtherFlow editing={editing} context={context} step={step} at={stepAt(picture, step)} path={path} />}
-      <ThingForm editing={editing} file={path} path={step.path} step={stepAt(picture, step)} title={title} isHidden={isHidden(step.path.length, step.known === 'action' ? ASKED_OF_STEP : reshapes ? RESULTS : starts ? ASKED_HERE : [])} onOpen={onOpenThing} onNew={onNewThing} onRenamed={onRenamed} />
+      <ThingForm editing={editing} file={path} path={step.path} step={stepAt(picture, step)} title={title} isHidden={isHidden(step.path.length, step.known === 'action' ? ASKED_OF_STEP : reshapes ? RESULTS : starts ? ASKED_HERE : [])} {...(step.known === 'keep-in-knowledge' && KEPT)} onOpen={onOpenThing} onNew={onNewThing} onRenamed={onRenamed} />
       {line !== undefined && <div className="border-t border-border pt-3"><ShowInCode file={path} line={line} /></div>}
       <details className="min-w-0" data-in-words="">
         <summary className={SUMMARY}>{t('studio.edit.step.inWords')}</summary>

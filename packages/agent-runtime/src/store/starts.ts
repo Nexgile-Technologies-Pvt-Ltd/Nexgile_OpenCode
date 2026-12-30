@@ -6,6 +6,7 @@ import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { Json } from '../contracts/json.ts'
 import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { type RepeatOf, type StarterKind, toRepeat } from './runs.ts'
+import { seriesBetweenTries } from './series.ts'
 import { fromColumns, type Kept, readPassedOn } from './values.ts'
 
 export interface NewStart {
@@ -18,7 +19,10 @@ export interface NewStart {
   accessKey: string | null
   /** What the content checks found in the input, or null. */
   content: Json | null
+  /** When somebody asked for it: its place in the line. A try of a run that failed has that of the first run. */
   at: Date
+  /** When it begins, if it does not wait. Left out: at once. */
+  begunAt?: Date
   /** The trigger has a limit: `letStartsIn` decides when the run begins. */
   waits: boolean
 }
@@ -26,13 +30,13 @@ export interface NewStart {
 export async function addStart(tx: AreaTx, start: NewStart): Promise<void> {
   await sqlOf(tx)`
     insert into starts (area_id, run_id, trigger_id, for_person, access_key, content, asked_at, begun_at)
-    values (${tx.area}, ${start.runId}, ${start.triggerId}, ${start.forPerson}, ${start.accessKey}, ${start.content === null ? null : JSON.stringify(start.content)}::text::jsonb, ${start.at}, ${start.waits ? null : start.at})`
+    values (${tx.area}, ${start.runId}, ${start.triggerId}, ${start.forPerson}, ${start.accessKey}, ${start.content === null ? null : JSON.stringify(start.content)}::text::jsonb, ${start.at}, ${start.waits ? null : (start.begunAt ?? start.at)})`
 }
 
 /** How a run was started that no step has started. Null: nobody has started it so, such as the try of a draft, but for one of a chat. */
-export async function startOfRun(tx: AreaTx, runId: string): Promise<{ triggerId: string | null; forPerson: string | null; /** What the content checks found in the input. */ content: Json | null } | null> {
-  const row = one(await sqlOf(tx)<{ triggerId: string | null; forPerson: string | null; content: string | null }>`
-    select trigger_id as "triggerId", for_person as "forPerson", content::text as content from starts where area_id = ${tx.area} and run_id = ${runId}`)
+export async function startOfRun(tx: AreaTx, runId: string): Promise<{ triggerId: string | null; forPerson: string | null; accessKey: string | null; /** What the content checks found in the input. */ content: Json | null } | null> {
+  const row = one(await sqlOf(tx)<{ triggerId: string | null; forPerson: string | null; accessKey: string | null; content: string | null }>`
+    select trigger_id as "triggerId", for_person as "forPerson", access_key as "accessKey", content::text as content from starts where area_id = ${tx.area} and run_id = ${runId}`)
   return row && { ...row, content: row.content === null ? null : (JSON.parse(row.content) as Json) }
 }
 
@@ -56,6 +60,8 @@ export interface LineLimit {
   /** The most runs of the trigger that are open at the same time. */
   atOnce: number | null
   perHour: number | null
+  /** A run that failed keeps its place until it was tried again for the last time (`run_series`): the area lets the next start wait for that. */
+  keepsForTries?: boolean
 }
 
 /**
@@ -75,7 +81,7 @@ export async function letStartsIn(tx: AreaTx, triggerId: string, { most, now, ..
 }
 
 /** Holds the line of a trigger. `over`: those whose time is over begin now. Null: another program has the line. */
-async function freePlaces(tx: AreaTx, triggerId: string, { atOnce, perHour, most, now }: LineLimit & { most: number; now: Date }): Promise<{ over: string[]; free: number } | null> {
+async function freePlaces(tx: AreaTx, triggerId: string, { atOnce, perHour, keepsForTries = false, most, now }: LineLimit & { most: number; now: Date }): Promise<{ over: string[]; free: number } | null> {
   const sql = sqlOf(tx)
   if ((await sql`select id from triggers where area_id = ${tx.area} and id = ${triggerId} for no key update skip locked`).length === 0) return null
   await sql`
@@ -90,7 +96,7 @@ async function freePlaces(tx: AreaTx, triggerId: string, { atOnce, perHour, most
   let free = most - over.length
   if (atOnce !== null) {
     const [open] = await sql<{ n: number }>`
-      select count(*)::int as n from runs r join starts s on s.area_id = r.area_id and s.run_id = r.id
+      select count(*)::int + ${keepsForTries ? seriesBetweenTries(tx, triggerId) : partOf(tx)`0`} as n from runs r join starts s on s.area_id = r.area_id and s.run_id = r.id
       where r.area_id = ${tx.area} and r.ended_at is null and s.trigger_id = ${triggerId} and s.begun_at < r.deadline_at`
     free = Math.min(free, atOnce - open!.n)
   }

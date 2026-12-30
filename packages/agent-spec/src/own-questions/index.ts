@@ -6,7 +6,7 @@
 import type { FormField } from '../answers/index.ts'
 import { type Counted, countedIn, readCounted } from './counted.ts'
 import { fill, type PlacesOf, reader, type Values } from './template.ts'
-import { ASKED_BACK, type FieldWords, type Kind, OWN, PRESS, SENTENCES } from './words.ts'
+import { ASKED_BACK, type FieldWords, type Kind, OWN, PACKAGE, PRESS, SENTENCES } from './words.ts'
 
 export { type Counted, countedIn, HARM_WORDS } from './counted.ts'
 export type { FieldWords } from './words.ts'
@@ -60,6 +60,7 @@ const READS: readonly Reads[] = OWN_KINDS.map((kind) => {
   }
 })
 const readPress = reader(PRESS.en)
+const readPackage = reader(PACKAGE.en)
 
 /** `role:finance-lead`: as people call it. */
 export const ownerWords = (owner: string): string => owner.replace(/^role:/, '').replaceAll('-', ' ')
@@ -153,10 +154,11 @@ export function titleIn(language: Language, title: string): string {
   return title
 }
 
-/** The title of an approval: only a press on a computer has one of the Runtime. */
+/** The title of an approval: only a press on a computer and a package for a workbench have one of the Runtime. */
 export function titleOfApprovalIn(language: Language, title: string): string {
-  const press = language === 'en' ? null : readPress(title)
-  return press ? fill(PRESS[language], press) : title
+  if (language === 'en') return title
+  const [press, load] = [readPress(title), readPackage(title)]
+  return press ? fill(PRESS[language], press) : load ? fill(PACKAGE[language], load) : title
 }
 
 /** Which question of the Runtime has this title. Null: none, or one whose title is the one of its step. */
@@ -164,6 +166,8 @@ export const kindOfTitle = (title: string): OwnKind | null => READS.find(({ titl
 
 /** `Buy: press "Order now"` */
 export const titleOfPress = (step: string, on: string): string => fill(PRESS.en, { step, on })
+/** `Check the delivery: allow the package "left-pad" from npm` */
+export const titleOfPackage = (step: string, from: string, name: string): string => fill(PACKAGE.en, { step, from, name })
 
 /** A question that has fields of the Runtime. `asked_back`: an approver has written it, and only the name of the field is of the Runtime. */
 export type KindOfFields = OwnKind | 'asked_back'

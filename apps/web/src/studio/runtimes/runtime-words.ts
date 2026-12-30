@@ -106,6 +106,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'search.no_pgvector': 'studio.runtimes.trouble.search.no_pgvector',
   'secret.line_break': 'studio.runtimes.trouble.secret.line_break',
   'secret.new_refused': 'studio.runtimes.trouble.secret.new_refused',
+  'secret.renew_soon': 'studio.runtimes.trouble.secret.renew_soon',
   'secret.unreadable': 'studio.runtimes.trouble.secret.unreadable',
   'start.not_asked': 'studio.runtimes.trouble.start.not_asked',
   'start.not_told': 'studio.runtimes.trouble.start.not_told',
@@ -115,6 +116,8 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'telemetry.away': 'studio.runtimes.trouble.telemetry.away',
   'tools.changed': 'studio.runtimes.trouble.tools.changed',
   'tools.no_look': 'studio.runtimes.trouble.tools.no_look',
+  'tries.asks': 'studio.runtimes.trouble.tries.asks',
+  'tries.over': 'studio.runtimes.trouble.tries.over',
   'webhook.off': 'studio.runtimes.trouble.webhook.off',
   'worker.missing': 'studio.runtimes.trouble.worker.missing',
 }

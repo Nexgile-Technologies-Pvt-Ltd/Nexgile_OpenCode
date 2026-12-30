@@ -2,7 +2,7 @@
 import { type FakeWebsite, startFakeWebsite } from '../../../../../infra/dev/fake-website.ts'
 import { AREA, type BasesWorld, basesWorld, OLGA, RULES } from '../../knowledge-bases/__tests__/world.ts'
 import { Gates } from '../gates.ts'
-import { type GivenWebsite, KnowledgeSources, SourceKeeper, type SourceKeeperParts, type SourceView } from '../index.ts'
+import { type BrowsersForPages, createPageReader, type GivenWebsite, KnowledgeSources, SourceKeeper, type SourceKeeperParts, type SourceView } from '../index.ts'
 
 export { ADA, AREA, BRITTA, DAY, EDDIE, NILS, OLGA, SVEN } from '../../knowledge-bases/__tests__/world.ts'
 export const HOST = 'help.nordwind.test'
@@ -32,7 +32,7 @@ export interface SourcesWorld extends BasesWorld {
 
 export const lookup = async (host: string): Promise<string[]> => (host === HOST || host === `www.${HOST}` || host === 'second.nordwind.test' ? ['127.0.0.1'] : host === 'inside.test' ? ['10.0.0.7'] : host === 'cloud.test' ? ['169.254.169.254'] : [])
 
-export async function sourcesWorld({ site: ofSite = {}, ...options }: Parameters<typeof basesWorld>[0] & { site?: Parameters<typeof startFakeWebsite>[0] } = {}): Promise<SourcesWorld> {
+export async function sourcesWorld({ site: ofSite = {}, browsers = null, ...options }: Parameters<typeof basesWorld>[0] & { site?: Parameters<typeof startFakeWebsite>[0]; browsers?: BrowsersForPages | null } = {}): Promise<SourcesWorld> {
   const w = await basesWorld(options)
   const site = startFakeWebsite(ofSite)
   const origin = `http://${HOST}:${site.port}`
@@ -43,14 +43,16 @@ export async function sourcesWorld({ site: ofSite = {}, ...options }: Parameters
     return one ? { isFor: (address) => address.startsWith(one.below), headers: one.headers } : null
   }
   const called: string[] = []
+  const asks: SourceKeeperParts['fetch'] = (url, init) => (called.push(`${new Headers(init?.headers).get('host')}${new URL(String(url)).pathname}`), fetch(url, init))
+  const isStopped = async (area: string) => w.stopped.has(area)
   const reader = (more: Partial<SourceKeeperParts> = {}) =>
     new SourceKeeper({
-      store: w.t.store, clock: w.clock, files: w.files, insideOf, signInOf, areas: () => [AREA], isStopped: async (area) => w.stopped.has(area), onChange: () => w.keeper.ring(),
+      store: w.t.store, clock: w.clock, files: w.files, insideOf, signInOf, areas: () => [AREA], isStopped, browsers, onChange: () => w.keeper.ring(),
       log: { info: (event, details) => void w.lines.push([event, details]), warn: (event, details) => void w.lines.push([event, details]) },
-      fetch: (url, init) => (called.push(`${new Headers(init?.headers).get('host')}${new URL(String(url)).pathname}`), fetch(url, init)),
+      fetch: asks,
       site: { gates: new Gates(w.clock, 1), onceMoreAfterMs: 5, answerWithinMs: 2_000 }, ...more,
     })
-  const sources = new KnowledgeSources({ store: w.t.store, clock: w.clock, insideOf, signInOf, ring: () => {}, onChange: () => {} })
+  const sources = new KnowledgeSources({ store: w.t.store, clock: w.clock, insideOf, signInOf, pages: { clock: w.clock, fetch: asks, gates: new Gates(w.clock, 1), reader: createPageReader(), browsers, isStopped }, ring: () => {}, onChange: () => {} })
   const reads = reader()
   await w.bases.make(AREA, OLGA_AS_MAKER, { id: BASE, ...RULES })
   const path = (address: string) => (address.startsWith(origin) ? address.slice(origin.length) : address)
