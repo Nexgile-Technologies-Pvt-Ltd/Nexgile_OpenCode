@@ -28908,7 +28908,7 @@
   "specs.project.cases.save": "Save",
   "specs.project.cases.saving": "Saving…",
   "specs.project.cases.takeBack": "Take it back",
-  "specs.project.cases.takeBackOf": "Take back {{name}}",
+  "specs.project.cases.takeBackOf": "Take it back: {{name}}",
   "specs.project.cases.takenBack": "\"{{name}}\" is back, with what requirements answered to it.",
   "specs.project.cases.title": "Cases that every requirement goes through",
   "specs.project.cases.tooLong_one": "At most {{max}} characters: {{count}} too many.",

@@ -101,10 +101,10 @@ describe('listRepository', () => {
     expect(listRepository(odd, ROOTS, undefined, new Set(['docs/a.md', 'docs/b.md'])).refused.map((f) => [f.path, f.reason])).toEqual([['docs/a.md', 'too_large'], ['docs/b.md', 'not_a_file']])
   })
 
-  test('files that may be no documents never make an import too large: 200 of them are read', () => {
-    const maybe = Array.from({ length: 5_000 }, (_, i) => blob(`docs/page-${i}.md`))
-    expect(listRepository(maybe, ROOTS, ['docs']).designs.size).toBe(200)
-    const full = Array.from({ length: 1_990 }, (_, i) => blob(`.nexgile/steering/doc-${i}.md`))
+  test('files that may be no documents never make an import too large: 1,000 of them are read', () => {
+    const maybe = Array.from({ length: 8_000 }, (_, i) => blob(`docs/page-${i}.md`))
+    expect(listRepository(maybe, ROOTS, ['docs']).designs.size).toBe(1_000)
+    const full = Array.from({ length: 4_990 }, (_, i) => blob(`.nexgile/steering/doc-${i}.md`))
     expect(listRepository([...full, ...maybe], ROOTS, ['docs', '.nexgile']).designs.size).toBe(10)
     const large = Array.from({ length: 300 }, (_, i) => blob(`docs/page-${i}.md`, 'x', 250 * 1024))
     const beside = Array.from({ length: 100 }, (_, i) => blob(`.nexgile/steering/doc-${i}.md`, 'x', 500 * 1024))
