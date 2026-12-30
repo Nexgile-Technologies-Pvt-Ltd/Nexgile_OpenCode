@@ -926,6 +926,9 @@ const MATRIX: Record<string, RouteCase> = {
   // LNK-4: the same as a file, and whether a file is one of ours (the rest of its cases: specs/connections/evidence/__tests__/evidence.integration.ts)
   'specs.connections.evidence': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/connections/evidence?of=feature:${s.featureId}`) },
   'specs.connections.checkEvidence': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/connections/evidence/check?sha256=${'0'.repeat(64)}`) },
+  // BIG-1: what may go, and deleting many features at once (the rest of their cases: project-room.integration.ts)
+  'specs.room.mayGo': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/may-go`) },
+  'specs.room.deleteFeatures': { action: 'spec.delete', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/features/delete`, { ids: [s.featureId] }) },
   'specs.features.move': { action: 'document.edit', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'PATCH', `${org()}/documents/${s.featureId}/position`, { parentId: null }) },
   // IMP-3: a feature's rules and what a spec does to them (the rest of their cases: feature-rules.integration.ts)
   'specs.featureRules.list': { action: 'document.read', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/rules`) },

@@ -7,6 +7,7 @@
 import { AGENT_JOB_ERRORS, FEATURE_TREE_MAX_DEPTH, PROJECT_DOC_DEVICE_NAME, PROJECT_DOC_NAME_PATTERN, SPEC_FEATURE_LIMITS, type CreateProjectDocBody, type FeatureChange } from '@nexgile/platform-client'
 import { featureFilePath } from '@nexgile/spec-model/features'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
+import { formatNumber } from '../../format'
 import { codeOf, detailString } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -64,7 +65,7 @@ export function featureProblem(error: unknown): SpecsProblem {
   if (code === 'name_locked') return { ...problem, key: 'specs.features.errors.nameLocked' }
   if (code === 'limit_reached') {
     const limit = detailString(error, 'limit')
-    if (limit === 'features_per_project') return { key: 'specs.features.errors.tooManyFeatures', values: { max: SPEC_FEATURE_LIMITS.perProject } }
+    if (limit === 'features_per_project') return { key: 'specs.features.errors.tooManyFeatures', values: { max: formatNumber(SPEC_FEATURE_LIMITS.perProject) } }
     if (limit === 'features_per_spec') return { key: 'specs.features.errors.tooManyForSpec', values: { max: SPEC_FEATURE_LIMITS.perSpec } }
   }
   return problem

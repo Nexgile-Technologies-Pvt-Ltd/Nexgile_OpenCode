@@ -420,7 +420,6 @@ host service and to `docker compose`. Rules:
 | `SPECS_RECOVERY_AREA_MAX_COST_USD`, `SPECS_RECOVERY_ORG_DAILY_COST_USD` | `5`, `25`: the cap of one try of an area of a long recovery run, and what an organisation's runs may cost in a UTC day | RPO-7 |
 | `SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN`, `SPECS_AGENT_CHAT_DOCUMENTS_PER_TURN`, `SPECS_AGENT_CHAT_COMMENTS_PER_TURN` | `200`, `30`, `20`: the suggestions, the documents written in and the comments of one Ask the agent answer | AGT-2.3 |
 | `PLATFORM_HOSTED_MODEL_API_KEY`, `PLATFORM_HOSTED_MODEL_FAKE_URL`, `PLATFORM_HOSTED_MODEL_DAILY_COST_USD` | generated, the fake model (`http://127.0.0.1:4120/v1`, or `host.docker.internal` in provider mode; set by cloud:dev), `5`: Nexgile's own model for the Specs agent, offered to no organisation until `bun run admin flags set specs.hosted_model --allow-org <slug>` ([organisation-ai.md](organisation-ai.md#nexgiles-model)) | ACC-5 |
-| `SPECS_MAX_DOCUMENTS_PER_PROJECT` | `1600`: room for a project of 500 specs with their three documents each, beside the 36 built-in skills every new project gets, which count as documents too (SPC-01's default is 1000) | SPC-16 |
 | `KNOWLEDGE_FILE_MAX_BYTES`, `KNOWLEDGE_PROJECT_MAX_FILES`, `KNOWLEDGE_ORG_MAX_BYTES`, `KNOWLEDGE_VERSIONS_KEPT` | `52428800` (50 MiB a file), `1000` files a project, `5368709120` (5 GiB an organisation), `20` versions a file | SAG-02 |
 | `KNOWLEDGE_LARGE_FILE_MAX_BYTES`, `KNOWLEDGE_LARGE_FILE_MAX_CHARS` | `209715200` (200 MiB for a PDF or a `.docx` file), `10000000`: the text kept of one file that is read part by part | DRD-12 |
 | `KNOWLEDGE_CONNECTIONS_FAKE_URL` | `http://127.0.0.1:4140`: Microsoft's, Google's, Notion's, Slack's, Atlassian's, GitHub's (`api.github.com`, for issues) and GitLab's (`gitlab.com`, for issues) hosts answer from the made-up document systems ([Fake document systems](#fake-document-systems)); empty for the real ones; refused outside development and test | SRC-2 |
@@ -1395,8 +1394,7 @@ it reuses it. Its global setup waits for platform-api's `/healthz`, the seeds an
 and deletes it at its end; the run fails if one is left. The stack's
 `PLATFORM_RATE_LIMIT_FACTOR=100` (`infra/.env.example`) keeps the suite's many sign-ins and
 organisations under the rate limits; platform-api refuses any other value than 1 outside
-development and test. Its `SPECS_MAX_DOCUMENTS_PER_PROJECT=1600` makes room for the Specs tests'
-project of 500 specs (SPC-16, `@slow` and `@perf`); on a stack started without it those tests skip and say why. The suite's addresses come from `NEXGILE_E2E_WEB_URL`, `NEXGILE_E2E_API_URL`,
+development and test. The suite's addresses come from `NEXGILE_E2E_WEB_URL`, `NEXGILE_E2E_API_URL`,
 `NEXGILE_E2E_FAKE_LLM_URL` and the other `NEXGILE_E2E_*_URL` variables (`apps/web/e2e/support/stack.ts`),
 with this stack's ports as defaults; the web address must be on `localhost`, the host of
 `PLATFORM_PUBLIC_URL`, or the session cookie is not sent.

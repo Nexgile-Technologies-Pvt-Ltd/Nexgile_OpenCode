@@ -332,6 +332,11 @@ export const RecoveryRun = z.strictObject({
   merges: z.array(RecoveryShownMerge).max(RECOVERY_LIMITS.merges),
   /** Another value whenever one of its areas changed, so that a page reads them again only then. */
   areasMark: z.string(),
+  /**
+   * BIG-1: null while everything fits into the project. Else how many more features and designs it holds, how many the run
+   * proposed that nobody created yet, and the areas to come, each of which proposes one feature or more.
+   */
+  room: z.strictObject({ features: Count, designs: Count, waitingFeatures: Count, waitingDesigns: Count, areas: Count }).nullable().default(null),
   allowed: z.array(z.enum(RECOVERY_ACTIONS)),
   enabled: z.boolean(),
 })

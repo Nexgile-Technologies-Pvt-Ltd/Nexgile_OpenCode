@@ -175,7 +175,7 @@ answers 404.
 |---|---|---|
 | `GET /api/v1/orgs/:orgId/spec-projects/:projectId/variants` | `specs.document.read` | `enabled`, `dimensions` (each a `name` and its `variants` with `code` and `name`) and `version` |
 | `PUT …/variants` | `specs.document.edit` | The whole list, with the `version` it was read at; 409 `version_conflict` with the list as it is now; 400 `validation_failed` for a code or name that is there twice, more than 2 lists or more than 50 variants |
-| `GET …/variants/state` | `specs.document.read` | What each variant has, from the 300 documents that changed last and at most 4 MB of text (`unread` counts the others) |
+| `GET …/variants/state` | `specs.document.read` | What each variant has, from the 2,500 documents that changed last and at most 16 MB of text (`unread` counts the others) |
 
 `variant` in the query of a document's Markdown, of the combined download and in the body of a Word or PDF file names one
 code of each list at most (`DE` or `DE,PRO`); a code the project does not have answers 400 `validation_failed`. With only

@@ -49,7 +49,7 @@ export const DEFAULT_SPECS_LIMITS: SpecsLimits = Object.freeze({
   maxProjectsPerOrg: 200,
   maxMembersPerProject: 500,
   maxSpecsPerProject: 500,
-  maxDocumentsPerProject: 1000,
+  maxDocumentsPerProject: 5_000,
   maxDocumentBytes: 524_288,
   maxTitleChars: 200,
 })
@@ -191,9 +191,16 @@ const iso = (ms: number) => new Date(ms).toISOString()
 
 // ---- errors ----
 
+/** BIG-1: what to do about a limit, for a program or an agent that reads the message; the web app has words of its own (`refusal-words.ts`). */
+const LIMIT_ADVICE: Partial<Record<SpecsLimitName, string>> = {
+  features_per_project: 'The project has as many features as it can hold. Join features that say the same, retire what the product no longer has (a retired feature takes no room), or put a part of the product into a second project.',
+  design_documents_per_project: 'The project has as many system design documents as it can hold. Delete those that nobody needs, or put a part of the product into a second project.',
+}
+
 export function limitReached(ctx: SpecsContext, limit: SpecsLimitName, max: number): ApiError {
   ctx.onLimit?.(limit)
-  return new ApiError('limit_reached', `The limit ${limit} (${max}) is reached.`, { details: { limit, max } })
+  const advice = LIMIT_ADVICE[limit]
+  return new ApiError('limit_reached', `The limit ${limit} (${max}) is reached.${advice ? ` ${advice}` : ''}`, { details: { limit, max } })
 }
 
 const keyTaken = (key: string) => new ApiError('key_taken', undefined, { details: { key } })

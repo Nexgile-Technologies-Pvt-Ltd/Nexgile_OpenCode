@@ -70,7 +70,7 @@ describe('newFeatureMarkdown', () => {
   });
 
   it('has room for a large product, and a spec changes a handful of features', () => {
-    expect(MAX_FEATURES_PER_PROJECT).toBe(200);
+    expect(MAX_FEATURES_PER_PROJECT).toBe(1_000);
     expect(MAX_FEATURES_PER_SPEC).toBe(20);
   });
 });

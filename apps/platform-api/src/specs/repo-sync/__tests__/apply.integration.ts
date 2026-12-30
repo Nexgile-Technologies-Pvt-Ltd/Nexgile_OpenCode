@@ -9,7 +9,7 @@
  *   repository's text in that region and keeps the rest merged.
  * - An export refused with `repository_changed` goes through after an import ("Keep ours").
  * - A folder `Bad_Name`, a 600 KB file and a symlink are refused (the 600 KB blob is never read) and the rest is
- *   imported: a new spec with the approvals of its `workflow.json` (source `import`); more than 2,000 files is 422.
+ *   imported: a new spec with the approvals of its `workflow.json` (source `import`); more than 5,000 files is 422.
  * - A steering file with extra front matter keys round-trips through import and export byte for byte; once imported
  *   its name is locked (`name_locked`, the exported-document check main.ts registers).
  * - SPC-09: a system design document is exported to its own path only; another project imports it as a system design
@@ -25,7 +25,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createDb } from '@nexgile/db'
-import { DESIGN_REGISTRY_LIMITS } from '@nexgile/platform-client'
+import { DESIGN_REGISTRY_LIMITS, REPO_SYNC_LIMITS } from '@nexgile/platform-client'
 import { parseRequirementsMd } from '@nexgile/spec-model/ears'
 import { DEFAULT_REQUIREMENTS_STANDARD } from '@nexgile/spec-model/requirement-ids'
 import { readSkillFrontMatter } from '@nexgile/spec-model/skills'
@@ -490,10 +490,10 @@ describe('what an import refuses', () => {
     expect(await approvals()).toEqual([{ phase: 'requirements', source: 'import', step: 'product' }])
   })
 
-  test('more than 2,000 files: 422 import_too_large, and nothing is stored or read', async () => {
+  test('more than 5,000 files: 422 import_too_large, and nothing is stored or read', async () => {
     const m = await newProject()
-    host.push('main', Object.fromEntries(Array.from({ length: 2001 }, (_, i) => [`.nexgile/steering/doc-${i}.md`, `# Doc ${i}\n`])))
-    expect(await preview(m).catch((e) => e)).toMatchObject({ code: 'import_too_large', status: 422, details: { limit: 'files_per_import', max: 2000 } })
+    host.push('main', Object.fromEntries(Array.from({ length: REPO_SYNC_LIMITS.filesPerTransfer + 1 }, (_, i) => [`.nexgile/steering/doc-${i}.md`, `# Doc ${i}\n`])))
+    expect(await preview(m).catch((e) => e)).toMatchObject({ code: 'import_too_large', status: 422, details: { limit: 'files_per_import', max: REPO_SYNC_LIMITS.filesPerTransfer } })
     expect(host.blobReads).toHaveLength(0)
     expect(await w.t.admin`select 1 from spec_imports where project_id = ${m.projectId}`).toHaveLength(0)
   })

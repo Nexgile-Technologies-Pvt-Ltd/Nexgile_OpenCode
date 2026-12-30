@@ -185,7 +185,7 @@ describe('the Features page', () => {
     const nodes = Array.from({ length: SPEC_FEATURE_LIMITS.perProject }, (_, i) => node(1, `f${i}`, `Feature ${i}`, null, 1, { id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}` }))
     const full = list({ state: { status: 'ready', nodes, error: null } })
     expect(full).not.toContain('data-new-feature')
-    expect(textOf(full)).toContain('This project has 200 features, the most it can hold.')
+    expect(textOf(full)).toContain('This project has 1,000 features, the most it can hold.')
     const quiet = list({ state: { status: 'ready', nodes: [node(3, 'search', 'Search', null, 1)], error: new Error('offline') } })
     expect(textOf(quiet)).toContain('Search')
     expect(quiet).toContain('role="alert"')
@@ -344,7 +344,7 @@ describe('a new feature\'s fields', () => {
     expect(featureProblem(new PlatformApiError({ status: 409, code: 'name_taken', message: 'x' }))).toMatchObject({ key: 'specs.features.errors.nameTaken', field: 'name' })
     expect(featureProblem(new PlatformApiError({ status: 409, code: 'name_locked', message: 'x' }))).toMatchObject({ key: 'specs.features.errors.nameLocked', field: 'name' })
     expect(featureProblem(new PlatformApiError({ status: 422, code: 'limit_reached', message: 'x', details: { limit: 'features_per_spec' } }))).toEqual({ key: 'specs.features.errors.tooManyForSpec', values: { max: 20 } })
-    expect(featureProblem(new PlatformApiError({ status: 422, code: 'limit_reached', message: 'x', details: { limit: 'features_per_project' } }))).toEqual({ key: 'specs.features.errors.tooManyFeatures', values: { max: 200 } })
+    expect(featureProblem(new PlatformApiError({ status: 422, code: 'limit_reached', message: 'x', details: { limit: 'features_per_project' } }))).toEqual({ key: 'specs.features.errors.tooManyFeatures', values: { max: '1,000' } })
   })
 })
 

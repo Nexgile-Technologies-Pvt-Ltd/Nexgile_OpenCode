@@ -875,7 +875,7 @@ export interface SpecsConfig {
   maxMembersPerProject: number
   /** SPECS_MAX_SPECS_PER_PROJECT: live (not deleted) specs of a project; default 500. */
   maxSpecsPerProject: number
-  /** SPECS_MAX_DOCUMENTS_PER_PROJECT: default 1000. */
+  /** SPECS_MAX_DOCUMENTS_PER_PROJECT: default 5000. */
   maxDocumentsPerProject: number
   /** SPECS_MAX_DOCUMENT_BYTES: the Markdown of one document in UTF-8 bytes, at most 524288 (the database's check); default 524288. */
   maxDocumentBytes: number
@@ -1494,7 +1494,7 @@ const EnvSchema = z.object({
   SPECS_MAX_PROJECTS_PER_ORG: int(1, 100_000).default(200),
   SPECS_MAX_MEMBERS_PER_PROJECT: int(1, 100_000).default(500),
   SPECS_MAX_SPECS_PER_PROJECT: int(1, 100_000).default(500),
-  SPECS_MAX_DOCUMENTS_PER_PROJECT: int(1, 1_000_000).default(1000),
+  SPECS_MAX_DOCUMENTS_PER_PROJECT: int(1, 1_000_000).default(5000),
   SPECS_MAX_DOCUMENT_BYTES: int(1024, 524_288).default(524_288),
   SPECS_MAX_TITLE_CHARS: int(1, 200).default(200),
   SPECS_MAX_PENDING_SUGGESTIONS: int(1, 500).default(500),

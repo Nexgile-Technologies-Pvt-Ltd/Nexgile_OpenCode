@@ -12,7 +12,7 @@ import { GitHubInstallationUnavailableError } from '../../../modules/git/github/
 import { glossaryMarkdown } from '@nexgile/spec-model/terms'
 import { AZURE_DESCRIPTION_MAX, shortened } from '../azure-host-client.ts'
 import { assertNoSecrets, changedInRepository, exportBranchName, exportFiles, lintFindings, pullRequestBody, refusalOf } from '../export.ts'
-import { gitBlobSha, GitHubHostClient, INLINE_TREE_BYTES, type RepoRef } from '../git-host.ts'
+import { gitBlobSha, GitHubHostClient, INLINE_TREE_BYTES, TREE_PORTION, treePortions, type RepoRef } from '../git-host.ts'
 import type { LayoutFile, LayoutSpec } from '../layout.ts'
 import { InMemoryGitHostClient } from './memory-host.ts'
 
@@ -73,14 +73,14 @@ describe('the checks', () => {
     expect(() => assertNoSecrets([file('.nexgile/specs/login/tasks.md', '- [ ] 1. Add the sign-in page\n')])).not.toThrow()
   })
 
-  test("more than 2,000 files: 422 limit_reached", () => {
-    const many = Array.from({ length: 1001 }, (_, i) => spec({ id: `s${i}`, slug: `s${i}` }))
+  test("more than 5,000 files: 422 limit_reached", () => {
+    const many = Array.from({ length: 2501 }, (_, i) => spec({ id: `s${i}`, slug: `s${i}` }))
     try {
       exportFiles(ROOTS, { specs: many, projectDocs: [] })
       throw new Error('not refused')
     } catch (e) {
       expect((e as ApiError).code).toBe('limit_reached')
-      expect((e as ApiError).details).toMatchObject({ limit: 'files_per_export', max: 2000 })
+      expect((e as ApiError).details).toMatchObject({ limit: 'files_per_export', max: 5000 })
     }
   })
 
@@ -292,6 +292,27 @@ describe('GitHubHostClient', () => {
       ],
     })
     expect(gh.calls[2]!.json).toEqual({ message: 'Specs: update login', tree: 'e'.repeat(40), parents: ['1'.repeat(40)] })
+  })
+
+  test('BIG-1: a large product goes in portions, each tree on the one before, in one commit', async () => {
+    const gh = scripted((req, n) => ({ sha: req.endpoint === 'git.commit.create' ? 'f'.repeat(40) : String(n % 10).repeat(40) }))
+    const host = new GitHubHostClient(gh.client, async () => 'ghs_x', 'inst-1')
+    const files = Array.from({ length: TREE_PORTION.entries * 2 + 1 }, (_, i) => ({ path: `f/${i}.md`, content: `# ${i}\n` }))
+    await host.createCommit(REF, { parentSha: 'a'.repeat(40), baseTreeSha: 'b'.repeat(40), message: 'Specs: all', files, deleted: ['gone.md'] })
+    expect(gh.calls.map((c) => c.endpoint)).toEqual(['git.tree.create', 'git.tree.create', 'git.tree.create', 'git.commit.create'])
+    const trees = gh.calls.slice(0, 3).map((c) => c.json as { base_tree: string; tree: Array<{ path: string }> })
+    expect(trees.map((t) => t.base_tree)).toEqual(['b'.repeat(40), '1'.repeat(40), '2'.repeat(40)])
+    expect(trees.flatMap((t) => t.tree.map((e) => e.path))).toEqual([...files.map((f) => f.path), 'gone.md'])
+    expect(gh.calls[3]!.json).toMatchObject({ tree: '3'.repeat(40), parents: ['a'.repeat(40)] })
+  })
+
+  test('BIG-1: a portion holds so many entries and so much text; an entry that is larger goes alone, and nothing is still one tree', () => {
+    const half = 'x'.repeat(TREE_PORTION.bytes / 2)
+    const sizes = (contents: string[]) => treePortions(contents.map((content, i) => ({ path: `${i}`, content }))).map((p) => p.length)
+    expect(sizes([half, half, 'a'])).toEqual([2, 1])
+    expect(sizes([`${half}${half}y`, 'a'])).toEqual([1, 1])
+    expect(sizes(['ä'.repeat(TREE_PORTION.bytes / 2), 'a'])).toEqual([1, 1])
+    expect(treePortions([])).toEqual([[]])
   })
 
   test('a truncated tree is an error, not a partial read; a blob is decoded from base64', async () => {

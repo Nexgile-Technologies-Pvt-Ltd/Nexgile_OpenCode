@@ -11,6 +11,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { CONFIG_TABLE_LIMITS, type FeatureFlag, type FeatureFlagState, type FeatureFlags, type ListFeatureFlagsQuery, type RuleOfFeatureFlag } from '@nexgile/platform-client'
 import { FLAG_COLUMNS, flagStateOf, livePathOf, rulesOfFlags } from '@nexgile/spec-model/feature-flags'
+import { MAX_FEATURES_PER_PROJECT } from '@nexgile/spec-model/features'
 import { columnAt, differenceOf, rowKeyOf, type TableContent, type TableDifference } from './compare.ts'
 import { importsOf, type SameSince, type TableRow, textArray } from './store.ts'
 
@@ -20,7 +21,7 @@ const DAY_MS = 24 * 3_600_000
 export const SAME_FOR_DAYS = 90
 const RULE_CHARS = 500
 /** Documents that are looked through for one page of flags. */
-const DOCUMENTS = 200
+const DOCUMENTS = MAX_FEATURES_PER_PROJECT
 const DOCUMENTS_AT_ONCE = 20
 
 const [FLAG, ENVIRONMENT, STATE, SINCE, DETAIL] = FLAG_COLUMNS

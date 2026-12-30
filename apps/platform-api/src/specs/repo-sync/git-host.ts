@@ -336,6 +336,24 @@ export function historyOf(list: ReadonlyArray<{ sha: unknown; date: unknown }>, 
 }
 /** The largest text a tree entry carries inline (`content`); a larger file is sent as a blob first. */
 export const INLINE_TREE_BYTES = 256 * 1024
+/** Entries, and bytes of their inline text, of one request that makes a tree. */
+export const TREE_PORTION = { entries: 500, bytes: 4 * 1024 * 1024 } as const
+
+/** `entries` in their order, in portions of one request each; one portion at least. */
+export function treePortions<E extends { path: string; content?: string }>(entries: readonly E[]): E[][] {
+  const out: E[][] = [[]]
+  let bytes = 0
+  for (const entry of entries) {
+    const size = entry.content === undefined ? 0 : Buffer.byteLength(entry.content, 'utf8')
+    if (out.at(-1)!.length > 0 && (out.at(-1)!.length >= TREE_PORTION.entries || bytes + size > TREE_PORTION.bytes)) {
+      out.push([])
+      bytes = 0
+    }
+    out.at(-1)!.push(entry)
+    bytes += size
+  }
+  return out
+}
 
 /**
  * GitHub's recursive tree stops at so many entries, or at 7 MB of its JSON: some 25,000 files with long paths. A folder
@@ -643,9 +661,14 @@ export class GitHubHostClient implements GitHostClient {
     }
     // GitHub takes away what has no blob in the new tree
     for (const path of c.deleted ?? []) entries.push({ path, mode: '100644', type: 'blob', sha: null })
-    const tree = await this.call<{ sha?: unknown }>(repo, { endpoint: 'git.tree.create', method: 'POST', path: '/git/trees', json: { base_tree: c.baseTreeSha, tree: entries } })
-    if (typeof tree.sha !== 'string') throw new GitHubRequestError('git.tree.create', 201, 'GitHub gave no tree sha', false)
-    const commit = await this.call<{ sha?: unknown }>(repo, { endpoint: 'git.commit.create', method: 'POST', path: '/git/commits', json: { message: c.message, tree: tree.sha, parents: [c.parentSha] } })
+    // GitHub ends a request after ten seconds, so a large product goes in portions, each on the tree of the one before
+    let tree = c.baseTreeSha
+    for (const some of treePortions(entries)) {
+      const made = await this.call<{ sha?: unknown }>(repo, { endpoint: 'git.tree.create', method: 'POST', path: '/git/trees', json: { base_tree: tree, tree: some } })
+      if (typeof made.sha !== 'string') throw new GitHubRequestError('git.tree.create', 201, 'GitHub gave no tree sha', false)
+      tree = made.sha
+    }
+    const commit = await this.call<{ sha?: unknown }>(repo, { endpoint: 'git.commit.create', method: 'POST', path: '/git/commits', json: { message: c.message, tree, parents: [c.parentSha] } })
     if (typeof commit.sha !== 'string') throw new GitHubRequestError('git.commit.create', 201, 'GitHub gave no commit sha', false)
     return { commitSha: commit.sha }
   }

@@ -52,7 +52,7 @@ import { cut, firstLine } from './words.ts'
 const DAY_MS = 86_400_000
 
 /** Pages of one person that are looked at for alerts, the last written first. */
-const PAGES_MOST = 500
+const PAGES_MOST = 2_000
 const isHomeAlert = (kind: PageAlertKind): kind is HomePageAlert => (HOME_PAGE_ALERTS as readonly PageAlertKind[]).includes(kind)
 /** One id for an alert of a page, as `ProjectWaitId` and `spec_put_offs` want it: a UUID that is made of these two (version 8, RFC 9562). */
 export function alertIdOf(documentId: string, kind: PageAlertKind): string {

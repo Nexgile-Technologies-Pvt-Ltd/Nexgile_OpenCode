@@ -29,6 +29,7 @@ import type {
   SPECS_DESIGN_MAP_ROUTES,
   SPECS_FEATURE_ROUTES,
   SPECS_RETIREMENT_ROUTES,
+  SPECS_ROOM_ROUTES,
   SPECS_FINDING_ROUTES,
   SPECS_NEW_CODE_ROUTES,
   SPECS_OFFER_ROUTES,
@@ -206,6 +207,7 @@ import { comparisonHandlers } from './comparisons/routes.ts'
 import { recoveryHandlers } from './recovery/routes.ts'
 import { closingHandlers } from './parity/closing/routes.ts'
 import { retirementHandlers } from './retirement/routes.ts'
+import { roomHandlers } from './room-routes.ts'
 import { productMergeHandlers } from './product-merges/routes.ts'
 import { parityRunHandlers } from './parity/runs/routes.ts'
 import { lostProgramHandlers } from './lost-programs/routes.ts'
@@ -260,6 +262,7 @@ export function specsHandlers(
     typeof SPECS_CONNECTION_ROUTES &
     typeof SPECS_DESIGN_MAP_ROUTES &
     typeof SPECS_RETIREMENT_ROUTES &
+    typeof SPECS_ROOM_ROUTES &
     typeof SPECS_CONTRACT_ROUTES &
     typeof SPECS_FEATURE_RULE_ROUTES &
     typeof SPECS_RULE_ID_ROUTES &
@@ -421,6 +424,7 @@ export function specsHandlers(
     ...signatureHandlers(deps),
     ...closingHandlers(deps),
     ...retirementHandlers(deps),
+    ...roomHandlers(deps),
     ...recheckHandlers(deps),
     ...oldSpecsHandlers(deps),
     ...codeSortsHandlers(deps),

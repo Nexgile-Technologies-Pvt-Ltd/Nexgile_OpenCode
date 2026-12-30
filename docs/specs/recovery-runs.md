@@ -288,8 +288,9 @@ same name, and from then on this page creates the later text.
 Two areas can be created in any order. A feature that goes under one of an area that is created later is at the top until then, and
 moves under it when that one is created, unless somebody moved it meanwhile.
 
-A project has at most 200 features and 200 system designs ([limits.md](../cloud/limits.md)). The run does not stop at that; creating does,
-and the rest stays proposed.
+A project has at most 1,000 features and 1,000 system designs ([limits.md](../cloud/limits.md)). When what a run will propose cannot all
+fit, its page says so before the start and while it works, with how many more fit. The run does not stop at that; creating does, and the
+rest stays proposed until there is room ([features.md](features.md#how-much-room-a-project-has)).
 
 ### When it is over
 

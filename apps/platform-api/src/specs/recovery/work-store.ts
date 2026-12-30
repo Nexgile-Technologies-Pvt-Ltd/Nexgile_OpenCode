@@ -244,14 +244,15 @@ const IN_CHECK = (tx: OrgTx) => tx.fragment`exists (select 1 from rule_verdicts 
  * What the areas of a run proposed, and what of it nobody created yet, in the areas that nothing works on any more (`ended`: the
  * whole run). While the run works (`checking`), a document waits for a person once its rules are checked.
  */
-export async function sumDocuments(tx: OrgTx, runId: string, ended: boolean, checking = false): Promise<{ documents: number; created: number; toReview: { areas: number; documents: number } }> {
-  const [row] = await tx.named('specs.recovery.documents_sum')<{ documents: number; created: number; areas: number; waiting: number }>`
-    select count(*)::int as documents, count(d.document_id)::int as created, count(distinct a.id) filter (where w.waits)::int as areas, count(*) filter (where w.waits)::int as waiting
+export async function sumDocuments(tx: OrgTx, runId: string, ended: boolean, checking = false): Promise<{ documents: number; created: number; toReview: { areas: number; documents: number }; uncreated: { features: number; designs: number } }> {
+  const [row] = await tx.named('specs.recovery.documents_sum')<{ documents: number; created: number; areas: number; waiting: number; features: number; designs: number }>`
+    select count(*)::int as documents, count(d.document_id)::int as created, count(distinct a.id) filter (where w.waits)::int as areas, count(*) filter (where w.waits)::int as waiting,
+      count(*) filter (where d.document_id is null and d.kind = 'feature')::int as features, count(*) filter (where d.document_id is null and d.kind = 'system_design')::int as designs
     from recovery_documents d join recovery_areas a on a.org_id = d.org_id and a.id = d.area_id
       cross join lateral (select d.document_id is null and (${ended} or a.state in ('done', 'failed')) and not (${checking} and ${IN_CHECK(tx)}) as waits) w
     where d.org_id = ${tx.orgId} and d.run_id = ${runId}`
-  const { documents, created, areas, waiting } = row!
-  return { documents, created, toReview: { areas, documents: waiting } }
+  const { documents, created, areas, waiting, features, designs } = row!
+  return { documents, created, toReview: { areas, documents: waiting }, uncreated: { features, designs } }
 }
 
 /** OLD-1: with its last document created, an old system may go on by itself. */

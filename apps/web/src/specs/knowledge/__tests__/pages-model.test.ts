@@ -95,7 +95,7 @@ describe('in words', () => {
   })
   test('a download that is too large, or has a secret in it, says what to do', () => {
     const said = (error: unknown) => en(downloadProblem(error).key, downloadProblem(error).values)
-    expect(said(refusal('limit_reached', { limit: 'archive_bytes' }))).toContain('50 MB or 2,000 files')
+    expect(said(refusal('limit_reached', { limit: 'archive_bytes' }))).toContain('50 MB or 5,000 files')
     expect(said(refusal('secret_in_export', { path: 'knowledge/keys.md', line: 3 }))).toContain('knowledge/keys.md')
   })
   test('that others could open it is a question and not a refusal', () => {

@@ -6365,6 +6365,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.connections.get': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, query: { of: `feature:${f.id}` } })),
   'specs.connections.evidence': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, query: { of: `feature:${f.id}` } })),
   'specs.connections.checkEvidence': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, query: { sha256: 'a'.repeat(64) } })),
+  // BIG-1: what of A's project may go, and deleting A's features
+  'specs.room.mayGo': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.room.deleteFeatures': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { ids: [f.id] } })),
   'specs.features.move': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.id }, body: { parentId: null } })),
   // IMP-3: the rules of A's feature and what A's spec does to them
   'specs.ruleWhy.get': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId, ruleId: c.ruleId } })),

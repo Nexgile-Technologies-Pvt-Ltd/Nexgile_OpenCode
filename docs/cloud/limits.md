@@ -1306,6 +1306,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.reviewWalk.get` (GET /api/v1/orgs/:orgId/documents/:documentId/review-walk) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.reviewWalk.skip` (POST /api/v1/orgs/:orgId/documents/:documentId/review-walk/skip) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.reviewWalk.start` (POST /api/v1/orgs/:orgId/documents/:documentId/review-walk) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.room.deleteFeatures` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/features/delete) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BIG-1 |
+| `specs.room.mayGo` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/may-go) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BIG-1 |
 | `specs.ruleChanges.create` (POST /api/v1/orgs/:orgId/specs/:specId/rule-changes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-3 |
 | `specs.ruleChanges.delete` (DELETE /api/v1/orgs/:orgId/specs/:specId/rule-changes/:changeId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-3 |
 | `specs.ruleChanges.list` (GET /api/v1/orgs/:orgId/specs/:specId/rule-changes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-3 |
@@ -2509,7 +2511,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Projects not archived | organisation | 200 (`SPECS_MAX_PROJECTS_PER_ORG`) | — | 422 `limit_reached` (`details.limit`: `projects_per_org`) | SPC-01 |
 | Members | project | 500 (`SPECS_MAX_MEMBERS_PER_PROJECT`) | — | 422 `limit_reached` (`details.limit`: `members_per_project`) | SPC-01 |
 | Specs not deleted | project | 500 (`SPECS_MAX_SPECS_PER_PROJECT`) | — | 422 `limit_reached` (`details.limit`: `specs_per_project`) | SPC-01 |
-| Documents | project | 1,000 (`SPECS_MAX_DOCUMENTS_PER_PROJECT`) | — | 422 `limit_reached` (`details.limit`: `documents_per_project`) | SPC-01 |
+| Documents | project | 5,000 (`SPECS_MAX_DOCUMENTS_PER_PROJECT`) | — | 422 `limit_reached` (`details.limit`: `documents_per_project`) | SPC-01 |
 | The Markdown of one document | document | 512 KiB (`SPECS_MAX_DOCUMENT_BYTES`) | — | 422 `limit_reached` (`details.limit`: `document_bytes`) | SPC-01 |
 | A spec title | spec | 200 characters (`SPECS_MAX_TITLE_CHARS`) | — | 422 `limit_reached` (`details.limit`: `title_chars`) | SPC-01 |
 | Suggestions waiting for a decision | document | 500 (`SPECS_MAX_PENDING_SUGGESTIONS`) | — | 422 `limit_reached` (`details.limit`: `pending_suggestions`) | SPC-04 |
@@ -2566,7 +2568,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Entries of each kind the effect of a change request names | request | 300 | — | the rest are counted, not named | SCP-3 |
 | Open points in one answer | request | 50 | — | 400 `validation_failed` | REG-1 |
 | Product and steering documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `project_documents_per_project`) | SPC-08 |
-| System design documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `design_documents_per_project`) | SPC-09 |
+| System design documents not deleted | project | 1,000 | — | 422 `limit_reached` (`details.limit`: `design_documents_per_project`) | SPC-09 |
 | Rehearsals of a spec that moves data | spec | 100 | — | 422 `limit_reached` (`details.limit`: `rehearsals_per_spec`) | RPL-2 |
 | One rehearsal: its checks with values, its rules with a count, and its values as CSV | rehearsal | 500 checks; 500 rules; 262,144 characters | — | 400 `validation_failed` | RPL-2 |
 | People one document is shared with | document | 100 | — | 422 `limit_reached` (`details.limit`: `shares_per_document`) | EDT-7 |
@@ -2579,7 +2581,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Months between two reviews of the guests of a project, and days to answer | organisation | 3 (a setting: 0 to 12, 0 for none); 14 | — | the access is paused until somebody confirms it | SGN-10 |
 | Mail domains guests may come from | organisation | 50 | — | 400 `validation_failed` | SGN-2 |
 | Invitations of guests, made or sent again | organisation | 50 an hour, 100 a day | 1 h, 1 day | 429 `rate_limited` with `Retry-After` | SGN-2 |
-| Feature documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `features_per_project`) | DOC-1 |
+| Feature documents not deleted | project | 1,000 | — | 422 `limit_reached` (`details.limit`: `features_per_project`) | DOC-1 |
+| Feature documents deleted at once, after they were taken into a second project | request | 50 | — | 400 `validation_failed` | BIG-1 |
 | Features one spec changes | spec | 20 | — | 422 `limit_reached` (`details.limit`: `features_per_spec`) | DOC-1 |
 | People with a role on a part of a project | project | 200 | — | 422 `limit_reached` (`details.limit`: `area_members_per_project`) | SGN-7 |
 | Features of the part one person has a role on | person and project | 20 | — | 400 `validation_failed` | SGN-7 |
@@ -2633,7 +2636,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Reminders of a later date that nobody ticked | date | one | 30 days | the next one comes after that | RPL-9 |
 | How far away the day is on which a feature is retired | plan | 10 years | — | 400 `validation_failed` | IMP-11 |
 | Open specs, places in the code and test cases that the page of a feature lists before it is retired | feature | 100, 200 and 100 | — | the first are listed, and the page says how many there are | IMP-11 |
-| Retired features that the feature tree lists | project | 500 | — | the ones retired last are listed; the others keep their pages | IMP-11 |
+| Retired features that the feature tree lists | project | 1,000 | — | the ones retired last are listed; the others keep their pages | IMP-11 |
 | Projects in the results of an organisation | organisation and person | 500 | — | the first by name are listed, and the page says how many more there are; the six numbers are over all of them | SHL-5 |
 | How far back the results go | period | 10 years | — | 400 `validation_failed` | SHL-5 |
 | Looks at what changed since the rules were read, at work | project | 1 | — | 409 `conflict` (`details.reason`: `recheck_active`) | RUL-7 |
@@ -3226,11 +3229,11 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | A version name | version | 100 characters, unique in its document | — | 400 `validation_failed`; 409 `name_taken` | SPC-06 |
 | Exports to a repository | spec project | 10 | 1 hour | 429 `rate_limited` (`details.limit`: `exports_per_hour`) with `Retry-After` | SPC-13 |
 | Running exports | spec project and repository | 1 | at once | 409 `export_running` with the running export and who started it | SPC-13 |
-| One export, or one archive | export | 200 specs, 2,000 files, paths of 400 characters | — | 422 `limit_reached` (`details.limit`: `specs_per_export`) or `files_per_export` | SPC-13 |
+| One export, or one archive | export | 200 specs, 5,000 files, paths of 400 characters | — | 422 `limit_reached` (`details.limit`: `specs_per_export`) or `files_per_export` | SPC-13 |
 | One archive (zip) | archive | 50 MiB | — | 422 `limit_reached` (`details.limit`: `archive_bytes`) | SPC-13 |
 | Word files and PDFs waiting or being made | person | 5 | at once | 422 `limit_reached` (`details.limit`: `document_files_unfinished`) | SGN-3 |
 | Word files and PDFs asked for | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SGN-3 |
-| Documents in one Word file or PDF | file | 200 specs, 2,000 documents, 50 MiB of text | — | 422 `limit_reached` (`details.limit`: `document_file_bytes`) | SGN-3 |
+| Documents in one Word file or PDF | file | 200 specs, 5,000 documents, 50 MiB of text | — | 422 `limit_reached` (`details.limit`: `document_file_bytes`) | SGN-3 |
 | Pictures in one Word file or PDF | file | 100 MiB, each at most 50 million pixels and made at most 2,000 pixels long | — | the rest are named only, and counted in `picturesLeftOut` | SGN-3 |
 | Diagrams drawn in one Word file or PDF | file | 500, each 50,000 characters of source and 5 s | — | the rest are shown as their source | SGN-3 |
 | Making one Word file or PDF | file | 10 min and 1,024 MB of memory, in a process of its own (a PDF of about 500 pages) | — | the file is `failed` with `failure: timeout` or `too_large` | SGN-3 |
@@ -3248,7 +3251,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | An export left running | export | 15 minutes after its last step | the next export, or the hourly sweep | `failed` with `error: abandoned`, which frees the project and repository | SPC-13 |
 | Import previews from a repository | spec project | 10 | 1 hour | 429 `rate_limited` (`details.limit`: `imports_per_hour`) with `Retry-After` | SPC-13 |
 | Applying an import | spec project and repository | 1 | at once, and none while an export runs | 409 `export_running` (`details.reason`: `import_running` for another apply) | SPC-13 |
-| One import | import | 200 specs, 2,000 files, 50 MiB of text | — | 422 `import_too_large` (`details.limit`: `specs_per_import`, `files_per_import` or `import_text_bytes`) | SPC-13 |
+| One import | import | 200 specs, 5,000 files, 50 MiB of text | — | 422 `import_too_large` (`details.limit`: `specs_per_import`, `files_per_import` or `import_text_bytes`) | SPC-13 |
 | One file of an import | file | 512 KiB | — | listed as `refused` (`too_large`) and never read | SPC-13 |
 | A spec's `sources.json` in an import | file | 8 MiB | — | listed as `refused` (`too_large`) and never read | TRC-1 |
 | Images added in the repository, one import | import | 200 images and 100 MiB; each at most 10 MiB, 200 a document | — | listed as `refused` (`asset_limit_reached`, `asset_too_large`) and never read | SPC-17 |

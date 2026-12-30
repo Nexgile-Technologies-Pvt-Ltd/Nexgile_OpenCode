@@ -9,7 +9,7 @@
  *
  * Later issues reuse `twoOrgs` for the isolation fixtures of their routes (test/isolation-fixtures.ts).
  */
-import type { Db } from '@nexgile/db'
+import type { Db, DbObserver } from '@nexgile/db'
 import { ORG_ROLES, type OrgRole } from '@nexgile/platform-client'
 import { startFakeOidcServer, type FakeOidcServer } from '../../../../packages/server-core/src/account/__tests__/fake-oidc-server.ts'
 import { testConfig, type PlatformConfig } from '../../src/config.ts'
@@ -122,8 +122,8 @@ async function firstEvents(res: Response): Promise<string> {
   return text
 }
 
-export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = {}): Promise<OrgsWorld> {
-  const t = await platformTestDb()
+export async function orgsWorld(options: { config?: Partial<PlatformConfig>; /** Told of every statement: how many a page makes, and how long each takes. */ observer?: DbObserver } = {}): Promise<OrgsWorld> {
+  const t = await platformTestDb(options.observer ? { observer: options.observer } : {})
   const clock = { now: Date.now() }
   const oidc = await startFakeOidcServer({ clientId: 'nexgile-web-orgs', clientSecret: CLIENT_SECRET, users: [], license: null, now: () => clock.now })
   const origin = new URL(BASE).origin

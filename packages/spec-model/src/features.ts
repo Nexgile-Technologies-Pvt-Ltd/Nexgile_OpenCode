@@ -48,7 +48,7 @@ export function featureTitleOf(markdown: string, name: string): string {
 }
 
 /** Most live feature documents one project may hold. */
-export const MAX_FEATURES_PER_PROJECT = 200;
+export const MAX_FEATURES_PER_PROJECT = 1_000;
 
 /** Most features one spec may change. */
 export const MAX_FEATURES_PER_SPEC = 20;

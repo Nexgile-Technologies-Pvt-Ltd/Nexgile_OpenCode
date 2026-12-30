@@ -1341,7 +1341,7 @@ describe('internal listener transport (PLT-15 step 9)', () => {
 
 describe('the specs limits (SPC-01)', () => {
   test('defaults, overrides, the startup line, and out-of-range values stop startup naming the variable', () => {
-    expect(loadConfig({}).specs).toEqual({ maxProjectsPerOrg: 200, maxMembersPerProject: 500, maxSpecsPerProject: 500, maxDocumentsPerProject: 1000, maxDocumentBytes: 524_288, maxTitleChars: 200, maxPendingSuggestions: 500 })
+    expect(loadConfig({}).specs).toEqual({ maxProjectsPerOrg: 200, maxMembersPerProject: 500, maxSpecsPerProject: 500, maxDocumentsPerProject: 5000, maxDocumentBytes: 524_288, maxTitleChars: 200, maxPendingSuggestions: 500 })
     const c = loadConfig({
       SPECS_MAX_PROJECTS_PER_ORG: '3',
       SPECS_MAX_MEMBERS_PER_PROJECT: '4',

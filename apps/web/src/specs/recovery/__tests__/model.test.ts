@@ -93,8 +93,8 @@ describe('words', () => {
   })
 
   test('a project that is full says of what', () => {
-    expect(createProblem(refused('limit_reached', 422, { limit: 'features_per_project', max: 200 }))).toEqual({ key: 'specs.recovery.errors.tooManyFeatures', values: { max: 200 } })
-    expect(createProblem(refused('limit_reached', 422, { limit: 'design_documents_per_project', max: 200 })).key).toBe('specs.recovery.errors.tooManyDesigns')
+    expect(createProblem(refused('limit_reached', 422, { limit: 'features_per_project', max: 1_000 }))).toEqual({ key: 'specs.recovery.errors.tooManyFeatures', values: { max: '1,000' } })
+    expect(createProblem(refused('limit_reached', 422, { limit: 'design_documents_per_project', max: 1_000 })).key).toBe('specs.recovery.errors.tooManyDesigns')
     for (const error of [refused('limit_reached', 422, { limit: 'documents_per_day', max: 5 }), refused('limit_reached', 422), refused('forbidden', 403)]) expect(i18n.exists(createProblem(error).key)).toBe(true)
     expect(createProblem(refused('forbidden', 403)).key).toBe('specs.agent.chat.errors.applyForbidden')
   })

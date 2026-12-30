@@ -45,11 +45,12 @@ import { SpecTypeSchema, SpecWorkflow } from './specs.ts'
 import { DOCUMENT_LINK_STATUSES, DESIGN_DOC_LIMITS, LinkRepository } from './specs-design-docs.ts'
 import { DESIGN_EXPORT_PATH_CHARS } from './specs-project-docs.ts'
 import { THEME_STATUSES } from './specs-feedback.ts'
+import { RoomLeft } from './specs-room.ts'
 import { TEST_CASE_STATUSES } from './specs-tests.ts'
 import { WORK_ITEM_STATUSES } from './specs-work-items.ts'
 
-/** The features of one spec, and a project's feature documents (`@nexgile/spec-model/features`; a test keeps them equal). */
-export const SPEC_FEATURE_LIMITS = { perSpec: 20, perProject: 200 } as const
+/** The features of one spec, and a project's live feature documents (`@nexgile/spec-model/features`; a test keeps them equal). */
+export const SPEC_FEATURE_LIMITS = { perSpec: 20, perProject: 1_000 } as const
 
 /** Most specs a feature's changes list (newer links first). */
 export const FEATURE_CHANGES_MAX = 1000
@@ -194,7 +195,9 @@ export const FeatureTree = z.strictObject({
   /** Every live feature of the project, depth first, siblings by position. */
   items: z.array(FeatureTreeNode).max(SPEC_FEATURE_LIMITS.perProject * 2),
   /** The retired ones, the newest first; absent when there is none. */
-  retired: z.array(RetiredFeature).max(500).optional(),
+  retired: z.array(RetiredFeature).max(1_000).optional(),
+  /** BIG-1: once little room is left for more features; absent before, and for somebody with a part of the project. */
+  room: RoomLeft.optional(),
 })
 
 /** Where a feature goes: under `parentId` (null: the top), before or after a sibling there (neither: last). */

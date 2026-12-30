@@ -342,8 +342,8 @@ const NOT_STALE: ReadonlySet<string> = new Set(['recovery_no_repository', 'recov
 export function createProblem(error: unknown): SpecsProblem {
   const limit = codeOf(error) === 'limit_reached' ? (detailsOf(error) as { limit?: unknown; max?: unknown } | null) : null
   if (typeof limit?.max === 'number') {
-    if (limit.limit === 'features_per_project') return { key: 'specs.recovery.errors.tooManyFeatures', values: { max: limit.max } }
-    if (limit.limit === 'design_documents_per_project') return { key: 'specs.recovery.errors.tooManyDesigns', values: { max: limit.max } }
+    if (limit.limit === 'features_per_project') return { key: 'specs.recovery.errors.tooManyFeatures', values: { max: formatNumber(limit.max) } }
+    if (limit.limit === 'design_documents_per_project') return { key: 'specs.recovery.errors.tooManyDesigns', values: { max: formatNumber(limit.max) } }
   }
   return applyProblem(error)
 }

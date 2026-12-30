@@ -28,6 +28,7 @@ import { notifyRightsChanged } from './collab/rights.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, specResource, specsContext, traceProject, WRITES } from './http.ts'
 import { featureConnected } from './feature-connected.ts'
 import { featureTree, moveFeature } from './feature-tree.ts'
+import { shortRoom } from './project-room.ts'
 import { forgetRuleChanges } from './feature-rules.ts'
 import { retiredFeatures } from './retirement/store.ts'
 import { getSpecRow, limitReached, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
@@ -259,7 +260,8 @@ export function featureHandlers(deps: AppDeps): Handlers<R> {
         traceProject(ctx, params.projectId)
         const items = await featureTree(tx, params.projectId, actorOf(ctx).userId)
         const retired = (await retiredFeatures(tx, params.projectId)).map((f) => ({ ...f, retiredAt: f.retiredAt.toISOString() }))
-        return { items, ...(retired.length > 0 ? { retired } : {}) }
+        const room = await shortRoom(tx, params.projectId, actorOf(ctx).userId, 'features', items.length, deps.now())
+        return { items, ...(retired.length > 0 ? { retired } : {}), ...(room ? { room } : {}) }
       },
     },
 

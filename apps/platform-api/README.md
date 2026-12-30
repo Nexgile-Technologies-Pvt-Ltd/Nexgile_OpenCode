@@ -805,7 +805,7 @@ live editing (SPC-02), so versions, suggestions, comments and search work as on 
   phase of its flow is approved and every work item is Done or Canceled with one Done at least (`specFinished` of
   `@nexgile/spec-model/features`; a Quick spec has no phases), else `open`. On a document that is not a feature, 409
   `conflict` (`details.reason: 'not_feature'`).
-- **Limits.** 200 features a project (422 `limit_reached`, `features_per_project`), within SPC-01's documents a
+- **Limits.** 1,000 features a project (422 `limit_reached`, `features_per_project`), within SPC-01's documents a
   project; 20 features a spec (`features_per_spec`); 256 KB of Markdown each (`document_bytes`); a changes list of at
   most 1,000 specs.
 - **Audit and activity.** `specs.project_document.created|renamed|deleted` with kind `feature`, and
@@ -903,7 +903,7 @@ Tests: `packages/spec-model/src/__tests__/feature-design.test.ts` (the prompt, t
   document; a new one is created through `createProjectDoc` with the title of its first `# ` heading
   (`featureTitleOf`: at most 200 characters, no control characters; else the name). A bad file name is
   `invalid_name`, a file in a folder under it or not `.md` is left alone, over 256 KB is `too_large`, a name a deleted
-  feature still holds is `name_reserved`, and a new feature past the project's 200 stops the apply as any failed file
+  feature still holds is `name_reserved`, and a new feature past the project's 1,000 stops the apply as any failed file
   does (`limit_reached`).
 - **Web app** (`apps/web/src/specs/features/`): the project's **Features** tab (`/o/:org/specs/:key/features`: the
   feature tree of DOC-2.2 below, **New feature**, and Rename, Delete and the moves on the selected feature by right),

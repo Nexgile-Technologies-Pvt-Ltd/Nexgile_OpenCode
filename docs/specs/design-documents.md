@@ -811,7 +811,8 @@ parts the code already builds with their files and proposes work items only for 
 
 ## Limits
 
-- 200 system design documents a project (not counting deleted ones).
+- 1,000 system design documents a project, without the deleted ones. From 900 on the design map says how much room is left
+  ([features.md](features.md#how-much-room-a-project-has)).
 - 256 KB of Markdown each, like product and steering documents.
 - 1,000 links a document; a link over 2,048 characters is not kept.
 - 500 code links checked a document; the rest stay `unchecked`.

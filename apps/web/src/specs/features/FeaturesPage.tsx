@@ -43,7 +43,7 @@ import { specsProblem } from '../specs-errors'
 import { RetiredFeatures, retiredShown } from '../retirement/RetiredFeatures'
 import { DeleteFeatureDialog, NewFeatureDialog, RenameFeatureDialog } from './FeatureDialogs'
 import { FeatureTree, FeatureTreeControls, type FeatureTreeProps, type MoveOutcome } from './FeatureTree'
-import { FEATURE_VIEWS, keyMove, shownInTree, titleMatches, visibleRows, type FeatureView, type MovePlan } from './tree-model'
+import { FEATURE_VIEWS, keyMove, shownInTree, titleMatches, type FeatureView, type MovePlan } from './tree-model'
 import { useFeatureTree, type FeatureTreeState } from './useFeatureTree'
 import { serverNow } from '../../server-clock'
 
@@ -105,7 +105,8 @@ export function FeatureList(props: FeatureListProps) {
       </div>
     )
   }
-  const shown = visibleRows(nodes, { view, filter, collapsed: new Set(), locale }).some((r) => r.kind === 'feature')
+  const found = nodes.filter((n) => titleMatches(n.title, filter, locale)).length
+  const shown = found > 0
   const chosen = selected && nodes.some((n) => n.id === selected.id) ? selected : null
   const moves = mayEdit && view === 'tree'
   const toolbar = (mayEdit || mayDelete) && (
@@ -137,7 +138,7 @@ export function FeatureList(props: FeatureListProps) {
   return (
     <div className="flex flex-col gap-4" data-features-list={nodes.length}>
       {full && mayCreate && <p className="text-label-sm text-foreground/70" data-features-full="">{t('specs.features.errors.tooManyFeatures', { max: formatNumber(SPEC_FEATURE_LIMITS.perProject, { locale }) })}</p>}
-      <FoundSaid isFiltered={filter.trim() !== ''} words={shown || filter.trim() === '' ? t('specs.features.tree.found', { count: nodes.filter((n) => titleMatches(n.title, filter, locale)).length }) : t('specs.features.tree.noMatch', { filter: filter.trim() })} />
+      <FoundSaid isFiltered={filter.trim() !== ''} words={shown || filter.trim() === '' ? t('specs.features.tree.found', { count: found }) : t('specs.features.tree.noMatch', { filter: filter.trim() })} />
       <div className="min-w-0 rounded-lg border border-border">
         {shown ? (
           <FeatureTree

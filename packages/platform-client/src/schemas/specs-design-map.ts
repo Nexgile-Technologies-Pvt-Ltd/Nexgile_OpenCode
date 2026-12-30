@@ -36,6 +36,7 @@ import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.t
 import { CLOUD_RUN_ACTIVE_STATUSES } from './handoff.ts'
 import { LinksElsewhere } from './specs-design-docs.ts'
 import { DesignScopeSchema } from './specs-project-docs.ts'
+import { RoomLeft } from './specs-room.ts'
 import { WORK_ITEM_STATUSES } from './specs-work-items.ts'
 
 export const DESIGN_MAP_KINDS = ['person', 'application', 'service', 'job', 'store', 'outside', 'piece'] as const
@@ -75,7 +76,7 @@ export const DESIGN_MAP_LIMITS = {
   /** Files and lines of one mark. */
   markPlaces: 10,
   /** Decisions, marks and designs of features, each. */
-  entries: 500,
+  entries: 1_000,
   levelChars: 200,
   /** What a person writes in the forms: a name, the one line of a box, and the words of an arrow. */
   nameChars: 80,
@@ -257,6 +258,8 @@ export const DesignMap = z.strictObject({
   failed: z.array(z.enum(DESIGN_MAP_FACTS)).max(DESIGN_MAP_FACTS.length),
   /** There is more than a map holds: what is left out is in the documents. */
   truncated: z.boolean(),
+  /** BIG-1: once little room is left for more designs; absent before. */
+  room: RoomLeft.optional(),
 })
 export type DesignMap = z.infer<typeof DesignMap>
 

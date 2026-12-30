@@ -95,7 +95,9 @@ export function arrangeFeatures(rows: readonly TreeFeatureRow[]): ArrangedFeatur
   const children = new Map<string | null, TreeFeatureRow[]>()
   for (const r of rows) {
     const p = parentOf(r)
-    children.set(p, [...(children.get(p) ?? []), r])
+    const there = children.get(p)
+    if (there) there.push(r)
+    else children.set(p, [r])
   }
   for (const list of children.values()) list.sort(compareSiblings)
   const out: ArrangedFeature[] = []
@@ -184,7 +186,9 @@ export async function featureTree(tx: OrgTx, projectId: string, userId: string):
       updatedAt: s.updatedAt.toISOString(),
       unreadThreads: unreadOfSpec.get(s.id) ?? 0,
     }
-    specsOf.set(s.documentId, [...(specsOf.get(s.documentId) ?? []), spec])
+    const there = specsOf.get(s.documentId)
+    if (there) there.push(spec)
+    else specsOf.set(s.documentId, [spec])
   }
   const specOrder = (a: FeatureTreeSpec, b: FeatureTreeSpec) => {
     if (a.state !== b.state) return a.state === 'open' ? -1 : 1
@@ -218,9 +222,22 @@ const treeInvalid = (reason: FeatureTreeInvalidReason, message: string, details:
 
 /** How many levels a feature and its sub-features take (1 for one without sub-features). */
 function heightOf(id: string, arranged: readonly ArrangedFeature[]): number {
+  // depth first: what follows a feature at a deeper level is below it, up to the next one that is not
+  const at = arranged.findIndex((f) => f.id === id)
+  if (at < 0) return 1
+  const level = arranged[at]!.level
   let height = 1
-  for (const f of arranged) if (f.treeParentId === id) height = Math.max(height, 1 + heightOf(f.id, arranged))
+  for (let i = at + 1; i < arranged.length && arranged[i]!.level > level; i++) height = Math.max(height, arranged[i]!.level - level + 1)
   return height
+}
+
+/** Gives features of the project their order keys, in one statement however many there are. */
+async function writeKeys(tx: OrgTx, projectId: string, keys: ReadonlyMap<string, string>): Promise<void> {
+  if (keys.size === 0) return
+  await tx.named('specs.feature_tree.keys')`
+    update spec_documents d set position = v.k
+    from unnest(${uuidArray([...keys.keys()])}::uuid[], ${`{${[...keys.values()].join(',')}}`}::text[]) as v(id, k)
+    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.id = v.id and d.position is distinct from v.k`
 }
 
 /** True when `candidate` is `id` or one of its sub-features. */
@@ -311,14 +328,9 @@ export async function moveFeature(tx: OrgTx, ctx: SpecsContext, actor: SpecsChan
   // where it already is: nothing changes
   if (unchanged) return { projectId, place: { id: documentId, parentId, position: me.position!, level } }
   const { keys, spread } = placeIn(order, documentId)
-  for (const [id, key] of keys) {
-    if (id === documentId) {
-      await tx.named('specs.feature_tree.move')`
-        update spec_documents set parent_id = ${parentId}, position = ${key} where org_id = ${tx.orgId} and id = ${id}`
-    } else if (order.find((f) => f.id === id)?.position !== key) {
-      await tx.named('specs.feature_tree.respread')`update spec_documents set position = ${key} where org_id = ${tx.orgId} and id = ${id}`
-    }
-  }
+  await tx.named('specs.feature_tree.move')`
+    update spec_documents set parent_id = ${parentId}, position = ${keys.get(documentId)!} where org_id = ${tx.orgId} and id = ${documentId}`
+  if (spread) await writeKeys(tx, projectId, keys)
   await recordSpecsEvent(tx, ctx, {
     projectId,
     verb: 'specs.project_document.moved',
@@ -347,10 +359,7 @@ export async function lastPlace(tx: OrgTx, projectId: string, documentId: string
   if (key.length <= SPREAD_AFTER_CHARS) return key
   const there = arrangeFeatures(await liveFeatures(tx, projectId)).filter((f) => f.treeParentId === null && f.id !== documentId)
   const keys = spreadKeys(there.length + 1)
-  await tx.named('specs.feature_tree.respread_top')`
-    update spec_documents d set position = v.k
-    from unnest(${uuidArray(there.map((f) => f.id))}::uuid[], ${`{${keys.slice(0, -1).join(',')}}`}::text[]) as v(id, k)
-    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.id = v.id`
+  await writeKeys(tx, projectId, new Map(there.map((f, i) => [f.id, keys[i]!])))
   return keys.at(-1)!
 }
 
@@ -362,11 +371,11 @@ export async function placeNew(tx: OrgTx, projectId: string, parentId: string | 
   const there = arrangeFeatures(await liveFeatures(tx, projectId)).filter((f) => f.treeParentId === parentId && !ids.includes(f.id))
   const last = there.at(-1)?.position ?? null
   const fitted = there.length === 0 || last !== null ? keysBetween(last, null, ids.length) : null
-  const keys = fitted ? new Map(ids.map((id, i) => [id, fitted[i]!])) : new Map([...there.map((f) => f.id), ...ids].map((id, i, all) => [id, spreadKeys(all.length)[i]!]))
-  for (const [id, key] of keys) {
-    await tx.named('specs.feature_tree.place_new')`
-      update spec_documents set position = ${key} ${ids.includes(id) ? tx.fragment`, parent_id = ${parentId}` : tx.fragment``} where org_id = ${tx.orgId} and id = ${id}`
-  }
+  const spread = fitted ? null : spreadKeys(there.length + ids.length)
+  const keys = new Map(fitted ? ids.map((id, i) => [id, fitted[i]!]) : [...there.map((f) => f.id), ...ids].map((id, i) => [id, spread![i]!]))
+  await tx.named('specs.feature_tree.place_new')`
+    update spec_documents set parent_id = ${parentId} where org_id = ${tx.orgId} and project_id = ${projectId} and id = any(${uuidArray(ids)}::uuid[])`
+  await writeKeys(tx, projectId, keys)
 }
 
 /**
@@ -395,10 +404,7 @@ export async function liftChildren(tx: OrgTx, documentId: string, opts: { rememb
   const order = [...siblings.slice(0, next), ...live, ...siblings.slice(next)]
   const spread = fitted ? null : spreadKeys(order.length)
   const keys = fitted ? new Map(live.map((c, i) => [c.id, fitted[i]!])) : new Map(order.map((f, i) => [f.id, spread![i]!]))
-  for (const f of order) {
-    const key = keys.get(f.id)
-    if (key !== undefined && key !== f.position) await tx.named('specs.feature_tree.lift_place')`update spec_documents set position = ${key} where org_id = ${tx.orgId} and id = ${f.id}`
-  }
+  await writeKeys(tx, doc.projectId, keys)
   return children.length
 }
 

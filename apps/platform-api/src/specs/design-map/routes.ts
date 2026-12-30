@@ -27,6 +27,7 @@ import { CATCH_UP_IN_REQUEST, catchUpDocumentFacts, hasFactsBehind } from '../do
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, traceProject, WRITES } from '../http.ts'
 import { ODDITIES_FLAG } from '../open-points/oddities.ts'
 import { OPEN_POINTS_FLAG } from '../open-points/service.ts'
+import { shortRoom } from '../project-room.ts'
 import { readerOf } from '../requirement-sources.ts'
 import { suggestionsEnv } from '../suggestions.ts'
 import { readAround } from './around.ts'
@@ -72,7 +73,8 @@ export function designMapHandlers(deps: AppDeps): Handlers<typeof SPECS_DESIGN_M
                 logger: deps.logger,
               })
               const level = levelOf(map, query.level, knownOf(map, around))
-              return { level: level && { ...level, waiting: await waitingIn(tx, level.documents) }, isBehind: tests && query.show === 'tests' && (await hasFactsBehind(tx, params.projectId)) }
+              const room = await shortRoom(tx, params.projectId, userId, 'designs', null, deps.now())
+              return { level: level && { ...level, waiting: await waitingIn(tx, level.documents), ...(room ? { room } : {}) }, isBehind: tests && query.show === 'tests' && (await hasFactsBehind(tx, params.projectId)) }
             },
             { userId, name: 'specs.designMap.read' },
           )

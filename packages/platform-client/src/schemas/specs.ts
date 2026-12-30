@@ -222,7 +222,13 @@ export const CopySpecProjectBody = z.strictObject({
     .min(1)
     .max(PROJECT_COPY_PARTS.length)
     .refine((parts) => new Set(parts).size === parts.length, { message: 'names each part once' }),
+  /**
+   * BIG-1: of the features only these, each with everything below it, and of the designs of features only theirs; so a project
+   * that is full is divided. Without it all of them. Asks for the part `features`.
+   */
+  features: z.array(Id).min(1).max(1_000).optional(),
 })
+  .refine((body) => body.features === undefined || body.parts.includes('features'), { message: 'needs the part features', path: ['features'] })
 export type CopySpecProjectRequest = z.input<typeof CopySpecProjectBody>
 
 /** What a part copied, and what it left out (an automation whose trigger or action names something of the old project). */

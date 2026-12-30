@@ -728,7 +728,7 @@ with its name and `.md`, and a folder is a folder. A link from one page to anoth
 - **The [archive of the organisation](../cloud/organisation-settings.md#data)** has the pages of every project in its `knowledge` folder and the organisation's own below
   `specs/organisation/knowledge/`: all that the person who asks for it may open. A [person's own archive](private-area.md#exports) has their private pages and files as they stand in their tree.
 - **Names.** What a system cannot have in the name of a file is left out or replaced, long names are cut, and two pages that would have the same name get a number.
-- **Limits.** 2,000 files and 50 MB, as for [every export](repository.md#limits).
+- **Limits.** 5,000 files and 50 MB, as for [every export](repository.md#limits).
 - **Over the API**: `includeKnowledge` in the body of `POST …/exports`, and `?knowledge=true` for `GET …/archive.zip`.
 
 ## Previews

@@ -138,6 +138,7 @@ import { SpecsForbidden, type SpecsAction, type SpecsActor, type SpecsTarget } f
 import { linksOfMarkdown } from '../../specs/design-docs/links.ts'
 import { designLinkProblems, designLinksNote, REFUSED_AGAIN, REPLACES, unconnectedNamesIn, unconnectedNote } from '../../specs/design-docs/proposal-links.ts'
 import { coverageEnv } from '../../specs/design-docs/routes.ts'
+import { checkRoom, documentCounts } from '../../specs/project-docs.ts'
 import { getSpecBySlug } from '../../specs/reads.ts'
 import { getSpecRow, hasLetterOrDigit, liveSpecSlugWithTitle } from '../../specs/store.ts'
 import { findItem, keyOf, readItem } from '../../specs/work-items/records.ts'
@@ -523,6 +524,8 @@ async function askedDocument(deps: McpToolDeps, ctx: McpToolContext, place: Turn
       const inRun = place.turn.recovery && !deleted && (input.type === 'feature' || input.type === 'system_design')
       throw new McpToolFailure('invalid_input', inRun ? takenInRun(input.type as 'feature' | 'system_design', name, 'the project has') : nameTaken(feature ? 'feature' : 'document', name, deleted))
     }
+    // BIG-1: nobody could create it; what a long run finds stays proposed until there is room, and its page says so
+    if (!place.turn.recovery && (feature || input.type === 'system_design')) checkRoom(specsContextOf(deps, ctx), await documentCounts(tx, place.projectId), 1, feature ? 'feature' : 'design')
     return {
       ...base,
       // and it is what it is there, whichever of the two the agent took it for: `users` as a steering document would go

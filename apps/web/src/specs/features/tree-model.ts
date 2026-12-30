@@ -17,7 +17,7 @@
  *   reason; the server checks every move again (409 `tree_invalid`).
  */
 import { FEATURE_TREE_MAX_DEPTH, type FeatureTreeNode, type FeatureTreeSpec, type MoveFeatureBody } from '@nexgile/platform-client'
-import { lowerCase } from '../../format'
+import { collator, lowerCase } from '../../format'
 
 export const FEATURE_VIEWS = ['tree', 'az', 'recent'] as const
 export type FeatureView = (typeof FEATURE_VIEWS)[number]
@@ -62,6 +62,30 @@ export function childrenOf<N extends PlacedFeature>(nodes: readonly N[]): Map<st
   return Map.groupBy(nodes, (n) => treeParent(ids, n))
 }
 
+/** How many features stand below each one, on every level; those without one are not in it. */
+export function countsBelow(nodes: readonly PlacedFeature[]): Map<string, number> {
+  const parents = new Map(nodes.map((n) => [n.id, n.parentId]))
+  const counts = new Map<string, number>()
+  for (const { id } of nodes) {
+    // a loop of parents, which only a broken tree has, ends with the levels there can be
+    for (let at = parents.get(id) ?? null, steps = 0; at !== null && parents.has(at) && steps < 64; at = parents.get(at) ?? null, steps++) counts.set(at, (counts.get(at) ?? 0) + 1)
+  }
+  return counts
+}
+
+/** From so many features on the tree opens with its first level only, and says how many stand below each. */
+export const LONG_TREE = 200
+
+/** BIG-1: what is closed when a long tree opens: every feature with something below it, but those above `keep`. */
+export function closedAtFirst(nodes: readonly FeatureTreeNode[], keep: string | null): ReadonlySet<string> {
+  if (nodes.length <= LONG_TREE) return new Set()
+  const parents = new Map(nodes.map((n) => [n.id, n.parentId]))
+  const above = new Set<string>()
+  for (let at = keep === null ? null : (parents.get(keep) ?? null); at !== null && !above.has(at); at = parents.get(at) ?? null) above.add(at)
+  const below = countsBelow(nodes)
+  return new Set(nodes.filter((n) => (below.has(n.id) || n.specs.length > 0) && !above.has(n.id)).map((n) => featureKey(n.id)))
+}
+
 export interface RowOptions {
   view: FeatureView
   filter: string
@@ -102,7 +126,9 @@ export function visibleRows(nodes: readonly FeatureTreeNode[], opts: RowOptions)
     subsOf = (id) => (children.get(id) ?? []).filter(shown)
   } else {
     const flat = nodes.filter(matches)
-    const byTitle = (a: FeatureTreeNode, b: FeatureTreeNode) => a.title.localeCompare(b.title, opts.locale) || a.name.localeCompare(b.name)
+    // one for the whole list: `localeCompare` with a language makes one for each pair
+    const { compare } = collator(opts.locale)
+    const byTitle = (a: FeatureTreeNode, b: FeatureTreeNode) => compare(a.title, b.title) || a.name.localeCompare(b.name)
     tops = opts.view === 'az' ? flat.sort(byTitle) : flat.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : byTitle(a, b)))
     subsOf = () => []
   }
@@ -134,7 +160,7 @@ export type MovePlan = { ok: true; featureId: string; body: MoveFeatureBody } | 
 /** How many levels a feature and its sub-features take (1 for one without). */
 export function heightOf(nodes: readonly PlacedFeature[], id: string): number {
   const children = childrenOf(nodes)
-  const walk = (at: string, depth: number): number => (depth > 64 ? 1 : 1 + Math.max(0, ...(children.get(at) ?? []).map((c) => walk(c.id, depth + 1))))
+  const walk = (at: string, depth: number): number => (depth > 64 ? 1 : 1 + (children.get(at) ?? []).reduce((most, c) => Math.max(most, walk(c.id, depth + 1)), 0))
   return walk(id, 0)
 }
 

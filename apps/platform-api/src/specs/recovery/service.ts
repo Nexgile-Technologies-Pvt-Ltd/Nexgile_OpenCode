@@ -42,6 +42,7 @@ import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../activit
 import { projectRepositories } from '../design-docs/coverage.ts'
 import { fullDepthOf } from '../full-depth.ts'
 import { peopleOf } from '../parity/reads.ts'
+import { runRoom } from '../project-room.ts'
 import { limitReached, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { collectExisting } from '../rule-verdicts/collect.ts'
 import { countVerdicts, openRulesOf, openVerdicts, verdictCosts } from '../rule-verdicts/store.ts'
@@ -148,7 +149,7 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at
   const left = areas.waiting + areas.running
   const checks = { open: summary!.rules?.open ?? 0, ended: await verdictCosts(tx, run.id), only: run.kind === 'check' }
   const estimate = going ? withChecks(estimateOf({ spentUsd: run.spentUsd, ended: await readCosts(tx, run.id), left: { areas: left, files: files - filesDone - failedFiles } }), run.spentUsd, checks) : null
-  const proposed = await sumDocuments(tx, run.id, RECOVERY_ENDED.includes(run.state), run.state === 'running')
+  const { uncreated, ...proposed } = await sumDocuments(tx, run.id, RECOVERY_ENDED.includes(run.state), run.state === 'running')
   const { questions, mark } = await sumAreas(tx, run.id)
   const waitsForTree = await waitsForApproval(tx, run)
   return {
@@ -166,6 +167,7 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at
     ...proposed,
     questions,
     areasMark: `${mark}.${proposed.created}`,
+    room: checks.only ? null : await runRoom(tx, run.projectId, { areas: going ? left : 0, uncreated }, at.getTime()),
     allowed: !viewer.enabled ? [] : (Object.keys(ACTIONS) as RecoveryAction[]).filter((a) => ACTIONS[a].includes(run.state) && !(a === 'continue' && waitsForTree) && (a === 'budget' ? viewer.maySetBudget : viewer.mayPlan)),
     enabled: viewer.enabled,
   }

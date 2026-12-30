@@ -16,10 +16,9 @@ A project's **Features** page (`/o/<org>/specs/<KEY>/features`) shows its featur
 [The feature tree](#the-feature-tree)), each with the file it becomes in a repository (`.nexgile/features/<name>.md`)
 and when it last changed. Everyone in the project sees it. People who may create specs (Editors and above) see **New
 feature**, and **Rename** and the move buttons in the bar above the tree; Admins and Owners also see **Delete**. These
-act on the selected feature: the one you last clicked or reached with the arrow keys. A project holds at most 200
-features: at 200 the page says so and New feature is off until one is deleted. The tree follows changes made by
-others (another tab, another person) without a reload: a new, renamed, moved or deleted feature shows within a
-second or two.
+act on the selected feature: the one you last clicked or reached with the arrow keys. A project holds at most 1,000
+features ([How much room a project has](#how-much-room-a-project-has)). The tree follows changes made by others
+(another tab, another person) without a reload: a new, renamed, moved or deleted feature shows within a second or two.
 
 **What changed?** above the tree compares the code of every feature with the code its rules were read from, and has the
 agent read only what does something else now: [feature-rechecks.md](feature-rechecks.md). **Second look** in a feature's
@@ -457,7 +456,7 @@ what becomes of the feature, and people do the work.
 
 ### What a retired feature is
 
-- It stands in the group **Retired** below the feature tree, and does not count towards the 200 features of the project. Its
+- It stands in the group **Retired** below the feature tree, and does not count towards the 1,000 features of the project. Its
   sub-features move up to where it was, as when a feature is deleted.
 - Its page opens as before and says since when it is retired, why, and what took its place. Its text can be read and not changed;
   comments stay.
@@ -488,7 +487,7 @@ The panel on the feature's page lists, before the day and after it:
 **Bring it back** asks for a reason and makes the feature part of the product again at once, with its text, rules, comments and
 versions. It goes back to its place in the tree when its parent is still there and has room below it, and to the top otherwise;
 sub-features that moved up stay where they are. It needs room:
-with 200 features in the project it is refused until there is one less. The plan stays under **Earlier plans**, with who brought the
+with 1,000 features in the project it is refused until there is one less. The plan stays under **Earlier plans**, with who brought the
 feature back, when and why. Work items that were made, and test cases that were set to Deprecated, stay as they are.
 
 The kill switch `specs.feature_retirement` stops new plans, answers and the day itself. Features that are retired stay retired, and can
@@ -514,11 +513,20 @@ still be brought back.
 The server checks each of these; the page only hides what a person may not do. Another organisation's people never see
 the project's features.
 
+## How much room a project has
+
+A project holds 1,000 features and 1,000 designs. Retired and deleted ones take no room. One more than that is refused wherever it
+comes from: made by hand, created from an answer of the agent, brought back, restored, copied or imported from a repository. What is
+there is never changed or cut for it, and can be edited as before.
+
+What helps: join features that say the same, retire what the product no longer has, or divide the product into two projects.
+
 ## Limits
 
 | What | Limit |
 |---|---|
-| Features in a project | 200, without the retired ones |
+| Features in a project | 1,000, without the retired ones |
+| Features deleted by one request | 50 |
 | Features a spec changes | 20 |
 | A feature's text | 256 KB |
 | A name | 64 characters: lower-case letters, digits and dashes, starting with a letter or digit |

@@ -555,7 +555,7 @@ nobody said it for the project) and `cursor`.
 Output: `systems`, `isChosen` (a person chose them: another choice does not count), `topics` (`topic`, `name`, `question`,
 two `examples` and up to 3 `passages` with `document`, `title`, `place` and `text`), 30 a page, `total`, `nextCursor`,
 `notRelevant` (the topics a person took out, which the agent does not ask about), `documents` (how many were looked
-through), `unread` (how many were not: one check reads the 300 that changed last, up to 4 MB) and `url`.
+through), `unread` (how many were not: one check reads the 2,500 that changed last, up to 16 MB) and `url`.
 
 - A passage only has a word of the topic. The agent reads whether it answers the question.
 - What the documents, the organisation's own topics and a person's reasons say stands in an `<untrusted_…>` tag.

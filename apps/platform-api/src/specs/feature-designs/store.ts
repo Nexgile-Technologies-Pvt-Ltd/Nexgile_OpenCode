@@ -18,7 +18,7 @@ import { uuidArray } from '../work-items/rules.ts'
 import { valuesElsewhere } from '../still-says.ts'
 import { updateOf } from '../features.ts'
 import { IS_ITS_RETIREMENT } from '../retirement/store.ts'
-import { isStarterText } from '../starter-text.ts'
+import { isStarterText, starterTexts } from '../starter-text.ts'
 import { projectTemplateText } from '../templates.ts'
 
 export const DESIGN_UPDATE_KIND = 'design_update'
@@ -57,10 +57,20 @@ export async function readDesign(tx: OrgTx, documentId: string): Promise<DesignD
 
 /** Whether nobody has written in the design yet. */
 export async function isUnwritten(tx: OrgTx, design: Pick<DesignDocument, 'projectId' | 'scope' | 'title' | 'markdown'>): Promise<boolean> {
-  const own = await projectTemplateText(tx, design.projectId, designTemplateType(design.scope)!)
+  return isStarter(design, await projectTemplateText(tx, design.projectId, designTemplateType(design.scope)!))
+}
+
+function isStarter(design: Pick<DesignDocument, 'scope' | 'title' | 'markdown'>, projectTemplate: string | undefined): boolean {
   const starters = SPEC_LANGUAGES.map((language) => newDesignDocMarkdown(design.scope, design.title, { language }))
-  if (own !== undefined) starters.push(newDesignDocMarkdown(design.scope, design.title, { projectTemplate: own }))
+  if (projectTemplate !== undefined) starters.push(newDesignDocMarkdown(design.scope, design.title, { projectTemplate }))
   return !hasOwnText(design.markdown, starters)
+}
+
+/** The designs of features of one project that nobody has written in yet. */
+async function unwrittenOf(tx: OrgTx, projectId: string, designs: ReadonlyArray<{ id: string; title: string; markdown: string }>): Promise<ReadonlySet<string>> {
+  if (designs.length === 0) return new Set()
+  const own = await projectTemplateText(tx, projectId, designTemplateType('feature')!)
+  return new Set(designs.flatMap((d) => (isStarter({ ...d, scope: 'feature' }, own) ? [d.id] : [])))
 }
 
 interface UpdateRow {
@@ -137,9 +147,10 @@ export async function finishedSpecs(tx: OrgTx, of: { projectId: string; featureI
   const out: FinishedSpecRow[] = []
   // a spec that changes several features is looked at once
   const written = new Map<string, boolean>()
+  const isStart = starterTexts(tx)
   for (const { projectId, type, documentTitle, shortText, ...row } of rows) {
     let own = written.get(row.specId)
-    if (own === undefined) written.set(row.specId, (own = shortText === null || !(await isStarterText(tx, 'design', { projectId, title: documentTitle, type, markdown: shortText }))))
+    if (own === undefined) written.set(row.specId, (own = shortText === null || !(await isStart('design', { projectId, title: documentTitle, type, markdown: shortText }))))
     if (own) out.push(row)
   }
   return out
@@ -164,8 +175,7 @@ export async function specsTakenIn(tx: OrgTx, projectId: string): Promise<Readon
   const short = await tx.named('specs.feature_designs.short')<{ id: string; title: string; markdown: string }>`
     select id, title, markdown from spec_documents
     where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'system_design' and design_scope = 'feature' and deleted_at is null and size_bytes < ${STARTER_BYTES}`
-  const unwritten = new Set<string>()
-  for (const design of short) if (await isUnwritten(tx, { projectId, scope: 'feature', ...design })) unwritten.add(design.id)
+  const unwritten = await unwrittenOf(tx, projectId, short)
   // of a feature without a design it is in none
   const isOpen = (row: FinishedSpecRow) => isNotIn(row) || unwritten.has(row.designId!)
   const open = new Set(rows.filter(isOpen).map((row) => row.specId))
@@ -201,10 +211,11 @@ export async function featureDesigns(tx: OrgTx, projectId: string, featureId?: s
   const specs = Map.groupBy(await finishedSpecs(tx, { projectId, featureId }), (row) => row.featureId)
   // only a design that is newer than every finished spec would be said to be up to date
   const old = new Map((await valuesElsewhere(tx, projectId, features.filter((f) => f.designId !== null).map((f) => f.featureId))).flatMap(({ rule, was, now, places }) => places.filter((p) => p.on === 'design').map((p) => [p.id, { rule: rule.name, was, now }] as const)))
+  const unwritten = await unwrittenOf(tx, projectId, features.flatMap((f) => (f.designId !== null && f.shortText !== null ? [{ id: f.designId, title: f.title!, markdown: f.shortText }] : [])))
   const out: FeatureDesign[] = []
   for (const f of features) {
     const own = specs.get(f.featureId) ?? []
-    const isEmpty = f.designId !== null && f.shortText !== null && (await isUnwritten(tx, { projectId, scope: 'feature', title: f.title!, markdown: f.shortText }))
+    const isEmpty = f.designId !== null && unwritten.has(f.designId)
     // what nobody wrote yet lacks all of them; it is no alert but a first text to write
     const behind = isEmpty ? [] : own.filter(isBehind)
     const state: FeatureDesignState =

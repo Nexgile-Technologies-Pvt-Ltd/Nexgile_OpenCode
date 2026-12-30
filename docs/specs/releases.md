@@ -152,7 +152,7 @@ those two can differ in a later download after somebody was renamed or deleted t
 [signatures](signatures.md) never change: they are printed as they were on the day.
 
 A text that holds what looks like a password or a key stops the download and names the file (422 `secret_in_export`), as
-for every download of a project. A download is at most 2,000 files and 50 MB, and each one is in the audit log
+for every download of a project. A download is at most 5,000 files and 50 MB, and each one is in the audit log
 (`specs.release.exported`).
 
 ## Ask about the code of a release
