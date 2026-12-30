@@ -3,8 +3,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { WORKSPACE_LINE_LIMITS, WorkspaceLine, type BusyWorkspace } from '@nexgile/platform-client'
 import { guestRows } from '../../../../../test/helpers/guests.ts'
 import { addMember, uniqueEmail, type Person, type WorldApp } from '../../../../../test/helpers/two-orgs.ts'
+import type { ExportPartContext } from '../../../../privacy/index.ts'
 import { FlagService, staticFlagSource } from '../../../../flags/flags.ts'
 import { cancelTurn } from '../../../../specs/agent-chat/service.ts'
+import { workspaceLinePart } from '../privacy.ts'
 import { askWorld, type AskWorld } from './ask-world.ts'
 import { lineWorld, type LineWorld, type Server } from './line-world.ts'
 
@@ -181,6 +183,19 @@ describe('who is busy', () => {
       expect([method, answer.status, answer.body.error.code, answer.body.error.details]).toEqual([method, 403, 'feature_disabled', { flag: 'specs.full_depth' }])
       expect((await app.call(null as never, method, at, method === 'POST' ? {} : undefined)).status).toBe(401)
     }
+  })
+
+  test("the personal export has the person's own requests, without a word of them", async () => {
+    await busy()
+    await waiting(ben, projects[1]!, 'Where is the limit of a refund?')
+    const files: Record<string, unknown> = {}
+    const counts: Record<string, number> = {}
+    const ctx = (who: Person) => ({ userId: who.userId, db: l.w.t.db, archive: { addRedactedJson: (name: string, value: unknown) => void (files[name] = value) }, count: (name: string, n: number) => void (counts[name] = n) }) as unknown as ExportPartContext
+    await workspaceLinePart(ctx(ben))
+    expect(files['workspace-requests.json']).toEqual([{ orgId: acme.orgId, projectId: projects[1], kind: 'chat', state: 'waiting', askedAt: expect.stringMatching(/^20.*Z$/), startedAt: null, endedAt: null }])
+    expect([counts, JSON.stringify(files)]).toEqual([{ workspace_line: 1 }, expect.not.stringContaining('refund')])
+    await workspaceLinePart(ctx(globex.owner))
+    expect(files['workspace-requests.json']).toEqual([])
   })
 
   test('1,000 that wait: the answer is short and quick', async () => {

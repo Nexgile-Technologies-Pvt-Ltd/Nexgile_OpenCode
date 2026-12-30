@@ -213,6 +213,7 @@ import { startAutomationAccessPauses } from './automations/access.ts'
 import { registerHandoverJobs, startHandover } from './handover/index.ts'
 import { registerAutomationDeletionStep, registerAutomationExportParts } from './automations/privacy.ts'
 import { registerRunChangesExportPart } from './handoff/privacy.ts'
+import { registerWorkspaceLineExportPart } from './modules/runners/line/privacy.ts'
 import { registerTestsExportPart } from './testing/privacy.ts'
 import { registerQuestionAnswersExportPart } from './specs/question-sets/export.ts'
 import { registerPlanWordsExportPart } from './specs/plan-words-export.ts'
@@ -1263,6 +1264,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerCodeWordsExportPart()
     registerProjectWordsExportPart()
     registerRunChangesExportPart()
+    // TIM-4: what a person asked for that needed a workspace
+    registerWorkspaceLineExportPart()
     registerTestsExportPart()
     // SCP-6, QAL-4: what the person answered to questions, and what they said while a project was planned
     registerQuestionAnswersExportPart()

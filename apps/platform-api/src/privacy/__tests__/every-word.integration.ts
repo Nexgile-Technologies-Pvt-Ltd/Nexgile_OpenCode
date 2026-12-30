@@ -22,6 +22,7 @@ import { createSpecsFixture, type SpecsFixture } from '../../specs/__tests__/fix
 import { registerSpecsOrgExportPart } from '../../specs/org-export.ts'
 import { registerDifferencesExportPart } from '../../drift/differences/index.ts'
 import { registerRunChangesExportPart } from '../../handoff/privacy.ts'
+import { registerWorkspaceLineExportPart } from '../../modules/runners/line/privacy.ts'
 import { registerArrivingMeetingsExportPart } from '../../knowledge/meetings/export.ts'
 import { registerKnowledgeWordsExportPart } from '../../knowledge/own-words-export.ts'
 import { registerPrivateAreaExportPart } from '../../knowledge/private/export.ts'
@@ -78,6 +79,7 @@ beforeAll(async () => {
   registerCodeWordsExportPart()
   registerProjectWordsExportPart()
   registerRunChangesExportPart()
+  registerWorkspaceLineExportPart()
   registerTestsExportPart()
   registerQuestionAnswersExportPart()
   registerPlanWordsExportPart()

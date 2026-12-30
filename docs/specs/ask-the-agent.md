@@ -106,6 +106,34 @@ open (AGT-9), and its button becomes two:
   off while an answer is written, as before. Messages already waiting are then not asked: they show **Not asked:** and
   can be removed.
 
+## When all workspaces are busy
+
+The agent works in a workspace, and your plan says how many of them run at once. With the rollout switch `specs.full_depth` on (TIM-4) a question
+that finds all of them busy is not refused. It **waits in line and begins by itself**; nobody has to ask again, and you can close the page.
+
+In the place of the answer stands a card: **Your request waits in line: place 2**, how many workspaces are busy, and about when yours begins.
+
+- **Who is busy?** lists what runs now and for how long, and your own requests with their place. You see the name of a project only when you may open
+  it, and never whose question to an agent it is or what it says. **Ask to stop it** tells the people of that work, in the bell, that you wait. They
+  decide. You can ask once an hour for each workspace. Guests see the numbers and their own requests.
+- **Change** gives your question other words while it waits. It keeps its place. When somebody changed it in another tab, or the agent began
+  meanwhile, the page says so and nothing is overwritten.
+- **Take it out of the line** ends it. The question stays in the chat and can be asked again.
+
+When you ask in one chat and look at another one, **Your other request waits in line** stands above the question box there.
+
+**The order.** Questions of people come first, then work that somebody waits for (a draft, a check, a test run), then work in the background (a part
+of a long run, an automation). People take turns: ten requests of one person do not hold up the first one of another. After 15 minutes any request
+moves up. Asking the same thing again does not move it.
+
+**Making room.** An agent's workspace that only rests goes to sleep at once when somebody waits. A workspace with a person in it, an open terminal
+or work that is not saved is left alone.
+
+The same card stands wherever an agent's work waits: on drafts, checks and comparisons, long runs (**Pause the run** in place of the last button), test
+runs, walks through old programs, [Studio's assistant](../cloud/home.md), tasks in the cloud, automations, and in
+[Cowork](../cloud/home.md#when-all-workspaces-are-busy). How the line works inside is in
+[workspaces and runners](../cloud/workspaces-and-runners.md#the-line).
+
 ## Longer work
 
 A question gets a short answer: 3 minutes and 0.50 USD. A request to write something, such as "Write a complete specification of the matching of
@@ -1035,7 +1063,7 @@ The rules:
 | Web search (AGT-8) | 8 searches and 20 pages an answer; 60,000 characters of a page; 12 seconds to open one |
 
 The project's agent runs in a workspace of its own, which counts toward the workspaces that run at once in your plan.
-When that limit is reached, the agent of another project that has rested for 2 minutes makes room by itself. The answer
+When that limit is reached, [the question waits in line](#when-all-workspaces-are-busy) with `specs.full_depth`. Without that switch the agent of another project that has rested for 2 minutes makes room by itself. The answer
 "as many workspaces are running as the plan allows" means that all of them work or belong to people: stop one under
 **Agents**, or ask again later.
 

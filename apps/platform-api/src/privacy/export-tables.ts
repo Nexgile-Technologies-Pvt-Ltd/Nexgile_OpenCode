@@ -693,6 +693,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     join_requests: ['note', 'created_at'],
     setup_handovers: ['step', 'note', 'created_at'],
     guest_invitations: ['project_id', 'message', 'created_at'],
+    // workspace-requests.json (TIM-4's part, modules/runners/line/privacy.ts): what the person asked for that needed a workspace
+    workspace_line: ['org_id', 'project_id', 'kind', 'state', 'user_id', 'asked_at', 'started_at', 'ended_at'],
     // run-changes.json (CWK-2's part, handoff/privacy.ts): what the person asked cloud runs to change
     work_item_run_changes: ['org_id', 'run_id', 'round', 'text', 'asked_by', 'created_at'],
     // test-comments.json, test-results.json, test-bugs.json and work-reasons.json (QAL-4's part, testing/privacy.ts): what the person wrote while they tested, and their reasons

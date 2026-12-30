@@ -200,6 +200,10 @@ that was raised. Rows are deleted 30 days after their work ended.
 
 With the switch off nobody joins a line: a start past the limit is refused as before. Who waits already goes on.
 
+**In the web app** one store for each organisation or project reads the line (`apps/web/src/cloud/line/line-store.ts`): each 5 seconds while something of the
+person waits, otherwise each half minute, and only while the page is in front. `useWorkInLine` and `useProjectWorkInLine` give a page the card for its
+work, or nothing.
+
 ## Idle stop and scheduled wakes
 
 **Idle stop** (`idle.ts`, job `runner.idle_check` every minute). A `running` workspace (desired `running`) is stopped

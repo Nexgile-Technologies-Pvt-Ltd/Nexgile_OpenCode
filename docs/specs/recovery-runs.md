@@ -250,7 +250,8 @@ A repository that the workspace is still copying for the first time is no failur
 own time counts from then on.
 
 Nor is it one when as many workspaces run as the [plan](../cloud/billing.md) allows. The page says that the agent waits for a free machine, the
-run looks again after a minute, then after two, at the latest every ten, and no try is counted.
+run looks again after a minute, then after two, at the latest every ten, and no try is counted. With `specs.full_depth` each part of the run
+[waits in line](ask-the-agent.md#when-all-workspaces-are-busy) instead and begins as soon as a workspace is free. Questions of people go in between two parts.
 
 After a try that failed nothing new starts for a minute, after two in a row for two minutes, and so on. When the service is
 started again or an instance dies, the areas it worked on are tried again as soon as it is sure that nobody works on them any more

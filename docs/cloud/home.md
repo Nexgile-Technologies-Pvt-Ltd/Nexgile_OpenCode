@@ -148,6 +148,12 @@ filenames and document text together must fit within 64,000 characters. Use a wo
 When direct chat is disabled, Cowork uses the private workspace for messages too. Keep the tab open while
 the runner starts. If the workspace needs a model, Cowork saves the message as a draft during setup.
 
+### When all workspaces are busy
+
+With the rollout switch `specs.full_depth` on, a workspace that finds no free place waits in line and starts by itself. Its page shows the place, about how
+long it takes, **Who is busy?** and **Take it out of the line**. A first message that waits goes with it: keep that tab open until then, because the
+message is only there. [How the line works](../specs/ask-the-agent.md#when-all-workspaces-are-busy).
+
 ### Where is the code?
 
 The folder opens a list of connected and uploaded repositories above the box. Search for the code, select it and

@@ -814,7 +814,8 @@ it waits and looks again every minute. **Stop** (by whoever started it, the run'
 owner or a project admin) stops the running turn within seconds; what it had not reached stays Untested, and what it
 recorded stays. A turn that fails, or a runner without its browser or the Specs tools, ends the agent run there and
 leaves that execution Untested. So does a limit of the organisation's plan that keeps the agent's workspace from starting: the time
-that workspaces may run in a month ends the run at once, too many running workspaces after four tries; the page names the limit.
+that workspaces may run in a month ends the run at once, too many running workspaces after four tries; the page names the limit. With
+`specs.full_depth` a run that finds all workspaces busy [waits in line](ask-the-agent.md#when-all-workspaces-are-busy) and begins by itself.
 
 When the server restarts while the agent works (an update of Nexgile), the run goes on by itself after two to three
 minutes: with the next execution when the interrupted one already has its result, whose recording is then missing, else with
