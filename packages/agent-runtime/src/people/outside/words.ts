@@ -5,14 +5,27 @@
  * An email never holds a button that answers: programs open the links of an email before a person does. The link opens a page, a press there
  * sends a code, and only the code opens the question.
  */
+import { type MailToDesign, wordsToDesign } from '@nexgile/agent-spec/mail-designs'
 import { AROUND, type MailLanguage, untilWords } from '@nexgile/agent-spec/mails'
+import type { DesignInUse } from '../../mail-designs/index.ts'
 import type { OutsideMailKind } from '../../store/index.ts'
+import { inDesign } from '../mail/in-design.ts'
+import type { Mail } from '../mail/mailer.ts'
 
 export interface Written {
   subject: string
   text: string
   html: string
+  pictures?: NonNullable<Mail['pictures']>
 }
+/** The design of the organisation, and the id of the email, which its pictures have too. */
+export interface Look {
+  used: DesignInUse
+  id: string
+}
+/** The same words in the design. The plain text stays what it was. */
+const lookingLike = (look: Look | null, plain: Written, to: MailToDesign): Written =>
+  look === null ? plain : { ...plain, ...inDesign(look.used, wordsToDesign(to, look.used.front), plain.text, look.id) }
 
 interface Words {
   remind: string
@@ -96,23 +109,30 @@ export interface OutsideMail {
 /** The page opens with this answer chosen. It is a wish of the reader and no answer: whoever changes it changes what is chosen, and nothing else. */
 const toSay = (link: string, answer: 'yes' | 'no'): string => `${link}.${answer}`
 
-/** `link` is null for the text that the record keeps: whoever reads it there cannot open the page. */
-export function outsideMail({ kind, language, name, words, until, area, from }: OutsideMail, link: string | null): Written {
+/** `link` is null for the text that the record keeps: whoever reads it there cannot open the page. `look`: the design. Null: there is none. */
+export function outsideMail({ kind, language, name, words, until, area, from }: OutsideMail, link: string | null, look: Look | null = null): Written {
   const [say, around] = [WORDS[language], AROUND[language]]
   const { subject, text, facts = [], button, no }: NonNullable<OutsideMail['words']> = words ?? say.plain
-  const last: Block[] = [{ text: `${oneLine(from)} · ${oneLine(area.name)}\n${around.program}`, is: 'small' }]
-  const greeting = { text: around.greeting(name === null ? null : oneLine(name) || null) }
+  const who = `${oneLine(from)} · ${oneLine(area.name)}`
+  const last: Block[] = [{ text: `${who}\n${around.program}`, is: 'small' }]
+  const greeting = around.greeting(name === null ? null : oneLine(name) || null)
   const over = kind === 'taken_back' ? say.takenBack : kind === 'settled' ? say.settled : null
-  if (over) return written(language, over.subject(subject), [greeting, { text: over.text }, ...last])
-  const before = kind === 'remind' ? [{ text: say.remind }] : kind === 'again' ? [{ text: say.again }] : []
-  return written(language, subject, [
-    greeting, ...before, { text }, ...(facts.length > 0 ? [{ facts }] : []),
+  if (over) return lookingLike(look, written(language, over.subject(subject), [{ text: greeting }, { text: over.text }, ...last]), { language, subject: over.subject(subject), paragraphs: [greeting, over.text], asks: null, who })
+  const before = kind === 'remind' ? [say.remind] : kind === 'again' ? [say.again] : []
+  const plain = written(language, subject, [
+    { text: greeting }, ...before.map((one) => ({ text: one })), { text }, ...(facts.length > 0 ? [{ facts }] : []),
     ...(link === null ? [] : [button === undefined && no === undefined ? { button: around.open, before: around.link, link } : { button: button ?? around.open, before: button === undefined ? around.link : `${button}:`, link: toSay(link, 'yes'), ...(no !== undefined && { no: { words: no, link: toSay(link, 'no') } }) }]),
     { text: around.only(untilWords(until, language, area.timeZone)), is: 'small' }, ...last,
   ])
+  if (link === null) return plain
+  return lookingLike(look, plain, {
+    language, subject, paragraphs: [greeting, ...before, text], who,
+    asks: { facts, button, no, links: { open: link, yes: toSay(link, 'yes'), no: toSay(link, 'no') }, until: { at: until, timeZone: area.timeZone } },
+  })
 }
 
-export function codeMail({ language, code, minutes, area }: { language: MailLanguage; code: string; minutes: number; area: string }): Written {
+export function codeMail({ language, code, minutes, area }: { language: MailLanguage; code: string; minutes: number; area: string }, look: Look | null = null): Written {
   const say = WORDS[language].code
-  return written(language, say.subject(oneLine(area)), [{ text: say.text(`${code.slice(0, 3)} ${code.slice(3)}`, minutes), is: 'code' }, { text: say.notYou, is: 'small' }, { text: AROUND[language].program, is: 'small' }])
+  const [subject, words] = [say.subject(oneLine(area)), say.text(`${code.slice(0, 3)} ${code.slice(3)}`, minutes)]
+  return lookingLike(look, written(language, subject, [{ text: words, is: 'code' }, { text: say.notYou, is: 'small' }, { text: AROUND[language].program, is: 'small' }]), { language, subject, paragraphs: [words, say.notYou], asks: null, who: oneLine(area) })
 }

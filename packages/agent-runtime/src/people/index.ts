@@ -21,7 +21,7 @@ export { fileMailer, MailDelayed, MailRefused, smtpMailer, type Mail, type Maile
 export { COLLECT_HARM_MS, COLLECT_MS, inboxLink, MOST_TRIES, type OutboxOptions } from './mail/outbox.ts'
 export {
   CODE_MS, CODES_PER_HOUR, FREE_TRIES, mayRenew, MOST_CODE_TRIES, OPEN_MS, OutsideDesk, standingOf,
-  type Added, type CodeSent, type Door, type Opened, type OutsideAnswer, type Page, type Renewed, type Standing,
+  type Added, type CodeSent, type Door, type Opened, type OutsideAnswer, type Page, type PageDesign, type Renewed, type Standing,
 } from './outside/desk.ts'
 export { domainOf, masked } from './outside/address.ts'
 export { addressesOf, kindOf, outsideOf, personAt, standsOf, type Waiting } from './outside/invite.ts'

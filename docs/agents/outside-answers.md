@@ -64,6 +64,7 @@ The whole example is the package [`offer`](../../packages/agent-spec/fixtures/v1
 - **`fields`** has the words of the form in this language: the label, the help and the choices.
 - **Without `outside`**, the words are for the people of the area. The link in their email leads to the inbox as before and asks for the sign-in.
 - **As plain text too.** Each email has the same words twice, once with a button and once without HTML. It loads nothing from anywhere and does not notice that somebody reads it.
+- **In the design of your organisation:** a logo, colours, a header and a footer, or its own HTML, for the email and for the page. The area chooses one, and `design` beside `texts` names another one for this question ([mail-designs.md](mail-designs.md)).
 
 **The preview** stands in Studio below the words, with values of the first test. It is there when the part [Forms, flows and emails](new-parts.md) is on for your organisation. It shows the languages one by one, and names the values that an area has to allow.
 
@@ -137,6 +138,7 @@ The page **People outside** (`areas/<area>/outside`) is for administrators. Oper
 
 - **Allow a domain:** `weber.test`, for the questions of every package or of some. A domain below it, `mail.weber.test`, is another one. Everything that a package asks at another domain is asked people of the area.
 - **What an email may say:** the three kinds above, none at first.
+- **Design of emails:** how the emails and the page behind them look, and whether a page of your organisation stands in front of ours ([mail-designs.md](mail-designs.md#use-it-in-an-area)).
 - **Allow no more:** whoever was asked at this domain and has not answered cannot answer from that moment on, and people of the area are asked in their place.
 
 Each change has a reason and stands in the record of the area. When somebody else has changed the same line meanwhile, the page says so and writes nothing over it.
@@ -188,7 +190,7 @@ Each step is an event of the run, with its time:
 | Event | Has |
 | --- | --- |
 | `outside.asked` | Who was asked: address, name, language, until when. Or why not. With a rule also the group, and for a person who was added later who has added them and in whose place |
-| `outside.sent` | An email, with its subject and its text word for word. The link and the code are not in it |
+| `outside.sent` | An email, with its subject and its text word for word, and with the [design](mail-designs.md) that it had. The link and the code are not in it |
 | `outside.opened` | The page was opened with a code, and when that code was sent |
 | `outside.answered` | At which address, when the page was opened, and what stood on it, word for word. With a rule also yes or no, the group, and the answer or the reason |
 | `outside.ended` | They can answer no more and have not: taken back and by whom, over, closed, not needed, or the email did not arrive |

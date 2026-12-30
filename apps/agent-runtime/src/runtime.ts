@@ -25,6 +25,7 @@ import type { PostgresLedger } from '@nexgile/agent-runtime/ledger'
 import type { PageDesk } from '@nexgile/agent-runtime/knowledge'
 import type { Identities } from '@nexgile/agent-runtime/identity'
 import type { Network } from '@nexgile/agent-runtime/http'
+import type { MailDesigns } from '@nexgile/agent-runtime/mail-designs'
 import type { ModelTests } from '@nexgile/agent-runtime/models'
 import type { BaseSearching, KnowledgeBases, KnownQuestions, Measurements } from '@nexgile/agent-runtime/knowledge-bases'
 import type { KnowledgeFacts } from '@nexgile/agent-runtime/knowledge-facts'
@@ -100,6 +101,8 @@ export interface Runtime {
   readonly newParts: PartsInProgram
   /** The rules of the whole organisation (SAF-1). `areaSettings` has them in its answers already. */
   readonly organizationRules: OrganizationRules
+  /** How the emails of the organisation look (STP-3). */
+  readonly mailDesigns: MailDesigns
   /** With whom in Studio this Runtime is connected, and the keys of releases that people trust on a page (FIN-6). */
   readonly studioTrust: StudioTrust
   readonly store: Store

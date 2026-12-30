@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { loadApp } from '@nexgile/agent-connectors/catalogue'
 import type { BoxLimit, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { HARMFUL } from '@nexgile/agent-runtime/company-checks'
+import { designFile, GREEN, RED } from '@nexgile/agent-runtime/mail-designs/testing'
 import { newRulesKey, rulesFile } from '@nexgile/agent-runtime/organization-rules/testing'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { leaveStudio } from '@nexgile/agent-runtime/studio-link'
@@ -160,6 +161,8 @@ WITH_RUNS.push('scullery', 'larder', 'turnstile', 'belvedere', 'boardwalk', 'mez
 BOOKING_AREAS.push(...WITH_RUNS)
 // and those in which people outside the company are asked (#2070): one for the page behind the link, one for the rules, one with none yet, one with a thousand. The buttons are pressed in `echo`
 const WITH_OUTSIDE = ['envoy', 'embassy', 'consulate', 'legation']
+// the design of these emails (#2171): one for its rules, one for the pages behind the links
+WITH_OUTSIDE.push('letterhead', 'stationery')
 BOOKING_AREAS.push(...WITH_OUTSIDE)
 // and those that call other programs (#2058): one as it is drawn, one with none yet, one with many, one for what goes wrong. The buttons are pressed in `echo`
 const WITH_PROGRAMS = ['beacon', 'buoy', 'lantern', 'foghorn']
@@ -1355,6 +1358,35 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const one = (await program!.runtime.store.inArea(area, (tx) => getOutside(tx, invitation)))!
     const files = one.about === 'question' ? await program!.runtime.store.inArea(area, (tx) => listQuestionFiles(tx, one.aboutId)) : []
     return { state: one.state, link: one.linkNumber, openedAt: one.openedAt, remindedAt: one.remindedAt, files: files.length }
+  },
+  /**
+   * The signed file of a design for emails (STP-3), and every area, because only who administers all of them brings one in. `isHere`: it has come, and with
+   * `area` this area uses it. `more`: what it has besides. `other`: of another organisation.
+   */
+  async design({ name = 'suppliers', number = 1, look = 'green', more = {}, title, isHere = true, fromStudio = false, area, other = false }) {
+    const file = await designFile(rulesKey.signer, name, number, { ...(look === 'green' ? GREEN : RED), ...more }, { ...(title && { title }), ...(other && { organization: { id: 'org-globex', name: 'Globex' } }) })
+    const { mailDesigns } = program!.runtime
+    const by = { kind: 'person' as const, id: (await addPerson(program!, 'Adam Admin')).id }
+    if (isHere) {
+      const result = await mailDesigns.take(area ?? 'finance', file, by)
+      if (result.kind === 'refused') throw new Error(result.message)
+      if (fromStudio) await installation.owner`update mail_designs set by_id = 'studio' where name = ${name}`
+    }
+    if (isHere && area) {
+      const { choice } = await mailDesigns.look(area)
+      const outcome = await mailDesigns.choose(area, { design: name, seen: choice?.setAt ?? null, reason: 'Our colours.', actor: by })
+      if (outcome !== 'done' && outcome !== 'same') throw new Error(outcome)
+    }
+    return { file: Buffer.from(file).toString('base64'), areas: installation.settings().areas.map(({ id }) => id) }
+  },
+  /** No design is here, or not this one any more, as when it was deleted in Studio. */
+  async noDesign({ name = null, choices = name === null }) {
+    await installation.owner`delete from mail_designs where ${name}::text is null or name = ${name}`
+    if (choices) for (const table of ['mail_design_choices', 'mail_fronts']) await installation.owner`delete from ${installation.owner(table)}`
+  },
+  /** What is kept of this design is not what was signed. */
+  async spoilDesign({ name }) {
+    await installation.owner`update mail_designs set file = convert_to('{}', 'UTF8'), digest = ${'0'.repeat(64)} where name = ${name}`
   },
   /** Nobody has decided yet what an email may say. */
   async noKinds({ area }) {

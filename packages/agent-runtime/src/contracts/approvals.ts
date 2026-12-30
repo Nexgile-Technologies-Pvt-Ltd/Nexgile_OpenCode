@@ -32,6 +32,8 @@ export interface AskedMail {
   text: string
   /** Which kinds of values the package lets stand in it. Where the area does not allow one of them, the email says only that something waits. */
   kinds: MailKind[]
+  /** The design of the organization that the package names, by its name (STP-3). */
+  design?: string
 }
 
 /** People outside the company who may answer, without an account (FLW-9). Without `enough`, the answer of one of them is enough. */

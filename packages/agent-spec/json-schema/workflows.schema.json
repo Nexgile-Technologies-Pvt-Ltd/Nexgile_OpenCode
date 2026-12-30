@@ -1891,7 +1891,7 @@
                   "type": "string",
                   "pattern": "^[a-z0-9][a-z0-9-]*$",
                   "maxLength": 64,
-                  "description": "The design of the organization in which people outside get this email and see the page behind it, by its name. Without it, or where an area has none of this name: the one that the area has chosen."
+                  "description": "The design of the organization that this email has, and for people outside the page behind it too, by its name. Without it, or where an area has none of this name: the one that the area has chosen."
                 }
               },
               "required": [

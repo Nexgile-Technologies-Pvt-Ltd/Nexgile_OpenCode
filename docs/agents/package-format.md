@@ -821,7 +821,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `mail.texts.de.fields.<name>.help` |  | text | The sentence below the field, in this language. |
 | `mail.texts.de.fields.<name>.options` |  | by name: text | What the person reads for each choice, by its value. |
 | `mail.allow` |  | list: `amount`, `person`, `text` | Kinds of values that may stand in this email: "amount", "person" for what is personal, "text" for any other text. The area has to allow them too. Days, whole numbers, choices and the number of a thing need no word. |
-| `mail.design` |  | text | The design of the organization in which people outside get this email and see the page behind it, by its name. Without it, or where an area has none of this name: the one that the area has chosen. |
+| `mail.design` |  | text | The design of the organization that this email has, and for people outside the page behind it too, by its name. Without it, or where an area has none of this name: the one that the area has chosen. |
 | `outside` |  | fields | People outside the company who may answer, without an account. They need "mail". |
 | `outside.people` | yes | list: fields | Who is asked. Without "enough", the answer of one of them is enough. |
 | `outside.people[].email` | yes | text | The address, from the case or fixed: "${steps.offer.output.contact}". The area says which domains are possible. |
@@ -1729,7 +1729,7 @@ reason: The rule decides, and the amount is below 500 euros.
 | `mail.texts.de.no` |  | text | The words of the link below the button, for whoever says no: "No, something is wrong". It opens the page too. |
 | `mail.texts.de.page` |  | text | What somebody outside reads on the page, above the answer. Every value may stand here, because a code by email opens the page. Without it: the question of the step, or the text of the email for an approval. |
 | `mail.allow` |  | list: `amount`, `person`, `text` | Kinds of values that may stand in this email: "amount", "person" for what is personal, "text" for any other text. The area has to allow them too. Days, whole numbers, choices and the number of a thing need no word. |
-| `mail.design` |  | text | The design of the organization in which people outside get this email and see the page behind it, by its name. Without it, or where an area has none of this name: the one that the area has chosen. |
+| `mail.design` |  | text | The design of the organization that this email has, and for people outside the page behind it too, by its name. Without it, or where an area has none of this name: the one that the area has chosen. |
 | `outside` |  | fields | People outside the company who may answer, without an account. They need "mail". |
 | `outside.people` | yes | list: fields | Who is asked. Without "enough", the answer of one of them is enough. |
 | `outside.people[].email` | yes | text | The address, from the case or fixed: "${steps.offer.output.contact}". The area says which domains are possible. |

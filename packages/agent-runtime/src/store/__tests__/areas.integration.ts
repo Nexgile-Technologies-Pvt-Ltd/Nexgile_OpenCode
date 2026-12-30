@@ -93,11 +93,17 @@ const OVER_ALL_AREAS: Record<string, string> = {
   wantLargerShare: 'a limit that Studio divides is one for all areas of the Runtime',
   listStudioCosts: 'a unit has one budget for all areas',
   putStudioContentRules: 'as getStudioLink',
+  putStudioMailDesigns: 'as getStudioLink',
   lookAtOrganizationRules: 'the rules of the organisation hold in every area',
   holdOrganizationRules: 'as lookAtOrganizationRules',
   listOrganizationRules: 'as lookAtOrganizationRules',
   addOrganizationRules: 'as lookAtOrganizationRules',
   listRulesForRecord: 'as lookAtOrganizationRules',
+  listMailDesigns: 'the designs of the organisation for emails are there for every area',
+  getMailDesignFile: 'as listMailDesigns',
+  lockMailDesigns: 'as listMailDesigns',
+  putMailDesign: 'as listMailDesigns',
+  deleteMailDesign: 'as listMailDesigns',
   lookAtStudioTrust: 'what administrators of every area changed on the page Studio holds in every area',
   lastTrustChange: 'as lookAtStudioTrust',
   holdStudioTrust: 'as lookAtStudioTrust',
@@ -1963,6 +1969,12 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   deleteOutsideDomain: { call: (tx) => store.deleteOutsideDomain(tx, 'partner.test'), answer: false },
   getOutsideRules: { call: (tx) => store.getOutsideRules(tx), answer: null },
   putOutsideRules: { call: (tx) => store.putOutsideRules(tx, { ...PARTNER, kinds: ['text'] }), answer: undefined },
+  getMailDesignChoice: { call: (tx) => store.getMailDesignChoice(tx), answer: null },
+  putMailDesignChoice: { call: (tx) => store.putMailDesignChoice(tx, { design: 'claims', ...CHOSEN }), answer: undefined },
+  listMailFronts: { call: (tx) => store.listMailFronts(tx), answer: [] },
+  isMailFront: { call: (tx) => store.isMailFront(tx, IN_FRONT), answer: false },
+  addMailFront: { call: (tx) => store.addMailFront(tx, { address: IN_FRONT, ...CHOSEN }), answer: true },
+  deleteMailFront: { call: (tx) => store.deleteMailFront(tx, IN_FRONT), answer: false },
   takeOutsideLinks: { call: (tx) => store.takeOutsideLinks(tx, { ...OLD_KEY, after: '' }), answer: [] },
   putOutsideLink: { call: (tx) => store.putOutsideLink(tx, { id: 'jonas', ...SEALED }), answer: undefined },
   listSameQuestions: { call: (tx) => store.listSameQuestions(tx, 'question'), answer: [] },
@@ -2306,6 +2318,8 @@ const DRAWN = { step: 'letter', requestKey: 'letter' }
 const writtenFile = (id: string, ids: Pick<Ids, 'runId' | 'caseId'>): store.WrittenFile => ({ ...madeFile(id, ids), name: 'letter.docx', givenBy: { kind: 'workflow', id: 'refund' }, step: 'letter', requestKey: 'letter', digest: id.slice(-1).repeat(64), template: 'claim.docx', madeFrom: null, told: null, holds: null, drawn: null })
 const MOST_WRITTEN: store.MostWritten = { files: 9, bytes: 100 }
 const PARTNER = { domain: 'partner.test', reason: 'r', by: PERSON, at }
+const CHOSEN = { reason: 'r', by: PERSON, at }
+const IN_FRONT = 'https://www.partner.test/answer'
 const OUTSIDE_MAIL = 'mail of jonas'
 /** Tests out of cases: a draft, one that waits for a second look, and one on its way. */
 const [CASE_TEST, ASKED_TEST, AGREED_TEST] = ['0190aaaa-0000-7000-8000-00000000000a', '0190aaaa-0000-7000-8000-00000000000b', '0190aaaa-0000-7000-8000-00000000000c'] as const
@@ -2575,6 +2589,8 @@ beforeAll(async () => {
     await store.addOutsideMail(tx, { outsideId: 'jonas', kind: 'asked', linkNumber: 1 }, at)
     await store.putOutsideDomain(tx, { ...PARTNER, packages: ['refunds'] })
     await store.putOutsideRules(tx, { ...PARTNER, kinds: ['amount'] })
+    await store.putMailDesignChoice(tx, { design: 'suppliers', ...CHOSEN })
+    await store.addMailFront(tx, { address: IN_FRONT, ...CHOSEN })
     for (const id of [FILE.coming, FILE.waiting, FILE.ready, FILE.given, FILE.gone]) {
       await store.addFile(tx, givenFile(id), { files: 9, bytes: 100 })
       if (id !== FILE.coming) await store.addFilePart(tx, { id, from: 0, part: { name: 'b'.repeat(64), size: 1 }, until: new Date('2030-01-01') })
@@ -2802,7 +2818,7 @@ describe('no function reaches a row of another area', () => {
       await t.store.inArea('finance', (tx) => call(tx, ids)).catch(() => {})
       expect(await rowsOfSales()).toEqual(before)
       await owner`update areas set event_count = 0, event_digest = null, settings_number = 0, settings_file = null where id = 'finance'`
-      for (const table of ['memory_objections', 'agent_memory_sent', 'agent_memories', 'run_file_parts', 'run_files', 'workbench_parts', 'workbenches', 'computers', 'asked_tests', 'run_questions', 'run_question_costs', 'alert_times', 'alert_secrets', 'alert_rounds', 'run_series', 'schedule_starts', 'event_arrivals', 'event_messages', 'event_secrets', 'legal_holds', 'agent_memory_deletions', 'model_levels', 'model_states', 'model_tests', 'outside_domains', 'outside_rules', 'area_setting_proposals', 'area_settings', 'knowledge_from_runs', 'knowledge_bases', 'search_shelves', 'files', 'chat_agents', 'run_views', 'run_looks', 'run_tags', 'run_uses', 'model_calls', 'run_facts', 'run_facts_left', 'file_links', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'proof_days', 'budget_areas', 'usage_days', 'usage_lines', 'usage_runs', 'usage_gone', 'usage_areas', 'budget_days', 'budget_runs', 'budget_extras', 'budget_marks', 'quality_agents', 'quality_scores', 'quality_runs', 'quality_day_scores', 'quality_days', 'quality_costs', 'quality_lots', 'quality_round_scores', 'quality_round_works', 'quality_round_judges', 'quality_rounds', 'quality_round_costs', 'quality_piece_scores', 'quality_pieces', 'quality_kind_day_scores', 'quality_kind_days', 'quality_kind_costs', 'run_marks', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'package_uses', 'run_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+      for (const table of ['memory_objections', 'agent_memory_sent', 'agent_memories', 'run_file_parts', 'run_files', 'workbench_parts', 'workbenches', 'computers', 'asked_tests', 'run_questions', 'run_question_costs', 'alert_times', 'alert_secrets', 'alert_rounds', 'run_series', 'schedule_starts', 'event_arrivals', 'event_messages', 'event_secrets', 'legal_holds', 'agent_memory_deletions', 'model_levels', 'model_states', 'model_tests', 'outside_domains', 'outside_rules', 'mail_design_choices', 'mail_fronts', 'area_setting_proposals', 'area_settings', 'knowledge_from_runs', 'knowledge_bases', 'search_shelves', 'files', 'chat_agents', 'run_views', 'run_looks', 'run_tags', 'run_uses', 'model_calls', 'run_facts', 'run_facts_left', 'file_links', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'proof_days', 'budget_areas', 'usage_days', 'usage_lines', 'usage_runs', 'usage_gone', 'usage_areas', 'budget_days', 'budget_runs', 'budget_extras', 'budget_marks', 'quality_agents', 'quality_scores', 'quality_runs', 'quality_day_scores', 'quality_days', 'quality_costs', 'quality_lots', 'quality_round_scores', 'quality_round_works', 'quality_round_judges', 'quality_rounds', 'quality_round_costs', 'quality_piece_scores', 'quality_pieces', 'quality_kind_day_scores', 'quality_kind_days', 'quality_kind_costs', 'run_marks', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'package_uses', 'run_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
 
@@ -3044,6 +3060,7 @@ describe('no function reaches a row of another area', () => {
       expect((await Promise.all(outside)).map((list) => list.length)).toEqual([1, 1, 1, 1, 1])
       expect([await store.packageBehind(tx, ids.runId), await store.isOfArea(tx, 'SAM@example.com', []), await store.isOfArea(tx, 'lee@example.com', []), await store.isOfArea(tx, 'lee@example.com', [GONE])]).toEqual(['refunds', true, false, true])
       expect([(await store.getOutsideDomain(tx, 'partner.test'))?.packages, (await store.getOutsideRules(tx))?.kinds]).toEqual([['refunds'], ['amount']])
+      expect([(await store.getMailDesignChoice(tx))?.design, (await store.listMailFronts(tx)).map(({ address }) => address), await store.isMailFront(tx, IN_FRONT)]).toEqual(['suppliers', [IN_FRONT], true])
       const ofPrograms = [store.listWebhooks(tx, at), store.listWebhooksThatHear(tx), store.listWebhookSecrets(tx, HOOK.id, at), store.takeWebhookSecrets(tx, { ...OLD_KEY, after: null }), store.listRunWebhooks(tx, [ids.runId]), store.listWebhookCalls(tx, { runId: ids.runId })]
       expect((await Promise.all(ofPrograms)).map((list) => list.length)).toEqual([2, 1, 1, 2, 1, 2])
       expect([(await store.listRunNews(tx, { after: 0, limit: 10, filter: { withTries: true } })).news.length, (await store.listRunsWithNews(tx, 0, 10)).runs, (await store.listRunsOfNews(tx, [ids.runId])).length, (await store.getNewsState(tx))?.last]).toEqual([1, [ids.runId], 1, 1])

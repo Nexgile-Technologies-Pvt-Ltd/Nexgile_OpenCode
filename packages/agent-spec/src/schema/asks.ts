@@ -61,7 +61,7 @@ const mailWith = <Words extends z.ZodType>(one: Words) =>
       .refine((kinds) => new Set(kinds).size === kinds.length, { error: 'A kind stands here twice.' })
       .describe('Kinds of values that may stand in this email: "amount", "person" for what is personal, "text" for any other text. The area has to allow them too. Days, whole numbers, choices and the number of a thing need no word.')
       .optional(),
-    design: IdSchema.describe('The design of the organization in which people outside get this email and see the page behind it, by its name. Without it, or where an area has none of this name: the one that the area has chosen.').optional(),
+    design: IdSchema.describe('The design of the organization that this email has, and for people outside the page behind it too, by its name. Without it, or where an area has none of this name: the one that the area has chosen.').optional(),
   })
 export const ApprovalMailSchema = mailWith(ApprovalWordsSchema).describe('The email that says it waits, in your own words. Without it, the email says only that something waits, and where.')
 export const QuestionMailSchema = mailWith(QuestionWordsSchema).describe('The email that says it waits, in your own words. Without it, the email says only that something waits, and where.')

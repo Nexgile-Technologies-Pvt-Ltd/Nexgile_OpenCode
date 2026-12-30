@@ -543,9 +543,9 @@ The page **For programs** (`areas/<area>/programs`) is there when the area has t
 
 ## People outside
 
-The page **People outside** (`areas/<area>/outside`) is there when the area has the part [`flows`](outside-answers.md). Administrators, operators and auditors see at which domains people without an account may be asked, by which packages, who allowed it, when and why, and which kinds of values an email may say. Administrators change both, each time with a reason. More than ten domains have a search. What is asked at the moment stands with its question or its approval in the [Inbox](#inbox).
+The page **People outside** (`areas/<area>/outside`) is there when the area has the part [`flows`](outside-answers.md). Administrators, operators and auditors see at which domains people without an account may be asked, by which packages, who allowed it, when and why, and which kinds of values an email may say. Administrators change both, each time with a reason. More than ten domains have a search. The block **Design of emails** shows the [designs](mail-designs.md) of the organisation: which one the area uses, how an email looks in it, and which pages of the organisation may stand in front of ours. What is asked at the moment stands with its question or its approval in the [Inbox](#inbox).
 
-The page behind the link of an email (`answer/<area>`) is for whoever is asked. It belongs to the Console and has nothing of it: no menu, no sign-in, and no way to another page.
+The page behind the link of an email (`answer/<area>`) is for whoever is asked. It belongs to the Console and has nothing of it: no menu, no sign-in, and no way to another page. It has the design of the email.
 
 ## Alerts
 

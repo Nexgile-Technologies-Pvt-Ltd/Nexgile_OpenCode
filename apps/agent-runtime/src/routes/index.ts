@@ -52,6 +52,7 @@ import { modelConnectionRoutes } from './model-connections.ts'
 import { modelRoutes } from './models.ts'
 import { newPartRoutes } from './new-parts.ts'
 import { myConnectionRoutes } from './my-connections.ts'
+import { mailDesignRoutes } from './mail-designs.ts'
 import { outsideRoutes } from './outside.ts'
 import { pageRoutes } from './pages.ts'
 import { peopleRoutes } from './people.ts'
@@ -180,6 +181,7 @@ export const ROUTES: readonly Route[] = [
   ...decisionRoutes,
   ...inboxRoutes,
   ...outsideRoutes,
+  ...mailDesignRoutes,
   ...programRoutes,
   ...libraryRoutes,
   ...telemetryRoutes,

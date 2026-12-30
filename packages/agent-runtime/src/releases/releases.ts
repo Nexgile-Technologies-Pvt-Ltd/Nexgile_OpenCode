@@ -20,7 +20,7 @@ import { asIfActive, consequencesFor, needsOf, type OtherNeed, type ToChooseFrom
 import { EMBEDDING_ROLE, labelsInWords, type LevelsQuestion, type ModelChoice, reportValuesOf, type ReserveQuestion } from '../models/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, deleteShelfOf, findActiveDigest, findRelease, findReleaseByDigest, getActiveRelease, getOutsideRules, getBase, getRelease, hasTrouble, isAway, lastTrustChange, listActiveReleases, listConnections, listIdentities, listOutsideDomains, listReleases,
+  activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, deleteShelfOf, findActiveDigest, findRelease, findReleaseByDigest, getActiveRelease, getOutsideRules, getBase, getRelease, hasTrouble, isAway, lastTrustChange, listActiveReleases, listConnections, listIdentities, listMailDesigns, listOutsideDomains, listReleases,
   listPackageUses, listReleasesInUse, listReleasesToUse, lockReleases, type PackageUse, type ReleaseInUse, lockStops, type NewRelease, releaseForNewRun, type ReleaseRow, setReleaseState, settleTroubles, sha256, signReleaseAgain, wasReleaseActive, whyRetired, writePackageUses,
 } from '../store/index.ts'
 import { type LevelsAnswer, type LevelsHere, type ModelHere, type ModelInTests, modelsInTests, type OtherModel, otherModels, readReport, type ReportPart, type TestReportFile, withDecisions } from '@nexgile/agent-spec/test-report'
@@ -924,11 +924,12 @@ export class StoredReleases implements Releases {
   private async asksOf(tx: AreaTx, pkg: AgentPackage): Promise<Missing['asks']> {
     const wants = asksOf(pkg)
     if (wants === null) return null
-    if (!this.options.features?.(tx.area).includes('flows')) return { isOff: true, kinds: [], domains: [], hasNoDomain: false }
+    if (!this.options.features?.(tx.area).includes('flows')) return { isOff: true, kinds: [], domains: [], hasNoDomain: false, designs: [] }
     const allowed = (await listOutsideDomains(tx)).filter(({ packages }) => packages === null || packages.includes(pkg.manifest.name)).map(({ domain }) => domain)
     const kinds = (await getOutsideRules(tx))?.kinds ?? []
-    const lacks = { isOff: false, kinds: wants.kinds.filter((kind) => !kinds.includes(kind)), domains: wants.domains.filter((domain) => !allowed.includes(domain)), hasNoDomain: wants.asksOutside && allowed.length === 0 }
-    return lacks.kinds.length + lacks.domains.length > 0 || lacks.hasNoDomain ? lacks : null
+    const here = wants.designs.length === 0 ? [] : (await listMailDesigns(tx)).map(({ name }) => name)
+    const lacks = { isOff: false, designs: wants.designs.filter((name) => !here.includes(name)), kinds: wants.kinds.filter((kind) => !kinds.includes(kind)), domains: wants.domains.filter((domain) => !allowed.includes(domain)), hasNoDomain: wants.asksOutside && allowed.length === 0 }
+    return lacks.kinds.length + lacks.domains.length + lacks.designs.length > 0 || lacks.hasNoDomain ? lacks : null
   }
 }
 

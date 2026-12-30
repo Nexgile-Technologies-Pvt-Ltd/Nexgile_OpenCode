@@ -6464,6 +6464,7 @@ export interface ApiRoutes {
         kinds: Array<"amount" | "person" | "text">
         domains: Array<string>
         hasNoDomain: boolean
+        designs: Array<string>
       } | null
       missingBases?: Array<{
         base: string
@@ -6565,6 +6566,7 @@ export interface ApiRoutes {
         kinds: Array<"amount" | "person" | "text">
         domains: Array<string>
         hasNoDomain: boolean
+        designs: Array<string>
       } | null
       missingBases?: Array<{
         base: string
@@ -6746,6 +6748,7 @@ export interface ApiRoutes {
         kinds: Array<"amount" | "person" | "text">
         domains: Array<string>
         hasNoDomain: boolean
+        designs: Array<string>
       } | null
       missingAccounts?: Array<{
         connection: string
@@ -8770,6 +8773,7 @@ export interface ApiRoutes {
         kinds: Array<"amount" | "person" | "text">
         domains: Array<string>
         hasNoDomain: boolean
+        designs: Array<string>
       } | null
       missingBases?: Array<{
         base: string
@@ -25035,6 +25039,21 @@ export interface ApiRoutes {
         timeZone: string
       }
       until: string | null
+      design: {
+        colours: {
+          header: string
+          headerWords: string
+          button: string
+          buttonWords: string
+        }
+        logo: {
+          address: string
+          alt: string
+          width: number
+        } | null
+        header: string
+        footer: string
+      } | null
       address: string | null
       isOpen: boolean
     }
@@ -25089,6 +25108,21 @@ export interface ApiRoutes {
         timeZone: string
       }
       until: string | null
+      design: {
+        colours: {
+          header: string
+          headerWords: string
+          button: string
+          buttonWords: string
+        }
+        logo: {
+          address: string
+          alt: string
+          width: number
+        } | null
+        header: string
+        footer: string
+      } | null
       about: "approval" | "question"
       name: string | null
       from: string
@@ -25176,6 +25210,21 @@ export interface ApiRoutes {
           timeZone: string
         }
         until: string | null
+        design: {
+          colours: {
+            header: string
+            headerWords: string
+            button: string
+            buttonWords: string
+          }
+          logo: {
+            address: string
+            alt: string
+            width: number
+          } | null
+          header: string
+          footer: string
+        } | null
         about: "approval" | "question"
         name: string | null
         from: string
@@ -25469,6 +25518,325 @@ export interface ApiRoutes {
       outcome: "done" | "late"
       people: number
     }
+  }
+  /** The designs of the organisation for emails, which one this area has chosen, and which pages of the organisation may stand in front of the page for answers. */
+  'mail_designs.get': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      designs: Array<{
+        name: string
+        title: string
+        number: number
+        takenAt: string
+        through: {
+          kind: "studio" | "person"
+          name: string | null
+        }
+        look: {
+          colours: {
+            header: string
+            button: string
+          }
+          hasLogo: boolean
+          isOwnHtml: boolean
+          front: string | null
+        } | null
+        notUsed: "not_design" | "unknown_key" | "key_revoked" | "key_expired" | "bad_signature" | "format_too_new" | "not_clean" | "other_organization" | "other" | null
+      }>
+      choice: {
+        design: string | null
+        reason: string
+        setBy: string
+        setAt: string
+      } | null
+      fronts: Array<{
+        address: string
+        reason: string
+        addedBy: string
+        addedAt: string
+      }>
+      sends: boolean
+      studio: {
+        organization: string
+      } | null
+      mayBring: boolean
+    }
+  }
+  /** Which design the emails of this area and the page behind their button have from now on. `design: null`: none. A package that names another design of the organisation has that one. `seen`: `choice.setAt` of what the person has before them. */
+  'mail_designs.choose': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      design: string | null
+      seen: string | null
+      reason: string
+    }
+    answer: {
+      outcome: "done" | "same" | "changed" | "gone"
+      designs: {
+        designs: Array<{
+          name: string
+          title: string
+          number: number
+          takenAt: string
+          through: {
+            kind: "studio" | "person"
+            name: string | null
+          }
+          look: {
+            colours: {
+              header: string
+              button: string
+            }
+            hasLogo: boolean
+            isOwnHtml: boolean
+            front: string | null
+          } | null
+          notUsed: "not_design" | "unknown_key" | "key_revoked" | "key_expired" | "bad_signature" | "format_too_new" | "not_clean" | "other_organization" | "other" | null
+        }>
+        choice: {
+          design: string | null
+          reason: string
+          setBy: string
+          setAt: string
+        } | null
+        fronts: Array<{
+          address: string
+          reason: string
+          addedBy: string
+          addedAt: string
+        }>
+        sends: boolean
+        studio: {
+          organization: string
+        } | null
+        mayBring: boolean
+      }
+    }
+  }
+  /** Allows that this page of the organisation stands in front of the page for answers, where a design names it. The link behind it and the code stay as they are. */
+  'mail_designs.allow_front': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      address: string
+      reason: string
+    }
+    answer: {
+      outcome: "done" | "same" | "changed" | "gone"
+      designs: {
+        designs: Array<{
+          name: string
+          title: string
+          number: number
+          takenAt: string
+          through: {
+            kind: "studio" | "person"
+            name: string | null
+          }
+          look: {
+            colours: {
+              header: string
+              button: string
+            }
+            hasLogo: boolean
+            isOwnHtml: boolean
+            front: string | null
+          } | null
+          notUsed: "not_design" | "unknown_key" | "key_revoked" | "key_expired" | "bad_signature" | "format_too_new" | "not_clean" | "other_organization" | "other" | null
+        }>
+        choice: {
+          design: string | null
+          reason: string
+          setBy: string
+          setAt: string
+        } | null
+        fronts: Array<{
+          address: string
+          reason: string
+          addedBy: string
+          addedAt: string
+        }>
+        sends: boolean
+        studio: {
+          organization: string
+        } | null
+        mayBring: boolean
+      }
+    }
+  }
+  /** This page stands in front of ours no more. From the next email on the button leads to our page at once. */
+  'mail_designs.forbid_front': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      address: string
+      reason: string
+    }
+    answer: {
+      outcome: "done" | "same" | "changed" | "gone"
+      designs: {
+        designs: Array<{
+          name: string
+          title: string
+          number: number
+          takenAt: string
+          through: {
+            kind: "studio" | "person"
+            name: string | null
+          }
+          look: {
+            colours: {
+              header: string
+              button: string
+            }
+            hasLogo: boolean
+            isOwnHtml: boolean
+            front: string | null
+          } | null
+          notUsed: "not_design" | "unknown_key" | "key_revoked" | "key_expired" | "bad_signature" | "format_too_new" | "not_clean" | "other_organization" | "other" | null
+        }>
+        choice: {
+          design: string | null
+          reason: string
+          setBy: string
+          setAt: string
+        } | null
+        fronts: Array<{
+          address: string
+          reason: string
+          addedBy: string
+          addedAt: string
+        }>
+        sends: boolean
+        studio: {
+          organization: string
+        } | null
+        mayBring: boolean
+      }
+    }
+  }
+  /** Takes a version of a design from its signed file, for every area of this Runtime: only for an administrator of all of them. Its signature has to be of a key that is trusted here. `error.reason` says why one is refused: not_design, unknown_key, key_revoked, key_expired, bad_signature, format_too_new, not_clean, other_organization or older_number. No email has it before an area chooses it or a package names it. */
+  'mail_designs.take': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: Blob
+    answer: {
+      designs: Array<{
+        name: string
+        title: string
+        number: number
+        takenAt: string
+        through: {
+          kind: "studio" | "person"
+          name: string | null
+        }
+        look: {
+          colours: {
+            header: string
+            button: string
+          }
+          hasLogo: boolean
+          isOwnHtml: boolean
+          front: string | null
+        } | null
+        notUsed: "not_design" | "unknown_key" | "key_revoked" | "key_expired" | "bad_signature" | "format_too_new" | "not_clean" | "other_organization" | "other" | null
+      }>
+      choice: {
+        design: string | null
+        reason: string
+        setBy: string
+        setAt: string
+      } | null
+      fronts: Array<{
+        address: string
+        reason: string
+        addedBy: string
+        addedAt: string
+      }>
+      sends: boolean
+      studio: {
+        organization: string
+      } | null
+      mayBring: boolean
+    }
+  }
+  /** Takes a design away that somebody has brought as a file: only for an administrator of every area. Emails that wanted it look as they do without one. One of Studio goes when it is deleted there (`of_studio`). */
+  'mail_designs.remove': {
+    params: {
+      area: string
+      design: string
+    }
+    query: undefined
+    body: {
+      reason: string
+    }
+    answer: {
+      outcome: "done" | "same" | "changed" | "gone"
+      designs: {
+        designs: Array<{
+          name: string
+          title: string
+          number: number
+          takenAt: string
+          through: {
+            kind: "studio" | "person"
+            name: string | null
+          }
+          look: {
+            colours: {
+              header: string
+              button: string
+            }
+            hasLogo: boolean
+            isOwnHtml: boolean
+            front: string | null
+          } | null
+          notUsed: "not_design" | "unknown_key" | "key_revoked" | "key_expired" | "bad_signature" | "format_too_new" | "not_clean" | "other_organization" | "other" | null
+        }>
+        choice: {
+          design: string | null
+          reason: string
+          setBy: string
+          setAt: string
+        } | null
+        fronts: Array<{
+          address: string
+          reason: string
+          addedBy: string
+          addedAt: string
+        }>
+        sends: boolean
+        studio: {
+          organization: string
+        } | null
+        mayBring: boolean
+      }
+    }
+  }
+  /** An email with made-up words in this design, as a browser shows it. The page is closed: it has no program, no origin of its own and no network, and its links lead nowhere. Only a frame gets it so; whoever opens the address by itself gets a file. */
+  'mail_designs.shown': {
+    params: {
+      area: string
+      design: string
+    }
+    query: {
+      language?: "en" | "de"
+    }
+    body: undefined
+    answer: unknown
   }
   /** The addresses that the Runtime calls when a run waits for a person or is over, the hosts at which the start of a run may name one, and how the last call to each went. */
   'webhooks.list': {
@@ -26392,6 +26760,13 @@ outside_people.renew POST ~/outside/people/{invitation}/renew *
 outside_people.take_back POST ~/outside/people/{invitation}/take-back *
 outside_people.add POST ~/outside/asked/{about}/{id}/people *
 outside_people.remind POST ~/outside/asked/{about}/{id}/remind *
+mail_designs.get GET ~/mail-designs administrator,operator,builder,auditor
+mail_designs.choose PUT ~/mail-designs/choice administrator
+mail_designs.allow_front PUT ~/mail-designs/fronts administrator
+mail_designs.forbid_front POST ~/mail-designs/fronts/forbid administrator
+mail_designs.take POST ~/mail-designs/versions administrator application/json
+mail_designs.remove POST ~/mail-designs/{design}/remove administrator
+mail_designs.shown GET ~/mail-designs/{design}/shown administrator,operator,builder,auditor
 webhooks.list GET ~/webhooks administrator,operator,auditor
 webhooks.add POST ~/webhooks administrator
 webhooks.allow_host POST ~/webhooks/hosts administrator

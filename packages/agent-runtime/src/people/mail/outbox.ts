@@ -12,12 +12,14 @@ import {
 } from '../../store/index.ts'
 import { needOf } from '../../knowledge/holds.ts'
 import { dayOf } from '../../ledger/index.ts'
+import type { DesignInUse } from '../../mail-designs/index.ts'
 import { askedOf, askedOfQuestion, votesOf } from '../change.ts'
 import { OPERATOR_ROLE, type PeopleDeps } from '../deps.ts'
 import { allowsInMail } from '../outside/invite.ts'
 import { mayDecide, namesOf } from '../who.ts'
+import { inDesign } from './in-design.ts'
 import { MailRefused, type Mailer } from './mailer.ts'
-import { mailText, MOST_LINES, type Line } from './texts.ts'
+import { mailText, MOST_LINES, type Line, wordsOfMail } from './texts.ts'
 
 const MINUTE = 60_000
 /** After an email, the next one to the same person waits as long. */
@@ -117,9 +119,11 @@ export async function sendNext(deps: PeopleDeps, areaId: string, options: Outbox
   if (typeof taken === 'string') return taken
 
   const ids = taken.notices.map(({ id }) => id)
-  const { subject, text } = mailText({ area: taken.area, lines: await withOwnWords(deps, areaId, taken.lines), hasMore: taken.hasMore, inbox: inboxLink(options.address, areaId) })
+  const { lines, design } = await withOwnWords(deps, areaId, taken.lines)
+  const inMail = { area: taken.area, lines, hasMore: taken.hasMore, inbox: inboxLink(options.address, areaId) }
+  const { subject, text } = mailText(inMail)
   try {
-    await options.mailer.send({ id: ids[0]!, to: taken.person.email!, subject, text })
+    await options.mailer.send({ id: ids[0]!, to: taken.person.email!, subject, text, ...inDesign(design, wordsOfMail(inMail), text, ids[0]!) })
   } catch (error) {
     const isRefused = error instanceof MailRefused
     const tries = Math.max(...taken.notices.map(notice => notice.tries))
@@ -143,18 +147,22 @@ export async function sendNext(deps: PeopleDeps, areaId: string, options: Outbox
 
 const WAITS: ReadonlySet<NoticeKind> = new Set(['asked', 'remind', 'stand_in'])
 
-/** The words of a package stand in an email only when the area allows every kind of value that they hold (docs/agents/outside-answers.md). */
-async function withOwnWords(deps: PeopleDeps, areaId: string, lines: readonly LineOf[]): Promise<Line[]> {
-  if (!deps.outside?.isOn(areaId)) return [...lines]
+/**
+ * The words of a package stand in an email only when the area allows every kind of value that they hold (docs/agents/outside-answers.md). `design`: the one that
+ * the package of the only line names, or the one of the area.
+ */
+async function withOwnWords(deps: PeopleDeps, areaId: string, lines: readonly LineOf[]): Promise<{ lines: Line[]; design: DesignInUse | null }> {
+  const { outside } = deps
+  if (!outside?.isOn(areaId)) return { lines: [...lines], design: null }
   const mails = await Promise.all(lines.map(async ({ kind, request }) => (request && WAITS.has(kind) ? ((await deps.store.load(areaId, request)) as unknown as Pick<ApprovalRequest, 'mail'>).mail : undefined)))
-  if (mails.every((mail) => mail === undefined)) return [...lines]
+  if (!outside.designs && mails.every((mail) => mail === undefined)) return { lines: [...lines], design: null }
   return await deps.store.inArea(areaId, async (tx) => {
     const own: Line[] = []
     for (const [index, line] of lines.entries()) {
       const mail = mails[index]
       own.push(mail && (await allowsInMail(deps, tx, mail.kinds)) ? { ...line, own: { subject: mail.subject, text: mail.text } } : line)
     }
-    return own
+    return { lines: own, design: (await outside.designs?.in(tx, (lines.length === 1 ? mails[0]?.design : undefined) ?? null)) ?? null }
   }, 'notices.words')
 }
 

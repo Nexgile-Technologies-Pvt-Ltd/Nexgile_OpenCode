@@ -81,6 +81,8 @@ const Missing = {
     domains: z.array(z.string()),
     /** It asks people outside, and the area names no domain yet. */
     hasNoDomain: z.boolean(),
+    /** Designs of the organisation that it names and that are not here: its emails have the one that the area has chosen. */
+    designs: z.array(z.string()),
   }).nullable(),
   /**
    * Knowledge bases of the area in which the package searches and that it cannot use as it needs. `not_there`: nobody has made it. `not_open`:

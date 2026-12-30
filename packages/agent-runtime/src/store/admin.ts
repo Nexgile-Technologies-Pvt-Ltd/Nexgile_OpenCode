@@ -3,6 +3,7 @@
  * each of them: a new one is added there by hand, with its reason.
  */
 import type { Json, JsonObject } from '../contracts/json.ts'
+import type { StudioLinkMailDesign } from '@nexgile/agent-spec/studio-link'
 import { type Talk, talkColumns, type TalkRow, toTalk } from './a2a-talks.ts'
 import { toArea, type AreaRow } from './areas.ts'
 import { appendTo } from './area-events.ts'
@@ -529,18 +530,25 @@ export interface StudioLinkRow {
   rulesDigest: string | null
   /** The newest version of the organisation's content rules of which Studio has told, whether or not it holds here (SAF-1). */
   contentRules: { number: number; digest: string } | null
+  /** The designs of emails of which Studio has told (STP-3), and the digest of that list. Null: it has told of none yet. */
+  mailDesigns: { digest: string; designs: StudioLinkMailDesign[] } | null
   /** Whether Studio has said with which keys the organisation signs. The list of releases that was kept before that is asked for once more. */
   hasSigningKeys: boolean
 }
 
 export async function getStudioLink(tx: AdminTx): Promise<StudioLinkRow | null> {
   const row = one(
-    await sqlOf(tx)<Omit<StudioLinkRow, 'contentRules'> & { contentRules: string | null }>`
+    await sqlOf(tx)<Omit<StudioLinkRow, 'contentRules' | 'mailDesigns'> & { contentRules: string | null; mailDesigns: string | null; mailDesignsDigest: string | null }>`
       select runtime_id as "runtimeId", name, organization, public_key as "publicKey", private_key as "privateKey", key_id as "keyId", paired_by as "pairedBy", paired_at as "pairedAt",
         heard_at as "heardAt", refused, refused_at as "refusedAt", clock_behind_ms::float8 as "clockBehindMs", releases_digest as "releasesDigest", rules_digest as "rulesDigest",
-        content_rules::text as "contentRules", signing_keys is not null as "hasSigningKeys" from studio_link`,
+        content_rules::text as "contentRules", mail_designs::text as "mailDesigns", mail_designs_digest as "mailDesignsDigest", signing_keys is not null as "hasSigningKeys" from studio_link`,
   )
-  return row && { ...row, privateKey: new Uint8Array(row.privateKey), contentRules: row.contentRules === null ? null : (JSON.parse(row.contentRules) as StudioLinkRow['contentRules']) }
+  if (!row) return null
+  const { mailDesignsDigest: digest, mailDesigns: designs, ...link } = row
+  return {
+    ...link, privateKey: new Uint8Array(row.privateKey), contentRules: row.contentRules === null ? null : (JSON.parse(row.contentRules) as StudioLinkRow['contentRules']),
+    mailDesigns: digest === null || designs === null ? null : { digest, designs: JSON.parse(designs) as StudioLinkMailDesign[] },
+  }
 }
 
 /** Keeps the key of a new pairing. False: there is one already, and somebody has to leave it first. Studio gets the numbers of every day again. */
@@ -596,6 +604,11 @@ export async function putStudioReleases(tx: AdminTx, publicKey: string, list: { 
 /** Studio has told of a newer version of the content rules of the organisation. */
 export async function putStudioContentRules(tx: AdminTx, publicKey: string, rules: NonNullable<StudioLinkRow['contentRules']>): Promise<void> {
   await sqlOf(tx)`update studio_link set content_rules = ${JSON.stringify({ number: rules.number, digest: rules.digest })}::text::jsonb where public_key = ${publicKey}`
+}
+
+/** The designs of which Studio has told, for the connection with this key. */
+export async function putStudioMailDesigns(tx: AdminTx, publicKey: string, { digest, designs }: { digest: string; designs: readonly StudioLinkMailDesign[] }): Promise<void> {
+  await sqlOf(tx)`update studio_link set mail_designs = ${JSON.stringify(designs)}::text::jsonb, mail_designs_digest = ${digest} where public_key = ${publicKey}`
 }
 
 export async function getStudioReleases(tx: AdminTx): Promise<{ digest: string; releases: Json; keys: Json } | null> {

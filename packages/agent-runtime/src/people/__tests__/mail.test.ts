@@ -179,6 +179,30 @@ test('a mailer that writes files, for a machine without a mail server', async ()
   }
 })
 
+test('two programs write the same mail with its design at once: whoever reads the folder sees the whole of it each time', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'nexgile-mail-'))
+  try {
+    // large enough that a file is not written in one go
+    const mail = { id: 'one', to: 'mia@acme.test', subject: 'Hello', text: 'x'.repeat(1_000_000), html: 'y'.repeat(1_000_000), pictures: [] }
+    const senders = Promise.all([fileMailer(folder), fileMailer(folder)].map(async (mailer) => {
+      for (let times = 0; times < 20; times++) await mailer.send(mail)
+    }))
+    let isOver = false
+    void senders.finally(() => (isOver = true))
+    const sizes = new Set<number>()
+    while (!isOver) {
+      const text = await readFile(join(folder, 'one.txt'), 'utf8').catch(() => null)
+      if (text !== null) sizes.add(text.length)
+      await Bun.sleep(1)
+    }
+    await senders
+    expect([...sizes]).toEqual([`To: mia@acme.test\nSubject: Hello\n\n`.length + 1_000_000])
+    expect((await readdir(folder)).toSorted()).toEqual(['one.html', 'one.txt'])
+  } finally {
+    await rm(folder, { recursive: true })
+  }
+})
+
 describe('a mail server', () => {
   let server: TestMailServer
   beforeAll(async () => {

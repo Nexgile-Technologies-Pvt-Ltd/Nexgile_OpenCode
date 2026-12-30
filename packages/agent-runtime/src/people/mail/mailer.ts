@@ -16,6 +16,8 @@ export interface Mail {
   html?: string
   /** What goes along with it, such as a report. */
   files?: ReadonlyArray<{ name: string; type: string; bytes: Uint8Array }>
+  /** What the HTML shows, inside the mail: `<img src="cid:…">`. A mail never loads anything from anywhere. */
+  pictures?: ReadonlyArray<{ cid: string; name: string; type: string; /** In Base64. */ data: string }>
 }
 
 export interface Mailer {
@@ -119,7 +121,10 @@ export function smtpMailer(options: SmtpOptions): Mailer {
           subject: mail.subject,
           text: mail.text,
           ...(mail.html !== undefined && { html: mail.html }),
-          ...(mail.files && { attachments: mail.files.map(({ name, type, bytes }) => ({ filename: name, contentType: type, content: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength) })) }),
+          ...((mail.pictures ?? mail.files) && { attachments: [
+            ...(mail.pictures ?? []).map(({ cid, name, type, data }) => ({ cid, filename: name, contentType: type, content: data, encoding: 'base64', contentDisposition: 'inline' as const })),
+            ...(mail.files ?? []).map(({ name, type, bytes }) => ({ filename: name, contentType: type, content: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength) })),
+          ] }),
           messageId: `<${mail.id}@${domain}>`,
           // no mail program answers it with "I am on holiday"
           headers: { 'Auto-Submitted': 'auto-generated', 'X-Auto-Response-Suppress': 'All' },
@@ -145,16 +150,24 @@ export function smtpMailer(options: SmtpOptions): Mailer {
   }
 }
 
-/** For a developer's machine: each mail becomes a file in `folder`, and what goes along with it one beside it, `<id>-<name>`. */
+/** The page of a mail as a browser shows it from a folder: its pictures stand in it. */
+const alone = ({ html = '', pictures = [] }: Mail): string => pictures.reduce((page, { cid, type, data }) => page.replaceAll(`cid:${cid}`, `data:${type};base64,${data}`), html)
+
+/** Whoever reads the folder never sees half of a mail, also when two programs send the same one at once. */
+async function writeWhole(file: string, is: string | Uint8Array): Promise<void> {
+  const part = `${file}.${crypto.randomUUID()}.part`
+  await writeFile(part, is)
+  await rename(part, file)
+}
+
+/** For a developer's machine: each mail becomes a file in `folder`. Beside it stand its page when it has a design, and what goes along with it as `<id>-<name>`. */
 export function fileMailer(folder: string): Mailer {
   return {
     async send(mail) {
       await mkdir(folder, { recursive: true })
-      const file = join(folder, `${mail.id}.txt`)
-      for (const { name, bytes } of mail.files ?? []) await writeFile(join(folder, `${mail.id}-${basename(name)}`), bytes)
-      // whoever reads the folder never sees half of a mail
-      await writeFile(`${file}.part`, `To: ${mail.to}\nSubject: ${mail.subject}\n\n${mail.text}`)
-      await rename(`${file}.part`, file)
+      for (const { name, bytes } of mail.files ?? []) await writeWhole(join(folder, `${mail.id}-${basename(name)}`), bytes)
+      if (mail.pictures) await writeWhole(join(folder, `${mail.id}.html`), alone(mail))
+      await writeWhole(join(folder, `${mail.id}.txt`), `To: ${mail.to}\nSubject: ${mail.subject}\n\n${mail.text}`)
     },
     async check() {
       await mkdir(folder, { recursive: true }).catch((error: NodeJS.ErrnoException) => {

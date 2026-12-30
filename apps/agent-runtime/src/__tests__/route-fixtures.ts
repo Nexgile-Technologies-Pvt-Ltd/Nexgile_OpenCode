@@ -1157,6 +1157,15 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'outside_rules.allow_domain': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: `/api/v1/areas/finance/outside/domains/${crypto.randomUUID()}.test`, body: { packages: null, seen: null, reason: 'Customers answer.' } }) },
   'outside_rules.forbid_domain': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/outside/domains/other.test/forbid', body: { reason: 'No customers there any more.' } }) },
   'outside_rules.allow_kinds': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/outside/kinds', body: { kinds: ['amount'], seen: null, reason: 'They know the price.' } }) },
+  'mail_designs.get': { who: ['administrator', 'operator', 'builder', 'auditor'], status: 200, request: at('/api/v1/areas/finance/mail-designs') },
+  'mail_designs.choose': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/mail-designs/choice', body: { design: null, seen: null, reason: 'Our own look.' } }) },
+  'mail_designs.allow_front': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/mail-designs/fronts', body: { address: `https://www.northwind.test/${crypto.randomUUID()}`, reason: 'Our page.' } }) },
+  'mail_designs.forbid_front': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/mail-designs/fronts/forbid', body: { address: 'https://www.northwind.test/other', reason: 'It is gone.' } }) },
+  // these two need the role in every area of the program
+  'mail_designs.take': { who: ['administrator'], keys: false, status: 403, request: async () => ({ path: '/api/v1/areas/finance/mail-designs/versions', body: new Blob(['{}'], { type: 'application/json' }) }) },
+  'mail_designs.remove': { who: ['administrator'], keys: false, status: 403, request: async () => ({ path: '/api/v1/areas/finance/mail-designs/suppliers/remove', body: { reason: 'An old look.' } }) },
+  // that a design is drawn stands in mail-designs.integration.ts
+  'mail_designs.shown': { who: ['administrator', 'operator', 'builder', 'auditor'], status: 404, request: at('/api/v1/areas/finance/mail-designs/suppliers/shown') },
   'outside_people.renew': { who: 'any_role', keys: false, status: 200, onlyFor: ['approver', 'operator'], request: async (program) => ({ path: `/api/v1/areas/finance/outside/people/${await invitedIn(program)}/renew`, body: { link: 1 } }) },
   'outside_people.take_back': { who: 'any_role', keys: false, status: 200, onlyFor: ['approver', 'operator'], request: async (program) => ({ path: `/api/v1/areas/finance/outside/people/${await invitedIn(program)}/take-back`, body: { link: 1 } }) },
   'outside_people.add': { who: 'any_role', keys: false, status: 200, onlyFor: ['approver', 'operator'], request: async (program) => ({ path: `/api/v1/areas/finance/outside/asked/question/${await invitedIn(program, 'aboutId')}/people`, body: { email: 'anna@weber.test', name: 'Anna Weber', language: 'en' } }) },

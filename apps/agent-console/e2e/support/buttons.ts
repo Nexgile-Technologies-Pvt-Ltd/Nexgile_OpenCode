@@ -109,8 +109,8 @@ const AREA = 'echo'
 type Send = (method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', of: string, data?: object) => Promise<void>
 type Get = (path: string) => Promise<any>
 /** `first`: what they have done before this page opens. */
-async function at(bench: Bench, context: BrowserContext, area: string, path: string, roles: string[], { name = unique('Pia'), first }: { name?: string; first?: (send: Send, get: Get) => Promise<unknown> } = {}): Promise<{ page: Page; id: string; name: string; get: Get }> {
-  const { id } = await bench.signInAs(context, name, { [area]: roles })
+async function at(bench: Bench, context: BrowserContext, area: string, path: string, roles: string[], { name = unique('Pia'), others = [], first }: { name?: string; /** Areas in which they have these roles too. */ others?: string[]; first?: (send: Send, get: Get) => Promise<unknown> } = {}): Promise<{ page: Page; id: string; name: string; get: Get }> {
+  const { id } = await bench.signInAs(context, name, Object.fromEntries([area, ...others].map((one) => [one, roles])))
   const get: Get = async (of) => {
     const answer = await context.request.get(`${bench.address}/api/v1/areas/${area}/${of}`)
     if (!answer.ok()) throw new Error(`${of}: ${answer.status()} ${await answer.text()}`)
@@ -178,6 +178,16 @@ async function atRules(bench: Bench, context: BrowserContext) {
   await page.goto(`${bench.address}/areas/${AREA}/overview`)
   const rules = async (): Promise<any> => (await page.request.get(`${bench.address}/api/v1/areas/${AREA}/organization-rules`)).json()
   return { page, rules, version: (await rules()).version?.number ?? null }
+}
+
+/** The page "People outside" with a design of its own (STP-3), for somebody who administers every area. */
+async function atDesigns(bench: Bench, context: BrowserContext, first?: (send: Send) => Promise<unknown>) {
+  await bench.tell('noDesign', {})
+  const name = unique('design')
+  const { areas } = await bench.tell('design', { name, title: name })
+  const { page, get } = await at(bench, context, AREA, 'outside', ['administrator'], { others: areas, ...(first && { first }) })
+  await settled(page)
+  return { page, name, designs: () => get('mail-designs') }
 }
 
 /** The page "Studio", for somebody who administers every area. What another administrator does is a request of their own. */
@@ -3480,6 +3490,59 @@ export const BUTTONS: Record<string, PressedButton> = {
       await dialog(page).getByRole('checkbox', { name: 'amounts' }).check()
       const form = await inDialog(page, null, 'Reason, for the record', 'Change it')
       return { page, ...form, shows: says(page, /^Allowed$/), count: async () => (await get('outside')).kinds?.kinds.length ?? 0 }
+    },
+  },
+  'the design of the emails of an area': {
+    route: 'mail_designs.choose',
+    hears: /^The emails of this area look like “.+” from now on\./,
+    async open(bench, context) {
+      const { page, name, designs } = await atDesigns(bench, context)
+      const form = await inDialog(page, main(page).getByRole('button', { name: `Use here: ${name}` }), 'Reason, for the record', 'Use it now')
+      return { page, ...form, shows: () => expect(main(page).getByRole('listitem').filter({ hasText: name })).toContainText('Used here'), count: async () => ((await designs()).choice?.design === name ? 1 : 0) }
+    },
+  },
+  'a page in front of the answer': {
+    route: 'mail_designs.allow_front',
+    hears: /^The page is allowed\./,
+    async open(bench, context) {
+      const { page, designs } = await atDesigns(bench, context)
+      const address = `https://${unique('front')}.test/answer`
+      await main(page).getByRole('button', { name: 'Allow a page' }).click()
+      await dialog(page).getByLabel('Address of the page').fill(address)
+      const form = await inDialog(page, null, 'Reason, for the record', 'Allow it')
+      return { page, ...form, shows: says(page, address), count: async () => (await designs()).fronts.filter((one: { address: string }) => one.address === address).length }
+    },
+  },
+  'a page in front of the answer that is allowed no more': {
+    route: 'mail_designs.forbid_front',
+    hears: /^The page is not allowed any more\./,
+    async open(bench, context) {
+      const address = `https://${unique('front')}.test/answer`
+      const { page, designs } = await atDesigns(bench, context, (send) => send('PUT', 'mail-designs/fronts', { address, reason: 'For the next test.' }))
+      const row = main(page).getByRole('listitem').filter({ hasText: address })
+      const form = await inDialog(page, row.getByRole('button', { name: 'Allow no more' }), 'Reason, for the record', 'Allow it no more')
+      return { page, ...form, shows: () => expect(row).toHaveCount(0), count: async () => ((await designs()).fronts.some((one: { address: string }) => one.address === address) ? 0 : 1) }
+    },
+  },
+  'a design for emails comes in as a file': {
+    route: 'mail_designs.take',
+    hears: /^The design is here\. Each area chooses for itself whether to use it\./,
+    async open(bench, context) {
+      const { page, designs } = await atDesigns(bench, context)
+      const name = unique('brought')
+      const carries = Buffer.from((await bench.tell('design', { name, title: name, isHere: false })).file, 'base64')
+      await main(page).getByLabel('Signed file of the design').setInputFiles({ name: 'design.json', mimeType: 'application/json', buffer: carries })
+      return { page, carries, button: () => main(page).getByRole('button', { name: 'Bring it in' }), shows: () => expect(main(page).getByRole('heading', { level: 3, name })).toBeVisible(), count: async () => (await designs()).designs.filter((one: { name: string }) => one.name === name).length }
+    },
+  },
+  'a design for emails is taken away': {
+    route: 'mail_designs.remove',
+    hears: /^“.+” is not here any more\./,
+    async open(bench, context) {
+      const { page, name, designs } = await atDesigns(bench, context)
+      const button = main(page).getByRole('button', { name: `Take away: ${name}` })
+      const form = await inDialog(page, button, 'Reason, for the record', 'Take it away')
+      return { page, ...form, shows: () => expect(button).toHaveCount(0), count: async () => ((await designs()).designs.some((one: { name: string }) => one.name === name) ? 0 : 1) }
     },
   },
   'an address that is called': {

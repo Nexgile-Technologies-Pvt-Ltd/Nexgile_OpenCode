@@ -4,6 +4,7 @@
  */
 import type { HarmDesk } from '../content-checks/harm/desk.ts'
 import type { Actor, ContentChecks, DurableEngine, RunEvent, RunScope } from '../contracts/index.ts'
+import type { MailDesigns } from '../mail-designs/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import type { AreaTx, FileFound, OfRun, Store } from '../store/index.ts'
 
@@ -44,6 +45,8 @@ export interface OutsideParts {
   sends: boolean
   /** Encrypts the secret in a link. */
   keys: RuntimeKeys
+  /** How the emails of the organisation look, and the page behind their button (STP-3). Without it, as they always did. */
+  designs?: Pick<MailDesigns, 'in'>
   /** Only for the tests of packages: no email goes out, so every address may stand there. */
   isInTests?: boolean
 }
