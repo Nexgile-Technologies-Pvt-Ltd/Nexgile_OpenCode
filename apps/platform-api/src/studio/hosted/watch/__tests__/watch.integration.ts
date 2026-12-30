@@ -306,7 +306,7 @@ describe("the customer's own address", () => {
     for (const url of ['ftp://acme.test/x', 'http://acme.test/x', 'https://name:word@acme.test/x', 'nothing']) expect((await set({ url })).status).toBe(400)
     expect((await set({ email: 'x@acme.test' }, world.all.c.members.A.editor)).status).toBe(403)
     const written = await world.all.w.t.admin`select details from audit_events where action = 'studio.hosted.told_changed' and target_id = ${id}`
-    expect(written.map(({ details }) => details)).toEqual([{ byMail: true, byAddress: false, signsAnew: false }])
+    expect(written.map(({ details }: { details: unknown }) => details)).toEqual([{ byMail: true, byAddress: false, signsAnew: false }])
   })
 })
 
