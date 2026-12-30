@@ -41,6 +41,7 @@ import { FLAGS } from '../../flags/registry.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { insertToken } from '../../modules/api-tokens/store.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
+import { recordSkillReads, ruleSkillsOf } from '../../specs/agent-chat/skill-rules.ts'
 import { startCollab, type CollabService } from '../../specs/collab/index.ts'
 import { objectsPart, type ExportPartContext } from '../../privacy/export-job.ts'
 import { tablesPart } from '../../privacy/export-tables.ts'
@@ -984,10 +985,9 @@ async function callTool(person: Person, name: string, args: Args, model?: string
   const chatId = Bun.randomUUIDv7()
   const messageId = Bun.randomUUIDv7()
   await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${A}, ${project}, ${person.userId})`
-  // the project's writing rules count as read (SSK-2.2): test/skill-rules.integration.ts tests those
-  await w.t.admin`
-    insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd, skill_reads) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5,
-      (select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d where d.project_id = ${project} and d.kind = 'skill' and d.deleted_at is null))`
+  await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5)`
+  // the project's writing rules count as read (SSK-2.2), with the list of cases under them: test/skill-rules.integration.ts tests those
+  await w.t.db.withOrg(A, async (tx) => recordSkillReads(tx, { chatId, messageId }, await ruleSkillsOf(tx, project, true)), { name: 'test.rules_read' })
   const { accessToken } = await issueInternalAgentToken(w.t.db, { userId: person.userId, orgId: A, projectId: project, scopes: ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now), turn: { chatId, messageId }, ...(model ? { model } : {}) })
   const client = new Client({ name: 'nexgile-specs-agent', version: '1' })
   await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => app.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${accessToken}` } } }))
