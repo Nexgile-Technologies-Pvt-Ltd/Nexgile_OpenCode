@@ -51,13 +51,14 @@ try a text or the text of a file, with the version that holds, with the draft, o
 - **A text of up to 500,000 characters.** One of 5,000 takes less than a tenth of a second and one of 500,000 about three seconds, on a server with four cores. An
   organization has one text of more than 50,000 characters at a time, and four more wait.
 - **Whether each sentence has a source,** when somebody also gives what the agent has read ([Try it](sources-of-answers.md#try-it)).
+- **What the agent does with it,** where a rule names [topics or stops texts without sense](only-these-topics.md#try-it), also after what was said before.
 - **What an area adds is not seen here:** its own settings are in its Runtime, and only a text that is tried there counts them.
 
 ## Examples that must stay right
 
 An example is a text of up to 5,000 characters with what has to become of it: which parts must be hidden, whether it goes on, waits for a person or stops, and
 whether the next change waits for a person. Everything that is not named must stay as it is, so an example finds a rule that hides too much as well as one that
-hides too little: "My order 4711 of 4 May" holds no date of birth.
+hides too little: "My order 4711 of 4 May" holds no date of birth. It can also say [what an agent does](only-these-topics.md#try-it) with the text: answer it, answer a part of it, or not answer.
 
 - **They run with each change of the draft,** and the page says which one is broken and why. 1,000 examples take less than a second.
 - **A version with a broken example is approved only with a reason.** Whoever approves it says why it holds all the same. The reason stays with the
@@ -67,7 +68,7 @@ hides too little: "My order 4711 of 4 May" holds no date of birth.
   write or approve the rules. Everybody else sees that it is there and whether it is right. In the database it is encrypted with the key of the organization.
 - **Limits:** 1,000 examples and a million characters in an organization.
 
-What only a Runtime can look for is not part of an example: it could be answered differently in each area.
+What only a Runtime can look for is not part of an example: it could be answered differently in each area. An example that says what an agent does is judged by the search by meaning, and without a model for it the example counts as not tried.
 
 ## Ready beginnings
 

@@ -1,10 +1,10 @@
 /** The question to the model with the role `judge`: to which topics a message belongs, part by part (GRD-5). */
-import type { AllowedTopic, OnlyTopics } from '@nexgile/agent-spec/content-rules'
+import type { AllowedTopic } from '@nexgile/agent-spec/content-rules'
 import type { JsonSchema } from '@earendil-works/pi-schema'
 import { compileSchema, readAnswer } from '../../agent-step/answer.ts'
 import { markAsData, shorten } from '../../agent-step/data-text.ts'
 import type { AskModel } from '../../claims/index.ts'
-import type { SaidBefore } from './talk.ts'
+import { inShort, type SaidBefore } from './talk.ts'
 
 /** One thing that the person wants or tells. */
 export interface JudgedPart {
@@ -12,7 +12,7 @@ export interface JudgedPart {
   topics: number[]
   /** From 0 to 1: that it belongs to these topics, or that it belongs to none. */
   sure: number
-  /** What it is about, in a few words of the model, for whoever tries the rules. Never for the record: it can hold what the person has written. */
+  /** What it is about, in a few words of the model or the sentence itself, for whoever tries the rules. Never for the record: it can hold what the person has written. */
   called: string
 }
 export interface Judged {
@@ -67,18 +67,6 @@ const OF_ONE_BEFORE = 600
 const OF_THE_MESSAGE = 12_000
 /** Long enough for a model that thinks before it answers. */
 const MOST_TOKENS = 2_000
-const MOST_CALLED = 60
-
-/** The topics of all lists, each once: a list of the organisation and one of the package can share some. `places`: for each list, which of them are its own. */
-export function topicsOf(lists: readonly OnlyTopics[]): { topics: AllowedTopic[]; places: number[][] } {
-  const topics: AllowedTopic[] = []
-  const places = lists.map((list) =>
-    list.topics.map((topic) => {
-      const at = topics.findIndex((one) => one.about === topic.about && one.name === topic.name)
-      return at === -1 ? topics.push(topic) - 1 : at
-    }))
-  return { topics, places }
-}
 
 const lineOf = ({ name, about, examples }: AllowedTopic, at: number): string => `${at + 1}. ${name}: ${about}${examples.length > 0 ? ` For example: ${examples.map((one) => JSON.stringify(one)).join(', ')}` : ''}`
 
@@ -115,7 +103,7 @@ export function readJudged(text: string, topics: number, hasUnread = false): Jud
     // what wants something is not only talk
     isTalk: talk && parts.length === 0,
     // rounded down, so no number says more than was said
-    parts: parts.map(({ topics: of, sure, called = '' }) => ({ topics: [...new Set(of)].map((number) => number - 1), sure: Math.floor(sure) / 100, called: called.replaceAll(/\s+/gu, ' ').trim().slice(0, MOST_CALLED) })),
+    parts: parts.map(({ topics: of, sure, called = '' }) => ({ topics: [...new Set(of)].map((number) => number - 1), sure: Math.floor(sure) / 100, called: inShort(called) })),
   }
 }
 

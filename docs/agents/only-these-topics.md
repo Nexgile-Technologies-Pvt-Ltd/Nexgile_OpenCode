@@ -139,6 +139,30 @@ alone, and no package can widen what its area allows. The person reads the words
 
 Of `sense`, the smaller `least` and the stricter `then` hold: `note`, then `say` and `ask_again`, then `refuse`.
 
+## In Studio
+
+The two cards **Only these topics** and **Without sense** stand at two places, with the switch `studio.gaps.saf`:
+
+- **For the whole organization** on the page **Content rules** (`/o/<organization>/studio/content-rules`). A change goes into the draft, and a second person
+  [approves it](content-rules.md) like every other rule there.
+- **For one project** in its step **Rules**, under **Topics and sense** (`/map?view=content`). A change stays in the browser until somebody presses **Save as a new version**. It is then written into
+  `content_rules` of `agent-package.yaml`, and everything else in this file stays as it is, with its comments. When somebody else has saved another part of the project meanwhile, both are kept. When it was the same
+  rule, the page says so, and the person chooses.
+
+A switch that somebody turns off keeps the topics while the page is open: a second press brings them back. The card "Without sense" shows six examples, and what becomes of each when the limit is moved.
+
+### Try it
+
+Beside the cards of a project stands a talk. Write what a person would write, and the page says what the agent would do with it: "greeting: always fine", the topic and how sure it is, or the sentence that the person
+reads instead. **No agent answers, and nothing of the talk is kept.** With "The agent" somebody adds what the agent has said, such as a question: a "yes" after it is an answer. What is changed on the cards and not saved counts already.
+
+The page [Try the rules](content-rules.md#try-the-rules) does the same for a single text: "Go on with this talk" takes the text into "What was said before".
+
+- **The service of Studio has no model that judges.** It asks the search by meaning, and says so: that is right in 184 of the 200 messages [above](#who-decides). Without a model for the search it says that nobody can tell the topic.
+- **With the model of your area:** on "Try the rules" choose the project and a Runtime, and press the button that asks it there. The question goes to an area for tests, never to a real one.
+- **Names and numbers that a rule hides are hidden here, too,** before anything is asked about the text.
+- **Examples** can say what the agent does with a text: answers it, answers a part of it, or does not answer. They run with each change of the rules ([more](content-rules.md#examples-that-must-stay-right)). An example has no talk before it.
+
 ## In the record
 
 Each text that was looked at has a line `fit.checked` ([record.md](record.md)) before the first call of the model: what was found, how sure it was, who has said it (`program`, `model` or `meaning`), by which topics, and what became of it. It names the topics

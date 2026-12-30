@@ -2,7 +2,7 @@
 import type { OrganizationRules } from '@nexgile/agent-spec/content-rules'
 import { type PackageContentRules, PackageContentRulesSchema } from '@nexgile/agent-spec/schema'
 import type { OrgTx } from '@nexgile/db'
-import type { StudioRuleTried, StudioWhichRules } from '@nexgile/platform-client'
+import type { StudioRuleTried, StudioRuleTry, StudioWhichRules } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { openProject } from '../projects/service.ts'
 import { readFiles } from '../projects/store.ts'
@@ -37,14 +37,24 @@ export async function headOfProject(tx: OrgTx, projectId: string): Promise<HeadO
   return { version, content: file?.content ?? null }
 }
 
-/** What the package says under `content_rules`. It is read outside of a transaction. */
-export async function rulesOfHead({ content }: HeadOfProject): Promise<PackageContentRules | null> {
+/** What the package says under `content_rules`. It is read outside of a transaction. `unsaved`: what a person has on their page instead of what the project says. */
+export async function rulesOfHead({ content }: HeadOfProject, unsaved?: StudioRuleTry['unsaved']): Promise<PackageContentRules | null> {
   if (content === null) return null
   const [head] = await packageReading().values([{ path: HEAD, content }])
   const written = head && typeof head === 'object' ? (head as { content_rules?: unknown }).content_rules : undefined
-  if (head && (written === undefined || written === null)) return null
+  if (head && (written === undefined || written === null)) return unsaved ? withUnsaved({}, unsaved) : null
   const read = PackageContentRulesSchema.safeParse(written)
-  if (head && read.success) return read.data
+  if (head && read.success) return unsaved ? withUnsaved(read.data, unsaved) : read.data
   // to try a text without them would show less than a run does
   throw new ApiError('conflict', `The content rules in "${HEAD}" of this project cannot be read. Open the project and repair the file first.`, { details: { reason: 'package_rules' } })
+}
+
+function withUnsaved(saved: PackageContentRules, { only_topics, sense }: NonNullable<StudioRuleTry['unsaved']>): PackageContentRules | null {
+  const { only_topics: _, sense: __, ...others } = saved
+  const now = { ...others, ...(only_topics != null && { only_topics }), ...(sense != null && { sense }) }
+  if (Object.keys(now).length === 0) return null
+  const read = PackageContentRulesSchema.safeParse(now)
+  if (read.success) return read.data
+  const [first] = read.error.issues
+  throw new ApiError('validation_failed', `These rules cannot be read: ${first!.path.join('.')} ${first!.message}`)
 }

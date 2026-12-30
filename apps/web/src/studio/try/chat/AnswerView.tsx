@@ -9,6 +9,7 @@ import type { StudioClient } from '../../home-store'
 import { useOnce } from '../../once'
 import { Ask, askTitle } from '../Asks'
 import { CodeRuns } from '../CodeRuns'
+import { BY_AREA, FitOfStep, whyHeld } from '../FitOfStep'
 import { Held } from '../Held'
 import { Memory, Opens, QUIET, Tool } from '../StepCard'
 import { isOpen } from '../steps'
@@ -65,6 +66,7 @@ export const AnswerView = memo(function AnswerView({ client, params, model, one,
   const [memory, code] = [steps.flatMap((step) => step.memory ?? []), steps.flatMap((step) => step.code ?? [])]
   /** An answer that was written again is held against the sources again. */
   const held = steps.findLast((step) => step.sentences)?.sentences
+  const fit = steps.findLast((step) => step.fit)?.fit
   const has = answer.text !== '' || open.length > 0 || answer.sheets.length > 0
   const tables = answer.by === 'area' ? [] : namedOrLast(answer, isWritten, (tool) => tableIn(model, tool))
   return (
@@ -84,7 +86,8 @@ export const AnswerView = memo(function AnswerView({ client, params, model, one,
           {!isWritten && ratingOf(one, tool, { question, isFirst, model }).map((rating) => <WasItRight key={rating.of.read} {...rating} look="line" />)}
         </div>
       ))}
-      {answer.by === 'area' && <p className="text-label-sm text-secondary" data-by-area="">{t('studio.try.chat.byArea')}</p>}
+      {answer.by === 'area' && <p className="text-label-sm text-secondary" data-by-area="">{t(BY_AREA[whyHeld(fit)])}</p>}
+      {fit?.became === 'part' && <FitOfStep fit={fit} />}
       {isWritten && !has && <Reading text={t(tried.state === 'waiting' ? 'studio.try.page.notTaken' : 'studio.try.chat.thinks', { runtime: tried.runtime.name })} />}
       {open.map((ask) => <Ask key={ask.id} ask={ask} model={model} said={said} onSay={mayEdit && tried.state === 'running' ? say : null} />)}
       {failure && (

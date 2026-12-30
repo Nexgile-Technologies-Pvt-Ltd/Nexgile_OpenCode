@@ -251,9 +251,11 @@ export function reachWords(t: TFunction, { reach, lastSeenAt, problem }: StudioC
 
 const WHYS = ['not_known', 'no_server', 'no_places', 'no_judge', 'no_part'] as const
 const PARTS: Readonly<Record<string, string>> = { 'content.topics': 'studio.contentRules.topics.title', 'content.sources': 'studio.contentRules.sources.title', 'content.onlyTopics': 'studio.contentRules.onlyTopics.title', 'content.sense': 'studio.contentRules.sense.title', memory: 'studio.contentRules.memory.title' }
+/** A part of the rules by the title of its card, and everything else by its own name. */
+export const partName = (t: TFunction, what: string): string => (PARTS[what] ? t(PARTS[what]) : written(what))
 export function notHeldWords(t: TFunction, { what, why }: StudioContentRulesRuntime['notHeld'][number]): string {
   const check = /^checks\.(.+)$/.exec(what)?.[1]
-  const name = check === undefined ? (PARTS[what] ? t(PARTS[what]) : written(what)) : checkName(t, check)
+  const name = check === undefined ? partName(t, what) : checkName(t, check)
   return (WHYS as readonly string[]).includes(why) ? t(`studio.contentRules.notHeld.${why}`, { what: name }) : t('studio.contentRules.notHeld.other', { what: name, why })
 }
 

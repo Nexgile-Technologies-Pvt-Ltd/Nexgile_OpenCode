@@ -9,4 +9,6 @@ export { processMeaningFinder, type MeaningFinder, MeaningsAway } from '../meani
 export type { ContentPolicy } from '../policy.ts'
 export { onlyInARuntime } from './only-there.ts'
 export { rulesForText, type RulesOfText } from './rules-for-text.ts'
+export { ByMeaning, type PassageModel } from '../fit/by-meaning.ts'
+export type { SaysTopics } from './try-fit.ts'
 export { tryText, type TryTextOptions } from './try-text.ts'

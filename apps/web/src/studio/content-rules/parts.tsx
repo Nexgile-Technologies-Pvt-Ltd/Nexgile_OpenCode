@@ -49,8 +49,8 @@ export function Refused({ error, problemOf = rulesProblem, stays = false }: { er
 /** Where the texts of a dialog are kept until they are sent (`unsent.ts`): a sign-in that ends in the middle of a sentence takes nothing away. */
 export const placeOf = (edit: NonNullable<CardProps['edit']>, name: string, of = ''): string => `rules.${name}.${edit.orgId}.${of}`
 
-/** A dialog that changes one part of the draft. `change`: null when something is wrong with it, and then the dialog has said so. `forget`: of its texts, when they are saved or taken back. */
-export function ChangeDialog({ name, title, about, wide = 'lg', save, change, forget, onClose, children }: { name: string; title: string; about?: ReactNode; wide?: boolean | 'lg' | 'xl'; save: RulesPage['save']; change(): Change | null; forget?(): void; onClose(): void; children: ReactNode }) {
+/** A dialog that changes one part of the rules. `press`: the words of its button, when the change does not go into the draft. `change`: null when something is wrong with it, and then the dialog has said so. `forget`: of its texts, when they are saved or taken back. */
+export function ChangeDialog<T = Change>({ name, title, about, wide = 'lg', press, save, change, forget, onClose, children }: { name: string; title: string; about?: ReactNode; wide?: boolean | 'lg' | 'xl'; press?: string; save(change: T): Promise<void>; change(): T | null; forget?(): void; onClose(): void; children: ReactNode }) {
   const { t } = useTranslation()
   const { busy, error, run } = useStep(undefined, rulesProblem)
   const close = () => { forget?.(); onClose() }
@@ -61,7 +61,7 @@ export function ChangeDialog({ name, title, about, wide = 'lg', save, change, fo
         const next = change()
         if (next) void run('save', async () => { await save(next); close() })
       }}
-      actions={<><SecondaryButton onClick={close} disabled={busy !== null}>{t('common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy !== null} data-rules-save="">{t(busy ? 'studio.contentRules.saving' : 'studio.contentRules.saveInDraft')}</PrimaryButton></>}
+      actions={<><SecondaryButton onClick={close} disabled={busy !== null}>{t('common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy !== null} data-rules-save="">{busy ? t('studio.contentRules.saving') : press ?? t('studio.contentRules.saveInDraft')}</PrimaryButton></>}
     >
       {children}
       <Refused error={error} />
@@ -94,7 +94,7 @@ export function Places({ label, hint, places, problem, onChange }: { label: stri
 }
 
 /** What a version says, for whoever only reads it. */
-export const Fact = ({ name, label, children }: { name: string; label: string; children: string }) => (
+export const Fact = ({ name, label, children }: { name: string; label: string; children: ReactNode }) => (
   <div className="min-w-0 text-label-sm" data-rules-fact={name}><p className="font-medium">{label}</p><p className="text-secondary">{children}</p></div>
 )
 

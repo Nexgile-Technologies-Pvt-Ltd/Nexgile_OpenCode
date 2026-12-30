@@ -9,6 +9,13 @@ export interface SaidBefore {
   text: string
 }
 
+const MOST_CALLED = 60
+/** What a part of a message is called on a page: one line, and a long one ends with "…". */
+export function inShort(words: string): string {
+  const line = words.replaceAll(/\s+/gu, ' ').trim()
+  return line.length <= MOST_CALLED ? line : `${line.slice(0, MOST_CALLED - 1).replace(/[\uD800-\uDBFF]$/, '')}…`
+}
+
 const WORDS = `
 yes yeah yep yup no nope nah ok okay okey okee k kk sure fine right correct exactly good great perfect super cool nice alright all well done please thanks thank you thx ty tnx cheers much very so many a lot that is
 hello hi hey hiya there morning evening afternoon night good bye goodbye see later welcome again everyone everybody team
@@ -52,10 +59,15 @@ export function isSmallTalk(text: string): boolean {
   return words.length <= MOST_WORDS && !/\p{N}/u.test(said) && words.every((word) => SMALL.has(word))
 }
 
+/** Whether the last thing that was said is a question of the agent. */
+export function answersQuestion(before: readonly SaidBefore[]): boolean {
+  const last = before.at(-1)
+  return last?.by === 'agent' && asksIn(last.text)
+}
+
 /** A number, a day, a time or one letter out of a list, when the agent has asked something. */
 export function isBareAnswer(text: string, before: readonly SaidBefore[]): boolean {
-  const last = before.at(-1)
-  if (last?.by !== 'agent' || !asksIn(last.text)) return false
+  if (!answersQuestion(before)) return false
   const said = text.trim()
   return said.length <= 40 && /^(?:\(?[A-Za-z]\)?[.)]?|(?:nr?\.?|no\.?|#)?\s*[\p{N}][\p{N}\s.,:/\-–€$£%]*(?:uhr|am|pm|h|%|eur|usd)?)[.!]?$/iu.test(said)
 }

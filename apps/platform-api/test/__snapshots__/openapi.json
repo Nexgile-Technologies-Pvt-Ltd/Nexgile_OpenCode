@@ -59271,6 +59271,14 @@
                                       "maxLength": 300
                                     }
                                   },
+                                  "agent": {
+                                    "type": "string",
+                                    "enum": [
+                                      "all",
+                                      "part",
+                                      "none"
+                                    ]
+                                  },
                                   "note": {
                                     "type": "string",
                                     "maxLength": 500
@@ -59580,6 +59588,28 @@
                                     },
                                     "is": {
                                       "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "what",
+                                    "is"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "what": {
+                                      "type": "string",
+                                      "const": "agent"
+                                    },
+                                    "is": {
+                                      "type": "string",
+                                      "enum": [
+                                        "all",
+                                        "part",
+                                        "none"
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -62373,6 +62403,204 @@
                             "passages"
                           ],
                           "additionalProperties": false
+                        },
+                        "fit": {
+                          "type": "object",
+                          "properties": {
+                            "agent": {
+                              "type": "string",
+                              "enum": [
+                                "all",
+                                "part",
+                                "none",
+                                "wait"
+                              ]
+                            },
+                            "sense": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "sure": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1
+                                    },
+                                    "why": {
+                                      "type": "string"
+                                    },
+                                    "least": {
+                                      "type": "string"
+                                    },
+                                    "then": {
+                                      "type": "string",
+                                      "enum": [
+                                        "note",
+                                        "say",
+                                        "ask_again",
+                                        "refuse"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "sure",
+                                    "why",
+                                    "least",
+                                    "then"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "topics": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "is": {
+                                      "type": "string",
+                                      "enum": [
+                                        "talk",
+                                        "all",
+                                        "part",
+                                        "none",
+                                        "unknown"
+                                      ]
+                                    },
+                                    "by": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "program",
+                                            "model",
+                                            "meaning"
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "sure": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "talk": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "answer",
+                                            "words"
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "parts": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "topics": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "called": {
+                                            "type": "string"
+                                          },
+                                          "sure": {
+                                            "type": "number",
+                                            "minimum": 0,
+                                            "maximum": 1
+                                          },
+                                          "is": {
+                                            "type": "string",
+                                            "enum": [
+                                              "allowed",
+                                              "not_sure",
+                                              "foreign"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "topics",
+                                          "called",
+                                          "sure",
+                                          "is"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "then": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "note",
+                                            "say",
+                                            "ask_again",
+                                            "refuse"
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "without": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "is",
+                                    "by",
+                                    "sure",
+                                    "talk",
+                                    "parts",
+                                    "then",
+                                    "without"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "says": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "agent",
+                            "sense",
+                            "topics",
+                            "says"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -62501,6 +62729,43 @@
                   "read": {
                     "type": "string",
                     "maxLength": 200000
+                  },
+                  "before": {
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "by": {
+                          "type": "string",
+                          "enum": [
+                            "person",
+                            "agent"
+                          ]
+                        },
+                        "text": {
+                          "type": "string",
+                          "maxLength": 4000
+                        }
+                      },
+                      "required": [
+                        "by",
+                        "text"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "unsaved": {
+                    "type": "object",
+                    "properties": {
+                      "only_topics": {},
+                      "sense": {}
+                    },
+                    "required": [
+                      "only_topics",
+                      "sense"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -63173,6 +63438,204 @@
                             "passages"
                           ],
                           "additionalProperties": false
+                        },
+                        "fit": {
+                          "type": "object",
+                          "properties": {
+                            "agent": {
+                              "type": "string",
+                              "enum": [
+                                "all",
+                                "part",
+                                "none",
+                                "wait"
+                              ]
+                            },
+                            "sense": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "sure": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1
+                                    },
+                                    "why": {
+                                      "type": "string"
+                                    },
+                                    "least": {
+                                      "type": "string"
+                                    },
+                                    "then": {
+                                      "type": "string",
+                                      "enum": [
+                                        "note",
+                                        "say",
+                                        "ask_again",
+                                        "refuse"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "sure",
+                                    "why",
+                                    "least",
+                                    "then"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "topics": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "is": {
+                                      "type": "string",
+                                      "enum": [
+                                        "talk",
+                                        "all",
+                                        "part",
+                                        "none",
+                                        "unknown"
+                                      ]
+                                    },
+                                    "by": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "program",
+                                            "model",
+                                            "meaning"
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "sure": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "talk": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "answer",
+                                            "words"
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "parts": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "topics": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "called": {
+                                            "type": "string"
+                                          },
+                                          "sure": {
+                                            "type": "number",
+                                            "minimum": 0,
+                                            "maximum": 1
+                                          },
+                                          "is": {
+                                            "type": "string",
+                                            "enum": [
+                                              "allowed",
+                                              "not_sure",
+                                              "foreign"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "topics",
+                                          "called",
+                                          "sure",
+                                          "is"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "then": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "note",
+                                            "say",
+                                            "ask_again",
+                                            "refuse"
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "without": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "is",
+                                    "by",
+                                    "sure",
+                                    "talk",
+                                    "parts",
+                                    "then",
+                                    "without"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "says": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "agent",
+                            "sense",
+                            "topics",
+                            "says"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -63294,6 +63757,43 @@
                   "read": {
                     "type": "string",
                     "maxLength": 200000
+                  },
+                  "before": {
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "by": {
+                          "type": "string",
+                          "enum": [
+                            "person",
+                            "agent"
+                          ]
+                        },
+                        "text": {
+                          "type": "string",
+                          "maxLength": 4000
+                        }
+                      },
+                      "required": [
+                        "by",
+                        "text"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "unsaved": {
+                    "type": "object",
+                    "properties": {
+                      "only_topics": {},
+                      "sense": {}
+                    },
+                    "required": [
+                      "only_topics",
+                      "sense"
+                    ],
+                    "additionalProperties": false
                   },
                   "runtimeId": {
                     "type": "string",

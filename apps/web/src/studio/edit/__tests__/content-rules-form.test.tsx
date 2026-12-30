@@ -44,6 +44,28 @@ describe('the rules for texts in the head of a package', () => {
     expect([word(['topics', 0, 'then'], 'approval'), word(['own', 0, 'then'], 'refuse')]).toEqual(['The next change waits for a person', 'Refused'])
     const field = (path: Array<string | number>) => fieldWord(t, 'manifest', ['content_rules', ...path])
     expect([field(['data']), field(['data', 0, 'then']), field(['topics', 0, 'about']), field(['harm', 0, 'level']), field(['orders_wait'])]).toEqual(['Personal data and passwords', 'What happens', 'What belongs to it', 'From which level on', 'After a hidden order the next change waits for a person'])
+    // what agents speak about, and texts without sense (GRD-5)
+    expect([word(['only_topics', 'sure'], 'strict'), word(['only_topics', 'several'], 'refuse'), word(['only_topics', 'then'], 'say'), word(['only_topics', 'away'], 'wait'), word(['sense', 'then'], 'ask_again')]).toMatchInlineSnapshot(`
+      [
+        "Strict",
+        "It answers nothing",
+        "The person reads a friendly sentence",
+        "The text waits",
+        "The person is asked for another text",
+      ]
+    `)
+    expect([field(['only_topics']), field(['only_topics', 'topics']), field(['only_topics', 'sure']), field(['only_topics', 'several']), field(['only_topics', 'says']), field(['only_topics', 'away']), field(['sense']), field(['sense', 'least'])]).toMatchInlineSnapshot(`
+      [
+        "Only these topics",
+        "What the agents speak about",
+        "How sure it must be that a text belongs to one of them",
+        "A text about two topics, one of them allowed",
+        "What the person reads",
+        "While nobody can say what a text is about",
+        "Texts without sense",
+        "From which chance on a text has no sense",
+      ]
+    `)
     // a field with the same name elsewhere keeps its own words
     expect(fieldWord(t, 'workflows', ['steps', 0, 'rows', 0, 'then'])).not.toBe('What happens')
   })

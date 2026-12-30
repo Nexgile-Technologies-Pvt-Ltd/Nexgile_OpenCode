@@ -52,11 +52,11 @@ export function studioRuleTryHandlers(deps: AppDeps, env: ReleaseEnv, checks: Te
   return {
     'studio.contentRules.try': {
       authz: VIEW_ALONE, rateLimit: TRIES, audit: NOTHING_KEPT,
-      async handle(ctx, { params: { orgId }, body: { rules, projectId, place, text, read } }) {
+      async handle(ctx, { params: { orgId }, body: { rules, projectId, place, text, read, before, unsaved } }) {
         const who = rulesActor(ctx)
         const { of, head } = await inOrg(orgId, who, 'studio.content_rules.try', async (tx) => ({ of: await organizationRules(env, tx, rules), head: projectId === null ? null : await headOfProject(tx, projectId) }))
-        const ofPackage = head && (await deps.packagePlaces.hold({ orgId, userId: who.userId, signal: ctx.signal }, () => rulesOfHead(head)))
-        return { rules: of.shown, tried: await checks.look(orgId, { text, place }, { organization: of.rules, ofPackage }, ctx.signal, read) }
+        const ofPackage = head && (await deps.packagePlaces.hold({ orgId, userId: who.userId, signal: ctx.signal }, () => rulesOfHead(head, unsaved)))
+        return { rules: of.shown, tried: await checks.look(orgId, { text, place }, { organization: of.rules, ofPackage }, { signal: ctx.signal, read, before }) }
       },
     },
     'studio.contentRules.tryFile': {

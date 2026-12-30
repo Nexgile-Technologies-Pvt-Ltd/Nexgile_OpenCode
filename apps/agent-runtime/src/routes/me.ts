@@ -1,10 +1,13 @@
 /** Who the caller is, and what they may do where. The first request of the console, and of a program that tests its key. */
 import { getArea, listRuns, listToldAlerts, rolesInAreas, ROLES } from '@nexgile/agent-runtime/store'
 import { hasOpenStart } from '@nexgile/agent-runtime/triggers'
-import { asksForHarm, asksForMeanings, CONTENT_CHECK_LIMITS, DEFAULT_HARM_POLICY, HARM_ANSWERS, textsOf, TOPIC_RULES } from '@nexgile/agent-runtime/content-checks'
+import { asksForHarm, asksForMeanings, CONTENT_CHECK_LIMITS, type ContentPolicy, DEFAULT_HARM_POLICY, HARM_ANSWERS, textsOf, TOPIC_RULES } from '@nexgile/agent-runtime/content-checks'
 import { AWAY_RULES, CLOUD_KINDS, FOUND_RULES, isCloudKind, USUAL_FOUND } from '@nexgile/agent-runtime/company-checks'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
+import { JUDGE_ROLE } from '@nexgile/agent-runtime/evals'
+import { EMBEDDING_ROLE } from '@nexgile/agent-runtime/models'
 import { linesOf } from '@nexgile/agent-runtime/organization-rules'
+import { FIT_AWAY, FIT_RULES, SEVERAL_TOPICS, SURENESS } from '@nexgile/agent-spec/content-rules'
 import { BELOW } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import { AREA_FEATURES, type AreaFeature, hasFeature } from '../features.ts'
@@ -59,6 +62,19 @@ const Harm = z.object({
   away: z.enum(['wait', 'go_on']),
 })
 const Places = z.array(z.enum(CONTENT_PLACES))
+/** What a person reads in the place of an answer, by language, with `any` for every other one. Null: the usual sentence. */
+const FitSays = z.record(z.string(), z.string()).nullable()
+/** A text has to belong to one of these topics, or the agent does not work on it. `sure`, `several`, `then` and `away` are the words of `content_rules` in a package. */
+const TopicList = z.object({
+  topics: z.array(z.object({ name: z.string(), about: z.string(), examples: z.array(z.string()) })),
+  sure: z.enum(SURENESS),
+  several: z.enum(SEVERAL_TOPICS),
+  then: z.enum(FIT_RULES),
+  says: FitSays,
+  away: z.enum(FIT_AWAY),
+})
+/** From `least` on, a text counts as one by which nobody means anything. */
+const Sense = z.object({ least: z.string(), then: z.enum(FIT_RULES), says: FitSays })
 const Content = z.object({
   /** The rules of the organisation in Studio, or of a unit there, ask for some of it: here it can only be stricter (docs/agents/units.md). */
   fromStudio: z.boolean(),
@@ -78,6 +94,12 @@ const Content = z.object({
   notKept: z.array(z.enum(CONTENT_SHAPES)),
   /** Every sentence of an answer needs a source, whatever its agent says of itself: so many of them, and what follows under it. Null: each agent says it, or the area does not have the part `answer_sources`, and then nobody holds the rule. */
   sources: z.object({ least: z.string(), below: z.enum(BELOW) }).nullable(),
+  /** The topics about which the agents of this area speak alone: a text has to fit each of these lists. Empty: about everything, or the area does not have the part `organization_rules`, and then nobody holds the rule. */
+  onlyTopics: z.array(TopicList),
+  /** What becomes of texts without sense. Null: nobody looks for them. */
+  sense: Sense.nullable(),
+  /** Who says here what a text is about: the model with the role `judge`, or the search by meaning, which is less exact. Null: nobody can. */
+  topicsBy: z.enum(['model', 'meaning']).nullable(),
   /** Why names and addresses cannot be looked for here now, so that the area takes nothing in. Null: they can, or the area does not ask for it. */
   namesNotPossible: z.enum(['too_little_memory', 'does_not_start', 'closed']).nullable(),
   /** Null: nobody looks for texts that can hurt people. */
@@ -112,7 +134,7 @@ const Content = z.object({
     number: z.int(),
     /**
      * Which of the lines above are as they are because the organisation asks for it: `places.input.email`, `marks.<mark>`, `checks.<id>`, `notKept.<kind>`, `sources`,
-     * and `own.0` or `topics.2` for their place in the list. Every other line is the area's own.
+     * `sense`, and `own.0`, `topics.2` or `onlyTopics.0` for their place in the list. Every other line is the area's own.
      */
     from: z.array(z.string()),
     /** What it asks for about harmful content, whatever the area says. Null: nothing. */
@@ -136,6 +158,10 @@ const Content = z.object({
     harm: z.array(z.object({ kinds: z.array(z.enum(CONTENT_HARMS)), level: z.enum(HARM_LEVELS), places: Places, then: z.enum(HARM_RULES) })),
     /** After a sign of a hidden order the next change of its runs waits for a person. */
     ordersWait: z.boolean(),
+    /** Lists of topics that a text for its agents has to fit too. */
+    onlyTopics: z.array(TopicList),
+    /** What becomes of texts without sense in its runs. Null: the same as in the area. */
+    sense: Sense.nullable(),
     /** Why the runs of this package wait, while those of the others go on: it asks for what only the small model finds, and that cannot work here now. */
     waits: z.enum(['too_little_memory', 'does_not_start', 'closed']).nullable(),
   })).nullable(),
@@ -156,8 +182,15 @@ function organizationIn({ organizationRules: { held }, areaSettings }: Runtime, 
   return held && { name: held.version.organization.name, number: held.version.number, ...linesOf(held, areaSettings.ownOf(area, 'content'), areaSettings.of(area, 'content')) }
 }
 
+/** As plain lists, because the answer is checked against its shape. */
+const fitOf = ({ onlyTopics, sense }: Pick<ContentPolicy, 'onlyTopics' | 'sense'>): Pick<z.input<typeof Content>, 'onlyTopics' | 'sense'> => ({
+  onlyTopics: onlyTopics.map((list) => ({ ...list, topics: list.topics.map((topic) => ({ ...topic, examples: [...topic.examples] })), says: list.says && { ...list.says } })),
+  sense: sense && { ...sense, says: sense.says && { ...sense.says } },
+})
+const whoSortsTopics = (models: object): 'model' | 'meaning' | null => (JUDGE_ROLE in models ? 'model' : EMBEDDING_ROLE in models ? 'meaning' : null)
+
 const packagesIn = async (runtime: Runtime, area: string): Promise<z.input<typeof Content>['packages']> =>
-  (await rulesOfPackages(runtime, area))?.map((one) => ({ ...one, topics: one.topics.map((topic) => ({ ...topic, places: [...topic.places] })) })) ?? null
+  (await rulesOfPackages(runtime, area))?.map((one) => ({ ...one, topics: one.topics.map((topic) => ({ ...topic, places: [...topic.places] })), ...fitOf(one) })) ?? null
 
 export const meRoutes = [
   route({
@@ -201,7 +234,7 @@ export const meRoutes = [
       const content = runtime.areaSettings.of(area, 'content')
       const { places, marks, own, topics, readable, shownToPeople, notKept, harm, sources } = content
       const why = asksForMeanings(content) || asksForHarm(content) ? await runtime.meanings.whyNot() : null
-      return { id: found.id, name: found.name, timeZone: found.timeZone, content: { fromStudio: (runtime.studioRules?.contentOf(area).length ?? 0) > 0, places, marks, own: own.map(({ name, places }) => ({ name, places })), topics: topics.map((topic) => ({ ...topic, places: [...topic.places] })), readable: [...readable], shownToPeople: [...shownToPeople], notKept: [...notKept], sources: sources && hasFeature(runtime.settings, area, 'answer_sources') ? { ...sources } : null, namesNotPossible: asksForMeanings(content) ? why : null, harm: harm && { places: harm.places, away: harm.away, says: textsOf(harm), tell: [...harm.tell], notPossible: asksForHarm(content) ? why : null }, harmWords: textsOf(DEFAULT_HARM_POLICY), checks: checksOf(runtime, area), organization: organizationIn(runtime, area), packages: await packagesIn(runtime, area), limits: [...CONTENT_CHECK_LIMITS] }, ...featuresOf(runtime, area) }
+      return { id: found.id, name: found.name, timeZone: found.timeZone, content: { fromStudio: (runtime.studioRules?.contentOf(area).length ?? 0) > 0, places, marks, own: own.map(({ name, places }) => ({ name, places })), topics: topics.map((topic) => ({ ...topic, places: [...topic.places] })), readable: [...readable], shownToPeople: [...shownToPeople], notKept: [...notKept], sources: sources && hasFeature(runtime.settings, area, 'answer_sources') ? { ...sources } : null, ...fitOf(hasFeature(runtime.settings, area, 'organization_rules') ? content : { onlyTopics: [], sense: null }), topicsBy: whoSortsTopics(runtime.areaSettings.of(area, 'models')), namesNotPossible: asksForMeanings(content) ? why : null, harm: harm && { places: harm.places, away: harm.away, says: textsOf(harm), tell: [...harm.tell], notPossible: asksForHarm(content) ? why : null }, harmWords: textsOf(DEFAULT_HARM_POLICY), checks: checksOf(runtime, area), organization: organizationIn(runtime, area), packages: await packagesIn(runtime, area), limits: [...CONTENT_CHECK_LIMITS] }, ...featuresOf(runtime, area) }
     },
   }),
 ]

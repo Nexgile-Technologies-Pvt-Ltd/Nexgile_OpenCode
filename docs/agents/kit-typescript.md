@@ -326,7 +326,7 @@ conditions ([the person in an action](package-format.md#the-person-in-an-action)
 
 ## Rules for texts
 
-`contentRules` in `agentPackage({ … })` is what the content checks do more for the runs of this package: `{ data: [{ kinds: ['name'], places: ['to_model'], then: 'hide' }], ordersWait: true }`. [Content rules](content-rules.md#what-a-package-adds) says what each part does. The rules of the area hold beside them, and the stricter one wins.
+`contentRules` in `agentPackage({ … })` is what the content checks do more for the runs of this package: `{ data: [{ kinds: ['name'], places: ['to_model'], then: 'hide' }], ordersWait: true }`. [Content rules](content-rules.md#what-a-package-adds) says what each part does. `onlyTopics` names what the agents of the package speak about, and `sense: {}` stops texts without sense, both before a model is asked ([Only these topics](only-these-topics.md)). The rules of the area hold beside them, and the stricter one wins.
 
 ## How long files are kept
 

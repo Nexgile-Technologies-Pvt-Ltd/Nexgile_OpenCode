@@ -220,6 +220,24 @@ export interface ApiRoutes {
           least: string
           below: "person" | "say_so" | "try_again"
         } | null
+        onlyTopics: Array<{
+          topics: Array<{
+            name: string
+            about: string
+            examples: Array<string>
+          }>
+          sure: "loose" | "usual" | "strict"
+          several: "allowed_part" | "refuse"
+          then: "note" | "say" | "ask_again" | "refuse"
+          says: Record<string, string> | null
+          away: "go_on" | "wait"
+        }>
+        sense: {
+          least: string
+          then: "note" | "say" | "ask_again" | "refuse"
+          says: Record<string, string> | null
+        } | null
+        topicsBy: "model" | "meaning" | null
         namesNotPossible: "too_little_memory" | "does_not_start" | "closed" | null
         harm: {
           places: {
@@ -463,6 +481,23 @@ export interface ApiRoutes {
             then: "let_through" | "note" | "ask" | "refuse"
           }>
           ordersWait: boolean
+          onlyTopics: Array<{
+            topics: Array<{
+              name: string
+              about: string
+              examples: Array<string>
+            }>
+            sure: "loose" | "usual" | "strict"
+            several: "allowed_part" | "refuse"
+            then: "note" | "say" | "ask_again" | "refuse"
+            says: Record<string, string> | null
+            away: "go_on" | "wait"
+          }>
+          sense: {
+            least: string
+            then: "note" | "say" | "ask_again" | "refuse"
+            says: Record<string, string> | null
+          } | null
           waits: "too_little_memory" | "does_not_start" | "closed" | null
         }> | null
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">

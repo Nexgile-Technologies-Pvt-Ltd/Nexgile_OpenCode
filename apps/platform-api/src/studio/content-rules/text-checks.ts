@@ -6,9 +6,9 @@
  * look for, the subjects and the servers of the company, is named as a gap.
  */
 import { createHash } from 'node:crypto'
-import { type ContentPolicy, type MeaningFinder, onlyInARuntime, processMeaningFinder, rulesForText, tryText } from '@nexgile/agent-runtime/content-checks/alone'
+import { type ContentPolicy, type MeaningFinder, onlyInARuntime, processMeaningFinder, rulesForText, type SaysTopics, tryText } from '@nexgile/agent-runtime/content-checks/alone'
 import { asHeldAnswer, givenSources, heldByProgram } from '@nexgile/agent-spec/claims'
-import { type ExampleResult, judgeExample, type OrganizationRules, type RuleExample, type TriedSentences, triedSentences, type TriedText } from '@nexgile/agent-spec/content-rules'
+import { type ExampleResult, judgeExample, type OrganizationRules, type RuleExample, type TriedBefore, type TriedSentences, triedSentences, type TriedText } from '@nexgile/agent-spec/content-rules'
 import type { PackageContentRules } from '@nexgile/agent-spec/schema'
 import { ApiError } from '../../http/errors.ts'
 
@@ -18,6 +18,13 @@ export interface RulesToTry {
   ofPackage?: PackageContentRules | null
 }
 export type TextToLookAt = Pick<RuleExample, 'text' | 'place'>
+export interface MoreToLookAt {
+  signal?: AbortSignal | undefined
+  /** What the agent has read. Then each sentence of the text is held against it, too. */
+  read?: string | undefined
+  /** What was said before the text, the oldest first (GRD-5). */
+  before?: TriedBefore | undefined
+}
 export interface KeptExample {
   id: string
   revision: number
@@ -38,20 +45,21 @@ export class TextChecks {
   /** The oldest first. An example that was not changed, under rules that were not changed, ends as before. */
   private readonly results = new Map<string, ExampleResult>()
 
-  constructor(private readonly finder: () => MeaningFinder) {}
+  /** `topicsFor`: says to which topics of an agent a text belongs (GRD-5). Null: this deployment or this organisation has no language model. */
+  constructor(private readonly finder: () => MeaningFinder, private readonly topicsFor: (orgId: string) => SaysTopics | null = () => null) {}
 
-  /** `read`: what the agent has read. Then each sentence of the text is held against it, too. */
-  look(orgId: string, text: TextToLookAt, rules: RulesToTry, signal?: AbortSignal, read = ''): Promise<TriedText> {
+  look(orgId: string, text: TextToLookAt, rules: RulesToTry, { signal, read = '', before = [] }: MoreToLookAt = {}): Promise<TriedText> {
     const policy = rulesForText(rules)
     const run = async (): Promise<TriedText> => {
-      const tried = await this.lookWith(text, policy, rules.organization, signal)
+      const tried = await this.lookWith(orgId, text, policy, rules.organization, signal, before)
       return read.trim() === '' ? tried : { ...tried, sentences: await sentencesHere(text.text, read, policy) }
     }
     return text.text.length + read.length > LONG ? this.inTurn(orgId, run) : run()
   }
 
-  private lookWith({ text, place }: TextToLookAt, policy: ContentPolicy, organization: OrganizationRules | null, signal: AbortSignal | undefined): Promise<TriedText> {
-    return tryText({ text, place }, { policy, meanings: this.finder(), gaps: onlyInARuntime(place, policy, organization), ...(signal && { signal }) })
+  private lookWith(orgId: string, { text, place }: TextToLookAt, policy: ContentPolicy, organization: OrganizationRules | null, signal: AbortSignal | undefined, before: TriedBefore = []): Promise<TriedText> {
+    const topics = this.topicsFor(orgId)
+    return tryText({ text, place }, { policy, meanings: this.finder(), gaps: onlyInARuntime(place, policy, organization), before, ...(topics && { topics }), ...(signal && { signal }) })
   }
 
   private async inTurn<T>(orgId: string, run: () => Promise<T>): Promise<T> {
@@ -82,7 +90,7 @@ export class TextChecks {
       const known = this.results.get(key)
       if (known) return known
       policy ??= rulesForText({ organization })
-      const result = judgeExample(example, await this.lookWith(example, policy, organization, signal))
+      const result = judgeExample(example, await this.lookWith(orgId, example, policy, organization, signal))
       if (result.state !== 'not_run') this.keep(key, result)
       return result
     }

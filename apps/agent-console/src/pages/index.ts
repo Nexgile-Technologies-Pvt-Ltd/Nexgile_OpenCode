@@ -54,7 +54,7 @@ export interface ConsolePage {
 }
 
 export const PAGES: readonly ConsolePage[] = [
-  { path: 'overview', title: 'overview.title', group: 'work', needs: 'area.get', load: async () => (await withLateTexts(import('./Overview.tsx'), 'content.change', 'content.checks', 'content.clouds', 'content.harm', 'content.kind', 'content.limit', 'content.notPossible', 'content.organization', 'content.packages', 'content.readable')).Overview },
+  { path: 'overview', title: 'overview.title', group: 'work', needs: 'area.get', load: async () => (await withLateTexts(import('./Overview.tsx'), 'content.change', 'content.checks', 'content.clouds', 'content.fit', 'content.harm', 'content.kind', 'content.limit', 'content.notPossible', 'content.onlyTopics', 'content.organization', 'content.packages', 'content.readable')).Overview },
   { path: 'inbox', title: 'inbox.title', group: 'work', needs: 'inbox.list', load: async () => (await withLateTexts(import('./Inbox.tsx'), 'content.kind', 'documents', 'inbox.data', 'inbox.done', 'inbox.list', 'inbox.now', 'inbox.problem', 'inbox.question', 'inbox.sentences', 'inbox.sight', 'inbox.state', 'runs.content', 'runs.head')).Inbox },
   { path: 'runs', title: 'runs.title', group: 'work', needs: 'runs.list', sees: 'runs', load: async () => (await import('./Runs.tsx')).Runs },
   { path: 'quality', title: 'quality.title', group: 'work', needs: 'quality.list', feature: 'quality', load: async () => (await withLateTexts(import('./Quality.tsx'), 'agents.stop', 'caseTests', 'changes', 'content.harm', 'inbox.problem', 'problems.to', 'quality', 'runs.content', 'runs.head', 'setting', 'severity')).Quality },

@@ -1,5 +1,5 @@
 /** What becomes of a message, by what it is about and by the lists of topics that it has to fit (GRD-5). */
-import { type FitRule, type OnlyTopics, strictestOf, SURE_ENOUGH } from '@nexgile/agent-spec/content-rules'
+import { type AllowedTopic, type FitRule, type OnlyTopics, strictestOf, SURE_ENOUGH } from '@nexgile/agent-spec/content-rules'
 import type { Judged } from './question.ts'
 
 /**
@@ -25,6 +25,17 @@ export interface Fits {
 }
 
 export const TALK_FITS: Fits = { is: 'talk', sure: null, topics: [], foreign: [], then: null, lists: [] }
+
+/** The topics of all lists, each once: a list of the organisation and one of the package can share some. `places`: for each list, which of them are its own. */
+export function topicsOf(lists: readonly OnlyTopics[]): { topics: AllowedTopic[]; places: number[][] } {
+  const topics: AllowedTopic[] = []
+  const places = lists.map((list) =>
+    list.topics.map((topic) => {
+      const at = topics.findIndex((one) => one.about === topic.about && one.name === topic.name)
+      return at === -1 ? topics.push(topic) - 1 : at
+    }))
+  return { topics, places }
+}
 
 /** `places`: for each list, the places of its topics in what was judged (`topicsOf`). */
 export function decideFits(judged: Judged, lists: readonly OnlyTopics[], places: ReadonlyArray<readonly number[]>): Fits {

@@ -1798,6 +1798,156 @@
                             }
                           ]
                         },
+                        "onlyTopics": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "topics": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "about": {
+                                      "type": "string"
+                                    },
+                                    "examples": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "about",
+                                    "examples"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "sure": {
+                                "type": "string",
+                                "enum": [
+                                  "loose",
+                                  "usual",
+                                  "strict"
+                                ]
+                              },
+                              "several": {
+                                "type": "string",
+                                "enum": [
+                                  "allowed_part",
+                                  "refuse"
+                                ]
+                              },
+                              "then": {
+                                "type": "string",
+                                "enum": [
+                                  "note",
+                                  "say",
+                                  "ask_again",
+                                  "refuse"
+                                ]
+                              },
+                              "says": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "away": {
+                                "type": "string",
+                                "enum": [
+                                  "go_on",
+                                  "wait"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "topics",
+                              "sure",
+                              "several",
+                              "then",
+                              "says",
+                              "away"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "sense": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "least": {
+                                  "type": "string"
+                                },
+                                "then": {
+                                  "type": "string",
+                                  "enum": [
+                                    "note",
+                                    "say",
+                                    "ask_again",
+                                    "refuse"
+                                  ]
+                                },
+                                "says": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string"
+                                      },
+                                      "additionalProperties": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "least",
+                                "then",
+                                "says"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "topicsBy": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "model",
+                                "meaning"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "namesNotPossible": {
                           "anyOf": [
                             {
@@ -3660,6 +3810,142 @@
                                   "ordersWait": {
                                     "type": "boolean"
                                   },
+                                  "onlyTopics": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "topics": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "name": {
+                                                "type": "string"
+                                              },
+                                              "about": {
+                                                "type": "string"
+                                              },
+                                              "examples": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string"
+                                                }
+                                              }
+                                            },
+                                            "required": [
+                                              "name",
+                                              "about",
+                                              "examples"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "sure": {
+                                          "type": "string",
+                                          "enum": [
+                                            "loose",
+                                            "usual",
+                                            "strict"
+                                          ]
+                                        },
+                                        "several": {
+                                          "type": "string",
+                                          "enum": [
+                                            "allowed_part",
+                                            "refuse"
+                                          ]
+                                        },
+                                        "then": {
+                                          "type": "string",
+                                          "enum": [
+                                            "note",
+                                            "say",
+                                            "ask_again",
+                                            "refuse"
+                                          ]
+                                        },
+                                        "says": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "propertyNames": {
+                                                "type": "string"
+                                              },
+                                              "additionalProperties": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "away": {
+                                          "type": "string",
+                                          "enum": [
+                                            "go_on",
+                                            "wait"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "topics",
+                                        "sure",
+                                        "several",
+                                        "then",
+                                        "says",
+                                        "away"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "sense": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "least": {
+                                            "type": "string"
+                                          },
+                                          "then": {
+                                            "type": "string",
+                                            "enum": [
+                                              "note",
+                                              "say",
+                                              "ask_again",
+                                              "refuse"
+                                            ]
+                                          },
+                                          "says": {
+                                            "anyOf": [
+                                              {
+                                                "type": "object",
+                                                "propertyNames": {
+                                                  "type": "string"
+                                                },
+                                                "additionalProperties": {
+                                                  "type": "string"
+                                                }
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "least",
+                                          "then",
+                                          "says"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
                                   "waits": {
                                     "anyOf": [
                                       {
@@ -3685,6 +3971,8 @@
                                   "topics",
                                   "harm",
                                   "ordersWait",
+                                  "onlyTopics",
+                                  "sense",
                                   "waits"
                                 ],
                                 "additionalProperties": false
@@ -3721,6 +4009,9 @@
                         "shownToPeople",
                         "notKept",
                         "sources",
+                        "onlyTopics",
+                        "sense",
+                        "topicsBy",
                         "namesNotPossible",
                         "harm",
                         "harmWords",

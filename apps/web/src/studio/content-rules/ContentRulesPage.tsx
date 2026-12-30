@@ -31,17 +31,18 @@ import { useKept } from '../tests/use-kept'
 import { studioProblem } from '../studio-errors'
 import { CloudChecks, OwnChecks } from './Checks'
 import { AskDialog, DespiteLine, DifferenceDialog, DraftCard, type StepProps, toReview } from './Draft'
+import { type FitCardProps, OnlyTopicsCard, SenseCard } from './FitRules'
 import { Harmful } from './Harmful'
 import { OwnRules, Readable, Topics } from './Lists'
 import { LawsPage } from './LawsPage'
 import { Memory } from './Memory'
 import { Models, Others } from './Others'
 import type { CardProps } from './parts'
-import { Refused, SMALL_BUTTON } from './parts'
+import { placeOf, Refused, SMALL_BUTTON } from './parts'
 import { PersonalData } from './PersonalData'
 import { SetPage } from './SetPage'
 import { setIn, Sets, SetsAdd } from './Sets'
-import { rulesOf } from './rules'
+import { fitRulesOf, rulesOf, withFit } from './rules'
 import { Sources } from './Sources'
 import { type AskedReport, askedIn } from './time'
 import { TimeReportPage } from './TimeReportPage'
@@ -51,6 +52,11 @@ import { FileLink, GoBack, Versions } from './Versions'
 import { everywhereWords, nameOr } from './words'
 import { Where } from './Where'
 
+/** What an agent speaks about has the same cards here and in a project. */
+const fitCard = ({ rules, edit }: CardProps): FitCardProps => ({
+  rules: fitRulesOf(rules), edit: edit && { place: placeOf(edit, 'fit'), isLocal: false, choose: (change) => edit.choose(withFit(change)), save: (change) => edit.save(withFit(change)) },
+})
+
 /** Every rule of a version. Without `edit` nothing can be changed. */
 const Rules = (props: CardProps) => (
   <div className="flex min-w-0 flex-col gap-4">
@@ -58,6 +64,8 @@ const Rules = (props: CardProps) => (
     <PersonalData {...props} />
     <Harmful {...props} />
     <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
+      <OnlyTopicsCard {...fitCard(props)} />
+      <SenseCard {...fitCard(props)} />
       <CloudChecks {...props} />
       <OwnChecks {...props} />
       <Topics {...props} />
