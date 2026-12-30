@@ -5,7 +5,7 @@
 import type { AppDescription, Words as Said } from '@nexgile/agent-connectors/schema'
 import { fieldProblems, isInstalled, isKeyMadeThere, mailboxesOf, secretsOfWay, type SignInWay, waysOf } from '@nexgile/agent-connectors/settings'
 import { type Draft, emptyDraft, type Form, type FormField, linesOf, PEOPLE, type SecretPart } from '../http-services/form.ts'
-import { type FormWords, INSTALLED, KEY_THERE, OF_APP, partWords } from '../http-services/words.ts'
+import { type FormWords, INSTALLED, KEY_THERE, NO_WORDS, OF_APP, partWords } from '../http-services/words.ts'
 
 /** Of the settings, what only the description has a name for. */
 const OF_SYSTEM = 'fields'
@@ -35,16 +35,30 @@ export function formOfApp(form: Form, app: AppDescription): Form {
 }
 export const draftForApp = (form: Form, app: AppDescription): Draft => ({ ...emptyDraft(form), more: { app: app.id } })
 
+/** Something that a system wants only so that it can tell by itself what is new. */
+const isOnlyForEvents = ({ starts = {} }: AppDescription, setting: string): boolean => Object.values(starts).some(({ event }) => event !== undefined && JSON.stringify(event).includes(setting))
+/** The first sentence is the name of the field, and what stands behind it explains it. */
+function nameAndMore(text: string): { label: string; hint?: string } {
+  const end = text.indexOf('. ')
+  return end === -1 ? { label: text } : { label: text.slice(0, end), hint: /[.!?)]$/.test(text) ? text.slice(end + 2) : `${text.slice(end + 2)}.` }
+}
+
 export function wordsOfApp(app: AppDescription, language: 'en' | 'de'): FormWords {
   const { settings = {}, sign_in: { key, certificate, service_account } } = app
+  const settingAt = (place: string): string | null => (place.startsWith(`${OF_SYSTEM}.`) ? place.slice(OF_SYSTEM.length + 1) : null)
   const say = (words: Said, example: string | null = null) => ({ label: null, hint: null, said: { label: words[language], example } })
   return {
     ...OF_APP,
     way: (way) => (isInstalled(app, way as SignInWay) ? INSTALLED : isKeyMadeThere(app, way as SignInWay) ? KEY_THERE : OF_APP.way(way)),
     more: (place) => (place === OF_SYSTEM ? 'connect.app.tells' : null),
+    // what holds for the work of agents there is not hidden, such as the branches into which they may write
+    stands(place, draft) {
+      const setting = settingAt(place)
+      return setting === null ? OF_APP.stands!(place, draft) : isOnlyForEvents(app, setting) ? 'more' : 'first'
+    },
     field(place) {
-      const own = place.startsWith(`${OF_SYSTEM}.`) ? settings[place.slice(OF_SYSTEM.length + 1)] : undefined
-      if (own) return say(own.title, own.example)
+      const own = settings[settingAt(place) ?? '']
+      if (own) return { ...NO_WORDS, said: { ...nameAndMore(own.title[language]), example: own.example } }
       if (place === `certificate.${USER}` && certificate?.account) return say(certificate.account.title, certificate.account.example)
       return OF_APP.field(place)
     },
@@ -128,6 +142,28 @@ export function boundsOf({ actions, starts = {} }: AppDescription, rules: Rules)
     ),
     ...Object.entries(starts).flatMap(([id, { title, only = {} }]) => (rules.starts === null || rules.starts.has(id) ? Object.keys(only).map((field) => ({ id, title, field, isNeeded: false, of: 'values' as const })) : [])),
   ]
+}
+/** From this many on, one list for all of them stands in the place of one for each: nobody writes the same repository into 45 boxes. */
+const MANY = 4
+/**
+ * What names the same field in many actions of the catalogue, whether they are allowed now or not. The same name can mean something else in another
+ * action, so the title has to be the same too. A start is never among them.
+ */
+export function sharedBy({ actions }: AppDescription, { id, field, isNeeded, of }: Bound): string | null {
+  const titleOf = (one: string): string | null => (actions[one]?.bounds?.[field]?.of === of && !actions[one].bounds[field].needed ? JSON.stringify((actions[one].input.properties?.[field] as { title?: unknown } | undefined)?.title ?? null) : null)
+  const title = titleOf(id)
+  return !isNeeded && title !== null && Object.keys(actions).filter((one) => titleOf(one) === title).length >= MANY ? `${field}/${of}/${title}` : null
+}
+export const isAlike = (draft: Draft, bounds: readonly Bound[]): boolean => new Set(bounds.map((bound) => JSON.stringify([...listOf(draft, bound)].sort()))).size <= 1
+export const withListFor = (draft: Draft, bounds: readonly Bound[], values: readonly string[]): Draft => bounds.reduce((all, bound) => withList(all, bound, values), draft)
+/** An action that is allowed now too gets the list that all others have, so that it does not reach further than they do. */
+export function heldAlike(app: AppDescription, before: Draft, now: Draft): Draft {
+  const groups = Map.groupBy(boundsOf(app, rulesIn(before)), (bound) => sharedBy(app, bound))
+  return boundsOf(app, rulesIn(now)).reduce((draft, bound) => {
+    const others = groups.get(sharedBy(app, bound)) ?? []
+    const isNew = !others.some(({ id }) => id === bound.id)
+    return isNew && sharedBy(app, bound) !== null && others.length > 0 && isAlike(before, others) ? withList(draft, bound, listOf(before, others[0]!)) : draft
+  }, now)
 }
 export const listOf = (draft: Draft, { id, field }: Pick<Bound, 'id' | 'field'>): readonly string[] => onlyOf(draft)[id]?.[field] ?? []
 export function withList(draft: Draft, { id, field }: Pick<Bound, 'id' | 'field'>, values: readonly string[]): Draft {

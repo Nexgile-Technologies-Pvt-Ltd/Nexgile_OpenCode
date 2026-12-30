@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import { loadApp } from '@nexgile/agent-connectors/catalogue'
 import { type Draft, type Form, problemsOf, settingsOf } from '../../http-services/form.ts'
-import { asksFewer, asksNobodyIn, boundsOf, draftForApp, formOfApp, isUnmarkedCopy, listOf, rulesIn, waitingIn, withList, withNobodyAsked, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
+import { asksFewer, asksNobodyIn, boundsOf, draftForApp, formOfApp, heldAlike, isAlike, isUnmarkedCopy, listOf, rulesIn, sharedBy, waitingIn, withList, withListFor, withNobodyAsked, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
 
 const todoist = (await loadApp('todoist'))!
 const draft = (more: Draft['more'] = {}): Draft => ({ way: 'key', values: {}, pairs: {}, test: false, more: { app: 'todoist', ...more } })
@@ -158,4 +158,54 @@ test('what waits for a person first can go out without one, action by action, an
   expect([...asksNobodyIn(less)]).toEqual(['publish-release'])
   expect(settingsOf(form, withRules(free, { actions: new Set(['find-issues']), starts: new Set() }))).not.toHaveProperty('asks_nobody')
   expect(settingsOf(form, withNobodyAsked(free, []))).not.toHaveProperty('asks_nobody')
+})
+
+test('what holds for the work of agents over there stands in the form at once, by a short name with the rest behind it', async () => {
+  const [github, google, box] = [(await loadApp('github'))!, (await loadApp('google-workspace'))!, (await loadApp('box'))!]
+  const stands = (app: typeof github) => Object.fromEntries(Object.keys(app.settings!).map((name) => [name, wordsOfApp(app, 'en').stands!(`fields.${name}`, draft())]))
+  expect(stands(github)).toEqual({ branches: 'first', workflows: 'first', host: 'first', storage: 'first' })
+  expect(stands(box)).toEqual({ enterprise: 'first' })
+  // only so that Google tells by itself what is new
+  expect(stands(google)).toEqual({ mail_topic: 'more', push_account: 'more' })
+  for (const language of ['en', 'de'] as const) for (const [name, { title, example }] of Object.entries(github.settings!)) {
+    const { said } = wordsOfApp(github, language).field(`fields.${name}`)
+    expect(said!.label.length).toBeLessThan(160)
+    expect(said!.example).toBe(example)
+    expect([`${said!.label}. ${said!.hint}`, said!.label]).toContain(title[language].endsWith('.') || !title[language].includes('. ') ? title[language] : `${title[language]}.`)
+  }
+  expect(wordsOfApp(github, 'en').field('fields.host').said).toEqual({ label: 'Your own GitHub Enterprise Server: the name of the host in its address', hint: 'Without an entry, github.com.', example: 'github.example.com' })
+})
+
+test('one list holds for all actions that have the same field, and what is allowed later gets it too', async () => {
+  const github = (await loadApp('github'))!
+  const all = boundsOf(github, { actions: null, starts: null })
+  const repos = all.filter((bound) => bound.field === 'repo')
+  expect(repos.length).toBeGreaterThan(40)
+  expect(new Set(repos.map((bound) => sharedBy(github, bound))).size).toBe(1)
+  // the kind of an issue and that of a commit have the same name, and starts do not share a list
+  expect(all.filter(({ field }) => field === 'kind').map((bound) => sharedBy(github, bound))).toEqual([null, null, null, null])
+  expect(boundsOf(todoist, { actions: null, starts: null }).every((bound) => sharedBy(todoist, bound) === null)).toBeTrue()
+  const forGithub = draftForApp({ fields: [], account: [], signIn: [] } as unknown as Form, github)
+  const held = withListFor(forGithub, repos, ['acme/shop'])
+  expect([isAlike(held, repos), Object.keys(held.more!.only as object).length, isAlike(withList(held, repos[3]!, []), repos)]).toEqual([true, repos.length, false])
+  const only = (one: Draft, id: string) => listOf(one, { id, field: 'repo' })
+  // first two are allowed, then a third one: it reaches no further than they do
+  const two = withRules(held, { actions: set('make-issue', 'make-branch'), starts: set() })
+  expect(Object.keys(two.more!.only as object).sort()).toEqual(['make-branch', 'make-issue'])
+  const three = heldAlike(github, two, withRules(two, { actions: set('make-issue', 'make-branch', 'make-commit'), starts: set() }))
+  expect(only(three, 'make-commit')).toEqual(['acme/shop'])
+  // where each has a list of its own, a new one begins without
+  const different = withList(two, { id: 'make-issue', field: 'repo' }, ['acme/tools'])
+  expect(only(heldAlike(github, different, withRules(different, { actions: set('make-issue', 'make-branch', 'make-commit'), starts: set() })), 'make-commit')).toEqual([])
+  // and one that somebody has freed stays free
+  const freed = withList(three, { id: 'make-commit', field: 'repo' }, [])
+  expect(only(heldAlike(github, freed, freed), 'make-commit')).toEqual([])
+})
+
+test('no page has a box for each of a hundred actions', async () => {
+  for (const id of ['github', 'microsoft-365', 'google-workspace']) {
+    const app = (await loadApp(id))!
+    const bounds = boundsOf(app, { actions: null, starts: null })
+    expect(new Set(bounds.map((bound) => sharedBy(app, bound) ?? `${bound.id}/${bound.field}`)).size, `${id}, of ${bounds.length}`).toBeLessThanOrEqual(35)
+  }
 })

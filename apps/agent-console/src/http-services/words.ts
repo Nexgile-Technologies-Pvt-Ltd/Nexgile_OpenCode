@@ -9,13 +9,17 @@ export interface Words {
   label: TextKey | null
   hint: TextKey | null
   /** Where the words come with the description of a system, in the language of the person. They stand in the place of `label` and `hint`. */
-  said?: { label: string; example: string | null }
+  said?: { label: string; hint?: string; example: string | null }
   /** What the label names, such as a site. */
   values?: Readonly<Record<string, string>>
 }
 /** The words themselves. `name`: how the settings call it, for whatever these words do not know. */
 export const labelIn = (t: Texts['t'], { label, said, values }: Words, name: string): string => said?.label ?? (label ? t(label, values) : visible(name))
-export const hintIn = (t: Texts['t'], { hint, said }: Words): string | undefined => (said ? (said.example === null ? undefined : t('connect.app.example', { example: said.example })) : hint ? t(hint) : undefined)
+export function hintIn(t: Texts['t'], { hint, said }: Words): string | undefined {
+  if (!said) return hint ? t(hint) : undefined
+  const all = [said.hint, said.example === null ? undefined : t('connect.app.example', { example: said.example })].filter((one) => one !== undefined)
+  return all.length === 0 ? undefined : all.join(' ')
+}
 export const NO_WORDS: Words = { label: null, hint: null }
 const words = (label: TextKey, hint: TextKey | null = null): Words => ({ label, hint })
 

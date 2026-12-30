@@ -1085,6 +1085,48 @@ for (const { app, key, fields, read: [action, input] } of WORK) {
   })
 }
 
+test('where agents may write at GitHub stands in the form at once, and one list of repositories holds for all actions, also for those that are allowed later', async ({ context, bench }) => {
+  const { page, systems: { work }, get } = await open(bench, context, 'tinworks', 'connections/new-connection?kind=app&app=github')
+  const form = main(page)
+  await settled(page)
+  await field(page, 'Name of the connection').fill('held')
+  await form.getByRole('radio', { name: 'Key', exact: true }).check()
+  await form.getByLabel(/^Fine-grained personal access token/).first().fill(work.keys.github!)
+  await expect(form.getByLabel(/^Branches in which agents may write/)).toHaveAccessibleDescription(/The main branch counts only with its whole name.*For example: agent\/ docs\//)
+  await form.getByLabel(/^Branches in which agents may write/).fill('agent/ docs/')
+  await form.getByText('More, which few need').click()
+  await field(page, 'Address of a made-up copy').fill(work.url)
+  await form.getByRole('checkbox', { name: 'Tests of packages and drafts may use it too' }).check()
+  await form.getByRole('radio', { name: 'Only what is ticked' }).check()
+  const actions = form.getByRole('group', { name: /^Actions/ })
+  await actions.getByRole('checkbox', { name: 'Make a commit with several files' }).uncheck()
+  await form.getByText('Hold more fields to a list').click()
+  const all = form.getByLabel(/^Only these for “repo”, in all \d+ actions that have it$/)
+  await all.fill('acme/shop\nacme/tools')
+  await expectAccessible(page)
+  for (const width of [390, 320, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    await nothingIsCut(page)
+  }
+  await actions.getByRole('checkbox', { name: 'Make a commit with several files' }).check()
+  // five branches with one list, and then each one has its own
+  await form.getByRole('button', { name: '“branch”: a list for each action by itself' }).click()
+  await expect(form.getByLabel('“Write a file”: only these for “branch”')).toBeFocused()
+  await form.getByLabel('“Write a file”: only these for “branch”').fill('docs/start')
+  await expect(form.getByLabel('“Make a branch”: only these for “branch”')).toHaveValue('')
+  await confirm(page, 'Connect it')
+  await expect(heading(page, 'held')).toBeVisible()
+  const { settings } = (await get('connections/held')) as { settings: { fields: object; only: Record<string, Record<string, string[]>> } }
+  expect(settings.fields).toEqual({ branches: 'agent/ docs/' })
+  expect(settings.only['make-commit']).toEqual({ repo: ['acme/shop', 'acme/tools'] })
+  expect(settings.only['write-file']).toEqual({ repo: ['acme/shop', 'acme/tools'], branch: ['docs/start'] })
+  expect(Object.values(settings.only).filter(({ repo }) => repo?.length === 2).length).toBeGreaterThan(40)
+  // whoever opens it again sees one list again, and what holds is not hidden
+  await expect(form.getByLabel(/^Only these for “repo”, in all \d+ actions that have it$/)).toHaveValue('acme/shop\nacme/tools')
+  await expect(form.getByLabel('“Write a file”: only these for “branch”')).toHaveValue('docs/start')
+  await expect(form.getByLabel('“Make a branch”: only these for “branch”')).toBeHidden()
+})
+
 test('what waits for the yes of a person can go out without one, action by action, and a second administrator agrees to each one more', async ({ context, bench }) => {
   const { page, systems: { work }, get } = await open(bench, context, 'tinworks', 'connections/new-connection?kind=app&app=github')
   const form = main(page)
