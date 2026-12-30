@@ -64,18 +64,16 @@ function Card({ skill, isOpen, href, language, onOpen }: { skill: StudioReadySki
   const { title, line } = skill.words[language]
   const has = skill.library + skill.projects
   return (
-    <ShellLink
-      href={href} onClick={onOpen} aria-current={isOpen ? 'true' : undefined} aria-labelledby={`${id}-title`} aria-describedby={`${id}-line ${id}-more`} data-ready-skill={skill.id}
-      className={`flex h-full min-w-0 flex-col gap-1 rounded-xl border bg-raised p-4 shadow-lift-1 hover:border-accent ${FOCUS} ${isOpen ? 'border-accent ring-1 ring-accent' : 'border-border'}`}
-    >
-      <span id={`${id}-title`} lang={language} className="text-label font-semibold wrap-anywhere">{title}</span>
+    // The link is the title, for a voice command and a screen reader. Its area is the whole card.
+    <div className={`relative flex h-full min-w-0 flex-col gap-1 rounded-xl border bg-raised p-4 shadow-lift-1 hover:border-accent ${isOpen ? 'border-accent ring-1 ring-accent' : 'border-border'}`} data-ready-skill={skill.id}>
+      <ShellLink href={href} onClick={onOpen} aria-current={isOpen ? 'true' : undefined} aria-describedby={`${id}-line ${id}-more`} lang={language} className="text-label font-semibold wrap-anywhere outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-accent">{title}</ShellLink>
       <span id={`${id}-line`} lang={language} className="text-label-sm text-secondary wrap-anywhere">{line}</span>
       <span id={`${id}-more`} className="mt-auto flex min-w-0 flex-wrap items-center gap-2 pt-2">
         <Badge look="plain">{t('studio.skills.ready.languages')}</Badge>
         {skill.older > 0 ? <Badge look="wait" data-ready-older={skill.older}>{t('studio.skills.ready.copyIsOlder')}</Badge> : has > 0 && <Badge look="good" data-ready-has={has}>{t('studio.skills.ready.has')}</Badge>}
         <span className="ms-auto text-label-sm text-secondary tabular-nums" data-ready-version={skill.version}><span className="sr-only">{t('studio.skills.column.version')} </span>{skill.version}</span>
       </span>
-    </ShellLink>
+    </div>
   )
 }
 
