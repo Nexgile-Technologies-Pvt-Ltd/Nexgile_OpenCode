@@ -247,7 +247,7 @@ test('where two people have to agree, one asks for it and another one says yes, 
 
   const { get, conversation } = await talking(bench, await browser.newContext(), 'When do you open?', { area })
   // what works with the part is still for as long as the dialog is open: else the page rightly asks to read it once more
-  await expect.poll(async () => ((await get(`conversations/${conversation}`)) as { messages: unknown[] }).messages.length).toBe(2)
+  await expect.poll(async () => (await get(`conversations/${conversation}/messages`)).messages.length).toBe(2)
   await turnOff(theirs, 'Chat', 'Too early')
   await page.reload()
   await waits(page).getByRole('button', { name: 'Agree: Turn off “Chat”' }).click()
@@ -288,7 +288,7 @@ test('two turn the same part at the same moment, and more works with it than som
   await dialog(page).getByLabel(WHY).fill('Nobody needs it')
   const { get, conversation } = await talking(bench, await browser.newContext(), 'When do you open?', { area })
   // what works with the part is still for as long as the dialog is open: else the page rightly asks to read it once more
-  await expect.poll(async () => ((await get(`conversations/${conversation}`)) as { messages: unknown[] }).messages.length).toBe(2)
+  await expect.poll(async () => (await get(`conversations/${conversation}/messages`)).messages.length).toBe(2)
   await dialog(page).getByRole('button', { name: 'Turn it off' }).click()
   await expect(dialog(page).getByRole('alert').last()).toContainText('More works with it now than before.')
   await expect(dialog(page)).toContainText('1 conversation is open')
