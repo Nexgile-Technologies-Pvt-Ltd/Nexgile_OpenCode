@@ -81,6 +81,7 @@ import { setRunnerContext, type RunnerContext } from './runner-context.ts'
 import { leaveOutOfSearches, SEARCH_IGNORE_FILE } from './search-ignore.ts'
 import { readRunnerSecrets, RunnerSecretError, scrubSecretEnv } from './secrets.ts'
 import { createShutdown, installSignalHandlers } from './shutdown.ts'
+import { MachineLoadReader } from './machine-load.ts'
 import { VolumeHold } from './volume-hold.ts'
 import { BUILD_WORKSPACE_KIND, buildHost, environmentOf, leaveForCopy, volumeFrom } from './environment/start.ts'
 import { buildToolEnv, seedUvCache, TOOL_ENV_UNSET, toolBinBase } from './tool-env.ts'
@@ -1539,6 +1540,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     webReader,
     volumeHold,
     environmentBuilds,
+    machineLoad: new MachineLoadReader({ dataDir: cfg.dataDir }),
     providers: {
       devEndpointHosts: cfg.devEndpointHosts,
       emit: (events: RunnerEventEntry[]) => {

@@ -1166,9 +1166,10 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   // codeHistory — DBR-3.2: which commits changed some lines; PAS-1: what was merged; on the cloud runner, for the same service
   RPC_CHANNELS.codeHistory.LINES,
   RPC_CHANNELS.codeHistory.MERGED,
-  // machine — MCH-1: the workspace stands still while its volume is copied; on the cloud runner, for platform-api
+  // machine — MCH-1: the workspace stands still while its volume is copied, and what of its machine is in use; on the cloud runner, for platform-api
   RPC_CHANNELS.machine.HOLD,
   RPC_CHANNELS.machine.RELEASE,
+  RPC_CHANNELS.machine.LOAD,
   // previews — SHW-1: which app answers on a port, on the cloud runner, for platform-api's previews service
   RPC_CHANNELS.previews.DESCRIBE,
 

@@ -5,6 +5,8 @@
  * - `machine:hold` (`MachineHoldRequest`) → `MachineHoldAnswer`, once every program that could write is stopped.
  * - `machine:release` (`{ id }`) → `MachineReleaseAnswer`.
  *
+ * And `machine:load` (`MachineLoadRequest`) → `MachineLoad`: how much of the machine is in use.
+ *
  * Refused with a reason: `held` (another hold runs), `too_slow` (the disk needed longer than `maxMs`), `busy`, `sync_failed`.
  */
 export interface MachineHoldRequest {
@@ -26,4 +28,18 @@ export interface MachineReleaseAnswer {
   heldMs: number
   /** It went on by itself before the release: what was copied after that is not of one moment. */
   isExpired: boolean
+}
+
+/** `machine:load`: what the machine of a thread uses now, for the card of the thread. */
+export interface MachineLoadRequest {
+  /** The size of the disk that the workspace was given. */
+  diskMaxBytes: number
+}
+
+export interface MachineLoad {
+  /** Processors in use, 1.5 for one and a half; null where it cannot be measured. */
+  cpus: number | null
+  /** Without what the system only keeps in memory to read it faster the next time. */
+  memoryBytes: number | null
+  diskBytes: number | null
 }

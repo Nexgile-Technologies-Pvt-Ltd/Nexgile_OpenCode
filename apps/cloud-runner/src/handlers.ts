@@ -40,6 +40,7 @@ import { registerRunnerBrowserSettingsHandlers, type BrowserSettingsOverrideOpti
 import { registerRunnerBrowserWorkflowHandlers, type RunnerWorkflowPageHost } from './browser-workflows.ts'
 import { registerTestHandlers, TEST_CHANNEL_ENTRIES } from './test-handlers.ts'
 import { registerTestAccountsFileHandler } from './test-accounts-file.ts'
+import { registerMachineLoad, type MachineLoadReader } from './machine-load.ts'
 import { registerMachineHandlers, type VolumeHold } from './volume-hold.ts'
 import { registerPreviewHandlers, type RunnerPreviews } from './previews.ts'
 import { registerSourceHandlers } from './sources/channels.ts'
@@ -100,6 +101,8 @@ export interface RunnerHandlerOptions {
   volumeHold?: VolumeHold | null
   /** MCH-3: the build of an environment, in a workspace that was made for one; any other answers `not_a_build`. */
   environmentBuilds?: EnvironmentBuilds | null
+  /** What of the machine is in use (`machine-load.ts`). */
+  machineLoad?: MachineLoadReader | null
   /** RUN-18: the browser's Chromium version for Settings > Browser's "check browser", without starting it. */
   chromiumVersion?: () => string | null
   /** RUN-18: where the test account and project file events go, and the checkouts their paths are read against. */
@@ -181,8 +184,9 @@ export function registerRunnerHandlers(
   // #793: specs:testAccountsFile (platform-api's specs-agent service only), the test agent's .nexgile/browser.json for
   // the project's Test accounts settings, read against the same checkouts as Settings > Browser
   registerTestAccountsFileHandler(guarded, options.browserSettings?.checkouts ? { checkouts: options.browserSettings.checkouts } : {})
-  // MCH-1: machine:hold and machine:release (platform-api's thread-machines service only)
+  // MCH-1: machine:hold, machine:release and machine:load (platform-api's thread-machines service only)
   registerMachineHandlers(guarded, options.volumeHold ?? null)
+  registerMachineLoad(guarded, options.machineLoad ?? null)
   // SHW-1: previews:describe (platform-api's previews service only)
   registerPreviewHandlers(guarded, options.previews ?? null)
   if (options.testHandlers) registerTestHandlers(guarded)

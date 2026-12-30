@@ -983,14 +983,16 @@ export const RPC_CHANNELS = {
     MERGED: 'codeHistory:merged',
   },
   /**
-   * The workspace's machine stands still while its volume is copied for a thread (MCH-1: protocol/machine.ts), answered only
-   * by a cloud runner and called only by platform-api's thread-machines service.
+   * The workspace's machine stands still while its volume is copied for a thread, and says how much of it is in use
+   * (MCH-1: protocol/machine.ts). Answered only by a cloud runner and called only by platform-api's thread-machines service.
    */
   machine: {
     // (MachineHoldRequest) → MachineHoldAnswer
     HOLD: 'machine:hold',
     // ({ id }) → MachineReleaseAnswer
     RELEASE: 'machine:release',
+    // (MachineLoadRequest) → MachineLoad
+    LOAD: 'machine:load',
   },
   /**
    * SHW-1: which app of the workspace answers on a port, and whose it is, before platform-api makes a preview address for

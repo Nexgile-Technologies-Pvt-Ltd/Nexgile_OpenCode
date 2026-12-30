@@ -1390,7 +1390,7 @@ Works in the cloud:
 
 ### machine
 
-2 channels: 2 work.
+3 channels: 3 work.
 
 Works in the cloud:
 
@@ -1398,6 +1398,7 @@ Works in the cloud:
 | --- | --- | --- | --- |
 | `machine:hold` | Served by runner | platform services only | MCH-1: stops the programs of the workspace for the moment in which its volume is copied for a thread, from platform-api's thread-machines service (runner only). |
 | `machine:release` | Served by runner | platform services only | MCH-1: lets the programs of the workspace go on, from platform-api's thread-machines service (runner only). |
+| `machine:load` | Served by runner | platform services only | MCH-1: how much of the processors, the memory and the disk of a thread's machine is in use, for its card, from platform-api's thread-machines service (runner only). |
 
 ### previews
 
