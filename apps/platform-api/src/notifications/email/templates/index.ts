@@ -482,6 +482,26 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  // SCN-1: that there is something to look at, and in which repository; never what it is or where
+  'security.findings.new': (data, ctx) => {
+    const base = `${P}.security.findings.new`
+    const isFull = ctx.detail === 'full'
+    const params = { orgName: ctx.orgName, count: data.count, ...(isFull ? { repository: data.repository } : {}) }
+    const subject: Msg = { key: `${base}.subject${isFull ? '' : 'Minimal'}`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${base}.${data.why === 'taken' ? 'taken' : 'over'}`, params: { count: data.count } }, { key: `${base}.where` }],
+      action: { label: { key: `${base}.action`, params: { count: data.count } }, href: `${orgPath(ctx)}/agents/security${data.findingId ? `/${enc(data.findingId)}` : `?repository=${enc(data.repositoryId)}`}` },
+      reason: reason(ctx),
+    }
+  },
+  'security.finding.assigned': (data, ctx) => {
+    const base = `${P}.security.finding.assigned`
+    const isFull = ctx.detail === 'full'
+    const subject: Msg = { key: `${base}.subject${isFull ? '' : 'Minimal'}`, params: isFull ? { repository: data.repository } : { orgName: ctx.orgName } }
+    return { subject, heading: subject, paragraphs: [{ key: `${base}.body` }], action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/agents/security/${enc(data.findingId)}` }, reason: reason(ctx) }
+  },
   // SRC-9: which connection, since or until when, and what becomes of its files
   'knowledge.connection_ending': (data, ctx) => {
     const base = `${P}.knowledge.connection_ending`

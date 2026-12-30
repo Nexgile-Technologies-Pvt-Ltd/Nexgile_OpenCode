@@ -9,8 +9,9 @@ import type { OrgTx } from '@nexgile/db'
 import type { PersonAccessDeps } from '../../modules/git/person-access.ts'
 import { TABLE_COUNT, type TableFile, writeTableFile } from '../../privacy/export-tables.ts'
 import { type ExportPartContext, registerExportPart } from '../../privacy/index.ts'
-import { openRepositories } from './access.ts'
+import { openRepositories, type OpenRepositories } from './access.ts'
 import { SECURITY_ORG_COLUMNS } from './export-columns.ts'
+import { inOpenRepository } from './rows.ts'
 
 export const SECURITY_EXPORT_PART = 'security_findings'
 const MINE_FILE = 'security-findings.json'
@@ -19,14 +20,10 @@ const PAGE = 1_000
 type Row = Record<string, unknown>
 const at = (after: Row | null, key = 'id') => (after ? (after[key] as string) : null)
 
-/** SQL: whether the repository `id` is one of `ids`; every one when it is null. */
-export const isOpenRepository = (tx: OrgTx, id: ReturnType<OrgTx['fragment']>, ids: readonly string[] | null) =>
-  ids === null ? tx.fragment`true` : tx.fragment`${id} = any(array(select value::uuid from jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))`
+const ofOpenFinding = (tx: OrgTx, open: OpenRepositories) =>
+  open.ids === null ? tx.fragment`true` : tx.fragment`exists (select 1 from security_findings f where f.org_id = t.org_id and f.id = t.finding_id and ${inOpenRepository(tx, tx.fragment`f.repository_id`, open)})`
 
-const ofOpenFinding = (tx: OrgTx, ids: readonly string[] | null) =>
-  ids === null ? tx.fragment`true` : tx.fragment`exists (select 1 from security_findings f where f.org_id = t.org_id and f.id = t.finding_id and ${isOpenRepository(tx, tx.fragment`f.repository_id`, ids)})`
-
-const files = (ids: readonly string[] | null): Record<string, TableFile> => ({
+const files = (open: OpenRepositories): Record<string, TableFile> => ({
   security_findings: {
     columns: SECURITY_ORG_COLUMNS.security_findings,
     pageRows: 200,
@@ -34,7 +31,7 @@ const files = (ids: readonly string[] | null): Record<string, TableFile> => ({
       select t.org_id, t.id, t.repository_id, t.area, t.kind, to_jsonb(t.cwe) as cwe, t.severity, t.is_severity_set, t.confidence, t.title, t.description, t.steps, t.proposal, t.told_by, t.path, t.start_line,
         t.end_line, t.code, t.dependency, to_jsonb(t.advisories) as advisories, t.state, t.open_state, t.state_reason, t.state_by, t.state_at, t.accepted_until::text as accepted_until, t.accepted_ends_at,
         t.assignee_id, t.first_seen_at, t.last_seen_at, t.opened_at, t.closed_at, t.version, t.changed_at
-      from security_findings t where t.org_id = ${tx.orgId} and ${isOpenRepository(tx, tx.fragment`t.repository_id`, ids)} and (${at(after)}::uuid is null or t.id > ${at(after)}::uuid)
+      from security_findings t where t.org_id = ${tx.orgId} and ${inOpenRepository(tx, tx.fragment`t.repository_id`, open)} and (${at(after)}::uuid is null or t.id > ${at(after)}::uuid)
       order by t.id limit ${limit}`,
   },
   security_finding_places: {
@@ -44,7 +41,7 @@ const files = (ids: readonly string[] | null): Record<string, TableFile> => ({
     page: (tx, after, limit) => tx.named('privacy.export_t_security_finding_places')<Row>`
       select t.org_id, t.finding_id, t.source_kind, t.source_name, t.branch, t.source_ref, t.source_key, t.source_rule, t.source_url, t.severity, t.path, t.start_line, t.end_line, t.commit_sha, t.first_seen_at,
         t.last_seen_at, t.gone_at, t.gone_why
-      from security_finding_places t where t.org_id = ${tx.orgId} and ${ofOpenFinding(tx, ids)} and (${at(after, 'finding_id')}::uuid is null
+      from security_finding_places t where t.org_id = ${tx.orgId} and ${ofOpenFinding(tx, open)} and (${at(after, 'finding_id')}::uuid is null
         or (t.finding_id, t.source_kind, t.source_name, t.branch) > (${at(after, 'finding_id')}::uuid, ${at(after, 'source_kind')}, ${at(after, 'source_name')}, ${at(after, 'branch')}))
       order by t.finding_id, t.source_kind, t.source_name, t.branch limit ${limit}`,
   },
@@ -52,14 +49,14 @@ const files = (ids: readonly string[] | null): Record<string, TableFile> => ({
     columns: SECURITY_ORG_COLUMNS.security_finding_events,
     page: (tx, after, limit) => tx.named('privacy.export_t_security_finding_events')<Row>`
       select t.org_id, t.id, t.finding_id, t.at, t.what, t.from_state, t.to_state, t.details, t.reason, t.by_user
-      from security_finding_events t where t.org_id = ${tx.orgId} and ${ofOpenFinding(tx, ids)} and (${at(after)}::uuid is null or t.id > ${at(after)}::uuid) order by t.id limit ${limit}`,
+      from security_finding_events t where t.org_id = ${tx.orgId} and ${ofOpenFinding(tx, open)} and (${at(after)}::uuid is null or t.id > ${at(after)}::uuid) order by t.id limit ${limit}`,
   },
   security_takes: {
     columns: SECURITY_ORG_COLUMNS.security_takes,
     exact: ['commit_sha'],
     page: (tx, after, limit) => tx.named('privacy.export_t_security_takes')<Row>`
       select t.org_id, t.id, t.repository_id, t.source_kind, t.source_name, t.branch, t.commit_sha, t.is_whole, t.found, t.added, t.back, t.gone, t.seen_at, t.taken_at, t.taken_by
-      from security_takes t where t.org_id = ${tx.orgId} and ${isOpenRepository(tx, tx.fragment`t.repository_id`, ids)} and (${at(after)}::uuid is null or t.id > ${at(after)}::uuid) order by t.id limit ${limit}`,
+      from security_takes t where t.org_id = ${tx.orgId} and ${inOpenRepository(tx, tx.fragment`t.repository_id`, open)} and (${at(after)}::uuid is null or t.id > ${at(after)}::uuid) order by t.id limit ${limit}`,
   },
   security_settings: {
     columns: SECURITY_ORG_COLUMNS.security_settings,
@@ -70,7 +67,7 @@ const files = (ids: readonly string[] | null): Record<string, TableFile> => ({
 
 async function orgPart(ctx: ExportPartContext, git: PersonAccessDeps['git']): Promise<void> {
   const open = await openRepositories({ db: ctx.db, git, now: () => ctx.now.getTime() }, { orgId: ctx.orgId!, userId: ctx.userId })
-  for (const [table, file] of Object.entries(files(open.ids))) ctx.count(`${TABLE_COUNT}${table}`, await writeTableFile(ctx, table, file))
+  for (const [table, file] of Object.entries(files(open))) ctx.count(`${TABLE_COUNT}${table}`, await writeTableFile(ctx, table, file))
   if (open.ids !== null) ctx.note(SECURITY_EXPORT_PART, 'only the findings of repositories that the person who asked may open on the Git host, as the organisation says')
 }
 

@@ -4,7 +4,7 @@
  * kinds, by its CWE numbers (https://cwe.mitre.org/data/definitions/699.html) or, when a source gives none, by the words
  * of its rule. Two numbers of one kind are close enough that two scanners mean the same place by them.
  *
- * Pure: the platform and the runner both use it. A new kind needs its name in `en.json` (`security.kind.<id>`).
+ * Pure: the platform and the runner both use it. A new kind needs its name in `en.json` (`web.security.kind.<id>`).
  */
 
 export const WEAKNESS_KINDS = {

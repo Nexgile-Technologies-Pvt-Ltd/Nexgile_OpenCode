@@ -122,6 +122,7 @@ import { studioPartHandlers } from './studio/parts/routes.ts'
 import { studioTourHandlers } from './studio/tours/routes.ts'
 import { studioAllRuntimesHandlers } from './studio/all-runtimes/routes.ts'
 import { studioRegistryHandlers } from './studio/registry/routes.ts'
+import { codeFindingHandlers } from './security/findings/routes.ts'
 import { studioTextHandlers } from './studio/texts/routes.ts'
 import { studioSkillHandlers } from './studio/skills/routes.ts'
 import { studioDocumentHandlers } from './studio/documents/routes.ts'
@@ -276,6 +277,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
       ...studioRuntimeHandlers(deps),
       ...studioLinkHandlers(deps),
     }),
+    ...codeFindingHandlers(deps),
     ...opsHandlers(deps),
   }
 }

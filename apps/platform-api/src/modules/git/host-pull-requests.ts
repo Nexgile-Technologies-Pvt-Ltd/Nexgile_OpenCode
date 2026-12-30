@@ -16,6 +16,10 @@ export interface HostPullRequestEvent {
   headSha: string | null
   /** The commit that the target branch holds it as, once it is merged. */
   mergeCommitSha: string | null
+  /** The branch that it goes to, without `refs/heads/`. Not in an event that was kept before SCN-1. */
+  target?: string | null
+  /** Its source branch is one of another repository, a fork: a branch of that name here is another one. */
+  isFromFork?: boolean
 }
 
 /** The events of a pull request that is new, has new commits or another state. Neither host says which: whoever reads one compares what it knows with what is there now. */

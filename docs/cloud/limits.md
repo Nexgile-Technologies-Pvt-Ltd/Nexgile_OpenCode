@@ -294,6 +294,17 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `secrets.workspace.delete` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/secrets/:name) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
 | `secrets.workspace.list` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/secrets) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
 | `secrets.workspace.put` (PUT /api/v1/orgs/:orgId/workspaces/:workspaceId/secrets/:name) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
+| `security.file.get` (GET /api/v1/orgs/:orgId/security/file) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
+| `security.file.take` (POST /api/v1/orgs/:orgId/security/file) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
+| `security.findings.assign` (PUT /api/v1/orgs/:orgId/security/findings/:findingId/assignee) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
+| `security.findings.get` (GET /api/v1/orgs/:orgId/security/findings/:findingId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
+| `security.findings.list` (GET /api/v1/orgs/:orgId/security/findings) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
+| `security.findings.severity` (PUT /api/v1/orgs/:orgId/security/findings/:findingId/severity) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
+| `security.findings.state` (POST /api/v1/orgs/:orgId/security/findings/state) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
+| `security.groups.list` (GET /api/v1/orgs/:orgId/security/groups) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
+| `security.numbers.get` (GET /api/v1/orgs/:orgId/security/numbers) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
+| `security.settings.get` (GET /api/v1/orgs/:orgId/security/settings) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
+| `security.settings.set` (PUT /api/v1/orgs/:orgId/security/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
 | `setupHandovers.accept` (POST /api/v1/setup-handovers/accept) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `setupHandovers.accept` (POST /api/v1/setup-handovers/accept) | IP address | 2,000 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `setupHandovers.finish` (POST /api/v1/me/setup-handovers/:handoverId/finish) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
@@ -2345,6 +2356,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `scim.users.update` | request | 8 MiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `secrets.org.put` | request | 512 KiB | — | 413 `payload_too_large` | PLT-09 |
 | A request body of `secrets.workspace.put` | request | 512 KiB | — | 413 `payload_too_large` | PLT-09 |
+| A request body of `security.file.take` | request | 20 MiB | — | 413 `payload_too_large` | SCN-1 |
 | A request body of `skills.library.publish` | request | 10 MiB | — | 413 `payload_too_large` | SAG-03 |
 | A request body of `specs.agentChats.apply` | request | 1 MiB | — | 413 `payload_too_large` | SAG-09 |
 | A request body of `specs.agentChats.changeWaiting` | request | 512 KiB | — | 413 `payload_too_large` | TIM-4 |

@@ -32,23 +32,26 @@ export async function openRepositories(deps: PersonAccessDeps, who: { orgId: str
       order by r.id`,
     { name: 'security.access.repositories' },
   )
-  return openAmong(deps, { orgId: who.orgId, userId: who.userId }, repositories.map(({ id }) => id))
+  return openAmong(deps, who, repositories.map(({ id }) => id))
 }
 
 /** Whether they may open this one, whether or not something was found in it. */
 export async function mayOpenRepository(deps: PersonAccessDeps, who: { orgId: string; userId: string | null }, repositoryId: string): Promise<boolean> {
-  if (who.userId === null || !(await agentReadsPersonAccess(deps.db, who.orgId))) return true
-  return (await openAmong(deps, { orgId: who.orgId, userId: who.userId }, [repositoryId])).ids!.includes(repositoryId.toLowerCase())
+  const { ids } = await openAmong(deps, who, [repositoryId])
+  return ids === null || ids.includes(repositoryId.toLowerCase())
 }
 
-async function openAmong(deps: PersonAccessDeps, who: { orgId: string; userId: string }, ids: readonly string[]): Promise<OpenRepositories> {
+/** Those of these repositories that `userId` may open: every one, unless the organisation says that the Git host decides. */
+export async function openAmong(deps: PersonAccessDeps, who: { orgId: string; userId: string | null }, ids: readonly string[]): Promise<OpenRepositories> {
+  const { orgId, userId } = who
+  if (userId === null || !(await agentReadsPersonAccess(deps.db, orgId))) return EVERY_REPOSITORY
   const parts: string[][] = []
   for (let i = 0; i < ids.length; i += PER_QUESTION) parts.push(ids.slice(i, i + PER_QUESTION))
   const open: string[] = []
   const reasons = new Set<string>()
   const next = async (): Promise<void> => {
     for (let part = parts.shift(); part; part = parts.shift()) {
-      const { readable, notRead } = await personRepositoryAccess(deps, { ...who, repositoryIds: part })
+      const { readable, notRead } = await personRepositoryAccess(deps, { orgId, userId, repositoryIds: part })
       open.push(...readable)
       for (const { reason } of notRead) reasons.add(reason)
     }

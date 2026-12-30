@@ -23,6 +23,10 @@ import { KNOWLEDGE_RECORDING_CONTENT_TYPES, KNOWLEDGE_RECORDING_REASONS } from '
 import { KNOWLEDGE_FILE_CONTENT_TYPES } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { KNOWLEDGE_CONTENT_TYPES } from '../knowledge/limits.ts'
 import {
+  CODE_FINDING_SAID_STATES,
+  CODE_FINDING_SEVERITIES,
+  CODE_FINDING_STATES,
+  CODE_FINDING_TELL_FROM,
   CodePageSchema,
   INVITATION_START_KINDS,
   ACCEPTED_DOCUMENTS,
@@ -4315,6 +4319,36 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ source: z.string().max(140), branch: z.string().max(200), whole: z.boolean(), found: Count, added: Count, back: Count, gone: Count }),
     description: 'A source brought what it found in a repository into the list of security findings: how many findings, how many of them are new or back after a repair, and how many are gone.',
     sample: { source: 'scanner:SonarQube', branch: 'main', whole: true, found: 40, added: 3, back: 1, gone: 2 },
+  },
+  'security.finding_state_changed': {
+    targetType: 'security_finding',
+    details: z.strictObject({ repositoryId: Uuid, from: z.enum(CODE_FINDING_STATES), to: z.enum(CODE_FINDING_SAID_STATES), until: z.iso.date().optional() }),
+    description: 'Someone said where a security finding stands: that it is confirmed, repaired, no problem, or accepted until a day. The reason that they gave stands at the finding and not here.',
+    sample: { repositoryId: '01a2273d-97a2-7000-9e62-918f72541c95', from: 'new', to: 'accepted', until: '2027-01-31' },
+  },
+  'security.finding_assigned': {
+    targetType: 'security_finding',
+    details: z.strictObject({ repositoryId: Uuid, assigneeId: Uuid.nullable() }),
+    description: 'Someone said who looks after a security finding, or that nobody does (null).',
+    sample: { repositoryId: '01a2273d-97a2-7000-9e62-918f72541c95', assigneeId: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'security.finding_severity_changed': {
+    targetType: 'security_finding',
+    details: z.strictObject({ repositoryId: Uuid, from: z.enum(CODE_FINDING_SEVERITIES), to: z.enum(CODE_FINDING_SEVERITIES) }),
+    description: 'Someone said how bad a security finding is. From then on no scanner changes it.',
+    sample: { repositoryId: '01a2273d-97a2-7000-9e62-918f72541c95', from: 'high', to: 'medium' },
+  },
+  'security.findings_exported': {
+    targetType: 'organization',
+    details: z.strictObject({ format: z.enum(['sarif', 'csv']), findings: Count, repositories: Count }),
+    description: 'Someone downloaded the list of security findings as a file: its kind, and how many findings of how many repositories it holds.',
+    sample: { format: 'sarif', findings: 128, repositories: 6 },
+  },
+  'security.settings_changed': {
+    targetType: 'organization',
+    details: z.strictObject({ acceptNeedsAdmin: z.boolean(), tellFrom: z.enum(CODE_FINDING_TELL_FROM), before: z.strictObject({ acceptNeedsAdmin: z.boolean(), tellFrom: z.enum(CODE_FINDING_TELL_FROM) }) }),
+    description: 'An owner or an admin changed who may accept a security finding, or from which severity on owners and admins are told of a new one.',
+    sample: { acceptNeedsAdmin: true, tellFrom: 'high', before: { acceptNeedsAdmin: false, tellFrom: 'high' } },
   },
   'specs.finding.reported': {
     targetType: 'spec_security_finding',

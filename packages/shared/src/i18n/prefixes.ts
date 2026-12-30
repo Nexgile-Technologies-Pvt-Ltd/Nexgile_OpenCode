@@ -525,6 +525,14 @@ export const SHARED_SPECS_KEYS: readonly string[] = [
 export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // The direct Cowork chat: the names of the buttons and small windows of its heading and of its message box.
   'cloud.cowork.direct.*': 'apps/web/src/cloud/agents/DirectChatHeader.tsx',
+  // SCN-1: how bad a finding is, how sure, its kind, its state, who found it and the columns of the file.
+  'web.security.kind.*': 'apps/platform-api/src/security/findings/csv.ts',
+  'web.security.severity.*': 'apps/platform-api/src/security/findings/csv.ts',
+  'web.security.confidence.*': 'apps/platform-api/src/security/findings/csv.ts',
+  'web.security.state.*': 'apps/platform-api/src/security/findings/csv.ts',
+  'web.security.source.*': 'apps/platform-api/src/security/findings/csv.ts',
+  'web.security.file.columns.*': 'apps/platform-api/src/security/findings/csv.ts',
+  'web.notifications.inbox.findings.*': 'apps/web/src/notifications/catalogue.ts',
   // The menus of the document's toolbar, by the group of their actions.
   'specs.editor.toolbar.*': 'apps/web/src/specs/editor/DocumentActions.tsx',
   // LIV-2: what the agent did for an answer, by what was read, searched, written or asked.

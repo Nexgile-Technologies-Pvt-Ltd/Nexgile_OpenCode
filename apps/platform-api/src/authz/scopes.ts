@@ -57,6 +57,9 @@ export const SCOPES = {
   'studio:read': ['studio.project.view'],
   'studio:write': ['studio.project.view', 'studio.project.create', 'studio.package.edit'],
   'studio:release': ['studio.project.view', 'studio.package.edit'],
+  // SCN-1: what is weak in the code. Writing answers with what it changed, so it sees it too
+  'security:read': ['security.read'],
+  'security:write': ['security.read', 'security.write'],
   // the company's directory over SCIM; its token is made under Single sign-on, by an owner
   'directory:sync': ['directory.sync'],
 } as const satisfies Record<ApiTokenScope, readonly Action[]>
