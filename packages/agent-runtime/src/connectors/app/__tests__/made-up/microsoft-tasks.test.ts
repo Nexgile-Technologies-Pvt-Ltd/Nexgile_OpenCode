@@ -133,7 +133,7 @@ describe('changing a task', () => {
   let task = ''
   beforeEach(async () => { ({ task } = await w.out('make-plan-task', { plan, title: 'Pay', people: [MIA], points: ['Check'], dueOn: '2027-01-31' })) })
   test('done while the system says that something broke there: nobody hears of another version, and the next try says that it is done', async () => {
-    for (const change of [{ title: 'Pay now' }, { text: 'Until noon' }, { title: 'Pay later', text: 'Until six' }]) {
+    for (const change of [{ title: 'Pay now' }, { text: 'Until noon' }, { title: 'Pay later', text: 'Until six' }] as JsonObject[]) {
       const input = { task, ...change }
       w.onTheWay(async ([method], send) => { const answer = await send(); return method === 'PATCH' ? new Response('{}', { status: 500 }) : answer })
       const { call, written } = w.callOf('change-plan-task', input)
