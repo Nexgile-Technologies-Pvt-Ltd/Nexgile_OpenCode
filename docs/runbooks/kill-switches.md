@@ -889,6 +889,9 @@ Not a kill switch: the rollout of the plan "Specs in full depth" (#2219), off by
 - **Update from the code** on the map of a project's system gives parts the names that people use, says what goes over an arrow, joins parts of
   several repositories, and says which repositories the person may not open and which build files do not read
   ([../specs/design-documents.md](../specs/design-documents.md#in-full-depth)).
+- **The templates** under Settings, Templates have tabs in the order of the work, and a feature's page has a template of its own
+  ([../specs/templates.md](../specs/templates.md#the-page-of-a-feature)): a new feature starts with it, also one that the agent proposes or a run makes.
+  Off, new features start with the sections of before and the page shows the list of before; a saved template is kept and counts again later.
 - **The list of cases** that every requirement goes through is offered under Settings, Templates, and the agent writes by it
   ([../specs/templates.md](../specs/templates.md#the-cases)). Off, changing it, or saying that a case is not needed, is refused
   (403 `feature_disabled`), and the database goes on following the text, so nothing is missing when the switch is on again.

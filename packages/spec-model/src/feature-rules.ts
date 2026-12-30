@@ -8,6 +8,7 @@
  * Pure and browser-safe: the web app and platform-api share it.
  */
 import { plainWords, translatedHeadingSource } from './ears-languages.ts';
+import { hasTemplatePlaceholder } from './placeholders.ts';
 import { STABLE_REQUIREMENT_ID_SOURCE } from './requirement-ids.ts';
 import { specFinished, type FinishItemStatus, type FinishWorkflow } from './spec-finish.ts';
 import { linksAsWords, replaceCodeSpans, replaceBetween, withoutEnd, withoutMarks } from './text-ends.ts';
@@ -42,12 +43,13 @@ export interface FeatureRule {
 
 const SECTION_OF: ReadonlyArray<[FeatureRuleSection, RegExp]> = [
   ['requirements', /^requirements$/i],
-  ['behaviour', /^(?:feature\s+)?behaviou?rs?\s+(?:and|&)\s+rules$/i],
+  ['behaviour', /^(?:(?:feature\s+)?behaviou?rs?\s+(?:and|&)\s+)?rules$/i],
 ];
+// DPH-2: the template of a feature calls the second section `Rules` (`Regeln`, `Règles`)
 /** `Anforderungen` and `Verhalten und Regeln`, and the French ones: whole headings, as the English ones above. */
 const TRANSLATED_SECTION_OF: ReadonlyArray<[FeatureRuleSection, RegExp]> = [
   ['requirements', new RegExp(`^(?:${translatedHeadingSource('requirements')})$`, 'iu')],
-  ['behaviour', new RegExp(`^(?:${translatedHeadingSource('behaviourRules')})$`, 'iu')],
+  ['behaviour', new RegExp(`^(?:${translatedHeadingSource('behaviourRules')}|regeln|r[èe]gles)$`, 'iu')],
 ];
 
 const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
@@ -89,7 +91,7 @@ export function ruleKey(text: string): string {
 }
 
 /** A whole line in italics: a section's guidance, or the note the agent left for a removed requirement (DOC-1.2). */
-const isItalicNote = (line: string): boolean => /^_[^_](?:.*[^_])?_\.?$/s.test(line) || /^\*[^*](?:.*[^*])?\*\.?$/s.test(line);
+export const isItalicNote = (line: string): boolean => /^_[^_](?:.*[^_])?_\.?$/s.test(line) || /^\*[^*](?:.*[^*])?\*\.?$/s.test(line);
 
 /**
  * `REQ-BIL-014: Refunds …` as its id and the rest, with what stands before the rest (`lead`). Of `**REQ-BIL-014: Refunds.**
@@ -108,8 +110,9 @@ export function splitRuleRef(source: string): { ref: string | null; lead: string
 /**
  * The rules of a feature document, in its order: every list item (a nested one is a rule of its own) and every
  * paragraph of the two sections, and a heading that begins with a stable id. Not rules: a line of guidance or a note
- * in italics, a paragraph that only introduces the list after it (it ends with a colon), other headings, tables, code,
- * quotes and pictures, and what stands under a heading **Not live**.
+ * in italics, a line with a part of our templates that nobody filled in (`<trigger>`), a paragraph that only introduces
+ * the list after it (it ends with a colon), other headings, tables, code, quotes and pictures, and what stands under a
+ * heading **Not live**.
  */
 export function parseFeatureRules(markdown: string): FeatureRule[] {
   const lines = markdown.split(/\r?\n/);
@@ -128,6 +131,8 @@ export function parseFeatureRules(markdown: string): FeatureRule[] {
   const push = (source: string, line: number, endLine: number, kind: 'item' | 'paragraph' | 'heading') => {
     if (!section || notLive !== null || out.length >= MAX_FEATURE_RULES) return;
     const whole = source.replace(/\s+/g, ' ').trim();
+    // DPH-2: a line of a template that nobody filled in (`WHEN <trigger> THEN …`) says nothing yet
+    if (hasTemplatePlaceholder(whole)) return;
     const { ref, rest } = splitRuleRef(whole);
     if (!ref && isItalicNote(whole)) return;
     if (kind === 'paragraph' && !ref && withoutEnd(whole, '*_').endsWith(':')) return;

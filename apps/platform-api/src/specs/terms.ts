@@ -29,7 +29,7 @@ import {
   type UpdateSpecTermBody,
 } from '@nexgile/platform-client'
 import { DEFAULT_SPEC_LANGUAGE } from '@nexgile/spec-model/ears-languages'
-import { compareWords, effectiveTerms, meaningKey, TERMINOLOGY_HEADING_NAMES, terminologyEntries, termKey, termLanguageOf, termsUsedIn, type Term } from '@nexgile/spec-model/terms'
+import { compareWords, effectiveTerms, meaningKey, TERMINOLOGY_HEADING_NAMES, TERMINOLOGY_WHOLE_HEADINGS, terminologyEntries, termKey, termLanguageOf, termsUsedIn, type Term } from '@nexgile/spec-model/terms'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -440,7 +440,7 @@ export async function proposeTerms(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
  * made from the reader's own names: a list of its own once lacked the Chinese and Japanese ones, so a document whose
  * section is called 术语 was never read.
  */
-const TERMINOLOGY_SECTION = String.raw`(?in)^ {0,3}#{1,6}[ \t]+[*_]*(` + TERMINOLOGY_HEADING_NAMES.join('|') + ')'
+const TERMINOLOGY_SECTION = String.raw`(?in)^ {0,3}#{1,6}[ \t]+[*_]*(` + TERMINOLOGY_HEADING_NAMES.join('|') + '|(?:' + TERMINOLOGY_WHOLE_HEADINGS.join('|') + String.raw`)[*_]*[ \t]*#*[ \t\r]*$)`
 
 interface MeaningDocument {
   id: string

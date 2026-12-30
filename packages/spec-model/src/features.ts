@@ -9,6 +9,7 @@
 import { documentLanguageLines, escapeUntrustedData, SPEC_AGENT_REPLY_LANGUAGE, SPEC_AGENT_REPLY_MAX_CHARS, untrustedAttr, type SpecAgentDocument } from './agent-jobs.ts';
 import { plainWords, SPEC_LANGUAGES, type SpecLanguage } from './ears-languages.ts';
 import type { FeatureUpdateRule } from './feature-rules.ts';
+import { featurePageHeadings, sectionHeadings } from './feature-template.ts';
 import type { SpecFlow } from './flows.ts';
 import { STARTER_TEXTS } from './starter-texts.ts';
 import { termsPromptLines, type Term } from './terms.ts';
@@ -75,10 +76,26 @@ export function newFeatureHeading(title: string, language: SpecLanguage = 'en'):
 /** The language whose headings a feature document's sections have: the one with the most of them, `fallback` where none leads. */
 export function featureHeadingLanguage(markdown: string, fallback: SpecLanguage): SpecLanguage {
   const headings = new Set([...markdown.matchAll(/^ {0,3}##[ \t]+(?![ \t](?!$))(.*?(?!##|[ \t]).|.)[ \t]*(?:#+[ \t]*)?$/gm)].map((m) => plainWords(m[1]!).toLowerCase()));
-  const counts = SPEC_LANGUAGES.map((language) => ({ language, count: featureSectionsIn(language).filter((heading) => headings.has(heading.toLowerCase())).length }));
+  const counts = SPEC_LANGUAGES.map((language) => ({ language, count: [...new Set([...featureSectionsIn(language), ...featurePageHeadings(language)])].filter((heading) => headings.has(heading.toLowerCase())).length }));
   const most = Math.max(...counts.map((c) => c.count));
   const first = counts.filter((c) => c.count === most).map((c) => c.language);
   return most === 0 || first.includes(fallback) ? fallback : first[0]!;
+}
+
+/**
+ * How a prompt names the sections of a feature document that it asks the agent to keep: with the headings of
+ * `featureSectionsIn`, or with those of our template (DPH-2) when the document has more of them. Of a document with
+ * headings of a team's own, which are nobody's words but theirs, it names none.
+ */
+function sectionsToKeep(markdown: string, fallback: SpecLanguage): { keep: string; requirements: string; rules: string } {
+  const language = featureHeadingLanguage(markdown, fallback);
+  const before = featureSectionsIn(language);
+  const has = new Set(sectionHeadings(markdown).map((heading) => plainWords(heading).toLowerCase()));
+  const countOf = (headings: readonly string[]) => headings.filter((heading) => has.has(heading.toLowerCase())).length;
+  const ours = SPEC_LANGUAGES.map(featurePageHeadings).reduce((a, b) => (countOf(b) > countOf(a) ? b : a), featurePageHeadings(language));
+  if (countOf(ours) > countOf(before)) return { keep: `the document's sections (${ours.filter((heading) => has.has(heading.toLowerCase())).join(', ')})`, requirements: ours[2]!, rules: ours[3]! };
+  if (has.size > 0 && countOf(before) === 0) return { keep: "the document's own sections, in their order", requirements: before[2]!, rules: before[3]! };
+  return { keep: `the document's sections (${before.join(', ')})`, requirements: before[2]!, rules: before[3]! };
 }
 
 // ── DOC-1.2: the feature update ────────────────────────────────────────────
@@ -122,8 +139,7 @@ export function buildFeatureUpdatePrompt(input: FeatureUpdatePromptInput): strin
   const file = `${input.feature.name}.md`;
   const spec = untrustedAttr(oneLine(input.specName));
   const linked = input.rules ?? [];
-  const sections = featureSectionsIn(featureHeadingLanguage(input.feature.markdown, input.language ?? 'en'));
-  const [, , requirements, behaviourRules] = sections;
+  const { keep, requirements, rules: behaviourRules } = sectionsToKeep(input.feature.markdown, input.language ?? 'en');
   const lines: string[] = [
     '# Specs agent job: bring a feature up to date',
     '',
@@ -137,7 +153,7 @@ export function buildFeatureUpdatePrompt(input: FeatureUpdatePromptInput): strin
     '',
     FEATURE_UPDATE_INSTRUCTION,
     '- Write the feature as it works now, in the present tense: not as a change ("now", "new", "this spec adds").',
-    `- Keep the document's sections (${sections.join(', ')}) and put each change in the section it belongs to; replace a section's line of guidance in italics once the section has real content.`,
+    `- Keep ${keep} and put each change in the section it belongs to; replace a section's line of guidance in italics once the section has real content.`,
     '- Keep every block the spec does not change exactly as it is, character for character, so that only real changes become suggestions.',
     ...(linked.length > 0
       ? [

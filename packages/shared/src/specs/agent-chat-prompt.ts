@@ -1276,8 +1276,9 @@ export const AGENT_CHAT_ANSWER_LANGUAGE_LINE = 'Answer the person, and write the
  * document the question is about is not English ([] otherwise): what the agent writes in it, and its headings and EARS
  * forms, which the skills and the writing rules name in English. `continued`: the session holds the chat, so only what
  * may have changed is said again (the languages, not the forms) unless the question is about another document now.
+ * `featureTemplate`: the agent gets the project's template for a feature too (DPH-2), so its sections are not named here.
  */
-export function agentChatLanguageLines(input: { project: SpecLanguage; document?: SpecLanguage | null }, continued = false): string[] {
+export function agentChatLanguageLines(input: { project: SpecLanguage; document?: SpecLanguage | null; featureTemplate?: boolean }, continued = false): string[] {
   const document = input.document ?? null;
   if (input.project === 'en' && (document === null || document === 'en')) return [];
   const named = (language: SpecLanguage) => (language === 'en' ? 'English' : `${EARS_LANGUAGES[language].englishName} (${EARS_LANGUAGES[language].name})`);
@@ -1293,7 +1294,7 @@ export function agentChatLanguageLines(input: { project: SpecLanguage; document?
   );
   for (const language of new Set([input.project, ...(document ? [document] : [])])) {
     if (language === 'en') continue;
-    lines.push('', `The skills and the writing rules name the headings and the forms of criteria in English. In a document in ${EARS_LANGUAGES[language].englishName} they are:`, ...translatedFormsGuide(language), `- A feature document has the sections ${featureSectionsIn(language).map((heading) => `"## ${heading}"`).join(', ')} (${FEATURE_SECTIONS.join(', ')}).`);
+    lines.push('', `The skills and the writing rules name the headings and the forms of criteria in English. In a document in ${EARS_LANGUAGES[language].englishName} they are:`, ...translatedFormsGuide(language), ...(input.featureTemplate ? [] : [`- A feature document has the sections ${featureSectionsIn(language).map((heading) => `"## ${heading}"`).join(', ')} (${FEATURE_SECTIONS.join(', ')}).`]));
   }
   return [...lines, ''];
 }
@@ -1322,6 +1323,9 @@ export function agentChatStandardLines(standard: RequirementsStandard & { source
     '',
   ];
 }
+
+/** DPH-2: what a new feature page starts with, while `specs.full_depth` is on (`lines`: `featureTemplateLines`; none for a template without sections). */
+export const agentChatFeatureTemplateLines = (lines: readonly string[]): string[] => (lines.length === 0 ? [] : ['## What the page of a new feature starts with', '', ...lines, '']);
 
 /**
  * What of a project the menu shows to somebody who sees less than a member: with a role on a part of it, or as a guest. The guides

@@ -14,6 +14,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { findLiveProject, privateAreaIn, specsCheckOf } from '../../specs/authz.ts'
+import { fullDepthOn } from '../../specs/full-depth.ts'
 import { actorOf, specsContext, traceProject } from '../../specs/http.ts'
 import { ensurePrivateArea, findPrivateArea } from '../../specs/private-areas/store.ts'
 import { KNOWLEDGE_FILE_RESOURCE, KNOWLEDGE_PROJECT_RESOURCE, knowledgeActionsAt, knowledgeCallerOf, mayOnKnowledgeFile } from '../authz.ts'
@@ -57,6 +58,7 @@ export function privateHandlers(deps: AppDeps, { context }: { context(ctx: Reque
       specs: specsContext(deps, ctx),
       now: () => new Date(deps.now()),
       documents: deps.flags.isEnabled('specs.knowledge_documents', { orgId, userId: person.userId }),
+      fullDepth: fullDepthOn(deps.flags, orgId, person.userId),
       async mayManage(tx, projectId) {
         const actions = await knowledgeActionsAt(tx, person.userId, projectId)
         if (!actions) throw new ApiError('not_found')

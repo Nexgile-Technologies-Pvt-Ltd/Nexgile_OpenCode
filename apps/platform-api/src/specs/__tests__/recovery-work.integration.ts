@@ -26,6 +26,7 @@ import { setDefaultAiConnection, shareAiConnection, type SharedAiConnection } fr
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import type { SpecsAgentConfig, SpecsRecoveryConfig } from '../../config.ts'
+import { changeFlag } from '../../flags/store.ts'
 import { HOSTED_RUNNER_SLUG } from '../../modules/ai-settings/hosted-model.ts'
 import { ApiError } from '../../http/errors.ts'
 import { RunnerCallError } from '../../modules/runners/call-runner.ts'
@@ -292,6 +293,8 @@ beforeEach(async () => {
   turns.length = 0
   problems.length = 0
   off.clear()
+  // DPH-2: off by default (its own test turns it on)
+  off.add('specs.full_depth')
   script = usual
   dead = false
   runnerGone = false
@@ -843,6 +846,43 @@ const listIn = (prompt: string): string => /<untrusted_feature_list>\n([\s\S]*?)
 async function until(good: () => Promise<boolean>): Promise<void> {
   for (let i = 0; i < 400 && !(await good()); i++) await Bun.sleep(10)
 }
+
+describe('the page of a feature (DPH-2)', () => {
+  test("an area is told the project's template, and what it proposes has its headings in their order; nothing of it while the switch is off", async () => {
+    const words = '## What the page of a new feature starts with'
+    const template = '# {{title}}\n\n## Owner\n\n_Who answers questions._\n\n## Overview\n\n_What it is for._\n\n## Rules\n\n_Limits._\n'
+    const change = (on: boolean) => changeFlag(w.t.db, 'specs.full_depth', () => ({ enabled: true, allowOrgs: on ? [A] : [] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'DPH-2 test' })
+    const texts = async (ids: Ids) => ((await w.t.admin`
+      select p.value ->> 'markdown' as markdown from spec_agent_chat_messages m join spec_agent_chats c on c.id = m.chat_id cross join lateral jsonb_array_elements(m.proposals) p(value)
+      where c.project_id = ${ids.projectId} and p.value ->> 'documentType' = 'feature'`) as Array<{ markdown: string }>).map((r) => r.markdown)
+    const before = await started([{ place: 'src/area-01/' }])
+    await work(before)
+    expect(turns[0]!.req.prompt).not.toContain(words)
+    expect(await texts(before)).toEqual(['## Overview\n\nWhat it does.\n'])
+
+    turns.length = 0
+    await change(true)
+    await w.deps.flags.refresh()
+    off.delete('specs.full_depth')
+    try {
+      const ids = await started([{ place: 'src/area-02/' }])
+      expect((await w.call(P.owner, 'PUT', `/api/v1/orgs/${A}/spec-projects/${ids.projectId}/templates/feature`, { markdown: template })).status).toBe(200)
+      await work(ids)
+      const { prompt, promptWithoutTools } = turns[0]!.req
+      expect(prompt).toContain(`<untrusted_feature_template>\n${template.trim()}\n</untrusted_feature_template>`)
+      // behind the skill, whose headings it takes the place of
+      expect(prompt.indexOf(words)).toBeGreaterThan(prompt.indexOf('## This answer works on one area of a long run'))
+      expect(promptWithoutTools).toBe(AREA_WITHOUT_TOOLS)
+      expect(await texts(ids)).toEqual([`## Owner\n\n_Who answers questions._\n\n## Overview\n\nWhat it does.\n\n## Rules\n\n_Limits._\n`])
+      // the answer that compares the features writes none
+      for (const t of turns) if (t.place === 'merge') expect(t.req.prompt).not.toContain(words)
+      expect(problems).toEqual([])
+    } finally {
+      await change(false)
+      await w.deps.flags.refresh()
+    }
+  })
+})
 
 describe('the common list (RPO-7.2)', () => {
   test('"Invoice" in two areas gives one feature: the second is told, and says what it adds to it', async () => {

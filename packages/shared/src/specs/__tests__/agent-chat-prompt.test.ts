@@ -80,6 +80,7 @@ import {
   resolveAgentChatProposalLinks,
   agentChatContextLines,
   agentChatDocumentSections,
+  agentChatFeatureTemplateLines,
   agentChatFitSources,
   agentChatHeadingSlug,
   agentChatHeadingSlugs,
@@ -2373,6 +2374,16 @@ describe('LNG-3: the language of the documents', () => {
     expect(text).not.toContain('DOIT');
     // what it proposes as a feature has the sections that a person's new feature has there
     expect(text).toContain('- A feature document has the sections "## Überblick", "## Begriffe", "## Anforderungen", "## Verhalten und Regeln", "## Nicht im Umfang" (Overview, Terminology, Requirements, Behaviour and rules, Out of scope).');
+  });
+
+  it('DPH-2: with the template of a feature, that template alone says what its page has', () => {
+    const text = agentChatLanguageLines({ project: 'de', featureTemplate: true }).join('\n');
+    expect(text).not.toContain('A feature document has the sections');
+    // nothing else of the language goes with it
+    expect(text).toBe(agentChatLanguageLines({ project: 'de' }).filter((line) => !line.startsWith('- A feature document has the sections')).join('\n'));
+    expect(agentChatFeatureTemplateLines(['The page of a feature has these sections.', '- "## Overview"'])).toEqual(['## What the page of a new feature starts with', '', 'The page of a feature has these sections.', '- "## Overview"', '']);
+    // a template without sections: there is nothing to say
+    expect(agentChatFeatureTemplateLines([])).toEqual([]);
   });
 
   it("a document in another language than the project's is changed in its own", () => {

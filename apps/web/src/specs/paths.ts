@@ -812,6 +812,18 @@ export function projectSettingsPath(orgSlug: string, key: string, tab: SettingsT
   return `${projectPath(orgSlug, key)}/settings/${tab}`
 }
 
+/** The tabs of the Templates page, in the order in which people write such pages (DPH-2). */
+export const TEMPLATE_TABS = ['product', 'feature', 'change', 'design', 'work-item', 'test'] as const
+export type TemplateTab = (typeof TEMPLATE_TABS)[number]
+export function templatesPath(orgSlug: string, key: string, tab: TemplateTab): string {
+  return `${projectSettingsPath(orgSlug, key, 'templates')}?tab=${tab}`
+}
+/** The tab that an address names; the first one without it. */
+export const templateTabOf = (search: string): TemplateTab => {
+  const named = new URLSearchParams(search).get('tab')
+  return TEMPLATE_TABS.find(tab => tab === named) ?? TEMPLATE_TABS[0]
+}
+
 /** DBR-1.2: an imported database, at one of its versions when given. */
 export function databaseImportPath(orgSlug: string, key: string, importId: string, version?: number): string {
   return `${projectPath(orgSlug, key)}/database/${enc(importId)}${version ? `?version=${version}` : ''}`

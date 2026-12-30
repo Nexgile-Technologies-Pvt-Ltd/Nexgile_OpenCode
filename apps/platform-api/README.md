@@ -790,7 +790,8 @@ live editing (SPC-02), so versions, suggestions, comments and search work as on 
 | `GET /documents/:documentId/connected` | `specs.features.connected` | `specs.document.read` (no share) |
 
 - **Create** writes the starter text (`newFeatureMarkdown`: the title as a heading and the sections Overview,
-  Terminology, Requirements, Behaviour and rules, and Out of scope, each with a line of guidance; no front matter).
+  Terminology, Requirements, Behaviour and rules, and Out of scope, each with a line of guidance; no front matter), or with
+  `specs.full_depth` the project's [template of a feature](#document-templates) (DPH-2).
   The rate limit is SPC-08's: 30 an hour a person on top of the write limit.
 - **Names** match `^[a-z0-9][a-z0-9-]{0,63}$` and are unique among the project's features only, since they export to
   their own folder (`.nexgile/features/<name>.md`, DOC-1.3): 0012's `spec_documents_project_kind_name_key`, which keeps
@@ -5267,7 +5268,7 @@ Tests: `packages/spec-model/src/__tests__/terms.test.ts` (finding, endings, mean
 
 `src/specs/templates.ts` (DOC-5, #702): the text each kind of document a Specs project makes starts from, which a
 project's Admins may replace and reset, and which an organisation's Owners and Admins set for the projects created
-afterwards ([docs/specs/templates.md](../../docs/specs/templates.md)). The 23 template types, their built-in text and
+afterwards ([docs/specs/templates.md](../../docs/specs/templates.md)). The 26 template types, their built-in text and
 `renderTemplate` (`{{title}}`, `{{description}}`, GRN-9's `{{prefix}}`) are `@nexgile/spec-model/templates`, so the
 web app and the desktop read the same list. A template is a `spec_templates` row (migration
 `0090_spec_templates.sql`): `project_id` set for a project's, null for the organisation's, one of each type per project
@@ -5296,6 +5297,14 @@ and per organisation (partial unique indexes), forced row-level security with th
   template when the call gives none and the item is not a `tasks.md` line (a blank result, or one over the 16 KB of a
   section, is not used). Without a row the code's own text is written byte for byte, so existing projects see no
   change. A save changes only documents created afterwards.
+- **The page of a feature** (DPH-2, #2237; type and group `feature`, behind `specs.full_depth`: while it is off the lists leave it
+  out and its routes answer 403 `feature_disabled`). `featureTemplateOf` looks the text up when a page is made: the project's row, else the
+  organisation's (never copied into a project), else `builtInFeatureTemplate` in the project's language. `createProjectDoc` fills in
+  `{{title}}` and `{{prefix}}` (`freeRulePrefix`, `rule-prefixes.ts`: one that no other document of the project has). What an agent writes is put
+  into its form by `fitToFeatureTemplate` in `propose_document` (`mcp/tools/propose.ts`), which a chat, a run and a program of a person's own share;
+  what a person publishes from a private area keeps its lines and gets the missing sections (`withMissingSections`). A chat that may write
+  (`agent-chat/turns.ts`) and an area of an old program (`recovery-turn.ts`) are given the template with its guidance (`featureTemplateLines`).
+  `specs.templates.get` adds `fromOrganisation: true` where the organisation's text stands in for ours; then `builtIn` is that text.
 - **Writing standard** (GRN-9, #692): how a project's requirements documents are written, kept in
   `spec_projects.settings.requirementsStandard` (no migration; a project without it reads the default, numbered IDs
   and no extra section, which writes every document byte for byte as before). `requirementIds: 'stable'` writes
@@ -5317,7 +5326,7 @@ and per organisation (partial unique indexes), forced row-level security with th
   matter whatever an agent answers (`keepLanguageFrontMatter`).
 - **Organisation templates** are copied by `createProject`, in its transaction, as the new project's own rows
   (`copyOrgTemplates`); later changes to the organisation's leave the copies as they are.
-- **Limits.** 256 KB of Markdown a template, 16 KB for `work-item` (`WORK_ITEM_LIMITS.sectionBytes`): 422
+- **Limits.** 256 KB of Markdown a template, 16 KB for `work-item` (`WORK_ITEM_LIMITS.sectionBytes`), 32 KB for `feature`: 422
   `limit_reached` with `details.limit: 'template_bytes'` and `max`. An unknown type is 400.
 - **Activity and audit.** `specs.template.updated` (type and size), `specs.template.reset` and `specs.template.copied`
   (count) through `recordSpecsEvent`; `specs.org_template.updated|reset` in the audit log. Never the text. Logs:
@@ -5327,7 +5336,8 @@ Tests: `packages/spec-model/src/__tests__/templates.test.ts` (each built-in text
 and without a template, placeholders), `src/specs/__tests__/templates.integration.ts` (every role of both
 organisations, save and reset, sizes, a new spec, product and design document and work item from a template and the
 existing ones unchanged, organisation templates copied into new projects only), the route matrix of
-`src/specs/__tests__/api.integration.ts`, `src/specs/__tests__/writing-standard.integration.ts` (GRN-9: the
+`src/specs/__tests__/api.integration.ts`, `src/specs/__tests__/feature-template.integration.ts` (DPH-2: which text counts, the switch,
+rights, sizes, two saves at once, what `propose_document` makes of an agent's page), `src/specs/__tests__/writing-standard.integration.ts` (GRN-9: the
 default, stable IDs and both sections in a new spec, a save that changes nothing, `{{prefix}}`, every role, an
 archived project, the agent's guide; LNG-3: the language), `agent-jobs/__tests__/jobs.integration.ts` and
 `checks.integration.ts` (Draft, Refine and the analysis in German), `repo-sync/__tests__/apply.integration.ts` (a German

@@ -27,14 +27,8 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { readLiveDocument } from './collab/index.ts'
 import { actorOf, documentResource, OWN_AUDIT, traceProject, WRITES } from './http.ts'
+import { prefixesOfOthers, type NumberedDocument } from './rule-prefixes.ts'
 import { createWrittenSuggestion, suggestionJson, suggestionsEnv, type SuggestionActor, type SuggestionRow, type SuggestionsEnv } from './suggestions.ts'
-
-export interface NumberedDocument {
-  projectId: string
-  /** Null for a document that does not exist yet (a proposal). */
-  documentId: string | null
-  title: string
-}
 
 /** The highest number of a prefix that a document of the project or a rule that was there once has. */
 async function highestWritten(tx: OrgTx, projectId: string, prefix: string): Promise<number> {
@@ -46,16 +40,6 @@ async function highestWritten(tx: OrgTx, projectId: string, prefix: string): Pro
       coalesce((select max(substring(r.ref from '([0-9]{1,6})$')::int) from feature_rules r
                 where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and upper(r.ref) ~ ${`^${start}[0-9]{1,6}$`}::text), 0)) as number`
   return rows[0]?.number ?? 0
-}
-
-/** Every prefix that another document of the project uses, or took. */
-async function prefixesOfOthers(tx: OrgTx, doc: NumberedDocument): Promise<Set<string>> {
-  const rows = await tx.named('specs.rule_ids.prefixes')<{ prefix: string }>`
-    select p.prefix from feature_rule_prefixes p where p.org_id = ${tx.orgId} and p.project_id = ${doc.projectId} and p.document_id is distinct from ${doc.documentId}::uuid
-    union
-    select distinct m[1] from spec_documents d cross join lateral regexp_matches(upper(d.markdown), '(?:^|[^A-Z0-9-])REQ-([A-Z][A-Z0-9-]*)-[0-9]{1,6}(?![A-Z0-9-])', 'g') as m
-    where d.org_id = ${tx.orgId} and d.project_id = ${doc.projectId} and d.id is distinct from ${doc.documentId}::uuid and d.kind in ('feature', 'requirements', 'bugfix') and strpos(upper(d.markdown), 'REQ-') > 0`
-  return new Set(rows.map((r) => r.prefix))
 }
 
 /** The next `count` ids for rules of `doc`, whose rules have `ids` now. */

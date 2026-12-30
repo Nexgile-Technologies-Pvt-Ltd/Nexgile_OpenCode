@@ -295,20 +295,22 @@ describe('publishing a page', () => {
   })
 })
 
+/** The service with one part of it replaced. */
+const envWith = (over: Partial<PrivateEnv>): PrivateEnv => ({
+  db: p.w.t.db,
+  objects: p.w.deps.objects,
+  knowledge: { audit: p.w.deps.auditSink, config: p.w.deps.config.knowledge } as PrivateEnv['knowledge'],
+  specs: p.sctx,
+  now: () => new Date(p.w.clock.now),
+  documents: true,
+  fullDepth: false,
+  mayManage: async () => undefined,
+  checkSpecs: async () => undefined,
+  ...over,
+})
+const actor = () => ({ userId: p.P.pia.userId })
+
 describe('all or nothing', () => {
-  /** The service with one part of it replaced. */
-  const envWith = (over: Partial<PrivateEnv>): PrivateEnv => ({
-    db: p.w.t.db,
-    objects: p.w.deps.objects,
-    knowledge: { audit: p.w.deps.auditSink, config: p.w.deps.config.knowledge } as PrivateEnv['knowledge'],
-    specs: p.sctx,
-    now: () => new Date(p.w.clock.now),
-    documents: true,
-    mayManage: async () => undefined,
-    checkSpecs: async () => undefined,
-    ...over,
-  })
-  const actor = () => ({ userId: p.P.pia.userId })
   const objectsLeft = async () => ((await p.w.t.admin`select count(*)::int as n from objects where org_id = ${p.A} and class = 'knowledge' and state = 'ready'`) as [{ n: number }])[0].n
 
   test('a stop at any step leaves the page private with everything it had', async () => {
@@ -468,6 +470,18 @@ describe('publishing a page as a requirement', () => {
     const named = (await call('eddie', 'GET', p.of(p.project.id, '/features/tree'))).body.items as Array<{ id: string; title: string }>
     expect(plain.name).toEndWith('.md')
     expect(named.find((t) => t.id === third.body.documentId)?.title).toBe(plain.name.slice(0, -'.md'.length))
+  })
+
+  test("DPH-2: with specs.full_depth it gets the sections of the project's template that it does not have, and no word of it changes", async () => {
+    const own = ['# Loans', '', 'A person borrows a book.', '', '## Rules', '', '- For 14 days.', '', '## Later', '', '- Magazines.']
+    const markdown = async (body: string) => {
+      const note = await page('loans', body)
+      const { documentId } = await publish(envWith({ fullDepth: true }), actor(), p.A, note.id, { to: { kind: 'requirements' }, name: 'Loans' })
+      return ((await p.w.t.admin`select markdown from spec_documents where id = ${documentId}`) as [{ markdown: string }])[0].markdown
+    }
+    const made = await markdown(`${own.join('\n')}\n`)
+    expect(made.match(/^## .*$/gm)).toEqual(['## Overview', '## Words', '## Requirements', '## Rules', '## Not part of this', '## Later'])
+    expect(own.filter((line) => !made.split('\n').includes(line))).toEqual([])
   })
 
   test('not under a document that is gone or too deep, and not without the right to write requirements', async () => {

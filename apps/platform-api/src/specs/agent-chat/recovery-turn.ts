@@ -6,9 +6,10 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { AGENT_CHAT_LIMITS, RECOVERY_LIMITS } from '@nexgile/platform-client'
-import { agentChatLanguageLines, renderAgentChatQuestions, type AgentChatPromptChosenSkill, type AgentChatTurnMessage, type AgentChatWriteLimits } from '@nexgile/shared/specs/agent-chat-prompt'
+import { agentChatFeatureTemplateLines, agentChatLanguageLines, renderAgentChatQuestions, type AgentChatPromptChosenSkill, type AgentChatTurnMessage, type AgentChatWriteLimits } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
+import { featureTemplateLines } from '@nexgile/spec-model/feature-template'
 import { skillInstructionsOf } from '@nexgile/spec-model/skills'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import { shippedSkillOf } from '../builtin-skills.ts'
@@ -18,7 +19,7 @@ import { AREA_WITHOUT_TOOLS, areaPromptLines, mergePromptLines, type AreaPrompt,
 import { areaFinder } from '../recovery/plan.ts'
 import { readAreas } from '../recovery/store.ts'
 import { readDocuments, type RecoveryTurn } from '../recovery/work-store.ts'
-import { projectWritingStandard } from '../templates.ts'
+import { featureTemplateOf, projectWritingStandard } from '../templates.ts'
 import { UNUSED_CODE_FLAG, unusedFiles } from '../unused-code/service.ts'
 import type { AgentChatEnv } from './service.ts'
 import { projectSkill, promptChosenSkill } from './skills.ts'
@@ -98,6 +99,8 @@ export interface RecoveryPromptInput {
   writes: boolean
   questions: boolean
   securityFindings: boolean
+  /** DPH-2: the features it writes start with the project's template (`specs.full_depth`). */
+  fullDepth: boolean
   maxChars: number
 }
 
@@ -111,6 +114,8 @@ export interface RecoveryTurnPrompts {
   writes: boolean
   questions: boolean
   securityFindings: boolean
+  /** DPH-2: what the page of a feature starts with (`featureTemplateLines`), behind what it is told. */
+  featureTemplate?: readonly string[]
   /** What the answer is told (recovery/prompt.ts); `continued`: its session holds the chat already. */
   lines(continued: boolean): string[]
   maxChars: number
@@ -118,7 +123,8 @@ export interface RecoveryTurnPrompts {
 
 /** The prompts of an answer that works on a run: its own lines, and nothing else of the project. Pure. */
 export function recoveryTurnPrompts(o: RecoveryTurnPrompts) {
-  const language = agentChatLanguageLines({ project: o.language, document: null })
+  const template = agentChatFeatureTemplateLines(o.featureTemplate ?? [])
+  const language = agentChatLanguageLines({ project: o.language, document: null, featureTemplate: template.length > 0 })
   return agentChatTurnPrompts({
     base: { ...o.base, ...o.repositories, context: null, documents: [], knowledgeAvailable: false, attachmentsAvailable: false, skills: [], writingRules: [], webSearch: 'off', feedbackAvailable: false, securityFindingsAvailable: o.securityFindings },
     writes: o.writes,
@@ -127,8 +133,8 @@ export function recoveryTurnPrompts(o: RecoveryTurnPrompts) {
     testCases: false,
     itemChanges: false,
     messages: o.messages,
-    skill: () => [...language, ...o.lines(false)],
-    followUpSkill: [...language, ...o.lines(true)],
+    skill: () => [...language, ...o.lines(false), ...template],
+    followUpSkill: [...language, ...o.lines(true), ...template],
     references: () => [],
     contextNow: null,
     maxChars: Math.min(o.maxChars, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS),
@@ -146,7 +152,7 @@ export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: Recove
   const said: AgentChatTurnMessage[] = messages.map((m) => ({ role: m.role, text: m.questions ? [m.text.trim(), renderAgentChatQuestions(m.questions)].filter(Boolean).join('\n\n') : m.text }))
   const { language } = await projectWritingStandard(tx, work.projectId)
   const writeLimits = { suggestions: env.config.chatSuggestionsPerTurn, documents: env.config.chatDocumentsPerTurn, comments: env.config.chatCommentsPerTurn, proposals: AGENT_CHAT_LIMITS.proposalsPerMessage, mentions: AGENT_CHAT_LIMITS.mentionsPerComment }
-  const prompts = (o: { writes: boolean; questions: boolean; repositories: Pick<AgentChatTurnBase, 'repositories' | 'repositoriesOnDemand'>; lines: (continued: boolean) => string[] }) =>
+  const prompts = (o: { writes: boolean; questions: boolean; repositories: Pick<AgentChatTurnBase, 'repositories' | 'repositoriesOnDemand'>; featureTemplate?: readonly string[]; lines: (continued: boolean) => string[] }) =>
     recoveryTurnPrompts({ ...o, base: input.base, language, messages: said, writeLimits, securityFindings: input.securityFindings, maxChars: input.maxChars })
 
   if (work.kind === 'merge') {
@@ -171,6 +177,7 @@ export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: Recove
       writes: input.writes,
       questions: input.questions,
       repositories: kept ? { repositories: [name] } : { repositories: [], repositoriesOnDemand: [name] },
+      ...(input.fullDepth ? { featureTemplate: featureTemplateLines((await featureTemplateOf(tx, work.projectId)).markdown) } : {}),
       lines: (continued) => areaPromptLines(p, skill.words, { continued }),
     }),
     // without the tools nothing it writes would be kept, so it does not read the area for nothing

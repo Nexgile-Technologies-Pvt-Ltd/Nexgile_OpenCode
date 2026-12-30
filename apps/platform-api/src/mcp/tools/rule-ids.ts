@@ -6,13 +6,14 @@
  *   and the answer says which; one written twice in the text refuses the call, for nothing says which rule is meant.
  *   So does a text with more rules without an id than with one: the form of a spec's requirements, where a heading has
  *   the id, and the user story and the criteria below it could never rest on a line of code or be sent to be checked.
+ *   DPH-2: while `specs.full_depth` is on this is the form a feature's page asks for, so only lines outside a requirement count.
  * - `suggest_spec_change`: such an id refuses the call and names the next free one. So does a text that leaves out the
  *   id of a rule that stays.
  *
  * While `specs.rule_evidence` is off, ids are text like any other.
  */
 import type { OrgTx } from '@nexgile/db'
-import { droppedRuleIds, idsOfPassage, repeatedRuleIds, replaceRuleIds, ruleIdsOf, rulesWithoutId } from '@nexgile/spec-model/feature-rule-ids'
+import { droppedRuleIds, idsOfPassage, repeatedRuleIds, replaceRuleIds, ruleIdsOf, rulesOnTheirOwn, rulesWithoutId } from '@nexgile/spec-model/feature-rule-ids'
 import type { AcceptedTextCheck } from '../../specs/suggestions.ts'
 import { claimOrRenumber, claimRuleIds, giveBackRuleIds, nextFreeRuleId, type ClaimedRuleIds } from '../../specs/rule-ids.ts'
 import { McpToolFailure } from '../errors.ts'
@@ -35,13 +36,19 @@ async function idsProposedBefore(tx: OrgTx, chatId: string, name: string): Promi
   return new Set(rows.flatMap((r) => ruleIdsOf(r.markdown)))
 }
 
-/** A proposed feature's text with ids that are its own from now on, and what changed. */
-export async function ownRuleIds(tx: OrgTx, input: { projectId: string; chatId: string; name: string; title: string; markdown: string }): Promise<{ markdown: string; renumbered: Map<string, string> }> {
+/** A proposed feature's text with ids that are its own from now on, and what changed. `fullDepth`: a requirement may have a story and criteria. */
+export async function ownRuleIds(tx: OrgTx, input: { projectId: string; chatId: string; name: string; title: string; markdown: string; fullDepth?: boolean }): Promise<{ markdown: string; renumbered: Map<string, string> }> {
   const twice = repeatedRuleIds(input.markdown)
   if (twice.length > 0) throw new McpToolFailure('invalid_input', `markdown: ${listed(twice)} ${twice.length === 1 ? 'is the id' : 'are the ids'} of more than one rule. Give each rule an id of its own.`)
   const ids = ruleIdsOf(input.markdown)
   if (ids.length === 0) return { markdown: input.markdown, renumbered: new Map() }
-  const bare = rulesWithoutId(input.markdown).length
+  const bare = (input.fullDepth ? rulesOnTheirOwn : rulesWithoutId)(input.markdown).length
+  if (bare > ids.length && input.fullDepth) {
+    throw new McpToolFailure(
+      'invalid_input',
+      `markdown: ${bare} of its rules have no id and stand under no requirement with one, so no line of code can stand behind them. Begin the heading of each requirement ("### ${ids[0]}: …") and each line of its rules section ("- ${ids[0]}: …") with an id of its own; only the user story and the criteria below a requirement's heading need none. Then call again, with the evidence named by the new ids.`,
+    )
+  }
   if (bare > ids.length) {
     throw new McpToolFailure(
       'invalid_input',

@@ -91,6 +91,7 @@ import {
 import { SPECS_MCP_LIMITS, type SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
 import { holdsMixedRun } from '@nexgile/shared/artifacts/secret-patterns'
 import { agentChatDocumentSections, agentChatProposalLinkProblem } from '@nexgile/shared/specs/agent-chat-prompt'
+import { fitToFeatureTemplate, fittedNote } from '@nexgile/spec-model/feature-template'
 import { isSpecFlow } from '@nexgile/spec-model/flows'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { projectDocNameOf, starterProjectDocCalled } from '@nexgile/spec-model/project-docs'
@@ -128,6 +129,8 @@ import { planFeatureMove } from '../../specs/feature-tree.ts'
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import { checkMove } from '../../knowledge/tree/place.ts'
 import { isFolderOfItself } from '../../specs/agent-chat/planned-specs.ts'
+import { fullDepthOn } from '../../specs/full-depth.ts'
+import { featureTemplateOf } from '../../specs/templates.ts'
 import { pathInProject } from '../../specs/folders/for-agent.ts'
 import { FOLDERS_FLAG } from '../../specs/folders/service.ts'
 import { SpecsForbidden, type SpecsAction, type SpecsActor, type SpecsTarget } from '../../specs/authz.ts'
@@ -328,6 +331,8 @@ async function askedDocument(deps: McpToolDeps, ctx: McpToolContext, place: Turn
   const inRepository = place.turn.recovery?.area?.repositoryId ?? undefined
   const lines = evidenceKept ? await checkedEvidence(deps, ctx, { orgId: place.org.id, projectId: place.projectId, ...(inRepository ? { inRepository } : {}) }, evidence) : { checked: [], unchecked: 0 }
   let ruleIds: Awaited<ReturnType<typeof ownRuleIds>> = { markdown: input.markdown, renumbered: new Map() }
+  /** DPH-2: what was changed so that the page follows the project's template for a feature. */
+  let formSaid = ''
   /** The rules with evidence, and those it says it concluded. */
   const accounted = new Set<string>()
   let folderSaid = ''
@@ -337,13 +342,30 @@ async function askedDocument(deps: McpToolDeps, ctx: McpToolContext, place: Turn
       // the card of a new change writes nothing yet
       if (made.change) return made
       await requireRulesRead(deps, ctx, tx, place.projectId, DOCUMENT_TYPE_RULES[input.type])
+      const fullDepth = made.documentType === 'feature' && fullDepthOn(deps.app.flags, tx.orgId, ctx.principal.userId)
+      if (fullDepth) ruleIds.markdown = await inFormOfTemplate(tx, made.title)
       if (made.documentType === 'feature' && ruleIdsOn(deps, ctx, place.org.id)) {
-        ruleIds = await ownRuleIds(tx, { projectId: place.projectId, chatId: place.turn.chatId, name: made.name ?? '', title: made.title, markdown: input.markdown })
+        ruleIds = await ownRuleIds(tx, { projectId: place.projectId, chatId: place.turn.chatId, name: made.name ?? '', title: made.title, markdown: ruleIds.markdown, fullDepth })
         if (ruleIds.markdown.length > SPECS_MCP_LIMITS.proposalMarkdownChars) throw new McpToolFailure('invalid_input', `markdown: is longer than ${SPECS_MCP_LIMITS.proposalMarkdownChars} characters once its rules have ids of their own. Shorten it.`)
       }
       return { ...made, markdown: ruleIds.markdown, ...(await askedSources(tx, made, ruleIds.markdown)) }
     },
-    said: () => folderSaid + (input.type === 'system_design' ? codeSpanPathsNote(input.markdown) : '') + sourcesSaid() + evidenceSaid(),
+    said: () => folderSaid + formSaid + (input.type === 'system_design' ? codeSpanPathsNote(input.markdown) : '') + sourcesSaid() + evidenceSaid(),
+  }
+
+  /** DPH-2: the page under the headings of the project's template and in their order, with the sections that the agent left out. */
+  async function inFormOfTemplate(tx: OrgTx, title: string): Promise<string> {
+    const template = await featureTemplateOf(tx, place.projectId)
+    const page = fitToFeatureTemplate(input.markdown, template.markdown, { title, language: template.language })
+    const tooMany = agentChatDocumentSections(page.markdown).length
+    if (tooMany > SPECS_MCP_LIMITS.proposalSections) {
+      throw new McpToolFailure('invalid_input', `markdown: the document has ${tooMany} top-level sections with those of the project's template for a feature; at most ${SPECS_MCP_LIMITS.proposalSections}. Put sections of your own together, or under the template's headings.`)
+    }
+    if (page.markdown.length > SPECS_MCP_LIMITS.proposalMarkdownChars) {
+      throw new McpToolFailure('invalid_input', `markdown: is longer than ${SPECS_MCP_LIMITS.proposalMarkdownChars} characters with the headings and the missing sections of the project's template for a feature. Shorten it.`)
+    }
+    formSaid = fittedNote(page)
+    return page.markdown
   }
 
   /** TRC-1: the proposal's sources, each with the place of the proposed text it is for. RUL-1: and its evidence. RUL-2: and the rules it concluded. */

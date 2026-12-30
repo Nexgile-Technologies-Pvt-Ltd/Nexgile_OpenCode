@@ -122,11 +122,11 @@ describe('the starting text of every document', () => {
 });
 
 describe('the built-in templates and the system design documents', () => {
-  test('spec and system design templates are in the language; steering, product and work item templates stay in English', () => {
+  test('spec, system design and feature templates are in the language; steering, product and work item templates stay in English', () => {
     for (const language of OTHERS) {
       for (const type of TEMPLATE_TYPES) {
         const same = builtInTemplate(type, { ...DEFAULT_REQUIREMENTS_STANDARD, language }) === builtInTemplate(type);
-        expect({ type, same }).toEqual({ type, same: !type.startsWith('spec-') && !type.startsWith('system-design-') });
+        expect({ type, same }).toEqual({ type, same: !type.startsWith('spec-') && !type.startsWith('system-design-') && type !== 'feature' });
       }
     }
   });

@@ -49,6 +49,9 @@ d'ensemble, Terminologie, Exigences, Comportement et règles, Hors périmètre. 
 **Behaviour and rules** are rules in all three languages, whatever the project's setting is. The agent that brings a
 feature up to date keeps the sections and the language the feature has, also when the spec is in another one.
 
+With the switch `specs.full_depth`, a new feature starts with the project's own template instead, which its Owners and Admins change under
+**Settings**, **Templates**, **Feature**: [The page of a feature](templates.md#the-page-of-a-feature).
+
 Select a line of guidance and write over it, or press Enter at its end: what you write is
 [plain text](editing.md#lines-of-guidance), not in italics. A line that is all in italics counts as guidance and is no rule.
 

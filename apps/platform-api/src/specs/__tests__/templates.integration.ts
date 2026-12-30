@@ -111,7 +111,8 @@ describe('a project\'s templates', () => {
     const list = await w.call(P.viewer, 'GET', templates(projectId))
     expect(list.status).toBe(200)
     expect(TemplateList.safeParse(list.body).success).toBe(true)
-    expect(list.body.items.map((t: { type: string }) => t.type)).toEqual([...TEMPLATE_TYPES])
+    // DPH-2: the page of a feature stands behind `specs.full_depth` (feature-template.integration.ts)
+    expect(list.body.items.map((t: { type: string }) => t.type)).toEqual(TEMPLATE_TYPES.filter((type) => type !== 'feature'))
     expect(list.body.items.every((t: { customised: boolean; updatedAt: unknown }) => !t.customised && t.updatedAt === null)).toBe(true)
     for (const type of ['spec-requirements', 'product-measures', 'system-design-service', 'work-item'] as const) {
       const one = await w.call(P.viewer, 'GET', `${templates(projectId)}/${type}`)

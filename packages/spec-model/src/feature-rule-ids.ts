@@ -6,6 +6,7 @@
  *
  * This module writes ids into text, and settles the ids of a text an agent wrote. Pure and browser-safe.
  */
+import type { SpecLanguage } from './ears-languages.ts';
 import { isTouchUp, matchFeatureRules, parseFeatureRules, ruleKey, ruleSimilarity, splitRuleRef, type FeatureRule } from './feature-rules.ts';
 import { documentIdPrefix, ID_PREFIX_REGEX, idPrefixFromName, parseStableRequirementId } from './requirement-ids.ts';
 
@@ -18,6 +19,23 @@ export const ruleIdText = (id: string): string => `${id}: `;
 /** The rules of a feature document that have no id yet, in its order. */
 export function rulesWithoutId(markdown: string): FeatureRule[] {
   return parseFeatureRules(markdown).filter((r) => r.ref === null);
+}
+
+/**
+ * DPH-2: those of them that stand on their own: a user story and the criteria under a heading that has an id belong to
+ * the requirement of that heading, and it is this id that evidence and checks name.
+ */
+export function rulesOnTheirOwn(markdown: string): FeatureRule[] {
+  const lines = markdown.split(/\r?\n/);
+  const rules = parseFeatureRules(markdown);
+  const requirements = rules.flatMap((r) => {
+    const level = r.ref ? /^\s{0,3}(#{3,6})[ \t]/.exec(lines[r.line]!)?.[1]!.length : undefined;
+    if (level === undefined) return [];
+    // up to the next heading that is not below this one
+    const end = lines.findIndex((l, i) => i > r.line && (/^\s{0,3}(#{1,6})(?:[ \t]|$)/.exec(l)?.[1]!.length ?? 7) <= level);
+    return [{ from: r.line, to: end < 0 ? lines.length : end }];
+  });
+  return rules.filter((r) => r.ref === null && !requirements.some(({ from, to }) => r.line > from && r.line < to));
 }
 
 /** The ids a feature document's rules have, each once, in its order. */
@@ -162,10 +180,10 @@ export function settleRuleIds(base: string, reply: string, gone: readonly { ref:
  * The prefix for the ids of a feature: the one most of its rules use, else one made from its title (`Password reset`
  * gives `PR`), with a number behind it while another feature has it (`PR2`).
  */
-export function rulePrefixFor(input: { title: string; ids: readonly string[]; taken: (prefix: string) => boolean }): string {
+export function rulePrefixFor(input: { title: string; ids: readonly string[]; taken: (prefix: string) => boolean; language?: SpecLanguage }): string {
   const own = documentIdPrefix(input.ids);
   if (own) return own;
-  const base = idPrefixFromName(input.title).slice(0, 7);
+  const base = idPrefixFromName(input.title, input.language).slice(0, 7);
   for (let n = 1; ; n++) {
     const prefix = n === 1 ? base : `${base}${n}`;
     if (ID_PREFIX_REGEX.test(prefix) && !input.taken(prefix)) return prefix;

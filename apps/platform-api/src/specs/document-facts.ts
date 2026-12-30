@@ -16,11 +16,12 @@
 import { asPlatform, type Db, type OrgTx } from '@nexgile/db'
 import { buildBugfixDesignTemplate } from '@nexgile/spec-model/bugfix'
 import { SPEC_LANGUAGES } from '@nexgile/spec-model/ears-languages'
+import { builtInFeatureTemplate, renderedFeatureBytes, renderFeatureTemplate } from '@nexgile/spec-model/feature-template'
 import { newFeatureMarkdown } from '@nexgile/spec-model/features'
 import { buildDesignTemplate, type DesignLevel } from '@nexgile/spec-model/flows'
 import { parseBugfix, parseRequirements } from '@nexgile/spec-model/grammar'
 import { findTemplatePlaceholders } from '@nexgile/spec-model/placeholders'
-import { newDesignDocMarkdown, type DesignScope } from '@nexgile/spec-model/project-docs'
+import { MAX_PROJECT_DOC_BYTES, newDesignDocMarkdown, type DesignScope } from '@nexgile/spec-model/project-docs'
 import { buildStarterDocument, SPEC_STARTERS } from '@nexgile/spec-model/starter-documents'
 import { isStarterLeft } from '@nexgile/spec-model/starter-left'
 import { hasOwnText } from '@nexgile/spec-model/starter-text'
@@ -28,11 +29,14 @@ import { designTemplateType, specTemplateType, type TemplateType } from '@nexgil
 import type { JobRegistry } from '../jobs/registry.ts'
 import type { Logger } from '../observability/logger.ts'
 import { offDocumentMaterialized, onDocumentMaterialized } from './collab/materialize.ts'
-import { projectTemplateTexts, projectWritingStandard, type SavedStandard } from './templates.ts'
+import { projectTemplateTexts, projectWritingStandard, writtenFeatureTemplate, type SavedStandard } from './templates.ts'
 
 export const DOCUMENT_FACTS_HANDLER = 'specs.document_facts'
 export const DOCUMENT_FACTS_JOB = 'specs.document_facts.catch_up'
 export const DOCUMENT_FACTS_EVERY_SECONDS = 600
+
+/** The letters of the first id of a feature's rules (`REQ-RO-001`). */
+const ID_PREFIX = /(?<![\w-])REQ-([A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*)-\d{1,6}(?![\w-])/
 
 /** The kinds that have facts (the partial index of migration 0418 names the same). */
 export type FactKind = 'requirements' | 'bugfix' | 'design' | 'system_design' | 'feature'
@@ -72,7 +76,11 @@ const TEMPLATES: readonly TemplateType[] = [
 ]
 
 export async function starterSettingsOf(tx: OrgTx, projectId: string): Promise<StarterSettings> {
-  return { templates: await projectTemplateTexts(tx, projectId, TEMPLATES), standard: await projectWritingStandard(tx, projectId) }
+  const templates = await projectTemplateTexts(tx, projectId, TEMPLATES)
+  // DPH-2: a feature's page may have started with the organisation's text
+  const feature = await writtenFeatureTemplate(tx, projectId)
+  if (feature) templates.set('feature', feature.markdown)
+  return { templates, standard: await projectWritingStandard(tx, projectId) }
 }
 
 /**
@@ -113,6 +121,16 @@ function designStarters(title: string, type: SpecType, { templates }: StarterSet
   ])
 }
 
+/** What a page of a feature may have begun with: our sections of before, our template (DPH-2), and the project's or its organisation's. */
+function featureStarters({ title, markdown }: Pick<FactSource, 'title' | 'markdown'>, { templates }: StarterSettings): string[] {
+  const prefix = ID_PREFIX.exec(markdown)?.[1]
+  const own = templates.get('feature')
+  return [
+    ...SPEC_LANGUAGES.map((language) => newFeatureMarkdown(title, language)),
+    ...[...SPEC_LANGUAGES.map(builtInFeatureTemplate), ...(own === undefined || renderedFeatureBytes(own, { title }) > MAX_PROJECT_DOC_BYTES ? [] : [own])].map((template) => renderFeatureTemplate(template, { title, ...(prefix ? { prefix } : {}) })),
+  ]
+}
+
 export interface FactSource {
   kind: FactKind
   title: string
@@ -140,7 +158,7 @@ function startersOf(d: FactSource, settings: StarterSettings): string[] {
     case 'design':
       return designStarters(d.title, type, settings)
     case 'feature':
-      return SPEC_LANGUAGES.map((language) => newFeatureMarkdown(d.title, language))
+      return featureStarters(d, settings)
     case 'system_design': {
       const scope = d.scope ?? 'overview'
       const today = d.createdAt.toISOString().slice(0, 10)
