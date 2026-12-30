@@ -1,7 +1,7 @@
-/** The words of an error in Firefox's console, and its phones (`firefox.ts`), without a browser. */
+/** The words of an error in Firefox's console, its recordings without sound, and its phones (`firefox.ts`), without a browser. */
 import { describe, expect, it } from 'bun:test'
 import type { Browser } from '@playwright/test'
-import { withErrorsInWords, withPhones } from '../firefox.ts'
+import { withErrorsInWords, withoutSound, withPhones } from '../firefox.ts'
 import { ConsoleGuard } from '../guards.ts'
 
 /** A browser that keeps the scripts its pages run first. */
@@ -43,6 +43,45 @@ describe('withErrorsInWords', () => {
       return guard.problems().length
     })
     expect(problems).toEqual([0, 0, 1, 1])
+  })
+})
+
+describe('withoutSound', () => {
+  it('leaves the other browsers as they are', async () => {
+    for (const name of ['chromium', 'webkit']) {
+      const { browser, scripts } = browserOf(name)
+      await withoutSound(browser).newContext()
+      expect([name, scripts.length]).toEqual([name, 0])
+    }
+  })
+
+  it('in Firefox a recording loses its sound once it may begin, not before the browser was asked, and also when it begins by itself', async () => {
+    const { browser, scripts } = browserOf('firefox')
+    await withoutSound(browser).newContext()
+    expect(scripts).toHaveLength(1)
+    const before = Object.getOwnPropertyDescriptor(globalThis, 'HTMLMediaElement')
+    const listen = globalThis.addEventListener
+    class Recording {
+      muted = false
+      play() {
+        return `asked, ${this.muted ? 'muted' : 'with sound'}`
+      }
+    }
+    const heard: Array<[name: string, on: (event: unknown) => void, isFirst: unknown]> = []
+    Object.defineProperty(globalThis, 'HTMLMediaElement', { value: Recording, configurable: true })
+    globalThis.addEventListener = ((...one: (typeof heard)[number]) => void heard.push(one)) as never
+    try {
+      scripts[0]!()
+    } finally {
+      globalThis.addEventListener = listen
+      if (before) Object.defineProperty(globalThis, 'HTMLMediaElement', before)
+      else Reflect.deleteProperty(globalThis, 'HTMLMediaElement')
+    }
+    const [pressed, byItself] = [new Recording(), new Recording()]
+    expect([pressed.play(), pressed.muted]).toEqual(['asked, with sound', true])
+    expect(heard.map(([name, , isFirst]) => [name, isFirst])).toEqual([['play', true]])
+    heard[0]![1]({ target: byItself })
+    expect(byItself.muted).toBe(true)
   })
 })
 

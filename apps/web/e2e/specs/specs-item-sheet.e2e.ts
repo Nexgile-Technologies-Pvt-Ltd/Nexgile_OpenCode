@@ -784,8 +784,8 @@ test.describe('a work item beside its list', () => {
       await page.keyboard.press('Tab')
     }
     await expect(field(page, 'status')).toBeFocused()
-    // Safari opens a list with Enter and Space, not with an arrow key
-    for (const key of [(await drawsItsList(field(page, 'status'))) ? 'Enter' : 'ArrowDown', 'ArrowDown', 'Enter']) await page.keyboard.press(key)
+    // Safari opens a list with Enter and Space, not with an arrow key. In Firefox an arrow key chooses the next one without opening it
+    for (const key of (await drawsItsList(field(page, 'status'))) ? ['Enter', 'ArrowDown', 'Enter'] : ['ArrowDown']) await page.keyboard.press(key)
     await expect.poll(async () => (await item('SHOP-1')).status).toBe('ready')
     await expect(cell(page, 'SHOP-1', 'status')).toHaveText(en('specs.workItems.status.ready'))
     await expect(field(page, 'status')).toBeFocused()

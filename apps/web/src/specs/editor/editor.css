@@ -40,8 +40,10 @@
 .spec-editor .spec-editor-content ol { list-style: decimal; padding-inline-start: 1.5rem; }
 .spec-editor .spec-editor-content blockquote { border-inline-start: 3px solid var(--border); padding-inline-start: 0.75rem; }
 .spec-editor .spec-editor-content code { font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.9em; }
-/* the padding makes a link that stands alone on its line 24px high to press, and moves nothing */
-.spec-editor .spec-editor-content a { padding-block: 2px; color: var(--accent-text); text-decoration: underline; }
+/* the padding makes a link that stands alone on its line 24px high to press, also with a font whose letters take only 16px of it, and moves nothing */
+.spec-editor .spec-editor-content a { padding-block: 4px; color: var(--accent-text); text-decoration: underline; }
+/* these are boxes of their own: more padding would make their line higher */
+.spec-editor .spec-editor-content :is(a.spec-mention-chip, dd a) { padding-block: 2px; }
 /* EDT-5: a highlight (`==text==`); the text keeps its own colour, so it reads the same in light and dark themes */
 .spec-editor .spec-editor-content mark.spec-highlight {
   color: inherit;
@@ -1001,6 +1003,8 @@
 .spec-editor .spec-editor-content a.spec-mention-chip-found {
   text-decoration: none;
 }
+/* the weight of its words is the link's own too: with no line under it, that and the chip tell it from the text around it, not its colour alone */
+.spec-editor .spec-editor-content a:has(.spec-mention-found) { font-weight: 500; }
 .spec-editor .spec-editor-content a.spec-mention-jump {
   display: inline;
   padding-inline: .375rem;

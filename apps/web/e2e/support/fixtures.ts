@@ -41,7 +41,7 @@ import { DEEPSEEK_BASE_URL, startRealModelProxy, type RealModelProxy } from '../
 import { signAppJwt } from '../../../../infra/dev/fake-github/keys.ts'
 import type { LoggedRequest } from '../../../../infra/dev/fake-llm-front.ts'
 import { enterTest, leaveTest } from './alone.ts'
-import { withErrorsInWords, withPhones } from './firefox.ts'
+import { withErrorsInWords, withoutSound, withPhones } from './firefox.ts'
 import { ConsoleGuard, CspGuard, defaultAllowedOrigins, RequestGuard } from './guards.ts'
 import { rescueCutLoads } from './load.ts'
 import { recordOrg, REPO_ROOT, signedInRequestContext, signInAs, signInNew, STAGING_DIR } from './people.ts'
@@ -465,7 +465,7 @@ export async function pageEnds(page: Page): Promise<void> {
 
 export const test = base.extend<Fixtures, { browser: Browser }>({
   // NEXGILE_E2E_LATE_DRAWING: the web app on a slow computer (@nexgile/ui/late-drawing)
-  browser: [async ({ browser }, use) => use(withSizeShown(withPhones(withErrorsInWords(withLateDrawing(browser, lateDrawing()))))), { scope: 'worker' }],
+  browser: [async ({ browser }, use) => use(withSizeShown(withPhones(withoutSound(withErrorsInWords(withLateDrawing(browser, lateDrawing())))))), { scope: 'worker' }],
 
   // Without a limit of its own the wait took the time of the test: beside a timing of three minutes, each test that waited failed after two
   machineShare: [async ({}, use) => {

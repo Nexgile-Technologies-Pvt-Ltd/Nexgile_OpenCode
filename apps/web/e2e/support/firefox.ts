@@ -48,3 +48,31 @@ export function withPhones(browser: Browser): Browser {
   browser.newContext = (options) => newContext.call(browser, options && { ...options, isMobile: undefined })
   return browser
 }
+
+/** Runs in the page before its own scripts. A recording that may begin goes on without its sound. */
+function playMuted(): void {
+  const { play } = HTMLMediaElement.prototype
+  HTMLMediaElement.prototype.play = function () {
+    // only now: a muted one may begin where the browser stops one with sound
+    const going = play.call(this)
+    this.muted = true
+    return going
+  }
+  // one that begins by itself (`autoplay`)
+  addEventListener('play', ({ target }) => void ((target as HTMLMediaElement).muted = true), true)
+}
+
+/**
+ * The same browser. A machine of the pipeline has no sound card. There Firefox ends a recording that has only sound with an error when it
+ * begins (`NS_ERROR_DOM_MEDIA_MEDIASINK_ERR`), and plays a muted one; the other two browsers play both.
+ */
+export function withoutSound(browser: Browser): Browser {
+  if (browser.browserType().name() !== 'firefox') return browser
+  const { newContext } = browser
+  browser.newContext = async (options) => {
+    const context = await newContext.call(browser, options)
+    await context.addInitScript(playMuted)
+    return context
+  }
+  return browser
+}
