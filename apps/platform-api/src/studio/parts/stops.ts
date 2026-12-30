@@ -36,7 +36,11 @@ const WORKS: Partial<Record<StudioGapsGroup, { stops?: Partial<Record<Stop, Coun
     },
   },
   flw: { stops: { waiting_tables: (tx) => tx.named('studio.parts.waiting_tables')<{ n: number }>`select count(*)::int as n from studio_decision_table_versions where org_id = ${tx.orgId} and state = 'waits'` } },
-  hst: { stops: { trial: (tx) => tx.named('studio.parts.trial')<{ n: number }>`select count(*)::int as n from studio_trials where org_id = ${tx.orgId} and state not in ('ending', 'ended')` } },
+  hst: {
+    // one for real work goes on, and only its page is away
+    holds: { hosted_runtime: (tx) => tx.named('studio.parts.hosted')<{ n: number }>`select count(*)::int as n from studio_hosted where org_id = ${tx.orgId} and state not in ('ending', 'ended')` },
+    stops: { trial: (tx) => tx.named('studio.parts.trial')<{ n: number }>`select count(*)::int as n from studio_trials where org_id = ${tx.orgId} and state not in ('ending', 'ended')` },
+  },
   lib: {
     stops: { waiting_skills: (tx) => tx.named('studio.parts.waiting_skills')<{ n: number }>`select count(*)::int as n from studio_text_versions where org_id = ${tx.orgId} and state = 'waits'` },
     holds: {

@@ -30,6 +30,7 @@ const ProjectPage = lazy(() => import('./project/ProjectPage'))
 const StudioStartPage = lazy(() => import('./start/StudioStartPage'))
 const RuntimesPage = lazy(() => import('./runtimes/RuntimesPage'))
 const HostedPage = lazy(() => import('./hosted/HostedPage'))
+const RealHostedPage = lazy(() => import('./hosted/real/RealHostedPage'))
 const AllRuntimesPage = lazy(() => import('./all-runtimes/AllRuntimesPage'))
 const AgentsPage = lazy(() => import('./agents/AgentsPage'))
 const AgentPage = lazy(() => import('./agents/register/AgentPage'))
@@ -109,6 +110,8 @@ function StudioPage({ route }: { route: StudioRoute }) {
     case 'trial':
       // the page looks at its switch itself: operators of Nexgile see their part also where it is off
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.trial.loading')} />}><HostedPage /></Suspense>
+    case 'hosted':
+      return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.hosted.loading')} />}><RealHostedPage /></Suspense>
     case 'allRuntimes':
       return <WithGap group="obs" loading={t('studio.allRuntimes.reading')}><AllRuntimesPage /></WithGap>
     case 'agents':

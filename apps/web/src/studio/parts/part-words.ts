@@ -60,6 +60,7 @@ export const WHAT: Readonly<Record<StudioPartStops['stops' | 'holds'][number]['w
   waiting_tests: 'studio.parts.what.waiting_tests',
   waiting_tables: 'studio.parts.what.waiting_tables',
   waiting_rules: 'studio.parts.what.waiting_rules',
+  hosted_runtime: 'studio.parts.what.hosted_runtime',
   locks: 'studio.parts.what.locks',
   unit_rules: 'studio.parts.what.unit_rules',
   shut_projects: 'studio.parts.what.shut_projects',

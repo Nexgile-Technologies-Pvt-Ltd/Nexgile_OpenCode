@@ -14,6 +14,7 @@ import { flagDefinition } from '../../../flags/registry.ts'
 import { dbFlagSource } from '../../../flags/store.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { accessWorld, type AccessWorld } from '../../access/__tests__/access-world.ts'
+import { hostedConfig } from '../../hosted/real/__tests__/hosted-world.ts'
 import { askEveryRoute } from '../../access/__tests__/ask-every-route.ts'
 
 setDefaultTimeout(300_000)
@@ -188,6 +189,11 @@ describe('what is refused', () => {
     const bare = await copy({ config: { trials: null as never } })
     expect((await parts(bare)).parts.find(({ part }) => part === 'hst')).toMatchObject({ standing: 'open', lacks: 'place', isOn: false })
     expect(refusal(await turn('hst', { isOn: true }, s.c.members.A.owner, bare)).reason).toBe('no_place')
+    // a place for real work alone is one too, for the organisations that may order there (RDY-6)
+    const others = await copy({ config: { trials: null as never, hosted: hostedConfig({ for: ['somebody-else'] }) } })
+    expect(refusal(await turn('hst', { isOn: true }, s.c.members.A.owner, others)).reason).toBe('no_place')
+    const forWork = await copy({ config: { trials: null as never, hosted: hostedConfig({ for: [slug()] }) } })
+    expect((await parts(forWork)).parts.find(({ part }) => part === 'hst')).toMatchObject({ standing: 'open', lacks: null, isOn: false })
     await open('cnx')
     // two tabs: the second one still shows it as it was
     expect((await turn('cnx', { isOn: true })).status).toBe(200)

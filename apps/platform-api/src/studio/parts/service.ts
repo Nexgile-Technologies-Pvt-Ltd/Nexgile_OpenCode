@@ -21,15 +21,15 @@ export interface PartsEnv {
   audit: AuditSink
   flags: Pick<FlagService, 'standing'>
   now: () => number
-  /** Whether this installation has a place where trials run (`STUDIO_TRIALS_PROVIDER`). Without one the part `hst` is there for nobody. */
-  hasTrials: boolean
+  /** Whether we run Runtimes for this organisation: trials (`STUDIO_TRIALS_PROVIDER`), or some for real work (`STUDIO_HOSTED_REAL`). Without a place the part `hst` is there for nobody. */
+  hasPlace(tx: OrgTx): Promise<boolean>
 }
 type Actor = StudioActor & { userId: string }
 
 const keyOf = (part: StudioGapsGroup) => `studio.gaps.${part}` as const
 
-function partJson(env: PartsEnv, part: StudioGapsGroup, standing: FlagStanding, row: PartRow | undefined): StudioPart {
-  const lacks = part === 'hst' && !env.hasTrials ? 'place' : null
+function partJson(hasPlace: boolean, part: StudioGapsGroup, standing: FlagStanding, row: PartRow | undefined): StudioPart {
+  const lacks = part === 'hst' && !hasPlace ? 'place' : null
   return {
     part, standing, lacks, isOn: standing !== 'closed' && lacks === null && (row?.isOn ?? standing === 'on'),
     turned: row?.turnedAt ? { isOn: row.isOn!, by: row.turnedBy, at: row.turnedAt.toISOString(), reason: row.reason! } : null,
@@ -40,10 +40,11 @@ function partJson(env: PartsEnv, part: StudioGapsGroup, standing: FlagStanding, 
 
 export async function listParts(env: PartsEnv, tx: OrgTx): Promise<StudioParts> {
   const rows = new Map((await readParts(tx)).map((row) => [row.part, row]))
-  return { parts: STUDIO_GAPS_GROUPS.map((part) => partJson(env, part, env.flags.standing(keyOf(part), tx.orgId), rows.get(part))), runtimes: await countRuntimes(tx) }
+  const hasPlace = await env.hasPlace(tx)
+  return { parts: STUDIO_GAPS_GROUPS.map((part) => partJson(hasPlace, part, env.flags.standing(keyOf(part), tx.orgId), rows.get(part))), runtimes: await countRuntimes(tx) }
 }
 
-const partNow = async (env: PartsEnv, tx: OrgTx, part: StudioGapsGroup): Promise<StudioPart> => partJson(env, part, env.flags.standing(keyOf(part), tx.orgId), (await readParts(tx, part))[0])
+const partNow = async (env: PartsEnv, tx: OrgTx, part: StudioGapsGroup): Promise<StudioPart> => partJson(await env.hasPlace(tx), part, env.flags.standing(keyOf(part), tx.orgId), (await readParts(tx, part))[0])
 
 const refuse = (reason: StudioPartRefusal['reason'], message: string, part: StudioPart): ApiError => new ApiError('conflict', message, { details: { reason, part } satisfies StudioPartRefusal })
 
@@ -52,7 +53,7 @@ export async function turnPart(env: PartsEnv, tx: OrgTx, by: Actor, part: Studio
   const now = await partNow(env, tx, part)
   if (now.isOn === isOn) return now
   if (now.standing === 'closed') throw refuse('closed', 'Nexgile has not opened this part for your organisation. Ask for it.', now)
-  if (now.lacks) throw refuse('no_place', 'This installation has no place where trials run, so this part cannot be turned on.', now)
+  if (now.lacks) throw refuse('no_place', 'This installation has no place where Runtimes of ours run, so this part cannot be turned on.', now)
   if (now.number !== number) throw refuse('turned', `Somebody else turned this part ${now.isOn ? 'on' : 'off'} meanwhile. Look at it again.`, now)
   await writeTurn(tx, part, { isOn, reason, userId: by.userId, at: new Date(env.now()) })
   await env.audit.record({ orgId: tx.orgId, actor: by.audit, action: 'studio.part.turned', target: { type: 'organization', id: tx.orgId }, outcome: 'success', ...by.meta, details: { part, isOn, reason } }, tx)

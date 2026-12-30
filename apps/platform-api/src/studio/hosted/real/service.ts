@@ -17,7 +17,7 @@ import { newLabel } from '../service.ts'
 import { ownAddresses, readAddress } from './addresses.ts'
 import { exportPathOf, proofOf, tell } from './call.ts'
 import { type HostedSecrets, hashOf, isOwnKeyId, type KeyKind, listKeyOf, newSecrets, openDoorKey, openSecrets, OwnKeyAway, sealSecrets, type SecretsEnv, withNewKey } from './keys.ts'
-import { addressIn, addressOfHosted, type HostedConfig, type HostedRegion, regionOf } from './settings.ts'
+import { addressIn, addressOfHosted, type HostedConfig, type HostedRegion, isHostedFor, regionOf } from './settings.ts'
 import { firstSettings, specOf } from './spec.ts'
 import { exportKeyOf, type HostedReach } from './steps.ts'
 import { countHosted, edit, findDomain, findHosted, type HostedRow, insertHosted, isOpen, keyOf, listAddresses, lockAndCountHosted, lockOpenHosted, readHosted } from './store.ts'
@@ -85,6 +85,13 @@ async function hostedJson({ config, studioAddress }: Pick<HostedServiceEnv, 'con
     ended: row.endedWhy ? { why: row.endedWhy, by: personOf(row.endedBy, row.endedByName) } : null,
     deleted: row.endedAt && proof ? { at: row.endedAt.toISOString(), parts: STUDIO_HOSTED_PARTS.flatMap((part) => (proof[part] ? [{ part, goneAt: proof[part] }] : [])) } : null,
   }
+}
+
+/** Whether this organisation can order one here. */
+export async function isHostedOffered(config: HostedConfig | null, tx: OrgTx): Promise<boolean> {
+  if (!config) return false
+  const [org] = await tx.named('studio.hosted.slug')<{ slug: string }>`select slug from organizations where id = ${tx.orgId}`
+  return isHostedFor(config, org!.slug)
 }
 
 export async function lookAtHosted(env: Pick<HostedServiceEnv, 'config' | 'studioAddress'>, tx: OrgTx, may: HostedRights, isOffered = true): Promise<StudioHostedLook> {

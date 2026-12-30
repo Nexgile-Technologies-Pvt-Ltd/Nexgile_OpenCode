@@ -63,8 +63,8 @@ export interface HostedEnv extends SecretsEnv {
 }
 
 export const HOSTED_ACTOR = { type: 'system' as const, id: 'studio.hosted' }
-/** Where the gateways ask for the addresses that are allowed. The front answers it (`list.ts`). */
-export const HOSTED_LIST_PATH = '/studio-hosted/allowed'
+/** Where the gateways ask for the addresses that are allowed. The front answers it (`list.ts`). Below `/api/`, as whatever stands in front of the platform sends nothing else to it (`infra/cloudflare/worker/site.ts`). */
+export const HOSTED_LIST_PATH = '/api/studio-hosted/allowed'
 /** The file of an export in the bucket. */
 export const exportKeyOf = (id: string): string => `exports/${id}.tar`
 

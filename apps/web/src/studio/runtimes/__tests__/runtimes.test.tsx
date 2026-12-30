@@ -58,6 +58,17 @@ describe('the page', () => {
       expect(page(runtimes, { mayManage, offersTrial: true }).match(/data-trial-link/g)).toHaveLength(1)
     }
   })
+  test('one for real work that Nexgile runs is marked, has its actions on its own page, and is offered only where there is a place for it', () => {
+    const markup = page([{ ...CONNECTED, name: 'Hosted', isHosted: true }, { ...CONNECTED, id: IDS.beta }])
+    expect(actions(markup)).toHaveLength(4)
+    expect([markup.match(/data-runtime-hosted/g), markup.match(/data-runtime-trial/g)]).toEqual([['data-runtime-hosted'], null])
+    expect(markup.match(/href="\/o\/acme-dev\/studio\/runtimes\/hosted"/g)).toHaveLength(1)
+    for (const runtimes of [[], [CONNECTED]]) {
+      expect(page(runtimes)).not.toContain('data-hosted-link')
+      const both = page(runtimes, { offersTrial: true, offersHosted: true })
+      expect([both.match(/data-hosted-link/g), both.match(/data-trial-link/g)].map((all) => all?.length)).toEqual([1, 1])
+    }
+  })
   test('none yet: who may connect one has the button, once; others read who can', () => {
     expect(page([]).match(/data-connect-runtime/g)).toHaveLength(1)
     expect(page([FRESH]).match(/data-connect-runtime/g)).toHaveLength(1)

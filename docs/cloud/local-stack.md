@@ -178,6 +178,23 @@ it has to say, and somebody who talks with an agent gets one sentence. The made-
 machine too. The Console of a trial is the last one that was built (`cd apps/agent-console && bun run build`). A trial ends with the platform's program, and goes on after its next start. **End the
 trial** on the page deletes its database and its folder.
 
+### Hosted Runtimes for real work
+
+A hosted Runtime ([docs/agents/hosted-runtime.md](../agents/hosted-runtime.md)) runs on this machine as a program of its
+own too, with a database (`hosted_<id>`), a folder in the temporary folder, and a gateway that lets it out only to the
+addresses on its list. The same switches as for a trial show the page:
+http://localhost:5180/o/acme-dev/studio/runtimes/hosted. The region to choose is "This computer". Its address is
+`http://<label>.hosted.localhost:4100`, its files stay in its folder, and there is no own domain and no own key.
+
+- **Sign-in.** It needs a sign-in service that both it and your browser reach at one address. Start one with
+  `bun apps/platform-api/scripts/dev-oidc.ts --port 4153 --issuer http://localhost:4153`, then enter
+  `http://localhost:4153`, the client `nexgile-web-dev` and the secret `dev-only` on the page. It names no groups, so order the Runtime with a
+  person as its administrator, such as `owner@acme.test`.
+- **What it reaches on this machine.** Only the ports in `STUDIO_HOSTED_HERE_REACHES`: Studio, 4153 and 4151 (the made-up
+  business systems of `bun run agents:dev`), and the last one only after somebody put `localhost:4151` on its list.
+  Everywhere else an address of the place itself is refused, whoever allows it.
+- **End it** with **Cancel the order** or **Move to an own Runtime** on the page: that deletes its database and its folder.
+
 ## Prerequisites
 
 | Tool | Minimum | Install |
@@ -407,6 +424,7 @@ host service and to `docker compose`. Rules:
 | `AZURE_DEVOPS_FAKE_URL` | `http://127.0.0.1:4141`: `dev.azure.com` and its Microsoft sign-in answer from the made-up organisation ([Fake Azure DevOps](#fake-azure-devops)); empty for the real one; refused outside development and test | RPO-3 |
 | `BITBUCKET_FAKE_URL` | `http://127.0.0.1:4142`: `bitbucket.org` and `api.bitbucket.org` answer from the made-up workspace, and `bitbucket.contoso.test` as a Data Center server ([Fake Bitbucket](#fake-bitbucket)); empty for the real ones; refused outside development and test | RPO-4 |
 | `STUDIO_TRIALS_PROVIDER`, `STUDIO_TRIALS_ADDRESS`, `STUDIO_TRIALS_PLACE`, `STUDIO_TRIALS_DATABASE`, `STUDIO_TRIALS_OPERATORS`, `STUDIO_TRIALS_MODEL_ADDRESS`, `STUDIO_TRIALS_MODEL_KEY` | `made-up`, `http://trials.localhost:4100`, `This computer`, the stack's own `DATABASE_URL`, `operator@nexgile.test`, the fake model, generated: the Runtimes for trials of Studio as programs of this machine, each with a database of its own ([Runtimes for trials](#runtimes-for-trials)); offered to no organisation until `bun run admin flags set studio.gaps.hst --allow-org <slug>`; never with staging's database; refused outside development and test | HST-1 |
+| `STUDIO_HOSTED_REAL`, `STUDIO_HOSTED_REGIONS`, `STUDIO_HOSTED_HERE_NAME`, `STUDIO_HOSTED_HERE_PROVIDER`, `STUDIO_HOSTED_HERE_ADDRESS`, `STUDIO_HOSTED_HERE_DATABASE`, `STUDIO_HOSTED_HERE_REACHES` | `all`, `here`, `This computer`, `made-up`, `http://hosted.localhost:4100`, the stack's own `DATABASE_URL`, `localhost:5180,localhost:4153,localhost:4151`: the hosted Runtimes for real work, each a program of this machine with a database and a gateway of its own ([Hosted Runtimes for real work](#hosted-runtimes-for-real-work)); offered to no organisation until `bun run admin flags set studio.gaps.hst --allow-org <slug>`; never with staging's database; refused outside development and test | RDY-6 |
 | `STUDIO_GIVEN_CHECKERS` | `operator@nexgile.test`: who checks at Nexgile what organisations give to each other ([given-projects-operators.md](../agents/given-projects-operators.md)). Sign in with this address and open `/given-projects`; no organisation sees any of it until `bun run admin flags set studio.given_projects --allow-org <slug>` | LIB-4 |
 | `KNOWLEDGE_SOURCE_MAX_FILES`, `KNOWLEDGE_SOURCE_MAX_BYTES` | `50000` files and `21474836480` (20 GiB) copied from one connected source; they do not count in the limits above | SRC-5 |
 | `KNOWLEDGE_EXTRACT_TIMEOUT_MS`, `KNOWLEDGE_EXTRACT_MAX_CHARS`, `KNOWLEDGE_EXTRACT_MAX_RSS_MB`, `KNOWLEDGE_INGEST_CONCURRENCY` | `60000`, `2000000`, `1024`, `2`: the converter's time, text and memory caps, and conversions at a time per instance | SAG-02 |

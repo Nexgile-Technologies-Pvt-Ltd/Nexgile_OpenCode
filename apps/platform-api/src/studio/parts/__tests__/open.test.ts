@@ -116,7 +116,7 @@ describe('the lists', () => {
       row({ part: 'hst', standing: 'open' }),
     ])).toEqual([
       'cnx\tConnect systems\topen for 3 of 4 organisations\tused by 1\tasked for by 1\ton for 1 more without Studio',
-      'hst\tTrial Runtime\topen for all 1 organisation\tused by 0\tasked for by 0',
+      'hst\tRuntimes hosted by us\topen for all 1 organisation\tused by 0\tasked for by 0',
     ])
   })
   test('who has it, who turned it and why; words of a person stay on their line', () => {
