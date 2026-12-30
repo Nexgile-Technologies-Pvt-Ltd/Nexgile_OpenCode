@@ -115,6 +115,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `me.company.get` (GET /api/v1/me/company) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `me.company.join` (POST /api/v1/me/company/join) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `me.company.join` (POST /api/v1/me/company/join) | IP address | 2,000 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
+| `me.connectionTries.check` (POST /api/v1/me/connection-tries/:place/steps/:step) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SWI-2 |
+| `me.connectionTries.end` (POST /api/v1/me/connection-tries/:place/end) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SWI-2 |
+| `me.connectionTries.get` (GET /api/v1/me/connection-tries/:place) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SWI-2 |
+| `me.connectionTries.list` (GET /api/v1/me/connection-tries) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SWI-2 |
+| `me.connectionTries.start` (POST /api/v1/me/connection-tries/:place/start) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SWI-2 |
+| `me.connectionTries.switch` (POST /api/v1/me/connection-tries/:place/switch) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SWI-2 |
 | `me.currentOrg.set` (PUT /api/v1/me/current-org) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `me.delete` (DELETE /api/v1/me) | person | 5 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-07 |
 | `me.export.create` (POST /api/v1/me/export) | person | 5 | 1 day | 429 `rate_limited` with `Retry-After` | OPS-07 |
