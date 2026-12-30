@@ -6205,6 +6205,7 @@ export interface ApiRoutes {
           store: string
           title: string
           index: string | null
+          texts: boolean
         } | null
         inUse: number
         latest: number
@@ -6286,6 +6287,7 @@ export interface ApiRoutes {
         store: string
         title: string
         index: string | null
+        texts: boolean
       } | null
       inUse: number
       latest: number
@@ -6355,6 +6357,7 @@ export interface ApiRoutes {
         store: string
         title: string
         index: string | null
+        texts: boolean
       } | null
       inUse: number
       latest: number
@@ -6436,6 +6439,7 @@ export interface ApiRoutes {
         store: string
         title: string
         index: string | null
+        texts: boolean
       } | null
       inUse: number
       latest: number
@@ -7848,7 +7852,7 @@ export interface ApiRoutes {
         timeZone: string
       } | null
       own: {
-        state: "empty" | "begins" | "fills" | "ready"
+        state: "empty" | "begins" | "fills" | "settles" | "ready"
         name: string | null
         since: string | null
         documents: number
@@ -7868,6 +7872,7 @@ export interface ApiRoutes {
         lists: boolean
         asPerson: boolean
         byQuestion: boolean
+        texts: "may" | "must" | null
         fields: Array<{
           name: string
           type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
@@ -8023,7 +8028,7 @@ export interface ApiRoutes {
       } | null
       wrote: {
         ms: number
-        foundAfterMs: number
+        foundAfterMs: number | null
       } | null
     }
   }

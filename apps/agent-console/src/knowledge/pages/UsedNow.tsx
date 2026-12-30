@@ -33,7 +33,7 @@ interface UsedNowProps {
 export function UsedNow({ area, base, me, now, waits, setting, at, mayTakeAway, refresh }: UsedNowProps) {
   const { t } = useTexts()
   const held = now.now!
-  const { store, use, index = null } = held.settings as { store: string; use: 'read' | 'write'; index?: string }
+  const { store, use, index = null, texts } = held.settings as { store: string; use: 'read' | 'write'; index?: string; texts?: object }
   const title = now.stores.find((one) => one.store === store)?.title ?? store
   return (
     <section aria-labelledby="used-now" className="flex max-w-6xl flex-wrap items-start justify-between gap-3 rounded-lg border bg-paper p-4">
@@ -42,7 +42,7 @@ export function UsedNow({ area, base, me, now, waits, setting, at, mayTakeAway, 
           <span className="min-w-0 wrap-anywhere">{nameOfIndex({ title, index: use === 'write' ? (now.own?.name ?? null) : index })}</span>
           <Pill tone="good">{t('bases.place.used')}</Pill>
         </h2>
-        <p className="text-label text-secondary">{t(use === 'write' ? 'bases.index.used.write' : 'bases.index.used.read')}</p>
+        <p className="text-label text-secondary">{t(use === 'read' ? 'bases.index.used.read' : texts === undefined ? 'bases.index.used.write' : 'bases.index.used.texts')}</p>
         {now.own && <OwnIndex own={now.own} timeZone={held.timeZone} />}
         <p className="text-label">
           <Link to={onePath(area, now.connection)} className="inline-flex min-h-8 items-center underline underline-offset-2 pointer-coarse:min-h-11">

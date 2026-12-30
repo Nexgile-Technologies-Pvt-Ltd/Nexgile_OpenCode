@@ -247,7 +247,7 @@ const PROPOSAL = { id: 'proposal-of-sales', requestKey: 'propose/1', caseId: 'c'
 const VECTOR = Array.from({ length: 384 }, () => 1 / Math.sqrt(384))
 const WORK = { document: NEWS, model: 'm', startsAfter: 0, shelf: SHELF, title: 'Handbook', digest: 'same parts' }
 /** The vectors of the handbook stand in a store of the company, too, beside those of a document that is gone here. */
-const OWN_INDEX: store.NewOwnIndex & Pick<store.OwnIndexRow, 'wholeTo'> = { id: '01950000-0000-7000-8000-00000000000a', base: 'rules', shelf: SHELF, connection: 'vectors', place: 'p', whose: 'A store', name: 'nexgile-sales', model: 'm', size: 384, wholeTo: 0 }
+const OWN_INDEX: store.NewOwnIndex & Pick<store.OwnIndexRow, 'wholeTo'> = { id: '01950000-0000-7000-8000-00000000000a', base: 'rules', shelf: SHELF, connection: 'vectors', place: 'p', whose: 'A store', name: 'nexgile-sales', model: 'm', size: 384, texts: false, wholeTo: 0 }
 const [GONE_DOCUMENT, WRITES] = ['01950000-0000-7000-8000-00000000000b', 'their writer']
 const WRITTEN = { document: HANDBOOK, since: 1, until: 2, readersDigest: 'nobody', numbers: [1] }
 /** A knowledge base: version 1 is there, one document is being read, one could not be read, and one change can end. */

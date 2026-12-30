@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto'
 import { mayGoOn } from '@nexgile/agent-runtime/connectors'
 import { aboutStore, addressOf, type Around, CompanyIndexLines, type CompanyIndexSettings, IndexAway, type LineParts, ownNamesOf, StoreProblem, testOfIndex } from '@nexgile/agent-runtime/connectors/company-index'
-import type { Clock, ConnectionTest, JsonObject, Stops, TestAsked } from '@nexgile/agent-runtime/contracts'
+import type { Clock, ConnectionTest, Json, JsonObject, Stops, TestAsked } from '@nexgile/agent-runtime/contracts'
 import { StoredSignIns } from '@nexgile/agent-runtime/gateway'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { IndexOfBase } from '@nexgile/agent-runtime/knowledge-bases'
@@ -76,7 +76,7 @@ export class CompanyIndexes {
       onStrange: (area, connection, count) => log.warn('index_gave_other_parts', { area, connection, count }),
     }
     this.search = new OutsideSearch(this.searchParts)
-    this.own = new OwnIndexSearch({ store, clock, log, places: this.places, isHeld: this.searchParts.isHeld, onProblem: (areaId, base) => this.onOwnProblem(areaId, base) })
+    this.own = new OwnIndexSearch({ store, clock, log, places: this.places, isHeld: this.searchParts.isHeld, mayLeave: this.mayLeave, onProblem: (areaId, base) => this.onOwnProblem(areaId, base) })
   }
 
   /** Without the switch `outside_index` every base is searched in our own database, whatever a page has saved before. */
@@ -100,6 +100,8 @@ export class CompanyIndexes {
     return made
   }
   readonly isHeld = (areaId: string, connection: string): Promise<boolean> => this.searchParts.isHeld(areaId, connection)
+  /** What of a question or of a document may go into a store outside, by the rules of the area. */
+  readonly mayLeave = (areaId: string, value: Json, release?: string): Promise<Json | null> => this.base.search.forSystem(areaId, value, release)
 
   /** The connection of a base. Null: it has none, and is searched in the database of the Runtime. */
   connectionOf(areaId: string, base: string): IndexConnection | null {
@@ -120,8 +122,8 @@ export class CompanyIndexes {
   readonly whereIs = (areaId: string, base: string): IndexOfBase | null => {
     const one = this.connectionOf(areaId, base)
     if (one === null) return null
-    const { store, use, index = null } = one.settings
-    return { use, store, title: aboutStore(store).title, index }
+    const { store, use, index = null, texts } = one.settings
+    return { use, store, title: aboutStore(store).title, index, texts: texts !== undefined }
   }
 
   /** The index of the company in which this base is searched. Null: in the database of the Runtime. */
@@ -211,10 +213,10 @@ export function outsideOf(connection: string, settings: CompanyIndexSettings, ru
 
 /** Where an index of our own is made: the store at its address. Another account there finds the same one. */
 function placeFrom(connection: string, settings: CompanyIndexSettings, around: (one: { timeoutMs: number; signal?: AbortSignal; mayWrite?: true }) => Around, lines: CompanyIndexLines, onNoSignIn?: () => Promise<void>): OwnIndexPlace {
-  const { store, url = null, project = null, region = null, host = null, port = null, database = null } = settings
+  const { store, url = null, project = null, region = null, host = null, port = null, database = null, texts } = settings
   const { title } = aboutStore(store)
   return {
-    connection, title, names: ownNamesOf(store)!,
+    connection, title, names: ownNamesOf(store)!, texts: texts !== undefined,
     whose: project === null ? `${title} at ${url ?? host}${database === null ? '' : `, database "${database}"`}` : `${title} in the project "${project}", region "${region}"`,
     place: createHash('sha256').update(JSON.stringify([store, url, host?.toLowerCase() ?? null, port, database, ...(project === null ? [] : [project, region])])).digest('hex'),
     async run(asked, work) {

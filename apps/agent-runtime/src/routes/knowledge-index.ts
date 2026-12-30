@@ -94,7 +94,7 @@ const Test = z.object({
     })
     .nullable(),
   /** With `use: write`: a small index was made, three vectors were written, found, and taken out, and the index was deleted. Null: that did not work, or was not asked for. */
-  wrote: z.object({ /** For all of it. */ ms: z.int(), /** Until a search found what was written. */ foundAfterMs: z.int() }).nullable(),
+  wrote: z.object({ /** For all of it. */ ms: z.int(), /** Until a search found what was written. */ foundAfterMs: z.int().nullable() }).nullable(),
 })
 
 const There = z.object({
@@ -109,8 +109,8 @@ const There = z.object({
 
 /** The index that a base keeps for itself in a store of the company. */
 const Own = z.object({
-  /** `empty`: no document has a vector yet. `begins`: the store is asked to make it. `fills`: the base is searched in the database of the Runtime until all is there. `ready`: searches ask it. */
-  state: z.enum(['empty', 'begins', 'fills', 'ready']),
+  /** `empty`: no document has a vector yet. `begins`: the store is asked to make it. `fills`: the base is searched in the database of the Runtime until all is there. `settles`: all is written, and the store needs its time until a search finds it. `ready`: searches ask it. */
+  state: z.enum(['empty', 'begins', 'fills', 'settles', 'ready']),
   /** That it has in the store. */
   name: z.string().nullable(),
   /** When it came into this state. */
@@ -191,6 +191,7 @@ export const knowledgeIndexRoutes = [
           /** It can be asked in the name of each person: `ask_as_person`. */
           asPerson: z.boolean(),
           byQuestion: z.boolean(),
+          texts: z.enum(['may', 'must']).nullable(),
           fields: Fields,
           /** The usual one first. */
           signIn: z.array(z.object({ way: z.enum(WAYS), /** The settings name the account as `user`. */ hasUser: z.boolean(), /** What stands behind the name of the way. */ fields: Fields, /** What a person gives as its secret. */ parts: z.array(Part) })),

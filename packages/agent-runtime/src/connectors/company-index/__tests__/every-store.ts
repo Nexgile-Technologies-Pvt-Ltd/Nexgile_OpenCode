@@ -400,10 +400,10 @@ export function everyStore({ store, about = 0.005, what, without = {}, most: lar
 
       test('the test before a base may keep its vectors there says that all of it works, and leaves nothing', async () => {
         const run = ({ timeoutMs, mayWrite }: { timeoutMs: number; signal?: AbortSignal; mayWrite?: true }, work: OwnWork<unknown>) => lines.with(store, { ...around(mayWrite ? { mayWrite } : {}), timeoutMs }, (one, line, signal) => work(one.own!, line, signal)) as Promise<never>
-        const place = { title: 'The store', names: await lines.with(store, around(), (one) => Promise.resolve(one.own!.names)), run }
+        const place = { title: 'The store', texts: false, names: await lines.with(store, around(), (one) => Promise.resolve(one.own!.names)), run }
         const tried = await tryOwnIndex(place, { area: 'support', size: SIZE, clock: systemClock, signal: AbortSignal.timeout(80_000) })
         expect(tried.name).toMatch(/^nexgile[-_]?support[-_]?test[-_]?[a-z0-9]+$/i)
-        expect(tried.ms).toBeGreaterThanOrEqual(tried.foundAfterMs)
+        expect(tried.ms).toBeGreaterThanOrEqual(tried.foundAfterMs!)
         const left = await lines.with(store, around(), (one, line, signal) => one.look(line, tried.name, signal)).catch((error: unknown) => error)
         if (!without.make) expect((left as StoreProblem).code).toBe('no_index')
       }, 90_000)

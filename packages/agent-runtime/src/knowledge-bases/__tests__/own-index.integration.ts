@@ -29,7 +29,7 @@ let count = 0
 const held = new Set<string>()
 
 const write = (more: Partial<OwnWriterParts> = {}) =>
-  new OwnIndexWriter({ store: w.t.store, clock: w.clock, places: placesOf(places), areas: () => [AREA], isStopped: async (area) => w.stopped.has(area), isHeld: async (_, connection) => held.has(connection), log: { info: () => {}, warn: () => {} }, ...more })
+  new OwnIndexWriter({ store: w.t.store, clock: w.clock, places: placesOf(places), areas: () => [AREA], isStopped: async (area) => w.stopped.has(area), isHeld: async (_, connection) => held.has(connection), mayLeave: (_, value) => Promise.resolve(value), log: { info: () => {}, warn: () => {} }, ...more })
 
 beforeAll(async () => {
   w = await basesWorld({ models })
@@ -43,7 +43,7 @@ beforeEach(async () => {
   made = new MadeUpOwn()
   places = new Map([[base, made.place()]])
   writer = write()
-  own = new OwnIndexSearch({ store: w.t.store, clock: w.clock, places: placesOf(places), isHeld: async (_, connection) => held.has(connection), log: { info: () => {}, warn: () => {} }, onProblem: (area, its) => writer.notAnswering(area, its), withinMs: 1_000 })
+  own = new OwnIndexSearch({ store: w.t.store, clock: w.clock, places: placesOf(places), isHeld: async (_, connection) => held.has(connection), mayLeave: (_, value) => Promise.resolve(value), log: { info: () => {}, warn: () => {} }, onProblem: (area, its) => writer.notAnswering(area, its), withinMs: 1_000 })
   search = new DocumentSearch({ store: w.t.store, clock: w.clock, models, forVendor: async (_, text) => text, ownIndexes: own })
   await w.bases.make(AREA, ADA, { id: base, ...RULES })
 })

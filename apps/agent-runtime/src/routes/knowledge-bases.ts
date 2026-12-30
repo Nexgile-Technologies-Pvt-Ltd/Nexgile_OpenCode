@@ -101,9 +101,9 @@ const Base = z.object({
   state: z.enum(['empty', 'reads', 'waits', 'unreadable', 'ready']),
   /**
    * Where its parts are searched. Null: in the database of the Runtime. `read`: the documents stand in an index that the company has already, and nobody
-   * changes them here. `write`: the documents are here, and their vectors stand in an index that the Runtime has made for them.
+   * changes them here. `write`: the documents are here, and their vectors stand in an index that the Runtime has made for them, with `texts` their texts, too.
    */
-  index: z.object({ use: z.enum(['read', 'write']), store: z.string(), title: z.string(), /** Null: the Runtime has not made it yet. */ index: z.string().nullable() }).nullable(),
+  index: z.object({ use: z.enum(['read', 'write']), store: z.string(), title: z.string(), /** Null: the Runtime has not made it yet. */ index: z.string().nullable(), texts: z.boolean() }).nullable(),
   /** The version that answers. 0: there is none yet. */
   inUse: z.int(),
   /** The newest version. One that is newer than `inUse` waits for the owner. After a base with the same name was deleted, the numbers go on where they were. */

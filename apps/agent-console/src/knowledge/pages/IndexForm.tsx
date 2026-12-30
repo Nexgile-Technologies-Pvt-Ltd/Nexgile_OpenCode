@@ -16,9 +16,9 @@ import { visible } from '../../ui/outside.ts'
 import { Field } from '../../ui/PageField.tsx'
 import { Segments } from '../../ui/Segments.tsx'
 import { Said } from '../../ui/Voice.tsx'
-import { type AboutIndex, aboutOf, beginning, type Found, formOfStore, type IndexTest, isOnlyProposed, missingIn, placeAsked, resultText, showsOthers, testedAs, type There, toKeep, toTest, waysOfStore, whyText, withAbout, withField, withFound, wordsOf } from '../index-form.ts'
+import { type AboutIndex, aboutOf, beginning, type Found, formOfStore, type IndexTest, isOnlyProposed, missingIn, placeAsked, resultText, secondFor, testedAs, type There, toKeep, toTest, waysOfStore, whyText, withAbout, withField, withFound, wordsOf } from '../index-form.ts'
 import type { IndexNow, Store } from '../index-names.ts'
-import { AskAsPerson, FieldTable, OpenToAll, WhoMaySee } from './FieldTable.tsx'
+import { AskAsPerson, FieldTable, OpenToAll, TextsThere, WhoMaySee } from './FieldTable.tsx'
 import { ModelOfVectors } from './ModelOfVectors.tsx'
 import { IndexesThere, SeenIndex } from './SeenIndex.tsx'
 
@@ -89,8 +89,8 @@ function TheForm({ area, me, base, data, store, settings, proposals, at, refresh
       create: 'bases.index.keep',
       asks: { create: t('bases.index.keep.title', { store: visible(store.title) }), save: t('bases.index.keep.change') },
       save: (_, { settings: written, secret, replaces, secretEndsAt, reason }) => client('knowledge_bases.save_index', { params, body: { settings: toKeep(written), secret, replaces, reason, ...(secretEndsAt !== undefined && { secretEndsAt }) } }, TAKES),
-      lacks: (draft) => said(missingIn(draft, 'keep')),
-      looser: (before, now) => (showsOthers(before, now) ? 'bases.index.second' : null),
+      lacks: (draft) => said(missingIn(draft, 'keep', store)),
+      looser: secondFor,
       heldBack: (now) => (needsTest(now) && !isRight(now) ? `${id}-test` : null),
       look: isAnswer(found) && 'test' in found.is && found.is.test.ok ? 'main' : 'usual',
     },
@@ -106,8 +106,8 @@ function TheForm({ area, me, base, data, store, settings, proposals, at, refresh
 
   /** What the last test has matched by itself, for which index. */
   const proposed = useRef<AboutIndex | null>(null)
-  const forOther = (at: Draft, index: string): Draft => {
-    const next = withAbout(at, { index, fields: {}, rights: null, everybody: '', openReason: null })
+  const forOther = (at: Draft, index: string, openReason: string | null = null): Draft => {
+    const next = withAbout(at, { index, fields: {}, rights: null, everybody: '', openReason })
     edit.setDraft(next)
     newest.current = next
     return next
@@ -115,9 +115,10 @@ function TheForm({ area, me, base, data, store, settings, proposals, at, refresh
 
   /** `chosen`: as the form stands, or with the index that somebody has just chosen. */
   const test = async (chosen: Draft = draft): Promise<void> => {
-    // what was matched for another index, and nobody has touched since, is matched anew
-    const at = isOnlyProposed(aboutOf(chosen), proposed.current) ? forOther(chosen, aboutOf(chosen).index) : chosen
-    const problems = new Map([...said(missingIn(at, 'test')), ...edit.missing()])
+    // what was matched for another index, and nobody has touched since, is matched anew. That everybody may see it has a person said
+    const { index: typed, openReason } = aboutOf(chosen)
+    const at = isOnlyProposed(aboutOf(chosen), proposed.current) ? forOther(chosen, typed, openReason) : chosen
+    const problems = new Map([...said(missingIn(at, 'test', store)), ...edit.missing()])
     edit.show(problems)
     if (problems.size > 0) return
     const { secret, replaces } = toTry
@@ -204,6 +205,7 @@ function TheForm({ area, me, base, data, store, settings, proposals, at, refresh
         {way.hint && <p className="max-w-prose text-label text-secondary">{hintIn(t, way)}</p>}
         <Fields key={draft.way} {...shared} fields={fieldsOfWay(form, draft.way)} place={draft.way} beside={edit.secret} more={t('connect.more.few')} />
         {edit.aboutSecret()}
+        {about.use === 'write' && store.texts !== null && <TextsThere about={about} store={store} wrong={wrong} set={(textsReason) => set('texts', { textsReason })} />}
         {about.use === 'read' && (
           <FormGrid>
             <Field field="index" label={labelIn(t, words.field('index'), 'index')} error={wrong.get('index') ?? null}>

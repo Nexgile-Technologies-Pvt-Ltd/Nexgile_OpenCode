@@ -171,9 +171,9 @@ export class IndexDesk {
     const whole = { ...form, base }
     const may = await this.parts.saved.toTry(areaId, { kind: 'index', name, settings: whole, secret, test: false, replaces, by })
     if (may.kind !== 'ready') return may
-    // whom it is opened to says nothing about what a search finds in it
-    const { open_to_all: _, ...tested } = settings
-    const key = createHmac('sha256', this.ofThisProgram).update(JSON.stringify([areaId, base, inOrder(tested), may.secret])).digest('hex')
+    // whom it is opened to, and why, says nothing about what a search finds in it
+    const { open_to_all: _, texts, ...tested } = settings
+    const key = createHmac('sha256', this.ofThisProgram).update(JSON.stringify([areaId, base, inOrder(tested), texts !== undefined, may.secret])).digest('hex')
     return { kind: 'ready', key, name, settings: whole, matched, secret: may.secret }
   }
 
@@ -220,7 +220,8 @@ function notTested(error: unknown): IndexTest {
 
 /** Somebody who has not matched the fields yet, or not said who may see the parts, can test the rest already. It is not kept like this. */
 function withForm(settings: JsonObject): JsonObject {
-  if (settings.use !== 'read') return settings
+  // why the texts may lie there can be written after the test
+  if (settings.use !== 'read') return typeof settings.texts === 'object' && settings.texts !== null ? { ...settings, texts: { reason: NOT_SAID } } : settings
   const fields = (settings.fields ?? { text: NOT_SAID }) as JsonObject
   if (typeof fields !== 'object' || fields === null || Array.isArray(fields)) return settings
   const says: JsonObject = settings.ask_as_person === true ? {} : fields.rights === undefined ? (settings.open_to_all === undefined ? { open_to_all: { reason: NOT_SAID } } : {}) : settings.rights === undefined ? { rights: 'groups' } : {}

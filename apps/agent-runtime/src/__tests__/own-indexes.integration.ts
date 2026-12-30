@@ -93,7 +93,7 @@ test('a test makes a small index, looks for what it wrote, and leaves nothing', 
   const base = await newBase()
   const { stores, own } = await page(base)
   expect(own).toBeNull()
-  expect(stores.filter(({ writes }: { writes: boolean }) => !writes).map(({ store: one }: { store: string }) => one)).toEqual(['neptune', 'neptune-analytics', 'vertex-ai-search'])
+  expect(stores.filter(({ writes }: { writes: boolean }) => !writes).map(({ store: one }: { store: string }) => one)).toEqual(['neptune', 'neptune-analytics'])
   const before = store.calls.length
   expect(await tryIt(base)).toMatchObject({ status: 200, ok: true, code: null, message: null, found: null, wrote: { ms: expect.any(Number), foundAfterMs: expect.any(Number) } })
   expect(await over()).toEqual([])

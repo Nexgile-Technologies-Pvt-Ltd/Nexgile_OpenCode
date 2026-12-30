@@ -22,7 +22,7 @@ It needs the parts `knowledge` and `outside_index` in the area ([new parts](runt
 | `milvus`: [Milvus](https://milvus.io/api-reference/restful/v2.6.x/v2/Vector%20(v2)/Search.md) | Meaning. Words only as "has it or not" | Name and password, key | Yes |
 | `pinecone`: [Pinecone](https://docs.pinecone.io/reference/api/2026-10/data-plane/query) | Meaning, and words in an index with documents | Key | Yes |
 | `mongodb-atlas`: [MongoDB Atlas](https://www.mongodb.com/docs/vector-search/query/aggregation-stages/vector-search-stage/) | Meaning and words, each with a search index | Name and password, managed identity | Yes |
-| `vertex-ai-search`: [Vertex AI Search](https://docs.cloud.google.com/generative-ai-app-builder/docs/introduction), which Google calls Agent Search, too | The whole question, in an order of its own | [Without a key, or the key file of a service account](#sign-in-at-google) | No |
+| `vertex-ai-search`: [Vertex AI Search](https://docs.cloud.google.com/generative-ai-app-builder/docs/introduction), which Google calls Agent Search, too | The whole question, in an order of its own | [Without a key, or the key file of a service account](#sign-in-at-google) | Yes |
 | `neptune`: Neptune Database, for facts in a graph | Words only, as "has it or not" | Signed requests of AWS | No |
 | `neptune-analytics`: [Neptune Analytics](https://docs.aws.amazon.com/neptune-analytics/latest/userguide/vectors.topK.byEmbedding.html) | Meaning. Words only as "has it or not" | Signed requests of AWS | No |
 
@@ -48,7 +48,8 @@ The first index of a base holds at once. Later, a second administrator has to ag
 - another address, or another way to sign in,
 - another field for the rights, something else in it, or another word for everybody,
 - another index, while everybody may see all of it,
-- the confirmation that everybody may see all of it.
+- the confirmation that everybody may see all of it,
+- the confirmation that the texts of the documents may lie in the store, too.
 
 Until then the base is searched where it was before. **Take the index away** needs nobody else, and leads back to the database of the Runtime.
 
@@ -93,6 +94,7 @@ areas:
 | `ask_as_person` | Only for Vertex AI Search. See [below](#vertex-ai-search) |
 | `open_to_all` | Only without a field for the rights. See [below](#who-may-see-a-part) |
 | `model` | The model that made the vectors, when it is not the one of the area: `{ connection, model, dimensions }`, as [models.md](models.md) names one |
+| `texts` | Only with `use: write`. See [below](#the-texts-of-the-documents) |
 | `tls`, `ca`, `at_once`, `per_second` | As for other [connections](http.md): the certificate of a company, and how many questions the store gets at the same time and within a second |
 
 **A pooler in front of PostgreSQL**, such as PgBouncer, may give each transaction another connection: a search says all that it needs in its own transaction. With `pool_mode = statement` it does not work.
@@ -188,7 +190,7 @@ With `use: write` the documents stay in the database of the Runtime, with their 
 - the numbers of the versions in which it stands,
 - and for each group or role that may read it a digest, from which nobody can read its name.
 
-**No text goes there, and no name of a document.** When a store finds a part, the Runtime reads its text from its own database, and looks once more whether the person may see it.
+**No text goes there, and no name of a document**, unless [an administrator says so](#the-texts-of-the-documents). When a store finds a part, the Runtime reads its text from its own database, and looks once more whether the person may see it.
 
 ```yaml
       help-desk-vectors:
@@ -209,6 +211,7 @@ The Runtime gives the index its name (`nexgile-…`), and never touches one that
 | `empty` | No document has a vector yet |
 | `begins` | The store is asked to make the index |
 | `fills` | Vectors are on their way. Searches are answered from the database of the Runtime meanwhile |
+| `settles` | All of it was written, and the store needs its time until a search finds it: at Google sometimes hours. Searches are answered from the database of the Runtime meanwhile. After a day **Problems** names it |
 | `ready` | Searches by meaning ask the store. Words are always looked for in the database of the Runtime |
 
 Nobody waits for this store: when it is away, slower than its share of the time, or behind with a new version, the same question is answered from the database of the Runtime. After two failures the page **Problems** says so (`index.own_away`), and it goes away when the store works again. An index that somebody deleted in the store is made and filled once more. When the area gets another model for vectors, a second index is filled beside the first one, and the first one goes when nobody searches with its model any more.
@@ -218,6 +221,30 @@ Nobody waits for this store: when it is away, slower than its share of the time,
 **To another store**: take it away first, then connect the other one. Whoever only changes the address in the settings leaves the old index behind, because the Runtime has no way there any more. **Problems** names it for 30 days (`index.own_left`).
 
 A knowledge base with a connected index cannot be deleted before the index was taken away.
+
+### The texts of the documents
+
+Only Vertex AI Search can hold them. It needs them when the vectors of the area have more than 768 numbers, which is the most it takes: then it finds the parts by their text, and the Runtime compares what it found with its own vectors. With shorter vectors it needs no text.
+
+```yaml
+          use: write
+          store: vertex-ai-search
+          project: acme-knowledge
+          region: eu
+          texts: { reason: The vectors of our model are too long for it }
+```
+
+- An administrator ticks **The texts of the documents may lie there, too** and says why. When the index is connected already, a second administrator has to agree.
+- The text of each part and the name of its document go through the [content checks](content-checks.md) of the area first, as everything that goes to another system. What they hide is hidden there. A part that may not leave at all goes there with its vector alone, or stays in the Runtime when its vector is too long, and is found all the same.
+- The words of each question go there, too, after the same checks. A question that may not leave is answered from the database of the Runtime.
+- The checks are done when a part is written. After a change of their rules take the index away and connect it again, so that all of it is written anew.
+- With another answer the Runtime makes another index, and deletes the one that was there before with everything in it.
+
+### An index of our own at Google
+
+- The Runtime makes a data store in the project and the region that you name, with one row for each part.
+- It writes 80 times a minute at most, with 100 parts each time, because Google allows 100 imports a minute for a whole project. So 200,000 parts need about 25 minutes.
+- Google says that it finds a row usually within seconds, and sometimes only after hours. The Runtime looks again each minute.
 
 ## What the account needs
 
@@ -234,7 +261,7 @@ Give the Runtime an account of its own that can do only this:
 | `milvus` | Describe, load state, query and search on the collection | To make and drop collections, insert and delete |
 | `pinecone` | A key that only reads | A key that writes |
 | `mongodb-atlas` | `read` on the database | `readWrite` on a database of its own, and to make search indexes in it |
-| `vertex-ai-search` | [Discovery Engine Viewer](https://docs.cloud.google.com/generative-ai-app-builder/docs/access-control) in the project | |
+| `vertex-ai-search` | [Discovery Engine Viewer](https://docs.cloud.google.com/generative-ai-app-builder/docs/access-control) in the project | Discovery Engine Editor in the project |
 | `neptune`, `neptune-analytics` | `ReadDataViaQuery` | |
 
 With `use: read` the Runtime sends no request that could change something, and refuses to send one, whatever the account may do.

@@ -858,8 +858,9 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async index(given: GivenIndex) {
     return indexes.another(given)
   },
-  /** What the company has in Vertex AI Search, with what somebody types to connect it (KNW-1). `{ fault }`: the next requests there go wrong, until `{ settle: true }`. */
-  async google({ fault, settle = false, ...given }: Parameters<MadeUpIndexes['google']>[0] & { fault?: Parameters<MadeUpIndexes['order']>[0]; settle?: boolean }) {
+  /** What the company has in Vertex AI Search, with what somebody types to connect it (KNW-1). `{ fault }`: the next requests there go wrong, until `{ settle: true }`. `{ ours: true }`: what the Runtime has made there. */
+  async google({ fault, settle = false, ours = false, ...given }: Parameters<MadeUpIndexes['google']>[0] & { fault?: Parameters<MadeUpIndexes['order']>[0]; settle?: boolean; ours?: boolean }) {
+    if (ours) return indexes.oursAtGoogle()
     if (!fault && !settle) return indexes.google(given)
     await indexes.orderGoogle(fault ?? null)
     return {}

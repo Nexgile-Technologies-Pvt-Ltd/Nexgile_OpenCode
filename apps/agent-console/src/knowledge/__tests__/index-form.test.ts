@@ -4,7 +4,7 @@ import { draftOf, settingsOf } from '../../http-services/form.ts'
 import { hintIn } from '../../http-services/words.ts'
 import { textsOf } from '../../i18n/all.ts'
 import {
-  aboutOf, beginning, fieldText, type Found, formOfStore, isOnlyProposed, foundText, type IndexTest, inOrderOfUse, type Matched, missingIn, noteText, placeAsked, resultText, rightsText, showsOthers, shownOf, sizeText, testedAs, toKeep, toTest, waysOfStore, whyText, withAbout, withField, withFound, wordsOf,
+  aboutOf, beginning, fieldText, type Found, formOfStore, isOnlyProposed, foundText, type IndexTest, inOrderOfUse, type Matched, missingIn, noteText, placeAsked, resultText, rightsText, secondFor, shownOf, sizeText, testedAs, toKeep, toTest, waysOfStore, whyText, withAbout, withField, withFound, wordsOf,
 } from '../index-form.ts'
 import { atText, firstStores, type IndexNow, type Store } from '../index-names.ts'
 import { nameOfIndex } from '../name-of-index.ts'
@@ -14,9 +14,9 @@ const [en, de] = [textsOf('en'), textsOf('de')]
 const ENTRA: IndexNow['entra'] = { token_url: 'https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token', signed: { as: 'private_key_jwt', algorithm: 'PS256', certificate_as: 'x5c' } }
 const text = (name: string, isRequired = false) => ({ name, type: 'text' as const, isRequired, longest: 200 })
 const wayIn = (way: Store['signIn'][number]['way'], fields: Store['signIn'][number]['fields'] = [], hasUser = false) => ({ way, hasUser, fields, parts: [] })
-const QDRANT: Store = { store: 'qdrant', title: 'Qdrant', example: 'https://vectors.example.com', signsAs: null, isOnlyMadeUp: false, writes: true, lists: false, asPerson: false, byQuestion: false, fields: [text('url', true)], signIn: [wayIn('key'), wayIn('none')] }
-const PGVECTOR: Store = { store: 'pgvector', title: 'PostgreSQL', example: 'db.example.com', signsAs: null, isOnlyMadeUp: false, writes: true, lists: false, asPerson: false, byQuestion: false, fields: [text('host', true), text('database', true)], signIn: [wayIn('password', [], true), wayIn('machine', [text('audience')], true)] }
-const AZURE: Store = { store: 'azure-ai-search', title: 'Azure AI Search', example: '', signsAs: null, isOnlyMadeUp: false, writes: true, lists: false, asPerson: false, byQuestion: false, fields: [text('url', true)], signIn: [wayIn('machine', [text('identity')]), wayIn('oauth', [text('token_url', true), text('client_id', true), { name: 'signed', type: 'group', isRequired: false, fields: [text('as', true)] }]), wayIn('key')] }
+const QDRANT: Store = { store: 'qdrant', title: 'Qdrant', example: 'https://vectors.example.com', signsAs: null, isOnlyMadeUp: false, writes: true, lists: false, asPerson: false, byQuestion: false, texts: null, fields: [text('url', true)], signIn: [wayIn('key'), wayIn('none')] }
+const PGVECTOR: Store = { store: 'pgvector', title: 'PostgreSQL', example: 'db.example.com', signsAs: null, isOnlyMadeUp: false, writes: true, lists: false, asPerson: false, byQuestion: false, texts: null, fields: [text('host', true), text('database', true)], signIn: [wayIn('password', [], true), wayIn('machine', [text('audience')], true)] }
+const AZURE: Store = { store: 'azure-ai-search', title: 'Azure AI Search', example: '', signsAs: null, isOnlyMadeUp: false, writes: true, lists: false, asPerson: false, byQuestion: false, texts: null, fields: [text('url', true)], signIn: [wayIn('machine', [text('identity')]), wayIn('oauth', [text('token_url', true), text('client_id', true), { name: 'signed', type: 'group', isRequired: false, fields: [text('as', true)] }]), wayIn('key')] }
 
 const form = formOfStore(QDRANT, ENTRA)
 const typed = (about: Parameters<typeof withAbout>[1] = {}, url = 'https://vectors.example.com') => withAbout({ ...beginning(form, 'read'), values: { url } }, { index: 'help-desk', ...about })
@@ -62,7 +62,7 @@ describe('the settings that the form writes', () => {
   test('an index of our own says nothing about fields, rights or a model: whatever somebody has chosen before', () => {
     const draft = withAbout(typed({ fields: { text: 'content' }, model: { connection: 'own', model: 'm', dimensions: '3' } }), { use: 'write' })
     expect(settingsOf(form, draft)).toEqual({ store: 'qdrant', url: 'https://vectors.example.com', sign_in: 'key', use: 'write' })
-    expect(missingIn(draft, 'keep').size).toBe(0)
+    expect(missingIn(draft, 'keep', QDRANT).size).toBe(0)
   })
   test('a field for the rights and the confirmation that there is none are never sent together', () => {
     const open = typed({ fields: { text: 'content' }, openReason: 'Only the public price lists' })
@@ -79,8 +79,8 @@ describe('the settings that the form writes', () => {
     const with_ = (dimensions: string) => typed({ model: { connection: 'own', model: 'm', dimensions } })
     expect(settingsOf(form, with_('1536')).model).toEqual({ connection: 'own', model: 'm', dimensions: 1536 })
     expect(settingsOf(form, with_('')).model).toEqual({ connection: 'own', model: 'm' })
-    expect(missingIn(with_('many'), 'test').get('model.dimensions')).toBe('connect.problem.noNumber')
-    expect(missingIn(typed({ model: { connection: '', model: ' ', dimensions: '' } }), 'test')).toEqual(new Map([['model.connection', 'connect.problem.missing'], ['model.model', 'connect.problem.missing']]))
+    expect(missingIn(with_('many'), 'test', QDRANT).get('model.dimensions')).toBe('connect.problem.noNumber')
+    expect(missingIn(typed({ model: { connection: '', model: ' ', dimensions: '' } }), 'test', QDRANT)).toEqual(new Map([['model.connection', 'connect.problem.missing'], ['model.model', 'connect.problem.missing']]))
     // under which name the price list has it is not lost, although the form does not ask for it
     expect(settingsOf(form, withAbout(typed({ model: { connection: 'own', model: 'm', dimensions: '', known_as: 'text-embedding-3-small' } }), { index: 'other' })).model).toEqual({ connection: 'own', model: 'm', known_as: 'text-embedding-3-small' })
   })
@@ -92,10 +92,10 @@ describe('the settings that the form writes', () => {
 
 describe('what is missing', () => {
   test('a test needs the index alone, and to keep it somebody has said where the text is and who may see it', () => {
-    expect(missingIn(typed({ index: '  ' }), 'test')).toEqual(new Map([['index', 'connect.problem.missing']]))
-    expect(missingIn(typed(), 'test').size).toBe(0)
-    expect(missingIn(typed(), 'keep')).toEqual(new Map([['fields.text', 'bases.index.problem.noText'], ['open_to_all', 'bases.index.problem.notOpened']]))
-    const said = (openReason: string | null) => missingIn(typed({ fields: { text: 'content' }, openReason }), 'keep').get('open_to_all')
+    expect(missingIn(typed({ index: '  ' }), 'test', QDRANT)).toEqual(new Map([['index', 'connect.problem.missing']]))
+    expect(missingIn(typed(), 'test', QDRANT).size).toBe(0)
+    expect(missingIn(typed(), 'keep', QDRANT)).toEqual(new Map([['fields.text', 'bases.index.problem.noText'], ['open_to_all', 'bases.index.problem.notOpened']]))
+    const said = (openReason: string | null) => missingIn(typed({ fields: { text: 'content' }, openReason }), 'keep', QDRANT).get('open_to_all')
     expect([null, '', '  short  ', '123456789 ', '1234567890'].map(said)).toEqual(['bases.index.problem.notOpened', 'bases.index.problem.reason', 'bases.index.problem.reason', 'bases.index.problem.reason', undefined])
   })
 })
@@ -139,17 +139,17 @@ describe('a second administrator', () => {
   const held = typed({ fields: { text: 'content', rights: 'groups' }, rights: 'groups', everybody: 'all' })
   const open = typed({ fields: { text: 'content' }, openReason: 'Only the public price lists' })
   test('agrees when other people could see other parts', () => {
-    expect(showsOthers(held, withField(held, 'rights', 'acl'))).toBe(true)
-    expect(showsOthers(held, withAbout(held, { rights: 'roles' }))).toBe(true)
-    expect(showsOthers(held, withAbout(held, { everybody: 'everyone' }))).toBe(true)
-    expect(showsOthers(held, open)).toBe(true)
-    expect(showsOthers(open, withAbout(open, { index: 'another' }))).toBe(true)
-    expect(showsOthers(held, withAbout(held, { use: 'write' }))).toBe(true)
+    expect(secondFor(held, withField(held, 'rights', 'acl'))).toBe('bases.index.second')
+    expect(secondFor(held, withAbout(held, { rights: 'roles' }))).toBe('bases.index.second')
+    expect(secondFor(held, withAbout(held, { everybody: 'everyone' }))).toBe('bases.index.second')
+    expect(secondFor(held, open)).toBe('bases.index.second')
+    expect(secondFor(open, withAbout(open, { index: 'another' }))).toBe('bases.index.second')
+    expect(secondFor(held, withAbout(held, { use: 'write' }))).toBe('bases.index.second')
   })
   test('is not asked for the rest: each part of another index still says itself who may see it', () => {
-    expect(showsOthers(held, withAbout(held, { index: 'another' }))).toBe(false)
-    expect(showsOthers(held, withField(held, 'title', 'headline'))).toBe(false)
-    expect(showsOthers(open, withAbout(open, { openReason: 'Said in better words' }))).toBe(false)
+    expect(secondFor(held, withAbout(held, { index: 'another' }))).toBeNull()
+    expect(secondFor(held, withField(held, 'title', 'headline'))).toBeNull()
+    expect(secondFor(open, withAbout(open, { openReason: 'Said in better words' }))).toBeNull()
   })
 })
 
@@ -210,7 +210,7 @@ describe('what the page says', () => {
 
 describe('a store at Google', () => {
   const VERTEX: Store = {
-    store: 'vertex-ai-search', title: 'Vertex AI Search', example: 'example-knowledge', signsAs: null, isOnlyMadeUp: true, writes: false, lists: true, asPerson: true, byQuestion: true,
+    store: 'vertex-ai-search', title: 'Vertex AI Search', example: 'example-knowledge', signsAs: null, isOnlyMadeUp: true, writes: false, lists: true, asPerson: true, byQuestion: true, texts: 'may',
     fields: [text('project', true), { name: 'region', type: 'choice', isRequired: true, choices: ['global', 'eu', 'us'] }, text('url')], signIn: [wayIn('machine'), wayIn('key')],
   }
   const its = formOfStore(VERTEX, ENTRA)
@@ -222,16 +222,38 @@ describe('a store at Google', () => {
     expect([said(here.way('machine')), said(here.field('index')), said(here.part({ name: 'key', isLong: true }))]).toEqual(['Workload identity, no key', 'Data store', 'Key file of the service account'])
     expect([said(there.way('machine')), said(there.field('index'))]).toEqual(['Managed identity, no key', 'Index'])
   })
+  test('gets the texts of the documents only when an administrator says why, and a second one agrees when they come later', () => {
+    const without = filled({ use: 'write' })
+    const [ticked, said] = [withAbout(without, { textsReason: '' }), withAbout(without, { textsReason: 'The model of this area makes long vectors' })]
+    expect([without, said].map((draft) => settingsOf(its, draft))).toEqual([{ use: 'write' }, { use: 'write', texts: { reason: 'The model of this area makes long vectors' } }].map((more) => ({ store: 'vertex-ai-search', project: 'example-knowledge', region: 'eu', sign_in: 'machine', ...more })))
+    expect(aboutOf(draftOf(its, { base: 'b', ...settingsOf(its, said) }, false)).textsReason).toBe('The model of this area makes long vectors')
+    const lacks = (draft: typeof without, how: 'test' | 'keep', texts: Store['texts'] = 'may') => missingIn(draft, how, { texts }).get('texts') ?? null
+    expect([lacks(without, 'keep'), lacks(ticked, 'test'), lacks(ticked, 'keep'), lacks(said, 'keep')]).toEqual([null, null, 'bases.index.problem.reason', null])
+    // one that makes its vectors itself has nothing without them
+    expect([lacks(without, 'test', 'must'), lacks(ticked, 'test', 'must'), lacks(said, 'keep', 'must')]).toEqual(['bases.index.problem.needsTexts', null, null])
+    expect([secondFor(without, said), secondFor(said, without), secondFor(said, withAbout(said, { textsReason: 'In other words' }))]).toEqual(['bases.index.second.texts', null, null])
+    // a test writes other things with texts than without, and the words of the reason change nothing about it
+    const tested = (draft: typeof without) => testedAs(settingsOf(its, draft), null)
+    expect([tested(ticked) === tested(said), tested(without) === tested(said)]).toEqual([true, false])
+    expect(toTest(settingsOf(its, said)).texts).toEqual({})
+    expect(shownOf(en, settingsOf(its, said)).texts).toBe('The model of this area makes long vectors')
+    // whoever turns to an index that is there takes nothing of it along
+    expect(settingsOf(its, withAbout(said, { use: 'read' }))).not.toHaveProperty('texts')
+  })
+  test('that needs hours until it finds something is no failure', () => {
+    const wrote = (foundAfterMs: number | null): IndexTest => ({ ...TESTED, found: null, wrote: { ms: 21_300, foundAfterMs } })
+    expect([wrote(1_200), wrote(null)].map((one) => resultText(en, one))).toEqual(['A small index was made, written, searched and deleted again in 21,300 ms. A search found what was written after 1,200 ms.', expect.stringContaining('this system can need hours for that')])
+  })
   test('that is asked in the name of each person has no field for the rights, and opens nothing', () => {
     const held = filled({ fields: { text: '(text)', rights: 'groups' }, rights: 'groups', everybody: 'all' })
     const asked = withAbout(held, { asPerson: true })
     expect(settingsOf(its, asked)).toMatchObject({ ask_as_person: true, fields: { text: '(text)' } })
     for (const gone of ['rights', 'everybody', 'open_to_all']) expect(settingsOf(its, asked)).not.toHaveProperty(gone)
     expect(settingsOf(its, asked).fields).not.toHaveProperty('rights')
-    expect(missingIn(asked, 'keep').size).toBe(0)
+    expect(missingIn(asked, 'keep', QDRANT).size).toBe(0)
     expect(aboutOf(draftOf(its, { base: 'b', ...settingsOf(its, asked) }, false)).asPerson).toBe(true)
     // both ways, other people see other parts
-    expect([showsOthers(held, asked), showsOthers(asked, held), showsOthers(asked, withAbout(asked, { index: 'another' }))]).toEqual([true, true, false])
+    expect([secondFor(held, asked), secondFor(asked, held), secondFor(asked, withAbout(asked, { index: 'another' }))]).toEqual(['bases.index.second', 'bases.index.second', null])
     expect(settingsOf(its, withAbout(asked, { asPerson: false }))).not.toHaveProperty('ask_as_person')
   })
   test('a list of what is there holds for the place, and not for another project, region, way or key', () => {

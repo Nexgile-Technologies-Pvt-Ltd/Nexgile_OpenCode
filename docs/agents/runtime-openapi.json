@@ -50526,13 +50526,17 @@
                                       "string",
                                       "null"
                                     ]
+                                  },
+                                  "texts": {
+                                    "type": "boolean"
                                   }
                                 },
                                 "required": [
                                   "use",
                                   "store",
                                   "title",
-                                  "index"
+                                  "index",
+                                  "texts"
                                 ],
                                 "additionalProperties": false
                               },
@@ -51066,13 +51070,17 @@
                                 "string",
                                 "null"
                               ]
+                            },
+                            "texts": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
                             "use",
                             "store",
                             "title",
-                            "index"
+                            "index",
+                            "texts"
                           ],
                           "additionalProperties": false
                         },
@@ -51568,13 +51576,17 @@
                                 "string",
                                 "null"
                               ]
+                            },
+                            "texts": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
                             "use",
                             "store",
                             "title",
-                            "index"
+                            "index",
+                            "texts"
                           ],
                           "additionalProperties": false
                         },
@@ -52098,13 +52110,17 @@
                                 "string",
                                 "null"
                               ]
+                            },
+                            "texts": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
                             "use",
                             "store",
                             "title",
-                            "index"
+                            "index",
+                            "texts"
                           ],
                           "additionalProperties": false
                         },
@@ -63105,6 +63121,7 @@
                                 "empty",
                                 "begins",
                                 "fills",
+                                "settles",
                                 "ready"
                               ]
                             },
@@ -63231,6 +63248,20 @@
                           },
                           "byQuestion": {
                             "type": "boolean"
+                          },
+                          "texts": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "may",
+                                  "must"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           },
                           "fields": {
                             "type": "array",
@@ -63516,6 +63547,7 @@
                           "lists",
                           "asPerson",
                           "byQuestion",
+                          "texts",
                           "fields",
                           "signIn"
                         ],
@@ -64424,9 +64456,16 @@
                               "maximum": 9007199254740991
                             },
                             "foundAfterMs": {
-                              "type": "integer",
-                              "minimum": -9007199254740991,
-                              "maximum": 9007199254740991
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [

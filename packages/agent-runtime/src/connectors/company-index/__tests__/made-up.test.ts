@@ -38,7 +38,7 @@ const ABOUT: Array<Omit<AboutTests, 'what'> & { also?: string }> = [
     },
   },
   {
-    store: 'vertex-ai-search', most: 768, without: { own: true },
+    store: 'vertex-ai-search', most: 768,
     async open() {
       const fake = await startVertexAiSearch()
       return { settings: { store: 'vertex-ai-search', sign_in: 'key', url: fake.url, project: PROJECT, region: 'eu' }, secret: fake.keyFile(), wrong: JSON.stringify({ ...JSON.parse(fake.keyFile()), client_email: 'surely-wrong@example-knowledge.iam.gserviceaccount.com' }), requests: fake.called, close: () => fake.close(), fill: (fill) => OWNERS['vertex-ai-search']!({ url: fake.url, headers: fake.signedIn() }, fill) }

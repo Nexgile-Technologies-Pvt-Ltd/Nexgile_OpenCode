@@ -1,7 +1,7 @@
 /** An index of the company at Google on the page "Where the index of a knowledge base lies" (KNW-1, #2155): look which ones are there, choose one, see what is in it, and search in it. */
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
-import { madeBase } from './support/bases.ts'
+import { type GivenBase, madeBase, rule } from './support/bases.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { type AtGoogle, fieldOf, INDEX_AREA, KEY_FILE, testedWell, typeProject, unfold } from './support/indexes.ts'
@@ -21,11 +21,11 @@ async function open(bench: Bench, context: BrowserContext, path: string, { name 
   await page.goto(`${bench.address}/areas/${INDEX_AREA}/${path}`)
   return page
 }
-async function form(bench: Bench, context: BrowserContext, asked: object = {}) {
-  const base = await madeBase(bench, { title: 'Help desk', area: INDEX_AREA })
+async function form(bench: Bench, context: BrowserContext, asked: object = {}, changes: GivenBase['changes'] = []) {
+  const base = await madeBase(bench, { title: 'Help desk', area: INDEX_AREA, changes })
   const given = (await bench.tell('google', asked)) as AtGoogle
   const page = await open(bench, context, `knowledge-bases/${base}/index?store=vertex-ai-search`)
-  await expect(button(page, 'Look at it')).toBeVisible()
+  await expect(button(page, changes.length > 0 ? 'Test it' : 'Look at it')).toBeVisible()
   return { page, base, given, at: `${bench.address}/areas/${INDEX_AREA}/knowledge-bases/${base}` }
 }
 async function keep(page: Page): Promise<void> {
@@ -125,6 +125,76 @@ test('a website, a table, and documents of which each person sees their own: eac
   // nobody opens it to all, and no field of it holds the rights
   await expect(main(page).getByText('Without a field for the rights')).toHaveCount(0)
   await expect(fieldOf(page, 'Field in the index for “Who may see it”')).toHaveCount(0)
+})
+
+test('a base with documents keeps its vectors there, and their texts only after somebody has said why and somebody else has agreed', async ({ context, bench }) => {
+  const { page, base, given, at } = await form(bench, context, {}, [[rule('late'), rule('broken', 40)]])
+  const ours = async () => ((await bench.tell('google', { ours: true })) as Array<{ name: string; rows: number; texts: number }>).filter(({ name }) => name.includes(base))
+  await expect(main(page)).toContainText('This knowledge base has 2 documents or sources here')
+  await expect(fieldOf(page, 'Data store')).toHaveCount(0)
+  const tick = main(page).getByRole('checkbox', { name: 'The texts of the documents may lie there, too' })
+  await expect(tick).not.toBeChecked()
+  await typeProject(page, given)
+  // with texts, a reason has to stand there before it is kept
+  await tick.check()
+  await expect(fieldOf(page, 'Why that is right')).toBeVisible()
+  await expectAccessible(page)
+  await tick.uncheck()
+  await settled(page)
+  await button(page, 'Test it').click()
+  await testedWell(page)
+  await tick.check()
+  await expect(main(page)).toContainText('You have changed something since the test.')
+  await tick.uncheck()
+  await keep(page)
+  await expect(usedNow(page)).toContainText('The documents lie in the Runtime, and their vectors are also in an index that the Runtime has made there.')
+  await expect(usedNow(page)).toContainText('Searches ask it: 2 documents, 2 parts.', { timeout: 30_000 })
+  expect(await ours()).toMatchObject([{ rows: 2, texts: 0 }])
+  const [first] = await ours()
+
+  // it signs in with the key that is kept
+  await tick.check()
+  await button(page, 'Test it').click()
+  await testedWell(page)
+  await settled(page)
+  await button(page, 'Save').click()
+  await expect(fieldOf(page, 'Why that is right')).toBeFocused()
+  await expect(main(page)).toContainText('Write a longer reason.')
+  await fieldOf(page, 'Why that is right').fill('Our model makes long vectors')
+  await settled(page)
+  await button(page, 'Save').click()
+  await expect(dialog(page)).toContainText('Another administrator has to agree first, because the texts of the documents would lie there, too.')
+  await expectAccessible(page)
+  await dialog(page).getByLabel(REASON).fill('Our model makes long vectors')
+  await dialog(page).getByRole('button', { name: 'Save now' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+  expect(await ours()).toEqual([first!])
+
+  const other = await context.browser()!.newContext()
+  const second = await open(bench, other, 'changes', { name: 'Anna Admin' })
+  await settled(second)
+  await main(second).getByRole('region', { name: 'Waits for another administrator' }).getByRole('button', { name: 'Agree' }).click()
+  await dialog(second).getByRole('button', { name: 'Agree now' }).click()
+  await second.goto(`${at}/index`)
+  await expect(usedNow(second)).toContainText('Their vectors and their texts are also in an index that the Runtime has made there.')
+  await expect.poll(ours, { timeout: 30_000 }).toMatchObject([{ rows: 2, texts: 2 }])
+  expect((await ours())[0]!.name).not.toBe(first!.name)
+  await other.close()
+  await page.goto(`${at}/sources`)
+  await expect(main(page)).toContainText('Their vectors and their texts are in the index below, too.')
+  await page.goto(`${at}/test`)
+  await searches(page, 'What happens when an order is late?')
+  await expect(main(page).locator('[data-part]').first()).toContainText('An order that comes late')
+
+  // all is written, and Google needs its hours until a search finds it
+  await page.route(`**/api/v1/areas/${INDEX_AREA}/knowledge-bases/${base}/index`, async (route) => {
+    const answer = await route.fetch()
+    const said = await answer.json()
+    await route.fulfill({ response: answer, json: { ...said, own: { ...said.own, state: 'settles', waiting: 0 } } })
+  })
+  await page.goto(`${at}/index`)
+  await expect(usedNow(page)).toContainText('The system needs some time until a search finds it, sometimes hours.')
+  await expect(usedNow(page).getByRole('alert')).toHaveCount(0)
 })
 
 test('what Google refuses is said in the language of the person, and a region that it does not offer cannot be chosen', async ({ context, bench }) => {

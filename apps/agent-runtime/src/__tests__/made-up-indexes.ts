@@ -75,6 +75,14 @@ export class MadeUpIndexes {
     }
     return { url: fake.url, project: PROJECT, region: 'eu', keyFile: fake.keyFile(), stores }
   }
+  /** The data stores that the Runtime has made there for itself, and how many of their rows came with a text. */
+  async oursAtGoogle(): Promise<Array<{ name: string; rows: number; texts: number }>> {
+    const fake = await this.atGoogle
+    if (!fake) return []
+    const answer = await fetch(`${fake.url}/v1/projects/${PROJECT}/locations/eu/collections/default_collection/dataStores?pageSize=50`, { headers: fake.signedIn() })
+    const names = ((await answer.json()) as { dataStores?: Array<{ name: string }> }).dataStores?.map(({ name }) => name.slice(name.lastIndexOf('/') + 1)) ?? []
+    return names.filter((name) => name.startsWith('nexgile-')).map((name) => ({ name, rows: fake.documentsOf(name).length, texts: fake.documentsOf(name).filter(({ data }) => data.text !== undefined).length }))
+  }
   /** The next requests at Google go wrong, or take so long. Nothing: everything goes well again. */
   async orderGoogle(fault: Parameters<Awaited<ReturnType<typeof startQdrant>>['order']>[0] | null): Promise<void> {
     const fake = await this.atGoogle

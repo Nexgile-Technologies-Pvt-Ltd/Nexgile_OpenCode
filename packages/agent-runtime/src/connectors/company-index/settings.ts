@@ -29,6 +29,8 @@ interface AboutStore {
   asPerson?: true
   /** It takes the whole question as text, so nobody has to say which model made its vectors (`Can.question`). */
   byQuestion?: true
+  /** An index of our own there can hold the texts, when an administrator has said why. `must`: it takes nothing else. */
+  texts?: 'may' | 'must'
 }
 export const WAYS = ['key', 'password', 'certificate', 'machine', 'oauth', 'aws', 'none'] as const
 export type Way = (typeof WAYS)[number]
@@ -56,7 +58,7 @@ export const STORES = {
   neptune: { title: 'Neptune Database', over: 'http', ways: ['aws', 'none'], example: 'https://facts.example.com:8182', signsAs: 'neptune-db', isOnlyMadeUp: true },
   'neptune-analytics': { title: 'Neptune Analytics', over: 'http', ways: ['aws'], example: 'https://g-0123456789.eu-central-1.neptune-graph.example.com', signsAs: 'neptune-graph', isOnlyMadeUp: true },
   'vertex-ai-search': {
-    title: 'Vertex AI Search', over: 'http', ways: ['machine', 'key'], example: 'example-knowledge', isOnlyMadeUp: true, lists: true, asPerson: true, byQuestion: true,
+    title: 'Vertex AI Search', over: 'http', ways: ['machine', 'key'], example: 'example-knowledge', isOnlyMadeUp: true, lists: true, asPerson: true, byQuestion: true, texts: 'may',
     google: { regions: SEARCH_REGIONS, at: (region) => `https://${region === 'global' ? '' : `${region}-`}discoveryengine.googleapis.com`, page: 'https://docs.cloud.google.com/generative-ai-app-builder/docs/locations' },
   },
 } as const satisfies Record<string, AboutStore>
@@ -127,6 +129,8 @@ const Settings = z.strictObject({
   model: z.strictObject({ connection: line, model: line, known_as: line.optional(), dimensions: z.int().min(1).max(20_000).optional() }).optional(),
   /** The store itself knows who may see what, and is asked in the name of the person: only for one that can do it. */
   ask_as_person: z.literal(true).optional(),
+  /** Only of an index of our own, in a store that can hold them: an administrator says that the texts of the documents may lie there, too, and why. */
+  texts: z.strictObject({ reason: z.string().trim().min(LEAST_REASON, `Say in at least ${LEAST_REASON} letters why the texts may lie there.`).max(500) }).optional(),
   at_once: z.int().min(1).max(200).optional(),
   per_second: z.int().min(1).max(1000).optional(),
 })
@@ -167,11 +171,13 @@ export const CompanyIndexSchema = Settings.superRefine((settings, ctx) => {
   } else if (way === 'machine' && about.audience === undefined && (typeof signIn === 'string' || !('machine' in signIn) || signIn.machine.audience === undefined)) say(['sign_in'], `Write for whom the token of the machine is: { machine: { audience: … } }, as ${about.title} has it in its own settings.`)
 
   if (use === 'write') {
-    if (store === 'vertex-ai-search') say(['use'], `The Runtime does not write into ${about.title} yet.`)
     if (store === 'neptune' || store === 'neptune-analytics') say(['use'], `The Runtime does not write into ${about.title}: what is in a graph is more than parts of documents.`)
     for (const name of OF_READ) if (settings[name] !== undefined) say([name], 'Leave this out: the Runtime makes the index, and knows what is in it.')
+    if (settings.texts !== undefined && about.texts === undefined) say(['texts'], `Leave this out: only vectors go into ${about.title}, and no text does.`)
+    if (settings.texts === undefined && about.texts === 'must') say(['texts'], `${about.title} makes its vectors itself, so it needs the texts of the documents. Say why they may lie there: { texts: { reason: … } }.`)
     return
   }
+  if (settings.texts !== undefined) say(['texts'], 'Leave this out: nothing is written into an index of the company.')
   if (settings.index === undefined) say(['index'], 'Write the name of the index.')
   if (fields === undefined) return say(['fields'], 'Say which field holds the text: { text: … }.')
   const names = Object.entries(fields).filter(([what]) => what !== 'rights' && what !== 'date')

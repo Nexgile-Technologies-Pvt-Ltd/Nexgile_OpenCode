@@ -8,7 +8,7 @@ import { AREA } from './world.ts'
 const { url, folder, heldMs, at, base } = JSON.parse(process.env.WRITER!) as { url: string; folder: string; heldMs: number; at: string; base: string }
 const store = await openStore({ url, objects: new FolderObjects(folder), allowOwner: true, connections: 4 })
 const log = { info: () => {}, warn: (event: string, details: object) => console.error(JSON.stringify({ event, ...details })) }
-const writer = new OwnIndexWriter({ store, clock: systemClock, places: placesOf(new Map([[base, new MadeUpOwn().place({}, ownAt(at))]])), areas: () => [AREA], isStopped: async () => false, isHeld: async () => false, log, heldMs })
+const writer = new OwnIndexWriter({ store, clock: systemClock, places: placesOf(new Map([[base, new MadeUpOwn().place({}, ownAt(at))]])), areas: () => [AREA], isStopped: async () => false, isHeld: async () => false, mayLeave: async (_, value) => value, log, heldMs })
 console.log('ready')
 const everySoOften = setInterval(() => writer.ring(), 100)
 await writer.run(new AbortController().signal)

@@ -129,7 +129,7 @@ export interface Can {
   write: boolean
 }
 
-/** Something that is written into an index of our own: what the search needs, and no text. */
+/** Something that is written into an index of our own: what the search needs. */
 export interface OwnPart {
   /** A UUID, always the same one for the same part. */
   id: string
@@ -141,6 +141,9 @@ export interface OwnPart {
   until: number
   /** `*`: everybody who may search in the base. */
   readers: readonly string[]
+  /** What stands in it, and the name of its document. Only for a store that takes texts, when an administrator has said that they may lie there. */
+  text?: string
+  title?: string
 }
 /** The last version of all. It fits in 32 bits, which some stores have for a whole number. */
 export const NO_END = 2_147_483_647
@@ -149,18 +152,26 @@ export const EVERYBODY = '*'
 export interface OwnIndex<Line> {
   /**
    * `there`: one with this name is there already, and nothing was done to it. `hasBegun`: the Runtime began to make this one, and does not know how
-   * far it came. What is missing is made then.
+   * far it came. What is missing is made then. `hasTexts`: its parts come with their texts.
    */
-  make(line: Line, index: string, size: number, signal: AbortSignal, hasBegun?: boolean): Promise<'made' | 'there'>
+  make(line: Line, index: string, size: number, signal: AbortSignal, hasBegun?: boolean, hasTexts?: boolean): Promise<'made' | 'there'>
   /** Those with the same id are replaced. When it comes back, a search finds them, or will in a moment. */
   put(line: Line, index: string, parts: readonly OwnPart[], signal: AbortSignal): Promise<void>
   /** Those that are not there are no mistake. */
   remove(line: Line, index: string, ids: readonly string[], signal: AbortSignal): Promise<void>
   drop(line: Line, index: string, signal: AbortSignal): Promise<void>
-  /** The nearest parts of a version for a reader, by the document and the number there. */
-  near(line: Line, index: string, asked: { vector: ArrayLike<number>; most: number; version: number; readers: readonly string[] | null; documents: readonly string[] | null; signal: AbortSignal }): Promise<Array<{ document: string; number: number; likeness: number }>>
+  /** The nearest parts of a version for a reader, by the document and the number there. `question`: its text, only for an index with texts. */
+  near(line: Line, index: string, asked: { vector: ArrayLike<number>; question?: string; most: number; version: number; readers: readonly string[] | null; documents: readonly string[] | null; signal: AbortSignal }): Promise<Array<{ document: string; number: number; likeness: number }>>
   /** Parts put together in one request. */
   readonly atOnce: number
+  /** So many of these requests in a minute, at most. Without it, as many as it takes. */
+  readonly perMinute?: number
+  /** Until a search finds what was written, hours can go by, and that is no mistake of anybody. */
+  readonly takesLong?: true
+  /** It can hold the texts of the parts, too. */
+  readonly texts?: 'may'
+  /** The most numbers of a vector that it takes. A longer one is left out, and the part is found by its text. Without it, any. */
+  readonly longest?: number
   /** How a name is made that this store takes: each one has other signs that it allows. */
   readonly names: { begins: string; between: '-' | '_' }
 }

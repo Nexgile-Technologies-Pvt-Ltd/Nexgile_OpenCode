@@ -111,7 +111,7 @@ export function createKnowledge({ settings, areaSettings, store, files, search, 
   const insideOf = (area: string) => ({ insideHosts: hostsOf.get(area) ?? [], isOverProxy: network.isOverProxy })
   const onChange = () => keeper.ring()
   const reader = new SourceKeeper({ store, clock, files, log, fetch: network.fetch, areas: () => areas, isStopped, insideOf, signInOf, onChange, documents: { systems, rights, sealer: createSealer(settings.encryptionKeys) } })
-  const ownIndexes = new OwnIndexWriter({ store, clock, log, places: indexes.places, areas: () => areas, isStopped, isHeld: indexes.isHeld })
+  const ownIndexes = new OwnIndexWriter({ store, clock, log, places: indexes.places, areas: () => areas, isStopped, isHeld: indexes.isHeld, mayLeave: indexes.mayLeave })
   indexes.onOwnProblem = (areaId, base) => ownIndexes.notAnswering(areaId, base)
   const factKeeper = new FactKeeper({ store, clock, drafts, areas: () => areas.filter(hasFacts), isStopped, log })
   const over = new AbortController()

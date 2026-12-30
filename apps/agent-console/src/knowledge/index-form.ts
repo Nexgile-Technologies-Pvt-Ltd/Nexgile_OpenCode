@@ -66,22 +66,25 @@ export interface AboutIndex {
   everybody: string
   /** Why everybody may see all of it. Null: nobody has ticked that. */
   openReason: string | null
+  /** Of an index of our own: why the texts of the documents may lie there, too. Null: nobody has ticked that. */
+  textsReason: string | null
   /** The store decides who sees what, and is asked in the name of each person. */
   asPerson: boolean
   /** Null: the one of the area. */
   model: { connection: string; model: string; dimensions: string; known_as?: string } | null
 }
+const reasonIn = (of: unknown): string => String((of as { reason?: unknown }).reason ?? '')
 export function aboutOf({ more = {} }: Pick<Draft, 'more'>): AboutIndex {
-  const { use, index, fields, rights, everybody, open_to_all: open, model, ask_as_person: asPerson } = more as Record<string, unknown>
+  const { use, index, fields, rights, everybody, open_to_all: open, model, ask_as_person: asPerson, texts } = more as Record<string, unknown>
   const its = model as { connection: string; model: string; dimensions?: number | string; known_as?: string } | undefined
   return {
     use: use === 'write' ? 'write' : 'read', index: String(index ?? ''), fields: (fields ?? {}) as AboutIndex['fields'], rights: (rights ?? null) as RightsIn | null, everybody: String(everybody ?? ''),
-    asPerson: asPerson === true, openReason: open === undefined ? null : String((open as { reason?: unknown }).reason ?? ''), model: its ? { ...its, dimensions: String(its.dimensions ?? '') } : null,
+    asPerson: asPerson === true, openReason: open === undefined ? null : reasonIn(open), textsReason: texts === undefined ? null : reasonIn(texts), model: its ? { ...its, dimensions: String(its.dimensions ?? '') } : null,
   }
 }
 export function withAbout(draft: Draft, next: Partial<AboutIndex>): Draft {
-  const { use, index, fields: all, rights, everybody, openReason, model, asPerson } = { ...aboutOf(draft), ...next }
-  if (use === 'write') return { ...draft, more: { use } }
+  const { use, index, fields: all, rights, everybody, openReason, textsReason, model, asPerson } = { ...aboutOf(draft), ...next }
+  if (use === 'write') return { ...draft, more: { use, ...(textsReason !== null && { texts: { reason: textsReason } }) } }
   const { rights: held, ...others } = all
   // the store itself holds the rights then, and no field of it does
   const fields: AboutIndex['fields'] = asPerson || held === undefined ? others : all
@@ -113,8 +116,8 @@ export function isOnlyProposed({ index, fields, rights, everybody }: AboutIndex,
 }
 
 /** As they are sent to be tried: a reason that is still being written changes nothing about what the index holds. */
-export function toTest({ open_to_all: _, index, everybody, ...settings }: Settings): Settings {
-  return { ...settings, ...trimmed({ index, everybody }) }
+export function toTest({ open_to_all: _, texts, index, everybody, ...settings }: Settings): Settings {
+  return { ...settings, ...(texts !== undefined && { texts: {} }), ...trimmed({ index, everybody }) }
 }
 export const toKeep = ({ index, everybody, ...settings }: Settings): Settings => ({ ...settings, ...trimmed({ index, everybody }) })
 const trimmed = (some: Record<string, unknown>) => Object.fromEntries(Object.entries(some).flatMap(([name, value]) => (typeof value === 'string' && value.trim() !== '' ? [[name, value.trim()]] : [])))
@@ -130,10 +133,14 @@ export function withFound(draft: Draft, { found }: IndexTest): Draft {
 }
 
 /** What is missing, by the place of its field. `test`: a test looks for the fields itself. */
-export function missingIn(draft: Draft, how: 'test' | 'keep'): Map<string, TextKey> {
-  const { use, index, fields, openReason, model, asPerson } = aboutOf(draft)
+export function missingIn(draft: Draft, how: 'test' | 'keep', { texts }: Pick<Store, 'texts'>): Map<string, TextKey> {
+  const { use, index, fields, openReason, textsReason, model, asPerson } = aboutOf(draft)
   const missing = new Map<string, TextKey>()
-  if (use === 'write') return missing
+  if (use === 'write') {
+    if (textsReason === null && texts === 'must') missing.set('texts', 'bases.index.problem.needsTexts')
+    if (how === 'keep' && textsReason !== null && textsReason.trim().length < LEAST_REASON) missing.set('texts', 'bases.index.problem.reason')
+    return missing
+  }
   if (index.trim() === '') missing.set('index', 'connect.problem.missing')
   if (model && model.connection === '') missing.set('model.connection', 'connect.problem.missing')
   if (model && model.model.trim() === '') missing.set('model.model', 'connect.problem.missing')
@@ -144,9 +151,13 @@ export function missingIn(draft: Draft, how: 'test' | 'keep'): Map<string, TextK
   return missing
 }
 
-/** Another administrator has to agree, although it leads to the same place. The Runtime decides it by the same rules (`indexAllowsMore`), and this only says so beforehand. */
-export function showsOthers(before: Draft, now: Draft): boolean {
+/** Why another administrator has to agree, although it leads to the same place. Null: nobody has to. The Runtime decides it by the same rules (`indexAllowsMore`), and this only says so beforehand. */
+export function secondFor(before: Draft, now: Draft): TextKey | null {
   const [was, is] = [aboutOf(before), aboutOf(now)]
+  if (was.use === 'write' && is.use === 'write' && was.textsReason === null && is.textsReason !== null) return 'bases.index.second.texts'
+  return showsOthers(was, is) ? 'bases.index.second' : null
+}
+function showsOthers(was: AboutIndex, is: AboutIndex): boolean {
   if (was.use !== is.use) return true
   if (is.use === 'write') return false
   if (was.asPerson !== is.asPerson) return true
@@ -164,7 +175,7 @@ const FIELDS: Readonly<Record<string, Words>> = {
   user: words('bases.index.field.user'), identity: words('bases.index.field.identity', 'bases.index.field.identity.hint'), 'machine.audience': words('bases.index.field.audience', 'bases.index.field.audience.hint'),
   'aws.service': words('bases.index.field.service', 'bases.index.field.service.hint'),
   at_once: words('bases.index.field.at_once'), per_second: words('bases.index.field.per_second'),
-  index: words('bases.index.field.index'), use: words('bases.index.use'), 'model.known_as': words('bases.index.model.knownAs'), rights: words('bases.index.field.rights'), everybody: words('bases.index.field.everybody'), open_to_all: words('bases.index.field.open_to_all'), ask_as_person: words('bases.index.field.rights.by'),
+  index: words('bases.index.field.index'), use: words('bases.index.use'), 'model.known_as': words('bases.index.model.knownAs'), rights: words('bases.index.field.rights'), everybody: words('bases.index.field.everybody'), open_to_all: words('bases.index.field.open_to_all'), texts: words('bases.index.texts'), ask_as_person: words('bases.index.field.rights.by'),
   'model.connection': words('bases.index.model.connection'), 'model.model': words('bases.index.model.name'), 'model.dimensions': words('bases.index.model.numbers'),
   'fields.text': words('bases.index.our.text'), 'fields.vector': words('bases.index.our.vector'), 'fields.title': words('bases.index.our.title'), 'fields.address': words('bases.index.our.address'), 'fields.rights': words('bases.index.our.rights'), 'fields.date': words('bases.index.our.date'),
 }
@@ -196,12 +207,12 @@ const givenText = ({ t }: Pick<Texts, 't'>, name: string): string | null => (Obj
 export const fieldText = (texts: Pick<Texts, 't'>, name: string): string => givenText(texts, name) ?? visible(name)
 
 /** The settings line by line for whoever only looks at them. Which base and which store it is stands beside them already. */
-export function shownOf({ t }: Pick<Texts, 't'>, { base: _, store: __, use, fields, rights, open_to_all: open, model, ask_as_person: asPerson, ...others }: Settings): Settings {
+export function shownOf({ t }: Pick<Texts, 't'>, { base: _, store: __, use, fields, rights, open_to_all: open, model, ask_as_person: asPerson, texts, ...others }: Settings): Settings {
   const named = Object.fromEntries(Object.entries((fields ?? {}) as Record<string, string>).map(([ours, name]) => [ours, givenText({ t }, name) ?? name]))
   const inside = (place: string, of: unknown): Settings => Object.fromEntries(Object.entries((of ?? {}) as Settings).map(([name, value]) => [`${place}.${name}`, value]))
   return {
     use: t(use === 'write' ? 'bases.index.use.write' : 'bases.index.use.read'), ...others, ...inside('fields', named),
-    ...(rights !== undefined && { rights: t(`bases.index.rights.${rights as RightsIn}`) }), ...(open !== undefined && { open_to_all: (open as { reason?: string }).reason ?? '' }), ...(asPerson === true && { ask_as_person: t('bases.index.asPerson.is') }), ...inside('model', model),
+    ...(rights !== undefined && { rights: t(`bases.index.rights.${rights as RightsIn}`) }), ...(open !== undefined && { open_to_all: reasonIn(open) }), ...(texts !== undefined && { texts: reasonIn(texts) }), ...(asPerson === true && { ask_as_person: t('bases.index.asPerson.is') }), ...inside('model', model),
   }
 }
 
@@ -243,7 +254,7 @@ export const whyText = (code: string | null): TextKey => (code !== null && Objec
 /** What a test that went well says: how long the store took, how much is there, and that a search finds something. */
 export function resultText({ t, language }: Pick<Texts, 't' | 'language'>, { found, wrote }: IndexTest): string {
   const number = (count: number): string => new Intl.NumberFormat(language).format(count)
-  if (wrote) return t('bases.index.wrote', { ms: number(wrote.ms), after: number(wrote.foundAfterMs) })
+  if (wrote) return wrote.foundAfterMs === null ? t('bases.index.wrote.later', { ms: number(wrote.ms) }) : t('bases.index.wrote', { ms: number(wrote.ms), after: number(wrote.foundAfterMs) })
   if (!found) return ''
   const { parts, questions } = found
   if (questions.asked === 0) return t('bases.index.right.empty')
@@ -275,6 +286,6 @@ export function rightsText({ t }: Pick<Texts, 't'>, { isPersonal, matched }: Pic
 }
 
 /** Where somebody looks, whatever they do with it then: a list of the indexes there says nothing about another place. */
-export function placeAsked({ index: _, fields: __, rights: ___, everybody: ____, open_to_all: _____, ask_as_person: ______, model: _______, ...place }: Settings, secret: Readonly<Record<string, string>> | null): string {
+export function placeAsked({ index: _, fields: __, rights: ___, everybody: ____, open_to_all: _____, ask_as_person: ______, model: _______, texts: ________, ...place }: Settings, secret: Readonly<Record<string, string>> | null): string {
   return inOrder([place, secret])
 }

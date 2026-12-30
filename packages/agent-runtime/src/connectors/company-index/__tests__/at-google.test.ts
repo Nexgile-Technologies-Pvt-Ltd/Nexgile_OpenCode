@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PROJECT, startVertexAiSearch, type VertexFake } from '../../../../../../infra/dev/fake-indexes/index.ts'
 import { filterOf, type IndexField, type IndexFields, type IndexHit, type IndexLook, type IndexPlace, readBy, StoreProblem } from '../../../search/stores/index.ts'
-import { filterText } from '../../../search/stores/vertex-ai-search.ts'
+import { filterText } from '../../../search/stores/vertex-ai-filter.ts'
 import { type Around, CompanyIndexLines, CompanyIndexSchema, type CompanyIndexSettings, IndexAway, settingsOfSecret } from '../index.ts'
 
 const STORE = 'vertex-ai-search'

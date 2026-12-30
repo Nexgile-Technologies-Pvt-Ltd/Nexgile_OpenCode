@@ -128,6 +128,7 @@ function indexAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
   return [
     ...(before.base !== after.base ? [{ path: ['settings', 'base'], message: 'is another knowledge base: whoever searches there would see what stands in this index' }] : []),
     ...(before.use !== after.use ? [{ path: ['settings', 'use'], message: after.use === 'write' ? 'is "write": the Runtime would make an index there, and send the vectors of the documents to it' : 'is "read": agents would search in what the company has there, and not in the documents of the knowledge base' }] : []),
+    ...(after.texts !== undefined && before.texts === undefined && before.use === after.use ? [{ path: ['settings', 'texts'], message: 'lets the texts of the documents lie in the store, too. Only vectors are there now' }] : []),
     ...(isOpened ? [{ path: ['settings', 'open_to_all'], message: 'opens the index: everybody who may search in the knowledge base would see all of it' }] : []),
     ...(!isOpened && isOther('field') ? [{ path: ['settings', 'fields', 'rights'], message: says }] : []),
     ...(!isOpened && isOther('rights') ? [{ path: ['settings', 'rights'], message: says }] : []),
@@ -141,6 +142,7 @@ interface IndexRules {
   use: string
   index?: string
   open_to_all?: unknown
+  texts?: unknown
   field: string | null
   rights?: string
   everybody?: string

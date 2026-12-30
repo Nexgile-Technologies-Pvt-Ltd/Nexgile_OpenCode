@@ -19,6 +19,8 @@ export interface OwnIndexRow {
   name: string
   model: string
   size: number
+  /** The texts of the parts lie there, too. */
+  texts: boolean
   state: OwnIndexState
   /** Of all versions up to this one, everything is in it. */
   wholeTo: number
@@ -28,13 +30,13 @@ export interface OwnIndexRow {
   nextAt: Date | null
   problem: string | null
 }
-export type NewOwnIndex = Pick<OwnIndexRow, 'id' | 'base' | 'shelf' | 'connection' | 'place' | 'whose' | 'name' | 'model' | 'size'>
+export type NewOwnIndex = Pick<OwnIndexRow, 'id' | 'base' | 'shelf' | 'connection' | 'place' | 'whose' | 'name' | 'model' | 'size' | 'texts'>
 
 /** No version is as high as this one. It is the largest whole number of PostgreSQL, and that of some stores. */
 const NO_END = 2_147_483_647
 
 const columns = (tx: AreaTx) => partOf(tx)`
-  i.id::text as id, i.base_id as base, i.shelf_id::text as shelf, i.connection, i.place, i.whose, i.name, i.model, i.size, i.state, i.whole_to as "wholeTo", i.made_at as "madeAt", i.changed_at as "changedAt",
+  i.id::text as id, i.base_id as base, i.shelf_id::text as shelf, i.connection, i.place, i.whose, i.name, i.model, i.size, i.with_texts as texts, i.state, i.whole_to as "wholeTo", i.made_at as "madeAt", i.changed_at as "changedAt",
   i.failures, i.next_at as "nextAt", i.problem`
 
 /** All of the area, or those of one base. The oldest first. */
@@ -43,16 +45,16 @@ export async function listOwnIndexes(tx: AreaTx, base: string | null = null): Pr
 }
 
 /** The one that answers questions with vectors of this model. Null: there is none, or not yet. */
-export async function readyOwnIndex(tx: AreaTx, { base, shelf, place, model }: Pick<OwnIndexRow, 'base' | 'shelf' | 'place' | 'model'>): Promise<OwnIndexRow | null> {
+export async function readyOwnIndex(tx: AreaTx, { base, shelf, place, model, texts }: Pick<OwnIndexRow, 'base' | 'shelf' | 'place' | 'model' | 'texts'>): Promise<OwnIndexRow | null> {
   return one(await sqlOf(tx)<OwnIndexRow>`
-    select ${columns(tx)} from outside_indexes i where i.area_id = ${tx.area} and i.base_id = ${base} and i.shelf_id = ${shelf}::uuid and i.place = ${place} and i.model = ${model} and i.state = 'ready' order by i.made_at desc limit 1`)
+    select ${columns(tx)} from outside_indexes i where i.area_id = ${tx.area} and i.base_id = ${base} and i.shelf_id = ${shelf}::uuid and i.place = ${place} and i.model = ${model} and i.with_texts = ${texts} and i.state = 'ready' order by i.made_at desc limit 1`)
 }
 
 /** Written down before the store hears of it, so that nothing is over there that nobody here knows. The program that writes it holds it. */
-export async function addOwnIndex(tx: AreaTx, { id, base, shelf, connection, place, whose, name, model, size }: NewOwnIndex, held: { holder: string; at: Date; until: Date }): Promise<void> {
+export async function addOwnIndex(tx: AreaTx, { id, base, shelf, connection, place, whose, name, model, size, texts }: NewOwnIndex, held: { holder: string; at: Date; until: Date }): Promise<void> {
   await sqlOf(tx)`
-    insert into outside_indexes (area_id, id, base_id, shelf_id, connection, place, whose, name, model, size, state, made_at, changed_at, held_by, held_until)
-    values (${tx.area}, ${id}::uuid, ${base}, ${shelf}::uuid, ${connection}, ${place}, ${whose}, ${name}, ${model}, ${size}, 'begins', ${held.at}, ${held.at}, ${held.holder}, ${held.until})`
+    insert into outside_indexes (area_id, id, base_id, shelf_id, connection, place, whose, name, model, size, with_texts, state, made_at, changed_at, held_by, held_until)
+    values (${tx.area}, ${id}::uuid, ${base}, ${shelf}::uuid, ${connection}, ${place}, ${whose}, ${name}, ${model}, ${size}, ${texts}, 'begins', ${held.at}, ${held.at}, ${held.holder}, ${held.until})`
 }
 
 /** So that two programs do not make the first index of a base at the same moment. Until the end of the transaction. */
@@ -91,11 +93,11 @@ export async function startOwnIndexAnew(tx: AreaTx, id: string, at: Date): Promi
 export async function ownIndexesAreBehind(tx: AreaTx, shelf: string): Promise<void> {
   await sqlOf(tx)`update outside_indexes set whole_to = 0 where area_id = ${tx.area} and shelf_id = ${shelf}::uuid and whole_to > 0`
 }
-/** `null`: it has worked. */
-export async function sayHowOwnIndexIs(tx: AreaTx, id: string, now: { problem: string; nextAt: Date } | null): Promise<void> {
+/** `null`: it has worked. `isUsual`: waiting for it is no failure. */
+export async function sayHowOwnIndexIs(tx: AreaTx, id: string, now: { problem: string; nextAt: Date; isUsual?: boolean } | null): Promise<void> {
   await sqlOf(tx)`
-    update outside_indexes set failures = case when ${now === null}::boolean then 0 else failures + 1 end, problem = ${now?.problem ?? null}, next_at = ${now?.nextAt ?? null}
-    where area_id = ${tx.area} and id = ${id}::uuid and (${now !== null}::boolean or failures > 0)`
+    update outside_indexes set failures = case when ${now === null}::boolean then 0 when ${now?.isUsual === true}::boolean then failures else failures + 1 end, problem = ${now?.problem ?? null}, next_at = ${now?.nextAt ?? null}
+    where area_id = ${tx.area} and id = ${id}::uuid and (${now !== null}::boolean or failures > 0 or problem is not null)`
 }
 /** Somebody has put something right: nobody waits any longer. */
 export async function hurryOwnIndexes(tx: AreaTx, base: string): Promise<void> {
@@ -114,6 +116,8 @@ const mayRead = (tx: AreaTx) => partOf(tx)`md5(coalesce(to_jsonb(d.readers)::tex
 /** Of the documents `d`: all the vectors of this model are there that there will ever be. */
 const isMade = (tx: AreaTx, model: string) => partOf(tx)`not exists (select 1 from search_work w where w.area_id = d.area_id and w.document_id = d.id and w.model = ${model} and not w.gave_up)`
 const isAsWritten = (tx: AreaTx) => partOf(tx)`(o.document_id is not null and o.since = ${first(tx)} and o.until = ${end(tx)} and o.readers = ${mayRead(tx)})`
+/** Of an index with texts: a part can have stayed here, because its text may not leave. */
+const isAllThere = (tx: AreaTx, texts: boolean) => partOf(tx)`(not ${texts}::boolean or cardinality(o.numbers) >= d.parts)`
 const withWritten = (tx: AreaTx, index: string) => partOf(tx)`search_documents d left join outside_documents o on o.area_id = d.area_id and o.index_id = ${index}::uuid and o.document_id = d.id`
 
 export interface ToWrite {
@@ -158,34 +162,35 @@ export async function documentsAreRemoved(tx: AreaTx, index: string, documents: 
   await sqlOf(tx)`delete from outside_documents where area_id = ${tx.area} and index_id = ${index}::uuid and document_id = any(array(select jsonb_array_elements_text(${JSON.stringify(documents)}::text::jsonb)::uuid))`
 }
 
-/** When nothing waits any more, all versions that there are now are whole over there. Gives back up to which one they are. */
-export async function ownIndexIsWhole(tx: AreaTx, { id, base, shelf, model }: Pick<OwnIndexRow, 'id' | 'base' | 'shelf' | 'model'>): Promise<number | null> {
+/** When nothing waits any more, all versions that there are now are whole over there. Never, as long as a part had to stay here. Gives back up to which one they are. */
+export async function ownIndexIsWhole(tx: AreaTx, { id, base, shelf, model, texts }: Pick<OwnIndexRow, 'id' | 'base' | 'shelf' | 'model' | 'texts'>): Promise<number | null> {
   // one statement: a version that comes in the middle is not taken for one that is there
   return one(await sqlOf(tx)<{ wholeTo: number }>`
     update outside_indexes i set whole_to = b.latest from knowledge_bases b
     where i.area_id = ${tx.area} and i.id = ${id}::uuid and b.area_id = i.area_id and b.id = ${base} and b.shelf_id = ${shelf}::uuid and not exists (
-      select 1 from ${withWritten(tx, id)} where d.area_id = ${tx.area} and d.shelf_id = ${shelf}::uuid and d.parts > 0 and not isempty(d.editions) and not (${isAsWritten(tx)} and ${isMade(tx, model)}))
+      select 1 from ${withWritten(tx, id)} where d.area_id = ${tx.area} and d.shelf_id = ${shelf}::uuid and d.parts > 0 and not isempty(d.editions) and not (${isAsWritten(tx)} and ${isMade(tx, model)} and ${isAllThere(tx, texts)}))
     returning i.whole_to as "wholeTo"`)?.wholeTo ?? null
 }
 
 /** Documents of an edition that a search cannot find over there yet, although their vectors are here: it compares them itself. At most `most`. */
-export async function documentsNotThere(tx: AreaTx, { id, shelf, model }: Pick<OwnIndexRow, 'id' | 'shelf' | 'model'>, edition: number, most: number): Promise<Array<{ id: string; parts: number }>> {
+export async function documentsNotThere(tx: AreaTx, { id, shelf, model, texts }: Pick<OwnIndexRow, 'id' | 'shelf' | 'model' | 'texts'>, edition: number, most: number): Promise<Array<{ id: string; parts: number }>> {
   return all(await sqlOf(tx)<{ id: string; parts: number }>`
     select d.id::text as id, d.parts from ${withWritten(tx, id)}
     where d.area_id = ${tx.area} and d.shelf_id = ${shelf}::uuid and d.parts > 0 and d.editions @> ${edition}::int
-      and not (o.document_id is not null and o.since <= ${edition}::int and o.until > ${edition}::int and o.readers = ${mayRead(tx)}) and ${isMade(tx, model)} limit ${most}`)
+      and not (o.document_id is not null and o.since <= ${edition}::int and o.until > ${edition}::int and o.readers = ${mayRead(tx)} and ${isAllThere(tx, texts)}) and ${isMade(tx, model)} limit ${most}`)
 }
 
 /** Numbers of each vector that this model has made for the shelf. Null: there is none yet. */
 export async function sizeOfVectors(tx: AreaTx, { shelf, model }: Pick<OwnIndexRow, 'shelf' | 'model'>): Promise<number | null> {
   return one(await sqlOf(tx)<{ size: number }>`select cardinality(embedding) as size from search_vectors where area_id = ${tx.area} and shelf_id = ${shelf}::uuid and model = ${model} limit 1`)?.size ?? null
 }
-/** A vector that is over there, with a version in which it is found. Null: there is none. */
-export async function oneWritten(tx: AreaTx, { id, model }: Pick<OwnIndexRow, 'id' | 'model'>): Promise<{ vector: Float32Array; version: number } | null> {
-  const row = one(await sqlOf(tx)<{ embedding: Uint8Array; version: number }>`
-    select array_send(v.embedding) as embedding, o.since as version from outside_documents o join search_vectors v on v.area_id = o.area_id and v.document_id = o.document_id and v.model = ${model} and v.number = any(o.numbers)
+/** A vector that is over there, with the text of its part and a version in which it is found. Null: there is none. */
+export async function oneWritten(tx: AreaTx, { id, model }: Pick<OwnIndexRow, 'id' | 'model'>): Promise<{ vector: Float32Array; text: string; version: number } | null> {
+  const row = one(await sqlOf(tx)<{ embedding: Uint8Array; text: string; version: number }>`
+    select array_send(v.embedding) as embedding, p.text, o.since as version from outside_documents o join search_vectors v on v.area_id = o.area_id and v.document_id = o.document_id and v.model = ${model} and v.number = any(o.numbers)
+      join search_parts p on p.area_id = v.area_id and p.document_id = v.document_id and p.number = v.number
     where o.area_id = ${tx.area} and o.index_id = ${id}::uuid order by o.document_id, v.number limit 1`)
-  return row && { vector: numbersOf(row.embedding), version: row.version }
+  return row && { vector: numbersOf(row.embedding), text: row.text, version: row.version }
 }
 
 export interface OwnIndexCounts {

@@ -73,6 +73,8 @@ export interface IndexOfBase {
   title: string
   /** Null: the Runtime has not made it yet. */
   index: string | null
+  /** The Runtime writes the texts of the documents there, and not their vectors alone. */
+  texts: boolean
 }
 
 export interface GivenDocument {

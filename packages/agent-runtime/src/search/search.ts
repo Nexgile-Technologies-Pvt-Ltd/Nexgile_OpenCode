@@ -248,7 +248,7 @@ export class DocumentSearch {
     const between = drafted && 'vector' in drafted ? ofLengthOne(asked.vector.map((n, i) => n + drafted.vector[i]!)) : null
     const vector = between ?? asked.vector
     const what = { shelf: shelf.id, ...where, model: model.name, vector, most: NEAREST }
-    const own = shelf.kind === 'base' ? await this.parts.ownIndexes?.nearest(areaId, { ...what, base: shelf.owner }, signal) : null
+    const own = shelf.kind === 'base' ? await this.parts.ownIndexes?.nearest(areaId, { ...what, base: shelf.owner, question, ...(forRelease !== undefined && { forRelease }) }, signal) : null
     const near = own || (await this.nearestInTime(areaId, { ...what, parts: shelf.fits, of: shelf.size.parts }, signal))
     if (!near) return this.without(areaId, 'too_slow', '')
     return { near: near.filter(({ likeness }) => likeness >= (model.least ?? -1)), model, vector, drafted: between !== null, savedMs: asked.savedMs + (drafted && 'vector' in drafted ? drafted.savedMs : 0) }

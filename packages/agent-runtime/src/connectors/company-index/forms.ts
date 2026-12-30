@@ -28,6 +28,8 @@ export interface IndexForm {
   asPerson: boolean
   /** It takes the whole question, and has an order of its own. */
   byQuestion: boolean
+  /** An index of ours there can hold the texts of the documents (`may`), or needs them (`must`). */
+  texts: 'may' | 'must' | null
   /** Where it is. */
   fields: FormField[]
   /** The usual one first. */
@@ -41,14 +43,14 @@ const AT_GOOGLE = ['project', 'region', 'url']
 const MORE = ['tls', 'ca', 'at_once', 'per_second']
 /** Only whoever runs the machine says who it is in the cloud of AWS. */
 const ONLY_IN_FILE = ['access']
-const NOT_WRITTEN: readonly StoreName[] = ['neptune', 'neptune-analytics', 'vertex-ai-search']
+const NOT_WRITTEN: readonly StoreName[] = ['neptune', 'neptune-analytics']
 
 let made: IndexForm[] | null = null
 /** The schema is the same as long as the program runs. */
 export const indexForms = (): IndexForm[] => (made ??= STORE_NAMES.map(formOf))
 
 function formOf(store: StoreName): IndexForm {
-  const { title, over, ways, example, audience, signsAs = null, isOnlyMadeUp = false, google, lists = false, asPerson = false, byQuestion = false } = aboutStore(store)
+  const { title, over, ways, example, audience, signsAs = null, isOnlyMadeUp = false, google, lists = false, asPerson = false, byQuestion = false, texts = null } = aboutStore(store)
   const described = describe(CompanyIndexSchema)
   const all = formFields(described)
   const named = (names: readonly string[]): FormField[] => names.flatMap((name) => all.find((one) => one.name === name) ?? [])
@@ -62,7 +64,7 @@ function formOf(store: StoreName): IndexForm {
     return own ? formFields(own, ONLY_IN_FILE).map((field) => (field.name === 'audience' && way === 'machine' && audience === undefined ? { ...field, isRequired: true } : field)) : []
   }
   return {
-    store, title, example, signsAs, isOnlyMadeUp, writes: !NOT_WRITTEN.includes(store), lists, asPerson, byQuestion,
+    store, title, example, signsAs, isOnlyMadeUp, writes: !NOT_WRITTEN.includes(store), lists, asPerson, byQuestion, texts,
     fields: [...named(google ? AT_GOOGLE : WHERE[over]).map((field) => ({ ...field, isRequired: needed.includes(field.name), ...(google && field.name === 'region' && { type: 'choice' as const, choices: [...google.regions] }) })), ...named(MORE.filter((name) => over === 'http' || name !== 'per_second'))],
     signIn: ways.map((way) => ({ way, hasUser: over === 'sql' || way === 'password', fields: fieldsOf(way) })),
   }

@@ -14,6 +14,13 @@ export interface GoogleService {
   roles: { read: string; write: string }
 }
 
+export const VERTEX: GoogleService = { title: 'Vertex AI Search', api: 'Discovery Engine API', roles: { read: 'Discovery Engine Viewer', write: 'Discovery Engine Editor' } }
+/** `collection/data-store`, where a connector of Google has made a collection of its own. */
+export function pathOf({ home }: Pick<HttpLine, 'home'>, index: string): string {
+  const [first, second] = index.split('/') as [string, string?]
+  return `${home}/collections/${encodeURIComponent(second === undefined ? 'default_collection' : first)}/dataStores/${encodeURIComponent(second ?? first)}`
+}
+
 /** One request. The two things that somebody who connects a project for the first time has not done yet get a sentence of their own. */
 export async function askGoogle({ title, api, roles }: GoogleService, line: HttpLine, request: StoreRequest, signal: AbortSignal): Promise<{ status: number; answer: unknown }> {
   const { takes = [] } = request

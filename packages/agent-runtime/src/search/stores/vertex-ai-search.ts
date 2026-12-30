@@ -13,17 +13,15 @@
  * and websites of which it gives `segments`, and those of which it gives only `snippets`.
  */
 import type { Json, JsonObject } from '../../contracts/index.ts'
-import { askGoogle, everyPage, type GoogleService, pages } from './google.ts'
-import { type Filter, type Sign, written } from './filter.ts'
-import { type FieldKind, flat, type HttpLine, type IndexField, type IndexHit, type IndexLook, type IndexNote, type IndexOf, type IndexPlace, type IndexStore, inRange, listOf, loose, numberOf, numbers, sameKind, StoreProblem, textOf, theList } from './store.ts'
+import { askGoogle, everyPage, pages, pathOf, VERTEX } from './google.ts'
+import { type FieldKind, flat, type HttpLine, type IndexField, type IndexHit, type IndexLook, type IndexNote, type IndexOf, type IndexPlace, type IndexStore, inRange, listOf, loose, numberOf, numbers, StoreProblem, textOf, theList } from './store.ts'
+import { filterText } from './vertex-ai-filter.ts'
+import { ownVertexAiSearch } from './vertex-ai-search-own.ts'
 
-export const VERTEX: GoogleService = { title: 'Vertex AI Search', api: 'Discovery Engine API', roles: { read: 'Discovery Engine Viewer', write: 'Discovery Engine Editor' } }
 const { title: TITLE } = VERTEX
 /** The most that one answer holds. A website that it does not index itself gives 25. */
 const MOST = 100
 const SEGMENTS_EACH = 3
-/** A longer beginning would be compared only up to here. */
-const LONGEST_BEGINNING = 12
 
 /** Fields of ours for what is no field there. No field of a customer can have a bracket in its name. */
 const OF_CONTENT = { text: '(text)', title: '(title)', address: '(address)' } as const
@@ -32,38 +30,6 @@ const ROW = '(row)'
 
 type Way = 'rows' | 'chunks' | 'segments' | 'snippets'
 const wayOf = ({ about }: IndexLook): Way => about?.way as Way
-
-/** `collection/data-store`, where a connector of Google has made a collection of its own. */
-export function pathOf({ home }: Pick<HttpLine, 'home'>, index: string): string {
-  const [first, second] = index.split('/') as [string, string?]
-  return `${home}/collections/${encodeURIComponent(second === undefined ? 'default_collection' : first)}/dataStores/${encodeURIComponent(second ?? first)}`
-}
-
-const quoted = (text: string): string => `"${text.replace(/[\\"]/g, '\\$&')}"`
-function nameOf({ name }: IndexField): string {
-  if (/^[\w-]+(\.[\w-]+)*$/.test(name)) return name
-  throw new StoreProblem('cannot', `${TITLE} cannot compare the field "${name}": a name in a condition has only letters, digits, "_" and "-" there.`)
-}
-const SIGNS: Readonly<Record<Sign, string>> = { less: '<', at_most: '<=', more: '>', at_least: '>=' }
-const joined = (word: 'AND' | 'OR') => (parts: string[]): string => (parts.length === 1 ? parts[0]! : `(${parts.join(` ${word} `)})`)
-export const filterText = (filter: Filter): string => written<string>(filter, TITLE, {
-  all: joined('AND'),
-  any: joined('OR'),
-  not: (part) => `NOT (${part})`,
-  in(field, values) {
-    const { texts, numbers: some, yes } = sameKind(values)
-    return joined('OR')([...(texts.length > 0 ? [`${nameOf(field)}: ANY(${texts.map(quoted).join(', ')})`] : []), ...some.map((one) => `${nameOf(field)} = ${one}`), ...yes.map((one) => `${nameOf(field)} = "${one}"`)])
-  },
-  is(field, sign, value) {
-    if (typeof value === 'string' && field.kind !== 'day') throw new StoreProblem('cannot', `${TITLE} compares numbers and times by their size, and the field "${field.name}" is a text there. Whoever looks after the data store can make it a "datetime" in its schema.`)
-    return `${nameOf(field)} ${SIGNS[sign]} ${typeof value === 'number' ? value : quoted(value)}`
-  },
-  begins(field, text) {
-    if ([...text].length > LONGEST_BEGINNING) throw new StoreProblem('cannot', `${TITLE} compares only the first ${LONGEST_BEGINNING} letters of a beginning, and a condition for the field "${field.name}" has more. Take a shorter one.`)
-    return `${nameOf(field)}: STARTS_WITH(${quoted(text)})`
-  },
-  isThere: (field) => `${nameOf(field)}: EXISTS`,
-})
 
 const KINDS: Readonly<Record<string, FieldKind>> = { string: 'text', number: 'number', integer: 'number', boolean: 'yes', datetime: 'day' }
 
@@ -178,7 +144,8 @@ const kindOfStore = ({ contentConfig }: Record<string, unknown>): IndexOf => (co
 
 export const vertexAiSearch: IndexStore<HttpLine> = {
   title: TITLE,
-  can: (place) => ({ words: null, meaning: vectorField(place) !== null, question: true, write: false }),
+  own: ownVertexAiSearch,
+  can: (place) => ({ words: null, meaning: vectorField(place) !== null, question: true, write: true }),
   async look(line, index, signal) {
     const about = loose((await askGoogle(VERTEX, line, { method: 'GET', path: `/v1/${pathOf(line, index)}` }, signal)).answer)
     const of = kindOfStore(about)
