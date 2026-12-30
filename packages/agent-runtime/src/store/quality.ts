@@ -9,6 +9,7 @@ import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { Decimal } from '../contracts/json.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { WrongAnswer } from './not-right.ts'
+import { forgetRoundWorks } from './quality-rounds.ts'
 import { type AgentOfPackage, endOf, type JudgedBecause, kindOfJudged, kindOfRun, startOf } from './quality-work.ts'
 
 // --- What the days say -------------------------------------------------------------------------------------------------------------------------
@@ -489,6 +490,7 @@ export async function forgetScores(tx: AreaTx, runIds: readonly string[]): Promi
       or conversation_id in (select k.id from conversations k join runs r on r.area_id = k.area_id and r.case_id = k.case_id where k.area_id = ${tx.area} and r.id in ${those}))`
   await sql`delete from quality_runs where area_id = ${tx.area} and run_id in ${those}`
   await sql`delete from run_marks where area_id = ${tx.area} and run_id in ${those}`
+  await forgetRoundWorks(tx, runIds)
 }
 
 // --- What judges found, for whoever is told of it ----------------------------------------------------------------------------------------------

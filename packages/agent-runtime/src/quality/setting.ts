@@ -13,7 +13,8 @@ export const MOST_A_DAY = 1_000
 /** So many judges can look at one run. An agent with tools, documents and people to talk with has nine that fit it (EVA-2). */
 export const MOST_JUDGES = 10
 
-const judgeSchema = z
+/** One judge, as a setting and a round name it. */
+export const judgeSchema = z
   .strictObject({
     /** A file in `judges/` of the package. */
     judge: IdSchema.optional(),
@@ -147,6 +148,11 @@ export const lotFor = (setting: Quality, kind: WorkKind): LotOfSetting | undefin
 
 /** The name of an agent whose work is judged, in the settings. */
 export const QUALITY_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
+
+/** What the rounds that people ask for may cost on a day (EVA-4), all together, in US dollars. It is no part of the money of an agent above: whoever judges many runs once does not take the sample its money. */
+export const qualityRoundsSchema = z.strictObject({ money: z.string({ error: AMOUNT }).refine(isMoney, 'write an amount between 0.000001 and 999999.99, such as "5.00"').default('5.00') })
+export type QualityRounds = z.output<typeof qualityRoundsSchema>
+export const USUAL_QUALITY_ROUNDS: QualityRounds = qualityRoundsSchema.parse({})
 
 /** What names a judge in the database: `judge:refund-letter-complete`, `ready:tone@1`. */
 export const keyOfJudge = ({ judge, ready, version }: JudgeOfSetting): string => (judge === undefined ? `ready:${ready}@${version}` : `judge:${judge}`)

@@ -22,6 +22,7 @@ export const SETTINGS_OF_PAGES = {
   pageOwners: 'one',
   parts: 'many',
   quality: 'many',
+  qualityRounds: 'one',
   runQuestions: 'one',
   schedules: 'many',
   secrets: 'many',

@@ -34,7 +34,7 @@ import type { OrganizationRules } from '@nexgile/agent-runtime/organization-rule
 import type { FileLinks, PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
 import type { PictureModels } from '@nexgile/agent-runtime/pictures'
 import type { PlanDesk } from '@nexgile/agent-runtime/plans'
-import type { QualityDesk } from '@nexgile/agent-runtime/quality'
+import type { QualityDesk, RoundDesk } from '@nexgile/agent-runtime/quality'
 import type { RunFileDesk } from '@nexgile/agent-runtime/run-files'
 import type { RunQuestionDesk } from '@nexgile/agent-runtime/run-questions'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
@@ -231,6 +231,8 @@ export interface Runtime {
   /** Makes the reports of the use for any days. */
   readonly useReports: UseReports
   readonly quality: QualityDesk
+  /** The runs that people have judged at once (EVA-4). */
+  readonly qualityRounds: RoundDesk
   /** Real cases that become tests in Studio, once two people agree (QUA-3). */
   readonly caseTests: CaseTestDesk
   /** What people say to agents, and what these answer. */
