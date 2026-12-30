@@ -20,7 +20,7 @@
  * the reconciler does, so the two never wait on each other in a circle.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { isAgentWorkspace, type WorkspaceKind } from '@nexgile/platform-client'
+import { isAgentWorkspace, type MachineKind } from '@nexgile/platform-client'
 import { RUNNER_ROLLOUT_FLAGS, type RunnerHeartbeat } from '@nexgile/platform-client/internal'
 import { recordActivity } from '../../audit/activity.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -102,7 +102,7 @@ export interface HeartbeatWorkspace {
 }
 
 export async function heartbeatWorkspace(tx: OrgTx, workspaceId: string): Promise<HeartbeatWorkspace | null> {
-  const rows = await tx.named('runners.heartbeat_workspace')<{ desired_state: HeartbeatWorkspace['desiredState']; next_wake_at: Date | null; kind: WorkspaceKind }>`
+  const rows = await tx.named('runners.heartbeat_workspace')<{ desired_state: HeartbeatWorkspace['desiredState']; next_wake_at: Date | null; kind: MachineKind }>`
     select desired_state, next_wake_at, kind from workspaces where org_id = ${tx.orgId} and id = ${workspaceId}`
   const r = rows[0]
   return r ? { desiredState: r.desired_state, nextWakeAt: r.next_wake_at ? new Date(r.next_wake_at) : null, specsAgent: r.kind === 'specs_agent', agent: isAgentWorkspace(r.kind) } : null

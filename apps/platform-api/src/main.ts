@@ -156,6 +156,10 @@ import { handOnAgentJobs, registerAgentJobJobs } from './specs/agent-jobs/dispat
 import { codeIndexEnvOf } from './code-index/env.ts'
 import { registerCodeIndexPushes } from './code-index/push-events.ts'
 import { registerCodeIndexJobs } from './code-index/refresh-job.ts'
+import { environmentsEnvOf } from './environments/env.ts'
+import { registerEnvironmentJobs } from './environments/jobs.ts'
+import { registerEnvironmentsPrivacy } from './environments/privacy.ts'
+import { followPushes } from './environments/pushes.ts'
 import { registerDocumentJobKinds } from './specs/agent-jobs/document-kinds.ts'
 import { agentJobsEnvOf } from './specs/agent-jobs/env.ts'
 import { handoffEnvOf } from './handoff/env.ts'
@@ -360,7 +364,7 @@ import { registerProjectWordsExportPart } from './specs/project-words-export.ts'
 import { registerParityRunJobs } from './specs/parity/runs/keep.ts'
 import { registerVersionJobs } from './specs/versions/prune.ts'
 import { registerRepoSyncJobs } from './specs/repo-sync/jobs.ts'
-import { pushLookDeps, wholeCommitOf } from './specs/repo-sync/hosts.ts'
+import { pushLookDeps, repoSyncHost, wholeCommitOf } from './specs/repo-sync/hosts.ts'
 import { exportEnv } from './specs/repo-sync/routes.ts'
 import { registerDocumentExportedCheck, registerExportResolver, registerImportResolver } from './specs/repo-sync/store.ts'
 import { registerRepoSyncPushes } from './specs/repo-sync/pushes.ts'
@@ -1067,6 +1071,11 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerCodeIndexJobs(registry, () => codeIndexEnvOf(deps))
     const removeCodeIndexPushes = registerCodeIndexPushes({ bus: deps.git.bus, db, logger, enabled: (orgId) => deps.flags.isEnabled('specs.code_index', { orgId }) })
     deps.lifecycle.onShutdown('code_index.pushes', async () => removeCodeIndexPushes())
+    // MCH-3: environments that are built ahead: their builds, the nights, the changes of their default branches, and what nobody needs any more
+    const environments = environmentsEnvOf(deps)
+    registerEnvironmentJobs(registry, { env: () => environments, host: () => repoSyncHost(deps, 'spec_link_check') })
+    const removeEnvironmentPushes = followPushes({ ...environments, bus: deps.git.bus })
+    deps.lifecycle.onShutdown('environments.pushes', async () => removeEnvironmentPushes())
     registerStorageJobs(registry, deps.objects, {
       store: deps.objectStore,
       replica: deps.objectReplica,
@@ -1360,6 +1369,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerTestsExportPart()
     // SCN-1: the list of findings, and what a person said about them
     registerSecurityExportParts(deps.git)
+    // MCH-3: the environments with their builds, what a person started of them, and the copies of disks when an organisation goes
+    registerEnvironmentsPrivacy(deps.git, () => environments)
     // SCP-6, QAL-4: what the person answered to questions, and what they said while a project was planned
     registerQuestionAnswersExportPart()
     registerPlanWordsExportPart()

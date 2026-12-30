@@ -37,8 +37,13 @@ export type WorkspaceDesiredState = (typeof WORKSPACE_DESIRED_STATES)[number]
  */
 export const WORKSPACE_KINDS = ['interactive', 'specs_agent', 'studio_agent', 'review_agent'] as const
 export type WorkspaceKind = (typeof WORKSPACE_KINDS)[number]
+/** Machines that are no workspace for anybody, so no route and no page shows them: `environment_build` builds an environment (MCH-3). */
+export const HIDDEN_WORKSPACE_KINDS = ['environment_build'] as const
+/** Every kind that a row of `workspaces` has. */
+export type MachineKind = WorkspaceKind | (typeof HIDDEN_WORKSPACE_KINDS)[number]
+export const isHiddenWorkspace = (kind: MachineKind): kind is (typeof HIDDEN_WORKSPACE_KINDS)[number] => (HIDDEN_WORKSPACE_KINDS as readonly string[]).includes(kind)
 /** A workspace that an agent of the platform works in. No person opens it. */
-export const isAgentWorkspace = (kind: WorkspaceKind): boolean => kind !== 'interactive'
+export const isAgentWorkspace = (kind: MachineKind): boolean => kind !== 'interactive' && !isHiddenWorkspace(kind)
 
 /** CPU, memory, disk and process limits of a runner (docs/cloud/workspaces-and-runners.md has the sizes). */
 export const RESOURCE_CLASS_NAMES = ['small', 'medium', 'large'] as const

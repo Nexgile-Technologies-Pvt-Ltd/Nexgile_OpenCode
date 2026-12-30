@@ -22,8 +22,9 @@ export const InvitableRoleSchema = z.enum(INVITABLE_ROLES)
  * `skills.read` and `skills.install` (SAG-03): every member reads the Skills Library and installs a skill for their own
  * desktop apps (installing in a cloud workspace also needs access to it).
  * `studio.project.view` (STU-1): every member sees Studio's projects.
+ * `environment.read` (MCH-3): every member sees which environments there are and how old their builds are, not what the builds printed.
  */
-const EVERY_MEMBER = ['org.read', 'member.list', 'member.leave', 'repo.list', 'workspace.list', 'specs.search', 'skills.read', 'skills.install', 'studio.project.view'] as const
+const EVERY_MEMBER = ['org.read', 'member.list', 'member.leave', 'repo.list', 'workspace.list', 'environment.read', 'specs.search', 'skills.read', 'skills.install', 'studio.project.view'] as const
 const ADMINS = [
   'org.update',
   'member.invite',
@@ -47,6 +48,8 @@ const ADMINS = [
   // MCH-9: the machines that the organisation connects itself
   'machine.read',
   'machine.manage',
+  // MCH-3: environments that are built ahead: add, change, build and delete them, and read what a build printed
+  'environment.manage',
   'org.export',
   'automations.pause',
   // SAG-03: approve, reject and deprecate library skills, For everyone (the settings that weaken review also need an owner)

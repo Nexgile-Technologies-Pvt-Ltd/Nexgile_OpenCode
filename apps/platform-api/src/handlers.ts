@@ -4,6 +4,7 @@
  */
 import type { ROUTES } from '@nexgile/platform-client'
 import { auditHandlers } from './audit/handlers.ts'
+import { environmentHandlers } from './environments/handlers.ts'
 import { codeIndexHandlers } from './code-index/handlers.ts'
 import { codeIndexReportHandlers } from './code-index/report.ts'
 import { agentLimitsHandlers } from './agent-limits/handlers.ts'
@@ -171,6 +172,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...reviewHandlers(deps),
     ...workspaceHandlers(deps),
     ...codeIndexHandlers(deps),
+    ...environmentHandlers(deps),
     ...codeIndexReportHandlers(deps),
     ...runnerControlHandlers(deps),
     ...specsHandlers(deps),

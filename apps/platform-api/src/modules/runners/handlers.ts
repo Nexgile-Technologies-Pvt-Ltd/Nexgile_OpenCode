@@ -30,7 +30,7 @@
  * hour per workspace (counted after authorization); reads 300 a minute per person.
  */
 import type { OrgTx } from '@nexgile/db'
-import { isAgentWorkspace, WORKSPACE_ACCESS_MAX, WORKSPACE_LINE_LIMITS, type OrgRole, type ROUTES, type WorkspaceAccessLevel, type WorkspaceKind } from '@nexgile/platform-client'
+import { isAgentWorkspace, WORKSPACE_ACCESS_MAX, WORKSPACE_LINE_LIMITS, type OrgRole, type ROUTES, type MachineKind, type WorkspaceAccessLevel } from '@nexgile/platform-client'
 import { AuthzRefusal, orgScope } from '../../authz/authorize.ts'
 import { WithStatus, type HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
@@ -156,12 +156,13 @@ function ownerOnly(v: WorkspaceView): void {
   }
 }
 
-const AGENT_HAS_NO_LIST: Record<Exclude<WorkspaceKind, 'interactive'>, string> = {
+const AGENT_HAS_NO_LIST: Record<Exclude<MachineKind, 'interactive'>, string> = {
   specs_agent: "A project agent's workspace has no access list: nobody connects to it.",
   studio_agent: "The workspace of Studio's assistant has no access list: nobody connects to it.",
   review_agent: 'A workspace of the automatic review has no access list: nobody connects to it.',
+  environment_build: 'The machine of a build has no access list: nobody connects to it.',
 }
-const agentConflict = (kind: Exclude<WorkspaceKind, 'interactive'>) => new ApiError('conflict', AGENT_HAS_NO_LIST[kind], { details: { reason: kind } })
+const agentConflict = (kind: Exclude<MachineKind, 'interactive'>) => new ApiError('conflict', AGENT_HAS_NO_LIST[kind], { details: { reason: kind } })
 
 const notMember = () => new ApiError('not_found', 'This person is not a member of the organisation.')
 

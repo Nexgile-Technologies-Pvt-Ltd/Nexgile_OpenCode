@@ -13,6 +13,7 @@ import { platformTestDb, type PlatformTestDb } from '../../../test/helpers/platf
 import { auditMetricsFor, createAuditSink } from '../../audit/sink.ts'
 import { registerAutomationExportParts } from '../../automations/privacy.ts'
 import { testConfig } from '../../config.ts'
+import { registerEnvironmentsPrivacy } from '../../environments/privacy.ts'
 import { registerFeedbackExportParts } from '../../feedback/privacy.ts'
 import { AEAD_IV_BYTES, AEAD_TAG_BYTES } from '../../modules/keys/aead.ts'
 import { packEncrypted } from '../../notifications/email-data.ts'
@@ -83,6 +84,7 @@ beforeAll(async () => {
   registerCodeWordsExportPart()
   registerProjectWordsExportPart()
   registerSecurityExportParts(null)
+  registerEnvironmentsPrivacy(null, () => ({ machines: null }))
   registerRunChangesExportPart()
   registerCoworkThreadsExportPart()
   registerWorkspaceLineExportPart()

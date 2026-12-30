@@ -54,6 +54,8 @@ describe('what goes on in a workspace', () => {
 
   test('a workspace whose work is not told is what it is: rests, works, or somebody has it', () => {
     expect(workspaceWords(busy({ work: [] }), en)).toBe('An agent works')
+    expect(workspaceWords(busy({ of: 'build', work: [] }), en)).toBe('An environment is built')
+    expect(workspaceWords(busy({ of: 'build', state: 'rests', work: [] }), en)).toBe('An environment is built')
     expect(workspaceWords(busy({ work: [], state: 'rests' }), en)).toBe('Workspace of an agent')
     expect(workspaceWords(busy({ of: 'studio', work: [] }), en)).toBe("Studio's assistant works")
     expect(workspaceWords(busy({ of: 'person', work: [], name: null }), en)).toBe("Somebody's workspace in Cowork")

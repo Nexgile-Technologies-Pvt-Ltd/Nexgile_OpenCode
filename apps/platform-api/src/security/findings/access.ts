@@ -36,9 +36,18 @@ export async function openRepositories(deps: PersonAccessDeps, who: { orgId: str
 }
 
 /** Whether they may open this one, whether or not something was found in it. */
-export async function mayOpenRepository(deps: PersonAccessDeps, who: { orgId: string; userId: string | null }, repositoryId: string): Promise<boolean> {
-  if (who.userId === null || !(await agentReadsPersonAccess(deps.db, who.orgId))) return true
-  return (await openAmong(deps, { orgId: who.orgId, userId: who.userId }, [repositoryId])).ids!.includes(repositoryId.toLowerCase())
+export const mayOpenRepository = (deps: PersonAccessDeps, who: { orgId: string; userId: string | null }, repositoryId: string): Promise<boolean> => mayOpenRepositories(deps, who, [repositoryId])
+
+/** Whether they may open all of these: what is made of several repositories (an environment that is built ahead, MCH-3) shows the code of each. */
+export async function mayOpenRepositories(deps: PersonAccessDeps, who: { orgId: string; userId: string | null }, repositoryIds: readonly string[]): Promise<boolean> {
+  const { ids } = await openOf(deps, who, repositoryIds)
+  return ids === null || repositoryIds.every((id) => ids.includes(id.toLowerCase()))
+}
+
+/** Which of these they may open. */
+export async function openOf(deps: PersonAccessDeps, who: { orgId: string; userId: string | null }, repositoryIds: readonly string[]): Promise<OpenRepositories> {
+  if (who.userId === null || !(await agentReadsPersonAccess(deps.db, who.orgId))) return EVERY_REPOSITORY
+  return openAmong(deps, { orgId: who.orgId, userId: who.userId }, repositoryIds)
 }
 
 async function openAmong(deps: PersonAccessDeps, who: { orgId: string; userId: string }, ids: readonly string[]): Promise<OpenRepositories> {

@@ -522,6 +522,33 @@ async function aPreview(ctx: TwoOrgContext): Promise<{ workspaceId: string; prev
   return { workspaceId: ws.id, previewId, name, ids: [ws.id, ws.name, previewId, name, title] }
 }
 
+/** An environment that A builds ahead (MCH-3), with a build that is over and what it printed. */
+async function anEnvironment(ctx: TwoOrgContext): Promise<{ id: string; name: string; repositoryId: string; line: string }> {
+  const { repoId: repositoryId } = await aInstallation(ctx)
+  const [id, buildId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+  const [name, line] = [`a-secret-environment-${++n}`, `a-secret-line-${n}`]
+  const now = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`insert into environments (org_id, id, name, next_number, created_by, created_at, changed_at) values (${ctx.orgA.id}, ${id}, ${name}, 2, ${ctx.members.A.owner.userId}, ${now}, ${now})`
+  await ctx.world.t.admin`insert into environment_repositories (org_id, environment_id, repository_id, position) values (${ctx.orgA.id}, ${id}, ${repositoryId}, 0)`
+  await ctx.world.t.admin`
+    insert into environment_builds (org_id, id, environment_id, number, state, cause, asked_at, resource_class, look_at, ended_at, error_code, error_message, log_seq)
+    values (${ctx.orgA.id}, ${buildId}, ${id}, 1, 'failed', 'added', ${now}, 'medium', ${now}, ${now}, 'step_failed', ${line}, 1)`
+  await ctx.world.t.admin`
+    insert into environment_build_log (org_id, build_id, from_seq, to_seq, lines) values (${ctx.orgA.id}, ${buildId}, 1, 1, ${JSON.stringify([{ seq: 1, step: null, at: now.toISOString(), text: line }])}::text::jsonb)`
+  return { id, name, repositoryId, line }
+}
+
+/** The routes of one environment, or of its build. */
+const environmentCase = (more: { params?: Record<string, unknown>; body?: Record<string, unknown> }) => async (ctx: TwoOrgContext) => {
+  const e = await anEnvironment(ctx)
+  const body = more.body ? { body: more.body } : {}
+  return {
+    input: { params: { orgId: A(ctx), environmentId: e.id, ...more.params }, ...body },
+    ids: [e.id, e.name, e.line],
+    mixed: { params: { orgId: B(ctx), environmentId: e.id, ...more.params }, ...body },
+  }
+}
+
 /** An access row of A's workspace for one of A's members, as the owner's `PUT …/access/:userId` would write it. */
 async function aAccess(ctx: TwoOrgContext, workspaceId: string, userId: string, role: 'editor' | 'viewer'): Promise<void> {
   await ctx.world.t.admin`
@@ -5735,6 +5762,28 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     // provider, an unsigned call answers 400 and stores nothing (billing-webhooks.integration.ts)
     signedOut: { request: { params: { provider: 'fake' }, body: {} }, status: 404, code: 'not_found' },
   },
+  // MCH-3: environments that are built ahead
+  'environments.list': {
+    setup: async (ctx) => {
+      const e = await anEnvironment(ctx)
+      return { input: { params: { orgId: A(ctx) } }, ids: [e.id, e.name] }
+    },
+  },
+  'environments.create': {
+    setup: async (ctx) => {
+      const e = await anEnvironment(ctx)
+      const body = { repositoryId: e.repositoryId, folder: 'apps/shop' }
+      return { input: { params: { orgId: A(ctx) }, body }, ids: [e.repositoryId], mixed: { params: { orgId: B(ctx) }, body } }
+    },
+  },
+  'environments.get': { setup: environmentCase({}) },
+  'environments.update': { setup: environmentCase({ body: { name: 'Another name' } }) },
+  'environments.delete': { setup: environmentCase({}) },
+  'environments.build': { setup: environmentCase({}) },
+  'environments.builds.list': { setup: environmentCase({}) },
+  'environments.builds.get': { setup: environmentCase({ params: { number: 1 } }) },
+  'environments.builds.stop': { setup: environmentCase({ params: { number: 1 } }) },
+  'environments.builds.log': { setup: environmentCase({ params: { number: 1 } }) },
   // MCH-9: the organisation's own machines. What a program on one calls names no organisation: its key or its certificate does
   'machines.list': {
     setup: async (ctx) => {

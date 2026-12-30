@@ -49,6 +49,8 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 | `workspace.create` | ✓ | ✓ | ✓ | |
 | `workspace.manage` (stop or delete any workspace of the organisation) | ✓ | ✓ | | |
 | `machine.read`, `machine.manage` (see, pair, pause and remove the [machines of the organisation](own-machines.md); MCH-9) | ✓ | ✓ | | |
+| `environment.read` (which environments there are, how old their builds are; MCH-3, [environments](environments.md)) | ✓ | ✓ | ✓ | ✓ |
+| `environment.manage` (add, change, build and delete an environment, read what a build printed; MCH-3) | ✓ | ✓ | | |
 | `workspace.connect`, `workspace.secret.manage` | resource grant only (PLT-07) | | | |
 | `workspace.tasks.read`, `workspace.tasks.run`, `workspace.tasks.manage` (what starts the scheduled tasks of a workspace from outside: who sees the workspace reads it; its owner and editors start a task again from a message; its owner makes and changes the address; AUT-1, [start a task from outside](start-a-task.md)) | resource grant only | | | |
 | `automations.read`, `automations.manage` (a project's automations: every project role reads them, Editor and above manage them; SAG-04) | resource grant only | | | |

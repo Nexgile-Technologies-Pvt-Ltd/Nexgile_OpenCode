@@ -119,6 +119,8 @@ import { MemoryIdempotencyStore, type IdempotencyStore } from './middleware/idem
 import { MemoryRateLimitStore, scaledRateLimitStore, type RateLimitStore } from './middleware/rate-limit.ts'
 import { DEV_RECOMMENDED_DIR, devRecommendedCatalogue } from '../automations/dev-recommended.ts'
 import { SHIPPED_CATALOGUE, type RecommendedCatalogue } from '../automations/recommended-catalogue.ts'
+import { diskChooser } from '../environments/choose.ts'
+import { ENVIRONMENTS_FLAG } from '../environments/env.ts'
 
 export interface AppDeps {
   config: PlatformConfig
@@ -486,6 +488,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       flags,
       machines: ownMachines.runners,
       onWorkspaceFailed: (tx, ws, reason, at) => notifyWorkspaceFailed(notifier, tx, ws, reason, at).then(() => undefined),
+      chooseDisk: diskChooser((orgId) => flags.isEnabled(ENVIRONMENTS_FLAG, { orgId })),
     })
   ownMachines.hasCloud = () => runners.provider !== null
   const git = overrides.git ?? createGitServices({ config, db, logger, metrics, auditSink, now: overrides.now ?? Date.now })

@@ -190,6 +190,10 @@ import {
   THEME_CASE_STATES,
   WORKSPACE_FAILURE_REASONS,
   WORKSPACE_KINDS,
+  HIDDEN_WORKSPACE_KINDS,
+  ENVIRONMENT_BUILD_CAUSES,
+  ENVIRONMENT_BUILD_FAILURES,
+  ENVIRONMENT_BUILD_STATES,
   PARITY_DECISIONS,
   CUTOVER_CHANGES,
   CUTOVER_ENTRIES,
@@ -609,7 +613,7 @@ const ORG = 'organization'
 const SecretLabel = z.string().max(128)
 const SecretScope = z.enum(['org', 'workspace'])
 const SecretKind = z.enum(SECRET_KINDS)
-const SecretDetails = z.strictObject({ label: SecretLabel, scope: SecretScope, kind: SecretKind, workspace_id: Uuid.optional(), share_with_workspaces: z.boolean() })
+const SecretDetails = z.strictObject({ label: SecretLabel, scope: SecretScope, kind: SecretKind, workspace_id: Uuid.optional(), share_with_workspaces: z.boolean(), for_builds: z.boolean().optional() })
 
 /** PLT-05: a Git provider, GitHub's numeric installation id, and an `X-GitHub-Delivery` id. */
 const GitProvider = z.enum(GIT_PROVIDERS)
@@ -1333,7 +1337,7 @@ export const AUDIT_ACTIONS = {
   // target is the workspace. Rows the reconciler writes have actor { type: 'system', id: 'runner.reconcile' }.
   'workspace.created': {
     targetType: 'workspace',
-    details: z.strictObject({ kind: WorkspaceKind, resource_class: ResourceClass, repositories: Count, idle_stop_minutes: Count, machine_id: Uuid.optional() }),
+    details: z.strictObject({ kind: z.enum([...WORKSPACE_KINDS, ...HIDDEN_WORKSPACE_KINDS]), resource_class: ResourceClass, repositories: Count, idle_stop_minutes: Count, machine_id: Uuid.optional() }),
     description: 'A workspace was created (its kind, resource class, how many repositories and its idle time; on a machine of the organisation, which one).',
     sample: { kind: 'interactive', resource_class: 'small', repositories: 1, idle_stop_minutes: 30 },
   },
@@ -1391,6 +1395,43 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ stored_values_deleted: Count, protector_versions_deleted: Count }),
     description: "A deleted workspace's volume, own secrets (stored_values_deleted) and protector keys were deleted after the retention time.",
     sample: { stored_values_deleted: 1, protector_versions_deleted: 1 },
+  },
+  // MCH-3: environments that are built ahead (environments/service.ts, advance.ts). No row holds what a description says or what a build printed
+  'environment.created': {
+    targetType: 'environment',
+    details: z.strictObject({ repositories: z.array(Uuid).max(5), described_by: z.enum(['repository', 'organisation']), resource_class: ResourceClass }),
+    description: 'An environment that is built ahead was added: from which repositories, and whether they describe it or the organisation does.',
+    sample: { repositories: ['01a2273d-97a2-7000-9e62-918f72541c91'], described_by: 'repository', resource_class: 'medium' },
+  },
+  'environment.updated': {
+    targetType: 'environment',
+    details: z.strictObject({ fields: z.array(z.enum(['name', 'description', 'resource_class', 'time_zone'])).max(4) }),
+    description: 'An environment was changed (which of its fields; never what the description says).',
+    sample: { fields: ['resource_class'] },
+  },
+  'environment.deleted': {
+    targetType: 'environment',
+    details: z.strictObject({ builds: Count }),
+    description: 'An environment was deleted, with how many builds it had. Workspaces that began with one of them go on.',
+    sample: { builds: 14 },
+  },
+  'environment.build_started': {
+    targetType: 'environment',
+    details: z.strictObject({ number: Count, cause: z.enum(ENVIRONMENT_BUILD_CAUSES) }),
+    description: 'A build of an environment was asked for, by a person (`person`), or by Nexgile in the night, after a change on the default branch, or again after an address did not answer.',
+    sample: { number: 14, cause: 'nightly' },
+  },
+  'environment.build_stopped': {
+    targetType: 'environment',
+    details: z.strictObject({ number: Count, state: z.enum(ENVIRONMENT_BUILD_STATES) }),
+    description: 'Somebody asked for the end of a build. `state`: what it was doing.',
+    sample: { number: 14, state: 'building' },
+  },
+  'environment.build_ended': {
+    targetType: 'environment',
+    details: z.strictObject({ number: Count, cause: z.enum(ENVIRONMENT_BUILD_CAUSES), state: z.enum(['good', 'failed', 'stopped']), seconds: Count, attempts: Count, reason: z.enum(ENVIRONMENT_BUILD_FAILURES).optional(), bytes: Bytes.optional() }),
+    description: 'A build of an environment is over: how, after how many seconds and on how many machines, how large its disk is, and for a failed one the code of the reason.',
+    sample: { number: 14, cause: 'nightly', state: 'good', seconds: 412, attempts: 1, bytes: 1_814_000_000 },
   },
   // MCH-9: the machines that an organisation connects itself (modules/own-machines)
   'machine.key_made': {

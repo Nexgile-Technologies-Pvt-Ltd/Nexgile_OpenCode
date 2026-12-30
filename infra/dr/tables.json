@@ -2142,5 +2142,17 @@
   },
   "cowork_tasks": {
     "optional": true
+  },
+  "environments": {
+    "optional": true
+  },
+  "environment_repositories": {
+    "optional": true
+  },
+  "environment_builds": {
+    "optional": true
+  },
+  "environment_build_log": {
+    "optional": true
   }
 }

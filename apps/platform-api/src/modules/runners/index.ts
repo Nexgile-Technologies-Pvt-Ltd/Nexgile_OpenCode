@@ -39,6 +39,7 @@ import { ownerIsMember } from './access.ts'
 import { createAgentWorkspace, createStudioWorkspace, retireAccessWorkspaces, retireWorkspacesOfGoneProjects, setAgentWorkspaceRepositories, transferAgentWorkspace, type AgentWorkspaceDeps, type AgentWorkspaceInput, type AgentWorkspaceRepositoriesChange } from './agent-workspace.ts'
 import { createReviewWorkspace, retireReviewWorkspaces, retireUnusedReviewWorkspaces } from './review-workspace.ts'
 import { checkCapacity, holdsRunner } from './capacity.ts'
+import type { ChooseDisk } from './disk-start.ts'
 import { runnerProviderNotConfigured, WorkspaceUnavailableError } from './errors.ts'
 import type { MachineRunners } from './machines.ts'
 import type { RunnerEndpoint, RunnerProvider } from './provider.ts'
@@ -96,6 +97,8 @@ export interface RunnerServicesOptions {
   machines?: MachineRunners
   /** Called in the transaction that makes a workspace `failed` (PLT-12's `workspace.failed` notification). */
   onWorkspaceFailed?: (tx: OrgTx, ws: WorkspaceRow, reason: WorkspaceFailureReason, at: Date) => Promise<void>
+  /** MCH-3: the build whose disk a new workspace begins with (disk-start.ts). */
+  chooseDisk?: ChooseDisk
   readiness?: ReadinessChecks
   /**
    * Also reconcile in this process when the API asks for it (the worker role runs here, or a test drives the fake
@@ -339,6 +342,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
         ...(options.concurrency ? { concurrency: options.concurrency } : {}),
         ...(options.activity ? { activity: options.activity } : {}),
         ...(options.onWorkspaceFailed ? { onFailed: options.onWorkspaceFailed } : {}),
+        ...(options.chooseDisk ? { chooseDisk: options.chooseDisk } : {}),
       })
     : null
   const background = new Set<Promise<unknown>>()

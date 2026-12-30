@@ -79,7 +79,8 @@ export const WorkspaceWork = z.strictObject({
 export const BusyWorkspace = z.strictObject({
   /** Says nothing about the workspace: to ask its people. */
   workspaceId: Id,
-  of: z.enum(['agent', 'studio', 'person']),
+  /** `build`: a machine that builds an environment (MCH-3); nobody works in it. */
+  of: z.enum(['agent', 'studio', 'person', 'build']),
   state: z.enum(['works', 'rests', 'stops']),
   since: Timestamp,
   /** Of a workspace in Cowork that the person may open: its name, and whose it is. */

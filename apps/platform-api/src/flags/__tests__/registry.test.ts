@@ -30,6 +30,8 @@ describe('the registry', () => {
       ['cloud.beta_allowlist', false, '2027-05-29'],
       // SCN-1: the list of security findings, off until the owner turns it on
       ['cloud.findings', false, '2027-06-27'],
+      // MCH-3: environments that are built ahead, off until the owner turns it on
+      ['cloud.environments', false, '2027-06-27'],
       ['cloud.start_outside', false, '2027-06-28'],
       // AUT-1: off until the test walk of #2299
       ['cloud.task_starts', false, '2027-06-20'],
@@ -869,6 +871,16 @@ describe('the registry', () => {
       'budgets.mine',
       'budgets.people',
       'budgets.update',
+      'environments.build',
+      'environments.builds.get',
+      'environments.builds.list',
+      'environments.builds.log',
+      'environments.builds.stop',
+      'environments.create',
+      'environments.delete',
+      'environments.get',
+      'environments.list',
+      'environments.update',
       'fileTransfers.create',
       // SGN-2: what a guest calls (inviting one is `specs.guests.*`); ending an access and the lists are not gated
       'guest.changeRequests.decide',

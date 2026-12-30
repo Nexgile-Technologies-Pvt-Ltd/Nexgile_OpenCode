@@ -380,8 +380,8 @@ audit rows until retention or OPS-07 removes them.
 | `setup.handover_extended` | `setup_handover` | `step` |  | A colleague got 7 more days for a step of the setup, also after it had ended for them. Their link is a new one. |
 | `setup.handover_finished` | `setup_handover` | `step`, `with_note` |  | The colleague said that they are done with the step that was handed over to them, which ended their access to it. |
 | `setup.handover_revoked` | `setup_handover` | `step` |  | A step of the setup that was handed over was taken back. |
-| `secret.created` | `secret` | `label`, `scope`, `kind`, `workspace_id`, `share_with_workspaces` |  | A secret was created (its label, scope and kind; never its value). |
-| `secret.updated` | `secret` | `label`, `scope`, `kind`, `workspace_id`, `share_with_workspaces` |  | A secret's value was replaced (its label, scope and kind; never the value). |
+| `secret.created` | `secret` | `label`, `scope`, `kind`, `workspace_id`, `share_with_workspaces`, `for_builds` |  | A secret was created (its label, scope and kind; never its value). |
+| `secret.updated` | `secret` | `label`, `scope`, `kind`, `workspace_id`, `share_with_workspaces`, `for_builds` |  | A secret's value was replaced (its label, scope and kind; never the value). |
 | `secret.deleted` | `secret` | `label`, `scope`, `kind`, `workspace_id`, `reason` |  | A secret was deleted, by a person or with its workspace (reason workspace_deleted). |
 | `keys.master_rotated` | `master_key` | `org_rows_rewrapped`, `signing_rows_rewrapped`, `failures`, `rows_left` |  | `keys.ts rotate-master` re-wrapped the organisation and signing keys under a new master key (counts only). |
 | `keys.org_rotated` | `organization` | `from_versions`, `to_version`, `values_reencrypted`, `protector_rows_reencrypted` |  | `keys.ts rotate-org` gave an organisation a new data key and re-encrypted its secrets and workspace keys (counts only). |
@@ -418,6 +418,12 @@ audit rows until retention or OPS-07 removes them.
 | `preview.opened` | `preview` | `workspace_id` |  | A person came in at the address of a preview in a browser. What they do in the app is not written down. |
 | `preview.ended` | `preview` | `workspace_id`, `reason` |  | The address of a preview ended: by a person (person), or by itself: its time was over (expired), its chat (chat_deleted) or its workspace (workspace_deleted) was deleted, or who made it may no longer change the workspace (creator_left). |
 | `workspace.volume_deleted` | `workspace` | `stored_values_deleted`, `protector_versions_deleted` |  | A deleted workspace's volume, own secrets (stored_values_deleted) and protector keys were deleted after the retention time. |
+| `environment.created` | `environment` | `repositories`, `described_by`, `resource_class` |  | An environment that is built ahead was added: from which repositories, and whether they describe it or the organisation does. |
+| `environment.updated` | `environment` | `fields` |  | An environment was changed (which of its fields; never what the description says). |
+| `environment.deleted` | `environment` | `builds` |  | An environment was deleted, with how many builds it had. Workspaces that began with one of them go on. |
+| `environment.build_started` | `environment` | `number`, `cause` |  | A build of an environment was asked for, by a person (`person`), or by Nexgile in the night, after a change on the default branch, or again after an address did not answer. |
+| `environment.build_stopped` | `environment` | `number`, `state` |  | Somebody asked for the end of a build. `state`: what it was doing. |
+| `environment.build_ended` | `environment` | `number`, `cause`, `state`, `seconds`, `attempts`, `reason`, `bytes` |  | A build of an environment is over: how, after how many seconds and on how many machines, how large its disk is, and for a failed one the code of the reason. |
 | `machine.key_made` | `machine_key` | `machine_id` |  | MCH-9: somebody made a key that pairs one machine, within an hour. The key is not recorded. `machine_id`: the machine that it pairs again. |
 | `machine.key_withdrawn` | `machine_key` | (none) |  | MCH-9: a key that no machine had used was withdrawn. |
 | `machine.pair_refused` | `machine_key` | `reason` |  | MCH-9: somebody tried to pair a machine with a key of the organisation that does not work any more: it was `used`, `withdrawn`, or its hour was over (`expired`). A key that never was one belongs to no organisation and is only logged. |

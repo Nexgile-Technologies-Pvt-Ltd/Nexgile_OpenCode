@@ -78,7 +78,7 @@ describe('the secrets API', () => {
     const res = await put(ctx.members.A.owner, orgPath(A(), name), { value, kind: 'env' })
     expect(res.status).toBe(201)
     expect(res.headers.get('cache-control')).toBe('no-store')
-    expect(Object.keys(res.body.secret).sort()).toEqual(['createdAt', 'expiresAt', 'id', 'kind', 'lastUsedAt', 'name', 'shareWithWorkspaces', 'updatedAt', 'valueHint'])
+    expect(Object.keys(res.body.secret).sort()).toEqual(['createdAt', 'expiresAt', 'forBuilds', 'id', 'kind', 'lastUsedAt', 'name', 'shareWithWorkspaces', 'updatedAt', 'valueHint'])
     expect(res.body.secret).toMatchObject({ name, kind: 'env', shareWithWorkspaces: false, valueHint: value.slice(-4), lastUsedAt: null, expiresAt: null })
     expect(res.text).not.toContain(value)
 

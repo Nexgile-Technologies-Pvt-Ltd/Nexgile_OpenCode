@@ -1060,9 +1060,9 @@ The agent's `code_history` says which commits changed some lines (`src/code-hist
 ## Environments that are built ahead (MCH-3)
 
 A repository says in `.nexgile/environment.yaml` or `.devcontainer/devcontainer.json` what its code needs. platform-api
-starts a workspace of the kind
-`environment_build` for each build, asks its runner to do it, stops it and keeps a copy of its volume; a new workspace of
-that repository begins with the copy. `src/environment/` is the runner's part. Reading the files is
+starts a workspace of the kind `environment_build` for each build, asks its runner to do it, stops it and keeps a copy
+of its volume; a new workspace of that repository begins with the copy ([guide](../../docs/cloud/environments.md)).
+`src/environment/` is the runner's part. Reading the files is
 `@nexgile/shared/environments`.
 
 **The machine of a build.** It has no people, no agent, no code index and no refresh of its repositories. Three channels,

@@ -33,6 +33,7 @@ const meta = (overrides: Partial<SecretMeta> = {}): SecretMeta => ({
   name: 'DEPLOY_TOKEN',
   kind: 'env',
   shareWithWorkspaces: false,
+  forBuilds: false,
   valueHint: '4567',
   createdAt: '2026-12-01T10:00:00.000Z',
   updatedAt: '2026-12-01T10:00:00.000Z',

@@ -37,8 +37,9 @@ export const SCOPES = {
   'members:write': ['member.invite', 'member.remove', 'member.role.update'],
   'repos:read': ['repo.list'],
   // AUT-1: and the scheduled tasks of a workspace that the token's person works in: what came in for them, starting one again, and their addresses
-  'workspaces:read': ['workspace.list', 'workspace.tasks.read'],
-  'workspaces:write': ['workspace.list', 'workspace.create', 'workspace.manage', 'workspace.tasks.read', 'workspace.tasks.run', 'workspace.tasks.manage'],
+  // MCH-3: environments too; what a build printed (`environment.manage`) is with `workspaces:write`
+  'workspaces:read': ['workspace.list', 'workspace.tasks.read', 'environment.read'],
+  'workspaces:write': ['workspace.list', 'workspace.create', 'workspace.manage', 'workspace.tasks.read', 'workspace.tasks.run', 'workspace.tasks.manage', 'environment.read', 'environment.manage'],
   'audit:read': ['audit.read'],
   'usage:read': ['usage.read', 'org.read'],
   // TST-1: reading test cases (`tests.read`) and writing and commenting on them (`tests.write`, `tests.comment`)

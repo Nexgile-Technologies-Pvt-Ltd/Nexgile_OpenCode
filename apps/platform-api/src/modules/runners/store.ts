@@ -6,7 +6,7 @@
  * clock see transitions, backoff and timeouts at the times they set.
  */
 import type { Db, OrgTx, Tx } from '@nexgile/db'
-import { isAgentWorkspace, type OrgRole, type ResourceClassName, type WorkspaceAccessLevel, type WorkspaceDesiredState, type WorkspaceKind, type WorkspaceState } from '@nexgile/platform-client'
+import { isAgentWorkspace, type MachineKind, type OrgRole, type ResourceClassName, type WorkspaceAccessLevel, type WorkspaceDesiredState, type WorkspaceKind, type WorkspaceState } from '@nexgile/platform-client'
 import { encodeCursor, type Cursor } from '../orgs/store.ts'
 import { effectiveRole } from './access.ts'
 import { assertTransition } from './lifecycle.ts'
@@ -17,7 +17,7 @@ export interface WorkspaceRow {
   orgId: string
   name: string
   ownerUserId: string
-  kind: WorkspaceKind
+  kind: MachineKind
   specProjectId: string | null
   nextWakeAt: Date | null
   resourceClass: ResourceClassName
@@ -49,7 +49,7 @@ interface RawWorkspace {
   org_id: string
   name: string
   owner_user_id: string
-  kind: WorkspaceKind
+  kind: MachineKind
   spec_project_id: string | null
   next_wake_at: Date | null
   resource_class: ResourceClassName
@@ -141,7 +141,7 @@ export interface NewWorkspace {
   initiallyStopped?: boolean
   name: string
   ownerUserId: string
-  kind: WorkspaceKind
+  kind: MachineKind
   specProjectId: string | null
   resourceClass: ResourceClassName
   idleStopMinutes: number
@@ -193,10 +193,10 @@ export async function orgSuspended(tx: OrgTx): Promise<boolean> {
   return rows[0]?.suspended === true
 }
 
-/** Workspaces of the organisation that are not deleted and not being deleted (the count limit). */
+/** Workspaces of the organisation that are not deleted and not being deleted (the count limit). The machine of a build is none: it goes by itself. */
 export async function countWorkspaces(tx: OrgTx): Promise<number> {
   const rows = await tx.named('runners.workspaces_count')<{ n: number }>`
-    select count(*)::int as n from workspaces where org_id = ${tx.orgId} and desired_state <> 'deleted' and state <> 'deleted'`
+    select count(*)::int as n from workspaces where org_id = ${tx.orgId} and desired_state <> 'deleted' and state <> 'deleted' and kind <> 'environment_build'`
   return rows[0]?.n ?? 0
 }
 
@@ -445,7 +445,8 @@ export async function stopInstance(tx: OrgTx, id: string, reason: string, at: Da
 
 // ---- views for the API ----
 
-export interface WorkspaceView extends WorkspaceRow {
+export interface WorkspaceView extends Omit<WorkspaceRow, 'kind'> {
+  kind: WorkspaceKind
   personal?: boolean
   ownerDisplayName: string | null
   /** The owner left the organisation (the workspace waits for an admin's transfer). */
@@ -472,7 +473,8 @@ export function accessLevel(role: 'owner' | 'editor' | 'viewer' | null, orgRole:
   return ADMIN_ROLES.includes(orgRole) ? 'manage' : null
 }
 
-type RawView = RawWorkspace & {
+type RawView = Omit<RawWorkspace, 'kind'> & {
+  kind: WorkspaceKind
   personal: boolean
   owner_display_name: string | null
   owner_member: boolean
@@ -486,6 +488,7 @@ type RawView = RawWorkspace & {
 function viewOf(r: RawView, orgRole: OrgRole): WorkspaceView {
   return {
     ...workspaceOf(r),
+    kind: r.kind,
     personal: r.personal,
     ownerDisplayName: r.owner_display_name,
     ownerLeft: !r.owner_member,
@@ -532,7 +535,7 @@ export async function personalWorkspaceId(tx: OrgTx, userId: string): Promise<st
   return rows[0]?.id ?? null
 }
 
-/** A workspace as the API shows it to `viewerId` (null when the organisation has no such workspace, or it is deleted). */
+/** A workspace as the API shows it to `viewerId` (null when the organisation has no such workspace, it is deleted, or it is the machine of a build, which is no workspace for anybody). */
 export async function workspaceView(tx: OrgTx, workspaceId: string, viewerId: string, orgRole: OrgRole): Promise<WorkspaceView | null> {
   const rows = await tx.named('runners.workspace_view')<RawView>`
     select w.*, ${personalOf(tx)} as personal, ${ownerName(tx)} as owner_display_name, '0' as us,
@@ -542,7 +545,7 @@ export async function workspaceView(tx: OrgTx, workspaceId: string, viewerId: st
       (select a.role from workspace_access a where a.workspace_id = w.id and a.user_id = ${viewerId}) as my_role,
       ${projectOf(tx)} as project, ${machineOf(tx)} as machine
     from workspaces w left join users u on u.id = w.owner_user_id
-    where w.id = ${workspaceId} and w.state <> 'deleted'`
+    where w.id = ${workspaceId} and w.state <> 'deleted' and w.kind <> 'environment_build'`
   return rows[0] ? viewOf(rows[0], orgRole) : null
 }
 
@@ -551,7 +554,7 @@ export async function openableWorkspaces(tx: OrgTx, ids: readonly string[], view
   if (ids.length === 0) return new Set()
   const all = ADMIN_ROLES.includes(orgRole)
   const rows = await tx.named('runners.workspaces_openable')<{ id: string }>`
-    select w.id from workspaces w where w.org_id = ${tx.orgId} and w.id = any(${[...new Set(ids)]}::uuid[]) and w.state <> 'deleted'
+    select w.id from workspaces w where w.org_id = ${tx.orgId} and w.id = any(${[...new Set(ids)]}::uuid[]) and w.state <> 'deleted' and w.kind <> 'environment_build'
       and (${all} or (w.kind = 'interactive' and exists (select 1 from workspace_access a where a.workspace_id = w.id and a.user_id = ${viewerId})))`
   return new Set(rows.map((r) => r.id))
 }

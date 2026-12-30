@@ -51,6 +51,8 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'workspace.manage': ADMINS,
   'machine.read': ADMINS,
   'machine.manage': ADMINS,
+  'environment.read': ALL,
+  'environment.manage': ADMINS,
   'workspace.connect': 'resource',
   'workspace.secret.manage': 'resource',
   'workspace.tasks.read': 'resource',

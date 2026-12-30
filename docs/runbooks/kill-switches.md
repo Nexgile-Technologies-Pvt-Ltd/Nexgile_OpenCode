@@ -3221,6 +3221,20 @@ Off by default until the owner turns it on (`set cloud.findings --enabled true`,
 - **What keeps working**: everything else. Searches, reviews and scanners go on, and bring nothing into the list meanwhile. What is in the list stays,
   with its states. A search of the whole repository after it is on again brings the list up to date.
 
+### cloud.environments
+
+Not a kill switch but one that is off until the owner opens it (MCH-3, [environments.md](../cloud/environments.md)): for everybody with
+`set cloud.environments --enabled true --percent 100`, for one organisation with `--enabled true --allow-org <slug>`. It is turned off as a kill switch is.
+
+- **When**: builds take the places or the hours of an organisation, fill the host of the machines with copies, or a workspace starts with something that it
+  must not have.
+- **Command**: `bun run admin flags set cloud.environments --enabled false …`, or `--deny-org <slug>` for one organisation.
+- **What people see**: with the next flag read (10 seconds) the page Environments and the mark "Also for builds" go, and the addresses answer 403
+  `feature_disabled`. Builds that run end as stopped with their machines, and none begins. New workspaces start from our image.
+- **What keeps working**: every workspace, also one that began with a build. The environments, their builds and the copies stay.
+- **Back on**: `bun run admin flags set cloud.environments --enabled true …`. The next build begins in the night, or when somebody presses Build now.
+- **To give the room of the copies back**: delete the environments on the page, or wait: only the last five good builds of each have one.
+
 ### cloud.desktop_screen
 
 Not a kill switch but one that is off until the owner opens it (MCH-7, [screen.md](../cloud/screen.md)): for everybody with

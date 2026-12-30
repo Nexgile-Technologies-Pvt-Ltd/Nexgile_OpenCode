@@ -14,6 +14,7 @@
 import { LineCounter, parseDocument } from 'yaml'
 import { stripJsonComments } from '../keybindings/format.ts'
 import { projectEnvNameProblem } from '../projects/environment.ts'
+import { PATTERN_STARS, starsOf } from './lock-files.ts'
 import {
   emptyDescription,
   ENVIRONMENT_FILE,
@@ -457,7 +458,7 @@ function readOwn(r: Reading, file: string, { data, lineOf }: OwnFile): void {
     r.note(file, 'rebuild', 'used')
   }
 
-  d.watch = texts('watch', L.watch, (t) => (t.length <= 300 && t !== '' && folderInside(t.replace(/\*+/g, 'x')) !== null ? null : 'This has to be a file inside the repository, such as requirements/*.txt'), 'A file is a text')
+  d.watch = texts('watch', L.watch, (t) => (t.length > 300 || t === '' || folderInside(t.replace(/\*+/g, 'x')) === null ? 'This has to be a file inside the repository, such as requirements/*.txt' : starsOf(t) > PATTERN_STARS ? `At most ${PATTERN_STARS} * are allowed in one pattern` : null), 'A file is a text')
   d.secrets = texts('secrets', L.secrets, (t) => (/^[A-Z_][A-Z0-9_]{0,127}$/.test(t) ? null : 'The name of a secret has capital letters, digits and _'), 'The name of a secret is a text')
 
   if (data.variables !== undefined && data.variables !== null) {

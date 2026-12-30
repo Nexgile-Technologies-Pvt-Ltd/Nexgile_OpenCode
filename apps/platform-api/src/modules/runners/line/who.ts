@@ -124,9 +124,9 @@ async function namesOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, s
   return new Map(rows.map((r) => [r.id, r.name]))
 }
 
-/** The people whose work goes on in a workspace, without the one who asks. Who looks after a workspace in Cowork is one of them, whatever goes on in it. */
+/** The people whose work goes on in a workspace, without the one who asks. Who looks after a workspace in Cowork is one of them, whatever goes on in it; nobody works in the machine of a build. */
 function peopleIn(w: Pick<MachineRow, 'kind' | 'ownerUserId'>, work: readonly Pick<AtWorkRow, 'userId'>[], asker: string): string[] {
-  const all = [...(isAgentWorkspace(w.kind) ? [] : [w.ownerUserId]), ...work.flatMap((x) => (x.userId ? [x.userId] : []))]
+  const all = [...(w.kind === 'interactive' ? [w.ownerUserId] : []), ...work.flatMap((x) => (x.userId ? [x.userId] : []))]
   return [...new Set(all)].filter((id) => id !== asker)
 }
 
@@ -154,7 +154,7 @@ export async function whoIsBusy(env: { db: Db; line: Pick<Line, 'look'> }, orgId
           look,
           mine,
           what: await whatOf(tx, [...shown, ...own].map((r) => r.subject)),
-          open: await openTo(tx, look.machines.filter((w) => !isAgentWorkspace(w.kind)).map((w) => w.id), viewer),
+          open: await openTo(tx, look.machines.filter((w) => w.kind === 'interactive').map((w) => w.id), viewer),
           names: viewer.isGuest ? new Map() : await namesOf(tx, [...look.work.flatMap((w) => (w.userId ? [w.userId] : [])), ...look.machines.map((w) => w.ownerUserId)]),
         }
       },
@@ -188,12 +188,12 @@ export async function whoIsBusy(env: { db: Db; line: Pick<Line, 'look'> }, orgId
       const isAgent = isAgentWorkspace(w.kind)
       const all = look.work.filter((x) => x.workspaceId === w.id)
       const rows = all.filter(isWork)
-      const isOwn = (!isAgent && w.ownerUserId === viewer.userId) || all.some((x) => x.userId === viewer.userId)
+      const isOwn = (w.kind === 'interactive' && w.ownerUserId === viewer.userId) || all.some((x) => x.userId === viewer.userId)
       const state = w.isDraining ? 'stops' : isAgent && rows.length === 0 && w.state === 'running' ? 'rests' : 'works'
       const since = state === 'works' && rows[0] ? rows[0].startedAt : w.stateChangedAt
       return {
         workspaceId: w.id,
-        of: w.kind === 'studio_agent' ? 'studio' : isAgent ? 'agent' : 'person',
+        of: w.kind === 'environment_build' ? 'build' : w.kind === 'studio_agent' ? 'studio' : isAgent ? 'agent' : 'person',
         state,
         since: since.toISOString(),
         name: open.has(w.id) ? w.name.slice(0, TITLE) : null,

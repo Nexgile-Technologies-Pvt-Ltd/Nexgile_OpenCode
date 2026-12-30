@@ -211,6 +211,7 @@ import { SSO_ROUTES } from './schemas/sso.ts'
 import { TASK_START_ROUTES } from './schemas/task-starts.ts'
 import { WORKSPACE_LINE_ROUTES } from './schemas/workspace-line.ts'
 import { WORKSPACE_ROUTES } from './schemas/workspaces.ts'
+import { ENVIRONMENT_ROUTES } from './schemas/environments.ts'
 // PLT-15: the runner routes of the internal listener; their schemas stay under the `/internal` subpath.
 import { RUNNER_ROUTES } from './internal/routes.ts'
 // OPS-10: the operator routes of the internal listener (`/internal/v1/ops/`)
@@ -242,6 +243,7 @@ export const ROUTES = {
   ...WORKSPACE_ROUTES,
   ...WORKSPACE_LINE_ROUTES,
   ...TASK_START_ROUTES,
+  ...ENVIRONMENT_ROUTES,
   ...CODE_INDEX_ROUTES,
   ...CODE_REPOSITORIES_ROUTES,
   ...SPECS_ROUTES,

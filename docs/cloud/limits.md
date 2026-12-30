@@ -52,6 +52,16 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `budgets.mine` (GET /api/v1/orgs/:orgId/budgets/mine) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
 | `budgets.people` (GET /api/v1/orgs/:orgId/budgets/people) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
 | `budgets.update` (PATCH /api/v1/orgs/:orgId/budgets/:budgetId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
+| `environments.build` (POST /api/v1/orgs/:orgId/environments/:environmentId/builds) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | MCH-3 |
+| `environments.builds.get` (GET /api/v1/orgs/:orgId/environments/:environmentId/builds/:number) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-3 |
+| `environments.builds.list` (GET /api/v1/orgs/:orgId/environments/:environmentId/builds) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-3 |
+| `environments.builds.log` (GET /api/v1/orgs/:orgId/environments/:environmentId/builds/:number/log) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-3 |
+| `environments.builds.stop` (POST /api/v1/orgs/:orgId/environments/:environmentId/builds/:number/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-3 |
+| `environments.create` (POST /api/v1/orgs/:orgId/environments) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-3 |
+| `environments.delete` (DELETE /api/v1/orgs/:orgId/environments/:environmentId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-3 |
+| `environments.get` (GET /api/v1/orgs/:orgId/environments/:environmentId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-3 |
+| `environments.list` (GET /api/v1/orgs/:orgId/environments) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-3 |
+| `environments.update` (PATCH /api/v1/orgs/:orgId/environments/:environmentId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-3 |
 | `fileTransfers.cancel` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers/:transferId/cancel) | person | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | WEB-14 |
 | `fileTransfers.create` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers) | person | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | WEB-14 |
 | `fileTransfers.get` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers/:transferId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-14 |
@@ -2398,6 +2408,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `auth.email.start` | request | 16 KiB | — | 413 `payload_too_large` | PLT-03 |
 | A request body of `auth.email.verify` | request | 4 KiB | — | 413 `payload_too_large` | PLT-03 |
 | A request body of `billing.webhook` | request | 1 MiB | — | 413 `payload_too_large` | PLT-16 |
+| A request body of `environments.create` | request | 256 KiB | — | 413 `payload_too_large` | MCH-3 |
+| A request body of `environments.update` | request | 256 KiB | — | 413 `payload_too_large` | MCH-3 |
 | A request body of `guest.documents.startSigning` | request | 1 MiB | — | 413 `payload_too_large` | SGN-2 |
 | A request body of `legal.subprocessors.confirm` | request | 4 KiB | — | 413 `payload_too_large` | OPS-14 |
 | A request body of `legal.subprocessors.subscribe` | request | 4 KiB | — | 413 `payload_too_large` | OPS-14 |

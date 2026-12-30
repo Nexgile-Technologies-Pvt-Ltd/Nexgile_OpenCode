@@ -594,8 +594,9 @@ export class AiSettingsService {
   async forRunner(tx: OrgTx, workspaceId: string): Promise<{ answer: RunnerAiSettingsResponse; connectionIds: string[]; hostedModel: boolean }> {
     const version = await aiSettingsVersion(tx)
     const p = await this.getPolicy(tx)
-    // an organisation without AI: no key leaves the store, and no connection of a member counts either
-    if (!p.usesAi) return { answer: { version, connections: [], policy: { allowedModels: [], allowWorkspaceConnections: false } }, connectionIds: [], hostedModel: false }
+    // an organisation without AI: no key leaves the store, and no connection of a member counts either; MCH-3: no agent works in the machine of a build
+    const [build] = await tx.named('ai_settings.is_build')`select 1 from workspaces where org_id = ${tx.orgId} and id = ${workspaceId} and kind = 'environment_build'`
+    if (!p.usesAi || build) return { answer: { version, connections: [], policy: { allowedModels: [], allowWorkspaceConnections: false } }, connectionIds: [], hostedModel: false }
     // BRN-4: an agent workspace of only some people's repositories uses the connections of its project's own
     const scoped = await connectionScopeWorkspace(tx, workspaceId)
     const rows = await tx.named('ai_settings.runner_connections')<ConnectionRow & { key_ciphertext: Uint8Array }>`

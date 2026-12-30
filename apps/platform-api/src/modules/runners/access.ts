@@ -20,7 +20,7 @@
  *   the people on its access list.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { OrgRole, WorkspaceKind, WorkspaceMemberRole, WorkspaceRole } from '@nexgile/platform-client'
+import type { MachineKind, OrgRole, WorkspaceMemberRole, WorkspaceRole } from '@nexgile/platform-client'
 import { WORKSPACE_ACCESS_MAX } from '@nexgile/platform-client'
 import { registerActivityVisibility } from '../../audit/activity.ts'
 import type { Action } from '../../authz/actions.ts'
@@ -44,7 +44,7 @@ const OWNER_GRANTS: ReadonlySet<Action> = new Set<Action>([...EDITOR_GRANTS, 'wo
 const NO_GRANTS: ReadonlySet<Action> = new Set<Action>()
 
 interface RoleRow {
-  kind: WorkspaceKind
+  kind: MachineKind
   state: string
   desired_state: string
   role: WorkspaceRole | null

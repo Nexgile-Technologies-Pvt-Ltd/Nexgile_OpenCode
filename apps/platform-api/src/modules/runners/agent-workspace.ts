@@ -367,7 +367,7 @@ export async function setAgentWorkspaceRepositories(deps: AgentWorkspaceDeps, or
 }
 
 /** Deletes one, with `workspace.deleted` in the audit log and its deletion request, due at once: it held only checkouts. False when it goes already. */
-export async function retire(tx: OrgTx, deps: AgentWorkspaceDeps, workspaceId: string, at: Date, how: { reason: string; source: DeletionSource; actor: { type: 'user' | 'system'; id: string }; requestId: string | null }): Promise<boolean> {
+export async function retire(tx: OrgTx, deps: Pick<AgentWorkspaceDeps, 'auditSink'>, workspaceId: string, at: Date, how: { reason: string; source: DeletionSource; actor: { type: 'user' | 'system'; id: string }; requestId: string | null }): Promise<boolean> {
   await lockWorkspace(tx, workspaceId)
   const ws = await getWorkspace(tx, workspaceId, { forUpdate: true })
   if (!ws || ws.desiredState === 'deleted' || ws.state === 'deleted') return false

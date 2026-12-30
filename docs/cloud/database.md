@@ -2314,6 +2314,13 @@ The base tables:
   needs besides is a point below it (`decision_id`) with the case that it answers and the question whose answer it is; of a decision `spec_meeting_points` holds which
   job goes through its cases and when that answered. Expand only: a new table, and columns that are null for every point of before.
   `0634_meeting_cases_indexes.sql` builds the indexes of those columns while people write.
+- `0635_environments.sql` (MCH-3, [environments that are built ahead](environments.md)) adds four tables on the tenant convention: `environments`, what is built, with
+  when it is built next and why; `environment_repositories`, of which repositories; `environment_builds`, every build with its number, where it stands, who holds
+  it (`claim`), what was understood of the description and the name of the copy of its disk (`copy_ref`); and `environment_build_log`, what its steps printed. A
+  partial unique index allows one build of an environment at a time. `workspaces.kind` may be `environment_build` too, the machine of a build, which no route
+  shows (the new check is validated after it is added, so no row is read under the lock); `workspaces.environment_build_id` says with which build a workspace
+  began; `secrets.for_builds` marks a secret of the organisation for builds. Expand only: new tables, one more value, and columns that are empty or false in
+  every row from before. `0636_environments_index.sql` builds the index of the workspaces of a build.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

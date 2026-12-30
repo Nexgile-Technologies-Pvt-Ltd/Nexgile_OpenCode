@@ -3,7 +3,7 @@
  * from the module's clock, as in the other runner tables.
  */
 import { createJobQueue, type Db, type OrgTx, type Tx } from '@nexgile/db'
-import type { WorkspaceDesiredState, WorkspaceKind, WorkspaceState } from '@nexgile/platform-client'
+import type { MachineKind, WorkspaceDesiredState, WorkspaceState } from '@nexgile/platform-client'
 import type { Took } from './estimate.ts'
 import type { BlockedBy, LineKind, LineRank } from './order.ts'
 
@@ -185,7 +185,7 @@ export async function endOfWorkspace(tx: OrgTx, workspaceId: string, since: Date
 export interface MachineRow {
   id: string
   name: string
-  kind: WorkspaceKind
+  kind: MachineKind
   projectId: string | null
   ownerUserId: string
   desiredState: WorkspaceDesiredState

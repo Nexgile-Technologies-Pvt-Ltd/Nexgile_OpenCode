@@ -104,12 +104,15 @@ person uses them is in [organisation-settings.md](organisation-settings.md#secre
 | `secrets.workspace.delete` | `DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/secrets/:name` | `workspace.secret.manage` |
 
 Values are **write-only**. Lists and `PUT` answers carry metadata only:
-`{ id, name, kind, shareWithWorkspaces, valueHint, createdAt, updatedAt, lastUsedAt, expiresAt }`.
+`{ id, name, kind, shareWithWorkspaces, forBuilds, valueHint, createdAt, updatedAt, lastUsedAt, expiresAt }`.
 
-- **`PUT`** takes `{ value, kind, shareWithWorkspaces?, expiresAt? }` and answers 201 for a new secret and 200 for a
-  replaced one, with `{ secret: <metadata> }`. A replace gets a new IV and ciphertext. It keeps `shareWithWorkspaces`
-  and `expiresAt` when they are left out; `expiresAt: null` removes the expiry. `shareWithWorkspaces` is for
-  organisation secrets only.
+- **`PUT`** takes `{ value, kind, shareWithWorkspaces?, forBuilds?, expiresAt? }` and answers 201 for a new secret and 200 for a
+  replaced one, with `{ secret: <metadata> }`. A replace gets a new IV and ciphertext. It keeps `shareWithWorkspaces`,
+  `forBuilds` and `expiresAt` when they are left out; `expiresAt: null` removes the expiry. `shareWithWorkspaces` and
+  `forBuilds` are for organisation secrets only.
+- **`forBuilds`** (MCH-3) gives the secret to the machines that build [environments](environments.md), and only secrets
+  of the kind `env` can have it. The two marks are apart: a secret that is only shared with workspaces does not reach a
+  build, and one that is only for builds does not reach a workspace.
 - **`If-None-Match: *`** (the client's `ifNoneMatch: '*'`) makes `PUT` create only. When the name exists it answers
   412 `precondition_failed` (`details.reason: 'secret_exists'`) and changes nothing. The insert is
   `on conflict do nothing`, so two concurrent creates give one 201 and one 412. Any other `If-None-Match` value is
@@ -151,7 +154,7 @@ owner case with the real resolver.
 
 | Event | Details |
 |---|---|
-| `secret.created`, `secret.updated` | `label` (the secret's name), `scope`, `kind`, `share_with_workspaces` (and `workspace_id` for a workspace secret) |
+| `secret.created`, `secret.updated` | `label` (the secret's name), `scope`, `kind`, `share_with_workspaces`, `for_builds` when it is set (and `workspace_id` for a workspace secret) |
 | `secret.deleted` | `label`, `scope`, `kind` (and `workspace_id`), plus `reason: 'workspace_deleted'` when `deleteWorkspaceSecrets` removed it |
 | `secret.delivered` | PLT-15's `GET /internal/v1/runner/secrets`, once per runner instance and secrets version: `runner_instance_id`, `version`, `count`, `names` (at most 200; never a value) |
 | `keys.master_rotated` | `org_rows_rewrapped`, `signing_rows_rewrapped`, `failures`, `rows_left` |

@@ -24,6 +24,7 @@ import {
   type RunnerEnvContext,
 } from './env.ts'
 import { DockerRunnerProvider } from './providers/docker.ts'
+import { RESOURCE_CLASSES } from './provider.ts'
 import { FakeRunnerProvider } from './providers/fake.ts'
 import type { WorkspaceRow } from './store.ts'
 
@@ -99,9 +100,9 @@ function docker(config: PlatformConfig): DockerRunnerProvider {
   return new DockerRunnerProvider({ env: config.env === 'staging' ? 'development' : config.env, network: d.network, platformUrl: d.platformUrl, bootstrapDir: d.bootstrapDir, devGhCaFile: d.devGhCaFile, exec: async () => ({ code: 0, stdout: '', stderr: '' }) })
 }
 
-/** An `OrgTx` whose organisation is `rows` and whose ended instances are `ended`. */
-function fakeTx(rows: Array<{ slug: string; hosts: unknown }>, ended: string[] = []): OrgTx {
-  return { named: (name: string) => async () => (name === 'runners.instances_ended' ? ended.map((id) => ({ id })) : rows) } as unknown as OrgTx
+/** An `OrgTx` whose organisation is `rows`, whose ended instances are `ended` and whose workspace begins with the build `start`. */
+function fakeTx(rows: Array<{ slug: string; hosts: unknown }>, ended: string[] = [], start: Array<Record<string, string>> = []): OrgTx {
+  return { named: (name: string) => async () => (name === 'runners.instances_ended' ? ended.map((id) => ({ id })) : name === 'runners.disk_start' ? start : rows) } as unknown as OrgTx
 }
 
 describe('runnerEnv (PLT-07 step 5)', () => {
@@ -127,6 +128,9 @@ describe('runnerEnv (PLT-07 step 5)', () => {
     // #591: the instances known to have ended, only when there are some
     expect(env).not.toHaveProperty('NEXGILE_RUNNER_ENDED_IDS')
     expect(runnerEnv(config, new FakeRunnerProvider(), ctx({ endedInstanceIds: ['a', 'b'] })).NEXGILE_RUNNER_ENDED_IDS).toBe('a,b')
+    // MCH-3: whose disk this one began as, only when it did
+    expect(env).not.toHaveProperty('NEXGILE_RUNNER_VOLUME_FROM')
+    expect(runnerEnv(config, new FakeRunnerProvider(), ctx({ diskStart: { buildId: 'build', copyRef: 'copy', builderId: 'builder', sizeGiB: 10 } })).NEXGILE_RUNNER_VOLUME_FROM).toBe('build/builder')
     // Kept at the image's defaults (RUN-02 step 4), and no TLS or origin variables from this provider.
     for (const name of ['NEXGILE_RUNNER_ALLOWED_ORIGINS', 'NEXGILE_CONFIG_DIR', 'HOME', 'NEXGILE_WORKSPACE_ROOT', 'NEXGILE_RPC_TLS_CERT', 'NEXGILE_RUNNER_OTLP_ENDPOINT', 'NEXGILE_EGRESS_PRIVATE_ALLOW']) expect(env).not.toHaveProperty(name)
   })
@@ -285,7 +289,7 @@ describe('the egress allow-list (RUN-09 step 3)', () => {
     const logger = { warn: (msg: string, fields?: Record<string, unknown>) => lines.push({ msg, fields }) } as unknown as Logger
     const ws = workspace()
     const c = await runnerEnvContext(fakeTx([{ slug: 'acme', hosts: ['git.acme.example', 7, null, 'npm.acme.example'] }], ['inst-0']), ws, 'inst-1', logger)
-    expect(c).toEqual({ workspace: ws, orgSlug: 'acme', orgEgressHosts: ['git.acme.example', 'npm.acme.example'], workspaceEgressHosts: ['gitlab.acme.example', 'gitlab2.acme.example:8443'], runnerInstanceId: 'inst-1', endedInstanceIds: ['inst-0'] })
+    expect(c).toEqual({ workspace: ws, orgSlug: 'acme', orgEgressHosts: ['git.acme.example', 'npm.acme.example'], workspaceEgressHosts: ['gitlab.acme.example', 'gitlab2.acme.example:8443'], runnerInstanceId: 'inst-1', endedInstanceIds: ['inst-0'], diskStart: null })
     expect(asked).toEqual([`${ws.orgId}/${ws.id}`])
     expect(lines).toHaveLength(1)
     expect(lines[0]?.fields).toMatchObject({ event: 'runner_egress_source_failed', org_id: ws.orgId, workspace_id: ws.id })
@@ -293,5 +297,21 @@ describe('the egress allow-list (RUN-09 step 3)', () => {
     // No settings row (or no egress settings): no organisation hosts.
     expect((await runnerEnvContext(fakeTx([{ slug: 'acme', hosts: null }]), ws, 'inst-1')).orgEgressHosts).toEqual([])
     expect((await runnerEnvContext(fakeTx([]), ws, 'inst-1')).orgSlug).toBe('')
+  })
+
+  test('MCH-3: the volume of a workspace that begins with a build is made of its copy, once, and is not smaller', async () => {
+    const config = loadConfig(BASE)
+    const start = { buildId: 'b1', copyRef: 'nexgile-copy-0123456789abcdef0123', builderId: 'w1', resourceClass: 'large' }
+    const specOf = async (ws: WorkspaceRow, rows: Array<Record<string, string>>) => runnerSpec(config, new FakeRunnerProvider(), ws, { id: 'i1', image: 'x' }, await runnerEnvContext(fakeTx([], [], rows), ws, 'i1'))
+    const large = RESOURCE_CLASSES.large.diskGiB
+    const first = await specOf(workspace({ resourceClass: 'small', volumeRef: null }), [start])
+    expect(first.volume).toEqual({ name: 'data', mountPath: '/data', sizeGiB: large, from: { copyRef: start.copyRef } })
+    expect(first.env.NEXGILE_RUNNER_VOLUME_FROM).toBe('b1/w1')
+    const later = await specOf(workspace({ resourceClass: 'small', volumeRef: 'v1' }), [start])
+    expect(later.volume).toEqual({ name: 'data', mountPath: '/data', sizeGiB: large })
+    expect(later.env.NEXGILE_RUNNER_VOLUME_FROM).toBe('b1/w1')
+    expect((await specOf(workspace({ resourceClass: 'small', volumeRef: null }), [])).volume).toEqual({ name: 'data', mountPath: '/data', sizeGiB: RESOURCE_CLASSES.small.diskGiB })
+    // Never the workspace of an agent
+    expect((await specOf(workspace({ kind: 'specs_agent', volumeRef: null }), [start])).env).not.toHaveProperty('NEXGILE_RUNNER_VOLUME_FROM')
   })
 })

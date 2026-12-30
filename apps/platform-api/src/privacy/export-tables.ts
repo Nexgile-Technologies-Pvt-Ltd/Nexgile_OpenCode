@@ -26,6 +26,7 @@ import { REVIEW_TABLE_FILES } from './export-review-tables.ts'
 import { SPEC_TABLE_FILES } from './export-spec-tables.ts'
 import { STUDIO_TABLE_FILES } from './export-studio-tables.ts'
 import { TEST_TABLE_FILES } from './export-test-tables.ts'
+import { ENVIRONMENT_ORG_COLUMNS, ENVIRONMENT_PERSONAL_COLUMNS } from '../environments/export-columns.ts'
 import { SECURITY_ORG_COLUMNS, SECURITY_PERSONAL_COLUMNS } from '../security/findings/export-columns.ts'
 import type { ExportKind } from './exports.ts'
 
@@ -175,9 +176,9 @@ export const TABLE_FILES: Record<string, TableFile> = {
       order by id limit ${limit}`,
   },
   secrets: {
-    columns: ['id', 'org_id', 'scope', 'workspace_id', 'name', 'kind', 'share_with_workspaces', 'value_hint', 'created_by', 'created_at', 'updated_at', 'last_used_at', 'expires_at'],
+    columns: ['id', 'org_id', 'scope', 'workspace_id', 'name', 'kind', 'share_with_workspaces', 'for_builds', 'value_hint', 'created_by', 'created_at', 'updated_at', 'last_used_at', 'expires_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_secrets')<Row>`
-      select id, org_id, scope, workspace_id, name, kind, share_with_workspaces, value_hint, created_by, created_at, updated_at, last_used_at, expires_at
+      select id, org_id, scope, workspace_id, name, kind, share_with_workspaces, for_builds, value_hint, created_by, created_at, updated_at, last_used_at, expires_at
       from secrets where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
@@ -617,6 +618,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     ...Object.fromEntries(Object.entries(TABLE_FILES).map(([table, f]) => [table, [...f.columns, ...(OPENED_COLUMNS[table] ?? [])]])),
     // SCN-1's part (security/findings/privacy.ts), which leaves out what whoever asked may not open
     ...SECURITY_ORG_COLUMNS,
+    ...ENVIRONMENT_ORG_COLUMNS,
   },
   personal: {
     // profile.json, identities.json, sign-in-sessions.json
@@ -707,6 +709,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     studio_finding_events: ['org_id', 'id', 'finding_id', 'project_id', 'at', 'what', 'details', 'body_encrypted', 'by_user'],
     // security-findings.json (SCN-1, security/findings/privacy.ts): what the person said about findings
     ...SECURITY_PERSONAL_COLUMNS,
+    ...ENVIRONMENT_PERSONAL_COLUMNS,
     // studio-releases.json (STU-8): the releases that the person asked for, approved or refused, published or took back
     studio_releases: ['org_id', 'project_id', 'package', 'version', 'for_tests', 'asked_by', 'asked_at', 'asked_words', 'reviewed_by', 'reviewed_at', 'reviewed_words', 'published_by', 'published_at', 'signed_again_at', 'taken_back_by', 'taken_back_at', 'taken_back_words'],
     // studio-store.json (#1775): what the person put in the app store, and about which of its versions they decided

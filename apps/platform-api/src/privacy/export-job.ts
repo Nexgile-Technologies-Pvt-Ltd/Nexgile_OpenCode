@@ -317,7 +317,7 @@ async function workspacesPart(ctx: ExportPartContext): Promise<void> {
     async (tx) => ({
       workspaces: await tx.named('privacy.export_workspaces')<WorkspaceFacts>`
         select id, name, kind, owner_user_id, spec_project_id, resource_class, idle_stop_minutes, time_zone, desired_state, created_at, last_active_at, own_machine_id
-        from workspaces where org_id = ${tx.orgId} and deleted_at is null
+        from workspaces where org_id = ${tx.orgId} and deleted_at is null and kind <> 'environment_build'
         order by created_at, id`,
       repos: await tx.named('privacy.export_workspace_repos')<{ workspace_id: string; repository_id: string; position: number; full_name: string; provider: string; html_url: string | null }>`
         select wr.workspace_id, wr.repository_id, wr.position, r.full_name, r.provider, r.html_url

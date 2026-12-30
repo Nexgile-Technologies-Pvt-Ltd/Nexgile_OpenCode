@@ -36,12 +36,13 @@ import type { Logger } from '../../observability/logger.ts'
 import type { HttpMetrics } from '../../observability/metrics.ts'
 import type { KeyServices } from '../keys/index.ts'
 import { issueBootstrapCredential } from './credentials.ts'
+import { type ChooseDisk, DISK_START_TRIES, setDiskStart } from './disk-start.ts'
 import { runnerEnvContext, runnerSpec } from './env.ts'
 import { AGENT_NETWORK_REST_MINUTES, idleVerdict, workspaceActivitySource, type IdleVerdict, type WorkspaceActivitySource } from './idle.ts'
 import { imageChoice, readRunnerImageSetting } from './image.ts'
 import { afterCrash, CRASH_WINDOW_MS, nextStep, providerBackoffSeconds, STOP_FORCE_MS } from './lifecycle.ts'
 import type { InOrg, MachineOf, MachineRunners } from './machines.ts'
-import { RunnersAwayError, type RunnerProvider, type RunnerStatus } from './provider.ts'
+import { RunnersAwayError, type RunnerProvider, type RunnerSpec, type RunnerStatus } from './provider.ts'
 import { plainRequest, type Line } from './line/line.ts'
 import type { ReadinessChecks } from './readiness.ts'
 import {
@@ -69,6 +70,7 @@ import {
   type InstanceRow,
   type WorkspaceRow,
 } from './store.ts'
+import { VolumeCopyError } from './volume-copies.ts'
 
 export const RECONCILE_JOB = 'runner.reconcile'
 export const RECONCILE_ALL_JOB = 'runner.reconcile_all'
@@ -150,6 +152,8 @@ export interface ReconcilerOptions {
   line?: () => Pick<Line, 'isOn' | 'ask' | 'freed'>
   /** Called in the transaction that makes a workspace `failed` (PLT-12 tells its owner and the organisation's admins). */
   onFailed?: (tx: OrgTx, ws: WorkspaceRow, reason: WorkspaceFailureReason, at: Date) => Promise<void>
+  /** MCH-3: the build whose disk a new workspace begins with (disk-start.ts). Without it every disk begins empty. */
+  chooseDisk?: ChooseDisk
 }
 
 /** What `idleCheck` did. */
@@ -585,6 +589,7 @@ export class Reconciler {
           await this.move(tx, ws, 'deleting', ws.desiredReason ?? 'api_delete', at)
           return 'again'
         case 'provisioning':
+          await this.chooseDisk(tx, ws)
           await this.move(tx, ws, 'provisioning', ws.desiredReason ?? 'created', at)
           return 'again'
         case 'stopped':
@@ -596,7 +601,10 @@ export class Reconciler {
         case 'starting': {
           // A reserved Cowork workspace starts from stopped with no volume. Its first
           // driveStarting ensures the volume, and needs the same key as provision().
-          if (!ws.volumeRef && !ws.providerRef) await this.o.keys.createWorkspaceKey(ws.orgId, ws.id)
+          if (!ws.volumeRef && !ws.providerRef) {
+            await this.o.keys.createWorkspaceKey(ws.orgId, ws.id)
+            await this.chooseDisk(tx, ws)
+          }
           const image = await this.imageFor(tx, ws)
           await insertInstance(tx, { id: Bun.randomUUIDv7(), workspaceId: ws.id, resourceClass: ws.resourceClass, image, at })
           await this.move(tx, ws, 'starting', ws.desiredReason ?? 'api_start', at, { image })
@@ -622,12 +630,48 @@ export class Reconciler {
     }
   }
 
+  /** The step before a workspace gets its volume: with what its disk begins. A choice that fails costs time later, never the start. */
+  private async chooseDisk(tx: OrgTx, ws: WorkspaceRow): Promise<void> {
+    if (!this.o.chooseDisk || ws.volumeRef) return
+    await tx.named('runners.disk_choice_begin')`savepoint disk_choice`
+    try {
+      const buildId = await this.o.chooseDisk(tx, ws)
+      await setDiskStart(tx, ws.id, buildId)
+      if (buildId) this.o.logger.info('The disk of a new workspace begins as the one of a build', { event: 'workspace_disk_chosen', org_id: ws.orgId, workspace_id: ws.id, build_id: buildId })
+      await tx.named('runners.disk_choice_end')`release savepoint disk_choice`
+    } catch (err) {
+      await tx.named('runners.disk_choice_undo')`rollback to savepoint disk_choice`
+      this.o.logger.warn('The build that a workspace begins with could not be chosen: its disk begins empty', { event: 'workspace_disk_choice_failed', org_id: ws.orgId, workspace_id: ws.id, error_message: redactSecretsInText(err instanceof Error ? err.message : String(err)).slice(0, 300) })
+    }
+  }
+
+  /** The workspace's volume. Null: none could be made of the copy, so the next step makes an empty one. */
+  private async volume(tx: OrgTx, ws: WorkspaceRow, spec: RunnerSpec): Promise<string | null> {
+    const provider = this.of(ws)
+    try {
+      return (await call('ensureVolume', () => provider.ensureVolume(spec))).volumeRef
+    } catch (err) {
+      if (!spec.volume.from || !(err instanceof ProviderCallError)) throw err
+      const isGone = err.cause instanceof VolumeCopyError && err.cause.code === 'copy_missing'
+      if (!isGone && ws.providerErrors + 1 < DISK_START_TRIES) throw err
+      // What the host may have made of the copy meanwhile belongs to the machine of the build: a runner that begins empty would refuse it.
+      if (!isGone && provider.volumeRefOf) await call('deleteVolume', () => provider.deleteVolume(provider.volumeRefOf!(ws.id)))
+      await setDiskStart(tx, ws.id, null)
+      this.o.logger.warn('No volume could be made of the copy of a build: the disk begins empty', {
+        event: 'workspace_disk_start_lost', org_id: ws.orgId, workspace_id: ws.id, copy: spec.volume.from.copyRef, reason: isGone ? 'copy_missing' : 'provider_error',
+        error_message: redactSecretsInText(err.cause instanceof Error ? err.cause.message : String(err.cause)).slice(0, 300),
+      })
+      return null
+    }
+  }
+
   /** provisioning: the volume and the workspace's protector key (PLT-09), then the first runner instance. */
   private async provision(tx: OrgTx, ws: WorkspaceRow, at: Date): Promise<StepResult> {
     const id = Bun.randomUUIDv7()
     const image = await this.imageFor(tx, ws)
     const spec = runnerSpec(this.o.config, this.of(ws), ws, { id, image }, await runnerEnvContext(tx, ws, id, this.o.logger))
-    const { volumeRef } = await call('ensureVolume', () => this.of(ws).ensureVolume(spec))
+    const volumeRef = await this.volume(tx, ws, spec)
+    if (volumeRef === null) return 'again'
     await this.o.keys.createWorkspaceKey(ws.orgId, ws.id)
     await insertInstance(tx, { id, workspaceId: ws.id, resourceClass: ws.resourceClass, image, at })
     await this.move(tx, ws, 'starting', 'provisioned', at, { volumeRef, image })
@@ -671,7 +715,8 @@ export class Reconciler {
           providerRef = (await call('wake', () => this.of(ws).wake(ws.providerRef as string, spec))).providerRef
           started = true
         } else {
-          const { volumeRef } = await call('ensureVolume', () => this.of(ws).ensureVolume(spec))
+          const volumeRef = await this.volume(tx, ws, spec)
+          if (volumeRef === null) return 'again'
           if (volumeRef !== ws.volumeRef) await setRefs(tx, ws.id, { volumeRef })
           providerRef = (await call('create', () => this.of(ws).create(spec))).providerRef
         }
@@ -766,7 +811,8 @@ export class Reconciler {
         kind: VOLUME_DELETE_JOB,
         // Each deletion has a job of its own: a workspace may be restored and deleted again before the first one runs
         payload: { workspace_id: ws.id, deleted_at: at.toISOString() },
-        runAt: new Date(at.getTime() + this.o.config.runners.volumeRetentionDays * 86_400_000),
+        // The disk of a build's machine is copied by then, or worth nothing: nobody asks for it back
+        runAt: new Date(at.getTime() + (ws.kind === 'environment_build' ? 0 : this.o.config.runners.volumeRetentionDays * 86_400_000)),
         dedupeKey: `${VOLUME_DELETE_JOB}:${ws.id}:${at.getTime()}`,
       },
       tx,
@@ -802,7 +848,8 @@ export class Reconciler {
       },
       tx,
     )
-    if (this.o.onFailed) await this.o.onFailed(tx, ws, reason, at)
+    // Whoever looks after environments hears of the build, not of its machine
+    if (this.o.onFailed && ws.kind !== 'environment_build') await this.o.onFailed(tx, ws, reason, at)
     return 'settled'
   }
 }

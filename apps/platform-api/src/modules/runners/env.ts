@@ -8,6 +8,8 @@
  * - `TZ`, `NEXGILE_SOURCE_OAUTH_CALLBACK_URL` (WEB-16), `NEXGILE_MANAGED_SETTINGS_FILE` (WEB-17), `GITHUB_API_URL` and
  *   `GITHUB_WEB_URL` (through the provider's `reachableFromRunner`, RUN-03), `NEXGILE_RUNNER_OTLP_ENDPOINT` (RUN-12,
  *   only when RUNNER_OTLP_ENDPOINT is set, and never on a customer's machine, MCH-9), `NEXGILE_RUNNER_MAX_TURN_MINUTES` (OPS-13, `RUNNER_MAX_TURN_MINUTES`).
+ * - `NEXGILE_RUNNER_VOLUME_FROM` (MCH-3): the build, and the workspace that built it, whose disk this workspace's volume began as a copy of
+ *   (disk-start.ts). The runner takes the disk over only then; at any other volume of another workspace it refuses to start.
  * - `NEXGILE_RUNNER_ENDED_IDS` (#591): the workspace's last runner instances that are known to have ended, so a runner
  *   that replaces a crashed one takes its volume lease at once instead of waiting until it expires (RUN-04).
  * - Egress (RUN-09): `NEXGILE_EGRESS_BROWSE_MODE=allowlist` (the only value until D12), `NEXGILE_EGRESS_ALLOWED_DOMAINS`
@@ -30,11 +32,12 @@
 import { randomBytes } from 'node:crypto'
 import { SOURCE_CALLBACK_PATH } from '@nexgile/platform-client'
 import { newRunnerToken } from './credentials.ts'
+import { type DiskStart, diskStartOf, volumeOf } from './disk-start.ts'
 import type { OrgTx } from '@nexgile/db'
 import type { PlatformConfig } from '../../config.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
-import { runnerLabels, volumeSpec, type RunnerProvider, type RunnerSpec } from './provider.ts'
+import { runnerLabels, type RunnerProvider, type RunnerSpec } from './provider.ts'
 import { endedInstances, type WorkspaceRow } from './store.ts'
 
 /**
@@ -119,6 +122,8 @@ export interface RunnerEnvContext {
   runnerInstanceId: string
   /** Earlier instances of the workspace whose process ended (`endedInstances`). */
   endedInstanceIds?: readonly string[]
+  /** MCH-3: the build that the workspace's disk began with. */
+  diskStart?: DiskStart | null
 }
 
 /** The allow-list of one runner: starting list, organisation, kind and workspace hosts, de-duplicated in that order. */
@@ -172,6 +177,7 @@ export function runnerEnv(config: PlatformConfig, provider: RunnerProvider, ctx:
     NEXGILE_RUNNER_MAX_TURN_MINUTES: String(config.runners.maxTurnMinutes),
   }
   if (ctx.endedInstanceIds?.length) env.NEXGILE_RUNNER_ENDED_IDS = ctx.endedInstanceIds.join(',')
+  if (ctx.diskStart) env.NEXGILE_RUNNER_VOLUME_FROM = `${ctx.diskStart.buildId}/${ctx.diskStart.builderId}`
   if (config.runners.otlpEndpoint && (provider.sendsTelemetry ?? true)) env.NEXGILE_RUNNER_OTLP_ENDPOINT = config.runners.otlpEndpoint
   if (ctx.workspace.kind === 'specs_agent') Object.assign(env, specsWebEnv())
   if (config.env === 'staging' && provider.name !== 'own-machines' && config.runners.egressPrivateAllow.length > 0 && mayReachPrivateTestHosts(ctx.orgSlug)) {
@@ -214,6 +220,7 @@ export async function runnerEnvContext(tx: OrgTx, ws: WorkspaceRow, runnerInstan
     workspaceEgressHosts,
     runnerInstanceId,
     endedInstanceIds: await endedInstances(tx, ws.id),
+    diskStart: await diskStartOf(tx, ws),
   }
 }
 
@@ -225,7 +232,7 @@ export function runnerSpec(config: PlatformConfig, provider: RunnerProvider, ws:
     runnerInstanceId: instance.id,
     image: instance.image,
     resourceClass: ws.resourceClass,
-    volume: volumeSpec(ws.resourceClass),
+    volume: volumeOf(ws, ctx.diskStart ?? null),
     env: runnerEnv(config, provider, { ...ctx, runnerInstanceId: instance.id }),
     bootstrapToken: newBootstrapToken(),
     security: provider.runnerSecurity ?? { profile: 'none' },
