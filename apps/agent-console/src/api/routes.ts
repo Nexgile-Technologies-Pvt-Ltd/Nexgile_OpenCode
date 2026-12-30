@@ -11908,6 +11908,161 @@ export interface ApiRoutes {
       state: "refused" | "withdrawn"
     }
   }
+  /** The parts that an administrator turns on and off in this area: whether each one is on, who says so, what it needs and whether that is there. */
+  'new_parts.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      timeZone: string
+      parts: Array<{
+        name: "a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web"
+        state: "on" | "off" | "waits"
+        from: "file" | "page" | "nobody"
+        fixed: "in_file" | "locked" | null
+        lacks: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
+        needs: Array<{
+          kind: "model" | "box" | "browser_box" | "computer_box" | "studio" | "mail" | "office"
+          must: boolean
+          roles: Array<string>
+          isThere: boolean
+          why: string | null
+        }>
+        change: {
+          number: number
+          part: string
+          on: boolean | null
+          by: {
+            id: string
+            name: string | null
+          }
+          approvedBy: {
+            id: string
+            name: string | null
+          } | null
+          at: string
+          reason: string
+        } | null
+      }>
+      waiting: Array<{
+        id: string
+        part: string
+        on: boolean | null
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+        reason: string
+        digest: string
+      }>
+    }
+  }
+  /** Turns parts on or off: all of them, or none. It holds in every running copy of the Runtime within five seconds, without a restart, and turning off deletes nothing. A part goes on only together with the parts under it, and when what it cannot work without is there. `replaces` is the number of the newest change of each part, so that nobody writes over a change that they have not seen. When work stands still with it, the answer is `to_confirm` and says what, and the same request with `knows` does it all the same. Where another administrator has to agree, the answer is `waits`. */
+  'new_parts.turn': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      parts: Array<{
+        part: "a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web"
+        on: boolean
+        replaces: number | null
+      }>
+      reason: string
+      knows?: Array<string>
+    }
+    answer: {
+      parts: Array<{
+        part: string
+        state: "changed" | "waits" | "unchanged"
+        number: number | null
+        proposal: string | null
+      }>
+    }
+  }
+  /** When parts were turned on and off, by whom and why, the newest first. None is ever deleted. */
+  'new_parts.changes': {
+    params: {
+      area: string
+    }
+    query: {
+      part?: "a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web"
+      before?: number
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      changes: Array<{
+        number: number
+        part: string
+        on: boolean | null
+        by: {
+          id: string
+          name: string | null
+        }
+        approvedBy: {
+          id: string
+          name: string | null
+        } | null
+        at: string
+        reason: string
+      }>
+      next: number | null
+    }
+  }
+  /** What stands still when this part goes off now, such as open conversations or schedules. Nothing of it is deleted, and it goes on when the part is on again. */
+  'new_parts.stops': {
+    params: {
+      area: string
+      part: "a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web"
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      stops: Array<{
+        what: string
+        count: number
+        names: Array<string>
+        code: string
+      }>
+    }
+  }
+  /** Agrees to what another administrator wants to turn on or off. From then on it holds. Nobody agrees to their own. When work stands still with it, the answer is `to_confirm` and says what, and the same request with `knows` does it all the same. */
+  'new_parts.approve': {
+    params: {
+      area: string
+      proposal: string
+    }
+    query: undefined
+    body: {
+      digest: string
+      knows?: Array<string>
+    }
+    answer: {
+      part: string
+      state: "changed" | "waits" | "unchanged"
+      number: number | null
+      proposal: string | null
+    }
+  }
+  /** Refuses what another administrator wants to turn, or takes your own back. Nothing changes. */
+  'new_parts.refuse': {
+    params: {
+      area: string
+      proposal: string
+    }
+    query: undefined
+    body: {
+      reason: string
+    }
+    answer: {
+      state: "refused" | "withdrawn"
+    }
+  }
   /** The models of the area by their roles, in the order in which they step in: when each one does, how its last test ended, whether it answers now, and for which agents it does not work. Never a key. */
   'models.list': {
     params: {
@@ -21016,6 +21171,12 @@ settings.back POST ~/settings/{name}/back administrator
 settings.proposals GET ~/settings/proposals administrator,auditor
 settings.approve POST ~/settings/proposals/{proposal}/approve administrator
 settings.refuse POST ~/settings/proposals/{proposal}/refuse administrator
+new_parts.list GET ~/new-parts administrator,auditor
+new_parts.turn POST ~/new-parts administrator
+new_parts.changes GET ~/new-parts/changes administrator,auditor
+new_parts.stops GET ~/new-parts/{part}/stops administrator,auditor
+new_parts.approve POST ~/new-parts/waiting/{proposal}/approve administrator
+new_parts.refuse POST ~/new-parts/waiting/{proposal}/refuse administrator
 models.list GET ~/models builder,operator,auditor,administrator
 models.places_to_try GET ~/models/try builder,operator,auditor,administrator
 models.catalogue GET ~/models/catalogue builder,operator,auditor,administrator

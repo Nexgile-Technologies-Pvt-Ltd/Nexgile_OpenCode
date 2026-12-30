@@ -25,6 +25,8 @@ import type { DocumentSystemsOfAreas } from './document-systems.ts'
 import { hasFeature } from './features.ts'
 import type { Log } from './log.ts'
 import type { LabelsOfAgents } from './model-labels.ts'
+import type { PartsInProgram } from './area-settings-part.ts'
+import { onParts } from './new-parts/where-on.ts'
 import type { Part } from './parts.ts'
 import type { SearchInProgram } from './search-part.ts'
 import type { Settings } from './settings.ts'
@@ -32,6 +34,7 @@ import type { Settings } from './settings.ts'
 interface Base {
   settings: Settings
   areaSettings: AreaSettingsNow
+  newParts: Pick<PartsInProgram, 'rests'>
   store: Store
   files: Files & { office: OpensOldFiles | null; pages: Pick<ReadPages, 'read' | 'kept'> }
   search: Pick<SearchInProgram, 'search' | 'ring' | 'models' | 'forModel'>
@@ -66,8 +69,7 @@ export interface KnowledgeInProgram {
   ownIndexes: OwnIndexWriter
   /** Null: the area has it switched off. */
   connectorOf(areaId: string): ToolConnector | null
-  /** Null: no area has it switched on, and then nothing works in the background. */
-  part: Part | null
+  part: Part
 }
 
 /** Where a person reads a document of a base in a version, below the address of the Runtime. */
@@ -75,9 +77,9 @@ export const documentPath = ({ areaId, base, name, version }: { areaId: string; 
   // what stands in an index of the company has no version here
   `/areas/${encodeURIComponent(areaId)}/knowledge-bases/${encodeURIComponent(base)}/document?name=${encodeURIComponent(name)}${version === 0 ? '' : `&version=${version}`}`
 
-export function createKnowledge({ settings, areaSettings, store, files, search, indexes, systems, models, labelsOf, releases, stops, network, signInOf, clock, log }: Base): KnowledgeInProgram {
+export function createKnowledge({ settings, areaSettings, newParts, store, files, search, indexes, systems, models, labelsOf, releases, stops, network, signInOf, clock, log }: Base): KnowledgeInProgram {
   const isOn = (area: string): boolean => hasFeature(settings, area, 'knowledge')
-  const areas = settings.areas.map(({ id }) => id).filter(isOn)
+  const areas = (): string[] => settings.areas.map(({ id }) => id).filter(isOn)
   const { origin, path } = settings.address
   const roleOf = (area: string): string | null => [DRAFT_ROLE, 'main'].find((role) => Object.hasOwn(areaSettings.of(area, 'models'), role)) ?? null
   const drafts = new Drafts({
@@ -86,7 +88,8 @@ export function createKnowledge({ settings, areaSettings, store, files, search, 
   })
   const modelOf = (area: string): string | null => search.models.of(area)?.model.name ?? null
   const own = search.search
-  const isStopped = async (areaId: string): Promise<boolean> => (await stops.covering({ areaId })) !== null
+  /** Also when the part goes off in the middle of a long reading: it goes on from there when the part is on again. */
+  const isStopped = async (areaId: string): Promise<boolean> => !isOn(areaId) || (await stops.covering({ areaId })) !== null
   const rights = new SourceRights({ store, clock, systems, log })
   const there = new FreshRights({ store, log, isStopped }, rights)
   const here: Pick<DocumentSearch, 'ask'> = {
@@ -102,20 +105,23 @@ export function createKnowledge({ settings, areaSettings, store, files, search, 
   const factQuestions = new FactQuestions({ store, clock, drafts, there, onAsked })
   const connector = createKnowledgeConnector({ store, clock, search: asks, outside: indexes, there, drafts, factsOf: (area) => (hasFacts(area) ? factQuestions : null), addressOf: (place) => `${origin}${path}${documentPath(place)}` })
   const wakeSorting = (area: string) => search.models.sorting(area)?.warm?.()
-  const keeper = new BaseKeeper({ store, clock, files, log, reader: createDocumentReader({ office: files.office }), areas: () => areas, isStopped, onRead: () => (search.ring(), factKeeper.ring()), modelOf, readsEveryKind: (area) => hasFeature(settings, area, 'files'), pictures: files.pages })
+  const keeper = new BaseKeeper({ store, clock, files, log, reader: createDocumentReader({ office: files.office }), areas, isStopped, onRead: () => (search.ring(), factKeeper.ring()), modelOf, readsEveryKind: (area) => hasFeature(settings, area, 'files'), pictures: files.pages })
   const bases = new KnowledgeBases({ store, clock, files, usersOf: async (areaId) => usersIn(await releases.inUse(areaId)), indexOf: indexes.whereIs, outside: indexes, there, ring: () => keeper.ring() })
   const searching = new BaseSearching({ store, clock, search: asks, outside: indexes, there, drafts, modelsOf: (area) => ({ meaning: modelOf(area), sorts: search.models.sorting(area) !== null, drafts: roleOf(area) !== null }), ring: () => keeper.ring(), wakeSorting })
-  const measurer = new Measurer({ store, clock, log, search: asks, drafts, areas: () => areas, isStopped, modelOf, wakeSorting })
+  const measurer = new Measurer({ store, clock, log, search: asks, drafts, areas, isStopped, modelOf, wakeSorting })
   const ring = () => measurer.ring()
   const hostsOf = new Map(settings.areas.map(({ id, connectionHosts }) => [id, [...hostsInside(settings), ...connectionHosts]]))
   const insideOf = (area: string) => ({ insideHosts: hostsOf.get(area) ?? [], isOverProxy: network.isOverProxy })
   const onChange = () => keeper.ring()
-  const reader = new SourceKeeper({ store, clock, files, log, fetch: network.fetch, areas: () => areas, isStopped, insideOf, signInOf, onChange, documents: { systems, rights, sealer: createSealer(settings.encryptionKeys) } })
-  const ownIndexes = new OwnIndexWriter({ store, clock, log, places: indexes.places, areas: () => areas, isStopped, isHeld: indexes.isHeld, mayLeave: indexes.mayLeave })
+  const reader = new SourceKeeper({ store, clock, files, log, fetch: network.fetch, areas, isStopped, insideOf, signInOf, onChange, documents: { systems, rights, sealer: createSealer(settings.encryptionKeys) } })
+  /** Where the part or the page of its connection rests, an index over there stays as it is: nobody has said that it shall go. */
+  const keepsIndexes = (area: string): boolean => !newParts.rests(area, 'outside_index') && !newParts.rests(area, 'settings')
+  const ownIndexes = new OwnIndexWriter({ store, clock, log, places: indexes.places, areas: () => areas().filter(keepsIndexes), isStopped, isHeld: indexes.isHeld, mayLeave: indexes.mayLeave })
   indexes.onOwnProblem = (areaId, base) => ownIndexes.notAnswering(areaId, base)
-  const factKeeper = new FactKeeper({ store, clock, drafts, areas: () => areas.filter(hasFacts), isStopped, log })
+  const factKeeper = new FactKeeper({ store, clock, drafts, areas: () => areas().filter(hasFacts), isStopped: async (areaId) => !hasFacts(areaId) || (await isStopped(areaId)), log })
   const over = new AbortController()
   let working: Promise<unknown> = Promise.resolve()
+  let forget = (): void => {}
   return {
     bases,
     ownIndexes,
@@ -125,12 +131,22 @@ export function createKnowledge({ settings, areaSettings, store, files, search, 
     facts: new KnowledgeFacts({ store, clock, drafts, there, outside: indexes, hasModel: (area) => roleOf(area) !== null, ring: () => factKeeper.ring(), onAsked }),
     sources: new KnowledgeSources({ store, clock, outside: indexes, insideOf, signInOf, documents: { systems, rights: there }, ring: () => reader.ring(), onChange }),
     connectorOf: (areaId) => (isOn(areaId) ? connector : null),
-    part: areas.length === 0 ? null : {
+    part: {
       name: 'knowledge',
       async start() {
-        working = Promise.all([keeper.run(over.signal), measurer.run(over.signal), reader.run(over.signal), ownIndexes.run(over.signal), factKeeper.run(over.signal)])
+        let isAtWork = false
+        // until an area has knowledge bases, nothing works in the background
+        const begin = (): void => {
+          if (areas().length === 0) return
+          if (isAtWork) for (const one of [keeper, measurer, reader, ownIndexes, factKeeper]) one.ring()
+          else working = Promise.all([keeper, measurer, reader, ownIndexes, factKeeper].map((one) => one.run(over.signal)))
+          isAtWork = true
+        }
+        begin()
+        forget = onParts(areaSettings, begin)
       },
       async stop() {
+        forget()
         over.abort()
         await working
       },

@@ -349,7 +349,7 @@ export const runRoutes = [
         const [run] = await runtime.store.inArea(area, (tx) => listRuns(tx, { ids: [id], limit: 1, ...runsOf(caller, area) }), 'runs.events')
         if (!run) throw noSuchRun()
         if (isOver(run.state) && (await runtime.record.page({ areaId: area, runId: id, after: from, limit: 1, size: EVENTS_PAGE })).events.length === 0) return new Response(null, { status: 204 })
-        const stream = await runtime.streams.answer(request, caller, (out) => followRun(runtime, { area, run: id, after: from }, caller, out))
+        const stream = await runtime.streams.answer(request, caller, (out) => followRun(runtime, { area, run: id, after: from }, caller, out), { isOn: () => hasFeature(runtime.settings, area, 'programs') })
         if (!stream) throw noSuchRun()
         return stream
       }

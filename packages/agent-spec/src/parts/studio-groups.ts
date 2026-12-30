@@ -1,0 +1,133 @@
+/** The groups of new parts of Studio, in the words of a customer. What the fields mean stands in `index.ts`. */
+import type { NewPartsGroup } from '../new-parts/index.ts'
+import type { StudioGroup } from './index.ts'
+
+const A_RUNTIME = 'A Runtime that is connected with Studio'
+
+export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
+  cht: {
+    title: 'Talk with an agent',
+    does: 'Write to an agent of a draft before it is released, with two models side by side, and say in the project who may talk with it.',
+    needs: A_RUNTIME, parts: ['chat'],
+    tried: { with: 'account', on: '2026-12-28', how: 'With 20 whole conversations with real models of a vendor.' },
+    guide: 'try-a-draft',
+  },
+  chn: {
+    title: 'Teams, Slack and Telegram',
+    does: 'Agents answer where your people write already. Studio prepares the app of each chat program, and an administrator of the Runtime connects it.',
+    needs: A_RUNTIME, parts: ['channels', 'chat'],
+    leaves: 'What people and agents write there goes through Microsoft, Slack or Telegram.',
+    tried: { with: 'made_up', on: '2026-12-29', how: 'With made-up copies of Teams, Slack and Telegram that refuse what their documents refuse. Not with a real one yet.' },
+    guide: 'channels',
+  },
+  kbs: {
+    title: 'Knowledge bases',
+    does: 'Agents search in collections of documents that a department keeps up to date by itself, and every answer names its place.',
+    needs: A_RUNTIME, parts: ['knowledge', 'knowledge_facts', 'outside_index'],
+    tried: { with: 'made_up', on: '2026-12-29', how: 'The search with a real model on our own machine. Document systems with made-up services, not with a real account yet.' },
+    guide: 'knowledge-bases',
+  },
+  dat: {
+    title: 'Ask databases',
+    does: 'People ask your databases in plain words. You say what the columns mean and who sees which rows, and a program checks every query.',
+    needs: A_RUNTIME, parts: ['questions', 'connections'],
+    leaves: 'The names of tables and columns come from the Runtime to Studio, where an administrator of the Runtime allows it. No row does.',
+    tried: { with: 'account', on: '2026-12-29', how: 'With 60 questions to two models of a vendor over a real account, and with six real databases in containers. The warehouses in the cloud were made up.' },
+    guide: 'questions',
+  },
+  cnx: {
+    title: 'Connect systems',
+    does: 'A catalogue of business systems that are ready to use, MCP servers, and services taken in from a file, an address or a pasted command.',
+    needs: A_RUNTIME, parts: ['connections', 'mcp', 'web', 'settings'],
+    leaves: 'The names of fields come from the Runtime to Studio, where an administrator of the Runtime allows it. No key and no record does.',
+    tried: { with: 'made_up', on: '2026-12-29', how: 'With made-up services that refuse what the documents of the vendors refuse. Not with a real account yet.' },
+    guide: 'ready-connections',
+  },
+  fil: {
+    title: 'Files in and out',
+    does: 'Agents read scans, photos, tables and emails, and write Word, PDF, Excel and PowerPoint files from your templates.',
+    needs: A_RUNTIME, parts: ['files'],
+    tried: { with: 'program', on: '2026-12-29', how: 'With real files and a real SFTP server. Drives in the cloud were made up.' },
+    guide: 'files',
+  },
+  mdl: {
+    title: 'More models',
+    does: 'Choose between the models of more makers by price and by your own tests, and say which one steps in when another is away.',
+    needs: A_RUNTIME, parts: ['models'],
+    tried: { with: 'made_up', on: '2026-12-29', how: 'With made-up vendors that fail in each way that the real ones document. Not with two real accounts yet.' },
+    guide: 'models',
+  },
+  saf: {
+    title: 'Rules for contents',
+    does: 'Rules for every text of every agent, written in one place, approved by a second person and sent to all your Runtimes, with ready sets for laws.',
+    needs: A_RUNTIME, parts: ['organization_rules', 'answer_sources'],
+    tried: { with: 'program', on: '2026-12-29', how: 'With the real Studio and two real Runtimes on one machine. The checks of cloud vendors were made up.' },
+    guide: 'content-rules',
+  },
+  qua: {
+    title: 'Judges and simulated users',
+    does: 'Marks for what agents write, before a release and in real work, simulated users that talk with an agent, and proposals for what to improve.',
+    needs: A_RUNTIME, parts: ['quality'],
+    leaves: 'A test out of a real case comes to Studio only where an administrator of the Runtime allows it, without the names of people.',
+    tried: { with: 'account', on: '2026-12-29', how: 'The judges, the simulated users and the proposals with two models of a vendor, over a real account.' },
+    guide: 'judges',
+  },
+  obs: {
+    title: 'All Runtimes on one page',
+    does: 'What all your agents do and cost, who answers for each one, and an email on Monday for whoever wants it.',
+    needs: A_RUNTIME, parts: ['runs', 'usage', 'alerts'],
+    leaves: 'Numbers and names of agents come from the Runtimes to Studio. No text of a case does.',
+    tried: { with: 'program', on: '2026-12-29', how: 'With the real Studio and real Runtimes on one machine.' },
+    guide: 'all-runtimes',
+  },
+  org: {
+    title: 'Large organisations',
+    does: 'Units with their own people and budget, projects that only some people see, groups, and locks for what nobody should change.',
+    parts: ['budgets'],
+    tried: { with: 'program', on: '2026-12-29', how: 'It asks nobody outside. It was tried with the real Studio and its database.' },
+    guide: 'units',
+  },
+  opn: {
+    title: 'Open for programs',
+    does: 'Tokens with exact rights for your build server and your scripts, and agents that work with agents of other makers.',
+    parts: ['a2a', 'programs'],
+    tried: { with: 'program', on: '2026-12-29', how: 'With programs in four languages, and with agents that were made with the kits of the protocol. No agent of another company was asked yet.' },
+    guide: 'studio-for-programs',
+  },
+  flw: {
+    title: 'More for workflows',
+    does: 'Steps that rank, plan and reshape data, all kinds of decision tables with a library, workflows that use another project, and a project as a file.',
+    parts: ['flows', 'schedules', 'event_addresses'],
+    tried: { with: 'program', on: '2026-12-29', how: 'With the real Studio and the real Runtime. Emails went to a made-up mail server.' },
+    guide: 'reshape-data',
+  },
+  sbx: {
+    title: 'Code and computers',
+    does: 'Agents calculate with code and work in a browser of their own, in a closed place that people watch and stop.',
+    needs: 'A Runtime that is connected with Studio, with the service of the sealed boxes', parts: ['sealed_box', 'computers'],
+    tried: { with: 'account', on: '2026-12-29', how: 'With a real model of a vendor and real boxes, on made-up sites of ours.' },
+    guide: 'sealed-box',
+  },
+  lib: {
+    title: 'Library',
+    does: 'Find every agent with its owner, share skills and texts between projects, and begin with ready projects of your industry.',
+    parts: ['tours', 'signs'],
+    tried: { with: 'program', on: '2026-12-29', how: 'With the real Studio and the real Runtime. The ready projects work with made-up business systems.' },
+    guide: 'agents-list',
+  },
+  mem: {
+    title: 'Memory',
+    does: 'Say what an agent may remember from one case to the next, and what a workflow keeps for its next run.',
+    needs: A_RUNTIME, parts: ['memory'],
+    tried: { with: 'program', on: '2026-12-28', how: 'With the real Studio, the real Runtime and its database.' },
+    guide: 'memory',
+  },
+  hst: {
+    title: 'Trial Runtime',
+    does: 'Try a release at once on a Runtime that we run for you for a few days, with made-up business systems.',
+    needs: 'A place where trials run, which we set up',
+    leaves: 'The release and what you type in the trial are at the provider of the place until the trial ends. Do not enter real data.',
+    tried: { with: 'program', on: '2026-12-29', how: 'With the real program and its image on one computer. No trial has run at a provider yet.' },
+    guide: 'trial-runtime',
+  },
+}

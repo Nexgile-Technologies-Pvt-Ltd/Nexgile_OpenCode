@@ -14,6 +14,7 @@ import type { Store } from '@nexgile/agent-runtime/store'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
 import { errorWords, type Log } from './log.ts'
+import { workWhereOn } from './new-parts/where-on.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
 
@@ -42,20 +43,18 @@ export interface QualityBase {
 }
 
 export function createQuality({ settings, areaSettings, store, record, releases, stops, content, models, files, programId, clock, log }: QualityBase, { everyMs, leaseMs }: QualityTimes = { everyMs: 30_000 }): { quality: QualityDesk; part: Part } {
-  const on = settings.areas.map(({ id }) => id).filter((id) => hasFeature(settings, id, 'quality'))
+  const isOn = (area: string): boolean => hasFeature(settings, area, 'quality')
   const keys = settings.encryptionKeys
   const quality = new QualityDesk({
     store, keys, record, releases, stops, content, models, clock, program: programId, ...(leaseMs !== undefined && { leaseMs }),
     files: new StoredCaseFiles({ store, keys, pictures: files, reader: createDocumentReader({ office: files.office }) }),
     chats: new StoredChatTurns({ store, keys, clock }),
-    qualityOf: (area) => (on.includes(area) ? areaSettings.of(area, 'quality') : null),
+    qualityOf: (area) => (isOn(area) ? areaSettings.of(area, 'quality') : null),
     modelOf: (area, role) => areaSettings.of(area, 'models')[role]?.model ?? null,
     onError: (error, { areaId, runId, agent }) => log.warn('quality_not_judged', { area: areaId, run: runId, agent, ...errorWords(error) }),
   })
 
-  const stopped = new AbortController()
-  const { signal } = stopped
-  const run = async (area: string): Promise<void> => {
+  const run = async (area: string, signal: AbortSignal): Promise<void> => {
     while (!signal.aborted) {
       try {
         const { sampled, warned } = await quality.round(area)
@@ -73,18 +72,6 @@ export function createQuality({ settings, areaSettings, store, record, releases,
       await pause(clock, everyMs, signal).catch(() => {})
     }
   }
-  let loops: Promise<unknown> = Promise.resolve()
-  return {
-    quality,
-    part: {
-      name: 'quality',
-      start: async () => {
-        loops = Promise.all(on.map(run))
-      },
-      stop: async () => {
-        stopped.abort(new Error('This program ends.'))
-        await loops
-      },
-    },
-  }
+  const work = workWhereOn({ areas: settings.areas, isOn, areaSettings, work: run })
+  return { quality, part: { name: 'quality', start: async () => work.start(), stop: () => work.stop() } }
 }

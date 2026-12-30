@@ -3,7 +3,7 @@ import type { Json } from '../../contracts/index.ts'
 import type { RuntimeKeys } from '../../record/case-keys.ts'
 import type { Store } from '../../store/index.ts'
 import { ManualClock } from '../../testing/index.ts'
-import { keyedKind, LiveSettings, oneKind, type SettingApplied, type SettingReading, SettingsDesk } from '../index.ts'
+import { keyedKind, LiveSettings, type LiveSettingsOptions, oneKind, type SettingApplied, type SettingReading, SettingsDesk } from '../index.ts'
 
 export const keysOf = (...names: string[]): RuntimeKeys => ({ current: names[0]!, keys: new Map(names.map((name, at) => [name, new Uint8Array(32).fill(name.length + at + 1)])) })
 
@@ -91,7 +91,7 @@ export const kindsOf = (files: Record<string, Files>, doors: DoorSeen[] = [], ar
   }),
 })
 
-export function programOn(store: Pick<Store, 'inArea' | 'asAdministrator'>, files: Record<string, Files> = {}, { keys = keysOf('test'), clock = new ManualClock('2027-01-28T09:00:00Z') } = {}) {
+export function programOn(store: Pick<Store, 'inArea' | 'asAdministrator'>, files: Record<string, Files> = {}, { keys = keysOf('test'), clock = new ManualClock('2027-01-28T09:00:00Z'), first }: { keys?: RuntimeKeys; clock?: ManualClock; first?: LiveSettingsOptions<ReturnType<typeof kindsOf>>['first'] } = {}) {
   const lines: Array<{ event: string } & Record<string, unknown>> = []
   const has = (area: string, list: 'locked' | 'twoPeople', name: string) => [name, name.split('.')[0]!].some((one) => files[area]?.[list]?.includes(one))
   const doors: DoorSeen[] = []
@@ -99,7 +99,7 @@ export function programOn(store: Pick<Store, 'inArea' | 'asAdministrator'>, file
   const kinds = kindsOf(files, doors, around)
   const isLocked = (area: string, name: string) => has(area, 'locked', name)
   const say = (event: string, details: object) => void lines.push({ event, ...details })
-  const live = new LiveSettings({ store, keys, clock, kinds, isOn: (area) => files[area]?.isOn ?? true, isLocked, log: { info: say, warn: say } })
+  const live = new LiveSettings({ store, keys, clock, kinds, isOn: (area) => files[area]?.isOn ?? true, isLocked, ...(first && { first }), log: { info: say, warn: say } })
   const desk = new SettingsDesk({ store, keys, clock, kinds, live, isLocked, isOnlyInFile: (name) => name === 'roles', needsTwo: (area, name) => has(area, 'twoPeople', name) })
   return { live, desk, lines, clock, keys, doors, around }
 }

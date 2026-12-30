@@ -24,10 +24,15 @@ export interface ChannelRow {
 /** The channels as the settings name them. One that they do not name any more stays with who is who, and is not listed. */
 export async function setChannels(tx: AreaTx, kinds: readonly string[], at: Date): Promise<void> {
   const sql = sqlOf(tx)
-  await sql`
+  await addChannels(tx, kinds, at)
+  await sql`update channels set gone_at = ${at}, agreed_by = null, agreed_at = null where area_id = ${tx.area} and gone_at is null and kind not in (select jsonb_array_elements_text(${JSON.stringify(kinds)}::text::jsonb))`
+}
+
+/** Those that an area has got while the program works. The others stay as they are: another copy may know more of them by now. */
+export async function addChannels(tx: AreaTx, kinds: readonly string[], at: Date): Promise<void> {
+  await sqlOf(tx)`
     insert into channels (area_id, kind, state_at) select ${tx.area}, kind, ${at} from jsonb_array_elements_text(${JSON.stringify(kinds)}::text::jsonb) kind
     on conflict (area_id, kind) do update set gone_at = null where channels.gone_at is not null`
-  await sql`update channels set gone_at = ${at}, agreed_by = null, agreed_at = null where area_id = ${tx.area} and gone_at is null and kind not in (select jsonb_array_elements_text(${JSON.stringify(kinds)}::text::jsonb))`
 }
 
 /** The same for one of them, that somebody has set up with another bot or taken away. What was known of the bot of before is asked anew. */

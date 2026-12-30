@@ -628,3 +628,81 @@ describe('names that a page adds beside those of the file', () => {
     expect((await start()).live.of('finance', 'doors')).toEqual({ front: 'garden' })
   })
 })
+
+describe('several changes that stand on each other', () => {
+  const together = (program: Program, changes: Array<[name: string, value: Json, replaces?: number | null]>, by = 'ada') =>
+    program.desk.changeTogether('finance', changes.map(([name, value, replaces = null]) => ({ name, value, replaces })), { by, reason: 'why not' })
+  const rows = () => t.store.inArea('finance', (tx) => listSettingChanges(tx, {}))
+
+  test('all of them are made, each looked at with the others beside it, and each has its line in the record', async () => {
+    const [program, other] = [await start({ finance: { rule: 2 } }), await start({ finance: { rule: 2 } })]
+    // alone it cannot be, with the wall it can
+    expect(codeOf(await change(program, 'colours.door', 'red'))).toBe('not_usable')
+    const before = (await events()).length
+    expect(await together(program, [['colours.door', 'red'], ['colours.wall', 'blue']])).toEqual([{ name: 'colours.door', answer: { kind: 'changed', number: 1 } }, { name: 'colours.wall', answer: { kind: 'changed', number: 2 } }])
+    expect(program.live.of('finance', 'colours')).toEqual({ door: 'red', wall: 'blue' })
+    await other.live.look()
+    expect(other.live.of('finance', 'colours')).toEqual({ door: 'red', wall: 'blue' })
+    expect((await events()).slice(0, (await events()).length - before).map(({ type, details }) => [type, details.name])).toEqual([['setting.changed', 'colours.wall'], ['setting.changed', 'colours.door']])
+  })
+
+  test('one of them cannot be: none is made, and the answer names it', async () => {
+    const program = await start()
+    const before = (await events()).length
+    expect(await together(program, [['colours.door', 'red'], ['colours.wall', 'red']])).toEqual([{ name: 'colours.door', answer: expect.objectContaining({ kind: 'refused', code: 'not_usable' }) }])
+    expect(await together(program, [['colours.door', 'red'], ['colours.wall', 'gone']])).toEqual([{ name: 'colours.wall', answer: expect.objectContaining({ kind: 'refused', code: 'not_usable' }) }])
+    await change(program, 'colours.wall', 'blue', null, 'bo')
+    // somebody was faster with the second one, after the first was written
+    const [first, ...more] = await together(program, [['colours.door', 'red'], ['colours.wall', 'green']])
+    expect([first!.name, codeOf(first!.answer), more]).toEqual(['colours.wall', 'behind', []])
+    expect([(await rows()).map(({ name }) => name), (await events()).length - before, program.live.of('finance', 'colours')]).toEqual([['colours.wall'], 1, { wall: 'blue' }])
+  })
+
+  test('what holds already holds up no other one, and the same again is one change', async () => {
+    const program = await start()
+    await change(program, 'colours.wall', 'blue')
+    const both: Array<[string, Json, (number | null)?]> = [['colours.wall', 'blue', 1], ['colours.door', 'red']]
+    const answers = await together(program, both, 'bo')
+    expect(answers.map(({ answer }) => codeOf(answer))).toEqual(['unchanged', 'changed'])
+    await Promise.all(Array.from({ length: 5 }, () => together(program, both, 'bo')))
+    expect((await rows()).map(({ number, name }) => [number, name])).toEqual([[2, 'colours.door'], [1, 'colours.wall']])
+  })
+
+  test('where one of them needs a second person, that one waits and the other is made', async () => {
+    const program = await start({ finance: { twoPeople: ['colours.wall'] } })
+    const answers = await together(program, [['colours.wall', 'blue'], ['colours.door', 'red']])
+    expect(answers.map(({ answer }) => codeOf(answer))).toEqual(['waits', 'changed'])
+    expect(program.live.of('finance', 'colours')).toEqual({ door: 'red' })
+  })
+})
+
+test('a kind that says what else an area has is heard before all others, also when the switch of the settings is off, and whoever listens hears what holds again', async () => {
+  const files: Record<string, Files> = { finance: { hasNoDoors: true, isOn: false } }
+  const heard: Array<[value: unknown, changed: string[]]> = []
+  const first = {
+    id: 'colours',
+    take(areaId: string, value: unknown, changed: ReadonlySet<string>) {
+      if (areaId !== 'finance') return
+      heard.push([value, [...changed].toSorted()])
+      const colours = value as Record<string, string>
+      files.finance!.hasNoDoors = colours.front === undefined
+      files.finance!.isOn = colours.switch !== undefined
+    },
+  }
+  const program = await start(files, { first })
+  const names: string[][] = []
+  program.live.onChange((told) => void names.push([...told.names].toSorted()))
+  await write(program, 'doors.garden', 'left')
+  await write(program, 'colours.front', 'red')
+  await program.live.look()
+  // the switch is off: this kind holds all the same, and the others do not
+  expect([heard.at(-1), program.live.of('finance', 'colours'), program.live.of('finance', 'doors')]).toEqual([[{ front: 'red' }, ['front']], { front: 'red' }, {}])
+  await write(program, 'colours.switch', 'on')
+  await program.live.look()
+  expect(program.live.of('finance', 'doors')).toEqual({ garden: 'left' })
+  // the door was not changed, and holds from now on
+  expect(names.at(-1)).toEqual(['colours.switch', 'doors.garden'])
+  await write(program, 'colours.front', null, 2)
+  await program.live.look()
+  expect([heard.at(-1), program.live.of('finance', 'doors'), names.at(-1)]).toEqual([[{ switch: 'on' }, ['front', 'switch']], {}, ['colours.front', 'doors.garden']])
+})

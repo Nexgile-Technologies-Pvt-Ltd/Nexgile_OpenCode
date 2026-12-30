@@ -4,12 +4,11 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { ROLES } from '@nexgile/agent-runtime/store'
-import { AREA_FEATURES } from '../features.ts'
 import type { Program } from '../program.ts'
 import { ROUTES } from '../routes/index.ts'
 import { addKey, addPerson, call } from './callers.ts'
 import { madeUpChannels } from './made-up-channels.ts'
-import { ROUTE_FIXTURES, withPeopleInMemory } from './route-fixtures.ts'
+import { PARTS_IN_FILE, ROUTE_FIXTURES, withPeopleInMemory } from './route-fixtures.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 
 let t: TestInstallation
@@ -17,7 +16,7 @@ let program: Program
 let people = 0
 
 beforeAll(async () => {
-  t = await createInstallation((text) => withPeopleInMemory(withFeatures(...AREA_FEATURES)(text)))
+  t = await createInstallation((text) => withPeopleInMemory(withFeatures(...PARTS_IN_FILE)(text)))
   program = await t.start({ connectionsIn: 'database', channels: madeUpChannels() })
   await t.owner.unsafe(`create function disk_is_full() returns trigger language plpgsql as $$ begin raise exception 'could not extend file "base/16384/2619": No space left on device' using errcode = '53100'; end $$`)
 }, 60_000)

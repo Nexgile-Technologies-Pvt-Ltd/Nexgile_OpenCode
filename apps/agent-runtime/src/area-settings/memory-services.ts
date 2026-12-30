@@ -43,20 +43,20 @@ export function whyNotMachine({ connectionHosts }: Pick<AreaSettings, 'connectio
 }
 
 export function memoryServicesKind({ areas, development }: Pick<Settings, 'areas' | 'development'>, clock: Pick<Clock, 'now'>, rules: ServerRules, above: OrganizationAbove = () => null): KeyedKind<MemoryServiceSettings> {
-  const withPart = new Map(areas.filter(({ features }) => features.includes('memory')).map((area) => [area.id, area]))
+  const byId = new Map(areas.map((area) => [area.id, area]))
   return keyedKind<MemoryServiceSettings>({
     key: new RegExp(`^(?:${MEMORY_SERVICE_NAMES.join('|')})$`),
     console: { how: 'free' },
     onPagesAlone: true,
     second: 'never',
     forRuns: 'at_once',
-    isThere: (id) => withPart.has(id),
+    isThere: (id) => byId.get(id)?.features.includes('memory') ?? false,
     ofFile: () => ({}),
     read(id, value, key) {
       const kind = memoryServiceKind(key!)!
       const reading = readValue(memoryServiceSchema(kind), value)
       if (!reading.ok) return reading
-      const area = withPart.get(id)
+      const area = byId.get(id)
       // the rules of the organisation are not a part of reading it: with another version of them the same setting holds again (`mayUse`)
       const isForbidden = area ? whyNotInFile(area.memory, key!) : null
       if (isForbidden !== null) return { ok: false, problems: [{ path: [], message: isForbidden }] }

@@ -70,10 +70,18 @@ export function releasesPart({ settings, areaSettings, releases, studioTrust, cl
     }
   }
 
+  const lookAtNeeds = async (area: string, isAgain = false): Promise<void> => {
+    for (const { release, missing } of await releases.lookAtNeeds(area, { isAgain })) {
+      log.warn('release_lacks', { area, release: release.id, package: release.package, version: release.version, connections: missing.connections.join(', '), models: missing.models.join(', '), ...(missing.labels.length > 0 && { labels: missing.labels.map(({ role, labels }) => `${role}: ${labels.join(' ')}`).join(', ') }), rates: missing.rates.join(', '), ...(missing.features.length > 0 && { features: missing.features.join(', ') }) })
+    }
+  }
+
   // the tests of a release say nothing about another model: whoever changes one in the Console sees at once which releases it concerns
   let looking: Promise<void> = Promise.resolve()
   const heard = areaSettings.onChange(({ areaId, names }) => {
     if (names.some((name) => name.startsWith('models.'))) looking = looking.then(() => lookAtTests(areaId))
+    // whoever turned off what a release in use needs, or turned it on again, reads that among the troubles too
+    if (names.some((name) => name.startsWith('parts.'))) looking = looking.then(() => lookAtNeeds(areaId, true)).catch((err: unknown) => log.warn('release_needs_not_looked_at', { area: areaId, ...errorWords(err) }))
   })
 
   const followKeys = async (area: string): Promise<void> => {
@@ -104,9 +112,7 @@ export function releasesPart({ settings, areaSettings, releases, studioTrust, cl
       for (const { id: area } of settings.areas) {
         await followKeys(area)
         for (const release of await releases.followStarts(area)) log.warn('release_not_read', { area, release })
-        for (const { release, missing } of await releases.lookAtNeeds(area)) {
-          log.warn('release_lacks', { area, release: release.id, package: release.package, version: release.version, connections: missing.connections.join(', '), models: missing.models.join(', '), ...(missing.labels.length > 0 && { labels: missing.labels.map(({ role, labels }) => `${role}: ${labels.join(' ')}`).join(', ') }), rates: missing.rates.join(', '), ...(missing.features.length > 0 && { features: missing.features.join(', ') }) })
-        }
+        await lookAtNeeds(area)
       }
       const folders = settings.areas.flatMap(({ id: areaId, releasesFolder: folder }) => (folder === null ? [] : [new ReleaseFolder({ areaId, folder, releases, clock, log })]))
       watching = Promise.all([look(), ...folders.map((folder) => folder.run(over.signal))])

@@ -21,6 +21,8 @@ export interface StreamKind {
   /** Only what is sent stands in it: the signs of life are comments. For the clients of a protocol, which would take another event for one of theirs. */
   isPlain: boolean
   longestMs: number
+  /** Whether the part of the area to which it belongs is on. Asked when a part goes on or off. */
+  isOn(): boolean
 }
 
 /** What writes to one of them. After its end, nothing that is sent goes anywhere. */
@@ -65,6 +67,7 @@ interface Open {
   caller: StreamCaller
   endsAt: number
   out: StreamOut
+  isOn: StreamKind['isOn']
   place?: string
   /** How it says that the way is open, when not with an event. */
   sign?(): void
@@ -94,7 +97,7 @@ export class EventStreams {
    * Begins one. `begin` starts what writes to it, and says how that is ended; null: there is nothing here for this person, and this gives null
    * too, before the first byte.
    */
-  async answer(request: Request, caller: PersonCaller | KeyCaller, begin: (out: StreamOut) => Promise<{ close(): void } | null>, { isPlain = false, longestMs = this.times.longestMs }: Partial<StreamKind> = {}): Promise<Response | null> {
+  async answer(request: Request, caller: PersonCaller | KeyCaller, begin: (out: StreamOut) => Promise<{ close(): void } | null>, { isPlain = false, longestMs = this.times.longestMs, isOn = () => true }: Partial<StreamKind> = {}): Promise<Response | null> {
     this.assertRoom(caller)
     const now = performance.now()
     let source: { close(): void } | null = null
@@ -139,7 +142,7 @@ export class EventStreams {
       end: () => end(),
     }
     // not all of them at the same moment
-    const one: Open = { caller, endsAt: now + longestMs * (0.9 + Math.random() / 5), out, ...(isPlain && { sign: () => controller.enqueue(UTF8.encode(SIGN)) }) }
+    const one: Open = { caller, endsAt: now + longestMs * (0.9 + Math.random() / 5), out, isOn, ...(isPlain && { sign: () => controller.enqueue(UTF8.encode(SIGN)) }) }
     this.open.add(one)
     this.watch()
     request.signal.addEventListener('abort', gone)
@@ -158,6 +161,11 @@ export class EventStreams {
     // it ended while it began
     if (!this.open.has(one)) source.close()
     return new Response(request.method === 'HEAD' ? null : body, { headers: HEADERS })
+  }
+
+  /** A part of an area was turned off: whoever listened there asks again, and hears that there is nothing now. */
+  endWhereOff(): void {
+    for (const { isOn, out } of this.open) if (!isOn()) out.end()
   }
 
   private assertRoom({ kind, id }: StreamCaller): void {

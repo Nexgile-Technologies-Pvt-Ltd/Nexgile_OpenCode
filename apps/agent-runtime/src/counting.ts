@@ -10,6 +10,7 @@ import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { countOldRuns, listRunsToCount, noteCounted, type Store } from '@nexgile/agent-runtime/store'
 import { hasFeature } from './features.ts'
 import { errorWords, type Log } from './log.ts'
+import { type HearsOfParts, workWhereOn } from './new-parts/where-on.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
 
@@ -20,11 +21,7 @@ const BETWEEN_MS = 50
 /** After a failure, such as a database that is away. */
 const AGAIN_MS = 60_000
 
-export function countingPart({ settings, store, clock, log }: { settings: Settings; store: Store; clock: Clock; log: Log }): Part {
-  const stopped = new AbortController()
-  const { signal } = stopped
-  let loops: Promise<unknown> = Promise.resolve()
-
+export function countingPart({ settings, areaSettings, store, clock, log }: { settings: Pick<Settings, 'areas'>; areaSettings: HearsOfParts; store: Store; clock: Clock; log: Log }): Part {
   /** Null: there are no older runs any more. */
   const page = async (area: string): Promise<number | null> => {
     const ids = await store.inArea(area, (tx) => listRunsToCount(tx, PAGE), 'counting')
@@ -34,7 +31,7 @@ export function countingPart({ settings, store, clock, log }: { settings: Settin
     return ids.length === 0 ? null : ids.length
   }
 
-  const count = async (area: string): Promise<void> => {
+  const count = async (area: string, signal: AbortSignal): Promise<void> => {
     let runs = 0
     while (!signal.aborted) {
       let wait = BETWEEN_MS
@@ -53,14 +50,6 @@ export function countingPart({ settings, store, clock, log }: { settings: Settin
     }
   }
 
-  return {
-    name: 'counting',
-    start: async () => {
-      loops = Promise.all(settings.areas.filter(({ id }) => hasFeature(settings, id, 'runs')).map(({ id }) => count(id)))
-    },
-    stop: async () => {
-      stopped.abort()
-      await loops
-    },
-  }
+  const work = workWhereOn({ areas: settings.areas, isOn: (area) => hasFeature(settings, area, 'runs'), areaSettings, work: count })
+  return { name: 'counting', start: async () => work.start(), stop: () => work.stop() }
 }

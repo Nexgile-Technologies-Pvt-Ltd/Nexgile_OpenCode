@@ -1,0 +1,108 @@
+/**
+ * What stands still when a part of an area is turned off (RDY-1): what works now, what its administrators have set for it, and the packages that
+ * use it. Nothing of it is deleted, and all of it goes on when the part is on again. So whoever turns a part off reads this first.
+ */
+import type { StoredSetting } from '@nexgile/agent-runtime/area-settings'
+import { featuresOf } from '@nexgile/agent-runtime/releases'
+import { type AreaTx, countOpenRunsOf, countWorkOfParts, type WorkOfParts } from '@nexgile/agent-runtime/store'
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import { partsOver } from '@nexgile/agent-spec/parts'
+import type { SettingOfPages } from '../area-settings/names.ts'
+import type { AreaFeature } from '../features.ts'
+
+/** What is counted in the tables of each part. */
+const WORK: Readonly<Partial<Record<AreaFeature, readonly WorkOfParts[]>>> = {
+  a2a: ['tasksOfOthers'],
+  channels: ['talks'],
+  chat: ['conversations'],
+  computers: ['computers'],
+  flows: ['askedOutside'],
+  knowledge: ['bases', 'sources'],
+  knowledge_facts: ['basesWithFacts'],
+  outside_index: ['basesOutside'],
+  programs: ['webhooks'],
+}
+
+/** `parts`: others that stand on it. `releases`: packages that use it, by name. `runs`: of these packages, not over yet. A setting of the Console has its own name, and all of them together are `settings`. */
+export type StopKind = WorkOfParts | 'parts' | 'releases' | 'runs' | 'settings' | SettingOfPages
+
+export interface Stopping {
+  what: StopKind
+  count: number
+  /** Of parts, packages and settings: the first of them. */
+  names: string[]
+}
+
+const MOST_NAMES = 5
+const stopping = (what: StopKind, names: readonly string[]): Stopping[] => (names.length === 0 ? [] : [{ what, count: names.length, names: names.slice(0, MOST_NAMES) }])
+
+export interface AroundStops {
+  /** The parts that the area has now. */
+  on(areaId: string): readonly AreaFeature[]
+  /** What of the area is set in the Console. */
+  stored(areaId: string): ReadonlyMap<string, StoredSetting>
+  /** The names of the settings that still hold when the area has only these parts. */
+  stillHold(areaId: string, parts: readonly AreaFeature[], stored: ReadonlyMap<string, StoredSetting>): ReadonlySet<string>
+  inUse(areaId: string): Promise<ReadonlyArray<{ digest: string; pkg: AgentPackage; isActive: boolean }>>
+}
+
+/** Asked in two steps: the packages are opened before the transaction, because whoever holds a connection to the database never waits for a second one. */
+export function whatStops({ on, stored, stillHold, inUse }: AroundStops) {
+  return async (areaId: string): Promise<(tx: AreaTx, part: AreaFeature, now: Date) => Promise<Stopping[]>> => {
+    const releases = await inUse(areaId)
+    return async (tx, part, now) => {
+      const over = partsOver(part).filter((name) => on(areaId).includes(name))
+      const off: readonly AreaFeature[] = [part, ...over]
+      const using = releases.filter(({ pkg }) => featuresOf(pkg).some((name) => (off as readonly string[]).includes(name)))
+      const work = off.flatMap((name) => WORK[name] ?? [])
+      const counts = await countWorkOfParts(tx, work, now)
+      const runs = await countOpenRunsOf(tx, using.map(({ digest }) => digest))
+      const all = stored(areaId)
+      const still = stillHold(areaId, on(areaId).filter((name) => !off.includes(name)), all)
+      const gone = [...all].flatMap(([name, { kind, not, row }]) => (kind && kind.id !== 'parts' && not === null && row.value !== null && !still.has(name) ? [{ id: kind.id as SettingOfPages, key: kind.key ?? name }] : []))
+      return [
+        ...stopping('parts', over),
+        ...work.flatMap((what) => (counts[what] > 0 ? [{ what, count: counts[what], names: [] }] : [])),
+        ...(runs > 0 ? [{ what: 'runs' as const, count: runs, names: [] }] : []),
+        ...stopping('releases', [...new Set(using.filter(({ isActive }) => isActive).map(({ pkg }) => pkg.manifest.name))].sort()),
+        // with the part "settings" all of them go, whatever they are about
+        ...(part === 'settings'
+          ? stopping('settings', gone.map(({ id, key }) => (id === key ? id : `${id}.${key}`)).sort())
+          : [...Map.groupBy(gone, ({ id }) => id)].flatMap(([id, ones]) => stopping(id, ones.map(({ key }) => key).sort()))),
+      ]
+    }
+  }
+}
+
+const WORDS: Partial<Record<StopKind, [one: string, more: string]>> = {
+  alerts: ['alert is set', 'alerts are set'],
+  askedOutside: ['person outside was asked and has not answered', 'people outside were asked and have not answered'],
+  bases: ['knowledge base is there', 'knowledge bases are there'],
+  basesOutside: ['knowledge base is searched in an index outside', 'knowledge bases are searched in an index outside'],
+  basesWithFacts: ['knowledge base keeps facts', 'knowledge bases keep facts'],
+  budgets: ['budget is set', 'budgets are set'],
+  channels: ['chat program is set up', 'chat programs are set up'],
+  computers: ['computer is at work', 'computers are at work'],
+  connections: ['connection is set up', 'connections are set up'],
+  conversations: ['conversation is open', 'conversations are open'],
+  eventAddresses: ['address for events is set up', 'addresses for events are set up'],
+  memoryServices: ['memory service is set up', 'memory services are set up'],
+  modelConnections: ['connection to a model is set up', 'connections to models are set up'],
+  parts: ['other part stands on it', 'other parts stand on it'],
+  releases: ['package uses it', 'packages use it'],
+  runs: ['run of these packages is not over', 'runs of these packages are not over'],
+  schedules: ['schedule is set', 'schedules are set'],
+  sources: ['source is read again and again', 'sources are read again and again'],
+  talks: ['conversation is open in a chat program', 'conversations are open in chat programs'],
+  tasksOfOthers: ['task of another agent is not over', 'tasks of other agents are not over'],
+  webhooks: ['address is called when a run is over', 'addresses are called when a run is over'],
+}
+
+/** For whoever asks without the Console, and for the record: `2 conversations are open.` */
+export function sayStopping({ what, count, names }: Stopping): string {
+  const words = WORDS[what] ?? ['setting of the Console holds only with it', 'settings of the Console hold only with it']
+  return `${count} ${words[count === 1 ? 0 : 1]}${names.length === 0 ? '' : ` (${names.join(', ')}${count > names.length ? ', …' : ''})`}.`
+}
+
+/** By which a person says that they know: `stops_conversations`. */
+export const stopCode = ({ what }: Pick<Stopping, 'what'>): string => `stops_${what.replaceAll(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)}`

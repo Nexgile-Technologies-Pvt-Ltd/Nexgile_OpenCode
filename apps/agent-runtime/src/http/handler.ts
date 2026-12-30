@@ -112,8 +112,11 @@ const nothingHere = () => new HttpError('not_found', 'There is nothing at this a
  * Who may call this route now. Where the area has the part switched off that the route belongs to, its address is like one that was never
  * there. Only people of the area learn that: everybody else gets the same answer as when the part is on, which says nothing about it.
  */
-function admit(route: Route, runtime: Runtime, caller: Caller, area: string): void {
-  if (route.feature === undefined || featuresOf(route).some((feature) => hasFeature(runtime.settings, area, feature))) {
+async function admit(route: Route, runtime: Runtime, caller: Caller, area: string): Promise<void> {
+  const isOn = (): boolean => route.feature === undefined || featuresOf(route).some((feature) => hasFeature(runtime.settings, area, feature))
+  // another copy of this program may have turned the part on a moment ago, and the next click of that person comes here
+  if (!isOn() && runtime.settings.areas.some(({ id }) => id === area)) await runtime.areaSettings.look().catch(() => {})
+  if (isOn()) {
     authorize(route, caller, area)
     if (route.who.kind === 'own' && !runtime.settings.areas.some(({ id }) => id === area)) throw noSuchArea()
     return
@@ -131,7 +134,7 @@ async function answerRoute(route: Route, request: Request, runtime: Runtime, req
     throw new HttpError('bad_request', 'The path of the request is not valid.')
   }
   const area = decoded.area ?? ''
-  admit(route, runtime, caller, area)
+  await admit(route, runtime, caller, area)
   if (caller.kind === 'person' && route.method !== 'GET') assertOwnPage(request, runtime)
   const places: Places = []
   try {

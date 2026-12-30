@@ -20,6 +20,7 @@ export const SETTINGS_OF_PAGES = {
   models: 'many',
   observationDays: 'one',
   pageOwners: 'one',
+  parts: 'many',
   quality: 'many',
   runQuestions: 'one',
   schedules: 'many',

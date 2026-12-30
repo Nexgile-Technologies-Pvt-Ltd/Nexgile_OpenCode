@@ -165,6 +165,7 @@ export const meRoutes = [
     answer: z.object({ kind: z.enum(['person', 'access_key']), id: Id, name: z.string(), email: z.string().nullable(), areas: z.array(Area), version: z.string(), /** It runs on the machine of a developer, with made-up people, and every run is a test. */ development: z.boolean() }),
     handle: async ({ runtime, caller }) => {
       const { store, version, settings } = runtime
+      await runtime.areaSettings.look()
       const development = settings.development !== null
       if (caller.kind === 'access_key') {
         const area = await store.inArea(caller.area, (tx) => getArea(tx))

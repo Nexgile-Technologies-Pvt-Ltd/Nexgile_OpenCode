@@ -39,7 +39,7 @@ describe('an index from a page', () => {
       const lines = '    connectionHosts: [acme-search.search.example.com]\n'
       expect(writeConnection(read(value, lines)) as Json).toEqual(value)
     }
-    for (const features of ['connections', 'knowledge', 'outside_index', 'knowledge, connections']) expect([features, said(index(), '', features)]).toEqual([features, [expect.stringMatching(/^kind: is an index outside of the Runtime for a knowledge base, which is off in this area\. Write "features: \[knowledge, outside_index\]"/)]])
+    for (const features of ['connections', 'knowledge', 'outside_index', 'knowledge, connections']) expect([features, said(index(), '', features)]).toEqual([features, [expect.stringMatching(/^kind: is an index outside of the Runtime for a knowledge base, which is off in this area\. An administrator of the area opens the page "New parts" in the Console and presses "Turn on" beside "Knowledge bases" and "Outside index"/)]])
     expect(kind('', 'knowledge, outside_index').isThere!('finance')).toBe(true)
     // with the knowledge bases alone, a page connects document systems and no index, and without either there is nothing to connect
     expect(kind('', 'knowledge').isThere!('finance')).toBe(true)

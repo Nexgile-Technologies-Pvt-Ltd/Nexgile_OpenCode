@@ -11,6 +11,7 @@ import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
 import { type Quality, QUALITY_ID, qualitySchema } from '@nexgile/agent-runtime/quality'
 import { type RunQuestionsSetting, USUAL_RUN_QUESTIONS } from '@nexgile/agent-runtime/run-questions'
 import { type UsageRules, USUAL_USAGE } from '@nexgile/agent-runtime/usage'
+import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { tellProblems } from '../alert-problems.ts'
 import { DOOR_REQUESTS_PER_MINUTE } from '../door-limit.ts'
 import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, NEEDS_ANSWER_SOURCES, problemOfImproving, problemsOfChecks, readValue, type Settings, withoutPlaces } from '../settings.ts'
@@ -23,6 +24,8 @@ import { modelUsers } from './model-users.ts'
 import { type AroundAddresses, eventAddressesKind } from './event-addresses.ts'
 import { notAllowedNow } from './not-allowed.ts'
 import { type AroundSchedules, schedulesKind } from './schedules.ts'
+import { type AroundParts, partsKind } from '../new-parts/kind.ts'
+import { partsNow, type PartsNow } from '../new-parts/now.ts'
 import type { WorkLook } from '../work-look.ts'
 import type { SettingOfPages } from './names.ts'
 
@@ -36,7 +39,7 @@ const WITHOUT_AREA: OfArea = {
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
-export function areaSettingKinds({ areas, checks, models, development, signIn, folder, network, clientCertificateHeader }: Pick<Settings, 'areas' | 'checks' | 'models' | 'development' | 'signIn' | 'folder' | 'network' | 'clientCertificateHeader'>, clock: Pick<Clock, 'now'> = systemClock, rules: ServerRules = serverRules({ areas, development }), studio?: Pick<StudioRules, 'contentOf'>, around?: AroundConnections, aroundSchedules?: AroundSchedules, aroundAddresses?: AroundAddresses, memoryAbove?: OrganizationAbove) {
+export function areaSettingKinds({ areas, checks, models, development, signIn, folder, network, clientCertificateHeader }: Pick<Settings, 'areas' | 'checks' | 'models' | 'development' | 'signIn' | 'folder' | 'network' | 'clientCertificateHeader'>, clock: Pick<Clock, 'now'> = systemClock, rules: ServerRules = serverRules({ areas, development }), studio?: Pick<StudioRules, 'contentOf'>, around?: AroundConnections, aroundSchedules?: AroundSchedules, aroundAddresses?: AroundAddresses, memoryAbove?: OrganizationAbove, parts: { now: PartsNow; around?: AroundParts } = { now: partsNow({ areas }) }) {
   const kindOfCheck = (id: string): string | null => checks.find((server) => server.id === id)?.kind ?? null
   const byId = new Map(areas.map((area) => [area.id, area]))
   /** An area that the settings do not name any more is closed: for what is still read of it, the values without any setting hold. */
@@ -191,7 +194,7 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
         if (!reading.ok) return reading
         // an area without the part has the connections of the file alone
         const part = byId.get(id)?.features.includes('models') ? null : partOfRole(connectionsIn(models, id), reading.value)
-        return part ? { ok: false, problems: [{ path: part.path, message: `${part.message}, which is off in this area. The settings file switches it on: "features: [models]"` }] } : reading
+        return part ? { ok: false, problems: [{ path: part.path, message: `${part.message}, which is off in this area. ${howToTurnOn(['models'])}` }] } : reading
       },
       fits: (id, value, now, key) => problemsWith(now('modelConnections') as ModelSettings['connections'], key!, value, byId.get(id)?.modelLabels ?? []),
       write: (value) => withoutMissing(value),
@@ -214,6 +217,7 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       read: (_id, value) => readValue(AREA_VALUES.pageOwners, value),
       write: (value) => [...value],
     }),
+    parts: partsKind(parts.now, clock, parts.around),
     // a judge decides about nothing. What it reads goes to a model that the settings file names, and what it may cost stands in the setting
     quality: keyedKind<Quality>({
       key: QUALITY_ID,

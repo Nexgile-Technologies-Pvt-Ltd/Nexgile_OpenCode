@@ -80,5 +80,5 @@ test('with an approval, the documents wait for the owner; a base of others, and 
 test('an area in which the part is off says how it is switched on', async () => {
   fresh()
   const { exit, json } = await move(await addKey(program, 'sales', 'builder'))
-  expect({ exit, says: json.error.message }).toEqual({ exit: 1, says: 'Sales has no knowledge bases. Whoever runs the Runtime switches them on in its settings: "features: [knowledge]".' })
+  expect({ exit, says: json.error.message }).toEqual({ exit: 1, says: 'Sales has no knowledge bases. An administrator of the area opens the page "New parts" in the Console and presses "Turn on" beside "Knowledge bases". Whoever runs the Runtime can do the same with "features: [knowledge]" in its settings file.' })
 }, 30_000)

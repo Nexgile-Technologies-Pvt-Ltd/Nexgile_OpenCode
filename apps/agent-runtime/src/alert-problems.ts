@@ -3,6 +3,7 @@ import type { AlertRule, AlertWhen } from '@nexgile/agent-runtime/alerts'
 import type { SettingProblem } from '@nexgile/agent-runtime/area-settings'
 import { ADDRESS_WORDS, webhookAddress } from '@nexgile/agent-runtime/programs'
 import { type InsideRules, wayTo } from '@nexgile/agent-runtime/http'
+import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import type { AreaFeature } from './features.ts'
 import type { Settings } from './settings.ts'
 
@@ -13,7 +14,7 @@ export const PART_OF_KIND: Partial<Record<AlertWhen['kind'], AreaFeature>> = { b
 export function alertProblems({ when, tell }: AlertRule, features: readonly AreaFeature[], { plain }: { plain: boolean }): SettingProblem[] {
   const part = PART_OF_KIND[when.kind]
   return [
-    ...(part === undefined || features.includes(part) ? [] : [{ path: ['when', 'kind'], message: `asks about a part that is off in this area. The settings file switches it on: "features: [${part}]"` }]),
+    ...(part === undefined || features.includes(part) ? [] : [{ path: ['when', 'kind'], message: `asks about a part that is off in this area. ${howToTurnOn([part])}` }]),
     ...addressProblems(tell, { plain }),
   ]
 }

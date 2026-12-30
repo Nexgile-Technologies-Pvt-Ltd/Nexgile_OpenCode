@@ -27,7 +27,7 @@ export const modelsIn = (areaSettings: AreaSettingsNow, area: string): Array<{ r
 
 export function createTries({ settings, areaSettings, workflows, systems, log, ...base }: Base, times?: Partial<TryTimes>): { tries: Tries; part: Part } {
   const { clock } = base
-  const tries = new Tries({ ...base, areas: settings.areas.map(({ id, forTests }) => ({ id, forTests, chat: hasFeature(settings, id, 'chat'), get models() { return modelsIn(areaSettings, id).filter(({ writes }) => writes !== false).map(({ role }) => role) } })), cancel: (request) => workflows.cancel(request) }, times)
+  const tries = new Tries({ ...base, areas: settings.areas.map(({ id, forTests }) => ({ id, forTests, get chat() { return hasFeature(settings, id, 'chat') }, get models() { return modelsIn(areaSettings, id).filter(({ writes }) => writes !== false).map(({ role }) => role) } })), cancel: (request) => workflows.cancel(request) }, times)
   const stopped = new AbortController()
   let loop = Promise.resolve()
   const run = async (): Promise<void> => {

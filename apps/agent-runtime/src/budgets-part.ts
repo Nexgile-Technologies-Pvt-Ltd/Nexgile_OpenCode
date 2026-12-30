@@ -41,11 +41,11 @@ const budgetsOfUnits = (rules: NonNullable<BudgetsBase['studioRules']>, area: st
   ]))
 
 export async function createBudgets({ settings, areaSettings, store, releases, others, engine, clock, log, studioRules, onMore }: BudgetsBase, everyMs = ROUND_EVERY_MS): Promise<{ budgets: BudgetDesk; part: Part }> {
-  const hasOwn = new Set(settings.areas.map(({ id }) => id).filter((id) => hasFeature(settings, id, 'budgets')))
+  const hasOwn = (area: string): boolean => hasFeature(settings, area, 'budgets')
   // a unit in Studio can get a budget at any time, so such a Runtime counts in all its areas from the start
-  const on = settings.areas.map(({ id }) => id).filter((id) => studioRules !== undefined || hasOwn.has(id))
+  const isOn = (area: string): boolean => studioRules !== undefined || hasOwn(area)
   /** Those of Studio stand last: an administrator here gives no other budget their name. */
-  const budgetsOf = (area: string): Budgets => ({ ...(hasOwn.has(area) && areaSettings.of(area, 'budgets')), ...(studioRules && budgetsOfUnits(studioRules, area)) })
+  const budgetsOf = (area: string): Budgets => ({ ...(hasOwn(area) && areaSettings.of(area, 'budgets')), ...(studioRules && budgetsOfUnits(studioRules, area)) })
   const { budgetOf } = agentRequests({ dollarsFor: dollarsFor(settings.models) })
   const models = new Map<string, ModelsOfArea>()
   const lookAtModels = async (area: string): Promise<void> => {
@@ -60,11 +60,12 @@ export async function createBudgets({ settings, areaSettings, store, releases, o
     }
     models.set(area, found)
   }
-  for (const area of on) await lookAtModels(area)
+  // in an area without budgets, too: they can be turned on at any time, and count from the first run on
+  for (const { id } of settings.areas) await lookAtModels(id)
   const forget = areaSettings.onChange(({ areaId, names }) => {
-    if (on.includes(areaId) && names.some((name) => ['models', 'modelConnections'].includes(name.split('.')[0]!))) void lookAtModels(areaId).catch((err: unknown) => log.error('budgets_models_failed', { area: areaId, ...errorWords(err) }))
+    if (names.some((name) => ['models', 'modelConnections'].includes(name.split('.')[0]!))) void lookAtModels(areaId).catch((err: unknown) => log.error('budgets_models_failed', { area: areaId, ...errorWords(err) }))
     // one that was made larger may let somebody in
-    if (on.includes(areaId) && names.some((name) => name.split('.')[0] === 'budgets')) onMore()
+    if (names.some((name) => name.split('.')[0] === 'budgets' || name === 'parts.budgets')) onMore()
   })
   const forgetRules = studioRules?.onChange(({ what }) => void (what === 'budgets' && onMore()))
 
@@ -72,7 +73,7 @@ export async function createBudgets({ settings, areaSettings, store, releases, o
     store, releases, others, clock, onMore,
     // whoever is not told asks again by itself
     wake: (area, waiting) => tellOfRoom(engine, waiting).catch((err: unknown) => log.warn('budget_wait_not_told', { area, run: waiting.runId, ...errorWords(err) })),
-    budgetsOf: (area) => (on.includes(area) ? budgetsOf(area) : null),
+    budgetsOf: (area) => (isOn(area) ? budgetsOf(area) : null),
     limitsOf: (area) => ({ budgetOf, mostTokens: (agent, usd) => mostTokensOf(models.get(area)!, agent.model, usd, agent.max_model_calls) }),
     dearestOf: (area) => dearestOf(models.get(area)!),
   })
@@ -81,7 +82,8 @@ export async function createBudgets({ settings, areaSettings, store, releases, o
   let loop = Promise.resolve()
   const run = async (): Promise<void> => {
     while (!stopped.signal.aborted) {
-      for (const area of on) {
+      for (const { id: area } of settings.areas) {
+        if (!isOn(area)) continue
         // what goes wrong in one area does not stop the others
         try {
           for (const { budget, mark, limit, used } of await budgets.round(area)) log.info('budget_reached', { area, budget, mark, limit, used })
@@ -97,7 +99,7 @@ export async function createBudgets({ settings, areaSettings, store, releases, o
     part: {
       name: 'budgets',
       start: async () => {
-        if (on.length > 0) loop = run()
+        loop = run()
       },
       stop: async () => {
         forget()

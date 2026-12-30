@@ -10,17 +10,20 @@ import type { Store } from '@nexgile/agent-runtime/store'
 import { AppAsker, type AppAskerOptions, AppEventDoor, type AppEventDoorOptions, EventDoor, type EventDoorOptions, ScheduleDesk, Schedules, type SchedulesOptions, StartKeeper, Starts, type StartsOptions } from '@nexgile/agent-runtime/triggers'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { type ConnectionsNow, headersPassedOn } from './connectors-part.ts'
-import { hasFeature } from './features.ts'
+import { type AreaFeature, hasFeature } from './features.ts'
 import type { FileDesk } from './files-part.ts'
 import { mostOfAnEvent } from './http/event-size.ts'
 import type { Workflows } from './interpreter-part.ts'
 import type { Log } from './log.ts'
+import type { PartsInProgram } from './area-settings-part.ts'
+import { AfterParts, onParts } from './new-parts/where-on.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
 
 export interface StartsBase {
   settings: Pick<Settings, 'areas' | 'development' | 'encryptionKeys'>
   areaSettings: AreaSettingsNow
+  newParts: Pick<PartsInProgram, 'rests'>
   connectionsNow: ConnectionsNow
   store: Store
   record: StoredRunRecord
@@ -47,11 +50,13 @@ export interface StartsBase {
 /** How a run gets to the engine whose rows are written, and how the keeper hears of one that has to wait for another. */
 export type StartLine = Pick<StartsOptions, 'onReady' | 'onWaits'>
 
-export function createStarts({ settings, areaSettings, connectionsNow, store, record, releases, content, hidesInName, harm, engine, workflows, stops, files, secretsOf, apps, asks, budgets, others, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; schedules: ScheduleDesk; repeats: Repeats; line: StartLine; eventDoor: EventDoor; addressDoor: AddressDoor; eventAddresses: AddressDesk; appAsker: AppAsker; appEventDoor: AppEventDoor } {
+export function createStarts({ settings, areaSettings, newParts, connectionsNow, store, record, releases, content, hidesInName, harm, engine, workflows, stops, files, secretsOf, apps, asks, budgets, others, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; schedules: ScheduleDesk; repeats: Repeats; line: StartLine; eventDoor: EventDoor; addressDoor: AddressDoor; eventAddresses: AddressDesk; appAsker: AppAsker; appEventDoor: AppEventDoor } {
   const isTest = settings.development !== null
   const keeper = new StartKeeper({ store, engine, clock, log, isTest, budgets, cancel: (run) => workflows.cancel(run), startSchedules: (areaId) => schedules.startDue(areaId), openAnswers: () => starts.openAnswers })
   const stopped = new AbortController()
   let loops: Array<Promise<void>> = []
+  const after = new AfterParts({ clock, log, signal: stopped.signal })
+  let forget = (): void => {}
   const line: StartLine = {
     // While the program stops, the engine takes nothing. The next program finds what was written down
     onReady: (start) => void (stopped.signal.aborted || keeper.give(start)),
@@ -82,9 +87,11 @@ export function createStarts({ settings, areaSettings, connectionsNow, store, re
     for (let tries = 1; tries <= 10; tries++) {
       const number = areaSettings.numberOf(area)
       const leave = (id: string) => [...areaSettings.stored(area)].flatMap(([, { kind, not }]) => (kind?.id === id && not?.why === 'not_usable' ? [kind.key!] : []))
+      // the part of the pages can rest too, and with it everything that was set there
+      const keeps = (feature: AreaFeature): boolean => newParts.rests(area, feature) || newParts.rests(area, 'settings')
       const followed = [
         await scheduleDesk.follow(area, hasFeature(settings, area, 'schedules') ? areaSettings.of(area, 'schedules') : {}, { number, leave: leave('schedules') }),
-        await eventAddresses.follow(area, hasFeature(settings, area, 'event_addresses') ? areaSettings.of(area, 'eventAddresses') : {}, { number, leave: leave('eventAddresses') }),
+        await eventAddresses.follow(area, hasFeature(settings, area, 'event_addresses') ? areaSettings.of(area, 'eventAddresses') : {}, { number, leave: leave('eventAddresses'), keepsSecrets: keeps('event_addresses') }),
       ]
       if (!followed.includes(null)) return
       await areaSettings.look()
@@ -107,11 +114,13 @@ export function createStarts({ settings, areaSettings, connectionsNow, store, re
       name: 'starts',
       start: async () => {
         for (const { id } of settings.areas) await followSettings(id)
+        forget = onParts(areaSettings, (area) => after.do(`starts ${area}`, () => followSettings(area)))
         loops = [keeper.run(stopped.signal), ...(asks ? [appAsker.run(stopped.signal)] : [])]
       },
       stop: async () => {
+        forget()
         stopped.abort()
-        await Promise.all([...loops, keeper.idle()])
+        await Promise.all([...loops, keeper.idle(), after.idle()])
       },
     },
   }

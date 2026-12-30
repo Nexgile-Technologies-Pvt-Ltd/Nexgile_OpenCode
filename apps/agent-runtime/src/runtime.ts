@@ -50,6 +50,7 @@ import type { StudioLink, StudioRules, WantedTests } from '@nexgile/agent-runtim
 import type { WorkerExchange, WorkerFiles } from '@nexgile/agent-runtime/workers'
 import type { LibraryRelease } from '@nexgile/agent-spec/program-libraries'
 import type { DocumentSystemsOfAreas } from './document-systems.ts'
+import type { PartsInProgram } from './area-settings-part.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { Asked } from './asked/asked.ts'
 import type { FileDesk } from './files-part.ts'
@@ -82,6 +83,8 @@ export interface Runtime {
   readonly areaSettings: AreaSettingsNow
   /** Where administrators change them. */
   readonly settingsDesk: SettingsDesk
+  /** The parts of the areas that go on and off (RDY-1): what the settings file names, what each one needs, and what stands still without it. */
+  readonly newParts: PartsInProgram
   /** The rules of the whole organisation (SAF-1). `areaSettings` has them in its answers already. */
   readonly organizationRules: OrganizationRules
   /** With whom in Studio this Runtime is connected, and the keys of releases that people trust on a page (FIN-6). */

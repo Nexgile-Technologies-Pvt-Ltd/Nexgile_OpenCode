@@ -295,6 +295,8 @@ const TALK = { id: 'talk-of-sales', personId: PERSON, package: 'refunds', agent:
 const TURN = { conversationId: 'talk-of-sales', body: 'digest', said: new Uint8Array([1]), at, isNewer: false }
 const SUMMARY: Omit<store.NewSummary, 'runId'> = { conversationId: TALK.id, isForAll: false, basedOn: null, upTo: 1, waiting: [], messages: 1, by: 'agent', isCorrected: false, body: new Uint8Array([3]), rests: [], at, oldestAt: at }
 const heldOf = ({ runId }: Pick<Ids, 'runId'>): store.HeldTurn => ({ conversationId: TALK.id, number: 1, runId, last: 1, isNotWanted: false, isAnswered: false, isOver: false, writer: null, shown: null })
+/** new-parts.ts: whatever a part has */
+const ALL_WORK = ['conversations', 'talks', 'sources', 'bases', 'basesWithFacts', 'basesOutside', 'computers', 'askedOutside', 'tasksOfOthers', 'webhooks'] as const satisfies readonly store.WorkOfParts[]
 const NEW_EVENT = { at, type: 'run.started', v: 1, actor: { kind: 'system' }, releaseDigest: 'x', digest: 'a'.repeat(64) } as const
 
 /**
@@ -338,6 +340,10 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   getSetting: { call: (tx) => store.getSetting(tx, 1), answer: null },
   getNewestSetting: { call: (tx) => store.getNewestSetting(tx, 'content'), answer: null },
   listSettingChanges: { call: (tx) => store.listSettingChanges(tx, {}), answer: [] },
+  listSwitchChanges: { call: (tx) => store.listSwitchChanges(tx, { startsWith: 'cont' }), answer: [] },
+  // new-parts.ts: `sales` has at least one of each
+  countWorkOfParts: { call: (tx) => store.countWorkOfParts(tx, ALL_WORK, at), answer: Object.fromEntries(ALL_WORK.map((what) => [what, 0])) },
+  countOpenRunsOf: { call: (tx) => store.countOpenRunsOf(tx, [store.sha256('refunds 1.0.0')]), answer: 0 },
   getSettingsNumberOfRun: { call: (tx, ids) => store.getSettingsNumberOfRun(tx, ids.runId), answer: null },
   renewSettingsOfRun: { call: (tx, ids) => store.renewSettingsOfRun(tx, ids.runId), answer: undefined },
   addSettingProposal: { call: (tx) => store.addSettingProposal(tx, { ...SETTING, id: 'mine' }), answer: true },
@@ -898,6 +904,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listInChat: { call: (tx) => store.listInChat(tx, GONE, ['approval']), answer: new Set() },
   // channels.ts: the same channel, the same number there and the same place are others in another area
   setChannels: { call: (tx) => store.setChannels(tx, [], at), answer: undefined },
+  addChannels: { call: (tx) => store.addChannels(tx, [], at), answer: undefined },
   setChannel: { call: (tx) => store.setChannel(tx, 'teams', false, at), answer: undefined },
   listChannels: { call: (tx) => store.listChannels(tx), answer: [] },
   listChannelAgreements: { call: (tx) => store.listChannelAgreements(tx), answer: [] },
@@ -963,6 +970,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   getNewsState: { call: (tx) => store.getNewsState(tx), answer: null },
   listRunNews: { call: (tx) => store.listRunNews(tx, { after: 0, limit: 10, filter: { withTries: true } }), answer: { news: [], end: 0 } },
   listRunsWithNews: { call: (tx) => store.listRunsWithNews(tx, 0, 10), answer: { runs: [], end: 0 } },
+  noteRunNews: { call: (tx) => store.noteRunNews(tx, { series: 'series', at }), answer: undefined },
   deleteOldRunNews: { call: (tx) => store.deleteOldRunNews(tx, new Date('2100-01-01')), answer: 0 },
   // webhooks.ts: the same address is another one in another area
   lockWebhooks: { call: (tx) => store.lockWebhooks(tx), answer: undefined },
@@ -2289,7 +2297,7 @@ beforeAll(async () => {
     await store.holdChannelEvent(tx, 'held-event', { channelPersonId: 'sam-there', until: at })
     await store.askedChannelEvent(tx, 'asked-event', { channelPersonId: 'sam-there', conversation: 'talk', turn: '1', nextAt: new Date('2030-01-01') })
     await store.putChannelSecret(tx, { kind: 'teams', name: 'secret', sealed: SEALED, by: PERSON, at })
-    await store.putChannelTalk(tx, { ...THERE, agent: 'desk', conversation: 'talk', at })
+    await store.putChannelTalk(tx, { ...THERE, agent: 'desk', conversation: TALK.id, at })
     await store.addChannelMessage(tx, { id: 'message', kind: 'teams', place: 'dm', key: 'answer', channelPersonId: 'sam-there', needsRole: true, sealed: SEALED, at })
     await store.addChannelMessage(tx, { id: 'message-of-card', kind: 'teams', place: 'dm', key: store.cardKey(CARD.id, 1), channelPersonId: 'sam-there', needsRole: true, sealed: SEALED, at })
     // an address that is called, and a host at which the start of a run named one
@@ -2581,6 +2589,7 @@ describe('no function reaches a row of another area', () => {
       expect([await store.listRunsOfList(tx, 1), await store.listLostRuns(tx), await store.listRunEvents(tx, ids.runId)].map((list) => list.length)).toEqual([2, 1, 5])
       expect((await store.readingsOf(tx, [{ id: FILE.given, caseId: ids.caseId }])).size).toBe(1)
       expect(await store.listAreaEvents(tx)).toHaveLength(4)
+      expect([await store.countWorkOfParts(tx, ALL_WORK, at), await store.countOpenRunsOf(tx, [store.sha256('refunds 1.0.0')])]).toEqual([{ ...Object.fromEntries(ALL_WORK.map((what) => [what, 1])), sources: 2 } as never, 2])
       expect([await store.listTakenByNobody(tx), await store.addressesOfLeft(tx, ['lee@example.com', 'sam@example.com']), await store.listFindingsTold(tx), await store.listNoticeReaders(tx, ['approval'])])
         .toEqual([new Set([ALERT.id]), new Set(['lee@example.com']), [{ owner: FINDING.owner, messageId: 'there' }], new Map([['approval', [PERSON]]])])
       expect(await store.listUnsentEvents(tx, 'record')).toHaveLength(9)
@@ -2630,7 +2639,7 @@ describe('no function reaches a row of another area', () => {
       expect((await Promise.all(ofChannels)).map((list) => list.length)).toEqual([1, 1, 1, 2])
       expect([(await store.getCard(tx, CARD.id))?.personId, await store.countCardsSince(tx, 'sam-there', new Date(0)), await store.listInChat(tx, GONE, ['approval']), (await store.takeCard(tx, new Date('2030-01-01'), new Date('2030-01-02')))?.id]).toEqual([GONE, 1, new Set(['approval']), CARD.id])
       expect([(await store.listChannelSecrets(tx)).length, (await store.takeChannelSecrets(tx, { ...OLD_KEY, after: null })).length, (await store.getChannelSecret(tx, 'teams', 'secret'))?.keyId, (await store.getAsked(tx, 'asked-event'))?.turn, (await store.listAskedOf(tx, THERE)).length, (await store.getChannelMessage(tx, 'answer'))?.isOver]).toEqual([1, 1, 'k1', '1', 1, false])
-      expect([(await store.getChannelOffer(tx, { tokenHash: 'offer of sales' }, at))?.id, (await store.getChannelTalk(tx, THERE))?.conversation, (await store.findHeldEvent(tx, THERE))?.id]).toEqual(['offer', 'talk', 'held-event'])
+      expect([(await store.getChannelOffer(tx, { tokenHash: 'offer of sales' }, at))?.id, (await store.getChannelTalk(tx, THERE))?.conversation, (await store.findHeldEvent(tx, THERE))?.id]).toEqual(['offer', TALK.id, 'held-event'])
       expect(await store.hasGoneOnFrom(tx, 'try-of-sales', 'try-before-of-sales')).toBe(true)
       expect([(await store.getLegalHold(tx, { kind: 'memory', target: 'memory-of-sales' }))?.id, await store.listHeldMemory(tx, 'memory-of-sales')]).toEqual(['hold-of-sales', [1]])
       expect((await store.listOpenMemoryDeletions(tx)).map(({ id }) => id)).toEqual(['deletion-of-sales'])

@@ -37,8 +37,8 @@ describe('the settings file', () => {
   test('every setting of an area is either for pages or for the file alone, and none is for both', () => {
     const { id, written, ...area } = read().areas[0]!
     const pages = Object.keys(SETTINGS_OF_PAGES)
-    // the models of an area, and its own connections to them, stand beside `areas`
-    expect([...pages, ...SETTINGS_OF_THE_FILE].toSorted()).toEqual([...Object.keys(area), 'memoryServices', 'models', 'modelConnections'].toSorted())
+    // the models of an area, and its own connections to them, stand beside `areas`; its parts stand there as "features"
+    expect([...pages, ...SETTINGS_OF_THE_FILE].toSorted()).toEqual([...Object.keys(area), 'memoryServices', 'models', 'modelConnections', 'parts'].toSorted())
     expect(Object.keys(kinds())).toEqual(pages)
     expect([id, written]).toEqual(['finance', ['name', 'timeZone', 'roles', 'models.main', 'models.reserve']])
   })
@@ -100,6 +100,7 @@ describe('the kinds', () => {
     modelFacts: [{ connection: 'house', model: 'small', prices: { input: '2.40', output: '12.00' }, ends: '2027-06-30', instead: 'larger' }, { connection: 'house', model: 'own', contextTokens: 131_072, tools: true }],
     observationDays: [1, 36_500],
     pageOwners: [[], ['finance-lead', 'it']],
+    parts: [true, false],
     quality: [{ package: 'help-desk', agent: 'clerk', judges: [{ judge: 'polite' }, { ready: 'tone', version: 1 }], percent: 5, atLeast: 20, atMost: 200, money: '1.00', warnUnder: 4 }, { package: 'help-desk', agent: 'clerk', judges: [{ judge: 'polite' }], percent: 100, atMost: 1, money: '0.01' }],
     runQuestions: [{}, { model: 'fast', money: '0.50' }],
     schedules: [
@@ -112,7 +113,7 @@ describe('the kinds', () => {
   }
   test('what is written is read again as the same, for each of them', () => {
     const all = kinds()
-    const keyOf = (name: string) => ({ channels: 'teams', memoryServices: 'mem0', schedules: 'orders_returns__k3f9a2xy', eventAddresses: 'orders_returns__k3f9a2xy' })[name] ?? 'main'
+    const keyOf = (name: string) => ({ channels: 'teams', memoryServices: 'mem0', schedules: 'orders_returns__k3f9a2xy', eventAddresses: 'orders_returns__k3f9a2xy', parts: 'chat' })[name] ?? 'main'
     for (const [name, values] of Object.entries(samples) as Array<[keyof typeof samples, Json[]]>) {
       const { read: take, write } = all[name] as { read(area: string, value: Json, key: string | null): { ok: true; value: any } | { ok: false }; write(value: any): Json }
       for (const value of values) {

@@ -364,6 +364,7 @@ export const startRoutes = [
     errors: ['conflict'],
     async handle({ runtime, area, caller, params }) {
       const openTo = openFor(caller, area)
+      await runtime.areaSettings.look()
       const found = await runtime.starts.form(area, params.start, openTo ?? undefined)
       if ('reason' in found) throw refusedStart(found.reason === 'not_open' && !seesAllRuns(caller, area) ? noSuchStart() : found)
       return { ...found, input: { ...found.input }, isInYourName: openTo !== null, examples: hasFeature(runtime.settings, area, 'hosted') ? found.examples : [], files: runtime.files.isOn(area) ? { most: USUAL_MOST_OF_A_FILE, lookedBy: runtime.files.lookedBy(area) } : null }

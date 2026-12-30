@@ -192,8 +192,8 @@ export class AddressDesk {
     return problemsOfSetting((await this.packages(areaId, from)).get(from)?.pkg ?? null, name, value)
   }
 
-  /** Brings what the settings of the area say to the door, as `ScheduleDesk.follow` does for the clock. */
-  async follow(areaId: string, wanted: EventAddresses, { number, leave = [] }: { number: number; leave?: readonly string[] }): Promise<number | null> {
+  /** Brings what the settings of the area say to the door, as `ScheduleDesk.follow` does for the clock. `keepsSecrets`: the part of the area rests, and its addresses come again as they were. */
+  async follow(areaId: string, wanted: EventAddresses, { number, leave = [], keepsSecrets = false }: { number: number; leave?: readonly string[]; keepsSecrets?: boolean }): Promise<number | null> {
     const { store, clock } = this.options
     return store.inArea(areaId, async (tx) => {
       const place = await holdSettings(tx)
@@ -202,7 +202,7 @@ export class AddressDesk {
       const rows = (await holdEventAddresses(tx, 'all')).filter(({ byArea }) => byArea !== null)
       const now = clock.now()
       let changed = 0
-      for (const row of rows) if (!Object.hasOwn(wanted, keyOfAddress(row.id)) && !leave.includes(keyOfAddress(row.id))) changed += Number(await followAreaAddress(tx, row, null, now))
+      for (const row of rows) if (!Object.hasOwn(wanted, keyOfAddress(row.id)) && !leave.includes(keyOfAddress(row.id))) changed += Number(await followAreaAddress(tx, row, null, now, { keepsSecrets }))
       for (const [name, value] of Object.entries(wanted)) changed += Number(await followAreaAddress(tx, placeOfAddress(name), value, now))
       return changed
     }, 'event_addresses.follow')

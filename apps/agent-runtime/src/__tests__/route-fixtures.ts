@@ -7,8 +7,8 @@
  */
 import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import { settingDigest } from '@nexgile/agent-runtime/area-settings'
-import { activateRelease, addMemoryProposal, addObservation, addRunView, addSummary, addTrouble, beginRecoveries, getActiveRelease, getPerson, getRelease, getSettingProposal, listAreaPeople, listPeopleFor, listTurns, markRecoveryTold, putAlertTime, putAreaAccess, putConnection, putPersonAccess, type Role, takeAlert, type WebhookRow } from '@nexgile/agent-runtime/store'
-import { hasFeature } from '../features.ts'
+import { activateRelease, addMemoryProposal, addObservation, addRunView, addSettingProposal, addSummary, addTrouble, beginRecoveries, getActiveRelease, getPerson, getRelease, getSettingProposal, listAreaPeople, listPeopleFor, listTurns, markRecoveryTold, putAlertTime, putAreaAccess, putConnection, putPersonAccess, type Role, takeAlert, type WebhookRow } from '@nexgile/agent-runtime/store'
+import { AREA_FEATURES, hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
 import { approvalOf, approvedPage, document, nameIn, sourceAnswer } from './approved-page.ts'
@@ -257,6 +257,26 @@ async function settingThatWaits({ runtime: { settingsDesk, areaSettings, store }
   const made = await settingsDesk.change('finance', { name: 'pageOwners', value, replaces: areaSettings.stored('finance').get('pageOwners')?.row.number ?? null, reason: 'For a test', by: 'mia' })
   if (made.kind !== 'waits') throw new Error(JSON.stringify(made))
   return { id: made.proposal, digest: settingDigest(value) }
+}
+
+/** The parts that the settings file of these tests leaves to the page: one that is turned, and one that waits for a second administrator. No route belongs to them. */
+const [TURNED, WAITS] = ['hosted', 'answer_sources'] as const
+export const PARTS_IN_FILE = AREA_FEATURES.filter((name) => name !== TURNED && name !== WAITS)
+async function partToTurn({ runtime: { areaSettings } }: Program) {
+  const row = areaSettings.stored('finance').get(`parts.${TURNED}`)?.row
+  return { parts: [{ part: TURNED, on: row?.value !== true, replaces: row?.number ?? null }], reason: WHY }
+}
+async function partThatWaits({ runtime: { areaSettings, clock, store } }: Program): Promise<{ id: string; digest: string }> {
+  const name = `parts.${WAITS}`
+  return await store.inArea('finance', async (tx) => {
+    const waits = await getSettingProposal(tx, { waitsFor: name })
+    if (waits) return { id: waits.id, digest: settingDigest(waits.value) }
+    const row = areaSettings.stored('finance').get(name)?.row
+    const [id, value] = [Bun.randomUUIDv7(), row?.value !== true]
+    // the settings file of these tests asks for one administrator, so nobody could make it wait
+    await addSettingProposal(tx, { id, name, value, replaces: row?.number ?? null, backTo: null, by: 'mia', at: clock.now(), reason: 'For a test' })
+    return { id, digest: settingDigest(value) }
+  })
 }
 
 const untouched = new WeakMap<Program, string>()
@@ -777,6 +797,12 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'settings.proposals': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/settings/proposals') },
   'settings.approve': { who: ['administrator'], keys: false, status: 200, request: async (program) => { const { id, digest } = await waitingSetting(program); return { path: `/api/v1/areas/finance/settings/proposals/${id}/approve`, body: { digest } } } },
   'settings.refuse': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/settings/proposals/${(await waitingSetting(program)).id}/refuse`, body: { reason: 'Not now' } }) },
+  'new_parts.list': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/new-parts') },
+  'new_parts.changes': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/new-parts/changes') },
+  'new_parts.stops': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/new-parts/chat/stops') },
+  'new_parts.turn': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: '/api/v1/areas/finance/new-parts', body: await partToTurn(program) }) },
+  'new_parts.approve': { who: ['administrator'], keys: false, status: 200, request: async (program) => { const { id, digest } = await partThatWaits(program); return { path: `/api/v1/areas/finance/new-parts/waiting/${id}/approve`, body: { digest } } } },
+  'new_parts.refuse': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/new-parts/waiting/${(await partThatWaits(program)).id}/refuse`, body: { reason: 'Not now' } }) },
   'models.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/models') },
   'models.places_to_try': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/models/try') },
   'models.catalogue': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/models/catalogue') },

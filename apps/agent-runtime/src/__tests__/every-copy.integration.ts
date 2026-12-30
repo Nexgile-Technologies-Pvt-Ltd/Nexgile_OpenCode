@@ -7,12 +7,11 @@ import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { createHmac } from 'node:crypto'
 import { ROLES } from '@nexgile/agent-runtime/store'
 import type { SettingOfPages } from '../area-settings/names.ts'
-import { AREA_FEATURES } from '../features.ts'
 import type { Program } from '../program.ts'
 import { ROUTES } from '../routes/index.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { SLACK, SLACK_SECRETS } from './made-up-channels.ts'
-import { ROUTE_FIXTURES, withPeopleInMemory } from './route-fixtures.ts'
+import { PARTS_IN_FILE, ROUTE_FIXTURES, withPeopleInMemory } from './route-fixtures.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 import { workerConnection } from './worker-calls.ts'
 
@@ -36,7 +35,7 @@ let max: TestCaller
 /** Whether the second copy has looked since this was set to false. */
 let looked = false
 beforeAll(async () => {
-  t = await createInstallation((text) => withPeopleInMemory(withFeatures(...AREA_FEATURES)(text)).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1, tools.example.com]\n') + MODELS)
+  t = await createInstallation((text) => withPeopleInMemory(withFeatures(...PARTS_IN_FILE)(text)).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1, tools.example.com]\n') + MODELS)
   first = await t.start({ connectionsIn: 'database' })
   second = await t.start({ connectionsIn: 'database', parts: () => [] })
   ada = await addPerson(first, 'Ada', { finance: [...ROLES, 'finance-lead'] })
@@ -70,6 +69,7 @@ const CHANGES: Record<SettingOfPages, Array<[key: string | null, value: any]>> =
   models: [['main', { connection: 'house', model: 'changed' }], ['embedding', { connection: 'house', model: 'changed' }]],
   observationDays: [[null, 77]],
   pageOwners: [[null, ['it']]],
+  parts: [['hosted', true]],
   quality: [['one', { package: 'helpdesk', agent: 'refunds', judges: [{ ready: 'tone', version: 1 }], percent: 5, atMost: 20, money: '1.00' }]],
   runQuestions: [[null, { model: 'main', money: '0.50' }]],
   schedules: [['nights_returns__k3f9a2xy', { title: 'Each hour', at: ['0 * * * *'], timeZone: 'UTC', catchUp: 'none', whileRunning: 'leave_out', input: { order: { value: 'O-1' } } }]],

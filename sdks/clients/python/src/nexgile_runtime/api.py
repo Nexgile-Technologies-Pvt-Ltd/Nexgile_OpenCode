@@ -151,6 +151,9 @@ settings.list GET /api/v1/areas/{area}/settings
 settings.changes GET /api/v1/areas/{area}/settings/changes
 settings.get_change GET /api/v1/areas/{area}/settings/changes/{number}
 settings.proposals GET /api/v1/areas/{area}/settings/proposals
+new_parts.list GET /api/v1/areas/{area}/new-parts
+new_parts.changes GET /api/v1/areas/{area}/new-parts/changes
+new_parts.stops GET /api/v1/areas/{area}/new-parts/{part}/stops
 models.list GET /api/v1/areas/{area}/models
 models.places_to_try GET /api/v1/areas/{area}/models/try
 models.catalogue GET /api/v1/areas/{area}/models/catalogue

@@ -14,6 +14,7 @@ import { putIntoFile, type SettingForFile } from './area-settings/write-file.ts'
 import { createAreaSettings } from './area-settings-part.ts'
 import type { LogFields } from './log.ts'
 import type { Output } from './main.ts'
+import { withOwnParts } from './new-parts/now.ts'
 import type { Environment } from './models-part.ts'
 import { objectsForCommand } from './objects-part.ts'
 import { namesIn } from './routes/people.ts'
@@ -47,7 +48,7 @@ export function readSettingsCommand(args: string[]): SettingsCommand | null {
 const reasonOf = (not: NotHolding): string => {
   switch (not.why) {
     case 'off':
-      return 'does not hold: "features" of the area does not have "settings"'
+      return 'does not hold: its part is off in this area, or the part "settings" is'
     case 'locked':
       return 'does not hold: the settings file locks it'
     case 'not_usable':
@@ -68,7 +69,7 @@ export async function settingsCommand({ what, area, to }: SettingsCommand, setti
   const store = await openStore({ url: settings.database.url, objects: (await objectsForCommand(settings, env)).values, connections: Math.min(settings.database.connections, 2) })
   try {
     const said = (event: string, details?: LogFields) => output.err(`${event}: ${JSON.stringify(details)}`)
-    const { areaSettings } = await createAreaSettings({ settings, store, clock: systemClock, log: { info: () => {}, warn: said, error: said } })
+    const { areaSettings } = await createAreaSettings({ settings: withOwnParts(settings), store, clock: systemClock, log: { info: () => {}, warn: said, error: said } })
     return what === 'list' ? await list(asked, areaSettings, store, output) : write(asked, to, settings, areaSettings, output, env)
   } finally {
     await store.close()
@@ -98,6 +99,8 @@ function write(areas: string[], to: string | undefined, settings: Settings, area
       if (not) output.err(`${areaId}: ${row.name} is left out. The change ${row.number} ${reasonOf(not)}.`)
       // "null": the file holds, as it is
       if (not || !kind || row.value === null) continue
+      // the file names all parts of an area in one list
+      if (kind.id === 'parts') continue
       if (kind.kind.onPagesAlone) {
         output.err(`${areaId}: ${row.name} stays with the Console, because the settings file cannot say it. Without the part "settings" it does not hold.`)
         continue
@@ -106,18 +109,29 @@ function write(areas: string[], to: string | undefined, settings: Settings, area
       if (reading.ok) changes.push({ areaId, name: row.name, value: kind.kind.write(withChange(kind, areaId, reading.value)) })
     }
   }
+  const partsOf = (areaId: string): string[] => Object.entries(areaSettings.of(areaId, 'parts')).flatMap(([name, isOn]) => (isOn ? [name] : [])).sort()
+  // whether something of them needs the part "settings", as every other change from the Console does
+  const others = changes.length
+  for (const { id, features } of settings.areas) {
+    if (areas.includes(id) && !isDeepStrictEqual(partsOf(id), features.toSorted())) changes.push({ areaId: id, name: 'features', value: partsOf(id) })
+  }
   const before = settingsText(settings.file!)
   const after = putIntoFile(before, changes)
 
   // whoever puts this file in place relies on it, so it is read once like the program would, and compared
   const read = areaSettingKinds(parseSettings(after, { file: settings.file!, folder: settings.folder, env }))
   for (const { areaId, name, value } of changes) {
+    if (name === 'features') continue
     const there = inFile(kindOf(read, name)!, areaId)
     if (!there || !isDeepStrictEqual(kindOf(read, name)!.kind.write(there.value), value)) throw new Error(`${areaId}: ${name} would be another value in the file than in the Console`)
   }
   for (const areaId of areas) {
     for (const name of Object.keys(SETTINGS_OF_PAGES) as SettingOfPages[]) {
       if (kinds[name].onPagesAlone) continue
+      if (name === 'parts') {
+        if (!isDeepStrictEqual(Object.keys(read.parts.ofFile(areaId)).sort(), partsOf(areaId))) throw new Error(`${areaId}: the parts would be others in the file than in the Console`)
+        continue
+      }
       if (!isDeepStrictEqual(read[name].ofFile(areaId), changes.some((one) => one.areaId === areaId && one.name.split('.')[0] === name) ? areaSettings.of(areaId, name) : kinds[name].ofFile(areaId))) throw new Error(`${areaId}: ${name} would be another value in the file than now`)
     }
   }
@@ -133,6 +147,6 @@ function write(areas: string[], to: string | undefined, settings: Settings, area
     }
     output.err(`${to} has ${changes.length === 0 ? 'the settings file as it is' : `the settings file with ${changes.length} ${changes.length === 1 ? 'change' : 'changes'} from the Console`}.`)
   }
-  if (changes.length > 0) output.err(`Take "settings" out of "features" of ${areas.length === 1 ? `the area ${areas[0]}` : 'each area'} there, too, when only the file shall count from then on. Until then, the newest change from the Console holds.`)
+  if (others > 0) output.err(`Take "settings" out of "features" of ${areas.length === 1 ? `the area ${areas[0]}` : 'each area'} there, too, when only the file shall count from then on. Until then, the newest change from the Console holds.`)
   return 0
 }

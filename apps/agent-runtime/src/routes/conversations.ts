@@ -660,7 +660,7 @@ export const conversationRoutes = [
         if (!news) throw noSuchConversation(caller, area)
         return Response.json({ events: news.frames.map(eventOf), last: news.last })
       }
-      const stream = await runtime.streams.answer(request, caller, (out) => runtime.live.follow(follow, { send: (frames) => out.send(frames.map(streamed)), end: () => out.end() }))
+      const stream = await runtime.streams.answer(request, caller, (out) => runtime.live.follow(follow, { send: (frames) => out.send(frames.map(streamed)), end: () => out.end() }), { isOn: () => hasFeature(runtime.settings, area, FEATURE.feature) })
       if (!stream) throw noSuchConversation(caller, area)
       return stream
     },

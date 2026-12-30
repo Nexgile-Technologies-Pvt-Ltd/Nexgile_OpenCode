@@ -112,6 +112,26 @@ describe('from time to time', () => {
   })
 })
 
+test('a part of the area is turned off: those that belong to it end, and what writes to them hears it', async () => {
+  const { streams } = setUp()
+  const on = new Set(['chat', 'programs'])
+  const closed: string[] = []
+  const open = (id: string, isOn?: () => boolean) => streams.answer(new Request('http://a.test/'), personOf(id), async () => ({ close: () => void closed.push(id) }), isOn ? { isOn } : {})
+  const [chat, , run] = await Promise.all([open('chat', () => on.has('chat')), open('programs', () => on.has('programs')), open('run')])
+  streams.endWhereOff()
+  expect([streams.count, closed]).toEqual([3, []])
+  on.delete('chat')
+  streams.endWhereOff()
+  streams.endWhereOff()
+  expect([streams.count, closed]).toEqual([2, ['chat']])
+  // the page gets a whole end, no error, and comes back by itself
+  expect(await chat!.text()).toStartWith('retry: 1000')
+  await run!.body!.cancel()
+  on.clear()
+  streams.endWhereOff()
+  expect(streams.count).toBe(0)
+})
+
 describe('a program that follows', () => {
   test('and reads slowly is waited for: it gets all of it, and little of that lies in the memory', async () => {
     const { streams, server, outs, warnings } = setUp()

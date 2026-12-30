@@ -6,6 +6,7 @@
  * if the release has passed its tests with it. A role with a list of models does not wait so long: the next one steps in
  * (`in-turn.ts`). A longer wait is not done here: the step that asked is durable and can wait for hours, this process cannot.
  */
+import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import type { ReportValues } from '@nexgile/agent-spec/test-report'
 import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript'
@@ -454,7 +455,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     const record = (failure: ModelFailure | null) => tries.push({ connection: chosen.connectionId, model: chosen.choice.model, failure })
 
     const way = parts.hasNewWays?.(request.areaId) === false ? newWay(chosen.connection, chosen.choice.model) : null
-    if (way !== null) return fail('not_set_up', `It ${way}, a new part of the models that is off in this area. The settings file switches it on: "features: [models]".`)
+    if (way !== null) return fail('not_set_up', `It ${way}, a new part of the models that is off in this area. ${howToTurnOn(['models'])}`)
 
     let vendor: VendorCall
     try {

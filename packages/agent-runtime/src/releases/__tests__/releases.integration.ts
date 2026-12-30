@@ -203,8 +203,12 @@ describe('activate', () => {
     expect((await lacking(without)).some(({ id }) => id === unused.id)).toBe(false)
     const says = (version: string) => `The settings of this area do not have what refund ${version} needs: the connection "ledgerly" (http), a model for the role "main", what one EUR is worth (models.exchangeRates.EUR). A case that comes to it waits there. Put it into the settings, and the cases go on by themselves.`
     expect((await troubles()).sort((a, b) => (a.version! < b.version! ? -1 : 1))).toEqual([{ version: '1.0.0', message: says('1.0.0'), times: 2 }, { version: '1.1.0', message: says('1.1.0'), times: 4 }])
+    // a part of the area was turned on: what was said before is no news, and what is there again is over
+    await without.lookAtNeeds(area, { isAgain: true })
+    expect((await troubles()).map(({ times }) => times).sort()).toEqual([2, 4])
     await connect()
     expect(await lacking()).toEqual([])
+    expect(await troubles()).toEqual([])
   })
 
   test('with scripts it is refused where no code may run, and what is here already is not made active there (SBX-2)', async () => {
@@ -265,7 +269,7 @@ describe('activate', () => {
     expect(both.missing?.features).toEqual(['knowledge'])
     expect(await off.activate({ areaId: area, releaseId: both.release.id, ...by })).toEqual({
       kind: 'refused', reason: 'missing_features', names: ['knowledge'],
-      message: 'This release uses the part "knowledge" of the Runtime, and it is switched off in this area. Whoever runs the Runtime writes "features: [knowledge]" to the area in its settings.',
+      message: 'This release uses the part "knowledge" of the Runtime, and it is switched off in this area. An administrator of the area opens the page "New parts" in the Console and presses "Turn on" beside "Knowledge bases". Whoever runs the Runtime can do the same with "features: [knowledge]" in its settings file.',
     })
     const active = async () => (await inArea((tx) => getActiveRelease(tx, 'handbook')))?.releaseId
     expect(await active()).toBe(words.release.id)
@@ -288,7 +292,7 @@ describe('activate', () => {
     const linking = await installed(await testRelease(key, { files: exampleFiles('signed-contract'), change: { 'ontology/actions/file-contract.yaml': ['about: { json: { contract: "${input.id}"', 'about: { json: { contract: "${input.contract.link}"'] } }), withParts(['files']))
     expect(linking.missing?.features).toEqual(['files.links'])
     expect(await withParts(['files']).activate({ areaId: area, releaseId: linking.release.id, ...by })).toMatchObject({ reason: 'missing_features', message: expect.stringContaining('writes "files: { links: { minutes: 10 } }" to the area in its settings') })
-    expect(await withParts([]).activate({ areaId: area, releaseId: linking.release.id, ...by })).toMatchObject({ reason: 'missing_features', message: expect.stringContaining('writes "features: [files]" and "files: { links: { minutes: 10 } }" to the area') })
+    expect(await withParts([]).activate({ areaId: area, releaseId: linking.release.id, ...by })).toMatchObject({ reason: 'missing_features', message: expect.stringContaining('presses "Turn on" beside "Files". Whoever runs the Runtime can do the same with "features: [files]" in its settings file. Whoever runs the Runtime writes "files: { links: { minutes: 10 } }" to the area') })
   })
 
   test('one that asks an agent of another platform is not activated where those are switched off (OPN-3)', async () => {
@@ -296,7 +300,7 @@ describe('activate', () => {
     const { release, missing } = await installed(await testRelease(key, { files: exampleFiles('parcels') }), withParts(['connections', 'mcp']))
     expect(missing.features).toEqual(['a2a'])
     await inArea((tx) => putConnection(tx, { name: 'freight', kind: 'a2a', settings: {}, by: 'mia', at: NOW }))
-    expect(await withParts(['connections', 'mcp']).activate({ areaId: area, releaseId: release.id, ...by })).toMatchObject({ kind: 'refused', reason: 'missing_features', names: ['a2a'], message: expect.stringContaining('writes "features: [a2a]" to the area in its settings') })
+    expect(await withParts(['connections', 'mcp']).activate({ areaId: area, releaseId: release.id, ...by })).toMatchObject({ kind: 'refused', reason: 'missing_features', names: ['a2a'], message: expect.stringContaining('presses "Turn on" beside "Other agents"') })
     expect((await withParts(['a2a']).missing(area, release.digest))!.features).toEqual([])
   })
 

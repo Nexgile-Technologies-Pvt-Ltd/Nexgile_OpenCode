@@ -39,7 +39,7 @@ describe('a value from a page', () => {
     expect(said(mcp({ sign_in: 'bearer' }, { secret: { env: 'HOME' } }))).toEqual([expect.stringMatching(/^secret: is "stored"/)])
     expect(said(mcp({ sign_in: 'bearer' }, { secret: { file: '/etc/passwd' } }))).toEqual([expect.stringMatching(/^secret: is "stored"/)])
     expect(said(mcp({}, { test: { worlds: 'http://127.0.0.1:4151/_dev/worlds', system: 'x' } }))).toEqual([expect.stringMatching(/^test: is true/)])
-    expect(said({ kind: 'worker', settings: {} })).toEqual([expect.stringMatching(/^kind: needs the switch "connections"/)])
+    expect(said({ kind: 'worker', settings: {} })).toEqual([expect.stringMatching(/^kind: needs the part "connections"/)])
     expect(said({ kind: 'ftp', settings: {} })).toEqual([expect.stringMatching(/^kind: is not a kind of connection/)])
   })
 
@@ -121,8 +121,8 @@ describe('a system over HTTP', () => {
     expect(reading).toMatchObject({ ok: true, value: { name: 'yardly', kind: 'http', secret: 'stored', forTests: true } })
     expect(writeConnection((reading as { value: ConnectionSettings }).value) as Json).toEqual(value)
     expect(said(value, '', 'mcp')).toEqual([expect.stringMatching(/^settings\.client_certificate: is a new part of connections over HTTP/)])
-    expect(said(http({}), '', 'mcp')).toEqual([expect.stringMatching(/^kind: needs the switch "connections"/)])
-    expect(said(mcp({}), '', ON)).toEqual([expect.stringMatching(/^kind: needs the switch "mcp"/)])
+    expect(said(http({}), '', 'mcp')).toEqual([expect.stringMatching(/^kind: needs the part "connections"/)])
+    expect(said(mcp({}), '', ON)).toEqual([expect.stringMatching(/^kind: needs the part "mcp"/)])
   })
 
   test('never signs in as the machine of the Runtime: only the settings file says who that is', () => {
