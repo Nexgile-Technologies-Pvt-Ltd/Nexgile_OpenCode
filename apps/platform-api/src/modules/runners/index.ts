@@ -477,7 +477,17 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     },
     async kick(orgId, workspaceId) {
       if (!reconciler && !config.runners.sharedFly) return
-      await queue.enqueue({ kind: RECONCILE_JOB, orgId, payload: { workspace_id: workspaceId }, dedupeKey: `${RECONCILE_JOB}:${workspaceId}:${Math.floor(Date.now() / 100)}` })
+      // Many calls at once make one job. A job that has begun may have read the workspace before this change (started and stopped
+      // within a moment): then it is a new one, else the change waits for the pass over every workspace.
+      const dedupeKey = `${RECONCILE_JOB}:${workspaceId}:${Math.floor(Date.now() / 100)}`
+      await db.withOrg(
+        orgId,
+        async (tx) => {
+          const [same] = await tx.named('runners.kick')<{ status: string }>`select status from jobs where dedupe_key = ${dedupeKey}`
+          await queue.enqueue({ kind: RECONCILE_JOB, payload: { workspace_id: workspaceId }, ...(same && same.status !== 'queued' ? {} : { dedupeKey }) }, tx)
+        },
+        { name: 'runners.kick' },
+      )
       if (reconciler && options.inProcess) {
         const run = reconciler
           .reconcileUntilSettled(orgId, workspaceId)
