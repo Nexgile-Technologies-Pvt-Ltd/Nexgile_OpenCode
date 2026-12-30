@@ -92,6 +92,21 @@ and you approve the rest, changed or not, with the same press. An approved featu
 The folders and files of a feature open beside the tree, read from the Git host at that moment with credentials masked. Only places
 that the tree names can be opened.
 
+**On the page** the tree stands in the middle, what was read and what the run does next on its left, what it will be and cost, how
+strong the model is and where the sources differ on its right; on a phone they stand under it. While the run waits for the tree, the page asks nothing else.
+
+| | |
+| --- | --- |
+| With the mouse, a pen or a finger that rests on a row | let a feature go on the upper or the lower edge of another one: before or after it; in the middle: under it. Escape lets it go where it was |
+| With the keyboard | arrows, Home, End and the first letter go through the tree, Enter opens what a feature is made of; Alt and an arrow moves it, F2 renames it, Delete leaves it out; Space ticks it while you choose a part |
+| From the menu of a row | all of this, and join, divide, add a part, write only this first |
+
+A change shows at once and is stored behind it. One that did not arrive stays on the page with **Try again**, nothing is approved until
+then, and who leaves the page is asked first. One that somebody else was faster with is shown beside the tree as it is now, with **Do it
+anyway**. When the amount is too small for everything, the page names the features that it is enough for, offers to write these first, or the
+amount that is enough. Whoever may only read sees the same page without buttons, and who can approve it. Once it is approved, the tree
+stays in the page of the run under **The tree that was approved**.
+
 ## What it costs
 
 A run starts only when an owner or admin of the project has said what it may cost: 1 to 10,000 US dollars. The amount can be

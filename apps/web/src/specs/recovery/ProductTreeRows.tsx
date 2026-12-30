@@ -196,6 +196,7 @@ const Row = memo(function Row({ row, isStop, isMenuOpen, tick, mayChange, mayCho
     <li
       role="treeitem"
       aria-labelledby={words}
+      aria-describedby={mark ? `${words}-by` : undefined}
       aria-level={level}
       aria-posinset={row.posinset}
       aria-setsize={row.setsize}
@@ -248,8 +249,8 @@ const Row = memo(function Row({ row, isStop, isMenuOpen, tick, mayChange, mayCho
       )}
       <span id={words} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 py-0.5 @md/tree:flex-nowrap">
         <span className={`inline-flex w-fit min-w-12 shrink-0 justify-center rounded-md border border-transparent px-1.5 py-0.5 text-caption font-medium tabular-nums ${level === 1 ? 'bg-accent-tint text-accent' : 'bg-foreground/[0.06] text-secondary'}`} data-tree-code-chip="">{f.code}</span>
-        {/* on one line: a sentence for which only a letter or two are left goes to the line below, which does not show */}
-        <span className="contents min-w-0 flex-1 flex-wrap gap-x-2 overflow-hidden @md/tree:flex @md/tree:h-[1lh]">
+        {/* on one line: a sentence for which only a letter or two are left is not shown, and not said either */}
+        <span className="contents min-w-0 flex-1 gap-x-2 @md/tree:flex">
           <span
             dir="auto"
             title={f.name}
@@ -259,11 +260,15 @@ const Row = memo(function Row({ row, isStop, isMenuOpen, tick, mayChange, mayCho
           >
             {f.name}
           </span>
-          {f.sentence && <span dir="auto" title={f.sentence} className="min-w-0 flex-1 basis-40 text-secondary wrap-anywhere @md/tree:basis-12 @md/tree:truncate" data-tree-sentence="">{f.sentence}</span>}
+          {f.sentence && (
+            <span className="min-w-0 flex-1 basis-40 text-secondary wrap-anywhere @md/tree:basis-0 @md/tree:[container:sentence/inline-size]">
+              <span dir="auto" title={f.sentence} className="block @md/tree:truncate @md/tree:@max-[3rem]/sentence:hidden" data-tree-sentence="">{f.sentence}</span>
+            </span>
+          )}
         </span>
         <span className="ms-auto flex min-w-0 flex-wrap items-center gap-1.5 empty:hidden @md/tree:shrink-0 @md/tree:flex-nowrap">
           {isApproved && <span className="inline-flex items-center gap-1 rounded-md border border-transparent bg-success-tint px-1.5 py-0.5 text-caption text-success" data-tree-approved=""><Check aria-hidden="true" className="size-3.5" />{t('specs.recovery.tree.approved')}</span>}
-          {mark && <span title={mark.said} className="rounded-md border border-transparent bg-foreground/[0.06] px-1.5 py-0.5 text-caption text-secondary" data-tree-mark={f.changed.join(' ')}><span aria-hidden="true">{mark.word}</span><span className="sr-only">{mark.said}</span></span>}
+          {mark && <span title={mark.said} className="rounded-md border border-transparent bg-foreground/[0.06] px-1.5 py-0.5 text-caption text-secondary" data-tree-mark={f.changed.join(' ')}>{mark.word}</span>}
           {differs !== null && (
             <span title={f.differences.map((d) => d.text).join('\n')} onClick={show} className="inline-flex max-w-52 min-w-0 cursor-pointer items-center gap-1 rounded-md border border-transparent bg-info-tint px-1.5 py-0.5 text-caption font-medium text-info" data-tree-differs={differences}>
               <DiffersIcon aria-hidden="true" className="size-3.5 shrink-0" /><span className="truncate">{differs}</span>
@@ -272,6 +277,7 @@ const Row = memo(function Row({ row, isStop, isMenuOpen, tick, mayChange, mayCho
           {parts > 0 && <span className="shrink-0 text-end text-secondary @md/tree:min-w-14" data-tree-parts={parts}>{t('specs.recovery.tree.parts', { count: parts, number: formatNumber(parts) })}</span>}
         </span>
       </span>
+      {mark && <span id={`${words}-by`} hidden>{mark.said}</span>}
       {isStop ? (
         <FeatureMenu key={String(isMenuOpen)} feature={f} opensAtOnce={isMenuOpen} isBusy={!isSent} mayChange={mayChange && !isApproved} mayChoose={mayChoose && !isApproved} hands={hands} />
       ) : (

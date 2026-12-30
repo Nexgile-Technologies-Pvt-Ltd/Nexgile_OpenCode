@@ -65,12 +65,14 @@ export async function finishWith(chatId: string, text: string, stored: { questio
 /**
  * The organisation's shared AI connection, which a question needs. `contextWindow` is what an administrator enters for a real
  * model of an own server, else 131,072 tokens: too few for Reverse engineering, whose request takes 100,000 before any work.
+ * `prices` are US dollars for a million tokens; without them nothing on a page says what work costs.
  */
-export async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'baseUrl' | 'model'> & { contextWindow?: number }): Promise<void> {
+export async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'baseUrl' | 'model'> & { contextWindow?: number; prices?: { inputPrice: number; outputPrice: number } }): Promise<void> {
   const client = clientOf(team)
+  const details = { ...(model.contextWindow ? { contextWindow: model.contextWindow } : {}), ...model.prices }
   await client.call('ai.connections.create', {
     params: { orgId: team.orgId },
-    body: { slug: 'scripted', name: 'Scripted model', presetId: 'custom', providerType: 'pi_compat', baseUrl: model.baseUrl, models: [model.model], ...(model.contextWindow ? { modelDetails: { [model.model]: { contextWindow: model.contextWindow } } } : {}), defaultModel: model.model, apiKey: 'e2e-fake-model-key', workspaceScope: 'all' },
+    body: { slug: 'scripted', name: 'Scripted model', presetId: 'custom', providerType: 'pi_compat', baseUrl: model.baseUrl, models: [model.model], ...(Object.keys(details).length > 0 ? { modelDetails: { [model.model]: details } } : {}), defaultModel: model.model, apiKey: 'e2e-fake-model-key', workspaceScope: 'all' },
   })
   const { policy } = await client.call('ai.policy.get', { params: { orgId: team.orgId } })
   await client.call('ai.policy.put', {
