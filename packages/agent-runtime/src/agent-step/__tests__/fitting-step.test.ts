@@ -196,6 +196,9 @@ describe('who says what a text is about', () => {
     expect(model.asked).toHaveLength(2)
     expect(model.asked[1]!.messages.map(({ role }) => role)).toEqual(['user', 'assistant', 'user'])
     expect(found).toMatchObject([{ topics: { is: 'unknown', without: 'answer_invalid' } }])
+    // a rule that wants to know it does not take that for a yes
+    const waits = await run(inTalk(POEM, only({ away: 'wait' })), new SortingModel([says('The answer.')], KNOWS, () => says('It is a poem.')))
+    expect([ends(waits.result), waits.model.requests.length, waits.found]).toEqual([{ code: 'model_unavailable', says: undefined }, 0, []])
   })
 
   test('the judge gets the text as the content rules let it out, and the limits of the step count its question', async () => {

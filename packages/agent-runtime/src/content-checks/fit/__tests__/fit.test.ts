@@ -125,6 +125,11 @@ describe('what becomes of it', () => {
     expect(decided(judged([[], 0.9]), ...lists)).toMatchObject({ is: 'none', then: 'refuse', lists: [0, 1] })
     // a list that wants all or nothing decides for both
     expect(decided(judged([[1], 0.9], [[0], 0.9]), lists[0]!, { ...lists[1]!, several: 'refuse' })).toMatchObject({ is: 'none', lists: [1] })
+    // also when the foreign part belongs to neither, whichever of the two wants it
+    for (const several of [['refuse', 'allowed_part'], ['allowed_part', 'refuse']] as const) {
+      expect(decided(judged([[1], 0.9], [[], 0.9]), { ...lists[0]!, several: several[0] }, { ...lists[1]!, several: several[1] })).toMatchObject({ is: 'none', lists: [0, 1] })
+    }
+    expect(decided(judged([[1], 0.9], [[], 0.9]), ...lists)).toMatchObject({ is: 'part', topics: [1], lists: [0, 1] })
   })
 
   test('a made-up model that knows a few words sorts by them', async () => {
