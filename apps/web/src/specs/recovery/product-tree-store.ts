@@ -69,8 +69,8 @@ export class ProductTreeStore {
   /** Shows the tree of an answer with the changes that it does not have yet. An older one than the page has is no news. */
   private take(tree: RecoveryTree, next: Partial<ProductTreeView> = {}): void {
     const known = this.view.tree
-    const now = known && known.version > tree.version ? known : tree
-    this.set({ ...next, tree: now, features: withChanges(kept(known?.features ?? [], now.features), this.queue) })
+    const now = known && known.version > tree.version ? known : { ...tree, features: kept(known?.features ?? [], tree.features) }
+    this.set({ ...next, tree: now, features: withChanges(now.features, this.queue) })
   }
 
   /** Reads it again. While a change is on its way that waits for its answer, which is newer. */

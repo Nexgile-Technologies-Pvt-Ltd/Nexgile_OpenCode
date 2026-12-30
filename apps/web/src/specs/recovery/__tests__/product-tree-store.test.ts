@@ -61,6 +61,12 @@ describe('a change', () => {
     store.change(rename('CAT', 'Other'))
     await store.settled()
     expect(store.get().features.filter((f) => before.get(f.id) !== f).map((f) => f.id)).toEqual([id('CAT')])
+    // and with every answer after it
+    for (let i = 0; i < 3; i++) {
+      const shown = new Set(store.get().features)
+      await store.read()
+      expect(store.get().features.filter((f) => !shown.has(f))).toEqual([])
+    }
   })
 })
 
