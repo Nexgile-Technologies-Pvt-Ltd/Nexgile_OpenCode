@@ -163,6 +163,17 @@ describe('the test case list', () => {
     expect(down).toContain('data-tests-retry=""')
   })
 
+  test('an empty place stays while the list is read once more, and gives way to grey rows for other filters', () => {
+    const bare = { status: 'loading' as const, items: [], next: null, total: 0, groups: [], allowed: EDITOR, problem: null, more: false }
+    const again = list({ list: { ...bare, isReadAgain: true } })
+    expect(textOf(again)).toContain(en('specs.help.empty.tests.sentence'))
+    expect(again).toContain('data-new-case-open=""')
+    expect(textOf(again)).not.toContain(en('specs.tests.list.loading'))
+    const other = list({ list: bare })
+    expect(textOf(other)).toContain(en('specs.tests.list.loading'))
+    expect(textOf(other)).not.toContain(en('specs.help.empty.tests.sentence'))
+  })
+
   test('DBR-7: Import sits beside + Test case for a writer while it is on; an imported case shows its old key and folder', () => {
     expect(casesBar(EDITOR, { importOn: true }).entries).toContainEqual(expect.objectContaining({ label: en('specs.tests.import.open'), data: { 'data-import-cases-open': '' } }))
     expect(namesInBar(casesBar(EDITOR, { importOn: true }))).toEqual(['new', 'import'])

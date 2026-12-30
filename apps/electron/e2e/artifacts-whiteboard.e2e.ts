@@ -19,6 +19,7 @@ import { overlappingNodes, parseWhiteboardContent, whiteboardBounds, type Whiteb
 import { expect, test } from './support/fixtures'
 import { sendPrompt, setUpFakeModel } from './support/chat'
 import { lastUserText, startFakeLlmServer, toolResultTexts, type FakeLlmServer } from './support/fake-llm-server'
+import { isWritten } from './support/files'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 
 type Api = ElectronAPI
@@ -305,7 +306,7 @@ test('whiteboard artifacts: a laid-out release flow, drag with connectors, the p
     }, svgPath)
     await view.getByRole('button', { name: 'Export', exact: true }).click()
     await window.getByRole('menuitem', { name: 'SVG image' }).click()
-    await expect.poll(() => existsSync(svgPath), { timeout: 20_000 }).toBe(true)
+    await expect.poll(() => isWritten(svgPath), { timeout: 20_000 }).toBe(true)
     const svg = readFileSync(svgPath, 'utf8')
     expect(svg).toContain('<svg')
     expect(svg).toContain('Retro on Monday')

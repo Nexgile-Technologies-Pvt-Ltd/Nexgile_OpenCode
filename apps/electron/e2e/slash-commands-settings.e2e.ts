@@ -15,6 +15,7 @@ import { expect, test } from './support/fixtures'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, composer } from './support/setup'
 import { openSettingsPage } from './support/settings-dialog'
+import { isWritten } from './support/files'
 
 let llm: FakeLlmServer
 
@@ -109,7 +110,7 @@ test('Settings → Slash Commands: list, unused reasons, create, delete and the 
   await shot(window, 'msh11-create.png')
   await create.getByTestId('create-command-button').click()
   const created = join(project, '.nexgile', 'commands', 'release-notes.md')
-  await expect.poll(() => existsSync(created)).toBe(true)
+  await expect.poll(() => isWritten(created)).toBe(true)
   expect(readFileSync(created, 'utf-8')).toBe('---\ndescription: "Write the release notes"\nargument-hint: "<version>"\n---\n\nThis is a new slash command. Edit this file to customize the command behavior.\n')
   // The new file opens for editing (Settings closes)
   await expect(window.getByRole('dialog')).toBeHidden()

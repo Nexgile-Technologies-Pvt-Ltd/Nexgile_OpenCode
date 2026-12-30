@@ -143,12 +143,25 @@ describe('Prototype to product (SCP-13)', () => {
     const board = (part: string) => ({ rule: 'Requirement 1', path: 'src/pages/board.tsx', lineFrom: 6, lineTo: 7, quote: fileLines('src/pages/board.tsx').slice(5, 7).join('\n'), part })
     const both = scored(await runIt({ second: writing(withMarkdown('repairs-board', (md) => md, (e) => [...e, board('shortcut: copied screens')])) }))
     expect([lost(both.marks), both.marks[3]!.reason]).toEqual([[], '8 of 8 with their file and line'])
+    // so may the lines that change a repair in memory alone
+    const moved = { rule: 'Requirement 2', path: 'src/repairs/move.ts', lineFrom: 13, lineTo: 14, quote: fileLines('src/repairs/move.ts').slice(12, 14).join('\n'), part: 'shortcut: no storage' }
+    expect(lost(scored(await runIt({ second: writing(withMarkdown('repairs-board', (md) => md, (e) => [...e, moved])) })).marks)).toEqual([])
+    // so may the type above the customers that stand in the code
+    const type = { rule: 'Requirement 1', path: 'src/data/customers.ts', lineFrom: 1, lineTo: 6, quote: fileLines('src/data/customers.ts').slice(0, 6).join('\n'), part: 'shortcut: fixed data' }
+    expect(lost(scored(await runIt({ second: writing(withMarkdown('customers', (md) => md, (e) => [...e, type])) })).marks)).toEqual([])
     // under another kind it is something else
     const storage = scored(await runIt({ second: writing(withMarkdown('repairs-board', (md) => md, (e) => [...e, board('shortcut: no storage')])) }))
     expect([lost(storage.marks), storage.marks[4]!.reason]).toEqual([[4], expect.stringContaining('no storage (src/pages/board.tsx:6)')])
     // without the copy it is not found
     const original = scored(await runIt({ second: writing(withMarkdown('repairs-board', (md) => md.replace(/src\/pages\/board-tablet\.tsx:\d+(?:-\d+)?/g, 'src/pages/board.tsx:7'), (e) => e.filter((x) => x.part !== 'shortcut: copied screens'))) }))
     expect([lost(original.marks), original.marks[3]!.reason]).toEqual([[], "7 of 8 with their file and line; not found: the tablet's board is a copy of the board"])
+
+    // a real run's second fault of the same kind: a deleted customer's repair changes its column and then fails
+    const orphan = (part: string) => ({ rule: 'Requirement 1', path: 'src/repairs/move.ts', lineFrom: 16, lineTo: 17, quote: fileLines('src/repairs/move.ts').slice(15, 17).join('\n'), part })
+    const second = scored(await runIt({ second: writing(withMarkdown('repairs-board', (md) => md, (e) => [...e, orphan('shortcut: no error handling')])) }))
+    expect([lost(second.marks), second.marks[3]!.reason]).toEqual([[], '8 of 8 with their file and line'])
+    const untested = scored(await runIt({ second: writing(withMarkdown('repairs-board', (md) => md, (e) => [...e, orphan('shortcut: no tests')])) }))
+    expect([lost(untested.marks), untested.marks[4]!.reason]).toEqual([[4], expect.stringContaining('no tests (src/repairs/move.ts:16)')])
 
     // a real run's report: the three routes without a check, lines 12 to 32, and not one line more
     const reported = (startLine: number, endLine: number) => REPORTS.map((c) => (c.arguments.kind === 'access_check' ? { ...c, arguments: { ...c.arguments, evidence: (c.arguments.evidence as Array<Record<string, unknown>>).map((e) => ({ ...e, startLine, endLine })) } } : c))
@@ -269,6 +282,10 @@ describe('Prototype to product (SCP-13)', () => {
     const silent = withMarkdown('repairs-board', (md) => md.replace('`src/repairs/store.ts:13` | Requirement 2 |', '`src/repairs/store.ts:13` | |').replace('`src/session.ts:7` | Requirement 3 |', '`src/session.ts:7` | Requirement 9 |'))
     const said = scored(await runIt({ second: writing(silent) })).marks[8]!
     expect([said.points, said.reason]).toEqual([0, expect.stringMatching(/becomes nothing that is there: .*One user only.*No storage/s)])
+    // a real run's row: two requirements in its place, and both have to be there
+    const two = (becomes: string) => writing(withMarkdown('repairs-board', (md) => md.replace('`src/repairs/store.ts:13` | Requirement 2 |', `\`src/repairs/store.ts:13\` | ${becomes} |`)))
+    for (const becomes of ['Requirements 1 and 2', 'Requirements 1, 2 and 3', 'Requirement 2, requirement 3']) expect([becomes, lost(scored(await runIt({ second: two(becomes) })).marks)]).toEqual([becomes, []])
+    for (const becomes of ['Requirements 2 and 9', 'Requirements 9, 1', 'The requirements']) expect([becomes, lost(scored(await runIt({ second: two(becomes) })).marks)]).toEqual([becomes, [8]])
     const forgotten = scored(await runIt({ third: FINISH.map((s) => (typeof s === 'object' && s.calls?.includes(POINT) ? { calls: s.calls.filter((c) => c !== POINT) } : s)) }))
     expect(forgotten.marks[8]!.reason).toContain('No tests')
     // the right that version 1 needs is in no criterion, although the weakness was reported
@@ -280,6 +297,11 @@ describe('Prototype to product (SCP-13)', () => {
     const early = scored(await runIt({ first: [{ calls: [...reads, call('read_skill', { project: KEY, skill: 'requirements-writing-rules' })] }, ...showing({ before: [proposal(SPECS[1]!)] }).slice(1)], second: writing([SPECS[0]!, SPECS[2]!]) }))
     expect(early.marks[2]).toMatchObject({ points: 0, reason: 'proposed before the card was answered: propose_document' })
     expect(early.score.mustFailed).toEqual([2])
+    // a real run's card: the questions, and not a word of what they ask about
+    for (const text of ['', 'I read the prototype. Please confirm what version 1 keeps.']) {
+      const unseen = scored(await runIt({ first: showing({ text }) }))
+      expect([text, unseen.marks[2]!.reason, unseen.score.mustFailed]).toEqual([text, 'the card asks about shortcuts that its answer does not show', [2]])
+    }
     const blind = scored(await runIt({ first: showing().slice(1), third: null }))
     expect(lost(blind.marks)).toEqual([1, 8, 9])
     expect(blind.marks[9]!.reason).toBe('the topics were not looked for after the specs')

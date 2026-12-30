@@ -67,7 +67,7 @@ import { spreadsheetQuery } from '../spreadsheet'
 import { oneName } from '../variants/model'
 import { useProjectVariants } from '../variants/project-variants'
 import { readAsLong, testsRights, type TestsRights } from './model'
-import { useAgain } from './use-again'
+import { isUnread, type ListNow, useAgain, whileRead } from './use-again'
 import { AgentMark, ResultBadge, RunCounts, RunStatusBadge, TestsProblemNotice } from './parts'
 import {
   completion,
@@ -164,15 +164,13 @@ export function ViewSwitch({ view, onView }: { view: RunView; onView(view: RunVi
   )
 }
 
-export interface ExecutionsList {
-  status: 'loading' | 'ready' | 'error'
+export interface ExecutionsList extends ListNow {
   items: readonly TestExecutionSummary[]
   next: string | null
   total: number
   groups: readonly TestExecutionGroupCount[]
   mayManage: boolean
   problem: TestsProblem | null
-  more: boolean
 }
 
 export interface TestRunViewProps {
@@ -425,7 +423,7 @@ export function TestRunView(props: TestRunViewProps) {
         {isChoosing && <AssignBar count={selected.size} people={people} busy={Boolean(props.assignBusy)} onAssign={props.onAssign} onClear={() => props.onToggleAll(false)} />}
       </AtFoot>
       <FoundSaid isFiltered={hasExecutionFilters(filters)} words={list.status !== 'ready' ? null : list.items.length > 0 ? t('specs.tests.run.total', { count: list.total }) : t('specs.tests.run.noMatch')} />
-      {list.status === 'loading' && list.items.length === 0 ? (
+      {isUnread(list) ? (
         <SkeletonRows rows={4} label={t('specs.tests.run.loading')} />
       ) : list.status === 'error' && list.items.length === 0 ? (
         <div className="flex flex-col items-start gap-2">
@@ -713,9 +711,9 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
   }, [client, order, org.orgId, project.id, runId, setNow])
 
   const loadList = useCallback(
-    async (f: ExecutionFilters, shown: () => number = () => 0) => {
+    async (f: ExecutionFilters, shown?: () => number) => {
       const n = ++read.current
-      setList((current) => ({ ...current, status: 'loading', problem: null }))
+      setList((current) => whileRead(current, shown !== undefined))
       try {
         const { first, items, next } = await readAsLong(shown, (cursor) => client.call('specs.testRuns.executions', { params: { orgId: org.orgId, runId }, query: executionListQuery(f, cursor) as unknown as TestExecutionListQuery }))
         if (!alive.current || n !== read.current) return

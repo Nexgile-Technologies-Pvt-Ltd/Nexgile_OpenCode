@@ -84,8 +84,10 @@ const seen: Record<string, Awaited<ReturnType<typeof play>>> = {}
 async function play({ reply, settings, timeoutMs, call }: Row) {
   const wire = await openWire(reply ?? (() => {}))
   wires.push(wire)
-  const { connector } = connected({ url: wire.url, ...(await settings?.()) }, 'made-up-secret')
+  const more = await settings?.()
   const run = async (way: keyof Pick<ToolConnector, 'read' | 'write'>, key: string | null = null) => {
+    // each with a line of its own: after "too many calls" the next one in the same line waits
+    const { connector } = connected({ url: wire.url, ...more }, 'made-up-secret')
     const outcome = await connector[way](callOf({ method: way === 'read' ? 'GET' : 'POST', path: '/records', ...(key !== null && { key_sent_as: { header: 'Idempotency-Key' } }), ...call }, { id: 'r-1' }, { outputSchema, key, ...(timeoutMs === undefined ? {} : { timeoutMs }) }))
     return { end: endOf(outcome), outcome, calls: wire.seen.splice(0).length }
   }

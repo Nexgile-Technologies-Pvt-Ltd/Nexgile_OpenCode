@@ -833,8 +833,13 @@ describe('SCP-13: a run about a prototype', () => {
     const first = await save(start)
     expect(codeOf(first), textOf(first)).toBeNull()
     expect(await stateOf()).toEqual(start)
+    // two real runs saved it and stopped: one asked with not a word above its card, one wrote of a card that it never called
+    const told = 'Before you ask them to confirm the scope (what version 1 keeps, and the shortcuts), it must stand in the text of this answer: when you have not written it yet, write it now, then call ask_questions. An answer that only says that questions follow shows them none.'
+    expect(textOf(first)).toContain(told)
     const features = { step: 'features', mode: 'prototype', scope: PROTOTYPE_SCOPE, featureTreeConfirmed: true, features: [{ name: 'repairs', step: 'feature_document' }, { name: 'customers', step: 'feature_document' }] }
-    expect(codeOf(await save(features))).toBeNull()
+    const confirmed = await save(features)
+    expect(codeOf(confirmed)).toBeNull()
+    expect(textOf(confirmed)).not.toContain('The person does not see')
     expect(await stateOf()).toEqual(features)
     const refused: Array<[Record<string, unknown>, string]> = [
       [{ ...features, step: 'steering' }, 'writes no product or steering document'],

@@ -101,11 +101,11 @@ test('rebinds New Chat, keeps it after a restart, applies hand edits live, and r
   await expectShortcutCreatesSession(window, `${MOD}+Shift+K`)
   await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
 
-  // The old shortcut no longer does anything.
+  // The old shortcut no longer does anything. (The empty chat that was left may go a moment later: that is no new one.)
   const afterRebind = await sessionIds(window)
   await window.keyboard.press(`${MOD}+N`)
   await window.waitForTimeout(1500)
-  expect(await sessionIds(window)).toEqual(afterRebind)
+  expect((await sessionIds(window)).filter(id => !afterRebind.includes(id))).toEqual([])
 
   expect(first.pageErrors).toEqual([])
   await first.app.close()

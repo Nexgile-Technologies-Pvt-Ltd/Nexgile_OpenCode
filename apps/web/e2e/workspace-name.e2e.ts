@@ -26,8 +26,11 @@ test.describe("a workspace's name in its own settings", () => {
     await asOwner(org, client => client.call('workspaces.update', { params, body: { name: 'Rail tickets & delays' } }))
 
     await page.goto(`/o/${org.slug}/agents/w/${workspace.id}?route=${encodeURIComponent('settings/workspace')}`)
-    await expect(page.getByText('Rail tickets & delays', { exact: true }).last()).toBeVisible({ timeout: 90_000 })
-    await expect(page.getByText('hello-world', { exact: true })).toHaveCount(0)
+    // In the settings alone: the bar beside them shows the folder of the repository, which is called hello-world too
+    const settings = page.getByRole('dialog', { name: en('sidebar.settings'), exact: true })
+    await expect(settings.getByText('Rail tickets & delays', { exact: true })).toBeVisible({ timeout: 90_000 })
+    await expect(settings.getByText('hello-world', { exact: true })).toHaveCount(0)
+    await expect(settings.getByText('R', { exact: true }), 'the letter in place of a picture is of the same name').toBeVisible()
     const dialog = page.getByRole('dialog', { name: en('settings.workspace.renameWorkspace') })
     const name = dialog.getByRole('textbox')
     const save = dialog.getByRole('button', { name: en('common.save') })
@@ -41,7 +44,8 @@ test.describe("a workspace's name in its own settings", () => {
     await name.fill('  Delay notices 🚆 ')
     await save.click()
     await expect(dialog).toBeHidden()
-    await expect(page.getByText('Delay notices 🚆', { exact: true }).last()).toBeVisible()
+    await expect(settings.getByText('Delay notices 🚆', { exact: true })).toBeVisible()
+    await expect(settings.getByText('D', { exact: true })).toBeVisible()
     const saved = await asOwner(org, client => client.call('workspaces.get', { params }))
     expect(saved.workspace.name).toBe('Delay notices 🚆')
   })

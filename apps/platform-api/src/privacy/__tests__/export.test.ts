@@ -11,6 +11,7 @@ import { join, resolve } from 'node:path'
 import { REDACTED_VALUE } from '@nexgile/shared/utils/redaction'
 import { validateBundle } from '@nexgile/shared/sessions'
 import { unzipSync, strFromU8 } from 'fflate'
+import { zipMarks } from '../../doc-files/__tests__/word-files.ts'
 import { credentialKey, entryName, ExportArchive, redactExportValue, redactSessionBundle, safeSegment } from '../export-archive.ts'
 import { countsOfRow, exportFileName, PENDING_PARTS, registerExportPart } from '../export-job.ts'
 import { EXPORTED_COLUMNS, OPENED_COLUMNS, TABLE_FILES } from '../export-tables.ts'
@@ -196,6 +197,7 @@ describe('ExportArchive', () => {
     if (process.platform !== 'win32') expect(statSync(done.path).mode & 0o777).toBe(0o600)
     const files = unzipSync(readFileSync(done.path))
     expect(Object.keys(files)).toEqual(archive.entries)
+    for (const { name, before, inList } of zipMarks(readFileSync(done.path))) expect({ name, marks: inList }).toEqual({ name, marks: before })
     expect(JSON.parse(strFromU8(files['org.json']!))).toEqual({ name: 'Acme', apiKey: REDACTED_VALUE })
     expect(strFromU8(files['org.json']!)).toBe(`{\n  "name": "Acme",\n  "apiKey": "${REDACTED_VALUE}"\n}\n`)
     expect(JSON.parse(strFromU8(files['workspaces/w1/sessions/s1.json']!))).toEqual({ already: 'redacted', password: 'kept as given' })

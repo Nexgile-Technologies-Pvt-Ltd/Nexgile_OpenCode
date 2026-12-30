@@ -26,7 +26,10 @@ const button = (page: Page, name: Press) => card(page).locator(`[data-tour-press
 const press = (page: Page, name: Press) => button(page, name).click()
 const place = (page: Page): Locator => page.locator('[data-tour-place]')
 const help = (page: Page) => page.locator('header details').filter({ hasText: /Help|Hilfe/ })
-const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
+/** For whoever looks at them, nothing compares them. In WebKit, Playwright puts a style on the page for each picture, and the page refuses it. */
+const shot = async (page: Page, name: string): Promise<void> => {
+  if (test.info().project.name !== 'webkit') await page.screenshot({ path: test.info().outputPath(`${name}.png`) })
+}
 const [en, de] = ['en', 'de'].map((language) => JSON.parse(readFileSync(join(import.meta.dirname, `../src/i18n/locales/${language}.json`), 'utf8')) as Record<string, string>) as [Record<string, string>, Record<string, string>]
 
 /** How much of the place the card lies on, from 0 to 1. */

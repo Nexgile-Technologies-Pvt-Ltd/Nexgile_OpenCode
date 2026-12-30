@@ -29,7 +29,7 @@ import { SourceAvatar } from '@/components/ui/source-avatar'
 import { toast } from 'sonner'
 import { formatAttachmentBytes, MAX_SENT_IMAGE_BYTES, RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { useRoleAllows } from '@/host'
-import { WorkspaceNameRow } from './WorkspaceNameRow'
+import { WorkspaceLetter, WorkspaceNameRow } from './WorkspaceNameRow'
 
 import {
   SettingsPage,
@@ -385,7 +385,7 @@ export default function WorkspaceSettingsPage() {
                 <img src={wsIconUrl} alt="" className="w-full h-full object-cover" />
               ) : (
                 <span className="text-caption text-secondary">
-                  {wsName?.charAt(0)?.toUpperCase() || 'W'}
+                  <WorkspaceLetter name={wsName} />
                 </span>
               )}
             </div>

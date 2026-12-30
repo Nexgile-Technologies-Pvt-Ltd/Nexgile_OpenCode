@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import type { Claim, Clock } from '../../contracts/index.ts'
+import { type Claim, type Clock, NotNow } from '../../contracts/index.ts'
 import { KeyNotHere } from '../../record/index.ts'
 import { StoreError } from '../../store/index.ts'
-import { carryOut, resolveAttempt, sweepArea, type ResolveOptions } from '../resolve.ts'
+import { carryOut, isInHand, resolveAttempt, sweepArea, type ResolveOptions } from '../resolve.ts'
 import { LATE_ANSWER_MS } from '../states.ts'
 import type { LedgerAttempt } from '../types.ts'
 import { Bank, type Fault } from './bank.ts'
@@ -287,7 +287,7 @@ describe('the sweep', () => {
           return all.promise
         })
       } }
-      const rounds = await Promise.all([1, 2, 3].map(() => sweepArea(w.ledger, 'finance', async () => slow, options({ patienceMs: 0 }))))
+      const rounds = await Promise.all([w.ledger, w.newLedger(), w.newLedger()].map((ledger) => sweepArea(ledger, 'finance', async () => slow, options({ patienceMs: 0 }))))
       expect(rounds.map(({ looked }) => looked)).toEqual([1, 1, 1])
     }
     const nextIn = async () => (await w.ledger.get('finance', attemptId))!.lookAt!.getTime() - w.clock.at
@@ -304,6 +304,43 @@ describe('the sweep', () => {
     w.clock.forward(30 * MINUTE)
     await together()
     expect(await nextIn()).toBe(HOUR)
+  })
+
+  test('while the step of a run goes on with an attempt, its own program does not look beside it, and another one does', async () => {
+    await quiet()
+    const bank = new Bank(clock, false)
+    bank.faults = ['lost_answer']
+    const [looks, seen] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    const slow = { ...bank.tools, async look(...args: Parameters<typeof bank.tools.look>) {
+      looks.resolve()
+      await seen.promise
+      return bank.tools.look(...args)
+    } }
+    const step = claimed(refund()).then((attempt) => carryOut(w.ledger, attempt, slow, options()))
+    await looks.promise
+    const sweepWith = (ledger: LedgerWorld['ledger']) => sweepArea(ledger, 'finance', async () => bank.tools, options({ patienceMs: 0 }))
+    expect(await sweepWith(w.ledger)).toMatchObject({ looked: 0, settled: 0 })
+    expect(await sweepWith(w.newLedger())).toMatchObject({ looked: 1, settled: 1 })
+    seen.resolve()
+    expect(await step).toMatchObject({ state: 'done' })
+    // and when the step is over, nobody has it in hand any more
+    expect(isInHand(w.ledger, (await step).attemptId)).toBe(false)
+  })
+
+  test('a system that takes no calls for now is asked again, but not when somebody else has seen the result meanwhile', async () => {
+    await quiet()
+    for (const isSettled of [false, true]) {
+      const bank = new Bank(clock, false)
+      bank.faults = ['lost_answer']
+      let looks = 0
+      const busy = { ...bank.tools, async look(a: LedgerAttempt, signal: AbortSignal) {
+        if (++looks > 1) return bank.tools.look(a, signal)
+        if (isSettled) await w.newLedger().saw('finance', a.attemptId, await bank.tools.look(a, signal), 'check')
+        throw new NotNow('too many calls')
+      } }
+      expect(await carryOut(w.ledger, await claimed(refund()), busy, options())).toMatchObject({ state: 'done' })
+      expect(looks).toBe(isSettled ? 1 : 2)
+    }
   })
 
   describe('the system cannot be read when it is time to look again', () => {

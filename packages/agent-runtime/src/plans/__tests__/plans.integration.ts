@@ -523,6 +523,38 @@ test('the area is stopped: no worker begins any more, and when it is lifted all 
   expect(once(await p.w.events(runId), 'job.asked')).toEqual({ all: 12, different: 12 })
 }, 60_000)
 
+for (const [what, between] of [['while the planner still writes', async () => {}], ['and the program starts again while they wait', () => p.restart()]] as const) {
+  test(`the workflow is stopped before the first workers begin side by side, ${what}: all of them wait, and do their work when nothing is stopped any more`, async () => {
+    const lea = { kind: 'person', id: 'lea' } as const
+    const pause = async (what: { covers: 'workflow' | 'area'; id: string | null }) => {
+      const set = await p.w.switches.set('finance', { ...what, form: 'pause', reason: 'We look at something.' }, lea)
+      if (set.kind !== 'set') throw new Error(set.message)
+      return set.stop.stopId
+    }
+    let held = ''
+    const by = OFFER(12)
+    const runId = await p.start(PACKAGE, planned({ ...by, plan: async (asked) => ((held = await pause({ covers: 'workflow', id: 'offer' })), by.plan!(asked) as never) }))
+    const waiting = async (stopId: string) => ((await p.w.sql`select step from stopped_runs where run_id = ${runId} and stop_id = ${stopId} order by step`) as Array<{ step: string }>).map(({ step }) => step)
+    const eight = Array.from({ length: 8 }, (_, index) => `work-out/workers/${index + 1}`)
+    await p.w.until(async () => held !== '' && (await waiting(held)).length === 8, 'eight workers that wait')
+    expect(await waiting(held)).toEqual(eight)
+    expect((await p.w.row(runId)).state).toBe('paused')
+    await between()
+    // one stop is lifted, and the next one holds them again before any has begun
+    const next = await pause({ covers: 'area', id: null })
+    expect(await p.w.switches.lift('finance', held, 'It is right.', lea)).toBe('lifted')
+    await p.w.until(async () => (await p.w.keeper.round(), (await waiting(next)).length === 8), 'the same eight at the next stop')
+    expect(await p.w.events(runId, 'job.asked')).toHaveLength(0)
+    expect((await p.w.row(runId)).state).toBe('paused')
+    expect(await p.w.switches.lift('finance', next, 'It is right.', lea)).toBe('lifted')
+    await p.w.until(async () => (await p.w.keeper.round(), (await p.w.engine.result(runId)) !== null), 'the end')
+    expect(await p.output(runId)).toMatchObject({ complete: true, jobs: [{ workers: 12 }] })
+    expect(once(await p.w.events(runId), 'job.asked')).toEqual({ all: 12, different: 12 })
+    expect(await p.w.sql`select 1 from stopped_runs where run_id = ${runId}`).toHaveLength(0)
+    expect((await p.w.events(runId)).filter(({ type }) => type === 'run.stopped' || type === 'run.continued').map(({ type }) => type)).toEqual(['run.stopped', 'run.continued', 'run.stopped', 'run.continued'])
+  }, 60_000)
+}
+
 test('a run that is canceled ends its workers, and nothing of it stays open', async () => {
   const runId = await p.start(RESERVING, planned(RESERVES(4)))
   await p.w.until(async () => (await openApprovals(runId)).length === 4, 'four approvals')

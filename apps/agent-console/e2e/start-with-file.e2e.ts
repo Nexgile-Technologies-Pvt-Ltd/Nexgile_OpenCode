@@ -39,6 +39,7 @@ const field = (page: Page, name: string): Locator => page.getByRole('group', { n
 const row = (page: Page, name: string): Locator => page.getByRole('listitem').filter({ hasText: name })
 const choose = (page: Page, name: string, files: Chosen | Chosen[]) => field(page, name).locator('[data-chooser]').setInputFiles(files)
 const clean = (page: Page, name: string) => expect(row(page, name)).toContainText('No virus found')
+const LENGTH = 'x-length-of-piece'
 const isPiece = (request: Request): boolean => request.method() === 'PATCH' && /\/files\/file-/.test(request.url())
 
 /** Files that a person drags from another program over this part of the page. */
@@ -244,6 +245,18 @@ test('what is not taken says why in words, is not sent, and holds nothing up', a
 })
 
 test('the line breaks at 60 %, a proxy takes no large piece, the Runtime makes a mistake: the file goes on behind what is there, and arrives whole', async ({ context, bench }) => {
+  const file = pdf('large.pdf', 2 * MB)
+  for (let at = 100; at < file.buffer.length; at += 1000) file.buffer.writeUInt32BE(at, at)
+  // what stands between the page and the Runtime here sees no body of a piece in WebKit, so the page says how long it is
+  await context.addInitScript((name) => {
+    const send = window.fetch.bind(window)
+    window.fetch = ((at: string | URL, how?: RequestInit) => {
+      if (!(how?.body instanceof Blob)) return send(at, how)
+      const headers = new Headers(how.headers)
+      headers.set(name, String(how.body.size))
+      return send(at, { ...how, headers })
+    }) as typeof fetch
+  }, LENGTH)
   const page = await open(bench, context, 'hangar')
   await page.getByLabel('order').fill('D-1')
   let isGone = false
@@ -255,18 +268,17 @@ test('the line breaks at 60 %, a proxy takes no large piece, the Runtime makes a
     if (!isPiece(request)) return route.continue()
     const from = Number(new URL(request.url()).searchParams.get('from'))
     froms.push(from)
-    if ((request.postDataBuffer()?.length ?? 0) > 300_000) return route.fulfill(TOO_LARGE_FOR_NGINX)
+    const length = Number(request.headers()[LENGTH])
+    if (length > 300_000) return route.fulfill(TOO_LARGE_FOR_NGINX)
     if (from > 0 && mistakes < 2) return ++mistakes && route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'No.', requestId: 'r-1' } } })
     if (from > 1.2 * MB) {
       // it is there, and nobody hears of it
-      await route.fetch()
+      await route.fetch({ postData: file.buffer.subarray(from, from + length) })
       isGone = true
       return route.abort()
     }
     return route.continue()
   })
-  const file = pdf('large.pdf', 2 * MB)
-  for (let at = 100; at < file.buffer.length; at += 1000) file.buffer.writeUInt32BE(at, at)
   await choose(page, 'Invoice', file)
   await expect.poll(() => isGone, { timeout: 20_000 }).toBe(true)
   await expect(row(page, 'large.pdf')).toContainText('The line is gone. The file goes on by itself as soon as it is back.')

@@ -63,6 +63,10 @@ test('the folder menu opens on its folders, and Enter does what the focused butt
   await expect(window.getByTestId('add-folder-to-session')).toBeFocused()
   await window.keyboard.press('Enter')
   await expect(window.getByTestId('session-folders-dialog')).toBeVisible()
+  // The dialog opens while the menu closes. A press in the moment between the two belongs to neither, and no person is
+  // that fast: wait until the menu is gone and the page has nothing left to draw
+  await expect(window.locator('[cmdk-root]')).toHaveCount(0)
+  await window.evaluate(() => new Promise<void>(resolve => requestIdleCallback(() => resolve())))
   await window.keyboard.press('Escape')
   await expect(menuButton).toBeVisible()
 

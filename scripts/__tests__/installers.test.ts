@@ -86,7 +86,14 @@ describe('electron-builder.yml', () => {
     expect(script).toContain('`-c.productName=${LINUX_INSTALL_NAME}`')
     expect(LINUX_INSTALL_NAME).toBe('nexgile-code')
     expect(LINUX_INSTALL_NAME).not.toContain(' ')
-    expect(config.linux.desktop.entry).toMatchObject({ Name: 'Nexgile Code', StartupWMClass: 'Nexgile Code' })
+    expect(config.linux.desktop.entry).toMatchObject({ Name: 'Nexgile Code' })
+  })
+
+  it('names the menu entry, the entry\'s window class and the windows alike, so the dock shows the running app under its icon', () => {
+    // Electron takes the class of its windows from "desktopName"; the packages name the entry after the executable
+    const { desktopName } = JSON.parse(readFileSync(join(ROOT, 'apps', 'electron', 'package.json'), 'utf-8')) as { desktopName?: string }
+    expect(desktopName).toBe(`${config.linux.executableName}.desktop`)
+    expect(config.linux.desktop.entry.StartupWMClass).toBe(config.linux.executableName)
   })
 
   it('names Linux packages nexgile-code with complete dependencies and the AppArmor profile', () => {

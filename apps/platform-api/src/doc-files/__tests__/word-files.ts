@@ -56,3 +56,21 @@ function commented(document: XmlElement, id: string): string {
   }
   return out
 }
+
+/**
+ * What a zip says of each part twice: in front of the part, and in the list at its end. Our own reader takes the list alone; LibreOffice
+ * compares the two and opens no file in which they differ, as those that fflate 0.8.4 writes part by part.
+ */
+export function zipMarks(bytes: Uint8Array): Array<{ name: string; before: number[]; inList: number[] }> {
+  const zip = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const end = zip.lastIndexOf('PK\x05\x06', undefined, 'latin1')
+  const marks = []
+  for (let at = zip.readUInt32LE(end + 16); at < end; at += 46 + zip.readUInt16LE(at + 28) + zip.readUInt16LE(at + 30) + zip.readUInt16LE(at + 32)) {
+    const part = zip.readUInt32LE(at + 42)
+    const name = zip.toString('utf8', at + 46, at + 46 + zip.readUInt16LE(at + 28))
+    // the flags, how it is packed, its time and its day
+    const both = (from: number) => [0, 2, 4, 6].map((n) => zip.readUInt16LE(from + n))
+    marks.push({ name, before: both(part + 6), inList: both(at + 8) })
+  }
+  return marks
+}

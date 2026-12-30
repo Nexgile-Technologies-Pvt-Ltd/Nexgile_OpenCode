@@ -68,7 +68,7 @@ describe('what fits', () => {
 })
 
 test('the case of a conversation is called what it is, and not by a number that nobody has given it (#2087)', () => {
-  const talk = { caseKey: '01a2c15e-ba60-758b-8648-9779aa731121', subject: null, workflow: 'chat:help-desk' }
+  const talk = { caseKey: '01a2c15e-ba60-758b-8648-9779aa731121', subject: null, workflow: 'chat:help-desk' } // gitleaks:allow: a made-up number of a case, not a secret (OPS-05)
   expect(['en', 'de'].map((language) => caseOnCard(talk, writer(undefined, language as 'en' | 'de')))).toEqual([{ name: 'Case', value: 'A conversation with an agent' }, { name: 'Vorgang', value: 'Ein Gespräch mit einem Agenten' }])
   expect(caseOnCard({ ...talk, subject: 'INV-7' }, writer()).value).toBe(`${talk.caseKey}, INV-7`)
   expect(caseOnCard({ caseKey: 'letter-106', subject: null, workflow: 'letter' }, writer()).value).toBe('letter-106')

@@ -130,12 +130,33 @@ export async function carryOut(ledger: PostgresLedger, attempt: LedgerAttempt, t
   return resolveAttempt(ledger, called ?? (await untilItAnswers(options, () => ledger.get(attempt.scope.areaId, attempt.attemptId)))!, tools, options)
 }
 
+/** With which attempts somebody in this program goes on, and how many do so. */
+const inHand = new WeakMap<PostgresLedger, Map<string, number>>()
+
+export const isInHand = (ledger: PostgresLedger, attemptId: string): boolean => inHand.get(ledger)?.has(attemptId) ?? false
+
+/** The sweep leaves the attempt alone while this work goes on: two looks at the same thing say nothing more, and a system may take only few. */
+async function holding<T>(ledger: PostgresLedger, attemptId: string, work: () => Promise<T>): Promise<T> {
+  const all = inHand.get(ledger) ?? new Map<string, number>()
+  inHand.set(ledger, all.set(attemptId, (all.get(attemptId) ?? 0) + 1))
+  try {
+    return await work()
+  } finally {
+    const others = all.get(attemptId)! - 1
+    if (others > 0) all.set(attemptId, others)
+    else all.delete(attemptId)
+  }
+}
+
 /**
  * Goes on with an attempt until it has a result or is `unknown`. Several workers may do so for the same attempt: only one
  * of them repeats a call, and the first proof counts. For an attempt in `claimed` it waits until its owner goes on. One with which another agent
  * is at work (`isWithOther`) comes back as it is.
  */
-export async function resolveAttempt(ledger: PostgresLedger, attempt: LedgerAttempt, tools: AttemptTools, options: ResolveOptions): Promise<LedgerAttempt> {
+export const resolveAttempt = (ledger: PostgresLedger, attempt: LedgerAttempt, tools: AttemptTools, options: ResolveOptions): Promise<LedgerAttempt> =>
+  holding(ledger, attempt.attemptId, () => untilSettled(ledger, attempt, tools, options))
+
+async function untilSettled(ledger: PostgresLedger, attempt: LedgerAttempt, tools: AttemptTools, options: ResolveOptions): Promise<LedgerAttempt> {
   const { clock, signal } = options
   const until = clock.now().getTime() + (options.patienceMs ?? Number.POSITIVE_INFINITY)
   const read = async () => (await untilItAnswers(options, () => ledger.get(attempt.scope.areaId, attempt.attemptId)))!
@@ -158,7 +179,14 @@ export async function resolveAttempt(ledger: PostgresLedger, attempt: LedgerAtte
       a = (await callOnce(ledger, a, tools, options)) ?? (await read())
       continue
     }
-    const seen = await untilItAnswers(options, () => lookAt(a, tools, signal))
+    let isAgain = false
+    const seen = await untilItAnswers(options, async () => {
+      // a system that takes no more calls for now is asked again and again. Meanwhile a late answer or another look can have settled it
+      if (isAgain) a = await read()
+      isAgain = true
+      return a.state === 'sent' ? lookAt(a, tools, signal) : null
+    })
+    if (seen === null) continue
     // a look that was cut off says nothing, and must not count as the last one
     if (seen.saw === 'unclear' && signal.aborted) break
     a = (await untilItAnswers(options, () => ledger.saw(a.scope.areaId, a.attemptId, held && seen.saw === 'not_happened' ? { saw: 'not_happened', ...held } : seen, 'check', a.scope.runId))).attempt
@@ -209,6 +237,7 @@ export async function sweepArea(ledger: PostgresLedger, areaId: string, toolsOf:
   }
 
   const goOnWith = async (attemptId: string): Promise<void> => {
+    if (isInHand(ledger, attemptId)) return
     const a = await ledger.get(areaId, attemptId)
     if (!a) return
     const tools = (await toolsOf(a)) ?? NOBODY_CAN_LOOK

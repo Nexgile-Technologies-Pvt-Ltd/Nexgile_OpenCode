@@ -11,6 +11,7 @@ import { pathToFileURL } from 'node:url'
 import { acceptedTree, documentTree, parseSpecMarkdown, type SpecDocumentKind, type TreeBlock, type TreeBlockType } from '@nexgile/spec-editor'
 import mammoth from 'mammoth'
 import { attribute, descendants, parseXml } from '@nexgile/file-readers/xml'
+import { ZipWriter } from '@nexgile/file-readers/zip-parts'
 import type { DocFileComment, DocFileHead } from '../content.ts'
 import { DiagramDrawer } from '../diagrams.ts'
 import { pictureOf } from '../pictures.ts'
@@ -18,7 +19,7 @@ import type { FileItem } from '../items.ts'
 import { makeWord } from '../word.ts'
 import { fileWords, languageTag, translator } from '../../specs/doc-files/words.ts'
 import { PIXEL } from './template-fixtures.ts'
-import { wordFile } from './word-files.ts'
+import { wordFile, zipMarks } from './word-files.ts'
 
 const HEAD: DocFileHead = {
   title: 'Checkout',
@@ -168,6 +169,18 @@ describe('every kind of block', () => {
   test('criteria with a mark keep their numbers', async () => {
     const { file } = await word('1. THE shop SHALL refund it\n   _Variants: DE_\n2. THE shop SHALL answer\n1000. THE shop SHALL end', { kind: 'requirements' })
     expect(file.paragraphs.filter((p) => /THE shop|Variants/.test(p))).toEqual(['1.THE shop SHALL refund it', 'Variants: DE', '2.THE shop SHALL answer', '1000.THE shop SHALL end'])
+  })
+
+  test('a file says the same of each part in front of it and in the list at its end, or LibreOffice does not open it', async () => {
+    const { bytes } = await word(Object.values(BLOCKS).flatMap(({ markdown, kind }) => blocksOf(markdown, kind)))
+    // an Office file from which personal data are taken out is written with this one
+    const filled = new ZipWriter()
+    filled.addText('word/document.xml', (push) => push('<w:document/>'))
+    filled.add('word/media/picture1.png', (push) => push(PIXEL), { packed: true })
+    for (const marks of [zipMarks(bytes), zipMarks(filled.end())]) {
+      expect(marks.map((m) => m.name)).toEqual(expect.arrayContaining(['word/document.xml', 'word/media/picture1.png']))
+      for (const { name, before, inList } of marks) expect({ name, marks: inList }).toEqual({ name, marks: before })
+    }
   })
 
   // where LibreOffice is installed, and in cloud-ci's unit job, which installs it (OFFICE_TESTS=required)

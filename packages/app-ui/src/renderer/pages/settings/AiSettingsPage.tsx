@@ -39,6 +39,7 @@ import {
 } from '@/components/ui/styled-dropdown'
 import { confirmDeleteConnection } from '@/lib/confirm-delete'
 import { cn } from '@/lib/utils'
+import { firstLetter } from '@/lib/first-letter'
 import { slideThere } from '@nexgile/ui/reduced-motion'
 import { ConnectionIcon } from '@/components/icons/ConnectionIcon'
 
@@ -665,7 +666,7 @@ function WorkspaceOverrideCard({ workspace, llmConnections, onSettingsChange }: 
               <img src={iconUrl} alt="" className="w-full h-full object-cover" />
             ) : (
               <span className="text-caption text-secondary">
-                {workspace.name?.charAt(0)?.toUpperCase() || 'W'}
+                {firstLetter(workspace.name)}
               </span>
             )}
           </div>

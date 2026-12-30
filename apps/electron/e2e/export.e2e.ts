@@ -20,6 +20,7 @@ import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, sendPrompt, transcriptMessage } from './support/setup'
 import { openPageByName } from './support/artifacts'
+import { isWritten } from './support/files'
 
 let llm: FakeLlmServer
 let tracker: { server: Server; url: string; hits: string[] }
@@ -116,7 +117,7 @@ test('exports a chat to HTML, PDF and Markdown, and the HTML opens offline (CW-2
   await window.getByRole('button', { name: 'Export', exact: true }).click()
   await window.getByRole('menuitem', { name: 'Export as HTML…' }).click()
   await expect(window.getByText('Chat exported').first()).toBeVisible()
-  await expect.poll(() => existsSync(htmlFile)).toBe(true)
+  await expect.poll(() => isWritten(htmlFile)).toBe(true)
 
   const html = readFileSync(htmlFile, 'utf-8')
   expect(html).toContain('<h2>You</h2>')
@@ -153,7 +154,7 @@ test('exports a chat to HTML, PDF and Markdown, and the HTML opens offline (CW-2
   await expect(window.getByRole('menuitem', { name: 'Export as PDF…' })).toBeVisible()
   await expect(window.getByRole('menuitem', { name: /share/i })).toHaveCount(0)
   await window.getByRole('menuitem', { name: 'Export as Markdown…' }).click()
-  await expect.poll(() => existsSync(mdFile)).toBe(true)
+  await expect.poll(() => isWritten(mdFile)).toBe(true)
   expect(readFileSync(mdFile, 'utf-8')).toContain('forty-two')
 
   // Nothing was fetched from the network by any export
