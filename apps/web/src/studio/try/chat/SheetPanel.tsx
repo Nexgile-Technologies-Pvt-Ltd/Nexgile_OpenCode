@@ -168,12 +168,12 @@ function Pane({ sheets, chatId, open, mayChange, isWriting, cited, onSource, onS
     >
       {byHand && (
         <p role="note" className="rounded-md bg-info-tint px-3 py-2 text-label-sm print:hidden" data-sheet-by-hand={byHand.sentWith === null ? 'waits' : 'sent'}>
-          {t(byHand.sentWith === null ? 'studio.try.sheet.page.waits' : 'studio.try.sheet.page.sent')}{' '}
-          {byHand.sentWith === null && isNewest && <button type="button" onClick={() => { sheets.takeBack(byHand); onSay(t('studio.try.sheet.page.takenBack')) }} className={LINK} data-sheet-take-back="">{t('studio.try.sheet.page.takeBack')}</button>}
+          {t(byHand.sentWith === null ? 'studio.try.beside.waits' : 'studio.try.beside.sent')}{' '}
+          {byHand.sentWith === null && isNewest && <button type="button" onClick={() => { sheets.takeBack(byHand); onSay(t('studio.try.beside.takenBack')) }} className={LINK} data-sheet-take-back="">{t('studio.try.beside.takeBack')}</button>}
         </p>
       )}
-      {mayChange && isWriting && <p className="text-label-sm text-secondary print:hidden" data-sheet-not-now="">{t('studio.try.sheet.page.notNow')}</p>}
-      {loaded === TOO_LONG && <p role="note" className="rounded-md bg-sunken px-3 py-2" data-sheet-too-long="">{t('studio.try.sheet.page.long')}</p>}
+      {mayChange && isWriting && <p className="text-label-sm text-secondary print:hidden" data-sheet-not-now="">{t('studio.try.beside.notNow')}</p>}
+      {loaded === TOO_LONG && <p role="note" className="rounded-md bg-sunken px-3 py-2" data-sheet-too-long="">{t('studio.try.beside.long')}</p>}
       {error !== null && <Problem error={error} onRetry={again} />}
     </SheetPane>
   )

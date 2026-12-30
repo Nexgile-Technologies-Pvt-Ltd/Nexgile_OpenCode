@@ -3,12 +3,12 @@
  * connected Runtime. Up to four models get the same message side by side. The models, the person who is played and the place belong to the
  * conversation, so another one of them begins a new conversation; the version is the newest one with each message.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { readOut } from '@nexgile/agent-spec/answer-text'
 import { talkNamesPerson } from '@nexgile/agent-spec/changes'
 import type { ReadResult } from '@nexgile/agent-spec/files'
-import { type SheetWords, titleOrKind } from '@nexgile/agent-picture/sheets'
+import { type SheetWords, titleOrKind } from '@nexgile/agent-picture/sheets/card'
 import type { TrySource } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_TRY_LIMITS, type StudioNewTry, type StudioRuntime, type StudioTry, type StudioTryMessageFile } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
@@ -26,6 +26,9 @@ import type { StudioClient } from '../../home-store'
 import { Segments } from '../../judges/parts'
 import { usePress, useStillAt } from '../../meanwhile'
 import { useKeptBar } from '../../kept-bar'
+import { activeLanguage } from '../../../format'
+import { lazyPage } from '../../../specs/components/lazy-page'
+import { PageCatch } from '../../../specs/components/PageCatch'
 import { useMedia } from '../../../specs/hooks/use-media'
 import { useOnce } from '../../once'
 import { studioProjectPath } from '../../paths'
@@ -53,7 +56,6 @@ import { ADDRESS_FIELD, PlayedFields } from './Played'
 import { Choice, Compare, TwoWays } from './Setup'
 import { readOf, type VersionHere } from './sheets'
 import { sheetWords } from './sheet-words'
-import { SheetPanel } from './SheetPanel'
 import { SourceDialog } from './SourceDialog'
 import { answerIn, asPlayed, isBusy, isNoAddress, isOpenTry, type PlayedAs, proposalsFor, rolesFor, talkersOf, toolOf, turnsOf, type TurnOfModel } from './talk'
 import { TestsCard } from './TestsCard'
@@ -218,8 +220,8 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, withAgent, ta
   const isBeside = useMedia('(min-width: 70rem)')
   const [heard, setHeard] = useState('')
   const wordsOfSheets = useMemo(() => sheetWords(t, activeLanguage()), [t])
-  const onArrived = useCallback(({ title: of, kind, version: made }: VersionHere) => setHeard(t('studio.try.sheet.page.arrived', { title: titleOrKind(of, kind, wordsOfSheets), version: made })), [t, wordsOfSheets])
-  const sheets = useSheets({ client, params, chatId, columns: talks, isBeside, onArrived })
+  const onSheet = useCallback(({ title: of, kind, version: made }: VersionHere) => setHeard(t('studio.try.beside.arrived', { title: titleOrKind(of, kind, wordsOfSheets), version: made })), [t, wordsOfSheets])
+  const sheets = useSheets({ client, params, chatId, columns: talks, isBeside, onArrived: onSheet })
   const { open: openSheet } = sheets
   const turnsOfSheet = talks.find((one) => one.role === openSheet?.model)?.turns ?? []
   const [source, setSource] = useState<TrySource | null>(null)
@@ -397,10 +399,14 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, withAgent, ta
         {isNew && <ChatList client={client} params={params} model={model} refreshMs={REFRESH_MS} hrefOf={hrefOf} onMove={onMove} onRead={noop} />}
       </div>
       {openSheet && sheets.isShown && (
-        <SheetPanel
-          sheets={sheets} chatId={chatId} open={openSheet} isBeside={isBeside} mayChange={mayTalk && inTheWay === null} isWriting={isOnItsWay || turnsOfSheet.some(({ answer }) => isOpenTry(answer.try))}
-          cited={(receipt) => readOf(receipt, turnsOfSheet)} onSource={setSource} onSay={setHeard}
-        />
+        <PageCatch address={`${chatId} ${openSheet.model ?? ''} ${openSheet.sheet}`} onFailed={noop}>
+          <Suspense fallback={isBeside ? <div className="min-[70rem]:w-[min(48%,46rem)] min-[70rem]:shrink-0 min-[70rem]:border-s min-[70rem]:border-border"><LoadingRows className="p-4" label={t('studio.try.beside.reading')} /></div> : null}>
+            <SheetPanel
+              sheets={sheets} chatId={chatId} open={openSheet} isBeside={isBeside} mayChange={mayTalk && inTheWay === null} isWriting={isOnItsWay || turnsOfSheet.some(({ answer }) => isOpenTry(answer.try))}
+              cited={(receipt) => readOf(receipt, turnsOfSheet)} onSource={setSource} onSay={setHeard}
+            />
+          </Suspense>
+        </PageCatch>
       )}
       {/* where there is no room for both, what somebody looks at has it */}
       {(mayTalk || chat) && !(openSheet && sheets.isShown && isBeside) && (
@@ -473,17 +479,19 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, withAgent, ta
   )
 }
 
+/** The pane with its charts and tables: most people who try an agent never open it. */
+const SheetPanel = lazyPage(() => import('./SheetPanel').then((module) => ({ default: module.SheetPanel })))
 const PART = 'text-label font-semibold'
 
 /** What goes to the agent with the next message beside its words: the sheet that is open, and what the person has changed by hand. */
-function AlongWith({ sheets: { open, isShown, versions, leave, waiting }, words }: { sheets: Sheets; words: SheetWords }) {
+function AlongWith({ sheets: { open, versions, leave, waiting }, words }: { sheets: Sheets; words: SheetWords }) {
   const { t } = useTranslation()
   const one = open && versions.find(({ version }) => version === open.version)
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-label-sm text-secondary" data-along-with="">
-      {one && <p dir="auto" className="min-w-0 wrap-anywhere" data-open-sheet={one.version}>{t('studio.try.sheet.page.open', { title: titleOrKind(one.title, one.kind, words), version: one.version })}</p>}
-      {one && !isShown && <button type="button" onClick={leave} className={LINK} data-leave-sheet="">{t('studio.try.sheet.page.leave')}</button>}
-      {waiting > 0 && <p data-changes-wait={waiting}>{t('studio.try.sheet.page.changes', { count: waiting })}</p>}
+      {one && <p dir="auto" className="min-w-0 wrap-anywhere" data-open-sheet={one.version}>{t('studio.try.beside.open', { title: titleOrKind(one.title, one.kind, words), version: one.version })}</p>}
+      {one && <button type="button" onClick={leave} className={LINK} data-leave-sheet="">{t('studio.try.beside.leave')}</button>}
+      {waiting > 0 && <p data-changes-wait={waiting}>{t('studio.try.beside.changes', { count: waiting })}</p>}
     </div>
   )
 }

@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { isFiltered, type SheetContent, type SheetView } from '@nexgile/agent-spec/sheets'
 import { TrySheet, trySheetKey } from '@nexgile/agent-spec/studio-link'
-import { renumbered, type SheetChange } from '@nexgile/agent-picture/sheets'
+import type { SheetChange } from '@nexgile/agent-picture/sheets'
+import { renumbered } from '@nexgile/agent-picture/sheets/card'
 import type { StudioTryMessage } from '@nexgile/platform-client'
 import type { StudioClient } from '../../home-store'
 import { isGroup, isText, keepUnsent, unsentOf } from '../../unsent'
@@ -154,8 +155,11 @@ export function useSheets({ client, params, chatId, columns, isBeside, onArrived
     let output = inside(followed?.seen ?? null)
     if (!output) {
       let read = whole.current.get(tryId)
-      if (!read) whole.current.set(tryId, (read = new TryStore({ client, params }, tryId).readWhole(new AbortController().signal)))
-      const seen = await read
+      if (!read) whole.current.set(tryId, (read = new TryStore({ client, params }, tryId).readWhole(new AbortController().signal, { isAwaited: true })))
+      const seen = await read.catch((error: unknown) => {
+        whole.current.delete(tryId)
+        throw error
+      })
       // of an answer that is still written, the next look has more
       if (!seen || isOpenTry(seen.try)) whole.current.delete(tryId)
       if (!seen) throw new Error('this try could not be read')

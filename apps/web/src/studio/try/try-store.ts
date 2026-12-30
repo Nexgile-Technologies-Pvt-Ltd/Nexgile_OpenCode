@@ -79,9 +79,12 @@ export class TryStore {
     else if (this.running === null) this.start()
   }
 
-  /** All of a try that is over, as soon as it is here. Null: it is gone, or this person may not see it. */
-  readWhole(signal: AbortSignal): Promise<SeenTry | null> {
-    return new Promise((resolve) => {
+  /**
+   * All of a try that is over, as soon as it is here. Null: it is gone, or this person may not see it. A failure on the way is tried again without a word. With
+   * `isAwaited`, somebody sits before it and can try again themselves: then the first one is an error.
+   */
+  readWhole(signal: AbortSignal, { isAwaited = false }: { isAwaited?: boolean } = {}): Promise<SeenTry | null> {
+    return new Promise((resolve, reject) => {
       const end = (seen: SeenTry | null) => {
         leave()
         stop()
@@ -90,7 +93,10 @@ export class TryStore {
       const leave = this.subscribe(() => {
         const { seen, error } = this.snapshot
         if (error !== null && isForGood(error)) end(null)
-        else if (error === null && seen?.isWhole) end(seen)
+        else if (error !== null && isAwaited) {
+          reject(error)
+          end(null)
+        } else if (error === null && seen?.isWhole) end(seen)
       })
       const stop = this.start()
       signal.addEventListener('abort', () => end(null), { once: true })

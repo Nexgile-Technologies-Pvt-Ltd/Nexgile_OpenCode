@@ -711,6 +711,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.try.right.mine.*': 'apps/web/src/studio/try/chat/WasItRight.tsx',
   'studio.try.right.other.*': 'apps/web/src/studio/try/chat/WasItRight.tsx',
   'studio.try.right.what.*': 'apps/web/src/studio/try/chat/WasItRight.tsx',
+  'studio.try.sheet.*': 'apps/web/src/studio/try/chat/sheet-words.ts',
   'studio.tables.dmn.left.*': 'apps/web/src/studio/tables/DmnDialog.tsx',
   'studio.tables.dmn.note.*': 'apps/web/src/studio/tables/DmnDialog.tsx',
   'studio.tables.dmn.refused.*': 'apps/web/src/studio/tables/DmnDialog.tsx',

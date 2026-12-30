@@ -30,12 +30,13 @@ const { fetch } = fakeFetch(() => errorAnswer(500, 'internal'))
 const client = createWebPlatformClient({ onUnauthorized: () => {}, fetch })
 const params = { orgId: IDS.acme, projectId: IDS.created }
 const nothing = () => {}
+const NO_SHEETS = { versions: new Map(), open: null, onOpen: nothing }
 const RUNS = { state: 'running', endedAt: null } as const
 
 describe('what was said with one model', () => {
   const said = (text: string, one: SeenAnswer, number = 1): TurnOfModel => ({ group: one.try.group, turn: number, text, files: [], answer: one })
   const show = (turns: readonly TurnOfModel[], more: Partial<ComponentProps<typeof Column>> = {}) =>
-    whole(html(<Column client={client} params={params} model={MODEL} title="main · careful-1" role={null} turns={turns} sending={null} error={null} mayEdit onAgain={nothing} onAsked={nothing} isShown {...more} />))
+    whole(html(<Column client={client} params={params} model={MODEL} title="main · careful-1" role={null} turns={turns} sending={null} error={null} mayEdit onAgain={nothing} onAsked={nothing} sheets={NO_SHEETS} isShown {...more} />))
   const INVOICE = tool({ key: 'invoice' })
 
   test('stands there with the sources of the answer, what was looked up, the price and the times', () => {

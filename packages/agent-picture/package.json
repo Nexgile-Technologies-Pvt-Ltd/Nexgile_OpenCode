@@ -12,7 +12,7 @@
     "./files": "./src/files.ts",
     "./page": "./src/page/index.ts",
     "./sheets": "./src/sheets/index.ts",
-    "./sheets/card": "./src/sheets/SheetCard.tsx",
+    "./sheets/card": "./src/sheets/card.ts",
     "./testing": "./src/__tests__/workflows.ts"
   },
   "scripts": {
