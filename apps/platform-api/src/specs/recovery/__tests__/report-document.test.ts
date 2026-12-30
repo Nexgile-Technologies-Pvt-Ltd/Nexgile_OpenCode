@@ -19,7 +19,7 @@ const kim = { id: '01a2273d-97a2-7000-9e62-918f72541c01', name: 'Kim Kassa' }
 let n = 0
 const line = (over: Partial<RecoveryReportLine> = {}): RecoveryReportLine => ({
   id: `promise:${++n}`, seen: 's', version: 0, group: 'differs', kind: 'contradicts', title: 'Until when can an order be changed?', sides: [], now: null, page: null, about: null, options: [],
-  costs: [], reason: null, weighedBy: null, isMoved: false, isNew: false, state: 'open', asked: null, decision: null, point: null, does: 'decide', mayKnow: null, pages: [], change: null, ...over,
+  costs: [], reason: null, weighedBy: null, isMoved: false, isNew: false, state: 'open', asked: null, decision: null, point: null, does: 'decide', threadId: null, mayKnow: null, pages: [], change: null, ...over,
 })
 const count = (open = 0, asked = 0, decided = 0) => ({ open, asked, decided })
 const report = (over: Partial<RecoveryReport> = {}): RecoveryReport => ({

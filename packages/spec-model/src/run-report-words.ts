@@ -53,7 +53,8 @@ export function missingWords(m: { what: string; count: number; names: readonly s
 export const leftOutWords = (l: { why: string; text: string | null }, { t }: ReportSay): string => [t(`${K}.leftOut.why.${l.why}`), l.text].filter(Boolean).join(': ');
 export const leftOutFiles = (files: number, { t, number }: ReportSay): string => t(`${K}.leftOut.files`, { count: files, formatted: number(files) });
 
-export const kindWords = (kind: ReportLineKind, { t }: Pick<ReportSay, 't'>): string => t(`${K}.kind.${kind}`);
+/** A kind that a comment, a page and the tree have too is called there and here the same (`specs.pieces.kind`). */
+export const kindWords = (kind: ReportLineKind, { t }: Pick<ReportSay, 't'>): string => t(kind === 'only_on_paper' || kind === 'only_in_code' ? `${K}.kind.${kind}` : `specs.pieces.kind.${kind}`);
 
 /** Who says something of a line, with the chapter it stands in: "handbook.md, Paying back". */
 export const sideWords = (side: { who: string; name: string | null; headings: readonly string[] }, { t }: Pick<ReportSay, 't'>): string =>

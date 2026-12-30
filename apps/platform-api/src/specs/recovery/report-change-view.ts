@@ -31,7 +31,9 @@ export async function changeJobs(tx: OrgTx, ids: readonly string[]): Promise<Map
 }
 
 /** The pages that a line may be about, that somebody took over and that are there: its own, or those that were written where it was found. */
-export function pagesOfLine(line: Pick<ReportLine, 'page' | 'areaId' | 'documents'>, pages: readonly ReportPage[]): RecoveryReportLine['pages'] {
+export function pagesOfLine(line: Pick<ReportLine, 'page' | 'areaId' | 'documents' | 'does'>, pages: readonly ReportPage[]): RecoveryReportLine['pages'] {
+  // deciding a flag changes its page
+  if (line.does === 'flag') return []
   const there = pages.filter((p): p is ReportPage & { documentId: string } => p.documentId !== null && !p.isGone)
   const own = there.filter((p) => p.documentId === line.page?.documentId || line.documents.includes(p.documentId))
   const found = own.length > 0 || line.page ? own : there.filter((p) => p.areaId === line.areaId)

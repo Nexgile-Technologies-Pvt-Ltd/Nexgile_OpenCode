@@ -451,12 +451,14 @@ points, the rules and the areas, so a decision made anywhere stands in it at onc
 
 | What | From |
 | --- | --- |
-| **Contradicts** | a difference that the tree names, a rule for which no check found words that the code bears out, an open point with two sides on a page of the run |
+| **Contradicts**, **Differs**, **Missing**, **Unclear**, **Written twice** | [a flag](comments.md#flags) at a sentence of a page of the run: one that waits with the page, or a comment on the page that is there, whoever raised it |
+| **Contradicts**, **Differs** | a difference that the tree names; **Contradicts** also a rule for which no check found words that the code bears out, an open point with two sides on a page of the run |
 | **Only on paper** | a promise of a document or a ticket that no area found in the code |
 | **Written twice** | two features that the agent would put together |
 | **Missing**, **Unclear** | a question of an area without an answer: without one that the agent holds for right it is missing, with one it is unclear |
 
-The first three are "documents and code differ", the last two "nobody could say". A question that several areas asked in the same words is one line. Each line has
+**Missing** and **Unclear** are "nobody could say", all others "documents and code differ". A question that several areas asked in the same words is one line, and so
+is a difference that stands on several pages of the run. What became a flag is not named again as a promise, or as a difference of the tree. Each line has
 its sources with the words that they say. A line that rests on a file which you may not open is not shown: the report says how many there are. All of them come out of
 `linesOfRun` in `report-lines.ts`, which is where another kind of line goes in.
 
@@ -483,7 +485,8 @@ that stays, whatever the agent says later.
 - **Take back**: the line waits again.
 
 Everybody of a project reads its open points. So a line from a file that not everybody may open becomes none: its decision is kept at the line, for those who
-see the line, and nobody can be asked about it here. Rules are decided at the rules, and two features are put together where features are.
+see the line, and nobody can be asked about it here. Rules are decided at the rules, and two features are put together where features are. A flag is decided at its
+sentence (`threadId`), with the answers that it has there; whoever was mentioned under it and has not written yet is who was asked.
 
 What was said of a line is kept for the project and not for the run (`recovery_report_lines`, by a digest of what the line is about). So the report of the next run
 says what is **new since the last one**, and what was decided stays decided.

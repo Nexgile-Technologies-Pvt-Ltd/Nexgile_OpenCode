@@ -117,7 +117,7 @@ test.describe('A run that reads what people wrote, with runner containers', () =
     const owner = team.owner.page
 
     // before the start: what will be read
-    await client.call('specs.recovery.create', { params, body: { filesPerArea: 30, budgetUsd: 20 } })
+    await client.call('specs.recovery.create', { params, body: { way: 'areas', filesPerArea: 30, budgetUsd: 20 } })
     await openShown(eva, team, home, run(eva, 'planned'))
     await expect(card(eva)).toContainText(en('specs.recovery.sources.titlePlanned'))
     await expect(card(eva).locator(`[data-source-file="${handbook}"]`)).toContainText(HANDBOOK)

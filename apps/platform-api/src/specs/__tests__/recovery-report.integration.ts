@@ -20,6 +20,7 @@ import {
   type AgentChatQuestion,
   type AskReportLinesBody,
   type DecideReportLineBody,
+  type FindingKind,
   type OpenPointDetail,
   type RecoveryReport,
   type RecoveryReportLine,
@@ -39,6 +40,7 @@ import { JobRegistry, type JobContext } from '../../jobs/registry.ts'
 import { registerAgentJobKind } from '../agent-jobs/service.ts'
 import { MAKE_JOB } from '../doc-files/files.ts'
 import { documentFilesEnv, registerDocumentFileJobs } from '../doc-files/routes.ts'
+import { placeMarkOf } from '../flags/threads.ts'
 import { useFullDepthSwitch } from '../full-depth.ts'
 import { createProjectDoc } from '../project-docs.ts'
 import { reportChangeKind, withdrawChange } from '../recovery/report-change.ts'
@@ -162,6 +164,18 @@ interface Page {
   kind?: 'feature' | 'system_design'
   /** Somebody took it over. */
   taken?: boolean
+  /** Flags that stand at its sentences: comments where somebody took it over, else with the page that waits. */
+  flags?: Flagged[]
+}
+interface Flagged {
+  kind?: FindingKind
+  question?: string
+  says: string
+  wrote: string
+  line: string
+  /** Words of the handbook, or of another file; null: they rest on none. */
+  quote: string | null
+  file?: string
 }
 interface Promised {
   says: string
@@ -230,7 +244,12 @@ async function aRun(left: Left = {}, inside?: { projectId: string; handbook: str
   const handbook = inside?.handbook ?? (await addKnowledgeFile(w.t.admin, { orgId: A, projectId: made.projectId, name: 'handbook.md', createdBy: P.second.userId, chunks: [{ path: ['Money'], text: 'words' }] }))
   const [chatId, messageId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
   const pages = left.pages ?? []
-  const proposals = pages.map((p, i) => ({ id: `p${i}`, markdown: p.markdown }))
+  const otherOf = (f: Flagged) => (f.quote === null ? null : { type: 'file' as const, fileId: f.file ?? handbook, quote: f.quote })
+  const proposals = pages.map((p, i) => ({
+    id: `p${i}`,
+    markdown: p.markdown,
+    ...(p.flags && !p.taken ? { flags: p.flags.map((f) => ({ anchor: '', anchorText: f.line, quote: null, kind: f.kind ?? 'differs', says: f.says, wrote: f.wrote, question: f.question ?? '', answers: [], recommended: null, other: otherOf(f) })) } : {}),
+  }))
   const ended = new Date(at.getTime() + (left.minutes ?? 52) * 60_000)
   const sql = w.t.admin
   await sql`insert into spec_agent_chats (id, org_id, project_id, user_id, created_at) values (${chatId}, ${A}, ${made.projectId}, ${P.editor.userId}, ${at})`
@@ -239,6 +258,14 @@ async function aRun(left: Left = {}, inside?: { projectId: string; handbook: str
   for (const [i, p] of pages.entries()) {
     const name = p.title.toLowerCase().replace(/\W+/g, '-')
     await sql`insert into recovery_documents (id, org_id, run_id, area_id, kind, name, title, title_key, message_id, proposal_id, document_id, created_at) values (${Bun.randomUUIDv7()}, ${A}, ${made.runId}, ${made.areaId}, ${p.kind ?? 'feature'}, ${name}, ${p.title}, ${p.title.toLowerCase()}, ${messageId}, ${`p${i}`}, ${made.documents[p.title] ?? null}, ${new Date(at.getTime() + i)})`
+  }
+  for (const p of pages.filter((x) => x.taken)) {
+    for (const f of p.flags ?? []) {
+      const [id, documentId, other] = [Bun.randomUUIDv7(), made.documents[p.title]!, otherOf(f)]
+      await sql`insert into spec_comment_threads (id, org_id, project_id, document_id, anchor, status, created_by, created_at, updated_at, kind, other, flag, flag_place)
+        values (${id}, ${A}, ${made.projectId}, ${documentId}, ${{ type: 'range', quote: { exact: f.line } }}::jsonb, 'open', ${P.editor.userId}, ${at}, ${at}, ${f.kind ?? 'differs'}, ${other}::jsonb, ${{ says: f.says, wrote: f.wrote }}::jsonb, ${placeMarkOf(other)})`
+      if (f.question) await sql`insert into spec_review_questions (org_id, thread_id, project_id, document_id, question, why, answers, made_at) values (${A}, ${id}, ${made.projectId}, ${documentId}, ${f.question}, '', '[]'::jsonb, ${at})`
+    }
   }
   for (const [i, p] of (left.promises ?? []).entries()) {
     const fileId = p.file ?? handbook
@@ -306,7 +333,7 @@ describe('what the report says (WHL-5)', () => {
       isNew: false,
       mayKnow: { id: P.second.userId },
     })
-    expect(named(report, 'the code 30')).toMatchObject({ kind: 'contradicts', about: 'Returns', page: { title: 'Returns' } })
+    expect(named(report, 'the code 30')).toMatchObject({ kind: 'differs', about: 'Returns', page: { title: 'Returns' } })
     expect(named(report, 'Cart / Checkout')).toMatchObject({ kind: 'twice', does: 'features' })
     expect(named(report, 'Who may cancel')).toMatchObject({ kind: 'unclear', group: 'nobody', now: 'Only the support team', options: [{ id: 'a', isRecommended: true }, { id: 'b', isRecommended: false }] })
     expect(named(report, 'Rechnungen')).toMatchObject({ kind: 'missing', now: null, options: [] })
@@ -356,6 +383,97 @@ describe('what the report says (WHL-5)', () => {
     expect(told!.payload.report).toEqual({ pages: 4, requirements: 3, criteria: 9, minutes: 52, costUsd: 7.8, differs: 4, nobody: 2 })
     const [mail] = (await w.t.admin`select data as payload from email_outbox where user_id = ${P.editor.userId} and template = 'specs.recovery_run.ended' order by created_at desc limit 1`) as Array<{ payload: { report?: unknown } }>
     expect(mail!.payload.report).toBeDefined()
+  })
+})
+
+describe('the flags of its pages (SOU-2)', () => {
+  const DAYS: Flagged = { question: 'How long may a customer send something back?', says: 'The handbook gives 14 days.', wrote: '30 days, as the code has it.', line: 'the shop SHALL take it back for 30 days', quote: 'A customer gets a refund within 14 days.' }
+  const ASKS: Flagged = { kind: 'missing', says: 'Nobody says who pays the way back.', wrote: 'Nothing.', line: 'the shop SHALL pay the money back', quote: null }
+  const PAGES: Page[] = [
+    { title: 'Returns', markdown: `## Overview\n\nBack.\n\n${CRITERIA}`, taken: true, flags: [DAYS, ASKS] },
+    { title: 'Orders', markdown: `## Overview\n\nOrders.\n\n${CRITERIA}`, taken: true, flags: [{ ...DAYS, question: 'Is it 14 days or 30?', line: 'an order can be sent back for 30 days' }] },
+    { title: 'Refunds', markdown: `## Overview\n\nMoney.\n\n${CRITERIA}`, flags: [DAYS, { ...DAYS, kind: 'contradicts', question: 'Who pays it back?', quote: 'The money comes from the shop.' }] },
+  ]
+  const threadsOf = async (ids: Made, title: string) => (await w.t.admin`select id from spec_comment_threads where document_id = ${ids.documents[title]!} order by created_at, id`) as Array<{ id: string }>
+  const settle = (id: string, more: { kept: boolean; why: string | null; by: string }) => inOrg(async (tx) => {
+    const why = more.why === null ? null : Bun.randomUUIDv7()
+    if (why) await tx.named('specs.test.why')`insert into spec_comments (id, org_id, thread_id, author_user_id, source, body, created_at) values (${why}, ${A}, ${id}, ${more.by}, 'person', ${more.why}, now())`
+    await tx.named('specs.test.settle')`update spec_comment_threads set status = 'resolved', resolved_by = ${more.by}, resolved_at = now(), not_a_problem = ${why}, kept = ${more.kept} where id = ${id}`
+  })
+
+  test('each is a line with both sides, once for all pages; what the promises and the tree say of it is not said again', async () => {
+    const ids = await aRun({ pages: PAGES, promises: [HANDBOOK, GIFTS], differences: [{ kind: 'differs', short: 'The handbook says 14 days, the code 30', text: 'The handbook gives 14 days to send something back, the code 30.' }, { kind: 'unclear', short: 'Who gets a voucher', text: 'Nobody can tell which customers get a voucher.' }] })
+    const report = await get(ids)
+    expect(report.lines.map((l) => [l.id.split(':')[0], l.kind, l.title]).toSorted()).toEqual([
+      ['flag', 'contradicts', 'Who pays it back?'],
+      ['flag', 'differs', DAYS.question!],
+      ['flag', 'missing', ASKS.says],
+      ['promise', 'only_on_paper', GIFTS.says],
+      ['tree', 'unclear', 'Who gets a voucher'],
+    ])
+    expect(report.counts).toEqual({ differs: { open: 3, asked: 0, decided: 0 }, nobody: { open: 2, asked: 0, decided: 0 } })
+    const [first] = await threadsOf(ids, 'Returns')
+    expect(named(report, DAYS.question!)).toMatchObject({
+      does: 'flag',
+      threadId: first!.id,
+      page: { title: 'Returns', documentId: ids.documents.Returns },
+      sides: [{ who: 'file', name: 'handbook.md', says: DAYS.says, file: { id: ids.handbook } }, { who: 'page', name: 'Returns', says: DAYS.line }],
+      now: DAYS.wrote,
+      state: 'open',
+      pages: [],
+    })
+    // one that waits with its page is decided once somebody took that over
+    expect(named(report, 'Who pays it back')).toMatchObject({ does: 'flag', threadId: null, page: { title: 'Refunds', documentId: null } })
+    expect(named(report, ASKS.says).sides).toEqual([expect.objectContaining({ who: 'agent', says: ASKS.says }), expect.objectContaining({ who: 'page' })])
+  })
+
+  test('two on one page that rest on the same words are two', async () => {
+    const ids = await aRun({ pages: [{ ...PAGES[0]!, flags: [DAYS, { ...DAYS, question: 'Does it count from the day it arrived?' }] }] })
+    expect((await get(ids)).counts.differs.open).toBe(2)
+  })
+
+  test('it is decided at its sentence, and the report has that at once; it is open as long as one of its pages is', async () => {
+    const ids = await aRun({ pages: PAGES.slice(0, 2) })
+    const elsewhere = await call(P.editor, 'specs.recovery.report.decide', ids, await get(ids).then((r) => ({ line: named(r, DAYS.question!).id, seen: named(r, DAYS.question!).seen, choice: 'code' })))
+    expect(reasonOf(elsewhere)).toEqual([409, 'report_line_elsewhere'])
+    const [[days, asks], [orders]] = [await threadsOf(ids, 'Returns'), await threadsOf(ids, 'Orders')]
+    await settle(days!.id, { kept: true, why: 'Kim said so on the phone', by: P.second.userId })
+    // the other page has it still
+    expect(named(await get(ids), 'Is it 14 days')).toMatchObject({ state: 'open', threadId: orders!.id, page: { title: 'Orders' } })
+    await settle(orders!.id, { kept: false, why: null, by: P.second.userId })
+    await settle(asks!.id, { kept: false, why: null, by: P.editor.userId })
+    const report = await get(ids)
+    expect(named(report, DAYS.question!)).toMatchObject({ state: 'decided', decision: { choice: null, text: DAYS.line, why: 'Kim said so on the phone', by: { id: P.second.userId }, where: 'page' } })
+    expect(named(report, ASKS.says)).toMatchObject({ state: 'decided', decision: { text: null, where: 'page' } })
+    expect(report.counts).toEqual({ differs: { open: 0, asked: 0, decided: 1 }, nobody: { open: 0, asked: 0, decided: 1 } })
+    // opened again there, it waits here
+    await w.t.admin`update spec_comment_threads set status = 'open', resolved_by = null, resolved_at = null, not_a_problem = null, kept = false where id = ${days!.id}`
+    expect(named(await get(ids), DAYS.question!).state).toBe('open')
+  })
+
+  test('who was mentioned under it is asked, until they write; a deleted page takes its flags with it', async () => {
+    const ids = await aRun({ pages: PAGES.slice(0, 1) })
+    const [days] = await threadsOf(ids, 'Returns')
+    const say = (who: Person, body: string, to: Person[]) => w.t.admin`insert into spec_comments (id, org_id, thread_id, author_user_id, source, body, mentions, created_at) values (${Bun.randomUUIDv7()}, ${A}, ${days!.id}, ${who.userId}, 'person', ${body}, ${`{${to.map((p) => p.userId).join(',')}}`}::uuid[], now())`
+    await say(P.editor, 'Do you know?', [P.second])
+    expect(named(await get(ids), DAYS.question!)).toMatchObject({ state: 'asked', asked: { person: { id: P.second.userId } } })
+    await say(P.second, 'It is 30.', [])
+    expect(named(await get(ids), DAYS.question!)).toMatchObject({ state: 'open', asked: null })
+    await w.t.admin`update spec_documents set deleted_at = now() where id = ${ids.documents.Returns!}`
+    expect((await get(ids)).lines).toEqual([])
+  })
+
+  test('one that rests on a file which a person may not open is only counted for them', async () => {
+    const ids = await aRun({})
+    const secret = await addKnowledgeFile(w.t.admin, { orgId: A, projectId: ids.projectId, name: 'salaries.md', createdBy: P.second.userId, chunks: [{ path: [], text: 'words' }] })
+    await readByOnly(w.t.admin, { orgId: A, projectId: ids.projectId, fileId: secret, people: [P.second.userId] })
+    const next = await aRun({ pages: [{ ...PAGES[0]!, flags: [{ ...DAYS, file: secret }, ASKS] }, { ...PAGES[2]!, flags: [{ ...DAYS, question: 'What does Kim earn?', quote: 'Kim earns 5.', file: secret }] }] }, ids)
+    expect(await get(next, P.second)).toMatchObject({ closed: 0, counts: { differs: { open: 2 } } })
+    const seen = await call(P.editor, 'specs.recovery.report.get', next)
+    expect(ok(seen)).toMatchObject({ closed: 2, counts: { differs: { open: 0 }, nobody: { open: 1 } } })
+    expect(seen.text).not.toContain('salaries')
+    expect(seen.text).not.toContain('earn')
+    expect(seen.text).not.toContain(DAYS.says)
   })
 })
 

@@ -51,7 +51,7 @@ export const RECOVERY_REPORT_LIMITS = {
 const L = RECOVERY_REPORT_LIMITS
 
 /** Equal to `REPORT_LINE_KINDS` and `REPORT_COSTS` of `@nexgile/spec-model/run-report-order`; a test keeps them so. */
-export const RECOVERY_REPORT_KINDS = ['contradicts', 'only_on_paper', 'only_in_code', 'twice', 'missing', 'unclear'] as const
+export const RECOVERY_REPORT_KINDS = ['contradicts', 'differs', 'only_on_paper', 'only_in_code', 'twice', 'missing', 'unclear'] as const
 export type RecoveryReportKind = (typeof RECOVERY_REPORT_KINDS)[number]
 export const RECOVERY_REPORT_COSTS = ['safety', 'law', 'money', 'often'] as const
 export type RecoveryReportCost = (typeof RECOVERY_REPORT_COSTS)[number]
@@ -72,7 +72,7 @@ export const RECOVERY_REPORT_REFUSALS = [
   'report_not_ready',
   /** The line is not in the report any more: the code does it after all, or what it rests on is gone. */
   'report_line_gone',
-  /** It is decided where it stands: in the list of the run's rules, or by putting two features together. */
+  /** It is decided where it stands: at its sentence, in the list of the run's rules, or by putting two features together. */
   'report_line_elsewhere',
   /** Not everybody of the project may open the file that says it, so nobody can be asked about it here. */
   'report_line_closed',
@@ -144,14 +144,16 @@ export const RecoveryReportLine = z.strictObject({
       why: z.string().nullable(),
       by: Person.nullable(),
       at: Timestamp.nullable(),
-      /** Where: here, at its open point, in the chat of its area, in the list of the run's rules, in the list of features, or in the report of an earlier run. */
-      where: z.enum(['here', 'point', 'chat', 'rules', 'features', 'before']),
+      /** Where: here, at its open point, in the chat of its area, in the list of the run's rules, in the list of features, at its sentence on the page, or in the report of an earlier run. */
+      where: z.enum(['here', 'point', 'chat', 'rules', 'features', 'page', 'before']),
     })
     .nullable(),
   /** The open point that it became. */
   point: z.number().int().min(1).nullable(),
-  /** `decide`: it is decided here. Else where it is: the run's rules, or the features. */
-  does: z.enum(['decide', 'rules', 'features']),
+  /** `decide`: it is decided here. Else where it is: at its sentence (`flag`), in the run's rules, or the features. */
+  does: z.enum(['decide', 'flag', 'rules', 'features']),
+  /** The comment in which a flag is decided, on the page of the line. Null for one on a page that nobody took over yet, and for every other line. */
+  threadId: Id.nullable(),
   /** Who may know it: whoever owns the code, or brought the file. */
   mayKnow: Person.nullable(),
   /** The pages on which the agent can write what is decided: those that the line may be about, and that somebody took over. */

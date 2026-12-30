@@ -60,6 +60,8 @@ export const toWeigh = (line: RunLine): LineToWeigh => ({ kind: line.kind, title
 
 /** The decision about a line: at its open point, in the report, where it was found, or in the report of an earlier run. */
 function decisionOf(run: RunRow, line: RunLine, row: ReportLineRow | undefined, before: RunLine | undefined): ReportLine['decided'] {
+  // a flag is decided at its sentence and nowhere else, whatever became of the same one in an earlier run
+  if (line.does === 'flag') return line.settled
   const { point } = line
   const isHere = row?.choice != null
   const where = row?.decidedIn === run.id ? 'here' : 'before'
@@ -74,7 +76,8 @@ function decisionOf(run: RunRow, line: RunLine, row: ReportLineRow | undefined, 
   return before?.settled ? { ...before.settled, where: 'before' } : null
 }
 
-function askedOf(point: OpenPointRow | null, row: ReportLineRow | undefined): ReportLine['asked'] {
+function askedOf({ asked, point }: RunLine, row: ReportLineRow | undefined): ReportLine['asked'] {
+  if (asked) return asked
   if (!point?.ownerId || !isWaiting(point.state)) return null
   if (row?.pointId === point.id) return row.askedAt ? { id: point.ownerId, at: row.askedAt } : null
   // somebody else gave the question to a person
@@ -130,7 +133,7 @@ export async function reportLines(tx: OrgTx, run: RunRow, userId: string): Promi
       row,
       weight: { score: row?.score ?? guess.score, costs: row?.weighedBy ? row.costs : guess.costs, reason: row?.reason ?? null },
       decided,
-      asked: decided ? null : askedOf(own.point, row),
+      asked: decided ? null : askedOf(own, row),
       isNew: before !== null && !last,
     }
   })
@@ -170,6 +173,7 @@ export function lineJson(line: ReportLine, names: Names, more: { mayKnow?: strin
     decision: decided ? { ...decided, by: names(decided.by) } : null,
     point: line.point?.number ?? null,
     does: line.does,
+    threadId: line.threadId ?? null,
     mayKnow: more.mayKnow ? names(more.mayKnow) : null,
     pages: more.pages ?? [],
     change: more.change ?? null,

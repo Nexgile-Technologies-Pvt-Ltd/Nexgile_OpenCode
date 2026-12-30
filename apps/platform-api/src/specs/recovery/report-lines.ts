@@ -1,6 +1,7 @@
 /**
  * WHL-5: what a person has to decide after a long run, gathered from where it stands (docs/specs/recovery-runs.md#the-report). Read only:
  *
+ * - `flag:<thread>`, `flag:<page>.<n>`: a difference at a sentence of a page (report-flags.ts, docs/specs/comments.md#flags), decided there;
  * - `promise:<id>`: what people wrote and no code does (`recovery_promises`);
  * - `question:<message>:<question>`: what an area could not find out and asked in its chat;
  * - `rule:<id>`: a rule that no agent could make agree with its code (`rule_verdicts`);
@@ -8,7 +9,7 @@
  * - `merge:<name>`: a feature that says what another one says;
  * - `point:<id>`: an open point of the project that pages of the run rest on.
  *
- * `linesOfRun` is the one place that knows of these. Whoever finds another kind of difference adds it there, and the page, the numbers, the
+ * What is a flag already is no promise and no difference of the tree beside it. `linesOfRun` is the one place that knows of these. Whoever finds another kind of difference adds it there, and the page, the numbers, the
  * order, the message and the files have it. Each line says what it rests on: whoever may not open one of these files does not get it.
  */
 import type { OrgTx } from '@nexgile/db'
@@ -34,6 +35,7 @@ import { listVerdicts, type VerdictRow } from '../rule-verdicts/store.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import type { ReportPage } from './report-pages.ts'
 import { quoteKeyOf, readPromises, type PromisePlace, type PromiseRow } from './source-store.ts'
+import { flagsOfRun, isAbout, saysTheSame, sideOfFlag, type FlagLine } from './report-flags.ts'
 import { readAreas, type AreaRow, type RunRow } from './store.ts'
 import { readFeatures } from './tree-store.ts'
 import { readMerges } from './work-store.ts'
@@ -61,6 +63,10 @@ export interface RunLine {
   does: RecoveryReportLine['does']
   /** Where it was found it is decided already. */
   settled: (Omit<Decision, 'by'> & { by: string | null }) | null
+  /** The comment in which a flag is decided. */
+  threadId?: string | null
+  /** Where it was found somebody was asked about it, and has not said anything since. */
+  asked?: { id: string; at: Date } | null
   /** The open point that asks the same, or that it is. */
   point: OpenPointRow | null
   /** Pages that a decision is about: they get the open point. */
@@ -95,10 +101,34 @@ interface Found {
 
 // ---- where they are from ----
 
+/** The flags of the pages. What the page says stands beside what the other place says. */
+function flagLine(f: FlagLine): Unread {
+  const other = sideOfFlag(f)
+  return {
+    id: `flag:${f.id}`,
+    same: digest('flag', ...f.same),
+    kind: f.kind,
+    title: title(f.question ?? (f.says || f.line)),
+    sides: [...(other ? [{ ...other, says: other.says === null ? null : says(other.says) }] : []), { ...NO_SIDE, who: 'page', name: f.page.title, says: says(f.line) }],
+    files: f.files,
+    now: f.wrote ? says(f.wrote) : null,
+    page: pageOf(f.page),
+    threadId: f.threadId,
+    areaId: f.page.areaId,
+    about: null,
+    options: [],
+    does: 'flag',
+    asked: f.asked,
+    settled: f.settled && { choice: null, text: f.settled.text === null ? null : cut(f.settled.text, 2_000), why: f.settled.why === null ? null : cut(f.settled.why, 2_000), by: f.settled.by, at: f.settled.at, where: 'page' },
+    documents: f.pages.flatMap((p) => p.documentId ?? []),
+  }
+}
+
 const placeOf = (p: PromiseRow): PromisePlace => (p.fileId !== null ? { fileId: p.fileId, fileVersion: p.fileVersion } : { trackerId: p.trackerId!, ticketKey: p.ticketKey!, comment: p.comment })
 
-async function promises(tx: OrgTx, run: RunRow): Promise<Unread[]> {
-  const rows = await readPromises(tx, run.id, { open: true })
+/** What people wrote and no code does, but for what became a flag on a page. */
+async function promises(tx: OrgTx, run: RunRow, flags: readonly FlagLine[]): Promise<Unread[]> {
+  const rows = (await readPromises(tx, run.id, { open: true })).filter((p) => !flags.some((f) => isAbout(f, p)))
   if (rows.length === 0) return []
   const trackers = rows.some((p) => p.trackerId !== null) ? await trackersOf(tx, run.projectId) : []
   return rows.map((p) => {
@@ -243,15 +273,18 @@ async function rules(tx: OrgTx, run: RunRow, pages: readonly ReportPage[]): Prom
   })
 }
 
-const TREE_KIND = { contradicts: 'contradicts', differs: 'contradicts', written_twice: 'twice', missing: 'missing', unclear: 'unclear' } as const
+const TREE_KIND = { contradicts: 'contradicts', differs: 'differs', written_twice: 'twice', missing: 'missing', unclear: 'unclear' } as const
 
-async function tree(tx: OrgTx, run: RunRow): Promise<Unread[]> {
+/** What the tree names, but for what became a flag when the page of the feature was written. */
+async function tree(tx: OrgTx, run: RunRow, flags: readonly FlagLine[]): Promise<Unread[]> {
   if (run.treeVersion === 0) return []
+  const nameOf = (text: string) => oneLine(text).toLowerCase()
+  const isFlagged = (f: { name: string; documentId: string | null }, text: string) =>
+    flags.some((flag) => flag.pages.some((p) => (p.documentId !== null && p.documentId === f.documentId) || nameOf(p.title) === nameOf(f.name)) && saysTheSame(flag, text))
   return (await readFeatures(tx, run.id))
     .filter((f) => f.state === 'in')
     .flatMap((f) =>
-      f.differences.map(
-        (d, n): Unread => ({
+      f.differences.flatMap((d, n): Unread[] => isFlagged(f, d.text) ? [] : [{
           id: `tree:${f.id}:${n}`,
           same: digest('tree', f.name.toLowerCase(), openQuestionKey(d.text)),
           kind: TREE_KIND[d.kind],
@@ -266,8 +299,7 @@ async function tree(tx: OrgTx, run: RunRow): Promise<Unread[]> {
           does: 'decide',
           settled: null,
           documents: f.documentId ? [f.documentId] : [],
-        }),
-      ),
+        }]),
     )
 }
 
@@ -380,7 +412,8 @@ async function readable(tx: OrgTx, run: RunRow, userId: string, lines: readonly 
 
 /** Everything that a run left for people to decide, as this person may see it; in the order in which it was found. */
 export async function linesOfRun(tx: OrgTx, run: RunRow, userId: string, pages: readonly ReportPage[], areas?: readonly AreaRow[]): Promise<RunLines> {
-  const found = [...(await promises(tx, run)), ...(await tree(tx, run)), ...(await questions(tx, run, pages)), ...(await rules(tx, run, pages)), ...(await merges(tx, run, pages))]
+  const { flags, closed: unread } = await flagsOfRun(tx, run.projectId, userId, pages)
+  const found = [...flags.map(flagLine), ...(await promises(tx, run, flags)), ...(await tree(tx, run, flags)), ...(await questions(tx, run, pages)), ...(await rules(tx, run, pages)), ...(await merges(tx, run, pages))]
   // the same words of the same place, found twice, are one line
   const once = [...new Map(found.toReversed().map((l) => [l.same, l])).values()].toReversed()
   const { lines, closed } = await readable(tx, run, userId, once)
@@ -388,7 +421,7 @@ export async function linesOfRun(tx: OrgTx, run: RunRow, userId: string, pages: 
   const own = await pointLines(tx, run, userId, await points(tx, run, pages), new Set(kept.flatMap((l) => l.point?.id ?? [])))
   const names = new Map((areas ?? (await readAreas(tx, run.id))).map((a) => [a.id, a.name]))
   const all = [...kept, ...(await withPoints(tx, run, own.lines))]
-  return { lines: all.map((l) => ({ ...l, about: l.about ?? (l.areaId ? (names.get(l.areaId) ?? null) : null) })), closed: closed + own.closed }
+  return { lines: all.map((l) => ({ ...l, about: l.about ?? (l.areaId ? (names.get(l.areaId) ?? null) : null) })), closed: closed + own.closed + unread }
 }
 
 export const isWaiting = (state: OpenPointState): boolean => state === 'open' || state === 'proposed'
