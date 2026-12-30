@@ -209,8 +209,9 @@ export async function startMongo({ port = 0, user = 'reader', password = 'made-u
         return { n: command.documents.length, ok: 1 }
       }
       case 'update': {
-        const collection = collections.get(name)
-        if (!collection) throw new No(26, 'NamespaceNotFound', 'ns not found')
+        // to write makes the collection, without a word
+        if (!collections.has(name)) collections.set(name, { rows: new Map(), indexes: new Map() })
+        const collection = collections.get(name)!
         for (const { q, u, upsert } of command.updates as Fields[]) if (upsert === true) put(collection, { _id: q._id, ...u })
         return { n: command.updates.length, nModified: 0, ok: 1 }
       }

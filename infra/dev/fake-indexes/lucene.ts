@@ -162,7 +162,8 @@ export function startLucene(name: Name, { port, authorization }: { port?: number
     if (!problem) index.rows.set(id, { id, values, vectors })
     return problem
   }
-  const answer = ({ method, steps, body, lines }: Asked): Reply => {
+  const answer = (asked: Asked): Reply => {
+    const { method, steps, body, lines, query } = asked
     const [at = '', what = ''] = steps
     const found = indexes.get(at)
     const route = `${method} ${what}`
@@ -174,12 +175,21 @@ export function startLucene(name: Name, { port, authorization }: { port?: number
       indexes.set(at, { mappings, settings, rows: new Map() })
       return { status: 200, body: { acknowledged: true, shards_acknowledged: true, index: at } }
     }
+    if (!found && route === 'POST _bulk') {
+      // to write makes the index, without a word, and lists of numbers are only numbers there
+      indexes.set(at, { mappings: { properties: {} }, settings: {}, rows: new Map() })
+      return answer(asked)
+    }
     if (!found) throw no(404, 'index_not_found_exception', `no such index [${at}]`)
     switch (route) {
       case 'DELETE ':
         indexes.delete(at)
         return { status: 200, body: { acknowledged: true } }
       case 'GET _mapping': return { status: 200, body: { [at]: { mappings: found.mappings } } }
+      case 'GET _field_caps': {
+        const names = String(query.get('fields')).split(',')
+        return { status: 200, body: { indices: [at], fields: Object.fromEntries(names.filter((one) => found.mappings.properties?.[one]).map((one) => { const { type } = found.mappings.properties[one]; return [one, { [type]: { type, metadata_field: false, searchable: true, aggregatable: !/vector$/.test(type) } }] })) } }
+      }
       case 'GET _count': return { status: 200, body: { count: found.rows.size, _shards: { total: 1, successful: 1, skipped: 0, failed: 0 } } }
       case 'POST _search': {
         const hits = new Searching(name, found).search(body)

@@ -62,7 +62,7 @@ import { daysOf, manyLow, runsOf, serviceIn } from './quality-scene.ts'
 import { QualityWorld } from './quality-world.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
 import { pressIn, shownIn } from './cards-there.ts'
-import { type GivenIndex, INDEX_AREAS, INDEX_OF_FILE, indexOfFile, MadeUpIndexes } from './made-up-indexes.ts'
+import { type GivenIndex, INDEX_AREAS, INDEX_OF_FILE, indexOfFile, type MadeUpDatabase, MadeUpIndexes } from './made-up-indexes.ts'
 import { madeUpChannels, seenThere, sendEvent } from './made-up-channels.ts'
 import { madeUpBoxes } from './made-up-boxes.ts'
 import { activate } from './orders.ts'
@@ -913,6 +913,12 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** An index of the company, with what somebody types to connect it (KBS-7). */
   async index(given: GivenIndex) {
     return indexes.another(given)
+  },
+  /** An index of the company in Neo4j, SingleStore or ArangoDB, with what somebody types to connect it (KNW-2). `{ answers }`: the database is away, or there again. */
+  async database_index({ store, groups, answers }: { store: MadeUpDatabase; groups?: string[]; answers?: boolean }) {
+    if (answers === undefined) return indexes.database({ store, ...(groups && { groups }) })
+    await indexes.databaseAnswers(store, answers)
+    return {}
   },
   /** What the company has in Vertex AI Search, with what somebody types to connect it (KNW-1). `{ fault }`: the next requests there go wrong, until `{ settle: true }`. `{ ours: true }`: what the Runtime has made there. */
   async google({ fault, settle = false, ours = false, ...given }: Parameters<MadeUpIndexes['google']>[0] & { fault?: Parameters<MadeUpIndexes['order']>[0]; settle?: boolean; ours?: boolean }) {

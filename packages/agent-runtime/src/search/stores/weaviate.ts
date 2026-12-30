@@ -73,10 +73,12 @@ function fieldsOf(names: readonly string[]): string {
   return [...inside].filter(([name]) => /^\w+$/.test(name)).map(([name, some]) => (some.length > 0 ? `${name}{${fieldsOf(some)}}` : name)).join(' ')
 }
 
+const gone = (collection: string): StoreProblem => new StoreProblem('no_index', `${TITLE} has no collection "${collection}" any more, or this account may not see it.`)
+
 /** Its answer to a question about a collection that has gone looks like the one to a wrong question. */
 async function refusal(line: HttpLine, collection: string, signal: AbortSignal): Promise<StoreProblem> {
   const { status } = await line.ask({ method: 'GET', path: `/v1/schema/${collection}`, takes: [404] }, signal)
-  return status === 404 ? new StoreProblem('no_index', `${TITLE} has no collection "${collection}" any more, or this account may not see it.`) : new StoreProblem('strange', `${TITLE} refused the question. Its own log says why.`)
+  return status === 404 ? gone(collection) : new StoreProblem('strange', `${TITLE} refused the question. Its own log says why.`)
 }
 
 /** Those that do not know the new address yet. */
@@ -188,6 +190,9 @@ export const weaviate: IndexStore<HttpLine> = {
     },
     async put(line, index, parts, signal) {
       if (parts.length === 0) return
+      // to write into a collection that is not there makes one, in which each word of a reader stands alone: when somebody has taken ours away, the parts of before would be missing without a word
+      const there = await line.ask({ method: 'GET', path: `/v1/schema/${index}`, writes: true, takes: [404] }, signal)
+      if (there.status === 404 || !listOf(loose(there.answer).properties).map(loose).some(({ name, tokenization }) => name === 'readers' && tokenization === 'field')) throw gone(index)
       const objects = parts.map(({ id, vector, ...properties }) => ({ class: index, id, vector: numbers(vector), properties }))
       const { answer } = await line.ask({ method: 'POST', path: '/v1/batch/objects', writes: true, body: { objects } }, signal)
       const wrong = theList(answer, TITLE, 'list of what was written').map((one) => loose(loose(one).result)).find(({ status }) => status !== undefined && status !== 'SUCCESS')

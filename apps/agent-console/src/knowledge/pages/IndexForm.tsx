@@ -15,9 +15,10 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Field } from '../../ui/PageField.tsx'
 import { Segments } from '../../ui/Segments.tsx'
+import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { type AboutIndex, aboutOf, beginning, type Found, formOfStore, type IndexTest, isOnlyProposed, missingIn, placeAsked, resultText, secondFor, testedAs, type There, toKeep, toTest, useText, waysOfStore, whyText, withAbout, withField, withFound, wordsOf } from '../index-form.ts'
-import type { IndexNow, Store } from '../index-names.ts'
+import type { IndexNow, Store, Use } from '../index-names.ts'
 import { AskAsPerson, FieldTable, OpenToAll, TextsThere, WhoMaySee } from './FieldTable.tsx'
 import { ModelOfVectors } from './ModelOfVectors.tsx'
 import { IndexesThere, SeenIndex } from './SeenIndex.tsx'
@@ -30,16 +31,29 @@ interface IndexFormProps extends Pick<EditProps, 'area' | 'settings' | 'proposal
   base: string
   data: IndexNow
   store: Store
+  /** With what the form begins: an index that is there already, or a new one. */
+  use: Use
+  setUse(use: Use): void
+  /** Puts what each store does beside the form while somebody decides. `choose`: what they press there. Null: one is connected. */
+  compares: ((form: ReactNode, use: Use, choose: ((use: Use) => void) | null) => ReactNode) | null
 }
 type Result = { test: IndexTest } | { error: ApiError | Lost }
 const isAnswer = <T extends object>(found: T | string | null): found is T => typeof found === 'object' && found !== null
 
-export function IndexForm({ area, me, base, data, store, settings, proposals, at, refresh }: IndexFormProps) {
+export function IndexForm(props: IndexFormProps) {
   const { t } = useTexts()
+  const { data, store, compares } = props
   const hasDocuments = data.whyNot === 'has_documents'
   // nobody would find them any more, and a graph takes none
-  if (hasDocuments && data.now === null && !store.writes) return <Frame title={store.title}><Notice>{t('bases.index.writesNot', { store: visible(store.title) })}</Notice></Frame>
-  return <TheForm {...{ area, me, base, data, store, settings, proposals, at, refresh, hasDocuments }} />
+  if (hasDocuments && data.now === null && !store.writes) {
+    const itself = (
+      <Frame title={store.title}>
+        <Notice>{t('bases.index.writesNot', { store: visible(store.title) })}</Notice>
+      </Frame>
+    )
+    return compares?.(itself, 'write', null) ?? itself
+  }
+  return <TheForm {...props} hasDocuments={hasDocuments} />
 }
 
 const Frame = ({ title, children }: { title: string; children: ReactNode }) => (
@@ -51,7 +65,7 @@ const Frame = ({ title, children }: { title: string; children: ReactNode }) => (
   </section>
 )
 
-function TheForm({ area, me, base, data, store, settings, proposals, at, refresh, hasDocuments }: IndexFormProps & { hasDocuments: boolean }) {
+function TheForm({ area, me, base, data, store, settings, proposals, at, refresh, use, setUse, compares, hasDocuments }: IndexFormProps & { hasDocuments: boolean }) {
   const texts = useTexts()
   const { t } = texts
   const { client } = useConsole()
@@ -60,7 +74,8 @@ function TheForm({ area, me, base, data, store, settings, proposals, at, refresh
   const params = { area: area.id, base }
   const form = useMemo(() => formOfStore(store, entra), [store, entra])
   const words = useMemo(() => wordsOf(store.store), [store])
-  const start = useMemo(() => ({ name: connection, draft: beginning(form, hasDocuments ? 'write' : 'read', store.signsAs) }), [connection, form, hasDocuments, store])
+  const first = useRef(use)
+  const start = useMemo(() => ({ name: connection, draft: beginning(form, hasDocuments || (first.current === 'write' && store.writes) ? 'write' : 'read', store.signsAs) }), [connection, form, hasDocuments, store])
   const [found, setFound] = useState<{ of: string; is: Result } | 'asks' | 'listed' | null>(null)
   /** Those that the store has said it has, at the place that somebody asked about. */
   const [listed, setListed] = useState<{ of: string; is: There } | null>(null)
@@ -100,6 +115,16 @@ function TheForm({ area, me, base, data, store, settings, proposals, at, refresh
   const set = (place: string, next: Partial<AboutIndex>): void => {
     edit.heal(place)
     edit.setDraft(withAbout(draft, next))
+  }
+  const chooseUse = (use: Use): void => {
+    set('use', { use })
+    setUse(use)
+  }
+  const focusOn = useFocusAfterDrawing()
+  /** Whoever has decided beside the form goes on in it. */
+  const goOn = (use: Use): void => {
+    chooseUse(use)
+    focusOn(() => edit.box.current?.querySelector<HTMLElement>('input:checked') ?? edit.box.current?.querySelector<HTMLElement>('input, select'))
   }
   const newest = useRef(draft)
   newest.current = draft
@@ -176,11 +201,11 @@ function TheForm({ area, me, base, data, store, settings, proposals, at, refresh
   const isFirst = ({ name, isRequired }: (typeof form.fields)[number]): boolean => isRequired || ['port', 'database'].includes(name)
   const way = words.way(draft.way)
   const ways = waysOfStore(form)
-  return (
-    <div ref={edit.box} className="max-w-4xl space-y-4">
+  const itself = (
+    <div ref={edit.box} className="max-w-4xl min-w-0 space-y-4">
       <Frame title={store.title}>
         {held === null && !hasDocuments && store.writes && (
-          <Segments label={t('bases.index.use')} field="use" options={[{ id: 'read', name: t('bases.index.use.read') }, { id: 'write', name: t('bases.index.use.write') }]} chosen={about.use} onChoose={(use) => set('use', { use })} describedBy={`${id}-use`} />
+          <Segments label={t('bases.index.use')} field="use" options={[{ id: 'read', name: t('bases.index.use.read') }, { id: 'write', name: t('bases.index.use.write') }]} chosen={about.use} onChoose={chooseUse} describedBy={`${id}-use`} />
         )}
         <p id={`${id}-use`} className="max-w-prose text-label text-secondary">
           {t(useText(about.use, { isFiles: store.texts === 'must', hasDocuments: hasDocuments && held === null }), { count: data.documents, store: visible(store.title) })}
@@ -284,4 +309,5 @@ function TheForm({ area, me, base, data, store, settings, proposals, at, refresh
       {held !== null && edit.save}
     </div>
   )
+  return compares?.(itself, about.use, hasDocuments ? null : goOn) ?? itself
 }

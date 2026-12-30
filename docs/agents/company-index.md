@@ -23,7 +23,7 @@ It needs the parts `knowledge` and `outside_index` in the area, from the page [*
 | `elasticsearch`: [Elasticsearch](https://www.elastic.co/docs/reference/query-languages/query-dsl/query-dsl-knn-query) | Meaning and words | Key, name and password | Yes |
 | `qdrant`: [Qdrant](https://qdrant.tech/documentation/search/search/) | Meaning. Words only as "has it or not" | Key | Yes |
 | `weaviate`: [Weaviate](https://docs.weaviate.io/weaviate/api/graphql/migration) | Meaning and words | Key, OAuth | Yes |
-| `milvus`: [Milvus](https://milvus.io/api-reference/restful/v2.6.x/v2/Vector%20(v2)/Search.md) | Meaning. Words only as "has it or not" | Name and password, key | Yes |
+| `milvus`: [Milvus](https://milvus.io/api-reference/restful/v2.6.x/v2/Vector%20(v2)/Search.md) | Meaning, and words where the collection has the function `BM25` | Name and password, key | Yes |
 | `pinecone`: [Pinecone](https://docs.pinecone.io/reference/api/2026-10/data-plane/query) | Meaning, and words in an index with documents | Key | Yes |
 | `mongodb-atlas`: [MongoDB Atlas](https://www.mongodb.com/docs/vector-search/query/aggregation-stages/vector-search-stage/) | Meaning and words, each with a search index | Name and password, managed identity | Yes |
 | `vertex-ai-search`: [Vertex AI Search](https://docs.cloud.google.com/generative-ai-app-builder/docs/introduction), which Google calls Agent Search, too | The whole question, in an order of its own | [Without a key, or the key file of a service account](#sign-in-at-google) | Yes |
@@ -35,11 +35,42 @@ Where a store only says which parts have a word, the Runtime orders them by the 
 
 **How far this was tried.** Each store passes the same list of tests against a strict made-up service of ours (`infra/dev/fake-indexes`). PostgreSQL, YugabyteDB, ArangoDB, SingleStore, Neo4j, OpenSearch, Elasticsearch, Qdrant, Weaviate, Milvus, MongoDB Atlas and Pinecone pass it against the program itself, too, in a container on one machine. Azure AI Search, Neptune, Vertex AI Search and the RAG Engine have no such program: they were tried with a made-up service only, until somebody with an account has done the steps in [#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960) and [#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
 
+### What each store does itself
+
+`there`: the store does it. `here`: the Runtime does it, because the store cannot, or because what it takes stays in the Runtime. `no`: nobody does it, and the test of the connection says so. The page **Where the index of a knowledge base lies** shows the same as **What each store can do**, as the Runtime says it (`does` in the answer of `GET …/knowledge-bases/<base>/index`).
+
+- **Words** and **meaning**: finds the parts, and puts the best ones first.
+- **Filter**: keeps to the conditions of a search, before it takes the best ones.
+- **Rights**: leaves out what a person may not see, before it takes the best ones. Whoever does it, the Runtime compares what was found with the rights once more.
+- **Rebuild**: an index of our own is made anew beside the one of before, which answers until the new one is whole. An index that is there already belongs to the program that writes it.
+
+| Store | Words, `read` | Meaning, `read` | Filter, `read` | Rights, `read` | Words, `write` | Meaning, `write` | Filter, `write` | Rights, `write` | Rebuild, `write` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `pgvector` | there | there | there | there | here | there | here | there | no gap |
+| `yugabytedb` | there | there | there | there | here | there | here | there | no gap |
+| `singlestore` | there | there | there | there | here | there | here | there | no gap |
+| `azure-ai-search` | there | there | there | there | here | there | here | there | no gap |
+| `opensearch` | there | there | there | there | here | there | here | there | no gap |
+| `elasticsearch` | there | there | there | there | here | there | here | there | no gap |
+| `qdrant` | here | there | there | there | here | there | here | there | no gap |
+| `weaviate` | there | there | there | there | here | there | here | there | no gap |
+| `milvus` | there | there | there | there | here | there | here | there | no gap |
+| `pinecone` | there | there | there | there | here | there | here | there | no gap |
+| `mongodb-atlas` | there | there | there | there | here | there | here | there | no gap |
+| `neo4j` | there | there | there | there | here | there | here | there | no gap |
+| `arangodb` | there | there | there | there | here | there | here | there | no gap |
+| `neptune` | here | no | there | there | – | – | – | – | – |
+| `neptune-analytics` | here | there | there | there | – | – | – | – | – |
+| `vertex-ai-search` | there | there | there | there | here | there | here | there | no gap |
+| `rag-engine` | no | there | there | there | here | there | here | here | no gap |
+
+In an index of our own lie only the vectors, the document they belong to and who may read it. So the Runtime looks for words in its own database, and turns the conditions of a search into the list of the documents that fit, which the store then keeps to.
+
 ## Connect one on a page
 
 An administrator of the area does it under **Knowledge bases**, in the tab **Sources** of the base: **Where the index is kept**, then **Connect**. The area needs the part `settings` for that. Without it, the page shows what the settings file says and who can change it.
 
-1. Choose the store on the page **Where the index of a knowledge base lies**. The first ones stand there as cards, and the last card shows the others. When the base has documents already, the page offers only what the Runtime can write into, because nobody would find these documents in an index of somebody else.
+1. Choose the store on the page **Where the index of a knowledge base lies**. The first ones stand there as cards, and the last card shows the others. The table [**What each store can do**](#what-each-store-does-itself) stands beside the form, with two buttons below it: **Use an index that is there** and **Make a new one**. When the base has documents already, the page offers only what the Runtime can write into, because nobody would find these documents in an index of somebody else.
 2. Write the address, how the Runtime signs in and the name of the index, and give the secret. The secret goes into the [vault](secrets.md) and is never shown again. With a managed identity or signed requests there is none.
 3. Nobody knows the name of the index? For Vertex AI Search and the RAG Engine leave it out and press **Look at it**: the page lists what is there, up to 300 of them, and one press chooses one and tests it. Nothing is changed over there.
 4. **Test it.** The Runtime reads ten parts and proposes which field is which. Above the fields the page shows how much is in the index, up to three titles of parts that you may see yourself, whether the store has an order of its own, who holds the rights by person, and what works differently there. The table shows for each of our fields what was found there. Choose another field where it is not right, and test again. For an index that the Runtime will write itself, the test makes a small one there, writes, searches, and deletes it.
@@ -58,7 +89,7 @@ The first index of a base holds at once. Later, a second administrator has to ag
 
 Until then the base is searched where it was before. **Take the index away** needs nobody else, and leads back to the database of the Runtime.
 
-**Try it on your machine.** `bun run agents:dev --features=knowledge,outside_index,settings` also starts a made-up Qdrant, Azure AI Search, OpenSearch, Vertex AI Search and RAG Engine with the handbook of a help desk, cut into parts already. http://127.0.0.1:4180/_dev says what to type into the page. Two of the parts are for `finance-lead` and `finance-head` only, so sign in as different people and ask for the bonus of the sales team. With `bun run models:fetch` before it, the search by meaning works there, too.
+**Try it on your machine.** `bun run agents:dev --features=knowledge,outside_index,settings` also starts a made-up Qdrant, Azure AI Search, OpenSearch, Vertex AI Search, RAG Engine, Neo4j, SingleStore and ArangoDB with the handbook of a help desk, cut into parts already. http://127.0.0.1:4180/_dev says what to type into the page. Two of the parts are for `finance-lead` and `finance-head` only, so sign in as different people and ask for the bonus of the sales team. With `bun run models:fetch` before it, the search by meaning works there, too.
 
 The same is there as routes: `GET` and `PUT …/knowledge-bases/<base>/index`, `…/index/test`, `…/index/there` (which ones there are) and `…/index/take-away` ([runtime-openapi.json](runtime-openapi.json)).
 
@@ -368,9 +399,10 @@ bun run test:indexes                                # all of them, one after the
 bun run test:indexes qdrant pgvector                # some of them
 bun run test:indexes yugabytedb@2025.1              # another version that its vendor still looks after
 bun run test:indexes yugabytedb --parts 100000      # so many parts: how long they take, and how much is found
+bun run test:indexes neo4j --base                   # a whole knowledge base: 50 kills, there and back while agents ask, 50 known questions
 ```
 
-`scripts/test-agent-indexes.ts` says which image each one is. Run it after a change of a connector for a store: the jobs of a pull request try only the made-up services. The workflow `agent-indexes.yml` runs all of it each night. Azure AI Search, Neptune, Vertex AI Search and the RAG Engine exist only in the cloud, so for them there is only the made-up service.
+`scripts/test-agent-indexes.ts` says which image each one is. Run it after a change of a connector for a store: the jobs of a pull request try only the made-up services. The workflow `agent-indexes.yml` runs all of it each night. `--base` is for Neo4j, SingleStore, YugabyteDB and ArangoDB, and uses the PostgreSQL of `TEST_DATABASE_URL` as the database of the Runtime, or starts one more container. Azure AI Search, Neptune, Vertex AI Search and the RAG Engine exist only in the cloud, so for them there is only the made-up service.
 
 A program that runs already is asked without the script. `packages/agent-runtime/src/connectors/company-index/__tests__/programs.integration.ts` names the sign-in that it expects of each:
 

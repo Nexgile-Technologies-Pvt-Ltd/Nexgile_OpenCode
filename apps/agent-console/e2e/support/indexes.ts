@@ -33,6 +33,34 @@ export async function typeIndex(page: Page, { index, url, key }: GivenIndex, { i
 /** The test went well, and what it found stands on the page. */
 export const testedWell = (page: Page): Promise<void> => expect(main(page).getByText(/^Answered in [\d,]+ ms, |^It answered, and the index is empty|^A small index was made/)).toBeVisible({ timeout: 20_000 })
 
+/** What `bench.tell('database_index')` answers: an index in a database of the company. */
+export interface InDatabase {
+  index: string
+  url: string
+  host: string
+  port: string
+  database: string
+  user: string
+  password: string
+}
+/** Neo4j, SingleStore and ArangoDB: what an index is called there. */
+export const IN_DATABASES = { neo4j: ['Neo4j', 'Label of the nodes'], singlestore: ['SingleStore', 'Table or view'], arangodb: ['ArangoDB', 'Collection'] } as const
+export type Database = keyof typeof IN_DATABASES
+
+export async function typeDatabase(page: Page, store: Database, { index, url, host, port, database, user, password }: InDatabase, { isOurs = false } = {}): Promise<void> {
+  if (store === 'arangodb') await fieldOf(page, 'Address').fill(url)
+  else {
+    await fieldOf(page, 'Machine').fill(host)
+    await fieldOf(page, 'Port').fill(port)
+  }
+  await fieldOf(page, 'Database').fill(database)
+  await fieldOf(page, 'Name of the account').fill(user)
+  await fieldOf(page, 'Password, never shown again').fill(password)
+  if (!isOurs) await fieldOf(page, IN_DATABASES[store][1]).fill(index)
+  await unfold(page)
+  await fieldOf(page, 'Encryption').selectOption({ value: 'off' })
+}
+
 /** What `bench.tell('google')` answers: the data stores of the company in Vertex AI Search. */
 export interface AtGoogle {
   url: string

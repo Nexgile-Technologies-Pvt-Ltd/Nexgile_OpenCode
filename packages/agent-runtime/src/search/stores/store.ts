@@ -277,7 +277,7 @@ export interface StoreRequest {
   /** In place of `body`: a text as it is, and of which type it is. */
   form?: { type: string; text: string }
   headers?: Readonly<Record<string, string>>
-  /** It changes something over there. Only `OwnIndex` does that. */
+  /** It changes something over there, or is asked on the way to that. Only `OwnIndex` does it. */
   writes?: true
   /** Sent a second time, it would be there twice. So it goes once, whatever happens on its way. */
   once?: true

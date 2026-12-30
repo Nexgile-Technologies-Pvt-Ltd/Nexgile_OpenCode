@@ -8,7 +8,7 @@ import { type Draft, ENTRA, type Form, type FormField, inOrder, waysOf } from '.
 import { fieldWords, type FormWords, NO_WORDS, OF_SERVICE, type Words } from '../http-services/words.ts'
 import { visible } from '../ui/outside.ts'
 import type { PillTone } from '../ui/Pill.tsx'
-import type { IndexNow, Store } from './index-names.ts'
+import type { IndexNow, Store, Use } from './index-names.ts'
 
 export type IndexTest = Answer<'knowledge_bases.test_index'>
 export type Found = NonNullable<IndexTest['found']>
@@ -52,8 +52,6 @@ export function waysOfStore(form: Form): string[] {
   return waysOf(form).includes(ENTRA) ? own.flatMap((way) => (way === 'oauth' ? [ENTRA, way] : [way])) : own
 }
 
-/** `read`: search in what is there. `write`: an index of our own. */
-export type Use = 'read' | 'write'
 /** `signsAs`: the name that nobody has to look up in the documents of AWS. Whoever has another one writes it over this. */
 export const beginning = (form: Form, use: Use, signsAs: string | null = null): Draft => ({ way: waysOfStore(form)[0]!, values: signsAs === null ? {} : { 'aws.service': signsAs }, pairs: {}, test: false, more: { use } })
 
@@ -199,7 +197,10 @@ const AT_GOOGLE: Readonly<Record<string, Words>> = {
   project: words('bases.index.google.project'), region: words('bases.index.google.region'), url: words('bases.index.google.url', 'bases.index.google.url.hint'),
 }
 /** What an index is called where it is. */
-const INDEXES: Readonly<Record<string, TextKey>> = { 'vertex-ai-search': 'bases.index.called.dataStore', 'rag-engine': 'bases.index.called.corpus' }
+const INDEXES: Readonly<Record<string, TextKey>> = {
+  'vertex-ai-search': 'bases.index.called.dataStore', 'rag-engine': 'bases.index.called.corpus', pgvector: 'bases.index.called.table', yugabytedb: 'bases.index.called.table', singlestore: 'bases.index.called.table',
+  neo4j: 'bases.index.called.label', arangodb: 'bases.index.called.collection',
+}
 export function wordsOf(store: string): FormWords {
   const called = INDEXES[store]
   const own: FormWords = { ...OF_INDEX, field: (place) => (place === 'index' && called ? words(called) : OF_INDEX.field(place)) }

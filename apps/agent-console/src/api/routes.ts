@@ -8654,6 +8654,20 @@ export interface ApiRoutes {
         signsAs: string | null
         isOnlyMadeUp: boolean
         writes: boolean
+        does: {
+          read: {
+            words: "there" | "here" | "no"
+            meaning: "there" | "here" | "no"
+            filter: "there" | "here" | "no"
+            rights: "there" | "here" | "no"
+          }
+          write: {
+            words: "there" | "here" | "no"
+            meaning: "there" | "here" | "no"
+            filter: "there" | "here" | "no"
+            rights: "there" | "here" | "no"
+          } | null
+        }
         lists: boolean
         asPerson: boolean
         byQuestion: boolean

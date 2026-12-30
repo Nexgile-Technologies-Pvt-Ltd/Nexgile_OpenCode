@@ -13,6 +13,9 @@ const PARTS: (likeness: string) => Back<{ document: string; number: number; like
   hits: (found) => found.map(({ document, number, likeness: its }) => ({ document: String(document), number: Number(number), likeness: numberOf(its) ?? 0 })),
 })
 
+/** The last one that is made, and the first one that goes. */
+const isThereIn = async (line: GraphLine, index: string, signal: AbortSignal, writes?: true): Promise<boolean> => (await rows(line, 'SHOW INDEXES YIELD name WHERE name = $name RETURN name', { name: named(index).near }, signal, writes)).length > 0
+
 export const ownInNeo4j: OwnIndex<GraphLine> = {
   atOnce: 500,
   names: { begins: 'nexgile', between: '_' },
@@ -20,8 +23,7 @@ export const ownInNeo4j: OwnIndex<GraphLine> = {
     await check(line, signal)
     if (size > LONGEST) throw new StoreProblem('cannot', `${TITLE} has an index only over vectors with up to ${LONGEST} numbers, and these have ${size}. Choose a model with fewer.`)
     const { parts, documents, near, ids, documentIds, byDocument } = named(index)
-    // the last one that is made
-    const isThere = (await rows(line, 'SHOW INDEXES YIELD name WHERE name = $name RETURN name', { name: near }, signal)).length > 0
+    const isThere = await isThereIn(line, index, signal)
     if (isThere && !hasBegun) return 'there'
     for (const text of [
       `CREATE CONSTRAINT ${quoted(ids)} IF NOT EXISTS FOR (p:${parts}) REQUIRE p.id IS UNIQUE`,
@@ -35,6 +37,8 @@ export const ownInNeo4j: OwnIndex<GraphLine> = {
   async put(line, index, parts, signal) {
     if (parts.length === 0) return
     const { parts: label, documents } = named(index)
+    // a label needs nobody who makes it: when somebody has taken the index away, these would stand there alone, and the others would be lost without a word
+    if (!(await isThereIn(line, index, signal, true))) throw new StoreProblem('no_index', `${TITLE} has no index "${index}" any more, or this account may not see it.`)
     const those = parts.map(({ id, document, number, since, until, readers, vector }) => ({ its: { id, document, number, since, until, readers: [...readers] }, vector: Float64Array.from(vector) }))
     await rows(line, `UNWIND $parts AS part MERGE (p:${label} { id: part.its.id }) SET p += part.its WITH p, part CALL db.create.setNodeVectorProperty(p, 'vector', part.vector)
       MERGE (d:${documents} { id: part.its.document }) MERGE (p)-[:PART_OF]->(d)`, { parts: those }, signal, true)

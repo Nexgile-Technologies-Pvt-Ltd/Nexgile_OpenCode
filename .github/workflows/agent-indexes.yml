@@ -79,9 +79,10 @@ jobs:
       - name: Run the list of tests that every store passes
         run: bun run test:indexes ${{ matrix.program }}
 
-  # 100,000 parts of our own in each database with a query language, written, searched and compared one by one
+  # Each database with a query language: 100,000 parts of our own, written, searched and compared one by one, and then a whole knowledge
+  # base that is kept there, whose program is killed 50 times and that moves there and back while agents ask
   many:
-    name: ${{ matrix.program }} with 100,000 parts
+    name: ${{ matrix.program }} with 100,000 parts and a whole base
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -117,3 +118,6 @@ jobs:
 
       - name: Write and search them
         run: bun run test:indexes ${{ matrix.program }} --parts 100000
+
+      - name: Keep a whole knowledge base there
+        run: bun run test:indexes ${{ matrix.program }} --base

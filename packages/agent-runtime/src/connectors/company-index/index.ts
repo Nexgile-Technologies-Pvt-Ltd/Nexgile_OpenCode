@@ -11,7 +11,7 @@ import { aboutStore, type CompanyIndexSettings, type StoreName, wayOf } from './
 
 export { IndexAway, StoreProblem, type Work } from '../../search/stores/index.ts'
 export type { Around, LineParts, OpenConnection } from './line.ts'
-export { type IndexForm, indexForms, type WayIntoIndex } from './forms.ts'
+export { DOES, type Does, type IndexForm, indexForms, type WayIntoIndex, type WhatItDoes } from './forms.ts'
 export * from './settings.ts'
 export { testOfIndex } from './test.ts'
 

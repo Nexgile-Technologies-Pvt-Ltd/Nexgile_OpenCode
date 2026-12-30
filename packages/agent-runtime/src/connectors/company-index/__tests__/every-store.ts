@@ -7,7 +7,7 @@ import type { FixedCondition } from '@nexgile/agent-spec/documents'
 import { systemClock } from '../../../clock/index.ts'
 import { type OwnWork, tryOwnIndex } from '../../../search/index.ts'
 import { EVERYBODY, filterOf, type IndexFields, type IndexHit, type IndexPlace, type IndexStore, NO_END, type OwnPart, ownName, readBy, stillFits, StoreProblem } from '../../../search/stores/index.ts'
-import { type Around, CompanyIndexLines, type CompanyIndexSettings, IndexAway, type StoreName } from '../index.ts'
+import { type Around, CompanyIndexLines, type CompanyIndexSettings, IndexAway, indexForms, type StoreName } from '../index.ts'
 import { startRelay } from '../../../testing/relay.ts'
 import type { Fill } from './owners.ts'
 import { handbook, type Language, likenessAt, NASTY, type Part, question, TRIES, vectorAt } from './handbook.ts'
@@ -130,6 +130,16 @@ export function everyStore({ store, about = 0.005, what, language, without = {},
       expect(kinds.year).toBe('number')
       expect(['text', 'texts']).toContain(kinds.label!)
       expect(look.fields.length).toBeGreaterThan(5)
+    })
+
+    test('what a page says that it does by itself is so', async () => {
+      const { does: { read, write }, writes } = indexForms().find((one) => one.store === store)!
+      const can = await lines.with(store, around(), (one) => Promise.resolve({ ...one.can(place), own: one.own !== undefined, files: one.ownFiles !== undefined }))
+      expect(read.words).toBe(can.words === 'found' ? 'here' : place.look.notes?.some(({ code }) => code === 'own_model') ? 'no' : 'there')
+      expect(read.meaning === 'there').toBe(can.meaning || can.question === true)
+      // the list asks each store itself with conditions and with rights
+      expect([read.filter, read.rights]).toEqual(['there', 'there'])
+      expect([writes, write?.rights]).toEqual([can.own || can.files, can.files ? 'here' : writes ? 'there' : undefined])
     })
 
     test('ten parts as they are, with every field that is wanted', async () => {
@@ -478,6 +488,14 @@ export function everyStore({ store, about = 0.005, what, language, without = {},
         await own(({ remove }) => remove(written.slice(3, 6).map(({ id }) => id)))
         expect(named(await until(() => own((it) => it.near({ version: 3, readers: [], most: 9 })), (hits) => hits.length === 1))).toEqual(['document-2#0'])
         await own(({ drop }) => drop())
+        await own(({ drop }) => drop())
+        if (without.make) return
+        // somebody has taken it away over there: what comes next is not written into the empty air, because the parts of before would be missing without a word
+        const late = await failureOf(own(({ put }) => put(written.slice(9))))
+        expect([late instanceof StoreProblem, (late as StoreProblem).code]).toEqual([true, 'no_index'])
+        expect(((await failureOf(own((it) => it.near({ version: 3, readers: null })))) as StoreProblem).code).toBe('no_index')
+        expect(await own(({ make }) => make(true))).toBe('made')
+        expect(await own((it) => it.near({ version: 3, readers: null }))).toEqual([])
         await own(({ drop }) => drop())
       }, 90_000)
 

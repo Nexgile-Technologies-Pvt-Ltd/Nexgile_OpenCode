@@ -70587,6 +70587,111 @@
                           "writes": {
                             "type": "boolean"
                           },
+                          "does": {
+                            "type": "object",
+                            "properties": {
+                              "read": {
+                                "type": "object",
+                                "properties": {
+                                  "words": {
+                                    "type": "string",
+                                    "enum": [
+                                      "there",
+                                      "here",
+                                      "no"
+                                    ]
+                                  },
+                                  "meaning": {
+                                    "type": "string",
+                                    "enum": [
+                                      "there",
+                                      "here",
+                                      "no"
+                                    ]
+                                  },
+                                  "filter": {
+                                    "type": "string",
+                                    "enum": [
+                                      "there",
+                                      "here",
+                                      "no"
+                                    ]
+                                  },
+                                  "rights": {
+                                    "type": "string",
+                                    "enum": [
+                                      "there",
+                                      "here",
+                                      "no"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "words",
+                                  "meaning",
+                                  "filter",
+                                  "rights"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "write": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "words": {
+                                        "type": "string",
+                                        "enum": [
+                                          "there",
+                                          "here",
+                                          "no"
+                                        ]
+                                      },
+                                      "meaning": {
+                                        "type": "string",
+                                        "enum": [
+                                          "there",
+                                          "here",
+                                          "no"
+                                        ]
+                                      },
+                                      "filter": {
+                                        "type": "string",
+                                        "enum": [
+                                          "there",
+                                          "here",
+                                          "no"
+                                        ]
+                                      },
+                                      "rights": {
+                                        "type": "string",
+                                        "enum": [
+                                          "there",
+                                          "here",
+                                          "no"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "words",
+                                      "meaning",
+                                      "filter",
+                                      "rights"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "read",
+                              "write"
+                            ],
+                            "additionalProperties": false
+                          },
                           "lists": {
                             "type": "boolean"
                           },
@@ -71111,6 +71216,7 @@
                           "signsAs",
                           "isOnlyMadeUp",
                           "writes",
+                          "does",
                           "lists",
                           "asPerson",
                           "byQuestion",

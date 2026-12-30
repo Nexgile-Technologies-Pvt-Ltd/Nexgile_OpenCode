@@ -6,7 +6,7 @@ import { textsOf } from '../../i18n/all.ts'
 import {
   aboutOf, beginning, fieldText, type Found, formOfStore, isOnlyProposed, foundText, type IndexTest, inOrderOfUse, type Matched, missingIn, noteText, placeAsked, resultText, rightsText, secondFor, shownOf, sizeText, testedAs, toKeep, toTest, useText, waysOfStore, whyText, withAbout, withField, withFound, wordsOf,
 } from '../index-form.ts'
-import { atText, firstStores, type IndexNow, type Store } from '../index-names.ts'
+import { atText, type Doing, type IndexNow, type Store, storesCompared, storesShown } from '../index-names.ts'
 import { nameOfIndex } from '../name-of-index.ts'
 import { partsOfName } from '../pages/ModelOfVectors.tsx'
 
@@ -14,9 +14,11 @@ const [en, de] = [textsOf('en'), textsOf('de')]
 const ENTRA: IndexNow['entra'] = { token_url: 'https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token', signed: { as: 'private_key_jwt', algorithm: 'PS256', certificate_as: 'x5c' } }
 const text = (name: string, isRequired = false) => ({ name, type: 'text' as const, isRequired, longest: 200 })
 const wayIn = (way: Store['signIn'][number]['way'], fields: Store['signIn'][number]['fields'] = [], hasUser = false) => ({ way, hasUser, fields, parts: [] })
-const QDRANT: Store = { store: 'qdrant', title: 'Qdrant', example: 'https://vectors.example.com', signsAs: null, isOnlyMadeUp: false, writes: true, lists: false, asPerson: false, byQuestion: false, texts: null, fields: [text('url', true)], signIn: [wayIn('key'), wayIn('none')] }
-const PGVECTOR: Store = { store: 'pgvector', title: 'PostgreSQL', example: 'db.example.com', signsAs: null, isOnlyMadeUp: false, writes: true, lists: false, asPerson: false, byQuestion: false, texts: null, fields: [text('host', true), text('database', true)], signIn: [wayIn('password', [], true), wayIn('machine', [text('audience')], true)] }
-const AZURE: Store = { store: 'azure-ai-search', title: 'Azure AI Search', example: '', signsAs: null, isOnlyMadeUp: false, writes: true, lists: false, asPerson: false, byQuestion: false, texts: null, fields: [text('url', true)], signIn: [wayIn('machine', [text('identity')]), wayIn('oauth', [text('token_url', true), text('client_id', true), { name: 'signed', type: 'group', isRequired: false, fields: [text('as', true)] }]), wayIn('key')] }
+const does = (more: Partial<Doing> = {}): Doing => ({ words: 'there', meaning: 'there', filter: 'there', rights: 'there', ...more })
+const DOES: Store['does'] = { read: does(), write: does({ words: 'here', filter: 'here' }) }
+const QDRANT: Store = { store: 'qdrant', title: 'Qdrant', example: 'https://vectors.example.com', signsAs: null, isOnlyMadeUp: false, writes: true, does: DOES, lists: false, asPerson: false, byQuestion: false, texts: null, fields: [text('url', true)], signIn: [wayIn('key'), wayIn('none')] }
+const PGVECTOR: Store = { store: 'pgvector', title: 'PostgreSQL', example: 'db.example.com', signsAs: null, isOnlyMadeUp: false, writes: true, does: DOES, lists: false, asPerson: false, byQuestion: false, texts: null, fields: [text('host', true), text('database', true)], signIn: [wayIn('password', [], true), wayIn('machine', [text('audience')], true)] }
+const AZURE: Store = { store: 'azure-ai-search', title: 'Azure AI Search', example: '', signsAs: null, isOnlyMadeUp: false, writes: true, does: DOES, lists: false, asPerson: false, byQuestion: false, texts: null, fields: [text('url', true)], signIn: [wayIn('machine', [text('identity')]), wayIn('oauth', [text('token_url', true), text('client_id', true), { name: 'signed', type: 'group', isRequired: false, fields: [text('as', true)] }]), wayIn('key')] }
 
 const form = formOfStore(QDRANT, ENTRA)
 const typed = (about: Parameters<typeof withAbout>[1] = {}, url = 'https://vectors.example.com') => withAbout({ ...beginning(form, 'read'), values: { url } }, { index: 'help-desk', ...about })
@@ -210,7 +212,7 @@ describe('what the page says', () => {
 
 describe('a store at Google', () => {
   const VERTEX: Store = {
-    store: 'vertex-ai-search', title: 'Vertex AI Search', example: 'example-knowledge', signsAs: null, isOnlyMadeUp: true, writes: false, lists: true, asPerson: true, byQuestion: true, texts: 'may',
+    store: 'vertex-ai-search', title: 'Vertex AI Search', example: 'example-knowledge', signsAs: null, isOnlyMadeUp: true, writes: false, does: DOES, lists: true, asPerson: true, byQuestion: true, texts: 'may',
     fields: [text('project', true), { name: 'region', type: 'choice', isRequired: true, choices: ['global', 'eu', 'us'] }, text('url')], signIn: [wayIn('machine'), wayIn('key')],
   }
   const its = formOfStore(VERTEX, ENTRA)
@@ -291,14 +293,22 @@ describe('a store at Google', () => {
   })
 })
 
-describe('the cards of the stores', () => {
+describe('the stores that the page shows', () => {
   const some = (count: number, first: Store['store'][] = []): Store[] => [...Array.from({ length: count }, (_, at) => ({ ...QDRANT, title: `Store ${at + 1}` })), ...first.map((store) => ({ ...QDRANT, store }))]
-  test('show the first ones, and the others behind one card', () => {
-    const { first, more } = firstStores(some(10, ['rag-engine', 'vertex-ai-search']))
-    expect([first.length, more.length, ...first.slice(0, 2).map(({ store }) => store)]).toEqual([6, 6, 'vertex-ai-search', 'rag-engine'])
-    expect([...first, ...more].map(({ title }) => title)).toHaveLength(12)
+  test('are the first ones, and the others stand behind one card', () => {
+    const { shown, left } = storesShown(some(10, ['arangodb', 'neo4j', 'rag-engine', 'yugabytedb', 'vertex-ai-search', 'singlestore']), null, false)
+    expect([shown.map(({ store }) => store), left.length]).toEqual([['vertex-ai-search', 'rag-engine', 'neo4j', 'singlestore', 'yugabytedb', 'arangodb'], 10])
   })
-  test('show all of them when only one would be left', () => {
-    expect([firstStores(some(7)), firstStores(some(8))].map(({ first, more }) => [first.length, more.length])).toEqual([[7, 0], [6, 2]])
+  test('are all of them when only one would be left', () => {
+    expect([some(7), some(8)].map((all) => storesShown(all, null, false)).map(({ shown, left }) => [shown.length, left.length])).toEqual([[7, 0], [6, 2]])
+  })
+  test('are all of them when somebody wants to see them, or has chosen one that stands behind the card', () => {
+    const all = some(10, ['neo4j'])
+    expect([storesShown(all, null, true), storesShown(all, all[8]!, false), storesShown(all, all[10]!, false)].map(({ shown, left }) => [shown.length, left.length])).toEqual([[11, 0], [11, 0], [6, 5]])
+  })
+  test('are compared in fewer rows: the first ones, and the one that is chosen', () => {
+    const all = some(10, ['neo4j'])
+    expect([storesCompared(all, null, false), storesCompared(all, all[10]!, false), storesCompared(all, all[8]!, false), storesCompared(all, all[8]!, true)].map((rows) => rows.length)).toEqual([6, 6, 7, 11])
+    expect(storesCompared(all, all[8]!, false).at(-1)).toBe(all[8]!)
   })
 })

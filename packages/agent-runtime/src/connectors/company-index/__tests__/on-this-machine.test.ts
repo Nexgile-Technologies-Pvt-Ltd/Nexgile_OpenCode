@@ -6,10 +6,10 @@ import { type Around, CompanyIndexLines, type CompanyIndexSettings, IndexAway, t
 
 interface Page {
   hasVectors: boolean
-  stores: Array<{ system: string; address: string; key?: string; user?: string; password?: string; project?: string; region?: string; keyFile?: string; dataStores?: string[]; corpora?: { handbook: string; drive: string } }>
+  stores: Array<{ system: string; address: string; machine?: string; port?: string; database?: string; index?: string; key?: string; user?: string; password?: string; project?: string; region?: string; keyFile?: string; dataStores?: string[]; corpora?: { handbook: string; drive: string } }>
   fields: { text: string; title: string; address: string; whoMaySeeIt: string; lastChange: string }
 }
-const NAMES: Record<string, StoreName> = { Qdrant: 'qdrant', 'Azure AI Search': 'azure-ai-search', OpenSearch: 'opensearch' }
+const NAMES: Record<string, StoreName> = { Qdrant: 'qdrant', 'Azure AI Search': 'azure-ai-search', OpenSearch: 'opensearch', Neo4j: 'neo4j', SingleStore: 'singlestore', ArangoDB: 'arangodb' }
 /** The nearer a part stands to the first one, the more alike. */
 const VECTORS = PARTS.map((_, n) => [Math.cos(n / 10), Math.sin(n / 10), 0, 0])
 const around: Around = { areaId: 'finance', connection: 'index-help', timeoutMs: 5_000 }
@@ -23,19 +23,21 @@ for (const vectors of [VECTORS, null]) {
       page = (await (await fetch(`${started.origin}/_dev`)).json()) as Page
     })
     afterAll(() => started.stop())
-    const linesTo = ({ system, address, key, user, password }: Page['stores'][number]) => {
-      const settings = { base: 'help', use: 'read', store: NAMES[system], url: address, sign_in: key ? 'key' : 'password', ...(user && { user }) } as unknown as CompanyIndexSettings
+    const linesTo = ({ system, address, machine, port, database, key, user, password }: Page['stores'][number]) => {
+      const settings = { base: 'help', use: 'read', store: NAMES[system], ...(machine ? { host: machine, port: Number(port), tls: 'off' } : { url: address }), ...(database && { database }), sign_in: key ? 'key' : 'password', ...(user && { user }) } as unknown as CompanyIndexSettings
       return new CompanyIndexLines({ connectionOf: () => Promise.resolve({ settings, secret: (key ?? password)! }) })
     }
 
     for (const system of Object.keys(NAMES)) test(system, async () => {
       expect(page.hasVectors).toBe(vectors !== null)
       const store = NAMES[system]!
-      const lines = linesTo(page.stores.find((one) => one.system === system)!)
-      const look = await lines.with(store, around, (one, line, signal) => one.look(line, HANDBOOK_INDEX, signal))
+      const its = page.stores.find((one) => one.system === system)!
+      const lines = linesTo(its)
+      const index = its.index ?? HANDBOOK_INDEX
+      const look = await lines.with(store, around, (one, line, signal) => one.look(line, index, signal))
       expect(look.parts).toBe(PARTS.length)
       const vector = look.fields.find(({ kind, size }) => kind === 'vector' && size === 4 && vectors !== null)?.name
-      const place = { index: HANDBOOK_INDEX, also: [], look, fields: { text: page.fields.text, title: page.fields.title, address: page.fields.address, rights: page.fields.whoMaySeeIt, date: page.fields.lastChange, ...(vector !== undefined && { vector }) } }
+      const place = { index, also: [], look, fields: { text: page.fields.text, title: page.fields.title, address: page.fields.address, rights: page.fields.whoMaySeeIt, date: page.fields.lastChange, ...(vector !== undefined && { vector }) } }
       const bonus = (who: string[]) => lines.with(store, around, (one, line, signal) => one.byWords(line, place, { words: ['bonus'], most: 5, filter: readBy(page.fields.whoMaySeeIt, [EVERYBODY, ...who], look), signal }))
       expect((await bonus(['clerk'])).length).toBe(0)
       expect((await bonus(['finance-head'])).map(({ values }) => [values.title, values.url])).toEqual([['Bonus of the sales team', 'https://help.example.test/bonus']])
@@ -83,6 +85,25 @@ test('the RAG Engine', async () => {
   lines.close()
   await started.stop()
 })
+
+test('a database is away for as long as somebody wants', async () => {
+  const started = await startFakeIndexes()
+  const { stores } = (await (await fetch(started.origin)).json()) as Page
+  const order = (body: unknown) => fetch(`${started.origin}/_dev/faults`, { method: 'POST', body: JSON.stringify(body) })
+  for (const system of ['Neo4j', 'SingleStore'] as const) {
+    const store = NAMES[system]!
+    const { machine, port, database, user, password, index } = stores.find((one) => one.system === system)!
+    const lines = new CompanyIndexLines({ connectionOf: () => Promise.resolve({ settings: { base: 'help', use: 'read', store, host: machine, port: Number(port), database, tls: 'off', user, sign_in: 'password' } as unknown as CompanyIndexSettings, secret: password! }) })
+    const look = () => lines.with(store, { ...around, timeoutMs: 2_000 }, (one, line, signal) => one.look(line, index!, signal)).then(({ parts }) => parts, (error) => error instanceof IndexAway)
+    expect(await look()).toBe(PARTS.length)
+    await order({ store, fault: 'unavailable' })
+    expect(await look()).toBe(true)
+    await order({ store })
+    expect(await look()).toBe(PARTS.length)
+    lines.close()
+  }
+  await started.stop()
+}, 20_000)
 
 test('a store can be told to fail, and to go well again', async () => {
   const started = await startFakeIndexes()
