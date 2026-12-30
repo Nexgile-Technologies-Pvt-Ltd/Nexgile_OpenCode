@@ -106,6 +106,7 @@ describe('the kinds', () => {
       { title: 'Letters to customers', at: ['0 7 * * 1-5', '30 12 L * *'], timeZone: 'Europe/Berlin', leaveOut: { holidays: 'de-be', days: ['2027-05-07'] }, catchUp: { all: 5 }, whileRunning: 'wait', input: { order: { time: 'day_before' }, pieces: { value: 3 } }, case: 'each_time' },
       { title: 'Each hour', at: ['0 * * * *'], timeZone: 'UTC', catchUp: 'none', whileRunning: 'leave_out', input: {} },
     ],
+    tellsWhoChanged: [true, false],
     testsFromCases: [true, false],
     usage: [{}, { months: 1, byPerson: false }, { costCentres: [{ id: '4711', title: 'Service', groups: ['service-team'] }, { id: 'K 9' }], costCentre: '4711', costCentreFrom: 'order.cost_centre' }],
     work: [{}, { name: 'Acme agents', colour: '#123abc', sign: 'AG', about: { en: 'The IT team runs this.', any: 'Das macht die IT.' }, contact: 'it-help@acme.test' }, { sign: PNG }],
@@ -183,6 +184,18 @@ describe('the kinds', () => {
       expect([testsFromCases.read('finance', 'yes', null).ok, testsFromCases.read('finance', null, null).ok, testsFromCases.second]).toEqual([false, false, 'looser'])
     }
     expect([kinds().testsFromCases.ofFile('finance'), kinds().testsFromCases.isInFile('finance')]).toEqual([true, false])
+  })
+
+  test('the names of those who change settings: no page lets Studio know them where the file says no, and allowing it needs a second person', () => {
+    for (const [file, joined] of [[true, [true, false]], [false, [false, false]]] as const) {
+      const { tellsWhoChanged } = kinds(`tellsWhoChanged: ${file}`)
+      const { console: how, looser } = tellsWhoChanged
+      if (how.how !== 'stricter') throw new Error('a page could allow it')
+      expect([tellsWhoChanged.ofFile('finance'), tellsWhoChanged.isInFile('finance'), [true, false].map((own) => how.join(file, own))]).toEqual([file, true, [...joined]])
+      expect([looser!(false, true), looser!(true, false), looser!(true, true)]).toEqual([[{ path: [], message: 'lets Studio know the names of those who change settings' }], [], []])
+      expect([tellsWhoChanged.read('finance', 'yes', null).ok, tellsWhoChanged.read('finance', null, null).ok, tellsWhoChanged.second]).toEqual([false, false, 'looser'])
+    }
+    expect([kinds().tellsWhoChanged.ofFile('finance'), kinds().tellsWhoChanged.isInFile('finance')]).toEqual([false, false])
   })
 
   test('improving with real cases: off without it, only in an area for tests, and a page that lets more out needs a second person', () => {

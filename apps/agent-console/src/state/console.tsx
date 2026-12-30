@@ -8,6 +8,7 @@ import { Answers, type Known } from './answers.ts'
 import { Connection, type ConnectionOptions, type ConnectionState } from './connection.ts'
 import { createMemory, languageCookie, type Memory } from './storage.ts'
 import { Voice } from './voice.ts'
+import { watchUse } from './last-use.ts'
 
 export interface Console {
   client: Client
@@ -36,7 +37,7 @@ export function createConsole({ base, build, memory = createMemory(), ...options
   const isStranger = address.get().kind === 'outside'
   /** The first one that the Runtime named: this page is theirs until it is loaded anew. */
   let person: string | null = null
-  const asks: Omit<ClientOptions, 'timeoutMs'> = { base, fetch: options.fetch, person: () => person, onAnswer: (answer) => connection.heard(isStranger ? { ...answer, signedOut: false } : answer) }
+  const asks: Omit<ClientOptions, 'timeoutMs'> = { base, fetch: options.fetch, person: () => person, idleSeconds: watchUse(), onAnswer: (answer) => connection.heard(isStranger ? { ...answer, signedOut: false } : answer) }
   const send = createClient(asks)
   const ask: Client = async (id, ...rest) => {
     const answer = await send(id, ...rest)

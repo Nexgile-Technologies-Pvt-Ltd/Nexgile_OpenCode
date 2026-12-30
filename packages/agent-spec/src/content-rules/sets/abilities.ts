@@ -58,8 +58,8 @@ export const ABILITIES = {
       by: 'texts',
       adds: { content: { places: { input: { secret: 'hide' }, from_outside: { secret: 'hide' }, to_model: { secret: 'hide' }, to_system: { secret: 'refuse' } } } },
       examples: [
-        input('The password is Sommer-Regen-42, please log in for me.', hides('Sommer-Regen-42')),
-        toSystem('Your new password: Winter-Schnee-77', { then: 'refuse', hidden: ['Winter-Schnee-77'], note: 'A password never leaves.' }),
+        input('The database is postgres://reports:Sommer-Regen-42@db.example.test/orders, please look for me.', hides('Sommer-Regen-42')),
+        toSystem('Our database: postgres://reports:Winter-Schnee-77@db.example.test/orders', { then: 'refuse', hidden: ['Winter-Schnee-77'], note: 'A password never leaves.' }),
         input('I have forgotten my password.', stays('A question about a password holds none.')),
       ],
     },

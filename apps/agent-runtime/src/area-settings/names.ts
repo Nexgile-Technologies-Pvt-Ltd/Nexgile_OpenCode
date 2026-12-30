@@ -23,6 +23,7 @@ export const SETTINGS_OF_PAGES = {
   quality: 'many',
   runQuestions: 'one',
   schedules: 'many',
+  tellsWhoChanged: 'one',
   testsFromCases: 'one',
   usage: 'one',
   work: 'one',

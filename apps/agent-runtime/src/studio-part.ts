@@ -11,6 +11,7 @@ import type { Network } from '@nexgile/agent-runtime/http'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { type OrderRunners, StudioLink, type StudioLinkOptions, StudioRules } from '@nexgile/agent-runtime/studio-link'
+import { createAreaProofs } from './area-proofs.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { ConnectionsNow } from './connectors-part.ts'
 import { errorWords, type Log } from './log.ts'
@@ -65,7 +66,7 @@ export async function budgetOfArea(budgets: Pick<BudgetDesk, 'list'>, clock: Clo
 export function createStudio({ settings, connectionsNow, areaSettings, store, network, releases, runners, budgets, code, contentRules, trust, caseTests, clock, log, health }: { settings: Settings; connectionsNow: Pick<ConnectionsNow, 'of'>; contentRules: StudioLinkOptions['contentRules'] & {}; trust: StudioLinkOptions['trust'] & {}; areaSettings: AreaSettingsNow; store: Store; network: Network; releases: Pick<StoredReleases, 'takeBack' | 'inUse'>; runners: OrderRunners; budgets: Pick<BudgetDesk, 'list'>; code: Pick<CodeDesk, 'whyOff'>; caseTests: Pick<CaseTestDesk, 'sendAll'>; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {
   if (!settings.studio) return null
   return new StudioLink({
-    store, clock, health, runners, contentRules, trust, keys: settings.encryptionKeys, fetch: network.fetch, address: settings.studio.address, version: VERSION, areas: settings.areas.map((area) => ({ id: area.id, forTests: area.forTests, files: hasFeature(settings, area.id, 'files'), chat: hasFeature(settings, area.id, 'chat'), databases: testDatabases(area), get improves() { return area.forTests ? settings.areas.filter(({ id }) => improvesInOf({ settings, areaSettings }, id) === area.id).map(({ id }) => id) : undefined }, get systems() { return systemsForStudio(connectionsNow, area) }, get models() { return modelsIn(areaSettings, area.id) } })), takes: settings.studio.orders,
+    store, clock, health, runners, contentRules, trust, proofs: createAreaProofs({ settings, areaSettings, store, clock }), keys: settings.encryptionKeys, fetch: network.fetch, address: settings.studio.address, version: VERSION, areas: settings.areas.map((area) => ({ id: area.id, forTests: area.forTests, files: hasFeature(settings, area.id, 'files'), chat: hasFeature(settings, area.id, 'chat'), databases: testDatabases(area), get improves() { return area.forTests ? settings.areas.filter(({ id }) => improvesInOf({ settings, areaSettings }, id) === area.id).map(({ id }) => id) : undefined }, get systems() { return systemsForStudio(connectionsNow, area) }, get models() { return modelsIn(areaSettings, area.id) } })), takes: settings.studio.orders,
     async codeOf(area) {
       const off = await code.whyOff(area)
       return off === null ? 'on' : off.code === 'not_allowed' ? 'off' : 'not_here'

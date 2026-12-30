@@ -159,7 +159,7 @@ export function wantedOf({ id, held }: Pick<LawRule, 'id' | 'held'>, answers: Se
   const value = held.own ? answerTo(answers, id)?.value : undefined
   return { fact, bound: value === undefined ? bound : withNumber(bound, value), isOwn: value !== undefined }
 }
-const numberIn = ({ keepsDays, facts }: AreaSeen, fact: AreaFactId): number | null | undefined => (fact === 'record_days' ? keepsDays : facts?.[fact])
+const numberIn = ({ keepsDays, facts }: AreaSeen, fact: AreaFactId): number | null | undefined => (fact === 'record_days' && facts?.record_days === undefined ? keepsDays : facts?.[fact])
 
 export function howItStands(rule: LawRule, holds: OrganizationRules, answers: SetInUse['answers'], seen: SeenOutside): RuleStands {
   const { id, held } = rule

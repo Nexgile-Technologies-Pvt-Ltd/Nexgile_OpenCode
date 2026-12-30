@@ -365,6 +365,7 @@ const SAMPLES: Record<SettingOfPages, { key?: string; value: unknown }> = {
   quality: { key: 'clerk', value: { package: 'help-desk', agent: 'clerk', judges: [{ ready: 'tone', version: 1 }], percent: 5, atMost: 20, money: '1.00' } },
   runQuestions: { value: { model: 'main', money: '0.50' } },
   schedules: { key: 'nights_returns__k3f9a2xy', value: { title: 'Each night', at: ['0 2 * * *'], timeZone: 'Europe/Berlin', input: { order: { time: 'day' } } } }, // gitleaks:allow: a test value, not a secret (OPS-05)
+  tellsWhoChanged: { value: true },
   testsFromCases: { value: false },
   usage: { value: { months: 12, byPerson: false } },
   work: { value: { name: 'Acme agents' } },

@@ -7,7 +7,7 @@ import { createHash, createPublicKey, verify } from 'node:crypto'
 import type { GroupsProgress, ImproveProgress } from '@nexgile/agent-spec/improve'
 import { packPackage } from '@nexgile/agent-spec/release'
 import type { RoundProgress } from '@nexgile/agent-spec/simulate'
-import { STUDIO_LINK_LIMITS, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkNow, type StudioLinkOrder, type StudioLinkTestsTaken, type StudioLinkTestsWanted, type StudioLinkReleases, type StudioLinkRules, takesOrder, TryProgress, type TrySaid } from '@nexgile/agent-spec/studio-link'
+import { STUDIO_LINK_LIMITS, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkNow, type StudioLinkOrder, type StudioLinkProofDay, type StudioLinkProofDays, type StudioLinkTestsTaken, type StudioLinkTestsWanted, type StudioLinkReleases, type StudioLinkRules, takesOrder, TryProgress, type TrySaid } from '@nexgile/agent-spec/studio-link'
 import type { Clock } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 
@@ -59,6 +59,10 @@ export class MadeUpStudio {
   readonly areasNow = new Map<string, StudioLinkNow>()
   /** False: it is older than that message. */
   knowsNow = true
+  /** What the record of each area held on a day (GRD-1), by day and area: the last ones hold. */
+  readonly proofDays = new Map<string, StudioLinkProofDay>()
+  /** False: it is older than that message. */
+  knowsProofs = true
   /** A budget of a unit counts what the models cost in every Runtime. */
   countsCost = false
   /** False: it is older than the message about agents. */
@@ -228,6 +232,11 @@ export class MadeUpStudio {
       const { days, areas } = JSON.parse(body) as StudioLinkAgents
       for (const line of days) this.agentDays.set(`${line.day} ${line.area} ${line.package} ${line.agent}`, line)
       for (const { id, agents } of areas) this.agents.set(id, agents)
+      return new Response(null, { status: 204 })
+    }
+    if (path === `${LINK}/proofs`) {
+      if (!this.knowsProofs) return refuse(404, 'not_found')
+      for (const line of (JSON.parse(body) as StudioLinkProofDays).days) this.proofDays.set(`${line.day} ${line.area}`, line)
       return new Response(null, { status: 204 })
     }
     if (path === `${LINK}/cases` && this.saysToCases !== 'older') {

@@ -80,7 +80,7 @@ export class EventStreams {
   private isLooking = false
 
   constructor(
-    private readonly base: { store: Store; clock: Clock; log: Log },
+    private readonly base: { store: Store; clock: Clock; log: Log; /** Since when somebody has to have done something for their session to hold. */ usedSince?(now: Date): Date | null },
     times: Partial<EventStreamTimes> = {},
   ) {
     this.times = { ...TIMES, ...times }
@@ -201,7 +201,7 @@ export class EventStreams {
     try {
       const logins = (kind: StreamCaller['kind']): string[] => [...new Set(asked.filter(({ caller }) => caller.kind === kind).map(({ caller }) => loginOf(caller)))]
       const [people, keys] = [logins('person'), logins('access_key')]
-      const there = new Set(await store.asAdministrator(async (tx) => [...(people.length > 0 ? await openSignIns(tx, people, clock.now()) : []), ...(keys.length > 0 ? await openAccessKeys(tx, keys, clock.now()) : [])], 'streams.sessions'))
+      const there = new Set(await store.asAdministrator(async (tx) => [...(people.length > 0 ? await openSignIns(tx, people, clock.now(), this.base.usedSince?.(clock.now()) ?? null) : []), ...(keys.length > 0 ? await openAccessKeys(tx, keys, clock.now()) : [])], 'streams.sessions'))
       for (const { caller, out } of asked) if (!there.has(loginOf(caller))) out.end()
     } catch (error) {
       // the next look asks again, and none of them lives longer than some minutes

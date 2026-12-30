@@ -43,7 +43,7 @@ Trust Services Criteria of the AICPA, 2017, with the points of focus of 2022: [t
 | CC5.1 | Rules and duties make a risk smaller, and nobody does everything alone | To be set | Whoever checks does not also act; A second person says yes |
 | CC5.2 | The technology itself has rules too | Held by the product | An agent can do only what its package says; Every change is tested and approved |
 | CC5.3 | What you have written down is also done | Held by the product | Every change of a setting is recorded |
-| CC6.1 | Only the right people and programs get in | To be set | Only people with a role get in; Everybody has a name of their own; Everybody signs in again after some hours; Whoever does nothing signs in again; Passwords and keys are encrypted; The key that encrypts is changed; No password reaches a model |
+| CC6.1 | Only the right people and programs get in | To be set | Only people with a role get in; Everybody has a name of their own; Everybody signs in again after some hours; Whoever does nothing signs in again; Passwords and keys are encrypted; The key that encrypts is changed; No key reaches a model |
 | CC6.2 | Whoever gets access is known and approved first, and loses it when it is not needed | To be set | Everybody has a name of their own; Every role has somebody who gave it; Rights that nobody uses are taken away; Keys that nobody uses are taken away; Somebody looks at all roles twice a year |
 | CC6.3 | Everybody has only the rights that their work needs | To be set | Only people with a role get in; Every role has somebody who gave it; Rights that nobody uses are taken away; Keys that nobody uses are taken away; An agent can do only what its package says; Whoever checks does not also act; Somebody looks at all roles twice a year |
 | CC6.4 | Doors and rooms are locked | Not touched |  |
@@ -62,7 +62,7 @@ Trust Services Criteria of the AICPA, 2017, with the points of focus of 2022: [t
 | A1.1 | There is enough capacity, and somebody watches it | To be set | There is a limit for what agents use |
 | A1.2 | Copies are made, and the place is protected against fire, water and loss of power | To be set | The signed lists are copied elsewhere |
 | A1.3 | Getting back from a copy is tried | To be done by you | A restore was tried this quarter |
-| C1.1 | You know which information is confidential, and protect it | Held by the product | No password reaches a model; No model reads more than it needs |
+| C1.1 | You know which information is confidential, and protect it | Held by the product | No key reaches a model; No model reads more than it needs |
 | C1.2 | Confidential information is deleted when nobody needs it | To be set | Nothing is kept for ever; People are deleted when they ask |
 | PI1.1 | It is written down which data a process needs | Held by the product | What comes in is checked first |
 | PI1.2 | What comes in is complete and right | Held by the product | What comes in is checked first |
@@ -144,7 +144,7 @@ ISO/IEC 27001:2022 with Amendment 1:2024: [the page of ISO](https://www.iso.org/
 | A.5.14 | There are rules for sending information to others | To be set | What leaves is looked at; Every line is encrypted |
 | A.5.15 | There are rules for who may get in, and to what | Held by the product | Only people with a role get in; An agent can do only what its package says |
 | A.5.16 | Each identity is known from its beginning to its end | Held by the product | Everybody has a name of their own |
-| A.5.17 | Passwords and keys are given out and kept safely | To be set | No password reaches a model; Passwords and keys are encrypted; Passwords of systems are changed |
+| A.5.17 | Passwords and keys are given out and kept safely | To be set | No key reaches a model; Passwords and keys are encrypted; Passwords of systems are changed |
 | A.5.18 | Rights are given, looked at again and taken away | To be set | Every role has somebody who gave it; Somebody looks at all roles twice a year; Rights that nobody uses are taken away; Keys that nobody uses are taken away; Access keys of programs end |
 | A.5.19 | You know the risks of using suppliers | To be done by you | You know what your suppliers promise |
 | A.5.20 | Security stands in the contract with each supplier | To be done by you | You know what your suppliers promise |
@@ -198,7 +198,7 @@ ISO/IEC 27001:2022 with Amendment 1:2024: [the page of ISO](https://www.iso.org/
 | A.8.9 | Settings are written down, kept and watched | Held by the product | Every change of a setting is recorded |
 | A.8.10 | Information is deleted when nobody needs it | To be set | People are deleted when they ask; Nothing is kept for ever |
 | A.8.11 | Data is hidden from those who need not see it | Held by the product | No model reads more than it needs |
-| A.8.12 | Information does not leak | Held by the product | What leaves is looked at; No password reaches a model |
+| A.8.12 | Information does not leak | Held by the product | What leaves is looked at; No key reaches a model |
 | A.8.13 | Copies are made, and tried | To be set | A restore was tried this quarter; The signed lists are copied elsewhere |
 | A.8.14 | There is a second one of what must not fail | To be done by you |  |
 | A.8.15 | What happens is logged, and the log is protected and read | To be set | The record stays long enough; The signed lists are copied elsewhere; Everything is recorded; The record goes to your own log system |
@@ -352,7 +352,7 @@ PCI DSS 4.0.1 of June 2024: [the library of the council](https://www.pcisecurity
 | 8.2.7 | Suppliers get in only when needed, and are watched | To be done by you |  |
 | 8.2.8 | After 15 minutes without work somebody signs in again | To be set | Whoever does nothing signs in again |
 | 8.3.1 | Everybody proves who they are | Held by the product | Everybody has a name of their own |
-| 8.3.2 | Passwords cannot be read, neither stored nor on their way | Held by the product | Passwords and keys are encrypted; No password reaches a model |
+| 8.3.2 | Passwords cannot be read, neither stored nor on their way | Held by the product | Passwords and keys are encrypted; No key reaches a model |
 | 8.3.3 | You make sure who somebody is before you reset their password | To be done by you |  |
 | 8.3.4 | After ten wrong tries an account is closed for a while | To be done by you |  |
 | 8.3.5 | A first password is unique, and is changed at once | To be done by you |  |
