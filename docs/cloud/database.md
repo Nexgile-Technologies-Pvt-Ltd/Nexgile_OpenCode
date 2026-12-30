@@ -2228,7 +2228,8 @@ The base tables:
   the cases and the runs of each day, and `studio_finding_events`, its history. Sentences and words of people are encrypted with the organisation's key.
   `studio_wrong_looks` and `studio_improvements` say which of these rhythms began them and whether their cost is in the sum of the month,
   `studio_runtime_agents` how many low marks wait. Expand only: new tables, and columns that are empty or have a default. `0602_studio_looks_not_counted.sql` and
-  `0603_studio_changes_not_counted.sql` build the two indexes that find what is not in the sum of a month yet.
+  `0603_studio_changes_not_counted.sql` build the two indexes that find what is not in the sum of a month yet. `0617_studio_findings_deletion_indexes.sql`
+  builds those by which the deletion of a project finds the days, the history and the months.
 - `0604_flags.sql` and `0605_flags_index.sql` (SOU-2, [flags](../specs/comments.md#flags)) add to `spec_comment_threads` what an agent says of a
   difference that it raised with the page it wrote (`flag`), which flag of which proposal it was made from (`raised_from`, unique, so each is made
   once), the marks by which one that was closed is not raised again (`flag_mark`) and the same difference on other pages is found (`flag_place`), and
