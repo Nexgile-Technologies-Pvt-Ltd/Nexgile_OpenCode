@@ -25,6 +25,7 @@ export const THINGS = {
   'a label': 'ein Label',
   'a library on this site': 'eine Bibliothek auf dieser Website',
   'a list': 'eine Liste',
+  'a list of this name': 'eine Liste mit diesem Namen',
   'a macro that answers': 'ein Makro, das antwortet',
   'a macro that writes nothing': 'ein Makro, das nichts schreibt',
   'a move that needs nothing': 'ein Schritt, der nichts weiter braucht',

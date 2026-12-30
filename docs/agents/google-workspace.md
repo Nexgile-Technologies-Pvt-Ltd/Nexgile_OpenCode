@@ -2,7 +2,7 @@
 
 This page says how an administrator connects Gmail, Google Calendar, Contacts, Drive, Docs, Slides and Sheets, what the actions of agents and workflows do there, and what one has to know about Google before. It is one [ready connection](ready-connections.md), `google-workspace`, so what holds for all of them stands there: choosing an action in Studio, the pages in the Console, the test, and what happens after a lost answer.
 
-Its description lies in `packages/agent-connectors/apps/google-workspace`, its functions in `packages/agent-connectors/src/run/google`. It was tried with the [made-up Google](made-up-apps.md#google-workspace-sign-in-gmail-pubsub-calendar-contacts-drive-sheets-docs-and-slides) and not yet with a real account.
+Its description lies in `packages/agent-connectors/apps/google-workspace`, its functions in `packages/agent-connectors/src/run/google`. It was tried with the [made-up Google](made-up-apps.md#google-workspace-sign-in-gmail-pubsub-calendar-contacts-drive-sheets-docs-slides-and-youtube) and not yet with a real account.
 
 ## Whose account
 

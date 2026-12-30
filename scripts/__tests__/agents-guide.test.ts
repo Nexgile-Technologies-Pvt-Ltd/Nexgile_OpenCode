@@ -38,7 +38,7 @@ const OF_OTHERS = new Set([
   'Create New App', 'Domain-wide delegation', 'Expose an API', 'External', 'Find a shipment', 'From a manifest', 'From Text/CSV', 'Google Drive API', 'Grant admin consent',
   'Include HMAC Signature', 'Incoming Webhooks', 'Indexed columns', 'Install App', 'List settings', 'Manage apps', 'Manifest', 'OAuth & Permissions', 'OAuth 2.0',
   'Orders', 'Re-run failed jobs', 'Read Message History', 'Scoped access', 'Send on behalf', 'Sharing and permissions', 'Single Tenant', 'Teams apps', 'Turnover', 'Upload file',
-  'Upload new app',
+  'Upload new app', 'YouTube Analytics API', 'YouTube Data API v3',
 ])
 
 /** As GitHub makes the address of a heading. */
