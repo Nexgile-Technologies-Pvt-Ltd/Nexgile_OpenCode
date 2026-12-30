@@ -24,6 +24,7 @@ import type { AuditEventSummary, PlatformClient, SecretMeta, Workspace } from '@
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { REPO_ROOT, signedInRequestContext } from './support/people.ts'
+import { onDevelopmentServer } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { browserStorageText, en } from './support/session-checks.ts'
@@ -185,7 +186,8 @@ test('owner: Secrets among the pages about security; DEPLOY_TOKEN added with its
   await replace.getByRole('button', { name: en('web.settings.secrets.replaceValue'), exact: true }).click()
   await expect(replace).toContainText('req_e2e_leak')
   const reports = await settingsReports(page)
-  expect(reports).toEqual([{ message: 'Settings page secrets: internal (500)', tags: { area: 'settings', page: 'secrets' }, extra: { requestId: 'req_e2e_leak' } }])
+  // the built app keeps no list of its reports (`SETTINGS_REPORTS_GLOBAL`)
+  if (await onDevelopmentServer(page)) expect(reports).toEqual([{ message: 'Settings page secrets: internal (500)', tags: { area: 'settings', page: 'secrets' }, extra: { requestId: 'req_e2e_leak' } }])
   expect(JSON.stringify(reports)).not.toContain(value)
   await replace.getByRole('button', { name: en('cloud.common.cancel') }).click()
   await expect(replace).toHaveCount(0)

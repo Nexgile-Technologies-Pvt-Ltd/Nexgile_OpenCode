@@ -29,6 +29,7 @@ import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signInAs as signIn, test, type TestOrg } from './support/fixtures.ts'
 import { signedInRequestContext } from './support/people.ts'
+import { onDevelopmentServer } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
@@ -282,7 +283,8 @@ test('export failures keep the filters and save nothing: a 500 names its request
   expect(downloads).toBe(0)
   // The two unexpected failures were reported to the CrashReporter, by request id only
   const reports = await page.evaluate(() => (window as unknown as { __nexgileSettingsReports?: Array<{ message: string; extra: Record<string, string> }> }).__nexgileSettingsReports ?? [])
-  expect(reports.map(r => r.message)).toEqual(['Settings page audit: internal (500)', 'Settings page audit: ExportStreamFailed'])
+  // the built app keeps no list of its reports (`SETTINGS_REPORTS_GLOBAL`)
+  if (await onDevelopmentServer(page)) expect(reports.map(r => r.message)).toEqual(['Settings page audit: internal (500)', 'Settings page audit: ExportStreamFailed'])
 })
 
 test('details are text: an img tag in details and in a real user agent shows literally, no dialog opens', async ({ page, org }) => {
