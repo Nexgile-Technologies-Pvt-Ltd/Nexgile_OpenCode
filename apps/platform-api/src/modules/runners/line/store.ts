@@ -219,6 +219,7 @@ export async function machines(tx: OrgTx, at: Date): Promise<MachineRow[]> {
 export interface AtWorkRow {
   id: string
   workspaceId: string
+  projectId: string | null
   kind: LineKind
   userId: string | null
   subject: string
@@ -228,7 +229,7 @@ export interface AtWorkRow {
 /** The work that goes on in the workspaces, by what asked for it. */
 export async function atWork(tx: OrgTx): Promise<AtWorkRow[]> {
   return tx.named('runners.line_at_work')<AtWorkRow>`
-    select id, workspace_id as "workspaceId", kind, user_id as "userId", subject, started_at as "startedAt" from workspace_line
+    select id, workspace_id as "workspaceId", project_id as "projectId", kind, user_id as "userId", subject, started_at as "startedAt" from workspace_line
     where org_id = ${tx.orgId} and state = 'started' order by started_at, id`
 }
 

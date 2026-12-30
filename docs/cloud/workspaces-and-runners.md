@@ -176,6 +176,25 @@ work is begun without waiting, so that its own check ends it.
 organisation (with fewer than 5 of a kind a fixed value counts), and the line is played through from there. In the
 evaluation 91 of 100 estimates were right within a factor of two.
 
+### Who is busy
+
+`GET /api/v1/orgs/:orgId/workspace-line` and `GET /api/v1/orgs/:orgId/spec-projects/:projectId/workspace-line` (the same answer, also for
+people who are only in that project, such as guests) say how many workspaces run and may run, how many requests wait, the person's own
+requests with their place and about how long it takes, and the workspaces that are in use (`line/who.ts`). What the list says about others:
+
+- Work that a project shows its people anyway (jobs, long runs, tests, sessions with lost programs, cloud runs) comes with its title and the
+  name of its person, for whoever may open that project. For everybody else it is only "an agent, since 14:05".
+- A question to an agent and an answer of Studio's assistant belong to one person. Others see that one is answered, never whose, about what
+  or its id. A workspace of Cowork shows its name and owner to whoever may see it in the list of workspaces.
+- A guest gets the numbers and their own requests, not the list.
+
+Own work names what it is (`work`), and is stopped with the route that this kind of work has already. For the work of others,
+`POST .../workspace-line/workspaces/:workspaceId/ask` tells its people that somebody waits (`workspace.asked_for`): once an hour for each
+workspace, only while a request of the asking person waits, and it stops nothing.
+
+A question that waits is changed with `PATCH /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId` (`specs/agent-chat/in-line.ts`). It
+keeps its place. `was` is the text the person saw: another text in the meantime answers 409, and so does a question whose answer began.
+
 The worker looks at every line each 5 seconds as well (`runners.line`), for what no transaction said: a runner that went away, a limit
 that was raised. Rows are deleted 30 days after their work ended.
 

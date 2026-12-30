@@ -57,6 +57,7 @@ const FOR_GUESTS: Record<string, string> = {
   'specs.attachments.read': 'an image or a file of one of their documents',
   'specs.attachments.info': 'the same',
   'specs.attachments.html': 'the same',
+  'specs.caseStates.get': 'the cases that each requirement of one of their documents deals with (DPH-3)',
 }
 
 /** Routes of the person, not of an organisation, that say or keep something about an organisation they are a guest of. */

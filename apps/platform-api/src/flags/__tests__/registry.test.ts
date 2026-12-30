@@ -764,6 +764,11 @@ describe('the registry', () => {
       'specs.automations.answerOffer': 'specs.full_depth',
       'specs.automations.tryOffer': 'specs.full_depth',
       'specs.automations.closeOffer': 'specs.full_depth',
+      // TIM-4: who is busy, asking for a workspace, and changing a question that waits in line (nothing waits there while it is off)
+      'workspaces.line': 'specs.full_depth',
+      'workspaces.line.ask': 'specs.full_depth',
+      'specs.projects.workspaceLine': 'specs.full_depth',
+      'specs.agentChats.changeWaiting': 'specs.full_depth',
     }
     // in the registry's order: a switch of the cloud comes before the one of Specs
     const before: string[] = ['cloud.code_graph']
@@ -829,6 +834,8 @@ describe('the registry', () => {
       'skills.library.workspaceInstall',
       'workspaces.codeIndex.rebuild',
       'workspaces.create',
+      'workspaces.line',
+      'workspaces.line.ask',
     ])
     expect(Object.fromEntries([...channels].map(([c, k]) => [c, k.join(',')]))).toEqual({
       'sessions:create': 'cloud.tasks.start',

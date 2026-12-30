@@ -61,6 +61,8 @@ const WorkFields = {
   errorCode: z.string().max(64).nullable(),
   /** It failed, and this person may have it done again. */
   mayRetry: z.boolean(),
+  /** `waits`: all workspaces are busy, and it begins by itself once one is free (TIM-4, workspace-line.ts). */
+  inLine: z.literal(true).optional(),
 }
 
 const WorkDocument = z.strictObject({

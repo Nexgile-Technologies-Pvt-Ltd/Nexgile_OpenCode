@@ -103,6 +103,7 @@ describe('the routes', () => {
       ['specs.agentChats.events', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/events', 200],
       ['specs.agentChats.cancel', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/cancel', 200],
       ['specs.agentChats.removeQueued', 'DELETE', '/api/v1/orgs/:orgId/agent-chats/:chatId/queued/:messageId', 204],
+      ['specs.agentChats.changeWaiting', 'PATCH', '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId', 200],
       ['specs.agentChats.delete', 'DELETE', '/api/v1/orgs/:orgId/agent-chats/:chatId', 204],
       ['specs.agentChats.update', 'PATCH', '/api/v1/orgs/:orgId/agent-chats/:chatId', 200],
       ['specs.agentChats.memory', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/memory', 200],

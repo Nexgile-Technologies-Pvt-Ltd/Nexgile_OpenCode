@@ -311,6 +311,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.agentChats.attachment` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.attachments` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/attachments) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.cancel` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/cancel) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
+| `specs.agentChats.changeWaiting` (PATCH /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | TIM-4 |
 | `specs.agentChats.changes` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/changes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-1 |
 | `specs.agentChats.correctSummary` (PATCH /api/v1/orgs/:orgId/agent-chats/:chatId/summary) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIV-6 |
 | `specs.agentChats.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/agent-chats) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-09 |
@@ -1196,6 +1197,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.projects.updateSettings` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-12 |
 | `specs.projects.wait` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/waits/:kind/:id) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.waits` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/waits) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.projects.workspaceLine` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/workspace-line) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | TIM-4 |
 | `specs.publication.get` (GET /api/v1/orgs/:orgId/specs/:specId/publication) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-17 |
 | `specs.publication.publish` (POST /api/v1/orgs/:orgId/specs/:specId/publication) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-17 |
 | `specs.publication.stop` (DELETE /api/v1/orgs/:orgId/specs/:specId/publication) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-17 |
@@ -2113,6 +2115,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `workspaces.delete` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.events.list` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/events) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.get` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
+| `workspaces.line` (GET /api/v1/orgs/:orgId/workspace-line) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | TIM-4 |
+| `workspaces.line.ask` (POST /api/v1/orgs/:orgId/workspace-line/workspaces/:workspaceId/ask) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | TIM-4 |
 | `workspaces.list` (GET /api/v1/orgs/:orgId/workspaces) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.rpc` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/rpc) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After`, before the upgrade | PLT-08 |
 | `workspaces.rpc` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/rpc) | IP address | 1,200 | 1 min | 429 `rate_limited` with `Retry-After`, before the upgrade | PLT-08 |
@@ -2262,6 +2266,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `secrets.workspace.put` | request | 512 KiB | — | 413 `payload_too_large` | PLT-09 |
 | A request body of `skills.library.publish` | request | 10 MiB | — | 413 `payload_too_large` | SAG-03 |
 | A request body of `specs.agentChats.apply` | request | 1 KiB | — | 413 `payload_too_large` | SAG-09 |
+| A request body of `specs.agentChats.changeWaiting` | request | 512 KiB | — | 413 `payload_too_large` | TIM-4 |
 | A request body of `specs.agentChats.correctSummary` | request | 64 KiB | — | 413 `payload_too_large` | LIV-6 |
 | A request body of `specs.agentChats.create` | request | 4 KiB | — | 413 `payload_too_large` | SAG-09 |
 | A request body of `specs.agentChats.createAttachment` | request | 4 KiB | — | 413 `payload_too_large` | SAG-09 |
@@ -2409,7 +2414,8 @@ Each organisation's limits come from its plan with its own overrides on top (PLT
 | Members and open invitations (`members.max`) | organisation | 50 (`PLATFORM_DEFAULT_MAX_MEMBERS`) | at once | 402 `quota_exceeded` (`details.limit`: `members`) | PLT-04, PLT-11 |
 | Steps of the setup handed over to a colleague | organisation | 30 | 1 day | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | Workspaces (`workspaces.max`) | organisation | 20 (`PLATFORM_DEFAULT_MAX_WORKSPACES`) | at once | 402 `quota_exceeded` (`details.limitKey`: `workspaces.max`) | PLT-07, PLT-11 |
-| Workspaces running (`runners.running.max`) | organisation | 3 (`PLATFORM_DEFAULT_MAX_RUNNING`) | at once | 402 `quota_exceeded` (`details.limitKey`: `runners.running.max`); a scheduled wake is tried again 5 min later | PLT-07, PLT-11 |
+| Workspaces running (`runners.running.max`) | organisation | 3 (`PLATFORM_DEFAULT_MAX_RUNNING`) | at once | 402 `quota_exceeded` (`details.limitKey`: `runners.running.max`); a scheduled wake is tried again 5 min later; with `specs.full_depth` on it waits in [the line](workspaces-and-runners.md#the-line) instead | PLT-07, PLT-11 |
+| Asking the people of a busy workspace to stop it ([who is busy](workspaces-and-runners.md#who-is-busy)) | person and workspace | 1 | 1 hour | 429 `rate_limited` with `Retry-After` | TIM-4 |
 | Guests and addresses invited as one, apart from the members (`guests.max`) | organisation | 100 on `default` | at once | 402 `quota_exceeded` (`details.limitKey`: `guests.max`): the next invitation refused; nobody loses what they were given | PLT-11 |
 | Resource classes a workspace may use (`runner.resource_classes`) | organisation | none on `default` | — | 402 `quota_exceeded` (`details.limitKey`: `runner.resource_classes`): create, a change of the size, start and wake refused | PLT-11 |
 | Runner seconds (`runner.seconds.monthly`) | organisation | none on `default` | 1 month, from the organisation's anchor day | 402 `quota_exceeded` (`details.limitKey`: `runner.seconds.monthly`): starts and wakes refused from 100 %; running workspaces stopped past the grace | PLT-11 |

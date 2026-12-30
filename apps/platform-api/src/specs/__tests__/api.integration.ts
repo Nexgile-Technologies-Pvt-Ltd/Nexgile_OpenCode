@@ -1755,6 +1755,8 @@ describe('the permission matrix over HTTP', () => {
             !id.startsWith('specs.knowledge.private.') &&
             // KNW-2: pages inside pages, with their own (src/knowledge/tree/__tests__/tree.integration.ts)
             !id.startsWith('specs.knowledge.tree.') &&
+            // TIM-4: who has a workspace, behind specs.full_depth, with its own (src/modules/runners/line/__tests__/who.integration.ts)
+            id !== 'specs.projects.workspaceLine' &&
             // REG-2: the near-copies of files, with their own (src/knowledge/copies/__tests__/copies.integration.ts)
             !id.includes('.copies.') &&
             // REG-3: what state a file is in, with its own (src/knowledge/states/__tests__/states.integration.ts)

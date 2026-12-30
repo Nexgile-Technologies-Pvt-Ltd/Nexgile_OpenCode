@@ -9,6 +9,7 @@
  * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/messages                     specs.agentChats.send     the owner (202 { messageId }; Idempotency-Key)
  * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/events                       specs.agentChats.events   the owner (Server-Sent Events)
  * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/cancel                       specs.agentChats.cancel   the owner
+ * PATCH  /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId          specs.agentChats.changeWaiting  the owner, while its answer waits for a workspace (TIM-4)
  * DELETE /api/v1/orgs/:orgId/agent-chats/:chatId/queued/:messageId            specs.agentChats.removeQueued  the owner, while the message waits (204; AGT-9)
  * DELETE /api/v1/orgs/:orgId/agent-chats/:chatId                              specs.agentChats.delete   the owner (204)
  * PATCH  /api/v1/orgs/:orgId/agent-chats/:chatId                              specs.agentChats.update   the owner: title, pinned, archived (AGT-5)
@@ -1420,6 +1421,16 @@ export const SendAgentChatMessageBody = z
   })
 export type SendAgentChatMessageBody = z.infer<typeof SendAgentChatMessageBody>
 
+/** TIM-4: other words for a question whose answer waits in line for a workspace. `was`: the words that the person changed; 409 `conflict` when they are others by now. */
+export const ChangeWaitingAgentChatMessageBody = z.strictObject({
+  text: z
+    .string()
+    .max(AGENT_CHAT_LIMITS.messageChars * 2)
+    .refine((t) => t.trim().length > 0, { message: 'must not be empty' })
+    .refine((t) => [...t].length <= AGENT_CHAT_LIMITS.messageChars, { message: `must be at most ${AGENT_CHAT_LIMITS.messageChars} characters` }),
+  was: z.string().max(AGENT_CHAT_LIMITS.textChars * 2),
+})
+
 /** AGT-4.2: one file to attach, as its upload will carry it (PLT-17 checks the bytes against it). */
 export const CreateAgentChatAttachmentBody = z.strictObject({
   name: NewAttachmentName,
@@ -1784,6 +1795,18 @@ export const SPECS_AGENT_CHAT_ROUTES = {
     status: 204,
     auth: 'session',
     scope: 'org',
+  }),
+  /** TIM-4: the owner changes a question whose answer waits in line for a workspace; it keeps its place (409 `not_queued` once the agent has begun). */
+  'specs.agentChats.changeWaiting': defineRoute({
+    id: 'specs.agentChats.changeWaiting',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId',
+    params: z.strictObject({ orgId: Id, chatId: Id, messageId: Id }),
+    body: ChangeWaitingAgentChatMessageBody,
+    response: z.strictObject({ message: AgentChatMessage }),
+    auth: 'session',
+    scope: 'org',
+    maxBodyBytes: 524_288,
   }),
   'specs.agentChats.delete': defineRoute({
     id: 'specs.agentChats.delete',

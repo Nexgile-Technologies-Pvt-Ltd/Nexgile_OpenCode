@@ -5675,6 +5675,19 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx) }, query: { limit: '100' } }, ids: [ws.id, ws.name, ws.repoId] }
     },
   },
+  // TIM-4: who is busy, and asking them
+  'workspaces.line': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      return { input: { params: { orgId: A(ctx) } }, ids: [ws.id, ws.name] }
+    },
+  },
+  'workspaces.line.ask': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, body: {} }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id }, body: {} } }
+    },
+  },
   'workspaces.get': {
     setup: async (ctx) => {
       const ws = await aWorkspace(ctx)
@@ -6059,6 +6072,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.projects.stage': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, stage: 'requirements' } })),
   // SHL-3: what waits for the person. Nothing waits in the fixture's project, so its owner has nothing to put off
   'specs.projects.agentsAtWork': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.projects.workspaceLine': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.projects.opened': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.projects.waits': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.projects.wait': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, kind: 'comment', id: p.documentIds[0] as string } })),
@@ -6783,6 +6797,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.agentChats.delete': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
   // AGT-9: another organisation's chat (and its message) is not found for Remove from the queue
   'specs.agentChats.removeQueued': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId, messageId: r.messageId } })),
+  // TIM-4: nor for other words for a question that waits in line
+  'specs.agentChats.changeWaiting': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId, messageId: r.messageId }, body: { text: 'Taken over', was: 'x' } })),
   // AGT-5: another organisation's chat is not found for Rename, Pin, Archive, the read mark and the download
   'specs.agentChats.update': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId }, body: { title: 'Taken over', pinned: true } })),
   'specs.agentChats.memory': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),

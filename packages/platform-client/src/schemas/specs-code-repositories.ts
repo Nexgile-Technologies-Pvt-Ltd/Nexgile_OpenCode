@@ -109,10 +109,10 @@ export const AgentChatCodeRead = z.strictObject({
   /**
    * While the answer streams: the agent's workspace is `getting` the project's code (since `at`), or has it since `at`.
    * With `for` it waits for something else: `memory`, the answers that the agent works on now take what its machine has;
-   * `line` (TIM-4), all workspaces are busy, and it begins by itself.
+   * `line` (TIM-4), all workspaces are busy, and it begins by itself. `changed`: since then the question has other words.
    * Absent for an answer that did not have to wait, and once it ended.
    */
-  wait: z.strictObject({ state: z.enum(['getting', 'over']), at: Timestamp, for: z.enum(['memory', 'line']).optional() }).optional(),
+  wait: z.strictObject({ state: z.enum(['getting', 'over']), at: Timestamp, for: z.enum(['memory', 'line']).optional(), changed: Timestamp.optional() }).optional(),
 })
 export type AgentChatCodeRead = z.infer<typeof AgentChatCodeRead>
 

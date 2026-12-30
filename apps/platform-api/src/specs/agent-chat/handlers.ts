@@ -50,6 +50,7 @@ import { applyProposal, cancelTurn, deleteChat, sendMessage, startChat, takeBack
 import { chatShares, itemShare, itemShares, shareChat, shareTarget, unshareChat } from './shares.ts'
 import { exportChat, markChatRead, updateChat } from './history.ts'
 import { modelsToChoose } from './models.ts'
+import { changeWaiting } from './in-line.ts'
 import { removeQueued } from './queue.ts'
 import { answerForGuest, helperForGuest } from './guest-limit.ts'
 import { helperOf, stopHelper } from './helpers.ts'
@@ -209,6 +210,17 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
         const { projectId } = await removeQueued(envOf(), params.orgId, actorOf(ctx).userId, params.chatId, params.messageId)
         traceProject(ctx, projectId)
         return undefined
+      },
+    },
+
+    'specs.agentChats.changeWaiting': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: agentChatResource, transaction: 'authz-only' },
+      rateLimit: AGENT_CHAT_CHANGES,
+      audit: { none: CHAT_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { projectId, message } = await changeWaiting(envOf(), params.orgId, actorOf(ctx).userId, params.chatId, params.messageId, body)
+        traceProject(ctx, projectId)
+        return { message: messageJson(message) }
       },
     },
 

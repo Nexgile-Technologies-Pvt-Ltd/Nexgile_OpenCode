@@ -238,6 +238,7 @@ import {
   CODE_UPLOAD_LIMITS,
   WORKSPACE_UPLOADS_MAX,
   isAgentLimitInUsd,
+  WORKSPACE_LINE_LIMITS,
 } from '@nexgile/platform-client'
 import { CODE_READING_LIMITS } from '../../packages/protocol/src/code-reading.ts'
 import { CODE_RELEASE_LIMITS } from '../../packages/protocol/src/code-releases.ts'
@@ -445,6 +446,9 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['workspaces.*', 'PLT-07'],
   ['workspaces.rpc', 'PLT-08'],
   ['workspaces.codeIndex.*', 'SAG-07'],
+  ['workspaces.line', 'TIM-4'],
+  ['workspaces.line.ask', 'TIM-4'],
+  ['specs.projects.workspaceLine', 'TIM-4'],
   ['specs.*', 'SPC-01'],
   ['specs.collab.*', 'SPC-02'],
   ['specs.events.*', 'SPC-02'],
@@ -493,6 +497,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.agentChats.export', 'AGT-5'],
   ['specs.agentModels.list', 'AGT-7'],
   ['specs.agentChats.removeQueued', 'AGT-9'],
+  ['specs.agentChats.changeWaiting', 'TIM-4'],
   ['specs.checks.*', 'SPC-08'],
   ['specs.versions.*', 'SPC-06'],
   ['specs.exports.*', 'SPC-13'],
@@ -1070,10 +1075,11 @@ function accountArea(c: PlatformConfig, plan: Record<string, unknown> = defaultP
         key: 'organisation',
         limit: withVariable(num(c.runners.maxRunning), 'PLATFORM_DEFAULT_MAX_RUNNING'),
         window: 'at once',
-        over: `${planQuota('runners.running.max')}; a scheduled wake is tried again ${duration(WAKE_DEFER_MS / 1000)} later`,
+        over: `${planQuota('runners.running.max')}; a scheduled wake is tried again ${duration(WAKE_DEFER_MS / 1000)} later; with \`specs.full_depth\` on it waits in [the line](workspaces-and-runners.md#the-line) instead`,
         owner: 'PLT-07, PLT-11',
         variables: ['PLATFORM_DEFAULT_MAX_RUNNING'],
       },
+      { what: 'Asking the people of a busy workspace to stop it ([who is busy](workspaces-and-runners.md#who-is-busy))', key: 'person and workspace', limit: num(WORKSPACE_LINE_LIMITS.asksPerHour), window: '1 hour', over: '429 `rate_limited` with `Retry-After`', owner: 'TIM-4' },
       ...planRows,
       { what: 'Repositories of one workspace', key: 'workspace', limit: num(WORKSPACE_REPOSITORIES_MAX), window: '—', over: '400 `validation_failed`', owner: 'PLT-07' },
       { what: 'Hosts on the egress allow list', key: 'organisation', limit: num(EGRESS_MAX_HOSTS), window: '—', over: '400 `validation_failed`', owner: 'RUN-09' },

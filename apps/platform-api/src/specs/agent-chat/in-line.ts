@@ -4,20 +4,23 @@
  * The answer stays `streaming`, and says that it waits (`code_read.wait` with `for: 'line'`). Its instance lets go of it. Once a workspace is free the job
  * `agent_chat.line_start` starts the turn again from its first step, in any worker: the prompt is made then, so a question that was changed meanwhile, a
  * document that somebody wrote in, or rights that were taken away count. The answer's time counts from there too (`timeOfAnswer`, for the watchdog).
- * Whatever ends the answer takes it out of the line (service.ts `finishTurnIn`).
+ * Whatever ends the answer takes it out of the line (service.ts `finishTurnIn`). `changeWaiting` gives a question other words while it waits.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { Line } from '../../modules/runners/line/line.ts'
 import type { LineKind, LineRank } from '../../modules/runners/line/order.ts'
-import { leaveLine } from '../../modules/runners/line/store.ts'
+import { leaveLine, openRow } from '../../modules/runners/line/store.ts'
 import { chatSubject, takePlace, timeSinceLine, type Taken } from '../../modules/runners/line/work.ts'
 import { MAX_STARTING_MS } from '../../modules/runners/call-runner.ts'
-import { noteInLine, waitedUntil } from './code-read.ts'
+import { AGENT_CHAT_LIMITS } from '@nexgile/platform-client'
+import { ApiError } from '../../http/errors.ts'
+import { enforceText } from '../../knowledge/personal-data/texts.ts'
+import { noteChanged, noteInLine, waitedUntil } from './code-read.ts'
 import { configuredAgentChatEnv } from './env.ts'
 import { isArchived } from '../authz.ts'
 import { finishTurn, type AgentChatEnv, type AgentChatTurnStart } from './service.ts'
-import { readMessage, type AgentChatMessageRow } from './store.ts'
+import { ownChat, readMessage, streamingMessage, type AgentChatMessageRow } from './store.ts'
 
 /** The PLT-02 job that starts the turn of an answer whose place is free (payload: the turn, ids and numbers only). */
 export const AGENT_CHAT_LINE_JOB = 'agent_chat.line_start'
@@ -73,6 +76,35 @@ export async function timeOfAnswer(tx: OrgTx, message: Pick<AgentChatMessageRow,
     if (since) return since.getTime()
   }
   return waitedUntil(message.codeRead, nowMs, MAX_STARTING_MS)
+}
+
+/**
+ * The person's other words for a question whose answer waits in line. The prompt is made when the turn starts, and the row of the line is locked here, so
+ * the agent gets the new words or this is refused: 409 `not_queued`. The answers to a card of questions are what was chosen there, and stay as they are.
+ */
+export async function changeWaiting(env: AgentChatEnv, orgId: string, userId: string, chatId: string, messageId: string, change: { text: string; was: string }): Promise<{ projectId: string; message: AgentChatMessageRow }> {
+  return env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const chat = await ownChat(tx, chatId, userId, { lock: true })
+      const message = await readMessage(tx, messageId, { lock: true })
+      if (!message || message.chatId !== chat.id || message.role !== 'person') throw new ApiError('not_found')
+      const answer = await streamingMessage(tx, chat.id, { lock: true })
+      const row = answer && (await openRow(tx, chatSubject(answer.id)))
+      const turn = row?.resume?.payload.turn as AgentChatTurnStart | undefined
+      if (!answer || row?.state !== 'waiting' || turn?.questionId !== message.id || message.answers) throw new ApiError('not_queued')
+      const newLines = (text: string) => text.replace(/\r\n?/g, '\n')
+      if (newLines(change.was) !== newLines(message.text)) throw new ApiError('conflict', 'This question was changed meanwhile.', { details: { reason: 'changed' } })
+      // DSI-6: as when it was sent
+      const text = await enforceText(tx, newLines(change.text), AGENT_CHAT_LIMITS.messageChars)
+      if (text !== message.text) {
+        await tx.named('specs.agent_chat.waiting_changed')`update spec_agent_chat_messages set text = ${text} where id = ${message.id} and org_id = ${tx.orgId}`
+        await noteChanged(tx, turn, new Date(env.now()))
+      }
+      return { projectId: chat.projectId, message: { ...message, text } }
+    },
+    { userId, name: 'specs.agent_chat.change_waiting' },
+  )
 }
 
 export function registerAgentChatLineJob(registry: JobRegistry, here: { shuttingDown: () => boolean; holds: (messageId: string) => boolean }): void {

@@ -229,6 +229,9 @@ const ROUTES = [
   'specs.agentChats.send',
   'specs.agentChats.cancel',
   'specs.agentChats.removeQueued',
+  // TIM-4: their own requests in the line for a workspace, and how many wait; a guest learns nothing of who is busy
+  'specs.projects.workspaceLine',
+  'specs.agentChats.changeWaiting',
   'specs.agentChats.changes',
   'specs.agentChats.steps',
   'specs.agentChats.helper',

@@ -176,6 +176,7 @@ const RECOVERY_WAITS_KEYS: Readonly<Record<NonNullable<Of<'recovery_run'>['waits
 
 /** What it waits for; null while it is at work, and where the line says it already. */
 export function waitWords(work: AgentWork, t: Translate, locale: string): string | null {
+  if (work.inLine) return t('specs.project.atWork.waits.workspace')
   switch (work.kind) {
     case 'cloud_run':
       switch (work.waitsFor) {

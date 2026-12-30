@@ -13,6 +13,9 @@
  * PUT    /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId  workspaces.access.set     the owner
  * DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId  workspaces.access.remove  the owner
  * POST   /api/v1/orgs/:orgId/workspaces/:workspaceId/transfer   workspaces.transfer     workspace.manage, once the owner left
+ * GET    /api/v1/orgs/:orgId/workspace-line                     workspaces.line         workspace.list (TIM-4: who is busy, and what of the caller waits)
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/workspace-line  specs.projects.workspaceLine  specs.project.view (the same, for a guest of the project too)
+ * POST   /api/v1/orgs/:orgId/workspace-line/workspaces/:workspaceId/ask  workspaces.line.ask  workspace.list, while something of the caller waits
  *
  * Access (step 1, D11; access.ts): the owner adds members as `editor` or `viewer` (an organisation `viewer` only as
  * `viewer`, 403 otherwise); the owner's own row cannot change (409); a person who is not a member answers 404. The
@@ -27,7 +30,7 @@
  * hour per workspace (counted after authorization); reads 300 a minute per person.
  */
 import type { OrgTx } from '@nexgile/db'
-import { isAgentWorkspace, WORKSPACE_ACCESS_MAX, type OrgRole, type ROUTES, type WorkspaceAccessLevel, type WorkspaceKind } from '@nexgile/platform-client'
+import { isAgentWorkspace, WORKSPACE_ACCESS_MAX, WORKSPACE_LINE_LIMITS, type OrgRole, type ROUTES, type WorkspaceAccessLevel, type WorkspaceKind } from '@nexgile/platform-client'
 import { AuthzRefusal, orgScope } from '../../authz/authorize.ts'
 import { WithStatus, type HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
@@ -43,8 +46,10 @@ import { countAccess, deleteAccess, listAccess, lockMembership, notifyAccess, ow
 import { ownerLeftConflict, quotaExceeded, workspaceDeletedConflict, WorkspaceUnavailableError, type RunnerServices } from './index.ts'
 import { tokenCreatorLeftConflict } from './errors.ts'
 import { plainRequest, type WorkspacePlace } from './line/line.ts'
+import { askForWorkspace, whoIsBusy } from './line/who.ts'
 import { leaveLine } from './line/store.ts'
 import { workspaceSubject } from './line/subjects.ts'
+import { projectResource, traceProject } from '../../specs/http.ts'
 import { CODE_UPLOADS_FLAG } from '../../specs/code-imports/service.ts'
 import { uploadsFor } from '../../specs/code-imports/workspaces.ts'
 import {
@@ -181,6 +186,9 @@ export function workspaceHandlers(deps: AppDeps): {
   'workspaces.access.set': HandlerDef<Routes['workspaces.access.set']>
   'workspaces.access.remove': HandlerDef<Routes['workspaces.access.remove']>
   'workspaces.transfer': HandlerDef<Routes['workspaces.transfer']>
+  'workspaces.line': HandlerDef<Routes['workspaces.line']>
+  'specs.projects.workspaceLine': HandlerDef<Routes['specs.projects.workspaceLine']>
+  'workspaces.line.ask': HandlerDef<Routes['workspaces.line.ask']>
 } {
   const runners = (): RunnerServices => deps.runners
   const coworkEnabled = () => !!(runners().provider || runners().config.sharedFly)
@@ -237,6 +245,10 @@ export function workspaceHandlers(deps: AppDeps): {
     const actor = actorOf(ctx)
     return { orgId, actor: actor.tokenId ? { type: 'api_token' as const, id: actor.tokenId } : { type: 'user' as const, id: actor.userId }, target: { type: 'workspace', id: workspaceId }, outcome: 'success' as const, requestId: actor.requestId, ip: actor.ip, userAgent: actor.userAgent }
   }
+
+  // TIM-4: who is busy, and what of the caller waits
+  const lineEnv = () => ({ db: deps.db, line: runners().line })
+  const viewerOf = (ctx: RequestContext) => ({ userId: actorOf(ctx).userId, role: roleOf(ctx), isGuest: ctx.org?.projectGuest !== undefined })
 
   return {
     'workspaces.create': {
@@ -642,6 +654,38 @@ export function workspaceHandlers(deps: AppDeps): {
           { userId: actor.userId, name: 'workspaces.transfer' },
         )
         return { workspace }
+      },
+    },
+
+    'workspaces.line': {
+      authz: { action: 'workspace.list', orgFrom: 'params.orgId', transaction: 'authz-only' },
+      rateLimit: READS,
+      audit: null,
+      handle: (ctx, { params }) => whoIsBusy(lineEnv(), params.orgId, viewerOf(ctx)),
+    },
+
+    'specs.projects.workspaceLine': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
+      rateLimit: READS,
+      audit: null,
+      handle(ctx, { params }) {
+        traceProject(ctx, params.projectId)
+        return whoIsBusy(lineEnv(), params.orgId, viewerOf(ctx))
+      },
+    },
+
+    'workspaces.line.ask': {
+      authz: { action: 'workspace.list', orgFrom: 'params.orgId', transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: 'it changes nothing: it tells the people whose work goes on in a workspace that somebody waits for one' },
+      async handle(ctx, { params }) {
+        const { userId } = actorOf(ctx)
+        const workspaceId = params.workspaceId.toLowerCase()
+        const people = await askForWorkspace({ db: deps.db, notifier: deps.notifier, now: deps.now }, params.orgId, userId, workspaceId, async () => {
+          const asked = await deps.rateLimitStore.hit(`workspaces.line.ask:${workspaceId}:${userId}`, WORKSPACE_LINE_LIMITS.asksPerHour, 3600)
+          if (!asked.allowed) throw rateLimited('workspaces.line.ask', asked.resetAt)
+        })
+        return { people }
       },
     },
   }

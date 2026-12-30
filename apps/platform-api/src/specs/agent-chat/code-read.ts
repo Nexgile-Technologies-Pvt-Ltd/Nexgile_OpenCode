@@ -104,6 +104,10 @@ export function withoutWait({ wait, ...read }: AgentChatCodeRead): AgentChatCode
 export const noteInLine = (tx: OrgTx, turn: { chatId: string; messageId: string }, main: number, state: 'getting' | 'over', at: Date): Promise<boolean> =>
   noteCodeRead(tx, turn, (read) => ((read.wait?.for === 'line' && read.wait.state === state) || (state === 'over' && read.wait?.for !== 'line') ? read : { ...read, main, wait: { state, at: at.toISOString(), for: 'line' } }))
 
+/** TIM-4: the question was given other words while its answer waits, so another page that shows the chat reads it again. */
+export const noteChanged = (tx: OrgTx, turn: { chatId: string; messageId: string }, at: Date): Promise<boolean> =>
+  noteCodeRead(tx, turn, (read) => (read.wait?.for === 'line' ? { ...read, wait: { ...read.wait, changed: at.toISOString() } } : read))
+
 /** When the time of an answer that waited for the code counts from, or null for one that did not wait (or whose wait began `startingMs` ago). */
 export function waitedUntil(read: AgentChatCodeRead | null, nowMs: number, startingMs: number): number | null {
   if (!read?.wait) return null

@@ -49,7 +49,7 @@ of the token's scopes.
 | `org:read` | `GET /api/v1/orgs` (only the token's organisation), `GET …/orgs/:orgId`, `…/members`, `…/activity` | viewer |
 | `members:write` | `POST …/invitations`, `PATCH` and `DELETE …/members/:userId` | admin |
 | `repos:read` | `GET …/repositories` | viewer |
-| `workspaces:read` | `GET …/workspaces` | viewer |
+| `workspaces:read` | `GET …/workspaces`, `GET …/workspace-line` | viewer |
 | `workspaces:write` | `POST …/workspaces`, `…/workspaces/:workspaceId/start`, `…/stop` | editor |
 | `audit:read` | `GET …/audit-events`, `GET …/audit-events/follow` (for a [monitoring system](audit-log.md#following-it-from-a-monitoring-system)), `POST …/audit-events/export`. `GET …/studio/content-rules/report` and `…/report/file`, the [report for a time](../agents/rules-for-laws.md#the-report-for-a-time) | admin, or any role as an [auditor](organisations-and-roles.md#auditors) |
 | `usage:read` | `GET …/usage/summary`, `…/usage/daily`, `…/usage/export`, `…/plan`, `…/storage/usage` | admin |
