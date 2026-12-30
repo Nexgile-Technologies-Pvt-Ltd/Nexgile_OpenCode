@@ -31,6 +31,10 @@ updates:
     ignore:
       - dependency-name: postgres
         update-types: ["version-update:semver-major"]
+      # Bun moves everywhere at once: the workflows, the desktop app, the runner and these images (docs/ci.md, "Bun
+      # version"). Dependabot sees only the images. A new digest of the same version is still offered.
+      - dependency-name: oven/bun
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
     commit-message:
       prefix: "deps(docker)"
 

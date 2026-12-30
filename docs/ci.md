@@ -219,6 +219,8 @@ the same release (`BUN_VERSION` in `scripts/build/common.ts`, with its licence t
 `scripts/licenses/texts/bun-LICENSE.md`), and the cloud images start from `oven/bun:1.4.4-slim` by digest
 (`infra/Dockerfile.api`, `infra/Dockerfile.runner`, `infra/load/fake-llm/Dockerfile`). Change them together:
 `scripts/__tests__/bun-version-pins.test.ts` fails when one of them names another release.
+Dependabot sees the cloud images only, so it offers no other release of Bun for them (`.github/dependabot.yml`):
+somebody moves all of them by hand, after the tests have run on the new release.
 
 Until 3 December 2026 the pin was 1.3.10. On Windows it crashed partway through the unit run (a segmentation fault
 in its garbage collector, DSK-06), its `bun install` hung at "Resolving dependencies" until the job's limit, and the
