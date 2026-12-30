@@ -97,7 +97,7 @@ describe('a project’s topics', () => {
 
   test('before anybody said or did anything, every topic is there and can be worked on by hand', () => {
     const html = view(list(PROJECT_TOPICS.map((t) => topic(t.id)), { systems: [], isSystemsChosen: false, checkedAt: null, checkedByName: null }))
-    expect(textOf(html)).toContain('Nobody said yet what kind of system this is, so every topic is listed.')
+    expect(textOf(html)).toContain('No kind of system is chosen, so every topic is listed.')
     expect(textOf(html)).toContain('Nobody checked the documents yet.')
     expect(html).toContain(`data-topic-counts="unchecked:${PROJECT_TOPICS.length}"`)
     expect(buttons(rowOf(html, 'undo'))).toEqual(['point', 'exclude'])

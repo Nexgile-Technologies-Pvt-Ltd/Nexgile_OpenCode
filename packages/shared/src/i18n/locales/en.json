@@ -36766,7 +36766,7 @@
   "specs.topics.systems.chosen": "Kind of system: {{systems}}",
   "specs.topics.systems.intro": "The topics that matter depend on it. Choose more than one if it is more than one, such as a web shop with an API. The agent keeps to what you choose.",
   "specs.topics.systems.intro_noAi": "The topics that matter depend on it. Choose more than one if it is more than one, such as a web shop with an API.",
-  "specs.topics.systems.none": "Nobody said yet what kind of system this is, so every topic is listed.",
+  "specs.topics.systems.none": "No kind of system is chosen, so every topic is listed.",
   "specs.topics.systems.title": "What kind of system is this?",
   "specs.topics.title": "Topics",
   "specs.topics.wordsGone": "These words are no longer in the document.",
