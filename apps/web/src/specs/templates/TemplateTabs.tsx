@@ -4,7 +4,8 @@
  *
  * - The tab stands in the address (`?tab=feature`), so a link, Back and a reload open the same one. Arrow keys, Home and
  *   End move between the tabs.
- * - **Feature** has one page (`FeatureTemplateCard`). Beside it stands what else belongs to a feature's page.
+ * - **Feature** has one page (`FeatureTemplateCard`). Beside it stand the cases that every requirement goes through
+ *   (DPH-3, `RequirementCasesSettings`).
  * - A kind with several templates keeps their list beside the editor (`TemplateList`); the project's writing standard
  *   is on the Change tab, whose documents follow it.
  * - Tests have no template: their tab says what decides how test cases are written, and opens it.
@@ -18,6 +19,7 @@ import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import { skillPath, TEMPLATE_TABS, templatesPath, templateTabOf, testsPath, type TemplateTab } from '../paths'
 import { CompactScopePicker } from './ScopePicker'
+import type { RequirementCasesSettingsProps } from './RequirementCasesSettings'
 import { TemplateList } from './TemplateList'
 import { TemplatePlaceholders } from './TemplatePlaceholders'
 import type { TemplatesSettingsProps } from './TemplatesSettings'
@@ -31,6 +33,14 @@ const featureCard = partCode(() => import('./FeatureTemplateCard'))
 function FeatureCard({ template }: { template: OpenTemplate }) {
   const part = useOnDemand(featureCard)
   return part.code ? <part.code.FeatureTemplateCard template={template} /> : <OnItsWay part={part} rows={8} />
+}
+
+/** What moves its rows comes with this tab too. */
+const casesCard = partCode(() => import('./RequirementCasesSettings'))
+
+function CasesCard(props: RequirementCasesSettingsProps) {
+  const part = useOnDemand(casesCard)
+  return part.code ? <part.code.RequirementCasesSettings {...props} /> : <OnItsWay part={part} rows={8} />
 }
 
 /** The kind of page behind each tab, and the template that is open first. Tests have none. */
@@ -127,6 +137,7 @@ export function TemplateTabs({ org, project, client, onNotAllowed }: TemplatesSe
             {tab === 'feature' ? (
               <div className="grid min-w-0 items-start gap-4 @5xl:grid-cols-2 @5xl:[&>:only-child]:col-span-2">
                 <FeatureCard template={template} />
+                <CasesCard org={org} project={project} client={client} scope={scope} onNotAllowed={onNotAllowed} />
               </div>
             ) : (
               <>

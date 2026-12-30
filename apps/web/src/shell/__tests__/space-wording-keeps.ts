@@ -496,6 +496,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.knowledge.secretFiles.offReadOnly': 'team',
   'specs.knowledge.secretFiles.onReadOnly': 'team',
   'specs.personalData.policy.readOnly': 'team',
+  'specs.project.cases.readOnly': 'team',
+  'specs.project.cases.readOnlyOrg': 'team',
   'specs.project.templates.readOnly': 'team',
   'specs.project.templates.readOnlyOrg': 'team',
   'specs.project.writingStandard.readOnly': 'team',
