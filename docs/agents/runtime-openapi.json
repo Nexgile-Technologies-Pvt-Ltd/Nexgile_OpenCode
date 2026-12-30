@@ -68451,6 +68451,7 @@
                             "enum": [
                               "pgvector",
                               "yugabytedb",
+                              "singlestore",
                               "azure-ai-search",
                               "opensearch",
                               "elasticsearch",

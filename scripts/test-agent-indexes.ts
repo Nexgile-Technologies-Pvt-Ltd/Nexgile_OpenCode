@@ -57,6 +57,15 @@ export const PROGRAMS: Record<string, Program> = {
     env: { ARANGO_ROOT_PASSWORD: 'local-word' }, args: ['--vector-index', 'true'],
     address: http, answers: asks('/_api/version', { authorization: `Basic ${btoa('root:local-word')}` }),
   },
+  singlestore: {
+    // 10.10.0, and 9.0.23, the oldest that the vendor still looks after. It runs without a licence for development and tests
+    image: 'ghcr.io/singlestore-labs/singlestoredb-dev@sha256:27089a3b04350ccbcb1fa49bbd7dfc83bddcd8c05a4df3f13b23288a15e53b6e', port: 3306,
+    others: { '9.0': 'ghcr.io/singlestore-labs/singlestoredb-dev@sha256:5c63ad3ae53f282daf56982620799979b9b147a9b65de480327eb974e86bd0f8' },
+    env: { ROOT_PASSWORD: 'local-word' },
+    address: (at) => `mysql://root:local-word@${at}/`,
+    // it answers before its nodes do
+    answers: async (_, container) => (await docker('inspect', '--format', '{{.State.Health.Status}}', container)).out === 'healthy',
+  },
   qdrant: {
     image: 'qdrant/qdrant:v1.21.0@sha256:2cbc4543e574deb7df55e41eea0acfe577765ed5c3eebd850e9b6000466aeb23', port: 6333, env: { QDRANT__SERVICE__API_KEY: 'local-key' },
     address: http, answers: asks('/readyz'),

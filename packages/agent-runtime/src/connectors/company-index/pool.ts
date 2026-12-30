@@ -2,7 +2,7 @@
  * The connections to one database that stay open for the next question. They go when nobody has asked for a while, or when the settings or the
  * secret have changed.
  */
-import { StoreProblem } from '../../search/stores/index.ts'
+import { IndexAway, StoreProblem } from '../../search/stores/index.ts'
 import { within } from '../deadline.ts'
 import type { secretOf } from '../sql/secret.ts'
 import type { Around } from './line.ts'
@@ -31,6 +31,9 @@ export interface Database<Line> {
 export const asDatabase = ({ host, database, user, sign_in: signIn }: CompanyIndexSettings): Parameters<typeof secretOf>[0] => ({ system: 'postgresql', host: host!, database: database!, user: user!, sign_in: wayOf(signIn) === 'certificate' ? 'certificate' : 'password' })
 
 
+/** The line was there, and has gone in the middle of a question. */
+export const cutOff = (title: string): IndexAway => new IndexAway('connection_lost', `${title} ended the connection before it had answered.`, true)
+
 export abstract class Pool<S> {
   private free: Array<{ session: S; since: number }> = []
   private open = 0
@@ -45,8 +48,11 @@ export abstract class Pool<S> {
 
   protected abstract make(signal: AbortSignal): Promise<S>
   protected abstract end(session: S): void
+  /** False after the database, or something on the way there, has cut the line. */
+  protected abstract stands(session: S): boolean
 
-  protected async lent<T>(signal: AbortSignal, work: (session: S) => Promise<T>): Promise<T> {
+  protected async lent<T>(signal: AbortSignal, title: string, work: (session: S) => Promise<T>): Promise<T> {
+    this.takeOut(({ session }) => !this.stands(session))
     while (this.open >= this.most && this.free.length === 0) await this.turn(signal)
     signal.throwIfAborted()
     const kept = this.free.pop()
@@ -65,7 +71,8 @@ export abstract class Pool<S> {
     } catch (error) {
       // the database said no, and the line is as good as before
       isGood = error instanceof StoreProblem
-      throw error
+      const isCut = !isGood && !(error instanceof IndexAway) && !signal.aborted && session !== null && !this.stands(session)
+      throw isCut ? cutOff(title) : error
     } finally {
       signal.removeEventListener('abort', stop)
       if (isGood && !this.isClosed && session !== null) this.free.push({ session, since: performance.now() })
@@ -93,19 +100,20 @@ export abstract class Pool<S> {
 
   private sweepIdle(): void {
     const from = performance.now() - IDLE_MS
-    for (const { session } of this.free.filter(({ since }) => since < from)) {
+    this.takeOut(({ since }) => since < from)
+  }
+  private takeOut(isOver: (kept: { session: S; since: number }) => boolean): void {
+    const [over, stay] = [this.free.filter(isOver), this.free.filter((kept) => !isOver(kept))]
+    this.free = stay
+    for (const { session } of over) {
       this.open--
       this.end(session)
     }
-    this.free = this.free.filter(({ since }) => since >= from)
   }
 
   close(): void {
     this.isClosed = true
     clearInterval(this.sweep)
-    for (const { session } of this.free.splice(0)) {
-      this.open--
-      this.end(session)
-    }
+    this.takeOut(() => true)
   }
 }

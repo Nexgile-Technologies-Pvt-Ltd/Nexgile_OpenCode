@@ -18,7 +18,7 @@ export { testOfIndex } from './test.ts'
 const OVER_HTTP: Partial<Record<StoreName, IndexStore<HttpLine>>> = {
   arangodb: stores.arangodb, 'azure-ai-search': stores.azureAiSearch, opensearch: stores.opensearch, elasticsearch: stores.elasticsearch, qdrant: stores.qdrant, weaviate: stores.weaviate, milvus: stores.milvus, pinecone: stores.pinecone, 'vertex-ai-search': stores.vertexAiSearch, 'rag-engine': stores.ragEngine, neptune: stores.neptune, 'neptune-analytics': stores.neptuneAnalytics,
 }
-const OVER_SQL: Partial<Record<StoreName, IndexStore<SqlLine>>> = { pgvector: stores.pgvector, yugabytedb: stores.yugabytedb }
+const OVER_SQL: Partial<Record<StoreName, IndexStore<SqlLine>>> = { pgvector: stores.pgvector, yugabytedb: stores.yugabytedb, singlestore: stores.singlestore }
 
 /** What a secret of an index is held to before it is kept: the settings of a service, or nothing more where `secretOf` of a database reads it. */
 export function settingsOfSecret(settings: CompanyIndexSettings, secret: string): { http: HttpSettings; text: string } | null {

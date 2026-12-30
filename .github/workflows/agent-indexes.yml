@@ -43,6 +43,8 @@ jobs:
           - yugabytedb@2025.1
           - arangodb
           - arangodb@3.12.10
+          - singlestore
+          - singlestore@9.0
           - qdrant
           - opensearch
           - elasticsearch
@@ -87,6 +89,7 @@ jobs:
         program:
           - yugabytedb
           - arangodb
+          - singlestore
 
     steps:
       - name: Checkout

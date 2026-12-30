@@ -3,6 +3,7 @@
  * made-up service and to the program itself, so the made-up one has to understand what the real one does.
  */
 import { MongoClient } from 'mongodb'
+import mysql from 'mysql2/promise'
 import pg from 'pg'
 import type { IndexFields } from '../../../search/stores/index.ts'
 import type { StoreName } from '../index.ts'
@@ -233,6 +234,32 @@ export async function pgvector(url: string, { name, parts, size, element, isNest
     await client.query(`create index ${near} ${name} using ${isYugabyte ? 'ybgin' : 'gin'} (to_tsvector('english', text))`)
     if (isYugabyte && !isNested) await client.query(`create index ${near} ${name} using ybgin (groups)`)
     await client.query(`analyze ${name}`)
+  } finally {
+    await client.end()
+  }
+  return { index: name, fields: isNested ? NESTED : USUAL }
+}
+
+/** SingleStore: a list and the data around a part are JSON there. Its tables have no index until a segment is written, which `flush` does at once. */
+export async function singlestore(url: string, { name, parts, size, isNested }: Fill): Filled {
+  const client = await mysql.createConnection({ uri: url, timezone: 'Z' })
+  try {
+    await client.query('create database if not exists handbooks')
+    await client.query(`use handbooks`)
+    await client.query(`drop table if exists ${name}`)
+    const columns = isNested ? ['metadata'] : ['title', 'address', '`groups`', 'label', 'year', 'price', 'changed', 'open', 'region']
+    await client.query(`create table ${name} (id varchar(64) not null, \`text\` text not null, ${isNested ? 'metadata json not null' : '`title` text, address text, `groups` json not null, label varchar(200), `year` int, price double, `changed` datetime(6), `open` bool, region text'},
+      vector vector(${size}, F32) not null, sort key (), shard key (id), unique key (id) using hash, fulltext using version 2 words (\`text\`${isNested ? '' : ', title'}), vector index near (vector) index_options '{"index_type":"HNSW_FLAT","metric_type":"DOT_PRODUCT"}')`)
+    for (const some of inPieces(parts, atOnce(size))) {
+      const rows = some.map((part) => {
+        const { text, ...others } = written(part, isNested) as Record<string, any>
+        const more = isNested ? [JSON.stringify(others.metadata)] : [others.title, others.address, JSON.stringify(others.groups), others.label, others.year, others.price, new Date(others.changed), others.open, others.region ?? null]
+        return [part.id, text, ...more, JSON.stringify(part.vector)]
+      })
+      await client.query(`insert into ${name} (id, \`text\`, ${columns.join(', ')}, vector) values ?`, [rows])
+    }
+    await client.query(`optimize table ${name} flush`)
+    if (parts.length > 0) await until(async () => ((await client.query(`select count(*) as n from ${name} where match(table ${name}) against ('text:days')`)) as any)[0][0].n === parts.length, 'the index over the words of SingleStore')
   } finally {
     await client.end()
   }

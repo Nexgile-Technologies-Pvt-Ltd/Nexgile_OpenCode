@@ -9,7 +9,7 @@ import { type Around, readOnly } from './line.ts'
 import { asDatabase, type Database, type Opening, Pool, USUAL_AT_ONCE } from './pool.ts'
 import type { StoreName } from './settings.ts'
 
-type Session = Awaited<ReturnType<typeof connect>>
+type Session = Awaited<ReturnType<typeof connect>> & { isCut: boolean }
 
 /**
  * Vectors are asked for with a filter. Without this, an index gives what is nearest first and then takes out what does not fit, until next to
@@ -35,14 +35,20 @@ export class PostgresPool extends Pool<Session> implements Database<SqlLine> {
   protected async make(signal: AbortSignal): Promise<Session> {
     const { settings, password } = this.opening
     const secret = secretOf(asDatabase(settings), await password())
-    return connect({ host: settings.host!, port: settings.port ?? USUAL_PORTS[settings.store], database: settings.database!, user: settings.user!, tls: settings.tls, ca: settings.ca }, secret, signal, 'nexgile-runtime')
+    const session: Session = { ...(await connect({ host: settings.host!, port: settings.port ?? USUAL_PORTS[settings.store], database: settings.database!, user: settings.user!, tls: settings.tls, ca: settings.ca }, secret, signal, 'nexgile-runtime')), isCut: false }
+    session.client.on('error', () => { session.isCut = true })
+    session.client.on('end', () => { session.isCut = true })
+    return session
+  }
+  protected stands({ isCut }: Session): boolean {
+    return !isCut
   }
   protected end({ destroy }: Session): void {
     destroy()
   }
 
   with<T>(signal: AbortSignal, around: Around, title: string, work: (line: SqlLine) => Promise<T>): Promise<T> {
-    return this.lent(signal, ({ client }) =>
+    return this.lent(signal, title, ({ client }) =>
       work({
         rows: async (text, values, asked, writes) => {
           if (writes && !around.mayWrite) throw readOnly(title)

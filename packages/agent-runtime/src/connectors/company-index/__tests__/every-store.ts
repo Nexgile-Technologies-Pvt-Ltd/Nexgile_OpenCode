@@ -8,6 +8,7 @@ import { systemClock } from '../../../clock/index.ts'
 import { type OwnWork, tryOwnIndex } from '../../../search/index.ts'
 import { EVERYBODY, filterOf, type IndexFields, type IndexHit, type IndexPlace, type IndexStore, NO_END, type OwnPart, ownName, readBy, stillFits, StoreProblem } from '../../../search/stores/index.ts'
 import { type Around, CompanyIndexLines, type CompanyIndexSettings, IndexAway, type StoreName } from '../index.ts'
+import { startRelay } from '../../../testing/relay.ts'
 import type { Fill } from './owners.ts'
 import { handbook, type Language, likenessAt, NASTY, type Part, question, TRIES, vectorAt } from './handbook.ts'
 
@@ -338,6 +339,36 @@ export function everyStore({ store, about = 0.005, what, language, without = {},
     })
 
     /** Another one of the same store, for vectors of another size. */
+    test('the line is cut: nobody notices one that was cut while it lay there, and one that is cut before the answer says that this passes', async () => {
+      const { url, host, port } = opened.settings
+      const there = url === undefined ? { host: host!, port: port! } : { host: new URL(url).hostname, port: Number(new URL(url).port) }
+      const relay = await startRelay(there)
+      const by = url === undefined ? { port: relay.port } : { url: url.replace(`:${there.port}`, `:${relay.port}`) }
+      const own = new CompanyIndexLines({ connectionOf: () => Promise.resolve({ settings: { base: 'handbook', use: 'read', ...opened.settings, ...by } as CompanyIndexSettings, secret: opened.secret }) })
+      const look = (timeoutMs = WITHIN) => own.with(store, around({ timeoutMs }), (one, line, signal) => one.look(line, index, signal))
+      try {
+        for (let time = 0; time < 3; time++) {
+          expect((await look()).fields.length).toBeGreaterThan(5)
+          relay.cut()
+          await Bun.sleep(20)
+        }
+        await look()
+        const hasHeard = relay.silent()
+        const asked = failureOf(look(1_000))
+        await hasHeard
+        relay.cut()
+        const failure = (await asked) as IndexAway
+        expect(failure).toBeInstanceOf(IndexAway)
+        expect([failure.mayPass, /undefined|closed state|\bE[A-Z]{4,}\b/.test(failure.message)]).toEqual([true, false])
+        relay.again()
+        relay.cut()
+        expect((await look()).parts).toBe((await lines.with(store, around(), (one, line, signal) => one.look(line, index, signal))).parts)
+      } finally {
+        own.close()
+        await relay.close()
+      }
+    }, 60_000)
+
     const anew = async <T>(size: number, work: (other: { opened: OpenedStore; lines: CompanyIndexLines }) => Promise<T>): Promise<T> => {
       const other = await open(size)
       const own = new CompanyIndexLines({ connectionOf: () => Promise.resolve({ settings: { base: 'handbook', use: 'read', ...other.settings } as CompanyIndexSettings, secret: other.secret }) })

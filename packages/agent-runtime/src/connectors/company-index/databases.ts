@@ -7,11 +7,15 @@ import { within } from '../deadline.ts'
 import { whyNoSettings } from '../failure.ts'
 import { type Around, MachineTokens, type LineParts } from './line.ts'
 import { MongoPool } from './mongo-line.ts'
+import { MysqlPool } from './mysql-line.ts'
 import type { Database, Opening } from './pool.ts'
 import { PostgresPool } from './postgres-line.ts'
 import { wayOf } from './settings.ts'
 
-const databaseFor = (opening: Opening): Database<unknown> => (opening.settings.store === 'mongodb-atlas' ? new MongoPool(opening) : new PostgresPool(opening))
+function databaseFor(opening: Opening): Database<unknown> {
+  const { store } = opening.settings
+  return store === 'mongodb-atlas' ? new MongoPool(opening) : store === 'singlestore' ? new MysqlPool(opening) : new PostgresPool(opening)
+}
 
 /** The lines of all areas to databases. */
 export class DatabaseLines {
