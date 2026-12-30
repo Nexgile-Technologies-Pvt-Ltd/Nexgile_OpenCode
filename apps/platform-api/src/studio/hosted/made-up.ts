@@ -78,6 +78,13 @@ export class MadeUpMachines implements HostedMachines {
     return ref
   }
 
+  /** For tests: the machine of this Runtime is gone in the middle of whatever it does. False: there was none. */
+  kill(spaceId: string): boolean {
+    const machine = [...this.machines.values()].find((one) => one.spaceId === spaceId && one.phase === 'running')
+    machine?.child?.kill('SIGKILL')
+    return machine !== undefined
+  }
+
   async start(ref: string): Promise<void> {
     const machine = this.machines.get(ref)
     if (!machine || machine.phase === 'starting' || machine.phase === 'running') return

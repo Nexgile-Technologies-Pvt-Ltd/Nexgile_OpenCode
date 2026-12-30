@@ -3,6 +3,7 @@
  * is installed, a run calls a business system once somebody allowed its address, a person approves, and the size changes while a run waits. The finance system and the people are made up; nothing else is.
  */
 import type { Browser, Page } from '@playwright/test'
+import { refundByHand, REFUND_BY_HAND } from '../../../../packages/agent-runtime/src/releases/testing/refund-by-hand.ts'
 import { DEV_LEDGERLY, startFakeBusiness } from '../../../../infra/dev/fake-business.ts'
 import type { StudioHosted } from '@nexgile/platform-client'
 import { expect, test } from '../support/fixtures.ts'
@@ -11,7 +12,6 @@ import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { holds, steady } from '../support/waits.ts'
 import { makeProject } from './support/projects.ts'
-import { refundByHand, REFUND_BY_HAND } from './support/refund-by-hand.ts'
 import { ADMIN, as, EDITOR, makeKey, signRelease } from './support/releases.ts'
 import { leaveStudio, openStudio, setGaps, studioPaths } from './support/studio.ts'
 import { theirSignIn } from './support/their-sign-in.ts'
@@ -72,7 +72,7 @@ test('a signed release, a system behind an address that is allowed, an approval,
     await addMember(org, ADMIN, 'admin')
     await makeKey(page.request, org, 'Key of 2027')
     await as(EDITOR, async (editor) => {
-      const project = await makeProject(editor, org, REFUND_BY_HAND.title, refundByHand())
+      const project = await makeProject(editor, org, REFUND_BY_HAND.title, [...refundByHand()].map(([path, content]) => ({ path, content })))
       await as(ADMIN, (admin) => signRelease(org, project, { owner: editor, people: [page.request, admin] }))
     })
 

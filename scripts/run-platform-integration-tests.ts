@@ -75,6 +75,7 @@ export const LONG_FILES: Readonly<Record<string, number>> = {
   'infra/load/agents/agents.integration.ts': 283,
   'apps/platform-api/src/knowledge/__tests__/knowledge-confluence.integration.ts': 253,
   'packages/db/test/migrate.integration.ts': 210,
+  'apps/platform-api/src/studio/hosted/real/__tests__/hosted-work.integration.ts': 150,
   'infra/load/agents/as-tested.integration.ts': 181,
   'infra/load/agents/change-secrets.integration.ts': 178,
   'infra/load/agents/files.integration.ts': 65,

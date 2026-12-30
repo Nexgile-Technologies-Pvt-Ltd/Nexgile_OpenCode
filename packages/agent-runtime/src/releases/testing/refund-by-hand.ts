@@ -1,9 +1,11 @@
 /**
  * The smallest work with a business system behind it, for a Runtime that has no model: somebody in finance enters a refund, a rule decides, above 500 euros another person approves it, and it is booked in
- * the made-up finance system Ledgerly. Everything but the workflow is that of packages/agent-runtime/examples/refund.
+ * the made-up finance system Ledgerly. Everything but the workflow is that of packages/agent-runtime/examples/refund. For the tests of a Runtime that Nexgile runs (RDY-6).
  */
-import { runnableExample, type TextFile } from './projects.ts'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 
+const REFUND = resolve(import.meta.dirname, '../../../examples/refund')
 export const REFUND_BY_HAND = { name: 'refund-by-hand', title: 'Refund by hand' }
 
 const HEAD = `format: nexgile.agents/v1
@@ -86,10 +88,12 @@ expect:
     - { action: book-refund, times: 1, with: { invoiceId: inv-1, amount: "120.00" } }
 `
 
-export const refundByHand = (): TextFile[] => [
-  ...runnableExample('refund').filter(({ path }) => path === 'connections.yaml' || (path.startsWith('ontology/') && !/list-/.test(path))),
-  { path: 'agent-package.yaml', content: HEAD },
-  { path: `workflows/${REFUND_BY_HAND.name}.yaml`, content: FLOW },
-  { path: `policies/${REFUND_BY_HAND.name}.cedar`, content: POLICY },
-  { path: 'tests/small-refund.yaml', content: TEST },
-]
+/** Its files by their paths, as the package `refund` has them but for what only its agent needs. */
+export function refundByHand(): Map<string, string> {
+  const shared = readdirSync(REFUND, { recursive: true, encoding: 'utf8' }).filter((path) => statSync(join(REFUND, path)).isFile()).map((path) => path.replaceAll('\\', '/'))
+    .filter((path) => path === 'connections.yaml' || (path.startsWith('ontology/') && !path.includes('list-')))
+  return new Map([
+    ...shared.map((path) => [path, readFileSync(join(REFUND, path), 'utf8')] as const),
+    ['agent-package.yaml', HEAD], [`workflows/${REFUND_BY_HAND.name}.yaml`, FLOW], [`policies/${REFUND_BY_HAND.name}.cedar`, POLICY], ['tests/small-refund.yaml', TEST],
+  ])
+}
