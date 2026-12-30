@@ -43,6 +43,16 @@ describe('activityWords', () => {
     expect(words('test_case.rule_linked')).toBe('Alice linked a test case to a rule')
   })
 
+  test('BIG-2: a page that arrived with the text of the agent says who took it over; one that a person made says so as before', () => {
+    const made = (verb: string, data: Record<string, unknown>, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb, objectType: 'spec_document', data, ...over }))
+    expect(made('specs.project_document.created', { kind: 'feature', by_agent: true })).toBe('Alice took over a feature that the agent wrote')
+    expect(made('specs.design_document.created', { by_agent: true })).toBe('Alice took over a design document that the agent wrote')
+    expect(made('specs.spec.created', { by_agent: true }, { objectType: 'spec', objectId: SPEC })).toBe('Alice took over Dark mode toggle, which the agent wrote')
+    expect(made('specs.project_document.created', { kind: 'feature' })).toBe('Alice added a feature')
+    expect(made('specs.design_document.created', { by_agent: 'x' })).toBe('Alice added a design document')
+    expect(made('specs.spec.created', {}, { objectType: 'spec', objectId: SPEC })).toBe('Alice created Dark mode toggle')
+  })
+
   test('a suggestion names the spec of its document; entries that follow each other and say the same are one row with their number', () => {
     const accepted = (id: string, over: Partial<SpecActivityEntry> = {}) => entry({ id, verb: 'specs.suggestion.accepted', objectType: 'spec_suggestion', objectId: id, ...over })
     expect(say(accepted('1', { specId: SPEC }))).toBe('Alice accepted a suggested change in Dark mode toggle')

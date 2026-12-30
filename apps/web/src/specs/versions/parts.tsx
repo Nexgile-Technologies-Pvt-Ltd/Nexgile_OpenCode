@@ -6,7 +6,7 @@ import type { DocumentVersionSummary } from '@nexgile/platform-client'
 import { formatDate, formatShortDateTime } from '../../settings/format'
 import { ShellLink } from '../components/parts'
 import { askPath, skillProposalPath } from '../paths'
-import { authorNames, initialsOf, KIND_KEYS, versionSourceBadges, versionTitle } from './history-model'
+import { authorNames, initialsOf, KIND_KEYS, takenOverBy, versionSourceBadges, versionTitle } from './history-model'
 
 /** "14:05" in the person's language and time zone. */
 export function formatTime(iso: string, locale: string): string {
@@ -39,7 +39,7 @@ export function KindBadge({ kind }: { kind: DocumentVersionSummary['kind'] }) {
   )
 }
 
-export function SourceBadges({ sources }: { sources: readonly string[] }) {
+function SourceBadges({ sources }: { sources: readonly string[] }) {
   const { t } = useTranslation()
   if (sources.length === 0) return null
   return (
@@ -86,8 +86,21 @@ export function VersionChats({ version, orgSlug, projectKey }: { version: Pick<D
   )
 }
 
+/** Whose changes a version holds; of a page that arrived with the agent's text (BIG-2), who wrote it and who took it over, in words. */
+export function VersionBy({ version }: { version: Pick<DocumentVersionSummary, 'authors' | 'sources' | 'revision' | 'createdBy' | 'createdByName'> }) {
+  const { t } = useTranslation()
+  const name = takenOverBy(version, t)
+  if (name !== null) return <span className="min-w-0 text-label-sm wrap-anywhere" data-version-taken-over="">{t('specs.versions.takenOver', { name })}</span>
+  return (
+    <>
+      <Authors version={version} />
+      <SourceBadges sources={version.sources} />
+    </>
+  )
+}
+
 /** The people of a version: up to three initials, then "+2"; the names are read out and shown on hover. */
-export function Authors({ version }: { version: Pick<DocumentVersionSummary, 'authors'> }) {
+function Authors({ version }: { version: Pick<DocumentVersionSummary, 'authors'> }) {
   const { t } = useTranslation()
   const names = authorNames(version, t)
   if (names.length === 0) return null

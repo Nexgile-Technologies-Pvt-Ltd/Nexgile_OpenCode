@@ -50,6 +50,9 @@ const DELETE_WHAT_KEYS: Record<AgentChatTargetType, string> = {
 const isKnowledgeMove = (p: ConfirmedProposal): boolean => p.kind === 'move' && (p.target.type === 'knowledge_file' || p.target.type === 'knowledge_folder')
 
 export type DocumentProposal = Extract<AgentChatProposal, { kind: 'document' }>
+/** BIG-2: whether **Create** makes a page of the agent's text, as the platform decides (`isWrittenPage` of agent-chat/with-text.ts): a note and a one-page summary always had theirs, and a new change is written later. */
+export const isWrittenPage = (p: AgentChatProposal): boolean => p.kind === 'document' && p.documentType !== 'note' && !p.onePage && !isChange(p)
+
 export type ConfirmedProposal = Extract<AgentChatProposal, { kind: 'move' | 'delete' }>
 
 /** Whether the proposal is applied only after a confirmation dialog. */
@@ -243,7 +246,7 @@ function doneLine(p: AgentChatProposal, applied: AgentChatApplied, t: T): string
     }
     case 'document':
       if (isChange(p) && p.change.existing) return t('specs.newChange.made.there', { name: p.title })
-      return [t('specs.agent.chat.proposal.documentCreated', { title: p.title }), suggested(), applied.sourcesLeft ? t('specs.agent.chat.proposal.sourcesLeft', { count: applied.sourcesLeft }) : ''].filter(Boolean).join(' ')
+      return [t(applied.textChanged ? 'specs.agent.chat.proposal.pageCreatedOwn' : applied.withText ? 'specs.agent.chat.proposal.pageCreated' : 'specs.agent.chat.proposal.documentCreated', { title: p.title }), suggested(), applied.sourcesLeft ? t('specs.agent.chat.proposal.sourcesLeft', { count: applied.sourcesLeft }) : ''].filter(Boolean).join(' ')
     case 'rename':
       return t('specs.agent.chat.proposal.renamed', { title: p.title })
     case 'move':

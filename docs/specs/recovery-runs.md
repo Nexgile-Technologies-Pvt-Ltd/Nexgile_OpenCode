@@ -316,8 +316,9 @@ read again only when one of them changed.
 under it. Everything is ticked but what is there already, a feature that is the same as one of another area, and a document whose
 [rules are still checked](rule-verdicts.md) against the code. Such a document says how many of its rules that are, and is ticked by itself once they are checked;
 you can create it before, but what is corrected later then waits in it as a suggestion. One press creates
-what is ticked, one document after another. The words of the agent arrive in each as suggestions that somebody accepts, as always when you
-create a document from a chat. When a part of a text did not arrive, the document says how many sections are missing: the whole text
+what is ticked, one document after another, each with the text of the agent. **Read** beside one, and **Read the pages and take them over** on the
+run, show them whole before that: [Take over pages that the agent wrote](ask-the-agent.md#take-over-pages-that-the-agent-wrote). (While `specs.full_depth`
+is off, the words wait in each as suggestions that somebody accepts, and there is no such page.) When a part of a text did not arrive, the document says how many sections are missing: the whole text
 is in the chat of the area. A name that is in use by now is named, and the others are created; another refusal ends it, and
 pressing the button again goes on from there. To read a proposal first, or to answer the questions, open the chat of the area.
 

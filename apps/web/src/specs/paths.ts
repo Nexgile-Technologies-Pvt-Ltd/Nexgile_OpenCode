@@ -67,6 +67,8 @@
  *                                        'knowledge/file/<fileId>' is the same outside a project
  *   '<KEY>/knowledge/drawings[/<id>]'    the clickable designs and slides, and one of them (KNW-5)
  *   '<KEY>/ask'                          the Agent page: the person's chats in the project (SAG-09, AGT-1)
+ *   '<KEY>/take-over'                    the pages that the agent wrote and that wait for a person (BIG-2), of a chat `?chat=<id>` (one
+ *                                        answer of it with `&answer=<id>`) or of a long run `?run=<id>`, one of them with `&page=<id>.p1`
  *   '<KEY>/automations'                  the project's automations (SAG-04)
  *   '<KEY>/automations/new'              a new automation (SAG-04)
  *   '<KEY>/automations/<id>'             an automation: its settings and its runs (SAG-04)
@@ -331,6 +333,7 @@ export type SpecsRoute =
   /** RPL-8: the products that become this one. */
   | { page: 'merge'; key: string }
   | { page: 'recovery'; key: string }
+  | { page: 'takeOver'; key: string }
   /** OLD-1: an old system in seven steps. */
   | { page: 'oldSystem'; key: string }
   | { page: 'wordChanges'; key: string }
@@ -577,6 +580,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === 'switch-over') return third === undefined ? { page: 'cutover', key } : NOT_FOUND
   if (second === 'merge') return third === undefined ? { page: 'merge', key } : NOT_FOUND
   if (second === 'recovery') return third === undefined ? { page: 'recovery', key } : NOT_FOUND
+  if (second === 'take-over') return third === undefined ? { page: 'takeOver', key } : NOT_FOUND
   if (second === 'old-system') return third === undefined ? { page: 'oldSystem', key } : third === 'words' && fourth === undefined ? { page: 'wordChanges', key } : NOT_FOUND
   if (second === 'requirements-without-source') return third === undefined ? { page: 'requirementsWithoutSource', key } : NOT_FOUND
   if (second === 'progress') {
@@ -1115,6 +1119,12 @@ export function knowledgePlaceOf(search: string): KnowledgePlace {
 /** Ask the agent: the person's chats in the project (SAG-09); `chatId` opens that chat (AGT-2.4's `?chat=`). */
 export function askPath(orgSlug: string, key: string, chatId?: string | null): string {
   return `${projectPath(orgSlug, key)}/ask${chatId ? `?chat=${enc(chatId)}` : ''}`
+}
+
+/** The pages that the agent wrote in a chat (or in one answer of it) or in a long run; with `page` one of them, open to be read (BIG-2). */
+export function takeOverPath(orgSlug: string, key: string, of: { chat: string; answer?: string | null } | { run: string }, page?: { messageId: string; proposalId: string } | null): string {
+  const from = 'run' in of ? `run=${enc(of.run)}` : `chat=${enc(of.chat)}${of.answer ? `&answer=${enc(of.answer)}` : ''}`
+  return `${projectPath(orgSlug, key)}/take-over?${from}${page ? `&page=${enc(`${page.messageId}.${page.proposalId}`)}` : ''}`
 }
 
 /** The project's automations (SAG-04). */

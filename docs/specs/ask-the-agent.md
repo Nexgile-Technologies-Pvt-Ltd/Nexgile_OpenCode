@@ -149,13 +149,20 @@ With the rollout switch `specs.full_depth` on (BIG-2) a page that the agent wrot
   page without its text never exists. It has the same text, letter by letter, as if you had accepted every section one by one.
 - **You read it first.** The page is shown as it will be, with what each place rests on. You can change a sentence or leave a requirement out before it
   is made; the page then has your words, and the history says that a person changed them. What you leave out leaves no trace in the project.
+  What you changed and did not accept yet stays with this tab, also when you reload it or your sign-in ends.
 - **A flag says where to look.** A page has one when it rests on a contradiction or an assumption that nobody settled, when an agent that read a rule
   beside its code could not agree with it, when nothing is written under a heading, when a source is gone since or you may not open it, or when a long run
   found a second page of the same thing. The most important one is on top. Whoever creates the page with a flag has seen it.
+- **Where.** The page **Take over** (`/specs/<KEY>/take-over`) lists all pages of an answer or a chat, or of a long run: first those with a flag, **Wait for
+  you**, then the ones without, and beside them what is in the project already. **Accept** (**Accept with the flag**) takes one over from the list;
+  **Decide** and **Read** open it, with the other pages beside it and **Accept this page** always in reach at the foot. After it the next page that
+  waits opens. The way there: **Read the page** on the card of a proposal, **Read all … pages** at the end of an answer, **Read the pages and take them
+  over** on a long run.
+- **Somebody was faster.** Two people, two tabs or two presses make one page. Whoever changed words on it that did not go in is told, and can copy them.
 - **Who may.** Whoever may create a page in the project (Editors and above). Everybody else reads, and is told who may.
 - **What changed since.** The page is checked at the moment when you press: a name taken in the meantime is refused, a source that is gone is left out and
   counted, and a rule that a long run corrected since has its new words.
-- **The history** says that the agent wrote the text and who took it over, and leads to the chat.
+- **The history** of the page begins with one entry, "Written by the agent, taken over by …", which leads you to your chat. **What happened** says the same.
 
 This is for the pages of a chat and for those of a [long run](recovery-runs.md). A page that was made before the switch was on keeps its text as
 suggestions; taking its text over accepts them all. A change of a page that exists stays a [suggestion](suggestions.md): there you see it in its place,
@@ -603,20 +610,20 @@ With the `specs.agent_writes` switch on, the agent also proposes through its too
 only. Each proposal shows under the answer once the answer ends, and nothing happens until you press its button:
 
 - **A new document** (a spec, a product, steering, system design or [feature](features.md) document, or a knowledge
-  note): **Create** makes it as you, with its usual starter text, and the agent's text arrives in it as **Spec agent**
-  suggestions, one per top-level section, and one for each requirement of a spec's requirements, that you accept or reject like any other. A spec gets the text in its first
-  document (the design of a design-first spec, the bug report of a bugfix spec, else the requirements), which starts
-  with its title only (GRN-1.2): the agent's sections are its sections once you accept them, without the starter's
-  placeholders beside them; the spec's other documents start as usual. A system design document starts with its
-  title only too (a decision keeps its status and its day when the agent's text does not say them). So does a feature
+  note): **Create** makes it as you, with the agent's text, its sources and its links to code, in one step. **Read the page** beside it shows the
+  page whole before that, and **Read all … pages** at the end of the answer shows all of them:
+  [Take over pages that the agent wrote](#take-over-pages-that-the-agent-wrote). A spec gets the text in its first
+  document (the design of a design-first spec, the bug report of a bugfix spec, else the requirements), without the starter's
+  placeholders beside it (GRN-1.2); the spec's other documents start as usual. A system design document has the agent's text only
+  too (a decision keeps its status and its day when the agent's text does not say them). So does a feature
   document, and its name must differ from the project's other features' only. It goes under the feature the
   agent named when the project has it by then (BRN-1.2: create the parent first), else last at the top of the
   Features page. A knowledge note is made with the text as it is. Open **The proposed text** on the card to read it
   first; **Open it** leads to what was made. A name
   taken in the meantime is refused, and the proposal stays for you to press again later. When the agent proposes a
   document again in the same answer, the new proposal replaces the earlier one.
-  With `specs.full_depth` on, the page arrives with its text and has no suggestions: [Take over pages that the agent
-  wrote](#take-over-pages-that-the-agent-wrote).
+  While the rollout switch `specs.full_depth` is off (the default), the page starts with its title, and the agent's text waits on it one
+  section at a time, to be accepted or rejected there.
 - **New work items** (GRN-1.3), in a spec or the backlog: **Create** makes them as you. A proposal may name the phase
   they go in, which the card says: "In the phase …", or "In a new phase, …, made when you press Create" (a phase of
   that name made in the meantime is used instead of a second one). An item may name the person who takes it, "(for

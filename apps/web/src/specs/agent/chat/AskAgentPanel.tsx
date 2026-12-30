@@ -51,7 +51,7 @@ import { agentChatProposalLinks } from '@nexgile/shared/specs/agent-chat-prompt'
 import { copiedFiles } from '@nexgile/ui/copied-files'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatBytes, formatNumber } from '../../../format'
-import { useFlag } from '../../../shell/flags'
+import { useFlag, useSetFlag } from '../../../shell/flags'
 import { MentionPickerDialog, type MentionPerson } from '../../design-docs/MentionPicker'
 import { startsMention, typedAfterAt } from '../../design-docs/mentions-model'
 import { allMembers } from '../../every-page'
@@ -60,10 +60,10 @@ import { ReadingNoteLine } from '../../knowledge/ReadingNotes'
 import { pasteQuestion } from '../../markdown-paste'
 import { KeepQuestions } from '../../open-points/KeepQuestions'
 import { PersonalDataHint } from '../../personal-data/PersonalDataHint'
-import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
+import { DangerButton, Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../../pages/page-parts'
 import { ShellLink } from '../../components/parts'
 import { STATUS_KEYS } from '../../items/model'
-import { automationRunPath, workItemPath } from '../../paths'
+import { automationRunPath, takeOverPath, workItemPath } from '../../paths'
 import { CommentMarkdown } from '../../comments/markdown'
 import { askForDraft } from '../../new-change/ask-agent'
 import { isChange } from '../../new-change/change-card'
@@ -93,7 +93,7 @@ import { useAssigneesApart } from './assignees-apart'
 import { answerProblemKey, isEmptyAnswer, problemIsAt, problemPlace, questionToAskAgain, toolsNoteKey } from './model'
 import type { ChangesClient } from './changes'
 import { changeCounts, changeHref, changeLabel, plainClick } from './answer-changes'
-import { appliedLine, applyLabel, confirmCopy, createdHref, itemChangeLine, itemChangesNote, linkedParts, madeLinks, mayApply, mayTakeBack, pressProposal, proposalLine, takenBackLine, type ConfirmedProposal, type FeedbackProposal } from './proposals'
+import { appliedLine, applyLabel, confirmCopy, createdHref, isWrittenPage, itemChangeLine, itemChangesNote, linkedParts, madeLinks, mayApply, mayTakeBack, pressProposal, proposalLine, takenBackLine, type ConfirmedProposal, type FeedbackProposal } from './proposals'
 import { ProposedStructure } from './ProposedStructure'
 import { cardStanding, type CardAnswers } from './questions'
 import { QuestionsCard } from './QuestionsCard'
@@ -145,6 +145,8 @@ export interface AskAgentViewProps {
   onApply(messageId: string, proposalId: string): void
   /** DOC-7: **Create all**: these proposals of an answer one after the other, until one is refused. */
   onApplyAll?(messageId: string, proposalIds: readonly string[]): void
+  /** BIG-2 (`specs.full_depth`): Create makes a new page with its text, and the page can be read whole before that. */
+  withText?: boolean
   /** Takes back what a card made or changed, where nobody worked on it since. */
   onTakeBack?(messageId: string, proposalId: string): void
   /** DOC-7: sends this request of a button of an answer. */
@@ -706,10 +708,12 @@ function ProposalCard({
   onAskConfirm,
   onFollow,
   onWrite,
+  withText = false,
 }: {
   message: AgentChatMessage
   proposal: AgentChatProposal
   busy: boolean
+  withText?: boolean | undefined
   /** Why this proposal's button was refused just now. */
   problem?: AgentProblem | null
   place: ChatPlace | null
@@ -727,6 +731,7 @@ function ProposalCard({
   const applied = proposal.applied
   const line = proposalLine(proposal, t)
   const href = createdHref(proposal, place)
+  const readHref = withText && place && !applied && isWrittenPage(proposal) ? takeOverPath(place.orgSlug, place.projectKey, { chat: message.chatId, answer: message.id }, { messageId: message.id, proposalId: proposal.id }) : null
   const back = takenBackLine(proposal, t, locale)
   const backId = useId()
   const links = place ? madeLinks(proposal, place) : NO_LINKS
@@ -795,7 +800,7 @@ function ProposalCard({
       {proposal.kind === 'document' && proposal.markdown.trim() !== '' && !applied && (
         <details className="text-label-sm" data-proposal-text="">
           <summary className="cursor-pointer text-foreground/70">{t('specs.agent.chat.proposal.documentText')}</summary>
-          <p className="mt-1 text-foreground/70">{t(proposal.documentType === 'note' ? 'specs.agent.chat.proposal.noteTextNote' : proposal.onePage ? 'specs.agent.chat.proposal.onePageTextNote' : 'specs.agent.chat.proposal.documentTextNote')}</p>
+          <p className="mt-1 text-foreground/70">{t(proposal.documentType === 'note' ? 'specs.agent.chat.proposal.noteTextNote' : proposal.onePage ? 'specs.agent.chat.proposal.onePageTextNote' : withText && isWrittenPage(proposal) ? 'specs.agent.chat.proposal.pageTextNote' : 'specs.agent.chat.proposal.documentTextNote')}</p>
           <div role="group" aria-label={t('specs.agent.chat.proposal.documentText')} tabIndex={0} className={PROPOSED_TEXT}>
             <AnswerMarkdown text={proposal.markdown} citations={[]} place={place} diagrams files="words" />
           </div>
@@ -825,9 +830,16 @@ function ProposalCard({
           )}
         </p>
       ) : mayApply(proposal, testsWrite) ? (
-        <Button className="h-7 self-start px-2 text-label-sm" disabled={busy || message.status === 'streaming'} onClick={press} aria-describedby={aboutId} data-proposal-apply={proposal.id}>
-          {applyLabel(proposal, t)}
-        </Button>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Button className="h-7 px-2 text-label-sm" disabled={busy || message.status === 'streaming'} onClick={press} aria-describedby={aboutId} data-proposal-apply={proposal.id}>
+            {applyLabel(proposal, t)}
+          </Button>
+          {readHref && (
+            <ShellLink href={readHref} className={`${SECONDARY_BUTTON_CLASS} h-7 px-2 text-label-sm`} aria-describedby={aboutId} onClick={(event) => plainClick(event) && onFollow?.()} data-proposal-read={proposal.id}>
+              {t('specs.agent.chat.proposal.readPage')}
+            </ShellLink>
+          )}
+        </div>
       ) : null}
       {onTakeBack && mayTakeBack(proposal, Date.now(), testsWrite) && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -922,10 +934,20 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
   // what the agent did already stays in sight, whatever it waits for now
   const hasProgress = !gettingCode || message.todo != null || (message.stepCount ?? 0) > 0 || (message.helpers?.length ?? 0) > 0
   const together = createdTogether(message)
-  const createAll = together.length > 0 && props.onApplyAll && (
-    <PrimaryButton className="h-7 self-start px-2 text-label-sm" disabled={props.state.busy} onClick={() => props.onApplyAll?.(message.id, together)} data-proposals-create-all="">
-      {t('specs.agent.chat.proposal.createAll', { count: together.length })}
-    </PrimaryButton>
+  const pages = props.withText && props.place ? message.proposals.filter(isWrittenPage).length : 0
+  const createAll = ((together.length > 0 && props.onApplyAll) || pages > 1) && (
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      {together.length > 0 && props.onApplyAll && (
+        <PrimaryButton className="h-7 px-2 text-label-sm" disabled={props.state.busy} onClick={() => props.onApplyAll?.(message.id, together)} data-proposals-create-all="">
+          {t('specs.agent.chat.proposal.createAll', { count: together.length })}
+        </PrimaryButton>
+      )}
+      {pages > 1 && props.place && (
+        <ShellLink href={takeOverPath(props.place.orgSlug, props.place.projectKey, { chat: message.chatId, answer: message.id })} className={`${SECONDARY_BUTTON_CLASS} h-7 px-2 text-label-sm`} onClick={(event) => plainClick(event) && props.onFollow?.()} data-proposals-read-all={pages}>
+          {t('specs.agent.chat.proposal.readPages', { count: pages, pages: formatNumber(pages) })}
+        </ShellLink>
+      )}
+    </div>
   )
   return (
     <li className="flex flex-col gap-1.5 rounded-md border border-border px-2 py-1.5" data-chat-message="agent" data-answer-status={message.status} aria-busy={streaming || undefined}>
@@ -1023,6 +1045,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
             onApply={props.onApply}
             onTakeBack={props.onTakeBack}
             onAskConfirm={props.onAskConfirm}
+            withText={props.withText}
             onWrite={props.onAsk && props.state.messages.at(-1)?.id === message.id ? () => props.onAsk?.(t('specs.agent.chat.proposal.structureWriteRequest')) : undefined}
             {...(props.onFollow ? { onFollow: props.onFollow } : {})}
           />
@@ -1779,6 +1802,8 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
   // GRN-7: the Plan first switch while its kill switch is on
   const planOn = useFlag('specs.agent_plan_first', readiness?.orgId ?? pick?.orgId ?? share?.orgId ?? null)
   // AGT-6: Share, for a person whose role may comment, while sharing is on
+  // BIG-2: a page arrives with its text
+  const withText = useSetFlag('specs.full_depth', changes?.orgId ?? pick?.orgId ?? null)
   const sharingOn = useFlag('specs.agent_chat_sharing', share?.orgId ?? null) && !!share?.canShare
   const [sharing, setSharing] = useState<string | null>(null)
   const [picking, setPicking] = useState<{ at: number | null } | null>(null)
@@ -2036,6 +2061,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         onDelete={onDelete}
         onApply={(messageId, proposalId) => void create(messageId, proposalId)}
         onApplyAll={(messageId, proposalIds) => void createAll(messageId, proposalIds)}
+        withText={withText}
         onTakeBack={(messageId, proposalId) => void store.takeBack(messageId, proposalId)}
         onAsk={(text) => void store.ask(text)}
         onTell={() => question.current?.focus()}

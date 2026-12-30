@@ -26,7 +26,7 @@ import { FirstWeekSaid, type FirstWeekAnswer } from '../automations/FirstWeek'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { askPath, designPath, featuresPath, unusedCodePath } from '../paths'
+import { askPath, designPath, featuresPath, takeOverPath, unusedCodePath } from '../paths'
 import { projectAllows } from '../permissions'
 import { ProgressBar } from '../rule-checks/ProgressBar'
 import { AreaList, areaRowId, type AreaAsk } from './AreaList'
@@ -153,7 +153,7 @@ export function useStateText(userId: string) {
   }
 }
 
-export function RunFacts({ run, isUnpriced = false, areas, mapHref = null, onReview }: { run: RecoveryRun; /** The map of the system. */ mapHref?: string | null; /** Nobody entered a price for the agent's model. */ isUnpriced?: boolean; areas: readonly RecoveryArea[] | null; /** Shows the areas with documents that nobody created. */ onReview(): void }) {
+export function RunFacts({ run, isUnpriced = false, areas, mapHref = null, pagesHref = null, onReview }: { run: RecoveryRun; /** The map of the system. */ mapHref?: string | null; /** BIG-2: where the pages that it wrote are read and taken over. */ pagesHref?: string | null; /** Nobody entered a price for the agent's model. */ isUnpriced?: boolean; areas: readonly RecoveryArea[] | null; /** Shows the areas with documents that nobody created. */ onReview(): void }) {
   const { t } = useTranslation()
   const person = usePersonName()
   const { estimate, timeLeft, toReview } = run
@@ -188,6 +188,7 @@ export function RunFacts({ run, isUnpriced = false, areas, mapHref = null, onRev
         <Fact label={t('specs.recovery.facts.documents')} data-recovery-documents-of={`${run.created}/${run.documents}`}>
           {t('specs.recovery.facts.proposed', { count: run.documents, documents: formatNumber(run.documents), created: formatNumber(run.created) })}
           {toReview.areas > 0 && <button type="button" className="block text-start underline underline-offset-2 hover:text-accent" onClick={onReview} data-recovery-review={toReview.areas}>{t('specs.recovery.facts.toReview', { count: toReview.areas, areas: formatNumber(toReview.areas) })}</button>}
+          {pagesHref && run.documents > 0 && <ShellLink href={pagesHref} className="block w-fit underline underline-offset-2 hover:text-accent" data-recovery-pages={run.documents}>{t('specs.recovery.facts.readPages')}</ShellLink>}
         </Fact>
       )}
       {run.map && (
@@ -431,6 +432,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
             isUnpriced={isUnpriced}
             areas={areas}
             mapHref={designPath(org.slug, project.key)}
+            pagesHref={treeOn ? takeOverPath(org.slug, project.key, { run: runId }) : null}
             onReview={() => {
               onQuery({ show: 'review' })
               list.current?.focus({ preventScroll: true })
@@ -458,7 +460,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
       )}
       {open?.dialog === 'budget' && <BudgetDialog {...common} />}
       {(open?.dialog === 'start' || open?.dialog === 'continue' || open?.dialog === 'stop') && <StepDialog {...common} step={open.dialog} onFirstWeek={(answers) => setFirstWeek({ of: runId, answers })} />}
-      {open?.dialog === 'area' && asked && open.what === 'create' && <CreateAreaDialog client={client} params={params} area={asked} userId={userId} seq={seq} onClose={() => setOpen(null)} onChanged={readAgain} />}
+      {open?.dialog === 'area' && asked && open.what === 'create' && <CreateAreaDialog client={client} params={params} area={asked} userId={userId} seq={seq} readHref={treeOn ? (page) => takeOverPath(org.slug, project.key, { run: runId }, page) : null} onClose={() => setOpen(null)} onChanged={readAgain} />}
       {open?.dialog === 'area' && asked && open.what !== 'create' && (
         <AreaDialog
           change={open.what}

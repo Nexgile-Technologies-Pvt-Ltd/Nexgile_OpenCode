@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { addressOfNewKey, orgResultsPath, resultsPath, aiTestSetPath, aiTestSetsPath, askPath, automationPath, automationRunPath, automationsPath, backToOldSystemPath, cloudRunPath, codeForOldSystemPath, compareSystemsPath, comparisonPath, cutoverPath, demandsPath, differencePath, differencesPath, drawingPath, drawingsPath, epicsPath, featurePath, featuresPath, feedbackConnectPath, feedbackItemPath, feedbackPath, forOldSystem, goalsPath, isDocumentId, isForOldSystem, keepOldSystem, knowledgeNotePath, knowledgePath, lostProgramPath, lostProgramsPath, matchSpecsRoute, measurementsPath, mergePath, oldSystemPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, ownDocPath, parityPath, placeHref, placesPath, platformUpgradePath, platformUpgradesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, questionAnswersPath, questionSetPath, questionSetsPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, sharedRequirementsPath, skillPath, skillsPath, specImpactPath, specOfPath, specPath, specPlanPath, specsHomePath, standardsPath, suggestionHref, suggestionOf, testBugPath, testBugsPath, testCasePath, testDataPath, testDataSetPath, testLinksPath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath, wordChangesPath } from '../paths'
+import { addressOfNewKey, orgResultsPath, resultsPath, aiTestSetPath, aiTestSetsPath, askPath, automationPath, automationRunPath, automationsPath, backToOldSystemPath, cloudRunPath, codeForOldSystemPath, compareSystemsPath, comparisonPath, cutoverPath, demandsPath, differencePath, differencesPath, drawingPath, drawingsPath, epicsPath, featurePath, featuresPath, feedbackConnectPath, feedbackItemPath, feedbackPath, forOldSystem, goalsPath, isDocumentId, isForOldSystem, keepOldSystem, knowledgeNotePath, knowledgePath, lostProgramPath, lostProgramsPath, matchSpecsRoute, measurementsPath, mergePath, oldSystemPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, ownDocPath, parityPath, placeHref, placesPath, platformUpgradePath, platformUpgradesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, questionAnswersPath, questionSetPath, questionSetsPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, sharedRequirementsPath, skillPath, skillsPath, specImpactPath, specOfPath, specPath, specPlanPath, specsHomePath, standardsPath, suggestionHref, suggestionOf, takeOverPath, testBugPath, testBugsPath, testCasePath, testDataPath, testDataSetPath, testLinksPath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath, wordChangesPath } from '../paths'
 
 test('QAL: the address of a project that has another key now is the same page under the new key; its home when it is no page of it', () => {
   const now = (at: string) => addressOfNewKey(at, 'acme-dev', 'NEX', 'SHOP')
@@ -46,6 +46,9 @@ describe('matchSpecsRoute', () => {
     ['NEX/requests', { page: 'projectRequests', key: 'NEX' }],
     ['NEX/requests/00000000-0000-4000-8000-00000000ABCD', { page: 'projectRequest', key: 'NEX', requestId: '00000000-0000-4000-8000-00000000abcd' }],
     ['NEX/requests/NEX-R1', { page: 'notFound' }],
+    // BIG-2: the pages that the agent wrote; which ones is in the query
+    ['NEX/take-over', { page: 'takeOver', key: 'NEX' }],
+    ['NEX/take-over/1', { page: 'notFound' }],
     ['NEX/requests/00000000-0000-4000-8000-00000000abcd/more', { page: 'notFound' }],
     // TRC-2: the sources to check of the project's documents
     ['NEX/sources-to-check', { page: 'sourcesToCheck', key: 'NEX' }],
@@ -316,6 +319,9 @@ describe('paths', () => {
     expect(projectHistoryPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/history')
     expect(knowledgePath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/knowledge')
     expect(askPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/ask')
+    expect(takeOverPath('acme-dev', 'NEX', { chat: 'c 1' })).toBe('/o/acme-dev/specs/NEX/take-over?chat=c%201')
+    expect(takeOverPath('acme-dev', 'NEX', { chat: 'c', answer: 'm' }, { messageId: 'm', proposalId: 'p2' })).toBe('/o/acme-dev/specs/NEX/take-over?chat=c&answer=m&page=m.p2')
+    expect(takeOverPath('acme-dev', 'NEX', { run: 'r' })).toBe('/o/acme-dev/specs/NEX/take-over?run=r')
     expect(automationsPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/automations')
     expect(automationPath('acme-dev', 'NEX', null)).toBe('/o/acme-dev/specs/NEX/automations/new')
     expect(automationPath('acme-dev', 'NEX', '00000000-0000-4000-8000-00000000a001')).toBe('/o/acme-dev/specs/NEX/automations/00000000-0000-4000-8000-00000000a001')

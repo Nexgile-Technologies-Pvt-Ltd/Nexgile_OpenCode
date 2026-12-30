@@ -738,6 +738,13 @@ function programmeKey(entry: SpecActivityEntry): string | undefined {
   }
 }
 
+/** BIG-2: a person took a page over that the agent wrote, with its text. */
+const TAKEN_KEYS: Partial<Record<string, string>> = {
+  'specs.design_document.created': 'specs.project.activity.designDocTaken',
+  'specs.project_document.created': 'specs.project.activity.projectDocTaken',
+  'specs.spec.created': 'specs.project.activity.specTaken',
+}
+
 /** The sentence of one entry: an i18n key and its values (names cut to 80 characters, or as `cutName` gives them). */
 export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, t: (key: string, values?: Record<string, string>) => string, cutName: (name: string) => string = shortName): ActivityWords {
   const cut = (name: string) => apart(cutName(name))
@@ -814,6 +821,9 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
     if (added === 0) return { key: 'specs.project.activity.builtinSkillsUpdated', values: counted }
     return { key: updated === 0 ? 'specs.project.activity.builtinSkillsAdded' : key, values: counted }
   }
+  // BIG-2: a page that arrived with the agent's text
+  const taken = entry.data.by_agent === true ? TAKEN_KEYS[entry.verb] : undefined
+  if (taken) return { key: taken, values }
   if (entry.verb === 'specs.systems.changed' && entry.data.on === true) return { key: 'specs.project.activity.systemOn', values }
   if (entry.verb === 'specs.document_file.made' && entry.data.format === 'pdf') return { key: 'specs.project.activity.documentPdfMade', values }
   return { key, values }

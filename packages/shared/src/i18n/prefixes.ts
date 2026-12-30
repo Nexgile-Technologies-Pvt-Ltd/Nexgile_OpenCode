@@ -455,6 +455,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   codeToday: 'specs',
   // OLD-6: one word instead of another in all rules, or the rules written again another way.
   wordChanges: 'specs',
+  // BIG-2: the pages that the agent wrote, read and taken over.
+  takeOver: 'specs',
   // RUL-6: the rules of a second look at the code beside those of a feature.
   secondLook: 'specs',
   // RPO-12: who owns the code, and who that is here (a recovery run, the project's settings, asking for a review).

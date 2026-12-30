@@ -1507,7 +1507,7 @@ export const ApplyAgentChatProposalBody = z.strictObject({
     })
     .optional(),
   /**
-   * BIG-2: the whole page as the person changed it in the preview (`specs.agentChats.page`); without it the page gets the agent's text. 422
+   * BIG-2: the whole page as the person changed it in the preview (`specs.pagesToTake.get`); without it the page gets the agent's text. 422
    * for any other card, for a text with nothing in it, and while `specs.full_depth` is off.
    */
   text: z.string().max(AGENT_CHAT_LIMITS.pageTextChars).optional(),

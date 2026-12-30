@@ -114,6 +114,13 @@ describe('where a run is', () => {
     expect(facts({})).not.toContain('Counted from')
   })
 
+  test('BIG-2: the way to the pages that it wrote, once there are some and the switch is on', () => {
+    const linked = (documents: number, pagesHref: string | null) => render(createElement(RunFacts, { run: run({ documents }), areas: [], onReview: nothing, pagesHref }))
+    expect(linked(3, '/o/acme/specs/SHOP/take-over?run=1')).toContain('href="/o/acme/specs/SHOP/take-over?run=1"')
+    expect(linked(0, '/o/acme/specs/SHOP/take-over?run=1')).not.toContain('take-over')
+    expect(linked(3, null)).not.toContain('take-over')
+  })
+
   test('a model without a known price does not look like work that costs nothing', () => {
     const said = facts({ spentUsd: 0 })
     expect(said).toContain('Cost so far Not known')
