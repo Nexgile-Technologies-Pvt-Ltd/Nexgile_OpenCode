@@ -15,7 +15,7 @@ export interface ItemLookups {
   specs: ReadonlyMap<string, { slug: string; title?: string }>
   /** Null until they are read. */
   statuses: WorkItemStatusList | null
-  phases: readonly Pick<WorkItemPhase, 'id' | 'name'>[]
+  phases: readonly Pick<WorkItemPhase, 'id' | 'name' | 'fromPast'>[]
   /** CWK-7: what Recommended, Strong and Quick mean here; null until it is read. */
   modelWords: ProjectModelWords | null
 }

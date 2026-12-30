@@ -157,7 +157,12 @@ export const WorkItemPhase = z.strictObject({
 })
 export type WorkItemPhase = z.infer<typeof WorkItemPhase>
 
-export const WorkItemPhases = z.strictObject({ items: z.array(WorkItemPhase).max(VIEW_LIMITS.phasesPerProject) })
+export const WorkItemPhases = z.strictObject({
+  items: z.array(WorkItemPhase).max(VIEW_LIMITS.phasesPerProject),
+  /** PAS-2: how many items of the project were taken over from the history of the code, in a phase or in none. Absent: none. */
+  itemsFromPast: z.number().int().min(1).optional(),
+})
+export type WorkItemPhases = z.infer<typeof WorkItemPhases>
 
 const PhaseName = z
   .string()

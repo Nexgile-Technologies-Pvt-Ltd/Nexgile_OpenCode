@@ -252,6 +252,12 @@ export async function listPhases(tx: OrgTx, projectId: string): Promise<PhaseRow
     order by ph.position, ph.created_at, ph.id limit ${VIEW_LIMITS.phasesPerProject}`
 }
 
+/** PAS-2: how many items of the project were taken over from the history of the code. The lists fold them away and say how many. */
+export async function itemsFromPast(tx: OrgTx, projectId: string): Promise<number> {
+  const [row] = await tx.named('specs.work_items.from_past')<{ n: number }>`select count(*)::int as n from work_items where org_id = ${tx.orgId} and project_id = ${projectId} and from_past`
+  return row!.n
+}
+
 /** The phase's project, for the `spec_phase` resolver (null when the organisation has no such phase). */
 export async function phaseProject(tx: OrgTx, phaseId: string): Promise<string | null> {
   const rows = await tx.named('specs.phases.project')<{ projectId: string }>`select project_id as "projectId" from spec_project_phases where id = ${phaseId} and org_id = ${tx.orgId}`

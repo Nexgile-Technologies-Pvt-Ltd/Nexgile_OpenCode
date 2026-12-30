@@ -229,6 +229,8 @@ export type SpecsRoute =
   | { page: 'items'; key: string; view?: 'board' | 'roadmap' }
   /** The project's work items by epic: a spec, its stories and their tasks. */
   | { page: 'epics'; key: string }
+  /** PAS-2: the work that is already done, read from the history of the code; `?show=` some of it. */
+  | { page: 'pastWork'; key: string }
   | { page: 'item'; key: string; itemKey: string }
   | { page: 'itemRun'; key: string; itemKey: string; runId: string }
   /** The project's timeline of versions (SPC-06). */
@@ -402,6 +404,7 @@ const PLAN_SEGMENT = 'plan'
 const ITEM_RUNS_SEGMENT = 'runs'
 /** Among a project's work items; no item has such a key (`NEX-12`). */
 const EPICS_SEGMENT = 'epics'
+const PAST_WORK_SEGMENT = 'past'
 
 /** An automation's or a run's id (a UUID). */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -528,6 +531,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (third === undefined) return { page: 'items', key }
     if ((third === 'board' || third === 'roadmap') && fourth === undefined) return { page: 'items', key, view: third }
     if (third === EPICS_SEGMENT && fourth === undefined) return { page: 'epics', key }
+    if (third === PAST_WORK_SEGMENT && fourth === undefined) return { page: 'pastWork', key }
     if (!isItemKeyOf(key, third)) return NOT_FOUND
     if (itemRunId !== undefined) return UUID.test(itemRunId) ? { page: 'itemRun', key, itemKey: third, runId: itemRunId.toLowerCase() } : NOT_FOUND
     return fourth === undefined ? { page: 'item', key, itemKey: third } : NOT_FOUND
@@ -1595,6 +1599,11 @@ export function checkOf(search: string): AskedCheck | null {
 /** The work items of a project by epic, story and task. */
 export function epicsPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/items/${EPICS_SEGMENT}`
+}
+
+/** The work that is already done, read from the history of the code (PAS-2). `start`: it asks at once what the reading may cost. */
+export function pastWorkPath(orgSlug: string, key: string, { start = false }: { start?: boolean } = {}): string {
+  return `${projectPath(orgSlug, key)}/items/${PAST_WORK_SEGMENT}${start ? '?start=1' : ''}`
 }
 
 /** QAL-2: in the address of an item or a bug, its field that is to be open: who gives work to somebody finds the choice of the person open. */

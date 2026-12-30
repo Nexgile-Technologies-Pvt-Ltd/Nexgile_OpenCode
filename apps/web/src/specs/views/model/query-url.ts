@@ -50,6 +50,8 @@ export const URL_FILTER_KEYS = [
   'dates',
   'q',
   'updatedSince',
+  // PAS-2: work that was taken over from the history of the code is shown too, or alone (absent: it is folded away)
+  'fromPast',
 ] as const satisfies ReadonlyArray<keyof ViewQuery>
 export type UrlFilterKey = (typeof URL_FILTER_KEYS)[number]
 
@@ -198,6 +200,8 @@ export function readViewSearch(search: string): { state: ViewState; refused: str
 export function filtersOf(query: ViewQuery): ViewFilters {
   const out: Record<string, unknown> = {}
   for (const key of URL_FILTER_KEYS) if (query[key] !== undefined) out[key] = query[key]
+  // the lists do that by themselves
+  if (out.fromPast === 'without') delete out.fromPast
   return out as ViewFilters
 }
 

@@ -115,6 +115,7 @@ const UrgentFixesPage = lazyPage(() => import('./urgent/UrgentFixesPage'))
 const UrgentFixPage = lazyPage(() => import('./urgent/UrgentFixPage'))
 const MyWorkPage = lazyPage(() => import('./views/MyWorkPage'))
 const EpicsPage = lazyPage(() => import('./plan/EpicsPage'))
+const PastWorkPage = lazyPage(() => import('./items/past/PastWorkPage'))
 const WorkItemsPage = lazyPage(() => import('./views/WorkItemsPage'))
 const ParityPage = lazyPage(() => import('./parity/ParityPage'))
 const CutoverPage = lazyPage(() => import('./cutover/CutoverPage'))
@@ -320,6 +321,8 @@ function PageOfRoute({ route }: { route: SpecsRoute }) {
       return <WorkItemsPage key={route.key} projectKey={route.key} kind={route.view ?? 'table'} />
     case 'epics':
       return <EpicsPage key={`${route.key}/epics`} projectKey={route.key} />
+    case 'pastWork':
+      return <PastWorkPage key={`${route.key}/past-work`} projectKey={route.key} />
     case 'item':
       return <WorkItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
     case 'itemRun':

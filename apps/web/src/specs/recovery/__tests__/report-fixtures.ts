@@ -126,6 +126,8 @@ export class ReportService {
   now: RecoveryReport
   pages: PagesToTake = { projectId: treeId(0xa2), title: null, items: [pageToTake(1), pageToTake(2), pageToTake(3, { flag: { kind: 'contradicts', reason: 'said', anchor: null, text: 'x' } as PageToTake['flag'], flags: 1 })], more: 0, mayTake: true, whoMay: [] }
   runs: RecoveryReportRun[] = [{ runId: RUN, createdAt: AT, endedAt: AT }, { runId: EARLIER, createdAt: '2026-12-12T09:00:00.000Z', endedAt: '2026-12-12T10:00:00.000Z' }]
+  /** The finished work of the past (PAS-2): never read, and whether this person may let it be read. */
+  past: { reading: object | null; allowed: string[] } = { reading: null, allowed: ['start'] }
   readonly calls: Array<{ name: string; body?: unknown }> = []
   before: (name: string) => Promise<'lost' | void> | 'lost' | void = () => {}
   private readonly answered = new Map<string, unknown>()
@@ -164,6 +166,8 @@ export class ReportService {
         return { items: [KIM, ADAM, ME].map((p) => ({ userId: p.id, displayName: p.name, role: 'editor', addedBy: null, addedAt: AT, updatedAt: AT })), nextCursor: null }
       case 'specs.automations.overview':
         return { lines: [{ id: 'compare', on: false, missing: null, adminsOnly: false, plan: { firstCheck: null }, month: { cost: { each: 0.2, runs: 20, usd: 4, basis: 'usual', mostUsd: 20, withoutPrice: false } } }], canManage: true, canSetRisky: true }
+      case 'specs.pastWork.get':
+        return this.past
       case 'specs.automations.switchLine':
         return {}
       case 'specs.recovery.report.get':

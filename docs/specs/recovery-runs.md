@@ -458,6 +458,8 @@ out, and what comes next. The page reads the report again when something changes
 - **Accept what is not flagged** leads to the pages of the run that wait without a flag ([page by page](ask-the-agent.md)); nothing is accepted by one press here.
 - **What comes next** starts nothing by itself: tests for the pages that somebody took over are asked for in a chat with the agent, the questions are sent after you
   saw who gets each, and the automations that keep pages and code in step are switched on after a look at each.
+  **List the work already done** leads to the page of the finished work ([work items](work-items.md#the-page)), which starts the reading of the history after it said
+  what that costs; it is offered until somebody let the history be read.
 - The code is `apps/web/src/specs/recovery/RunReport*.tsx`; `run-report.ts` holds the report, and sends one decision for a page at a time.
 
 Whoever may not read the whole project, with a [role on a part of it](areas.md) or as a guest, gets the report of the pages that they may open: how much is in these and

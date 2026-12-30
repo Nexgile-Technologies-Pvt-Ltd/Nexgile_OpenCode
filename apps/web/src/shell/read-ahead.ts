@@ -15,7 +15,7 @@
  * - Only for a member at the current organisation: the page of a guest, of another organisation and of a suspended one
  *   comes after answers of its own (`OrgRoute.tsx`).
  */
-import type { PlatformClient, Spec, SpecDocument, SpecProjectDetail, WorkItemGroups, WorkItemPhase } from '@nexgile/platform-client'
+import type { PlatformClient, Spec, SpecDocument, SpecProjectDetail, WorkItemGroups, WorkItemPhases } from '@nexgile/platform-client'
 import { askTicketSoon, forgetTickets } from './collab-ticket'
 import { platform } from './platform'
 import { sessionStore, type SessionSnapshot } from './session'
@@ -36,7 +36,7 @@ export interface Answers {
   /** `<documentId>` */
   document: SpecDocument
   /** `<projectId>` */
-  phases: { items: WorkItemPhase[] }
+  phases: WorkItemPhases
   /** `<projectId>`: the counts of the list By phase without a filter */
   phaseGroups: WorkItemGroups
 }

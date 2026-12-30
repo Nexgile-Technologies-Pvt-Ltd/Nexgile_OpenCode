@@ -13,11 +13,12 @@ const inOrder = (items: readonly WorkItemPhase[]): WorkItemPhase[] => [...items]
  * answer that comes after the answer to a later question is old, and is not shown. The third says whether they were asked for and
  * answered once: before that an empty list does not mean that the project has none. The fourth says that no read has
  * brought them yet because the server failed: then too the project may have some. What was asked for before the page was there
- * (`shell/read-ahead.ts`) is in the first draw.
+ * (`shell/read-ahead.ts`) is in the first draw. The fifth is how many items were taken over from before (PAS-2).
  */
-export function usePhases(client: SpecsClient, orgId: string, projectId: string): [readonly WorkItemPhase[], () => Promise<void>, boolean, boolean] {
+export function usePhases(client: SpecsClient, orgId: string, projectId: string): [readonly WorkItemPhase[], () => Promise<void>, boolean, boolean, number] {
   const [early] = useState(() => lookAhead(client, 'phases', projectId))
   const [phases, setPhases] = useState<readonly WorkItemPhase[]>(() => inOrder(early?.items ?? []))
+  const [fromPast, setFromPast] = useState(early?.itemsFromPast ?? 0)
   const [isRead, setIsRead] = useState(early !== undefined)
   const [hasFailed, setHasFailed] = useState(false)
   const asked = useRef(0)
@@ -39,8 +40,9 @@ export function usePhases(client: SpecsClient, orgId: string, projectId: string)
     shown.current = turn
     setHasFailed(false)
     setPhases(inOrder(answer.items))
+    setFromPast(answer.itemsFromPast ?? 0)
   }, [client, orgId, projectId, early])
   const round = useChoicesRound(orgId, projectId, changesPhases)
   useEffect(() => void reload(), [reload, round])
-  return [phases, reload, isRead, hasFailed]
+  return [phases, reload, isRead, hasFailed, fromPast]
 }

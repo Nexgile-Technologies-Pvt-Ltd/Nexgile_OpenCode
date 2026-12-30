@@ -79,7 +79,7 @@ describe('the place of each panel', () => {
     expect(app.shown.skill.connections[0]).toBe('skill')
     expect(app.shown.steering.connections[0]).toBe('front-matter')
     expect(app.shown.feature.connections.slice(0, 2)).toEqual(['feature-rules', 'feature-connected'])
-    expect(app.shown.feature.history).toEqual(['history', 'feature-changes'])
+    expect(app.shown.feature.history).toEqual(['history', 'feature-changes', 'feature-came-to-be'])
     expect(app.shown.design.connections).toContain('design-docs.feature')
   })
 })

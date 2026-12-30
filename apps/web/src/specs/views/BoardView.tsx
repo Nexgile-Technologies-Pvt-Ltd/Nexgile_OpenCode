@@ -68,6 +68,8 @@ export interface BoardViewProps {
   saving: ReadonlySet<string>
   /** The folded columns (an empty column has no section to carry it). */
   folded: ReadonlySet<string>
+  /** A column to bring into sight, once: when it is named or another one is. */
+  inSight?: string | null
   onToggleColumn(id: string): void
   onLoadMore(sectionId: string): void
   /** `item.version` is the version the person saw: at the pickup of a drag, or when "Move to…" opened. */
@@ -152,6 +154,17 @@ export function BoardView(props: BoardViewProps) {
     found.focus()
     setFollow(null)
   }, [follow, pending, props.sections, props.saving])
+  const { inSight = null } = props
+  const isInSightThere = columns.some((c) => c.id === inSight)
+  useEffect(() => {
+    const root = regionRef.current
+    const column = inSight === null ? null : root?.querySelector<HTMLElement>(`[data-board-column="${CSS.escape(inSight)}"]`)
+    if (!root || !column) return
+    // sideways only: the page itself stays where it is
+    const [box, view] = [column.getBoundingClientRect(), root.getBoundingClientRect()]
+    if (box.left < view.left) root.scrollLeft += box.left - view.left
+    else if (box.right > view.right) root.scrollLeft += box.right - view.right
+  }, [inSight, isInSightThere])
   useShownInSight(regionRef, shown === null ? null : sheetName(itemSheet(shown)), allItems.some((i) => i.key === shown))
   const sensors = useBoardSensors()
 

@@ -57,6 +57,8 @@ export const PANEL_PLACES: Readonly<Record<string, PanelPlace>> = {
   approvals: { tab: 'history' },
   history: { tab: 'history' },
   'feature-changes': { tab: 'history' },
+  // it is there only when something was taken over from the history of the code
+  'feature-came-to-be': { tab: 'history', hasOwnHeading: true },
 }
 
 /** A panel that nobody gave a place is shown all the same, at the end of Connections. */

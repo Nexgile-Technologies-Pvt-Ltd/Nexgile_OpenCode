@@ -170,6 +170,8 @@ function timeoutError(): Error {
 function sameFields(item: WorkItemListItem, answer: Record<string, unknown>): Partial<WorkItemListItem> {
   const out: Record<string, unknown> = {}
   for (const k of new Set([...Object.keys(item), 'version', 'updatedAt'])) if (k in answer) out[k] = answer[k]
+  // PAS-2: work that goes on again is no longer from the past, and the answer then says nothing of it
+  if (item.fromPast && !('fromPast' in answer)) out.fromPast = undefined
   return out as Partial<WorkItemListItem>
 }
 

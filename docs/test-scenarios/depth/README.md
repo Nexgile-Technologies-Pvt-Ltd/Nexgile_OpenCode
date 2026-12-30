@@ -73,6 +73,13 @@ as found when more than half of its commits are in one phase that stands for no 
 `bun run specs:depth long-history <folder>` makes a repository of 20,000 merged pull requests over twelve years, with reverts, releases and
 versions raised by a robot, in about ten seconds: to measure how long a history takes and what it costs. `--merges=1000` makes a shorter one.
 
+Without a model, made-up phases and items are there in a second, for the [page](../../specs/work-items.md#the-page) and the board (from `apps/platform-api`; the project
+has a connected repository):
+
+```sh
+bun --env-file=../../infra/.env.local scripts/seed-past-work.ts --org acme-dev --project SHF --items 1000
+```
+
 **Never give the answer sheet or this page to an agent that writes a specification.** It then finds everything.
 
 ## Let a model write the products
