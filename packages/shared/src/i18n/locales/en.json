@@ -36894,6 +36894,8 @@
   "specs.search.beside.title": "Beside it: {{title}}",
   "specs.search.box.count_one": "{{count}} result",
   "specs.search.box.count_other": "{{count}} results",
+  "specs.search.box.everything": "Search everything",
+  "specs.search.box.everythingPlaceholder": "Search everything ({{keys}})",
   "specs.search.box.label": "Search Specs",
   "specs.search.box.none": "No results",
   "specs.search.box.placeholder": "Search Specs ({{keys}})",
