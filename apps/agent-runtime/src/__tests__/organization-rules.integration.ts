@@ -141,7 +141,7 @@ describe('on the page', () => {
     expect((await call(program, viewer, 'GET', RULES)).body).toMatchObject({ version: null, mayDecide: false })
     expect(program.runtime.organizationRules.held).toBeNull()
     await program.stop()
-    const without = await start(t.settings((text) => text.replaceAll('organization_rules, ', '')))
+    const without = await start(t.settings((text) => text.replaceAll('organization_rules, ', ''), ['organization_rules']))
     expect((await call(without, await everywhere(without), 'GET', RULES)).status).toBe(404)
   })
 

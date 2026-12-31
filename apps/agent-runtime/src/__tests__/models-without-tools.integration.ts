@@ -131,7 +131,7 @@ describe('a model whose test called no tool', () => {
     // whoever wants it all the same gets past this one alone: its tests ran with another model
     expect(await activate({ isConfirmed: true })).toMatchObject({ status: 409, body: { error: { reason: 'tests_not_passed' } } })
     // an area without the part goes on as before
-    const plain = await t.start({ parts: () => [] }, t.settings((text) => text.replace('features: [models, settings]', 'features: [settings]').replace('main: { connection: house, model: made-up,', 'main: { connection: as-before, model: command-a-vision-07-2025,')))
+    const plain = await t.start({ parts: () => [] }, t.settings((text) => text.replace('features: [models, settings]', 'features: [settings]').replace('main: { connection: house, model: made-up,', 'main: { connection: as-before, model: command-a-vision-07-2025,'), ['models']))
     const again = await installedRelease(plain, { files: bookingFiles({ readers: 1 }) })
     expect(plain.runtime.areaSettings.of('finance', 'models').main!.model).toBe('command-a-vision-07-2025')
     expect((await call(plain, ola, 'POST', `/api/v1/areas/finance/releases/${again}/activate`, { reason: 'The new one' })).body.error.reason).toBe('tests_not_passed')

@@ -485,7 +485,7 @@ describe('for administrators', () => {
 })
 
 test('where the part is off nothing is noted, the pages of events are what they were, and a start cannot name an address', async () => {
-  const off = await w.t.start({ fetch: undefined, parts: () => [] }, w.t.settings((text) => text.replaceAll('features: [programs]', 'features: []')))
+  const off = await w.t.start({ fetch: undefined, parts: () => [] }, w.t.settings((text) => text.replaceAll('features: [programs]', 'features: []'), ['programs']))
   const { run } = await start()
   await until('it is over', async () => (await call(works, shop, 'GET', `/api/v1/areas/finance/runs/${run}`)).body.state === 'done')
   // with the words of a browser that wants a stream: it was never told one, and gets the page
