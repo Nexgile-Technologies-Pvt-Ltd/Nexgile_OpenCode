@@ -44,6 +44,7 @@ import { webEditorHandlers } from './modules/web-editor/index.ts'
 import { orgPreviewHandlers, previewHandlers, runnerPreviewHandlers } from './modules/previews/index.ts'
 import { allWorkHandlers } from './cowork/all-work/handlers.ts'
 import { chatMoveHandlers } from './modules/chat-moves/index.ts'
+import { publicationHandlers } from './modules/publications/index.ts'
 import { fileTransferHandlers } from './modules/file-transfers/handlers.ts'
 import { sourceSignInHandlers } from './modules/source-sign-ins/handlers.ts'
 import { ssoAuthHandlers } from './modules/sso/auth-handlers.ts'
@@ -294,6 +295,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...previewHandlers(deps),
     ...webEditorHandlers(deps),
     ...chatMoveHandlers(deps),
+    ...publicationHandlers(deps),
     ...allWorkHandlers(deps),
     ...orgPreviewHandlers(deps),
     ...runnerPreviewHandlers(deps),

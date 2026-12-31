@@ -269,6 +269,9 @@ import {
   PREVIEW_MAX_DAYS,
   ALL_WORK_LIMITS,
   CHAT_MOVE_LIMITS,
+  PUBLICATION_DAYS,
+  PUBLICATION_LIMITS,
+  PUBLICATION_MAX_DAYS,
   PREVIEW_PEOPLE_MAX,
   PREVIEWS_PER_WORKSPACE,
   APPROVAL_FILES_MAX,
@@ -384,6 +387,7 @@ import { IDLE_MS, MOST_EDITORS } from '../../apps/cloud-runner/src/web-editor/ed
 import { WEB_EDITOR_FILE_CHARS, WEB_EDITOR_KEPT_CHARS, WEB_EDITOR_KEPT_EXTENSIONS, WEB_EDITOR_KEPT_FILES } from '../../packages/platform-client/src/internal/web-editor-calls.ts'
 import { COMMENTS } from '../../apps/platform-api/src/modules/previews/comments.ts'
 import { UNLOCKS_OF_ONE } from '../../apps/platform-api/src/modules/previews/limits.ts'
+import { WRITES_OF_A_PAGE } from '../../apps/platform-api/src/modules/publications/limits.ts'
 import { PREVIEW_COMMENT_CHARS, PREVIEW_PICTURE_BYTES } from '../../packages/platform-client/src/internal/preview-calls.ts'
 import { CAPACITY_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/modules/runners/capacity.ts'
 import { RESOURCE_CLASSES } from '../../apps/platform-api/src/modules/runners/provider.ts'
@@ -562,6 +566,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['allWork.*', 'CLI-8'],
   ['runner.allWork', 'CLI-8'],
   ['runner.chatMoves.*', 'CLI-5'],
+  ['publications.*', 'SHW-3'],
   ['previews.create', 'SHW-1'],
   ['previews.end', 'SHW-1'],
   ['previews.list', 'SHW-1'],
@@ -1502,6 +1507,26 @@ function webEditorArea(): LimitArea {
       row('How long one runs without a window', 'editor', duration(IDLE_MS / 1000), 'it ends, and starts again with the files that were open'),
       row('One settings file, and all that is kept of a person', 'person and organisation', `${bytes(WEB_EDITOR_FILE_CHARS)} and ${bytes(WEB_EDITOR_KEPT_CHARS)}`, 'the panel says that they stay in this workspace'),
       row('Settings files, and extensions, that are kept', 'person and organisation', `${num(WEB_EDITOR_KEPT_FILES)} and ${num(WEB_EDITOR_KEPT_EXTENSIONS)}`, 'what is above it stays in this workspace'),
+    ],
+  }
+}
+
+/** SHW-3: creations with an address. */
+function publicationsArea(): LimitArea {
+  const row = (what: string, key: string, limit: string, over: string, window = '—'): Limit => ({ what, key, limit, window, over, owner: 'SHW-3' })
+  return {
+    title: 'Published creations',
+    intro: 'A creation at an address, shown from a copy that the platform keeps ([published-creations.md](published-creations.md)). Counted together over all copies of platform-api.',
+    limits: [
+      row('Pages that are out', 'organisation', num(PUBLICATION_LIMITS.perOrganisation), '422 `limit_reached` (`details.reason`: `too_many_pages`)'),
+      row('The page of one version', 'version', bytes(PUBLICATION_LIMITS.pageBytes), '409 `too_large`'),
+      row('Versions that are kept', 'page', num(PUBLICATION_LIMITS.versions), 'the oldest one is deleted'),
+      row('How long a page is out', 'page', `${num(PUBLICATION_DAYS)} days, ${num(PUBLICATION_MAX_DAYS)} at most`, 'it ends (`expired`), and its files are deleted; an administrator sets the days, and a person prolongs it'),
+      row('People whom a page names', 'page', num(PUBLICATION_LIMITS.people), '400 `validation_failed`'),
+      row('What is kept with a page', 'page', `${num(PUBLICATION_LIMITS.rows)} rows, ${num(PUBLICATION_LIMITS.collections)} collections and ${bytes(PUBLICATION_LIMITS.rowsBytes)}`, '422 `limit_reached` (`details.reason`: `too_large`)'),
+      row('One row, and rows in one request', 'request', `${bytes(PUBLICATION_LIMITS.rowBytes)} and ${num(PUBLICATION_LIMITS.writes)}`, '422 `limit_reached`, 400 `validation_failed`'),
+      row('Requests that write, from everybody', 'page', num(WRITES_OF_A_PAGE.limit), '429 `rate_limited` (`details.reason`: `busy_page`)', duration(WRITES_OF_A_PAGE.windowSeconds)),
+      row('Questions to a model', 'page', num(PUBLICATION_LIMITS.asksPerDay), '429 `rate_limited` (`details.reason`: `asks_of_a_day`)', duration(86_400)),
     ],
   }
 }
@@ -3431,6 +3456,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     gatewayArea(config),
     previewsArea(),
     webEditorArea(),
+    publicationsArea(),
     chatMovesArea(),
     allWorkArea(),
     storageArea(config),

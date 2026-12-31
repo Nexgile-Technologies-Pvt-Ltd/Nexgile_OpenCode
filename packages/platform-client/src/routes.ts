@@ -21,6 +21,7 @@ import { AUTH_ROUTES } from './schemas/auth.ts'
 import { BILLING_ROUTES } from './schemas/billing.ts'
 import { FILE_TRANSFER_ROUTES } from './schemas/file-transfers.ts'
 import { PREVIEW_ROUTES } from './schemas/previews.ts'
+import { PUBLICATION_ROUTES } from './schemas/publications.ts'
 import { WEB_EDITOR_ROUTES } from './schemas/web-editor.ts'
 import { ALL_WORK_ROUTES } from './schemas/all-work.ts'
 import { CHAT_MOVE_ROUTES } from './schemas/chat-moves.ts'
@@ -320,6 +321,7 @@ export const ROUTES = {
   ...OBJECT_ROUTES,
   ...FILE_TRANSFER_ROUTES,
   ...PREVIEW_ROUTES,
+  ...PUBLICATION_ROUTES,
   ...WEB_EDITOR_ROUTES,
   ...ALL_WORK_ROUTES,
   ...CHAT_MOVE_ROUTES,

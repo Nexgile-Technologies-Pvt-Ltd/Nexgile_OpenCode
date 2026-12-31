@@ -905,6 +905,10 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'chatMoves:give': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'CLI-6: makes the file with which a chat goes to a person\'s computer and stores it, from platform-api\'s chat-moves service (runner only).' },
   'chatMoves:gone': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'CLI-6: writes into the chat that it is on a person\'s computer now, from platform-api\'s chat-moves service (runner only).' },
 
+  // publications (2): The page of a creation that a person publishes (SHW-3), for platform-api only.
+  'publications:make': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-3: draws the page of a creation that a person wants to publish and looks for keys and personal data in it, for platform-api\'s publications service (runner only).' },
+  'publications:piece': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-3: a piece of a page that was drawn, which the platform then keeps, for platform-api\'s publications service (runner only).' },
+
   // workbench (11): The editor and explorer, confined like file:*.
   'workbench:readTextFile': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
   'workbench:writeTextFile': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.files.change'], kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },

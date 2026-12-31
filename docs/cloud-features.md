@@ -17,11 +17,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1057 channels.
+1059 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 826 | 0 |
+| Served by runner | 828 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 166 | |
@@ -1447,6 +1447,17 @@ Works in the cloud:
 | `webEditor:open` | Served by runner | platform services only | SHW-6: starts the editor in the browser of one person, or opens a file in the one that runs, from platform-api's web-editor service (runner token). |
 | `webEditor:state` | Served by runner | platform services only | SHW-6: how the editor of one person is: its start, its memory, its extensions, from platform-api's web-editor service (runner token). |
 | `webEditor:close` | Served by runner | platform services only | SHW-6: ends the editor of one person, from platform-api's web-editor service (runner token). |
+
+### publications
+
+2 channels: 2 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `publications:make` | Served by runner | platform services only | SHW-3: draws the page of a creation that a person wants to publish and looks for keys and personal data in it, for platform-api's publications service (runner only). |
+| `publications:piece` | Served by runner | platform services only | SHW-3: a piece of a page that was drawn, which the platform then keeps, for platform-api's publications service (runner only). |
 
 ### chatMoves
 

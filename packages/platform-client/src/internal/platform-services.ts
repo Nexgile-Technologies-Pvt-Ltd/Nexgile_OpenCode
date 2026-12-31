@@ -149,6 +149,11 @@ export const PLATFORM_SERVICES = {
    */
   'chat-moves': { channels: ['chatMoves:prepare', 'chatMoves:take', 'chatMoves:drop', 'chatMoves:look', 'chatMoves:give', 'chatMoves:gone'], pushes: [] },
   /**
+   * Creations with an address (SHW-3): platform-api has the page of a creation made for the person who publishes it, and reads it piece by
+   * piece. It changes nothing in the workspace, and nothing there can publish by itself.
+   */
+  publications: { channels: ['publications:make', 'publications:piece'], pushes: [] },
+  /**
    * The list of all work (CLI-8): a person's answer to what a chat or a thread asks, given in the list. The runner takes it only for what the
    * chat still asks, and only for what the list shows whole: a question in words, a command, a call of a connected program.
    */

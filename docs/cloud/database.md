@@ -2635,6 +2635,10 @@ The base tables:
   `studio_project_ways`: which way a project goes, and `studio_step_values`: the places of its files whose value belongs to the step, without the value. The functions `studio_way_of()` and
   `studio_step_of()` say which way a project goes and which step a branch is there, for the queries that ask what holds for a branch. `studio_releases.places` says which areas get a release;
   empty means every one, as before. Expand only: new tables and functions, and a column that may be empty.
+- `0750_publications.sql` (SHW-3, [published creations](published-creations.md)) adds six tables on the tenant convention with `guest_limit`: `publications`, a creation with an address, found by the
+  SHA-256 of the name in it and kept when its workspace is deleted; `publication_versions`, the copies that are kept, each an object of the class `published_page`; `publication_people`, whom it names;
+  `publication_visitors`, who opened it; `publication_rows`, what is kept with it, where `is_visitors` marks what the next version leaves alone; and `publication_rules`, how far people may publish. Expand
+  only: new tables.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

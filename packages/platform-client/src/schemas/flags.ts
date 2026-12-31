@@ -79,6 +79,8 @@ export const FLAG_KEYS = [
   // SHW-7: suggestions while somebody types in the code editor
   'cloud.code_completion',
   'cloud.handoff',
+  // SHW-3: a creation with an address that others open without a workspace
+  'cloud.published_creations',
   'cloud.private_network',
   // PRQ-4: the open pull requests, and a page that shows and explains one
   'cloud.pull_request_page',

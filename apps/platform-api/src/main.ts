@@ -389,6 +389,7 @@ import { registerStudioRuntimeJobs } from './studio/runtimes/jobs.ts'
 import { registerBuiltinSeedHook, registerSeedBuiltinJob } from './skills-library/seed.ts'
 import { startKnowledgeChunksGauge } from './knowledge/metrics.ts'
 import { registerChatMoveJobs } from './modules/chat-moves/index.ts'
+import { registerPublicationJobs, registerPublishedPagesExportPart } from './modules/publications/index.ts'
 import { registerFileTransferJobs } from './modules/file-transfers/jobs.ts'
 import { previewsDoor, previewSocketRoute, registerPreviewJobs } from './modules/previews/index.ts'
 import { registerSourceSignInJobs } from './modules/source-sign-ins/jobs.ts'
@@ -1254,6 +1255,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerChatMoveJobs(registry, () => deps)
     // SHW-1: preview addresses whose time is over
     registerPreviewJobs(registry, () => deps)
+    registerPublicationJobs(registry, () => deps)
     // SAG-02: uploaded knowledge files are converted (in a child process or the extract service), checked and indexed
     const knowledgeExtractor = extractorFor(config.knowledge, { onResult: (result) => metrics.knowledgeExtractRequests.inc({ result }) })
     const knowledgeRefuses = async (orgId: string, contentType: string) => (await deps.objects.classes.knowledge?.refuses?.(orgId, contentType)) ?? false
@@ -1570,6 +1572,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerAddressListsExportPart()
     registerMessageRulesExportPart()
     registerEditorSettingsExportPart(deps.keys)
+    // SHW-3: the creations that a person published, and what they wrote into published pages
+    registerPublishedPagesExportPart()
     // MCH-1: the machines of threads that a person started or asked to keep
     registerThreadMachinesExportPart()
     registerOwnUseExportPart()

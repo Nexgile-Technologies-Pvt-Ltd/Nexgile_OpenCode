@@ -77,7 +77,7 @@ import {
   PERSON_SOURCE_MODES,
   CHAT_MOVE_FAILURES,
   PREVIEW_AUDIENCES,
-  PREVIEW_REACHES,
+  PREVIEW_REACHES, PUBLICATION_AUDIENCES, PUBLICATION_REACHES,
   PREVIEW_END_REASONS,
   PROJECT_COPY_PARTS,
   CLOUD_RUN_MODES,
@@ -1769,6 +1769,40 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ workspace_id: Uuid }),
     description: 'A person stopped to bring a chat to their computer, and what was stored of it was deleted (CLI-6).',
     sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'publication.published': {
+    targetType: 'publication',
+    details: z.strictObject({
+      workspace_id: Uuid, version: Count, first: z.boolean(), audience: z.enum(PUBLICATION_AUDIENCES), people: Count, visitors_write: z.boolean(), asks_model: z.boolean(), personal_data: z.boolean(), size_bytes: Count, expires_at: z.iso.datetime(),
+    }),
+    description: 'A person published a version of a creation: its page opens at an address without the workspace (SHW-3), for named people (people), the organisation (org) or everybody with the link (link). personal_data: something in it looked like personal data, and the person said that they had looked at it. What the page is called, its address and its words are not written down.',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', version: 3, first: false, audience: 'org', people: 0, visitors_write: false, asks_model: false, personal_data: false, size_bytes: 48_213, expires_at: '2027-04-07T10:00:00.000Z' },
+  },
+  'publication.changed': {
+    targetType: 'publication',
+    details: z.strictObject({
+      workspace_id: Uuid.nullable(), version: Count, audience: z.enum(PUBLICATION_AUDIENCES), people: Count, visitors_write: z.boolean(), asks_model: z.boolean(), expires_at: z.iso.datetime(), new_address: z.boolean().optional(),
+    }),
+    description: 'A person changed whom a published page is for, for how long it is out, what its visitors may do, which of its versions is out, or its address. The details say how it is from now on (SHW-3).',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', version: 2, audience: 'link', people: 0, visitors_write: true, asks_model: false, expires_at: '2027-04-07T10:00:00.000Z' },
+  },
+  'publication.ended': {
+    targetType: 'publication',
+    details: z.strictObject({ workspace_id: Uuid.nullable(), reason: z.enum(['person', 'expired']), versions: Count }),
+    description: 'A published page opens nothing any more, because a person unpublished it or its time was over. The copies of its versions and what its visitors wrote were deleted (SHW-3).',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', reason: 'person', versions: 3 },
+  },
+  'publication.rows_written': {
+    targetType: 'publication',
+    details: z.strictObject({ writes: Count, without_account: z.boolean() }),
+    description: 'A visitor changed what is kept with a published page, such as a note. The details say how much, and whether they came without an account; what they wrote is with the page alone (SHW-3).',
+    sample: { writes: 1, without_account: false },
+  },
+  'publication.rules_changed': {
+    targetType: 'organization',
+    details: z.strictObject({ reach: z.enum(PUBLICATION_REACHES), days: Count, asks_model: z.boolean(), held_back: Count }),
+    description: 'An administrator changed how far people may publish their creations, for how many days, and whether a page may ask a model. held_back: pages that were for more people and open to fewer from now on (SHW-3).',
+    sample: { reach: 'org', days: 90, asks_model: false, held_back: 2 },
   },
   'preview.created': {
     targetType: 'preview',

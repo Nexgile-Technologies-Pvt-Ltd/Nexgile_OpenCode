@@ -1005,6 +1005,24 @@
   "previews": {
     "optional": true
   },
+  "publication_people": {
+    "optional": true
+  },
+  "publication_rows": {
+    "optional": true
+  },
+  "publication_rules": {
+    "optional": true
+  },
+  "publication_versions": {
+    "optional": true
+  },
+  "publication_visitors": {
+    "optional": true
+  },
+  "publications": {
+    "optional": true
+  },
   "product_merge_features": {
     "optional": true
   },

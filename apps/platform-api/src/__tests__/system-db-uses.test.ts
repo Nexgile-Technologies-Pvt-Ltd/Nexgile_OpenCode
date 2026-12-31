@@ -87,6 +87,8 @@ describe('SYSTEM_DB_USES.md', () => {
       'previews.sweep',
       'privacy.deletion',
       'privacy.retention',
+      'publications.door',
+      'publications.sweep',
       'push.devices',
       'push.keys',
       'relay',

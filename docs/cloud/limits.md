@@ -491,6 +491,24 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `publicCode.removeService` (DELETE /api/v1/orgs/:orgId/public-code/service) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-7 |
 | `publicCode.service` (PUT /api/v1/orgs/:orgId/public-code/service) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-7 |
 | `publicCode.settings` (PUT /api/v1/orgs/:orgId/public-code/settings) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-7 |
+| `publications.ask` (POST /api/v1/me/publications/ask) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-3 |
+| `publications.end` (DELETE /api/v1/orgs/:orgId/publications/:publicationId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-3 |
+| `publications.get` (GET /api/v1/orgs/:orgId/publications/:publicationId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-3 |
+| `publications.linkOpen` (POST /api/v1/publications/open) | IP address | 1,200 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-3 |
+| `publications.linkPage` (POST /api/v1/publications/page) | IP address | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-3 |
+| `publications.linkRows` (POST /api/v1/publications/rows) | IP address | 1,200 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-3 |
+| `publications.linkWrite` (POST /api/v1/publications/write) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-3 |
+| `publications.list` (GET /api/v1/orgs/:orgId/publications) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-3 |
+| `publications.look` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/publications/look) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-3 |
+| `publications.ofCreation` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/publications) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-3 |
+| `publications.open` (POST /api/v1/me/publications/open) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-3 |
+| `publications.page` (POST /api/v1/me/publications/page) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-3 |
+| `publications.publish` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/publications) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-3 |
+| `publications.rows` (POST /api/v1/me/publications/rows) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-3 |
+| `publications.rules` (GET /api/v1/orgs/:orgId/publication-rules) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-3 |
+| `publications.saveRules` (PUT /api/v1/orgs/:orgId/publication-rules) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-3 |
+| `publications.update` (PATCH /api/v1/orgs/:orgId/publications/:publicationId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-3 |
+| `publications.write` (POST /api/v1/me/publications/write) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-3 |
 | `pullRequestReview.ask` (POST /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/questions) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-5 |
 | `pullRequestReview.deleteDraft` (DELETE /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/review/drafts/:draftId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-5 |
 | `pullRequestReview.get` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/review) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-5 |
@@ -2943,6 +2961,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `oauth.revoke` | request | 8 KiB | — | 413 `payload_too_large` | HND-06 |
 | A request body of `oauth.token` | request | 8 KiB | — | 413 `payload_too_large` | HND-06 |
 | A request body of `objects.part` | request | 8 MiB | — | 413 `payload_too_large` | PLT-17 |
+| A request body of `publications.linkWrite` | request | 1,344 KiB | — | 413 `payload_too_large` | SHW-3 |
+| A request body of `publications.write` | request | 1,344 KiB | — | 413 `payload_too_large` | SHW-3 |
 | A request body of `push.arrived` | request | 1 KiB | — | 413 `payload_too_large` | EVR-1 |
 | A request body of `relay.answer` | request | 16 MiB | — | 413 `payload_too_large` | SRC-10 |
 | A request body of `relay.end` | request | 4 KiB | — | 413 `payload_too_large` | RPO-9 |
@@ -3290,6 +3310,22 @@ An editor of its own for each person in a workspace ([web-editor.md](web-editor.
 | One settings file, and all that is kept of a person | person and organisation | 256 KiB and 512 KiB | — | the panel says that they stay in this workspace | SHW-6 |
 | Settings files, and extensions, that are kept | person and organisation | 60 and 200 | — | what is above it stays in this workspace | SHW-6 |
 
+## Published creations
+
+A creation at an address, shown from a copy that the platform keeps ([published-creations.md](published-creations.md)). Counted together over all copies of platform-api.
+
+| What | Per | Limit | Window | Over it | Owner |
+|---|---|---|---|---|---|
+| Pages that are out | organisation | 5,000 | — | 422 `limit_reached` (`details.reason`: `too_many_pages`) | SHW-3 |
+| The page of one version | version | 20 MiB | — | 409 `too_large` | SHW-3 |
+| Versions that are kept | page | 20 | — | the oldest one is deleted | SHW-3 |
+| How long a page is out | page | 90 days, 365 at most | — | it ends (`expired`), and its files are deleted; an administrator sets the days, and a person prolongs it | SHW-3 |
+| People whom a page names | page | 50 | — | 400 `validation_failed` | SHW-3 |
+| What is kept with a page | page | 5,000 rows, 64 collections and 4 MiB | — | 422 `limit_reached` (`details.reason`: `too_large`) | SHW-3 |
+| One row, and rows in one request | request | 64 KiB and 20 | — | 422 `limit_reached`, 400 `validation_failed` | SHW-3 |
+| Requests that write, from everybody | page | 300 | 1 min | 429 `rate_limited` (`details.reason`: `busy_page`) | SHW-3 |
+| Questions to a model | page | 200 | 1 day | 429 `rate_limited` (`details.reason`: `asks_of_a_day`) | SHW-3 |
+
 ## Chats that move
 
 A chat that a person sends from their computer into a workspace ([move-a-chat.md](move-a-chat.md)). Counted together over all copies of platform-api.
@@ -3340,6 +3376,7 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `code_import_upload` | object | 128 MiB, kept 1 day | — | 413 `payload_too_large` | DBR-1.2 |
 | One object of class `code_upload` | object | 2 GiB, kept 1 day | — | 413 `payload_too_large` | RPO-17 |
 | One object of class `chat_move` | object | 500 MiB, kept 1 day | — | 413 `payload_too_large` | CLI-5 |
+| One object of class `published_page` | object | 20 MiB, kept until deleted | — | 413 `payload_too_large` | SHW-3 |
 | One object of class `code_import_pack` | object | 116 MiB, kept until deleted | — | 413 `payload_too_large` | RPO-17 |
 | One object of class `figma_picture` | object | 20 MiB, kept until deleted | — | 413 `payload_too_large` | DSI-5 |
 | One object of class `relay_file` | object | 480 MiB, kept 1 day | — | 413 `payload_too_large` | SRC-10 |

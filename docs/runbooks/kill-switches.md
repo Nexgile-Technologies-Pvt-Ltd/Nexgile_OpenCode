@@ -3618,6 +3618,22 @@ Off by default until the owner turns it on (`set cloud.previews --enabled true`,
 - **Less than all of it**: an administrator ends one address, those of one person or all under **Settings, Previews**, and says there with whom people may share
   (`owners` and `editors` at `nobody` keeps new ones from being made and ends the open ones).
 
+### cloud.published_creations
+
+Off by default until the owner turns it on (`set cloud.published_creations --enabled true`, or `--allow-org <slug>` for some organisations). It is the switch of
+[creations with an address](../cloud/published-creations.md).
+
+- **When**: a published page shows something to somebody who must not see it or harms its visitors, what visitors write fills the database
+  (`select pg_size_pretty(pg_total_relation_size('publication_rows'))`), or the pages make platform-api or the object storage slow.
+- **Command and back on**: `set cloud.published_creations --enabled false`, or `set cloud.published_creations --deny-org <slug>` for one organisation, then
+  `set cloud.published_creations --enabled true`. It counts at the next flag read (10 seconds) on platform-api, and on the runners at their next heartbeat.
+- **What people see**: every address answers like one that never was, also in a page that is open, within ten seconds. **Publish** is not offered on a creation, and
+  **Published pages** is in no menu.
+- **What keeps working**: the creations in their workspaces, with their exports. Nothing is deleted: pages, versions and notes are there again when it is back on, unless
+  their time is over. `publications.end` works whatever the switch says, so a page can be taken away for good.
+- **Less than all of it**: an administrator ends one page under **Published pages**, and says under **Settings, Published pages** how far people may publish. A narrower rule
+  holds back the pages that go further at once (`nobody` closes all of them for visitors).
+
 ### cloud.web_editor
 
 Off by default until the owner turns it on (`set cloud.web_editor --enabled true`, or `--allow-org <slug>` for some organisations). It also needs

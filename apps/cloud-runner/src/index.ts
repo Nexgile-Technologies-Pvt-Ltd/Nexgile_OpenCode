@@ -588,6 +588,7 @@ const [
   { createDatabases },
   { EnvironmentBuilds },
   { MovedFolders, RunnerChatMoves },
+  { RunnerPublications },
   { WorkTeller },
   { followWork, workOfProcess },
   { generateSessionId },
@@ -654,6 +655,7 @@ const [
   import('./databases.ts'),
   import('./environment/channels.ts'),
   import('./chat-moves.ts'),
+  import('./publications.ts'),
   import('./all-work.ts'),
   import('@nexgile/server-core/all-work/of-process'),
   import('@nexgile/shared/sessions'),
@@ -769,6 +771,15 @@ const chatMoves = platformApi && session && !building && !cfg.copyOf
     diskFull: () => disk.state().full,
     used: () => activity.touch('person_active'),
     backoffMs: 1000 * cfg.timeScale,
+  })
+  : null
+// SHW-3: pages of creations that people publish. They are made in the workspace, never on the machine of a thread
+const publications = platformApi && session && !building && !cfg.copyOf
+  ? new RunnerPublications({
+    configDir: cfg.configDir,
+    workspace: () => (engineWorkspaceId ? getWorkspaceByNameOrId(engineWorkspaceId) ?? null : null),
+    diskFull: () => disk.state().full,
+    used: () => activity.touch('person_active'),
   })
   : null
 // CLI-8: the platform knows what the chats and threads of the workspace are now. The machine of a thread has none of its own
@@ -1898,6 +1909,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     previews,
     webEditors,
     chatMoves,
+    publications,
     workTeller,
     webReader,
     volumeHold,
@@ -2022,6 +2034,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       .catch(error => logEvent('usage.marks', { result: 'open_not_settled', reason: error instanceof Error ? error.message.slice(0, 120) : 'unknown', effect: 'they wait for the next start' }, 'error'))
     chats = sessionManager
     // CLI-5: what a move left that the runner before this one did not end
+    void publications?.tidy().catch(() => {})
     void chatMoves?.tidy().catch(error => logEvent('runner.chat_moves_tidied', { result: 'error', reason: error instanceof Error ? error.name : 'unknown' }, 'error'))
     watchIdleAgents(sessionManager)
     if (workTeller) {

@@ -686,6 +686,18 @@ export const FLAGS = [
     enforcedIn: 'modules/chat-moves/service.ts (the job chat_moves.take), out.ts (the file that a runner stores), and cowork/all-work/service.ts (what a runner tells), and the runner, through the heartbeat (apps/cloud-runner/src/chat-moves.ts and all-work.ts)',
   },
   {
+    key: 'cloud.published_creations',
+    description:
+      'Creations with an address (SHW-3): whoever may change files in a workspace publishes a creation, for the people of the organisation, for named people, or for everybody with the link when an administrator allows it. It is shown from a copy that the platform keeps, so no workspace has to run; the next version goes to the same address, and visitors can keep notes with it. Off by default until the owner turns it on; off, no address opens and nothing is deleted.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: ['publications.look', 'publications.publish', 'publications.ofCreation', 'publications.list', 'publications.get', 'publications.update', 'publications.rules', 'publications.saveRules'] },
+    enforcedIn: 'modules/publications/visits.ts (every route of a visitor, by the organisation of the page), and the runner, through the heartbeat (apps/cloud-runner/src/publications.ts); publications.end works whatever this says',
+  },
+  {
     key: 'cloud.push',
     description:
       "Messages on a phone or a computer while the web app is closed, and the app put on a phone (EVR-1): a person allows them in a browser under Account, Notifications, chooses which kinds and when it is quiet, and answers a question with two short answers in the message itself. For a person it is on as soon as it is on for one of their organisations; only the messages of those are sent. Off: no page offers it, the browser takes its service worker away at the next visit, 403 feature_disabled for the settings of an organisation and for an answer, and nothing is sent, not even what waited.",

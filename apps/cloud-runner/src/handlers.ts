@@ -56,6 +56,7 @@ import type { WebEditors } from './web-editor/editors.ts'
 import { registerWebEditorHandlers } from './web-editor/handlers.ts'
 import { registerAllWorkHandlers } from './all-work-handlers.ts'
 import { registerChatMoveHandlers } from './chat-moves.ts'
+import { registerPublicationHandlers } from './publications.ts'
 import { registerSourceHandlers } from './sources/channels.ts'
 import { registerEnvironmentBuildHandlers, type EnvironmentBuilds } from './environment/channels.ts'
 import { SignInStarters } from './sources/oauth-start-guard.ts'
@@ -141,6 +142,8 @@ export interface RunnerHandlerOptions {
   webEditors?: Pick<WebEditors, 'open' | 'state' | 'close'> | null
   /** CLI-5: takes the chats that people move here; without it (no platform) every call says so. */
   chatMoves?: Parameters<typeof registerChatMoveHandlers>[1]
+  /** SHW-3: pages of creations that people publish. */
+  publications?: Parameters<typeof registerPublicationHandlers>[1]
   /** CLI-8: takes what people answer in the list of all work; without it (no platform) every call says so. */
   workTeller?: Parameters<typeof registerAllWorkHandlers>[1]
   /** WEB-16: the hosted callback (default `NEXGILE_SOURCE_OAUTH_CALLBACK_URL`); tests pass their own. */
@@ -230,6 +233,8 @@ export function registerRunnerHandlers(
   registerWebEditorHandlers(guarded, options.webEditors ?? null)
   // CLI-5, CLI-6: chatMoves:prepare, take, drop, look, give and gone (platform-api's chat-moves service only)
   registerChatMoveHandlers(guarded, options.chatMoves ?? null)
+  // SHW-3: publications:make and piece (platform-api's publications service only)
+  registerPublicationHandlers(guarded, options.publications ?? null)
   // CLI-8: allWork:answer (platform-api's all-work service only)
   registerAllWorkHandlers(guarded, options.workTeller ?? null)
   if (options.testHandlers) registerTestHandlers(guarded)

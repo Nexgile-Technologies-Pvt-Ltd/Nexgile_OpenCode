@@ -1049,6 +1049,16 @@ export const RPC_CHANNELS = {
     CLOSE: 'webEditor:close',
   },
   /**
+   * The page of a creation that a person publishes (SHW-3); answered only by a cloud runner and called only by platform-api's publications
+   * service. The arguments and answers are in platform-client/internal publications.ts.
+   */
+  publications: {
+    // (PublicationsMakeArgs) → PublicationsMakeResult: draws the page of the newest version and looks for keys and personal data in it
+    MAKE: 'publications:make',
+    // (PublicationsPieceArgs) → PublicationsPieceResult: a piece of what was made
+    PIECE: 'publications:piece',
+  },
+  /**
    * Chats that move here from a person's computer (CLI-5) and to it (CLI-6); answered only by a cloud runner and called only by platform-api's
    * chat-moves service. The arguments and answers are in platform-client/internal chat-moves.ts.
    */

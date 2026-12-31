@@ -642,6 +642,8 @@ const EXPECTED_CHANNELS: string[] = [
   'projects:unarchive',
   'projects:update',
   'projects:uploadAsset',
+  'publications:make',
+  'publications:piece',
   'releaseNotes:get',
   'releaseNotes:getLatestVersion',
   'resources:export',

@@ -73,6 +73,7 @@ export type RunnerLogEvent =
   | 'runner.file_transfer'
   | 'runner.chat_moved'
   | 'runner.chat_given'
+  | 'runner.publication_made'
   | 'runner.all_work'
   | 'runner.all_work_answered'
   | 'runner.chat_moves_tidied'
