@@ -138,7 +138,7 @@ export const MachineSpec = z.object({
 })
 export type MachineSpec = z.infer<typeof MachineSpec>
 
-const SnapshotReasonShape = z.enum(['scheduled', 'stop', 'manual', 'environment'])
+const SnapshotReasonShape = z.enum(['scheduled', 'stop', 'manual'])
 export const MachineSnapshot = z.object({ id: Ref, volumeRef: Ref, takenAt: z.iso.datetime(), region: z.string().max(40), reason: SnapshotReasonShape })
 
 /** One for each method of `RunnerProvider` and `VolumeSnapshots`. All of them may come twice and do their work once. */

@@ -212,17 +212,17 @@ export function runSnapshotContract(name: string, make: () => Promise<SnapshotHa
     )
 
     test(
-      'the disk of a build (MCH-3): its reason is kept, it outlives its volume, and the size of the new volume can be said',
+      'a snapshot of a volume that is gone: its reason is kept, and the size of the new volume can be said',
       async () => {
         const h = await ready()
         if (!h) return
         const { ref, workspace } = await volume(h)
         await h.writeFile(ref, 'workspace/built.txt', new TextEncoder().encode('built'))
-        const s = await snapshot(h, ref, workspace, 'environment')
-        expect(s.reason).toBe('environment')
+        const s = await snapshot(h, ref, workspace, 'manual')
+        expect(s.reason).toBe('manual')
         await h.deleteVolume(ref)
         volumes.delete(ref)
-        expect((await h.snapshots.listSnapshots(ref)).map((x) => [x.id, x.reason])).toEqual([[s.id, 'environment']])
+        expect((await h.snapshots.listSnapshots(ref)).map((x) => [x.id, x.reason])).toEqual([[s.id, 'manual']])
         const target = ids()
         for (const sizeGiB of [0, -1, 1.5, Number.NaN]) await rejectsWith(h.snapshots.restoreVolume(s, { workspaceId: target.workspaceId, sizeGiB }), 'invalid')
         const restored = await h.snapshots.restoreVolume(s, { workspaceId: target.workspaceId, sizeGiB: h.restoreSizeGiB ?? 20 })

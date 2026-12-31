@@ -6,6 +6,7 @@
  * - A registered page the role may not see (a direct URL): who can open it (`notAllowedKey`), never the page.
  * - A page another issue builds and has not registered yet (`PENDING_PAGES`, for example `usage` for WEB-18): WEB-01's
  *   placeholder naming that issue.
+ * - A page of a feature that is off by default (`flag`) while it is off: that it is turned off for now (`FlagGate`).
  * - Anything else: the not-found page.
  * - Whoever came from a page of a project has the way back to it above the page (`WayBack.tsx`).
  * - The page of a step of the setup that was handed to them (docs/cloud/setup.md): that page (`HandedStep.tsx`), for
@@ -16,14 +17,15 @@ import { useTranslation } from 'react-i18next'
 import { lazyCode } from '@nexgile/ui/lazy-part'
 import {
   Activity, BookOpen, Boxes, Cable, ChartColumn, ClipboardList, CreditCard, Database, FileLock2, GitBranch,
-  Globe, KeyRound, ListChecks, LockKeyhole, Mail, PackageOpen, Settings2, ShieldCheck, Sparkles, UserRoundPlus, Users, Zap, type LucideIcon,
+  Globe, KeyRound, ListChecks, LockKeyhole, Mail, Package, PackageOpen, Settings2, ShieldCheck, Sparkles, UserRoundPlus, Users, Zap, type LucideIcon,
 } from 'lucide-react'
 import { SettingsTableSkeleton } from './components/SettingsLoading'
 import NotFoundPage from '../shell/NotFoundPage'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import PlaceholderPage from '../shell/PlaceholderPage'
 import { nameProps } from '../shell/display'
-import { useFlag, useSetFlag } from '../shell/flags'
+import { FlagGate } from '../shell/FlagGate'
+import { useFlag, useSetFlag, useSetFlags } from '../shell/flags'
 import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
 import { spaceName } from '../shell/spaces'
@@ -41,7 +43,7 @@ import { notAllowedKey, pageAllowed, PENDING_PAGES, settingsGroups, settingsPath
 const loaded = new Map<string, LazyExoticComponent<ComponentType>>()
 
 const pageIcons: Record<string, LucideIcon> = {
-  setup: ListChecks, general: Settings2, data: Database, members: Users, guests: UserRoundPlus, workspaces: Boxes,
+  setup: ListChecks, general: Settings2, data: Database, members: Users, guests: UserRoundPlus, workspaces: Boxes, environments: Package,
   git: GitBranch, secrets: LockKeyhole, ai: Sparkles, network: Globe,
   sso: ShieldCheck, 'api-tokens': KeyRound, usage: ChartColumn, billing: CreditCard,
   audit: ClipboardList, activity: Activity, knowledge: BookOpen, connections: Cable, 'unread-files': FileLock2, automations: Zap,
@@ -79,7 +81,8 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
   const usesAi = useFlag('cloud.ai', org.orgId)
   const hasStudio = useSetFlag('studio.enabled', org.orgId)
   const groupsOn = useGroupsOn(org.orgId)
-  const pages = useMemo(() => orgSettingsRegistry.allowedPages(org, org.personal).filter(page => (usesAi || !page.aboutAgents) && (hasStudio || !page.ofStudio) && (page.gap === undefined || groupsOn.has(page.gap))), [org, usesAi, hasStudio, groupsOn])
+  const isSetOn = useSetFlags(org.orgId)
+  const pages = useMemo(() => orgSettingsRegistry.allowedPages(org, org.personal).filter(page => (usesAi || !page.aboutAgents) && (hasStudio || !page.ofStudio) && (page.gap === undefined || groupsOn.has(page.gap)) && (page.flag === undefined || isSetOn(page.flag))), [org, usesAi, hasStudio, groupsOn, isSetOn])
   const groups = useMemo(() => settingsGroups(pages), [pages])
   const id = useId()
   const def = orgSettingsRegistry.page(pageId)
@@ -104,7 +107,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
     content = <UsesNoAiPage text={t('web.noAi.page')} />
   } else if (def && pageAllowed(def, org, org.personal)) {
     const Page = pageComponent(def)
-    content = <Page />
+    content = def.flag ? <FlagGate flag={def.flag} offByDefault><Page /></FlagGate> : <Page />
   } else if (def) {
     content = <NotAllowedPage def={def} />
   } else if (Object.hasOwn(PENDING_PAGES, pageId)) {

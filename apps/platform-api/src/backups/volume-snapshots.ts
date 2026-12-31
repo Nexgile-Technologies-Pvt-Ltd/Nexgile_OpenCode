@@ -14,7 +14,7 @@
  * - The copy: when BACKUP_REGION is set and the newest snapshot in the home region is newer than the newest copy, and
  *   that copy is 24 h old (or there is none), the newest snapshot is copied. A copy keeps its source's `takenAt`, so a
  *   volume that did not change gets no copy.
- * - Pruning counts per volume and reason, after this cycle's snapshot and copy; `manual` and `environment` snapshots are never pruned.
+ * - Pruning counts per volume and reason, after this cycle's snapshot and copy; `manual` snapshots are never pruned.
  * - Deleted and deleting workspaces get nothing (OPS-07's deletion removes their snapshots), nor do the machines of
  *   builds (MCH-3, whose one copy the build itself makes) and workspaces without a volume or in a passing state (starting, stopping, provisioning, pending, failed).
  * - Every provider call is tried up to 4 times (1 s, 2 s and 4 s apart) unless the error is final (`invalid`,
@@ -106,14 +106,14 @@ export function copyDue(snapshots: readonly SnapshotRef[], at: Date, backupRegio
   return Date.parse(newest.takenAt) > copiedAt && at.getTime() - copiedAt >= COPY_EVERY_MS ? newest : null
 }
 
-/** Snapshots past what is kept: stop beyond 3, scheduled beyond 4 (home region), copies beyond 7; never manual ones, nor those that new workspaces start from. */
+/** Snapshots past what is kept: stop beyond 3, scheduled beyond 4 (home region), copies beyond 7; never manual ones. */
 export function prunable(snapshots: readonly SnapshotRef[], backupRegion: string | null): SnapshotRef[] {
   const sorted = [...snapshots].sort(newestFirst)
   const home = sorted.filter((s) => isHome(s, backupRegion))
   return [
     ...home.filter((s) => s.reason === 'stop').slice(KEEP.stop),
     ...home.filter((s) => s.reason === 'scheduled').slice(KEEP.scheduled),
-    ...sorted.filter((s) => !isHome(s, backupRegion) && s.reason !== 'manual' && s.reason !== 'environment').slice(KEEP.copies),
+    ...sorted.filter((s) => !isHome(s, backupRegion) && s.reason !== 'manual').slice(KEEP.copies),
   ]
 }
 

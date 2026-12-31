@@ -82,6 +82,19 @@ secrets, also in archives and in the forms in which programs write them down. On
 
 A description that a pull request changes is not built before it is merged: only the default branch is.
 
+## The page
+
+Settings, **Environments** shows each environment: the state of its newest version, the version that new workspaces start from, its age, how long it
+took and how much of a disk it needs. Below the table stands the chosen one with one of its versions; the address of the page names it, so a link opens
+the same one.
+
+- **Add an environment** takes a repository of the Git connections, and a folder of it if it is large, or a text for several repositories. A mistake in
+  the text is told with its line before anything is saved. The size of the machine and the time zone of its nights can be changed later.
+- **What the build did** lists each step with its time. **Not understood** names the fields of the files that nobody knows, and "fields are not used"
+  opens to why each one is not.
+- **The log** follows a build as it runs, and shows all of it or one step. When a step fails, its log opens by itself.
+- **Versions** lists the builds, with what each one began for. **Stop** ends the one that runs, and changes nothing else.
+
 ## A new workspace
 
 A new workspace starts with the newest good build whose repositories are all among its own. With several that fit, the one that covers most of them counts,

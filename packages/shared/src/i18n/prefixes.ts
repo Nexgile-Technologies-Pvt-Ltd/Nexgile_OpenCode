@@ -551,6 +551,11 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'web.notifications.push.shows.*': 'apps/web/src/account/push/QuietCard.tsx',
   'web.notifications.push.devices.*': 'apps/web/src/account/push/DevicesCard.tsx',
   'web.notifications.push.install.*': 'apps/web/src/account/push/InstallCard.tsx',
+  // MCH-3: why a build of an environment failed, why a field of its files is not used, what the files give, and the state of the newest build.
+  'web.settings.environments.failure.*': 'apps/web/src/settings/pages/environments-model.ts',
+  'web.settings.environments.note.*': 'apps/web/src/settings/pages/environments-model.ts',
+  'web.settings.environments.gives.*': 'apps/web/src/settings/pages/EnvironmentBuild.tsx',
+  'web.settings.environments.state.*': 'apps/web/src/settings/pages/environments-model.ts',
   // The menus of the document's toolbar, by the group of their actions.
   'specs.editor.toolbar.*': 'apps/web/src/specs/editor/DocumentActions.tsx',
   // LIV-2: what the agent did for an answer, by what was read, searched, written or asked.
