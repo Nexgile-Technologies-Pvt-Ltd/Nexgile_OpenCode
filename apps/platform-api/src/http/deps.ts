@@ -123,6 +123,7 @@ import { createNotificationMetrics, type NotificationMetrics } from '../notifica
 import { Inbox } from '../notifications/inbox.ts'
 import { OBJECT_CLASSES } from '../modules/storage/classes.ts'
 import { olderFilesOff, withKnowledgeLimits } from '../knowledge/object-class.ts'
+import { IDENTITY_FLAG, useIdentitySwitch } from '../modules/cloud-sign-ins/switch.ts'
 import { MESSAGE_RULES_FLAG, useMessageRulesSwitch } from '../modules/message-rules/switch.ts'
 import { RULE_SETS_FLAG, useRuleSetsSwitch } from '../modules/rule-sets/switch.ts'
 import { useBudgets } from '../modules/usage/budget-gate.ts'
@@ -364,6 +365,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   useOutlineSwitch({ outlines: (orgId) => flags.isEnabled('specs.knowledge_outline', { orgId }), chapters: (orgId) => flags.isEnabled('specs.knowledge_chapters', { orgId }) })
   useOwnRolesSwitch((orgId) => flags.isEnabled(OWN_ROLES_FLAG, { orgId }))
   useRuleSetsSwitch((orgId) => flags.isEnabled(RULE_SETS_FLAG, { orgId }))
+  useIdentitySwitch((orgId) => flags.isEnabled(IDENTITY_FLAG, { orgId }))
   useMessageRulesSwitch((orgId) => flags.isEnabled(MESSAGE_RULES_FLAG, { orgId }))
   useAreasSwitch((orgId, userId) => flags.isEnabled('specs.areas', { orgId, userId }))
   usePassagesSwitch((orgId) => flags.isEnabled('specs.knowledge_passages', { orgId }))

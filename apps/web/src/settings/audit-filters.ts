@@ -71,6 +71,7 @@ export const AUDIT_ACTION_FAMILIES = [
   'data',
   'work_item',
   'role',
+  'cloud_sign_in',
   'rule_set',
   'message_rule',
   'message_rules',

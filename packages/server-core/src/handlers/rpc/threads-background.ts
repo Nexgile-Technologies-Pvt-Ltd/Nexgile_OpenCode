@@ -28,6 +28,7 @@ import { appClosedThreads } from '@nexgile/shared/threads/lifecycle'
 import { watchedPrTargets } from '@nexgile/shared/threads/pr-watch'
 import { onOwnMachine, projectThreadsPaths, readThreadsIndex, type ThreadsIndex } from '@nexgile/shared/threads'
 import { waitsForBudget } from '@nexgile/shared/threads/state'
+import { prBaseBranch } from '@nexgile/shared/threads/pull-requests'
 import type { RunModels } from '@nexgile/shared/threads/run-models'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import type { WorkItemThreadAsk } from '@nexgile/shared/threads/work-items'
@@ -251,6 +252,15 @@ export function threadAndChat(which: { sessionId: string } | { threadId: string 
   for (const project of threadsProjects()) {
     const thread = threadsIndexOf(project).threads.find(t => !t.movedToFolderAt && ('sessionId' in which ? t.sessionId === which.sessionId : t.id === which.threadId))
     if (thread?.sessionId) return { threadId: thread.id, sessionId: thread.sessionId }
+  }
+  return undefined
+}
+
+/** MCH-13: the thread whose chat this is, and the branch from which it began, by its name at the remote. Undefined for any other chat. */
+export function beginningOfChat(sessionId: string): { threadId: string; branch?: string } | undefined {
+  for (const project of threadsProjects()) {
+    const thread = threadsIndexOf(project).threads.find(t => t.sessionId === sessionId && !t.movedToFolderAt)
+    if (thread) return { threadId: thread.id, ...(thread.base ? { branch: prBaseBranch(thread.base) } : {}) }
   }
   return undefined
 }

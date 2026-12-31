@@ -23,6 +23,7 @@ const NOT_SEALED = new Set([
   ...['code_import_objects.data', 'repository_trees.data', 'cowork_thread_files.bytes', 'spec_document_snapshots.state', 'spec_document_updates.update', 'spec_document_versions.state'],
   ...['studio_mail_design_versions.file', 'studio_release_files.archive', 'studio_releases.statement', 'studio_test_reports.report'],
   ...['org_keys.wrapped', 'org_keys.iv', 'org_keys.tag', 'signing_keys.private_wrapped', 'signing_keys.iv', 'signing_keys.tag'],
+  ...['identity_keys.private_wrapped', 'identity_keys.iv', 'identity_keys.tag'],
   // push_devices.sealed is under a key made of the push key itself (notifications/push/keys.ts), and rotation.ts goes over push_keys
   ...['push_devices.endpoint_hash', 'push_devices.sealed', 'push_keys.private_wrapped', 'push_keys.iv', 'push_keys.tag', 'repository_wikis.files'],
   // rotation.ts goes over these two itself; the other columns of a test account's row go with its ciphertext

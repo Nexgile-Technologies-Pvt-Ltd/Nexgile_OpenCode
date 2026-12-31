@@ -148,7 +148,7 @@ import { chatRules, refusedAddress, setChatRules, withoutTakenAway } from './cha
 import { createProfileBashToolDefinition } from './profile-shell.ts';
 import { withHookCommandEnv } from './hook-env-bash.ts';
 import { hookEnvDir } from '../../shared/src/hooks/env-file.ts';
-import { answersWithFileText, createSecretMask, maskTexts, namedSecrets, SECRET_ENV_NAMES_ENV } from '../../shared/src/agent/secret-output.ts';
+import { answersWithFileText, maskTexts, SECRET_ENV_NAMES_ENV, sessionSecretMask } from '../../shared/src/agent/secret-output.ts';
 import type { TerminalProfile } from '../../shared/src/terminal/profiles.ts';
 import { SessionSandbox } from '../../shared/src/sandbox/session-sandbox.ts';
 import type { ProcessRules } from '../../shared/src/rule-sets/in-force.ts';
@@ -1091,7 +1091,7 @@ async function toolHookText(
 }
 
 /** Keeps the values of the workspace's and the project's secrets out of the tools' answers; null when there are none. */
-const secretMask = createSecretMask(namedSecrets(process.env));
+const secretMask = sessionSecretMask(process.env);
 delete process.env[SECRET_ENV_NAMES_ENV];
 
 function wrapToolsWithHooks(tools: ToolDefinition<any, any>[]): ToolDefinition<any, any>[] {

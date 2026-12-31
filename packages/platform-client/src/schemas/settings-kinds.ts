@@ -14,6 +14,7 @@ import { BUDGET_ASK_ROUTES } from './budget-asks.ts'
 import { CreateGroupBudgetBody } from './budget-groups.ts'
 import { CreateBudgetBody } from './budgets.ts'
 import { UpdateChatRoomBody } from './chat-programs.ts'
+import { CreateCloudSignInBody } from './cloud-sign-ins.ts'
 import { SetCodeFindingSettingsBody } from './code-findings.ts'
 import { CODE_SEARCHES, SetCodeSearchSettingsBody } from './code-searches.ts'
 import { Id, Timestamp } from './common.ts'
@@ -184,6 +185,7 @@ export const SETTINGS_KINDS = {
   'rule-places': { area: 'rules', page: 'rule-sets', may: madeOrGone, fixed: ['setId', 'place', 'placeId', 'workspaceId'], refs: { setId: 'rule-sets', placeId: 'place' } },
   'message-rules': { area: 'rules', page: 'message-rules', may: all, key: 'name', refs: { setId: 'rule-sets' } },
   'message-rules-for-all': { area: 'rules', page: 'message-rules', one: true, may: change, sets: ['exceptions'] },
+  'cloud-sign-ins': { area: 'secrets', page: 'cloud-sign-in', may: all, key: 'name', refs: { repositoryIds: 'repositories', ruleSetIds: 'rule-sets' }, sets: ['repositoryIds', 'ruleSetIds'] },
   'personal-data': { area: 'rules', page: 'knowledge', one: true, may: change },
   'secret-files': { area: 'rules', page: 'knowledge', one: true, may: change },
   recordings: { area: 'rules', page: 'knowledge', one: true, may: change },
@@ -397,6 +399,7 @@ export const SETTINGS_VALUES = {
   'rule-sets': CreateRuleSetBody,
   'message-rules': z.strictObject(CreateMessageRuleBody.shape),
   'message-rules-for-all': SetMessageRulesForAllBody.omit({ expectedVersion: true }),
+  'cloud-sign-ins': z.strictObject(CreateCloudSignInBody.shape),
   'rule-places': z.strictObject({ setId: Id, place: z.enum(RULE_PLACES), /** The id of the place; of a door, its name. */ placeId: z.string().min(1).max(100), workspaceId: Id.nullable().default(null) }),
   'personal-data': PersonalDataSettingsBody.shape.policy,
   'secret-files': RefuseSecretFilesSettings,

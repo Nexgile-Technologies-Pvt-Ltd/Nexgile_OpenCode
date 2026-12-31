@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import { setExtraCommandEnv } from '../extra-env.ts'
-import { answersWithFileText, createSecretMask, maskTexts, namedSecrets, sessionSecretMask, SECRET_ENV_NAMES_ENV } from '../secret-output.ts'
+import { SESSION_IDENTITY_ENV } from '../../sandbox/session-identity.ts'
+import { answersWithFileText, createSecretMask, maskCloudSignIns, maskTexts, namedSecrets, sessionSecretMask, SECRET_ENV_NAMES_ENV } from '../secret-output.ts'
 
 afterEach(() => setExtraCommandEnv(null))
 
@@ -63,6 +64,30 @@ describe('sessionSecretMask', () => {
     expect(sessionSecretMask(undefined)).toBeNull()
     expect(sessionSecretMask({ NEXGILE_WORKSPACE_PATH: '/somewhere/long' })).toBeNull()
     expect(namedSecrets({ [SECRET_ENV_NAMES_ENV]: '' })).toEqual({})
+  })
+})
+
+describe('the sign-ins to cloud accounts (MCH-13)', () => {
+  const token = (claims: object) => [{ alg: 'RS256', typ: 'JWT', kid: 'one' }, claims].map(part => Buffer.from(JSON.stringify(part)).toString('base64url')).join('.') + '.c2lnbmF0dXJl_-A'
+  const ours = { iss: 'https://id.nexgile.example', sub: 'org:acme-dev:repo:acme/shop-demo:branch:main', aud: 'sts.amazonaws.com', organization_id: '01a2cd56-8a55-75b1-9acc-c96109514b74', started_by: 'person' }
+
+  it('hides each token that a command prints, also one for work from outside, and leaves the tokens of others', () => {
+    const others = [token({ ...ours, sub: 'somebody' }), token({ sub: 'org:acme-dev', iss: 'another' }), 'eyJub3Q.eyJhLXRva2Vu.x', 'eyJ']
+    expect(maskCloudSignIns(`token=${token(ours)}\n"${token({ ...ours, sub: `outside:${ours.sub}`, started_by: 'outside' })}", ${others.join(' ')}`)).toBe(`token=[secret cloud sign-in]\n"[secret cloud sign-in]", ${others.join(' ')}`)
+  })
+
+  it('belongs to the mask of a session where there are such sign-ins, with and without a secret beside it', () => {
+    const before = process.env[SESSION_IDENTITY_ENV]
+    try {
+      process.env[SESSION_IDENTITY_ENV] = '/tmp/.nexgile-cloud'
+      expect(sessionSecretMask(undefined)!(token(ours))).toBe('[secret cloud sign-in]')
+      expect(sessionSecretMask({ PROJECT_KEY: 'project-key-22', [SECRET_ENV_NAMES_ENV]: 'PROJECT_KEY' })!(`project-key-22 ${token(ours)}`)).toBe('[secret PROJECT_KEY] [secret cloud sign-in]')
+      delete process.env[SESSION_IDENTITY_ENV]
+      expect(sessionSecretMask(undefined)).toBeNull()
+    } finally {
+      if (before === undefined) delete process.env[SESSION_IDENTITY_ENV]
+      else process.env[SESSION_IDENTITY_ENV] = before
+    }
   })
 })
 

@@ -703,6 +703,14 @@ again for a minute, and then Git makes no commit. Only checkouts of the workspac
 of the branches that a thread waited for, **Update from base**) gets the same settings from a folder without a person (`ownEnv`). `git.sign` lines have the
 result, the repository's id and the time, never the text.
 
+### The sign-in to the organisation's cloud accounts (MCH-13)
+
+While `cloud.identity_tokens` is on and a sign-in can count in the workspace (`cloudSignInsVersion` of the heartbeat), each chat and thread, and the shells of each,
+has a folder under `/tmp/.nexgile-cloud/` (`src/cloud-sign-in/`; `/run/nexgile` is too small for many chats): a token for each sign-in, which `POST identity-tokens` gives and which is renewed in its place at half of its
+time, `env.json` with the variables that the clouds' tools read, and `identity.sock` for `nexgile identity` (`infra/runner/bin/nexgile`). A command sees its own folder alone
+and cannot write into it. Language servers, scripts that run in every permission mode, the engines and the runner's own Git get none. The folder goes an hour after
+the last command of its work. The guide is [cloud-sign-in.md](../../docs/cloud/cloud-sign-in.md).
+
 ### GitLab and other Git hosts (RUN-19)
 
 A workspace's repositories can also come from a GitLab connection or a generic Git server (PLT-06,
@@ -1583,7 +1591,7 @@ network namespace). The runner refuses first, in every mode: other schemes, port
 `localhost`, and loopback, private, link-local or metadata addresses typed in, except that `localhost`, `127.0.0.1`
 and `[::1]` on any port reach the workspace's dev servers in their sandboxes ("Dev servers and the browser"), and that
 with `NEXGILE_ENV=development` `host.docker.internal` on the stack's own ports (`DEV_HOST_PORTS`: 4100, 4101, 4110, 4111,
-4112, 4120, 4130) goes on to the gateway, which lets it out only when its development list names that `host:port`
+4112, 4120, 4130, 4146) goes on to the gateway, which lets it out only when its development list names that `host:port`
 (TST-4.3: the fake model front serves a test's fixture web app there,
 [local-stack.md](../../docs/cloud/local-stack.md#a-test-site-the-runners-browser-reaches)). Then:
 

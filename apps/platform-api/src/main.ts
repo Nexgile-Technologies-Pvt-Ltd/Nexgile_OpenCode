@@ -54,6 +54,7 @@ import { registerSourceSignInsExportPart } from './modules/person-sources/privac
 import { registerAddressListJobs } from './modules/address-lists/jobs.ts'
 import { registerAddressListsExportPart } from './modules/address-lists/privacy.ts'
 import { registerMessageRuleHits } from './modules/message-rules/hits.ts'
+import { registerCloudSignInJobs } from './modules/cloud-sign-ins/jobs.ts'
 import { registerMessageRuleJobs } from './modules/message-rules/jobs.ts'
 import { registerMessageRulesExportPart } from './modules/message-rules/privacy.ts'
 import { registerEditorSettingsExportPart } from './modules/web-editor/index.ts'
@@ -1445,6 +1446,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // WEB-16: source sign-in rows go a day after they expired
     registerSourceSignInJobs(registry)
     registerAddressListJobs(registry)
+    registerCloudSignInJobs(registry)
     registerMessageRuleJobs(registry)
     // PLT-18: verified domains are looked up again every day; 7 days without the record and they lapse
     registerSsoJobs(registry, () => ({ sso: deps.sso, keys: deps.keys, auditSink: deps.auditSink, notifier: deps.notifier, logger }))

@@ -27,6 +27,7 @@ import { tokenUsageNow } from './turn-usage-count'
 import type { Message, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
 import { type ThinkingLevel, normalizeThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { SuggestionTrace } from '../../decisions/suggestions'
+import type { SignedInAt } from '@nexgile/shared/sandbox'
 import type { DecisionResult } from '@nexgile/shared/decisions'
 import type { ActingAt } from '@nexgile/shared/git/person-git'
 import type { OwnSignIn, OwnSignInRule } from '@nexgile/shared/sources/own-sign-ins'
@@ -422,6 +423,10 @@ export interface ManagedSession {
   /** Whose name counts at each Git server for the turn (PRQ-6), what the agent's program got for it, and that an account came. */
   turnGit?: ActingAt[]
   agentGitEnv?: string
+  /** MCH-13: the cloud accounts that the turn's commands are signed in to, what the agent's process was made with for them, and what it was told. */
+  turnClouds?: SignedInAt[]
+  agentCloudEnv?: string
+  toldClouds?: string
   gitAccountThere?: string
   /** The sources that people sign in to themselves, as the turn found them (CTL-7), by the source's id; who a card is for, as `turn-persons.ts` knows them; and what goes on after the turn. */
   ownSignIns?: Map<string, readonly [OwnSignInRule, OwnSignIn]>

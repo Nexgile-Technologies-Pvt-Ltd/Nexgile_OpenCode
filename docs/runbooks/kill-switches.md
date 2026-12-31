@@ -504,6 +504,22 @@ organisation, a token with the scopes of the settings reads and writes what Owne
   is, and people change it on the pages as before.
 - **How to see that it works**: the rows of the audit log whose actor is an API token, and `settings.marked` for a setting that is kept in code.
 
+### cloud.identity_tokens
+
+Not a kill switch: the rollout of the sign-in to a cloud account without a saved key (MCH-13, [the guide](../cloud/cloud-sign-in.md)), off by default.
+While it is on for an organisation, whoever may manage its secrets says for which repositories and sets of rules commands may sign in to Amazon, Google,
+Azure or Vault with a token that lasts minutes.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.identity_tokens --enabled true --allow-org <slug> …`. The platform's address must be
+  one that a cloud can read (`PLATFORM_PUBLIC_URL`, or `PLATFORM_IDENTITY_ISSUER`): it reads the keys at `/.well-known/openid-configuration`.
+- **Turn it off when** a token says something wrong, or goes to a workspace that must not have it. Commands that need a cloud then fail, and nothing else.
+  `bun run admin flags kill cloud.identity_tokens …`, or `--remove-allow-org <slug>` for one organisation.
+- **What stops**: 403 `feature_disabled` for the routes of the page, no new token, and a running workspace takes its tokens away with its next heartbeat
+  (30 seconds). A token that was given stays good until its end, an hour at most. Off for everybody, the two public documents answer 404: clouds that keep
+  the keys for a while still take an old token until then. What was allowed stays stored.
+- **After a leak of the platform's key**: `bun scripts/keys.ts rotate-signing --identity --immediate` in the platform's machine. Every token that was given
+  is then refused as soon as a cloud reads the keys again.
+
 ### cloud.languages
 
 Not a kill switch: the rollout of the app in other languages (EVR-5, [the guide](../translations.md)), off by default. While it is on for an organisation, its

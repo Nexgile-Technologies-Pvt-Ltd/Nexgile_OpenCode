@@ -1,4 +1,4 @@
-/** Settings: Secrets, Network access, Previews, and Sign-in and data; and the findings in the code. */
+/** Settings: Secrets, Cloud sign-in, Network access, Previews, and Sign-in and data; and the findings in the code. */
 import { CODE_SEARCHES, type CodeSearchKind, type RouteResponse, type Routes } from '@nexgile/platform-client'
 import type { SettingsValue } from '@nexgile/platform-client/schemas/settings-kinds'
 import { driver, everyPage, only, those, type Calls, type Found } from '../driver.ts'
@@ -14,6 +14,14 @@ const secret = (s: Secret): Found<Omit<SettingsValue<'secrets'>, 'value'>> => ({
 })
 const secrets = async (c: Calls) => (await c.call('secrets.org.list')).items
 const putSecret = async (c: Calls, { name, ...body }: SettingsValue<'secrets'>) => (await c.call('secrets.org.put', { params: { name }, body })).secret.id
+
+type CloudSignIn = RouteResponse<Routes['cloudSignIns.list']>['items'][number]
+const cloudSignIn = ({ id, name, settings, audience, minutes, outside, ...s }: CloudSignIn): Found<SettingsValue<'cloud-sign-ins'>> => ({
+  id,
+  value: { name, settings, audience, minutes, outside, repositoryIds: s.repositories.map((r) => r.id).sort(), ruleSetIds: s.ruleSets.map((r) => r.id).sort() },
+  about: { repositories: s.repositories.map((r) => r.name), ruleSets: s.ruleSets.map((r) => r.name), lastUsedAt: s.lastUsedAt, threads: s.threads, updatedAt: s.updatedAt },
+  seen: s.version,
+})
 
 type System = RouteResponse<Routes['network.systems.list']>['items'][number]
 const system = (s: System): Found<SettingsValue<'network-systems'>> => ({
@@ -56,6 +64,13 @@ export const security = [
     },
     delete: async (c, was) => c.call('secrets.org.delete', { params: { name: was.value.name } }),
     lock: (tx, id) => tx.named('settings_api.lock_secret')`select 1 from secrets where org_id = ${tx.orgId} and id = ${id} for no key update`,
+  }),
+  driver('cloud-sign-ins', {
+    routes: { read: ['cloudSignIns.list'], create: ['cloudSignIns.create'], change: ['cloudSignIns.update'], delete: ['cloudSignIns.delete'] },
+    list: async (c) => ({ items: (await c.call('cloudSignIns.list')).items.map(cloudSignIn) }),
+    create: async (c, value) => (await c.call('cloudSignIns.create', { body: value })).id,
+    change: async (c, was, value) => void (await c.call('cloudSignIns.update', { params: { signInId: was.id }, body: { ...value, expectedVersion: was.seen as number } })),
+    delete: async (c, was) => c.call('cloudSignIns.delete', { params: { signInId: was.id }, query: { expectedVersion: was.seen as number } }),
   }),
   only('network', {
     read: 'orgs.egress.get',

@@ -68,6 +68,7 @@ export const SETTING_REQUESTS = {
   'rule-places': ['ruleSets.take'],
   'message-rules': ['messageRules.update', 'messageRules.delete'],
   'message-rules-for-all': ['messageRules.forAll'],
+  'cloud-sign-ins': ['cloudSignIns.update', 'cloudSignIns.delete'],
   'personal-data': ['orgs.personalData.set'],
   'secret-files': ['orgs.refuseSecretFiles.set'],
   recordings: ['orgs.keepRecordings.set'],

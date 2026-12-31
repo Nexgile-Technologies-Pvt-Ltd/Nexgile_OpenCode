@@ -2668,6 +2668,10 @@ The base tables:
   how it stands with a control of a security standard, one row for each, with the reason sealed with the organisation's key; `revision` counts the changes, so that nobody overwrites
   what another person has just written. `studio_paper_files`: a file for an assessor (an object of class `studio_rule_paper`) and which points it shows; it goes when its object goes.
   Expand only: new tables.
+- `0761_cloud_sign_ins.sql` (MCH-13, [sign-in to a cloud account](cloud-sign-in.md)) adds, on the tenant convention with `guest_limit`: `identity_names`, how tokens
+  name an organisation, which stays after its deletion so that nobody gets the name again (so its `org_id` has no foreign key); `cloud_sign_ins`, what an administrator
+  allows, with the names that the cloud gave; `cloud_sign_in_places`, for which repositories and sets of rules; and `cloud_sign_in_uses`, for which thread there was a token
+  in the last 30 days. And the global table `identity_keys`, the keys that sign these tokens, apart from `signing_keys`. Expand only: new tables.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

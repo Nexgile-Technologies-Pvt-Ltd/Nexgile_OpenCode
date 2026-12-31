@@ -49,7 +49,7 @@ const plan = (id: DevService['id'], c: DevContext) => planService(serviceById(id
 describe('dependency order', () => {
   it('starts every service after the services it depends on, in waves', () => {
     expect(startOrder(DEV_SERVICES)).toEqual([
-      ['fake-github', 'fake-gitlab', 'fake-llm', 'fake-oauth-mcp', 'fake-documents', 'fake-azure-devops', 'fake-bitbucket', 'fake-open-git', 'fake-chats', 'dev-oidc'],
+      ['fake-github', 'fake-gitlab', 'fake-llm', 'fake-oauth-mcp', 'fake-documents', 'fake-azure-devops', 'fake-bitbucket', 'fake-open-git', 'fake-chats', 'fake-clouds', 'dev-oidc'],
       ['platform-api', 'runner'],
       ['web', 'webhook-proxy', 'container-gateway'],
     ])
@@ -129,6 +129,7 @@ describe('skip when no dev script, start once it exists', () => {
     expect(plan('fake-bitbucket', ctx(checkout()))).toEqual({ kind: 'skip', reason: 'skipped (added by RPO-4)' })
     expect(plan('fake-open-git', ctx(checkout()))).toEqual({ kind: 'skip', reason: 'skipped (added by BLD-7)' })
     expect(plan('fake-chats', ctx(checkout()))).toEqual({ kind: 'skip', reason: 'skipped (added by DOR-5)' })
+    expect(plan('fake-clouds', ctx(checkout()))).toEqual({ kind: 'skip', reason: 'skipped (added by MCH-13)' })
     const root = checkout({ 'apps/platform-api/scripts/dev-oidc.ts': '', 'infra/dev/fake-llm.ts': '', 'infra/dev/fake-oauth-mcp.ts': '' })
     expect(plan('dev-oidc', ctx(root))).toEqual({ kind: 'command', cwd: root, command: ['bun', 'apps/platform-api/scripts/dev-oidc.ts', '--port', '9400', '--users', 'infra/dev/seed/users.json'] })
     expect(plan('fake-llm', ctx(root))).toEqual({ kind: 'command', cwd: root, command: ['bun', 'infra/dev/fake-llm.ts', '--port', '4120'] })
@@ -237,7 +238,7 @@ describe('ports and health', () => {
     expect(withEnv({})).toEqual({ kind: 'skip', reason: 'not started (NEXGILE_DEV_RUNNERS=host)' })
     expect(withEnv({ NEXGILE_DEV_RUNNERS: 'provider' })).toEqual({ kind: 'skip', reason: 'not started (not needed: Docker forwards host.docker.internal)' })
     expect(withEnv({ NEXGILE_DEV_RUNNERS: 'provider', NEXGILE_DEV_CONTAINER_HOST: '172.17.0.1' })).toEqual({
-      kind: 'command', cwd: root, command: ['bun', 'infra/dev/relay.ts', '--host', '172.17.0.1', '--ports', '4100,4101,4110,4111,4112,4120,4130'],
+      kind: 'command', cwd: root, command: ['bun', 'infra/dev/relay.ts', '--host', '172.17.0.1', '--ports', '4100,4101,4110,4111,4112,4120,4130,4146'],
     })
     const gateway = serviceById('container-gateway')
     expect(gateway.health({ ...DEFAULT_ENV, NEXGILE_DEV_RUNNERS: 'provider', NEXGILE_DEV_CONTAINER_HOST: '172.17.0.1' })).toEqual({ url: 'http://172.17.0.1:4100/healthz', expectStatus: 200, timeoutMs: 30_000 })

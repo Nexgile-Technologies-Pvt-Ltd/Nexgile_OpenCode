@@ -119,6 +119,8 @@ export const RunnerRegisterResponse = z.object({
   containers: RunnerContainers.optional(),
   /** CTL-6: as in the heartbeat's answer, so that nothing begins before the rules are known. */
   rulesVersion: z.string().min(1).max(64).optional(),
+  /** MCH-13: as in the heartbeat's answer, so that the first command can sign in too. */
+  cloudSignInsVersion: z.string().min(1).max(64).optional(),
 })
 export type RunnerRegisterResponse = z.infer<typeof RunnerRegisterResponse>
 
@@ -203,6 +205,8 @@ export const RunnerHeartbeatResponse = z.object({
   personSourcesVersion: z.string().min(1).max(64).optional(),
   /** CTL-6: another one when other sets of rules hold for some work here (rules.ts), or theirs changed; absent: the switch is off. */
   rulesVersion: z.string().min(1).max(64).optional(),
+  /** MCH-13: another one when a sign-in to a cloud account that can count here changed (cloud-sign-ins.ts); absent: the switch is off. */
+  cloudSignInsVersion: z.string().min(1).max(64).optional(),
   /** MCH-5: Docker in the workspace. Absent: the organisation has none, and so from platforms before it. */
   containers: RunnerContainers.optional(),
   /**

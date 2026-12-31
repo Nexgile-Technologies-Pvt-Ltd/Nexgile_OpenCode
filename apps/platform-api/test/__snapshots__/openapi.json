@@ -7552,6 +7552,2322 @@
         }
       }
     },
+    "/api/v1/orgs/{orgId}/cloud-sign-ins": {
+      "get": {
+        "operationId": "cloudSignIns.list",
+        "security": [
+          {
+            "bearerAuth": [
+              "settings_secrets:read"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "settings_secrets:read"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "issuer": {
+                      "type": "string",
+                      "maxLength": 2048
+                    },
+                    "isPublic": {
+                      "type": "boolean"
+                    },
+                    "organization": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "maxLength": 40
+                        },
+                        "isFixed": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "isFixed"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "items": {
+                      "maxItems": 1000,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60,
+                            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                          },
+                          "settings": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "cloud": {
+                                    "type": "string",
+                                    "const": "aws"
+                                  },
+                                  "role": {
+                                    "default": "",
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "const": ""
+                                      },
+                                      {
+                                        "type": "string",
+                                        "maxLength": 2048,
+                                        "pattern": "^arn:aws[a-z-]*:iam::\\d{12}:role\\/[\\w+=,.@/-]{1,576}$"
+                                      }
+                                    ]
+                                  },
+                                  "region": {
+                                    "default": "",
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "const": ""
+                                      },
+                                      {
+                                        "type": "string",
+                                        "maxLength": 40,
+                                        "pattern": "^[a-z]{2}(?:-[a-z]+)+-\\d$"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "cloud",
+                                  "role",
+                                  "region"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "cloud": {
+                                    "type": "string",
+                                    "const": "google"
+                                  },
+                                  "provider": {
+                                    "default": "",
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "const": ""
+                                      },
+                                      {
+                                        "type": "string",
+                                        "maxLength": 300,
+                                        "pattern": "^projects\\/\\d{1,20}\\/locations\\/global\\/workloadIdentityPools\\/[a-z0-9-]{4,32}\\/providers\\/[a-z0-9-]{4,32}$"
+                                      }
+                                    ]
+                                  },
+                                  "account": {
+                                    "default": "",
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "const": ""
+                                      },
+                                      {
+                                        "type": "string",
+                                        "maxLength": 254,
+                                        "pattern": "^[a-z0-9-]+@[a-z0-9.-]+\\.iam\\.gserviceaccount\\.com$"
+                                      }
+                                    ]
+                                  },
+                                  "project": {
+                                    "default": "",
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "const": ""
+                                      },
+                                      {
+                                        "type": "string",
+                                        "maxLength": 100,
+                                        "pattern": "^[a-z0-9][a-z0-9.:-]*$"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "cloud",
+                                  "provider",
+                                  "account",
+                                  "project"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "cloud": {
+                                    "type": "string",
+                                    "const": "azure"
+                                  },
+                                  "tenant": {
+                                    "default": "",
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "const": ""
+                                      },
+                                      {
+                                        "type": "string",
+                                        "maxLength": 200,
+                                        "pattern": "^(?:[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|[a-z0-9-]+(?:\\.[a-z0-9-]+)+)$"
+                                      }
+                                    ]
+                                  },
+                                  "client": {
+                                    "default": "",
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "const": ""
+                                      },
+                                      {
+                                        "type": "string",
+                                        "pattern": "^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+                                      }
+                                    ]
+                                  },
+                                  "subscription": {
+                                    "default": "",
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "const": ""
+                                      },
+                                      {
+                                        "type": "string",
+                                        "pattern": "^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "cloud",
+                                  "tenant",
+                                  "client",
+                                  "subscription"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "cloud": {
+                                    "type": "string",
+                                    "const": "vault"
+                                  },
+                                  "address": {
+                                    "default": "",
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "const": ""
+                                      },
+                                      {
+                                        "type": "string",
+                                        "maxLength": 500,
+                                        "pattern": "^https?:\\/\\/[^\\s/?#@]+(?:\\/[^\\s?#]*)?$"
+                                      }
+                                    ]
+                                  },
+                                  "role": {
+                                    "default": "",
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "const": ""
+                                      },
+                                      {
+                                        "type": "string",
+                                        "maxLength": 200,
+                                        "pattern": "^[\\w.-]+$"
+                                      }
+                                    ]
+                                  },
+                                  "mount": {
+                                    "default": "jwt",
+                                    "type": "string",
+                                    "maxLength": 200,
+                                    "pattern": "^[\\w-]+(?:\\/[\\w-]+)*$"
+                                  },
+                                  "namespace": {
+                                    "default": "",
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "const": ""
+                                      },
+                                      {
+                                        "type": "string",
+                                        "maxLength": 200,
+                                        "pattern": "^[\\w-]+(?:\\/[\\w-]+)*\\/?$"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "cloud",
+                                  "address",
+                                  "role",
+                                  "mount",
+                                  "namespace"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "cloud": {
+                                    "type": "string",
+                                    "const": "other"
+                                  }
+                                },
+                                "required": [
+                                  "cloud"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "audience": {
+                            "type": "string",
+                            "maxLength": 600
+                          },
+                          "minutes": {
+                            "type": "integer",
+                            "minimum": 5,
+                            "maximum": 60
+                          },
+                          "outside": {
+                            "type": "boolean"
+                          },
+                          "repositories": {
+                            "maxItems": 200,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "maxLength": 600
+                                },
+                                "branch": {
+                                  "type": "string",
+                                  "maxLength": 255
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name",
+                                "branch"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "ruleSets": {
+                            "maxItems": 200,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "maxLength": 200
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 2147483647
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "updatedBy": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "lastUsedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "threads": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "settings",
+                          "audience",
+                          "minutes",
+                          "outside",
+                          "repositories",
+                          "ruleSets",
+                          "version",
+                          "updatedAt",
+                          "updatedBy",
+                          "lastUsedAt",
+                          "threads"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "issuer",
+                    "isPublic",
+                    "organization",
+                    "items",
+                    "limit"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "cloudSignIns.create",
+        "security": [
+          {
+            "bearerAuth": [
+              "settings_secrets:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "settings_secrets:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 60,
+                      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                    },
+                    "settings": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "cloud": {
+                              "type": "string",
+                              "const": "aws"
+                            },
+                            "role": {
+                              "default": "",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "const": ""
+                                },
+                                {
+                                  "type": "string",
+                                  "maxLength": 2048,
+                                  "pattern": "^arn:aws[a-z-]*:iam::\\d{12}:role\\/[\\w+=,.@/-]{1,576}$"
+                                }
+                              ]
+                            },
+                            "region": {
+                              "default": "",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "const": ""
+                                },
+                                {
+                                  "type": "string",
+                                  "maxLength": 40,
+                                  "pattern": "^[a-z]{2}(?:-[a-z]+)+-\\d$"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "cloud",
+                            "role",
+                            "region"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "cloud": {
+                              "type": "string",
+                              "const": "google"
+                            },
+                            "provider": {
+                              "default": "",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "const": ""
+                                },
+                                {
+                                  "type": "string",
+                                  "maxLength": 300,
+                                  "pattern": "^projects\\/\\d{1,20}\\/locations\\/global\\/workloadIdentityPools\\/[a-z0-9-]{4,32}\\/providers\\/[a-z0-9-]{4,32}$"
+                                }
+                              ]
+                            },
+                            "account": {
+                              "default": "",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "const": ""
+                                },
+                                {
+                                  "type": "string",
+                                  "maxLength": 254,
+                                  "pattern": "^[a-z0-9-]+@[a-z0-9.-]+\\.iam\\.gserviceaccount\\.com$"
+                                }
+                              ]
+                            },
+                            "project": {
+                              "default": "",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "const": ""
+                                },
+                                {
+                                  "type": "string",
+                                  "maxLength": 100,
+                                  "pattern": "^[a-z0-9][a-z0-9.:-]*$"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "cloud",
+                            "provider",
+                            "account",
+                            "project"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "cloud": {
+                              "type": "string",
+                              "const": "azure"
+                            },
+                            "tenant": {
+                              "default": "",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "const": ""
+                                },
+                                {
+                                  "type": "string",
+                                  "maxLength": 200,
+                                  "pattern": "^(?:[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|[a-z0-9-]+(?:\\.[a-z0-9-]+)+)$"
+                                }
+                              ]
+                            },
+                            "client": {
+                              "default": "",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "const": ""
+                                },
+                                {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+                                }
+                              ]
+                            },
+                            "subscription": {
+                              "default": "",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "const": ""
+                                },
+                                {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "cloud",
+                            "tenant",
+                            "client",
+                            "subscription"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "cloud": {
+                              "type": "string",
+                              "const": "vault"
+                            },
+                            "address": {
+                              "default": "",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "const": ""
+                                },
+                                {
+                                  "type": "string",
+                                  "maxLength": 500,
+                                  "pattern": "^https?:\\/\\/[^\\s/?#@]+(?:\\/[^\\s?#]*)?$"
+                                }
+                              ]
+                            },
+                            "role": {
+                              "default": "",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "const": ""
+                                },
+                                {
+                                  "type": "string",
+                                  "maxLength": 200,
+                                  "pattern": "^[\\w.-]+$"
+                                }
+                              ]
+                            },
+                            "mount": {
+                              "default": "jwt",
+                              "type": "string",
+                              "maxLength": 200,
+                              "pattern": "^[\\w-]+(?:\\/[\\w-]+)*$"
+                            },
+                            "namespace": {
+                              "default": "",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "const": ""
+                                },
+                                {
+                                  "type": "string",
+                                  "maxLength": 200,
+                                  "pattern": "^[\\w-]+(?:\\/[\\w-]+)*\\/?$"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "cloud",
+                            "address",
+                            "role",
+                            "mount",
+                            "namespace"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "cloud": {
+                              "type": "string",
+                              "const": "other"
+                            }
+                          },
+                          "required": [
+                            "cloud"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    "audience": {
+                      "type": "string",
+                      "maxLength": 600
+                    },
+                    "minutes": {
+                      "type": "integer",
+                      "minimum": 5,
+                      "maximum": 60
+                    },
+                    "outside": {
+                      "type": "boolean"
+                    },
+                    "repositories": {
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "name": {
+                            "type": "string",
+                            "maxLength": 600
+                          },
+                          "branch": {
+                            "type": "string",
+                            "maxLength": 255
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "branch"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "ruleSets": {
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "name": {
+                            "type": "string",
+                            "maxLength": 200
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "updatedBy": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "name": {
+                              "type": "string",
+                              "maxLength": 200
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "lastUsedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "threads": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "settings",
+                    "audience",
+                    "minutes",
+                    "outside",
+                    "repositories",
+                    "ruleSets",
+                    "version",
+                    "updatedAt",
+                    "updatedBy",
+                    "lastUsedAt",
+                    "threads"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60,
+                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                  },
+                  "settings": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "cloud": {
+                            "type": "string",
+                            "const": "aws"
+                          },
+                          "role": {
+                            "default": "",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": ""
+                              },
+                              {
+                                "type": "string",
+                                "maxLength": 2048,
+                                "pattern": "^arn:aws[a-z-]*:iam::\\d{12}:role\\/[\\w+=,.@/-]{1,576}$"
+                              }
+                            ]
+                          },
+                          "region": {
+                            "default": "",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": ""
+                              },
+                              {
+                                "type": "string",
+                                "maxLength": 40,
+                                "pattern": "^[a-z]{2}(?:-[a-z]+)+-\\d$"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "cloud"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "cloud": {
+                            "type": "string",
+                            "const": "google"
+                          },
+                          "provider": {
+                            "default": "",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": ""
+                              },
+                              {
+                                "type": "string",
+                                "maxLength": 300,
+                                "pattern": "^projects\\/\\d{1,20}\\/locations\\/global\\/workloadIdentityPools\\/[a-z0-9-]{4,32}\\/providers\\/[a-z0-9-]{4,32}$"
+                              }
+                            ]
+                          },
+                          "account": {
+                            "default": "",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": ""
+                              },
+                              {
+                                "type": "string",
+                                "maxLength": 254,
+                                "pattern": "^[a-z0-9-]+@[a-z0-9.-]+\\.iam\\.gserviceaccount\\.com$"
+                              }
+                            ]
+                          },
+                          "project": {
+                            "default": "",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": ""
+                              },
+                              {
+                                "type": "string",
+                                "maxLength": 100,
+                                "pattern": "^[a-z0-9][a-z0-9.:-]*$"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "cloud"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "cloud": {
+                            "type": "string",
+                            "const": "azure"
+                          },
+                          "tenant": {
+                            "default": "",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": ""
+                              },
+                              {
+                                "type": "string",
+                                "maxLength": 200,
+                                "pattern": "^(?:[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|[a-z0-9-]+(?:\\.[a-z0-9-]+)+)$"
+                              }
+                            ]
+                          },
+                          "client": {
+                            "default": "",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": ""
+                              },
+                              {
+                                "type": "string",
+                                "pattern": "^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+                              }
+                            ]
+                          },
+                          "subscription": {
+                            "default": "",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": ""
+                              },
+                              {
+                                "type": "string",
+                                "pattern": "^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "cloud"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "cloud": {
+                            "type": "string",
+                            "const": "vault"
+                          },
+                          "address": {
+                            "default": "",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": ""
+                              },
+                              {
+                                "type": "string",
+                                "maxLength": 500,
+                                "pattern": "^https?:\\/\\/[^\\s/?#@]+(?:\\/[^\\s?#]*)?$"
+                              }
+                            ]
+                          },
+                          "role": {
+                            "default": "",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": ""
+                              },
+                              {
+                                "type": "string",
+                                "maxLength": 200,
+                                "pattern": "^[\\w.-]+$"
+                              }
+                            ]
+                          },
+                          "mount": {
+                            "default": "jwt",
+                            "type": "string",
+                            "maxLength": 200,
+                            "pattern": "^[\\w-]+(?:\\/[\\w-]+)*$"
+                          },
+                          "namespace": {
+                            "default": "",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": ""
+                              },
+                              {
+                                "type": "string",
+                                "maxLength": 200,
+                                "pattern": "^[\\w-]+(?:\\/[\\w-]+)*\\/?$"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "cloud"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "cloud": {
+                            "type": "string",
+                            "const": "other"
+                          }
+                        },
+                        "required": [
+                          "cloud"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "audience": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 600
+                  },
+                  "minutes": {
+                    "default": 15,
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 60
+                  },
+                  "outside": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "repositoryIds": {
+                    "default": [],
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "ruleSetIds": {
+                    "default": [],
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  }
+                },
+                "required": [
+                  "name",
+                  "settings"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "x-idempotency": "supported"
+      }
+    },
+    "/api/v1/orgs/{orgId}/cloud-sign-ins/{signInId}": {
+      "delete": {
+        "operationId": "cloudSignIns.delete",
+        "security": [
+          {
+            "bearerAuth": [
+              "settings_secrets:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "settings_secrets:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "signInId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "expectedVersion",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content."
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "cloudSignIns.update",
+        "security": [
+          {
+            "bearerAuth": [
+              "settings_secrets:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "settings_secrets:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "signInId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 60,
+                      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                    },
+                    "settings": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "cloud": {
+                              "type": "string",
+                              "const": "aws"
+                            },
+                            "role": {
+                              "default": "",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "const": ""
+                                },
+                                {
+                                  "type": "string",
+                                  "maxLength": 2048,
+                                  "pattern": "^arn:aws[a-z-]*:iam::\\d{12}:role\\/[\\w+=,.@/-]{1,576}$"
+                                }
+                              ]
+                            },
+                            "region": {
+                              "default": "",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "const": ""
+                                },
+                                {
+                                  "type": "string",
+                                  "maxLength": 40,
+                                  "pattern": "^[a-z]{2}(?:-[a-z]+)+-\\d$"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "cloud",
+                            "role",
+                            "region"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "cloud": {
+                              "type": "string",
+                              "const": "google"
+                            },
+                            "provider": {
+                              "default": "",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "const": ""
+                                },
+                                {
+                                  "type": "string",
+                                  "maxLength": 300,
+                                  "pattern": "^projects\\/\\d{1,20}\\/locations\\/global\\/workloadIdentityPools\\/[a-z0-9-]{4,32}\\/providers\\/[a-z0-9-]{4,32}$"
+                                }
+                              ]
+                            },
+                            "account": {
+                              "default": "",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "const": ""
+                                },
+                                {
+                                  "type": "string",
+                                  "maxLength": 254,
+                                  "pattern": "^[a-z0-9-]+@[a-z0-9.-]+\\.iam\\.gserviceaccount\\.com$"
+                                }
+                              ]
+                            },
+                            "project": {
+                              "default": "",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "const": ""
+                                },
+                                {
+                                  "type": "string",
+                                  "maxLength": 100,
+                                  "pattern": "^[a-z0-9][a-z0-9.:-]*$"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "cloud",
+                            "provider",
+                            "account",
+                            "project"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "cloud": {
+                              "type": "string",
+                              "const": "azure"
+                            },
+                            "tenant": {
+                              "default": "",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "const": ""
+                                },
+                                {
+                                  "type": "string",
+                                  "maxLength": 200,
+                                  "pattern": "^(?:[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|[a-z0-9-]+(?:\\.[a-z0-9-]+)+)$"
+                                }
+                              ]
+                            },
+                            "client": {
+                              "default": "",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "const": ""
+                                },
+                                {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+                                }
+                              ]
+                            },
+                            "subscription": {
+                              "default": "",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "const": ""
+                                },
+                                {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "cloud",
+                            "tenant",
+                            "client",
+                            "subscription"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "cloud": {
+                              "type": "string",
+                              "const": "vault"
+                            },
+                            "address": {
+                              "default": "",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "const": ""
+                                },
+                                {
+                                  "type": "string",
+                                  "maxLength": 500,
+                                  "pattern": "^https?:\\/\\/[^\\s/?#@]+(?:\\/[^\\s?#]*)?$"
+                                }
+                              ]
+                            },
+                            "role": {
+                              "default": "",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "const": ""
+                                },
+                                {
+                                  "type": "string",
+                                  "maxLength": 200,
+                                  "pattern": "^[\\w.-]+$"
+                                }
+                              ]
+                            },
+                            "mount": {
+                              "default": "jwt",
+                              "type": "string",
+                              "maxLength": 200,
+                              "pattern": "^[\\w-]+(?:\\/[\\w-]+)*$"
+                            },
+                            "namespace": {
+                              "default": "",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "const": ""
+                                },
+                                {
+                                  "type": "string",
+                                  "maxLength": 200,
+                                  "pattern": "^[\\w-]+(?:\\/[\\w-]+)*\\/?$"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "cloud",
+                            "address",
+                            "role",
+                            "mount",
+                            "namespace"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "cloud": {
+                              "type": "string",
+                              "const": "other"
+                            }
+                          },
+                          "required": [
+                            "cloud"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    "audience": {
+                      "type": "string",
+                      "maxLength": 600
+                    },
+                    "minutes": {
+                      "type": "integer",
+                      "minimum": 5,
+                      "maximum": 60
+                    },
+                    "outside": {
+                      "type": "boolean"
+                    },
+                    "repositories": {
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "name": {
+                            "type": "string",
+                            "maxLength": 600
+                          },
+                          "branch": {
+                            "type": "string",
+                            "maxLength": 255
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "branch"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "ruleSets": {
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "name": {
+                            "type": "string",
+                            "maxLength": 200
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "updatedBy": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "name": {
+                              "type": "string",
+                              "maxLength": 200
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "lastUsedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "threads": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "settings",
+                    "audience",
+                    "minutes",
+                    "outside",
+                    "repositories",
+                    "ruleSets",
+                    "version",
+                    "updatedAt",
+                    "updatedBy",
+                    "lastUsedAt",
+                    "threads"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60,
+                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                  },
+                  "settings": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "cloud": {
+                            "type": "string",
+                            "const": "aws"
+                          },
+                          "role": {
+                            "default": "",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": ""
+                              },
+                              {
+                                "type": "string",
+                                "maxLength": 2048,
+                                "pattern": "^arn:aws[a-z-]*:iam::\\d{12}:role\\/[\\w+=,.@/-]{1,576}$"
+                              }
+                            ]
+                          },
+                          "region": {
+                            "default": "",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": ""
+                              },
+                              {
+                                "type": "string",
+                                "maxLength": 40,
+                                "pattern": "^[a-z]{2}(?:-[a-z]+)+-\\d$"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "cloud"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "cloud": {
+                            "type": "string",
+                            "const": "google"
+                          },
+                          "provider": {
+                            "default": "",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": ""
+                              },
+                              {
+                                "type": "string",
+                                "maxLength": 300,
+                                "pattern": "^projects\\/\\d{1,20}\\/locations\\/global\\/workloadIdentityPools\\/[a-z0-9-]{4,32}\\/providers\\/[a-z0-9-]{4,32}$"
+                              }
+                            ]
+                          },
+                          "account": {
+                            "default": "",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": ""
+                              },
+                              {
+                                "type": "string",
+                                "maxLength": 254,
+                                "pattern": "^[a-z0-9-]+@[a-z0-9.-]+\\.iam\\.gserviceaccount\\.com$"
+                              }
+                            ]
+                          },
+                          "project": {
+                            "default": "",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": ""
+                              },
+                              {
+                                "type": "string",
+                                "maxLength": 100,
+                                "pattern": "^[a-z0-9][a-z0-9.:-]*$"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "cloud"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "cloud": {
+                            "type": "string",
+                            "const": "azure"
+                          },
+                          "tenant": {
+                            "default": "",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": ""
+                              },
+                              {
+                                "type": "string",
+                                "maxLength": 200,
+                                "pattern": "^(?:[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|[a-z0-9-]+(?:\\.[a-z0-9-]+)+)$"
+                              }
+                            ]
+                          },
+                          "client": {
+                            "default": "",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": ""
+                              },
+                              {
+                                "type": "string",
+                                "pattern": "^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+                              }
+                            ]
+                          },
+                          "subscription": {
+                            "default": "",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": ""
+                              },
+                              {
+                                "type": "string",
+                                "pattern": "^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "cloud"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "cloud": {
+                            "type": "string",
+                            "const": "vault"
+                          },
+                          "address": {
+                            "default": "",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": ""
+                              },
+                              {
+                                "type": "string",
+                                "maxLength": 500,
+                                "pattern": "^https?:\\/\\/[^\\s/?#@]+(?:\\/[^\\s?#]*)?$"
+                              }
+                            ]
+                          },
+                          "role": {
+                            "default": "",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": ""
+                              },
+                              {
+                                "type": "string",
+                                "maxLength": 200,
+                                "pattern": "^[\\w.-]+$"
+                              }
+                            ]
+                          },
+                          "mount": {
+                            "default": "jwt",
+                            "type": "string",
+                            "maxLength": 200,
+                            "pattern": "^[\\w-]+(?:\\/[\\w-]+)*$"
+                          },
+                          "namespace": {
+                            "default": "",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": ""
+                              },
+                              {
+                                "type": "string",
+                                "maxLength": 200,
+                                "pattern": "^[\\w-]+(?:\\/[\\w-]+)*\\/?$"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "cloud"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "cloud": {
+                            "type": "string",
+                            "const": "other"
+                          }
+                        },
+                        "required": [
+                          "cloud"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "audience": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 600
+                  },
+                  "minutes": {
+                    "default": 15,
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 60
+                  },
+                  "outside": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "repositoryIds": {
+                    "default": [],
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "ruleSetIds": {
+                    "default": [],
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  }
+                },
+                "required": [
+                  "expectedVersion",
+                  "name",
+                  "settings"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{orgId}/cloud-sign-ins/{signInId}/check": {
+      "post": {
+        "operationId": "cloudSignIns.check",
+        "security": [
+          {
+            "bearerAuth": [
+              "settings_secrets:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "settings_secrets:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "signInId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "string",
+                      "enum": [
+                        "works",
+                        "made",
+                        "refused",
+                        "away"
+                      ]
+                    },
+                    "why": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "not_filled_in",
+                            "not_public",
+                            "private_address",
+                            "other_cloud"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "said": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 1000
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "person": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "name": {
+                          "type": "string",
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "claims": {
+                      "type": "object",
+                      "properties": {
+                        "iss": {
+                          "type": "string",
+                          "maxLength": 2048
+                        },
+                        "sub": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 127
+                        },
+                        "aud": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 600
+                        },
+                        "iat": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "nbf": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "exp": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "jti": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "organization": {
+                          "type": "string",
+                          "maxLength": 40
+                        },
+                        "organization_id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "workspace_id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "thread_id": {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        "repository": {
+                          "type": "string",
+                          "maxLength": 600
+                        },
+                        "repository_id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "branch": {
+                          "type": "string",
+                          "maxLength": 255
+                        },
+                        "started_by": {
+                          "type": "string",
+                          "enum": [
+                            "person",
+                            "schedule",
+                            "automation",
+                            "outside"
+                          ]
+                        },
+                        "people": {
+                          "maxItems": 200,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          }
+                        },
+                        "automation_id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "task_id": {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        "door": {
+                          "type": "string",
+                          "maxLength": 40
+                        },
+                        "rule_sets": {
+                          "maxItems": 200,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 200
+                          }
+                        },
+                        "check": {
+                          "type": "boolean",
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "iss",
+                        "sub",
+                        "aud",
+                        "iat",
+                        "nbf",
+                        "exp",
+                        "jti",
+                        "organization",
+                        "organization_id",
+                        "started_by"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "result",
+                    "why",
+                    "said",
+                    "person",
+                    "claims"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "repositoryId": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/orgs/{orgId}/code-index": {
       "get": {
         "operationId": "codeIndex.list",
@@ -15231,6 +17547,7 @@
                               "rule-places",
                               "message-rules",
                               "message-rules-for-all",
+                              "cloud-sign-ins",
                               "personal-data",
                               "secret-files",
                               "recordings",
@@ -15488,6 +17805,7 @@
                                   "rule-places",
                                   "message-rules",
                                   "message-rules-for-all",
+                                  "cloud-sign-ins",
                                   "personal-data",
                                   "secret-files",
                                   "recordings",
@@ -15700,6 +18018,7 @@
                               "rule-places",
                               "message-rules",
                               "message-rules-for-all",
+                              "cloud-sign-ins",
                               "personal-data",
                               "secret-files",
                               "recordings",
@@ -15947,6 +18266,7 @@
                             "rule-places",
                             "message-rules",
                             "message-rules-for-all",
+                            "cloud-sign-ins",
                             "personal-data",
                             "secret-files",
                             "recordings",
@@ -16004,7 +18324,7 @@
                   },
                   "whole": {
                     "default": [],
-                    "maxItems": 87,
+                    "maxItems": 88,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -16072,6 +18392,7 @@
                         "rule-places",
                         "message-rules",
                         "message-rules-for-all",
+                        "cloud-sign-ins",
                         "personal-data",
                         "secret-files",
                         "recordings",
@@ -16247,6 +18568,7 @@
                 "rule-places",
                 "message-rules",
                 "message-rules-for-all",
+                "cloud-sign-ins",
                 "personal-data",
                 "secret-files",
                 "recordings",
@@ -16354,6 +18676,7 @@
                               "rule-places",
                               "message-rules",
                               "message-rules-for-all",
+                              "cloud-sign-ins",
                               "personal-data",
                               "secret-files",
                               "recordings",
@@ -16615,6 +18938,7 @@
                 "rule-places",
                 "message-rules",
                 "message-rules-for-all",
+                "cloud-sign-ins",
                 "personal-data",
                 "secret-files",
                 "recordings",
@@ -357436,6 +359760,998 @@
         }
       }
     },
+    "/api/v1/orgs/{orgId}/config/cloud-sign-ins": {
+      "get": {
+        "operationId": "settingsApi.list.cloud-sign-ins",
+        "summary": "For the work of which repositories, or under which sets of rules, commands sign in to a cloud account without a saved key: read page by page",
+        "description": "Not here: the page also shows what to enter in the cloud, and tries it.",
+        "security": [
+          {
+            "bearerAuth": [
+              "settings_secrets:read",
+              "settings_secrets:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "settings_secrets:read",
+          "settings_secrets:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "$ref": "#/components/schemas/Setting.cloud-sign-ins"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "settingsApi.create.cloud-sign-ins",
+        "summary": "For the work of which repositories, or under which sets of rules, commands sign in to a cloud account without a saved key: make one; what is there already answers 409 with its id",
+        "description": "Not here: the page also shows what to enter in the cloud, and tries it.",
+        "security": [
+          {
+            "bearerAuth": [
+              "settings_secrets:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "settings_secrets:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "value"
+                ],
+                "properties": {
+                  "value": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 60,
+                        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                      },
+                      "settings": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "cloud": {
+                                "type": "string",
+                                "const": "aws"
+                              },
+                              "role": {
+                                "default": "",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 2048,
+                                    "pattern": "^arn:aws[a-z-]*:iam::\\d{12}:role\\/[\\w+=,.@/-]{1,576}$"
+                                  }
+                                ]
+                              },
+                              "region": {
+                                "default": "",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 40,
+                                    "pattern": "^[a-z]{2}(?:-[a-z]+)+-\\d$"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "cloud"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "cloud": {
+                                "type": "string",
+                                "const": "google"
+                              },
+                              "provider": {
+                                "default": "",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 300,
+                                    "pattern": "^projects\\/\\d{1,20}\\/locations\\/global\\/workloadIdentityPools\\/[a-z0-9-]{4,32}\\/providers\\/[a-z0-9-]{4,32}$"
+                                  }
+                                ]
+                              },
+                              "account": {
+                                "default": "",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 254,
+                                    "pattern": "^[a-z0-9-]+@[a-z0-9.-]+\\.iam\\.gserviceaccount\\.com$"
+                                  }
+                                ]
+                              },
+                              "project": {
+                                "default": "",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 100,
+                                    "pattern": "^[a-z0-9][a-z0-9.:-]*$"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "cloud"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "cloud": {
+                                "type": "string",
+                                "const": "azure"
+                              },
+                              "tenant": {
+                                "default": "",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200,
+                                    "pattern": "^(?:[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|[a-z0-9-]+(?:\\.[a-z0-9-]+)+)$"
+                                  }
+                                ]
+                              },
+                              "client": {
+                                "default": "",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+                                  }
+                                ]
+                              },
+                              "subscription": {
+                                "default": "",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "cloud"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "cloud": {
+                                "type": "string",
+                                "const": "vault"
+                              },
+                              "address": {
+                                "default": "",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 500,
+                                    "pattern": "^https?:\\/\\/[^\\s/?#@]+(?:\\/[^\\s?#]*)?$"
+                                  }
+                                ]
+                              },
+                              "role": {
+                                "default": "",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200,
+                                    "pattern": "^[\\w.-]+$"
+                                  }
+                                ]
+                              },
+                              "mount": {
+                                "default": "jwt",
+                                "type": "string",
+                                "maxLength": 200,
+                                "pattern": "^[\\w-]+(?:\\/[\\w-]+)*$"
+                              },
+                              "namespace": {
+                                "default": "",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200,
+                                    "pattern": "^[\\w-]+(?:\\/[\\w-]+)*\\/?$"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "cloud"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "cloud": {
+                                "type": "string",
+                                "const": "other"
+                              }
+                            },
+                            "required": [
+                              "cloud"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "audience": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 600
+                      },
+                      "minutes": {
+                        "default": 15,
+                        "type": "integer",
+                        "minimum": 5,
+                        "maximum": 60
+                      },
+                      "outside": {
+                        "default": false,
+                        "type": "boolean"
+                      },
+                      "repositoryIds": {
+                        "default": [],
+                        "maxItems": 200,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        }
+                      },
+                      "ruleSetIds": {
+                        "default": [],
+                        "maxItems": 200,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        }
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "settings"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "managedByCode": {
+                    "type": "boolean",
+                    "description": "true: the page says that it is kept in code; false: not any more; left out: as it is."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Setting.cloud-sign-ins"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{orgId}/config/cloud-sign-ins/{id}": {
+      "get": {
+        "operationId": "settingsApi.get.cloud-sign-ins",
+        "summary": "For the work of which repositories, or under which sets of rules, commands sign in to a cloud account without a saved key: read one",
+        "description": "Not here: the page also shows what to enter in the cloud, and tries it.",
+        "security": [
+          {
+            "bearerAuth": [
+              "settings_secrets:read",
+              "settings_secrets:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "settings_secrets:read",
+          "settings_secrets:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Setting.cloud-sign-ins"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "settingsApi.change.cloud-sign-ins",
+        "summary": "For the work of which repositories, or under which sets of rules, commands sign in to a cloud account without a saved key: change the fields that are given",
+        "description": "Not here: the page also shows what to enter in the cloud, and tries it.",
+        "security": [
+          {
+            "bearerAuth": [
+              "settings_secrets:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "settings_secrets:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "The etag that was read, or * for whatever is there.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "value"
+                ],
+                "properties": {
+                  "value": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 60,
+                        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                      },
+                      "settings": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "cloud": {
+                                "type": "string",
+                                "const": "aws"
+                              },
+                              "role": {
+                                "default": "",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 2048,
+                                    "pattern": "^arn:aws[a-z-]*:iam::\\d{12}:role\\/[\\w+=,.@/-]{1,576}$"
+                                  }
+                                ]
+                              },
+                              "region": {
+                                "default": "",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 40,
+                                    "pattern": "^[a-z]{2}(?:-[a-z]+)+-\\d$"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "cloud"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "cloud": {
+                                "type": "string",
+                                "const": "google"
+                              },
+                              "provider": {
+                                "default": "",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 300,
+                                    "pattern": "^projects\\/\\d{1,20}\\/locations\\/global\\/workloadIdentityPools\\/[a-z0-9-]{4,32}\\/providers\\/[a-z0-9-]{4,32}$"
+                                  }
+                                ]
+                              },
+                              "account": {
+                                "default": "",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 254,
+                                    "pattern": "^[a-z0-9-]+@[a-z0-9.-]+\\.iam\\.gserviceaccount\\.com$"
+                                  }
+                                ]
+                              },
+                              "project": {
+                                "default": "",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 100,
+                                    "pattern": "^[a-z0-9][a-z0-9.:-]*$"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "cloud"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "cloud": {
+                                "type": "string",
+                                "const": "azure"
+                              },
+                              "tenant": {
+                                "default": "",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200,
+                                    "pattern": "^(?:[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|[a-z0-9-]+(?:\\.[a-z0-9-]+)+)$"
+                                  }
+                                ]
+                              },
+                              "client": {
+                                "default": "",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+                                  }
+                                ]
+                              },
+                              "subscription": {
+                                "default": "",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "cloud"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "cloud": {
+                                "type": "string",
+                                "const": "vault"
+                              },
+                              "address": {
+                                "default": "",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 500,
+                                    "pattern": "^https?:\\/\\/[^\\s/?#@]+(?:\\/[^\\s?#]*)?$"
+                                  }
+                                ]
+                              },
+                              "role": {
+                                "default": "",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200,
+                                    "pattern": "^[\\w.-]+$"
+                                  }
+                                ]
+                              },
+                              "mount": {
+                                "default": "jwt",
+                                "type": "string",
+                                "maxLength": 200,
+                                "pattern": "^[\\w-]+(?:\\/[\\w-]+)*$"
+                              },
+                              "namespace": {
+                                "default": "",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "const": ""
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200,
+                                    "pattern": "^[\\w-]+(?:\\/[\\w-]+)*\\/?$"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "cloud"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "cloud": {
+                                "type": "string",
+                                "const": "other"
+                              }
+                            },
+                            "required": [
+                              "cloud"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "audience": {
+                        "default": "",
+                        "type": "string",
+                        "maxLength": 600
+                      },
+                      "minutes": {
+                        "default": 15,
+                        "type": "integer",
+                        "minimum": 5,
+                        "maximum": 60
+                      },
+                      "outside": {
+                        "default": false,
+                        "type": "boolean"
+                      },
+                      "repositoryIds": {
+                        "default": [],
+                        "maxItems": 200,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        }
+                      },
+                      "ruleSetIds": {
+                        "default": [],
+                        "maxItems": 200,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        }
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "managedByCode": {
+                    "type": "boolean",
+                    "description": "true: the page says that it is kept in code; false: not any more; left out: as it is."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Setting.cloud-sign-ins"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "settingsApi.delete.cloud-sign-ins",
+        "summary": "For the work of which repositories, or under which sets of rules, commands sign in to a cloud account without a saved key: delete one",
+        "description": "Not here: the page also shows what to enter in the cloud, and tries it.",
+        "security": [
+          {
+            "bearerAuth": [
+              "settings_secrets:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "settings_secrets:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "The etag that was read, or * for whatever is there.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content."
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/orgs/{orgId}/config/personal-data": {
       "get": {
         "operationId": "settingsApi.list.personal-data",
@@ -376830,6 +380146,328 @@
               "contact",
               "exceptions",
               "excerpts"
+            ],
+            "additionalProperties": false
+          },
+          "about": {
+            "type": "object",
+            "description": "What the page says about it besides, and nobody sets."
+          },
+          "etag": {
+            "type": "string",
+            "description": "For If-Match: another one as soon as the value is another one."
+          },
+          "managedByCode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SettingKeptInCode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Setting.cloud-sign-ins": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "id",
+          "value",
+          "about",
+          "etag",
+          "managedByCode"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "cloud-sign-ins"
+          },
+          "id": {
+            "type": "string"
+          },
+          "value": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+              },
+              "settings": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "cloud": {
+                        "type": "string",
+                        "const": "aws"
+                      },
+                      "role": {
+                        "default": "",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": ""
+                          },
+                          {
+                            "type": "string",
+                            "maxLength": 2048,
+                            "pattern": "^arn:aws[a-z-]*:iam::\\d{12}:role\\/[\\w+=,.@/-]{1,576}$"
+                          }
+                        ]
+                      },
+                      "region": {
+                        "default": "",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": ""
+                          },
+                          {
+                            "type": "string",
+                            "maxLength": 40,
+                            "pattern": "^[a-z]{2}(?:-[a-z]+)+-\\d$"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "cloud"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "cloud": {
+                        "type": "string",
+                        "const": "google"
+                      },
+                      "provider": {
+                        "default": "",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": ""
+                          },
+                          {
+                            "type": "string",
+                            "maxLength": 300,
+                            "pattern": "^projects\\/\\d{1,20}\\/locations\\/global\\/workloadIdentityPools\\/[a-z0-9-]{4,32}\\/providers\\/[a-z0-9-]{4,32}$"
+                          }
+                        ]
+                      },
+                      "account": {
+                        "default": "",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": ""
+                          },
+                          {
+                            "type": "string",
+                            "maxLength": 254,
+                            "pattern": "^[a-z0-9-]+@[a-z0-9.-]+\\.iam\\.gserviceaccount\\.com$"
+                          }
+                        ]
+                      },
+                      "project": {
+                        "default": "",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": ""
+                          },
+                          {
+                            "type": "string",
+                            "maxLength": 100,
+                            "pattern": "^[a-z0-9][a-z0-9.:-]*$"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "cloud"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "cloud": {
+                        "type": "string",
+                        "const": "azure"
+                      },
+                      "tenant": {
+                        "default": "",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": ""
+                          },
+                          {
+                            "type": "string",
+                            "maxLength": 200,
+                            "pattern": "^(?:[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|[a-z0-9-]+(?:\\.[a-z0-9-]+)+)$"
+                          }
+                        ]
+                      },
+                      "client": {
+                        "default": "",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": ""
+                          },
+                          {
+                            "type": "string",
+                            "pattern": "^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+                          }
+                        ]
+                      },
+                      "subscription": {
+                        "default": "",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": ""
+                          },
+                          {
+                            "type": "string",
+                            "pattern": "^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "cloud"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "cloud": {
+                        "type": "string",
+                        "const": "vault"
+                      },
+                      "address": {
+                        "default": "",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": ""
+                          },
+                          {
+                            "type": "string",
+                            "maxLength": 500,
+                            "pattern": "^https?:\\/\\/[^\\s/?#@]+(?:\\/[^\\s?#]*)?$"
+                          }
+                        ]
+                      },
+                      "role": {
+                        "default": "",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": ""
+                          },
+                          {
+                            "type": "string",
+                            "maxLength": 200,
+                            "pattern": "^[\\w.-]+$"
+                          }
+                        ]
+                      },
+                      "mount": {
+                        "default": "jwt",
+                        "type": "string",
+                        "maxLength": 200,
+                        "pattern": "^[\\w-]+(?:\\/[\\w-]+)*$"
+                      },
+                      "namespace": {
+                        "default": "",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": ""
+                          },
+                          {
+                            "type": "string",
+                            "maxLength": 200,
+                            "pattern": "^[\\w-]+(?:\\/[\\w-]+)*\\/?$"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "cloud"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "cloud": {
+                        "type": "string",
+                        "const": "other"
+                      }
+                    },
+                    "required": [
+                      "cloud"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "audience": {
+                "default": "",
+                "type": "string",
+                "maxLength": 600
+              },
+              "minutes": {
+                "default": 15,
+                "type": "integer",
+                "minimum": 5,
+                "maximum": 60
+              },
+              "outside": {
+                "default": false,
+                "type": "boolean"
+              },
+              "repositoryIds": {
+                "default": [],
+                "maxItems": 200,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                }
+              },
+              "ruleSetIds": {
+                "default": [],
+                "maxItems": 200,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                }
+              }
+            },
+            "required": [
+              "name",
+              "settings",
+              "audience",
+              "minutes",
+              "outside",
+              "repositoryIds",
+              "ruleSetIds"
             ],
             "additionalProperties": false
           },

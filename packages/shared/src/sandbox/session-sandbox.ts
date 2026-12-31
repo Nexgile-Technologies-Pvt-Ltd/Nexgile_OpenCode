@@ -23,6 +23,7 @@ import { applyForcedSandboxSettings, DOCKER_PORTS_FOLDER, DOCKER_SOCKET_NAME, do
 import { gitWriteFolders, threadWorktreeTop } from './git-folders.ts';
 import { CARD_FOLDER, cardCommandEnv, cardDevices, SANDBOX_CARD_ENV } from './graphics.ts';
 import { sessionGitPlace, sessionGitPlaces, type SessionGitPlace } from './session-git.ts';
+import { sessionIdentityEnv, sessionIdentityPlace } from './session-identity.ts';
 import { BRIDGE_SCRIPT_SOURCE } from './bridge-script.ts';
 import { databaseOf } from './side-services.ts';
 import { SandboxSystems } from './systems.ts';
@@ -162,6 +163,8 @@ export interface SessionSandboxOptions {
    * the one that all share. Default: the session's.
    */
   gitOf?: () => string | null;
+  /** Whose sign-in to the organisation's cloud accounts the commands get (MCH-13, `session-identity.ts`). Read on every command; null: none. Default: the session's. */
+  identityOf?: () => string | null;
   /**
    * More paths hidden from commands, besides `sensitivePaths` (RUN-16: the runner's own files). Read on every
    * command; paths that do not exist are left out. Default: `NEXGILE_SANDBOX_EXTRA_HIDDEN`.
@@ -413,10 +416,17 @@ export class SessionSandbox {
   private extraBinds(): { path: string; writable: boolean }[] {
     const binds = this.options.extraBinds ? this.options.extraBinds() : sandboxExtrasFromEnv().binds;
     const git = this.ownGit();
+    const identity = this.identity();
     return [
       ...binds.filter(b => b.path && existsSync(b.path) && b.path !== git?.sharedSocket).map(b => ({ path: resolve(b.path), writable: b.writable })),
       ...(git ? [{ path: git.folder, writable: false }] : []),
+      ...(identity ? [{ path: identity, writable: false }] : []),
     ];
+  }
+
+  private identity(): string | null {
+    const of = this.options.identityOf ? this.options.identityOf() : this.options.sessionId;
+    return of === null ? null : sessionIdentityPlace(of);
   }
 
   private ownGit(): SessionGitPlace | null {
@@ -635,6 +645,8 @@ export class SessionSandbox {
     if (docker && existsSync(join(docker, DOCKER_SOCKET_NAME))) plan.env = { ...dockerCommandEnv(process.env.HOME), ...plan.env };
     const ownGit = this.ownGit();
     if (ownGit) Object.assign(plan.env, sessionGitPlaces(ownGit.folder));
+    const identity = this.identity();
+    if (identity) Object.assign(plan.env, sessionIdentityEnv(identity));
     const inboundSocket = inbound ? { inboundSocket: inbound.socket } : {};
     const nproc = backend.kind === 'bwrap' ? (this.options.nproc ? this.options.nproc() : sandboxNprocFromEnv()) : undefined;
     if (nproc !== undefined) {

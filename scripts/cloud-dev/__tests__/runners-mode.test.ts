@@ -97,8 +97,8 @@ describe('docker inspection and ports', () => {
   })
 
   it('relays the runner ports of OPS-01 step 3, following moved ports', () => {
-    expect(containerPorts({})).toEqual([4100, 4101, 4110, 4111, 4112, 4120, 4130])
-    expect(containerPorts({ NEXGILE_DEV_LLM_PORT: '4220', NEXGILE_DEV_GITHUB_PORT: '4210' })).toEqual([4100, 4101, 4210, 4111, 4112, 4220, 4130])
+    expect(containerPorts({})).toEqual([4100, 4101, 4110, 4111, 4112, 4120, 4130, 4146])
+    expect(containerPorts({ NEXGILE_DEV_LLM_PORT: '4220', NEXGILE_DEV_GITHUB_PORT: '4210' })).toEqual([4100, 4101, 4210, 4111, 4112, 4220, 4130, 4146])
   })
 
   it('accepts only an IPv4 gateway address', () => {

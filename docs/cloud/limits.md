@@ -122,6 +122,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `chatPrograms.unlink` (DELETE /api/v1/orgs/:orgId/chat-accounts/:accountId/link) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `chatPrograms.update` (PATCH /api/v1/orgs/:orgId/chat-programs/:programId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `chatPrograms.updateRoom` (PATCH /api/v1/orgs/:orgId/chat-rooms/:roomId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
+| `cloudSignIns.check` (POST /api/v1/orgs/:orgId/cloud-sign-ins/:signInId/check) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-13 |
+| `cloudSignIns.create` (POST /api/v1/orgs/:orgId/cloud-sign-ins) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-13 |
+| `cloudSignIns.delete` (DELETE /api/v1/orgs/:orgId/cloud-sign-ins/:signInId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-13 |
+| `cloudSignIns.list` (GET /api/v1/orgs/:orgId/cloud-sign-ins) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-13 |
+| `cloudSignIns.update` (PUT /api/v1/orgs/:orgId/cloud-sign-ins/:signInId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-13 |
 | `codeIndex.build` (POST /api/v1/orgs/:orgId/code-index/repositories/:repositoryId/build) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-1 |
 | `codeIndex.get` (GET /api/v1/orgs/:orgId/code-index/repositories/:repositoryId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-1 |
 | `codeIndex.list` (GET /api/v1/orgs/:orgId/code-index) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-1 |
@@ -249,6 +254,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `handover.requests.list` (GET /api/v1/orgs/:orgId/handover-requests) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-9 |
 | `health.live` (GET /healthz) | — | none | — | exempt: load balancers probe it several times a second | PLT-01 |
 | `health.ready` (GET /readyz) | — | none | — | exempt: load balancers probe it several times a second | PLT-01 |
+| `identity.configuration` (GET /.well-known/openid-configuration) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-13 |
+| `identity.keys` (GET /.well-known/jwks.json) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-13 |
 | `incidents.agents.add` (POST /api/v1/orgs/:orgId/incident-agents) | person | 30 | 10 min | 429 `rate_limited` with `Retry-After` | AUT-6 |
 | `incidents.agents.change` (PUT /api/v1/orgs/:orgId/incident-agents/:agentId) | person | 30 | 10 min | 429 `rate_limited` with `Retry-After` | AUT-6 |
 | `incidents.agents.choices` (GET /api/v1/orgs/:orgId/incident-agents/choices) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-6 |
@@ -613,6 +620,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `runner.fileTransfers.upload` (PUT /internal/v1/runner/file-transfers/:transferId/parts/:partNumber) | runner instance | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-14 |
 | `runner.gitCredentials` (POST /internal/v1/runner/git-credentials) | runner instance | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.heartbeat` (POST /internal/v1/runner/heartbeat) | runner instance | 6 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
+| `runner.identityTokens` (POST /internal/v1/runner/identity-tokens) | runner instance | 3,600 | 1 hour | 429 `rate_limited` with `Retry-After` | MCH-13 |
 | `runner.librarySkills.bundle` (GET /internal/v1/runner/library-skills/:name/versions/:version/bundle) | runner instance | 200 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-03 |
 | `runner.librarySkills.list` (GET /internal/v1/runner/library-skills) | runner instance | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-03 |
 | `runner.messageService` (POST /internal/v1/runner/message-rules/service) | runner instance | 1,200 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
@@ -3032,6 +3040,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `runner.fileTransfers.upload` | request | 5 MiB | — | 413 `payload_too_large` | WEB-14 |
 | A request body of `runner.gitCredentials` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.heartbeat` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
+| A request body of `runner.identityTokens` | request | 1 MiB | — | 413 `payload_too_large` | MCH-13 |
 | A request body of `runner.messageService` | request | 6,208 KiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.messageSubjects` | request | 6,208 KiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.personGit` | request | 1 MiB | — | 413 `payload_too_large` | PRQ-6 |
@@ -3260,6 +3269,9 @@ Each organisation's limits come from its plan with its own overrides on top (PLT
 | Own roles ([roles.md](roles.md)) | organisation | 200 | at once | 422 `limit_reached` (`details.limit`: `own_roles`) | CTL-3 |
 | People, groups and tokens that get a role together | request | 100 | — | 400 `validation_failed` | CTL-3 |
 | Sets of rules ([rule-sets.md](rule-sets.md)) | organisation | 200 | at once | 422 `limit_reached` (`details.limit`: `rule_sets`) | CTL-6 |
+| Sign-ins to cloud accounts ([cloud-sign-in.md](cloud-sign-in.md)) | organisation | 1,000 | at once | 422 `limit_reached` (`details.limit`: `cloud_sign_ins`) | MCH-13 |
+| Repositories, or sets of rules, of one sign-in to a cloud account | sign-in | 200 | at once | 400 `validation_failed` | MCH-13 |
+| Tokens for cloud accounts that one piece of work gets together | request | 50 | — | The first ones by the names of the sign-ins; a command gets any other by its audience | MCH-13 |
 | Rules for messages ([message-rules.md](message-rules.md)) | organisation | 200 | at once | 422 `limit_reached` (`details.limit`: `message_rules`) | CTL-13 |
 | What all rules for messages look for, together | organisation | 2.1 MB | at once | 422 `limit_reached` (`details.limit`: `message_rules_bytes`) | CTL-13 |
 | Places that get a set of rules together | request | 100 | — | 400 `validation_failed` | CTL-6 |

@@ -73,6 +73,7 @@ The token is an [API token](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexg
 ### Secrets
 
 - [`nexgile_secret`](resources/secret.md) Variables and secrets of all workspaces. Values can be written and never read
+- [`nexgile_cloud_sign_in`](resources/cloud_sign_in.md) For the work of which repositories, or under which sets of rules, commands sign in to a cloud account without a saved key
 
 ### Network
 

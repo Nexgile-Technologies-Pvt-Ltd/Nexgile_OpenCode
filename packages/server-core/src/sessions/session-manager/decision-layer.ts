@@ -240,6 +240,7 @@ export async function steerQueuedIfDecided(
     ;(managed.turnSteers ??= []).push(payload.message)
     noteSteerAuthor(managed, payload.options)
     this.personGitHost?.turnChanged(managed.id)
+    this.cloudSignInHost?.turnChanged(managed.id)
     userMessage.isQueued = false
     userMessage.steered = true
     noteJoined(managed, userMessage.id)

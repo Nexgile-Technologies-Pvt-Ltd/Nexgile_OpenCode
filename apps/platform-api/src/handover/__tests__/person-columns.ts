@@ -248,6 +248,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'org_role_grants.given_by',
     'org_roles.created_by',
     'org_roles.updated_by',
+    'cloud_sign_ins.created_by',
+    'cloud_sign_ins.updated_by',
     'org_message_rules.created_by',
     'org_message_rules.updated_by',
     'org_message_rules_for_all.updated_by',

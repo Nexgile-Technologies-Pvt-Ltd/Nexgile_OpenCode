@@ -116,6 +116,8 @@ export interface RunnerTerminalsOptions {
   portAnswers?: (port: number) => Promise<boolean>
   /** Whose name a shell's commits get, where an organisation chose the person's (PRQ-6). */
   personGit?: Pick<PersonGitSessions, 'shellOpened' | 'shellTyped'>
+  /** Somebody else types into a shell of this session now (MCH-13): what happens there is their work, too. */
+  onJoined?: (sessionId: string) => void
   appVersion?: string
   limits?: TerminalLimits
   flushIntervalMs?: number
@@ -142,6 +144,8 @@ export interface RunnerTerminals {
   openedBy(sessionId: string): string | null
   /** CTL-6: everybody who opened one of them, or wrote into one, and whoever opens one at this moment. */
   peopleAt(sessionId: string): string[]
+  /** A shell or a dev server of it runs now. */
+  runs(sessionId: string): boolean
   /** RUN-17: the inbound sockets of the dev servers and (RUN-22) the shells that run now (the port router's source). */
   inboundSockets(): InboundSocket[]
   /** SHW-1: the command of the newest dev server of an owner, without the secrets in it; null when none was started. */
@@ -418,6 +422,7 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
     const last = entry.sharedLogged.get(writer)
     if (last !== undefined && at - last < sharedWriteLogMs) return
     entry.sharedLogged.set(writer, at)
+    if (last === undefined && entry.kind === 'shell') options.onJoined?.(entry.sessionId)
     log('terminal.shared_write', { terminalId, sessionId: entry.sessionId, kind: entry.kind, openedBy: entry.openedBy, writtenBy: writer })
   }
 
@@ -559,6 +564,9 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
     },
     peopleAt(sessionId) {
       return [...new Set([...atShells(sessionId), opening.get(sessionId) ?? null])].filter((person) => person !== null)
+    },
+    runs(sessionId) {
+      return [...tracked.values()].some((entry) => entry.sessionId === sessionId && entry.running)
     },
     inboundSockets() {
       pruneShellInbound()

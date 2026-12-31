@@ -123,6 +123,7 @@ import {
   THREAD_MACHINES_ROUTE,
 } from './thread-line.ts'
 import { PERSON_SOURCES_ROUTE, RunnerPersonSources, RunnerPersonSourcesRequest, RunnerPersonSourceStates, RunnerPersonSourceStatesRequest } from './person-sources.ts'
+import { IDENTITY_TOKENS_ROUTE, RunnerIdentityTokens, RunnerIdentityTokensRequest } from './cloud-sign-ins.ts'
 import { RULES_ROUTE, RunnerRules, RunnerRulesHeld } from './rules.ts'
 import { RunnerSystems, SYSTEMS_ROUTE } from './systems.ts'
 import { REPOSITORY_WIKI_ROUTE, RunnerWiki, RunnerWikiRequest } from './repository-wiki.ts'
@@ -684,6 +685,17 @@ export const RUNNER_ROUTES = {
     response: RunnerSystems,
     auth: 'runner',
     scope: 'none',
+  }),
+  // MCH-13: tokens with which one piece of work signs in to the organisation's cloud account (internal/cloud-sign-ins.ts).
+  'runner.identityTokens': defineRoute({
+    id: 'runner.identityTokens',
+    method: 'POST',
+    path: `/internal/v1/runner/${IDENTITY_TOKENS_ROUTE}`,
+    body: RunnerIdentityTokensRequest,
+    response: RunnerIdentityTokens,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
   }),
   // CTL-6: the sets of rules that hold in the workspace, signed (internal/rules.ts), and that the runner took them over.
   'runner.rules': defineRoute({

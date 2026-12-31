@@ -96,6 +96,8 @@ export type RunnerLogEvent =
   | 'egress.stopping'
   | 'github.token_refresh'
   | 'github.token_refused'
+  | 'cloud_sign_in.socket'
+  | 'cloud_sign_in.tokens'
   | 'git.credential_request'
   | 'git.credential_socket'
   | 'git.host_tokens'

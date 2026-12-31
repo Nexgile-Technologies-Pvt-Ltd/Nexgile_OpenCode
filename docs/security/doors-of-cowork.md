@@ -373,6 +373,18 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **Tried:** dev12, 31 December 2026: check 45 of the runner breakout suite held (a program that ran through a server found less than a command does, and nobody beside the workspace reached one), and `databases-smoke.ts` in a workspace container with 30 kills of the runner. 0 escapes.
 - **Open:** nothing
 
+### Sign-in to a customer's cloud account
+
+- **Addresses:** `GET /.well-known/openid-configuration`, `GET /.well-known/jwks.json`, `/api/v1/orgs/:orgId/cloud-sign-ins/*`, `POST /internal/v1/runner/identity-tokens`, `apps/platform-api/src/modules/cloud-sign-ins/check.ts`
+- **Switch:** `cloud.identity_tokens`
+- **Who may come:** everybody reads the two documents with the public keys. Whoever manages the secrets of an organisation says which work may sign in where. The runner of a workspace asks for a token for a piece of its work.
+- **What is behind it:** what the customer's own cloud gives to the subject of a token: a role, for minutes.
+- **The worst:** work gets a token for another repository, another organisation or a cloud that nobody allowed; work that an outside event started looks like a person's; a policy lets in an organisation that took the name of another one.
+- **What holds it:** the platform reads the workspace from the runner's token, and looks at each question whether the sign-in is for this repository or set of rules and whether everybody who asked for the work still may work there. A name in a subject is given once and never again, and `outside:` stands before the subject of work from outside ([ADR 0053](../adr/0053-the-subject-of-a-sign-in-to-a-cloud.md)). The keys sign nothing else. **Check** calls the four clouds with `safeFetch`; only where the configuration names the made-up clouds of a developer's machine (`CLOUDS_FAKE_URL`) does it call those without it.
+- **Tests:** [`tokens.integration.ts`](../../apps/platform-api/src/modules/cloud-sign-ins/__tests__/tokens.integration.ts), [`cloud-sign-ins.integration.ts`](../../apps/platform-api/src/modules/cloud-sign-ins/__tests__/cloud-sign-ins.integration.ts), [`cloud-sign-ins.test.ts`](../../apps/cloud-runner/src/cloud-sign-in/__tests__/cloud-sign-ins.test.ts), [`cloud-sign-in-workspace.e2e.ts`](../../apps/web/e2e/cloud-sign-in-workspace.e2e.ts)
+- **Tried:** nobody yet
+- **Open:** nothing
+
 ### Machines of threads
 
 - **Addresses:** `GET /internal/v1/runner/thread-machines`, `POST /internal/v1/runner/thread-machines/start`, `POST /internal/v1/runner/thread-machines/rest`, `POST /internal/v1/runner/thread-machines/call`, `POST /internal/v1/runner/thread-home`
@@ -560,6 +572,7 @@ says of a conversation (`packages/redaction`); its test holds one made-up key of
 | Start of a runner, its session | `nrb_`, `nrs_` | the machine of the workspace; their hashes | 10 minutes, once; 24 hours, renewed | the workspace stops | what this workspace may ask the platform: its own code, its own secrets |
 | Call between platform and runner | a signed token (EdDSA) and a certificate of our own authority | memory | 60 seconds; the certificate 30 days, or as long as the machine | its time, a new machine | one workspace, and only from inside the network |
 | Token for Git and for sources with a person's sign-in | a signed token that names person, organisation, repository | the runner | 10 minutes, 1 hour for a large file | its time; the person's connection is looked at in each call | what this person may do in this repository, through us; the sign-in itself never comes to the runner |
+| Sign-in to a customer's cloud | a signed token (RS256) that names organisation, repository, thread and person | a file that this piece of work alone sees; nowhere at the platform | 15 minutes, 5 to 60 as the administrator says | its time; no new one when the sign-in, the switch or the person is gone | the role that the customer's cloud gives to this subject, and nothing at the platform or a runner |
 | Key of a model, inside the workspace | `nxkp_` | the program that asks the model | the run | the end of the run | the model through this runner; the real key stays in its proxy |
 | Pairing key of a machine | `NXM-` and 16 letters and digits | the page that shows it once; its hash | 1 hour, once | use, a new one | taking the place of one machine that is not there yet; the page shows its name at once |
 | Key of a machine, of a relay | a key pair | the file of that machine, readable for its user; here only the public half | until it is removed | "Remove" ends the open line too | being this machine: see [Machines of a customer](#machines-of-a-customer) |

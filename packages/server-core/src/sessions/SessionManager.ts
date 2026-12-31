@@ -76,6 +76,8 @@ import { goOnAfterBudget, goOnWith, leaveBudgetWait, type WentOn, nextBudgetWait
 import { actsForOf, alsoFrom, comesFrom, setWorksFor, spendingOf, type SessionWork, type SessionWorkKind } from './session-manager/turn-persons'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { OpenedFor, PersonGitHost, PullRequestName } from '@nexgile/shared/git/person-git'
+import type { CloudSignInHost } from '@nexgile/shared/sandbox'
+import * as cloudSignIn from './session-manager/cloud-sign-in'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import * as idleAgents from './session-manager/idle-agents'
 import * as shellEnv from './session-manager/shell-env'
@@ -299,6 +301,8 @@ export class SessionManager implements ISessionManager {
   /** Whose name stands on commits and pull requests here (PRQ-6): the cloud runner sets it. */
   personGitHost: PersonGitHost | null = null
   private stopPersonGit: (() => void) | null = null
+  /** Which cloud accounts of the organisation the commands are signed in to (MCH-13): the cloud runner sets it. */
+  cloudSignInHost: CloudSignInHost | null = null
   /** The sources that each person signs in to with their own account (CTL-7): the cloud runner sets it. */
   ownSignInsHost: OwnSignInsHost | null = null
   private stopOwnSignIns: (() => void) | null = null
@@ -524,6 +528,15 @@ export class SessionManager implements ISessionManager {
     this.personGitHost = host
     this.stopPersonGit?.()
     this.stopPersonGit = host?.onAsk((ask, state) => personGit.onGitAccount.call(this, ask, state)) ?? null
+  }
+
+  setCloudSignInHost(host: CloudSignInHost | null): void {
+    this.cloudSignInHost = host
+  }
+
+  /** What a session works at now, for `CloudSignInHost`; null for one that is not here. */
+  signInWork(sessionId: string): { chat: string; folder: string | undefined; from: string[] } | null {
+    return cloudSignIn.signInWorkOf.call(this, sessionId)
   }
 
   setOwnSignInsHost(host: OwnSignInsHost | null): void {

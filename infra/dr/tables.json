@@ -823,6 +823,21 @@
   "org_message_rules_for_all": {
     "optional": true
   },
+  "cloud_sign_in_places": {
+    "optional": true
+  },
+  "cloud_sign_in_uses": {
+    "optional": true
+  },
+  "cloud_sign_ins": {
+    "optional": true
+  },
+  "identity_keys": {
+    "optional": true
+  },
+  "identity_names": {
+    "optional": true
+  },
   "org_rule_set_places": {
     "optional": true
   },

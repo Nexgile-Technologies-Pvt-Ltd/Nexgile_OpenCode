@@ -165,7 +165,7 @@ import {
   NETWORK_LIMITS,
   OWN_ROLE_LIMITS,
   ROLE_HOLDER_KINDS,
-  RULE_PLACES,
+  CLOUD_CHECKS, CLOUDS, STARTED_BY, RULE_PLACES,
   MESSAGE_RULE_ACTIONS,
   MESSAGE_RULE_KINDS,
   MESSAGE_RULE_LIMITS,
@@ -723,6 +723,8 @@ const DataName = z.string().min(1).max(DATA_LIMITS.nameChars)
 const DataPlace = z.enum(['me', 'chat', 'channel'])
 const DATA_FIELDS = ['name', 'about', 'place', 'secret', 'seen', 'hidden', 'views', 'limits', 'price', 'people', 'paused'] as const
 const RoleName = z.string().min(1).max(OWN_ROLE_LIMITS.name)
+const SignInName = z.string().max(60)
+const SignInDetails = { sign_in: SignInName, cloud: z.enum(CLOUDS), minutes: z.number().int(), outside: z.boolean(), repositories: z.number().int(), rule_sets: z.number().int() }
 const RuleSetName = z.string().min(1).max(RULE_SET_LIMITS.name)
 const MessageRuleName = z.string().min(1).max(MESSAGE_RULE_LIMITS.name)
 const MessageRuleSays = { kind: z.enum(MESSAGE_RULE_KINDS), then: z.enum(MESSAGE_RULE_ACTIONS).nullable(), on: z.boolean(), set: Uuid.nullable() }
@@ -1348,8 +1350,8 @@ export const AUDIT_ACTIONS = {
   },
   'keys.signing_rotated': {
     targetType: 'signing_key',
-    details: z.strictObject({ immediate: z.boolean(), active_from: IsoTime, retiring: Count }),
-    description: 'A new signing key was published (it signs from active_from; immediate for a suspected leak).',
+    details: z.strictObject({ sort: z.literal('identity').optional(), immediate: z.boolean(), active_from: IsoTime, retiring: Count }),
+    description: 'A new signing key was published (it signs from active_from; immediate for a suspected leak). `sort`: `identity` for the keys of the tokens that a customer\'s cloud checks, else those for runners.',
     sample: { immediate: false, active_from: '2026-11-30T12:00:00.000Z', retiring: 1 },
   },
   'keys.push_rotated': {
@@ -8238,6 +8240,37 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ set: RuleSetName, kind: z.enum(RULE_PLACES), from: z.string().max(200) }),
     description: 'Somebody took a set of rules away from one of these places (`from`).',
     sample: { set: 'Strict', kind: 'group', from: '01a2273d-97a2-7000-9e62-918f72541c95' },
+  },
+  // MCH-13: the sign-in to a cloud account (docs/cloud/cloud-sign-in.md): names, for which cloud and whom, never a token, and nothing that the cloud answered
+  'cloud_sign_in.created': {
+    targetType: 'cloud_sign_in',
+    details: z.strictObject(SignInDetails),
+    description: 'Somebody allowed a [sign-in to a cloud account](cloud-sign-in.md): its name, for which cloud, for how many repositories and sets of rules, for how many minutes a token is good, and whether also for work that something outside started (`outside`).',
+    sample: { sign_in: 'aws-readonly', cloud: 'aws', minutes: 15, outside: false, repositories: 1, rule_sets: 0 },
+  },
+  'cloud_sign_in.changed': {
+    targetType: 'cloud_sign_in',
+    details: z.strictObject({ ...SignInDetails, sign_in_before: SignInName.optional(), changed: z.array(z.enum(['name', 'settings', 'audience', 'minutes', 'outside', 'places'])).min(1) }),
+    description: 'Somebody changed a sign-in to a cloud account (`changed`: what). It holds from the next token on; one that was given stays good until its end, an hour at most.',
+    sample: { sign_in: 'aws-readonly', cloud: 'aws', minutes: 60, outside: false, repositories: 2, rule_sets: 0, changed: ['minutes', 'places'] },
+  },
+  'cloud_sign_in.deleted': {
+    targetType: 'cloud_sign_in',
+    details: z.strictObject({ sign_in: SignInName, cloud: z.enum(CLOUDS) }),
+    description: 'Somebody removed a sign-in to a cloud account. No thread gets a token of it any more.',
+    sample: { sign_in: 'aws-readonly', cloud: 'aws' },
+  },
+  'cloud_sign_in.checked': {
+    targetType: 'cloud_sign_in',
+    details: z.strictObject({ sign_in: SignInName, cloud: z.enum(CLOUDS), result: z.enum(CLOUD_CHECKS), subject: z.string().max(127), audience: z.string().max(200) }),
+    description: 'Somebody pressed **Check**: a token was made for them, the cloud was asked where that is possible, and what it gave was thrown away. `result`: `works`, `made` (nobody asked the cloud), `refused` or `away`.',
+    sample: { sign_in: 'aws-readonly', cloud: 'aws', result: 'works', subject: 'org:acme-dev:repo:acme/shop-demo:branch:main', audience: 'sts.amazonaws.com' },
+  },
+  'cloud_sign_in.used': {
+    targetType: 'cloud_sign_in',
+    details: z.strictObject({ sign_in: SignInName, cloud: z.enum(CLOUDS), workspace_id: z.uuid(), thread: z.string().max(200).optional(), subject: z.string().max(127), audience: z.string().max(200), started_by: z.enum(STARTED_BY), people: z.array(z.uuid()).max(200), minutes: z.number().int() }),
+    description: 'A chat or thread got its first token of a sign-in to a cloud account, or one with another subject; not each time that it is renewed. Which one, as whom the cloud knows it (`subject`), who or what asked for the work (`started_by`, `people`). The token is nowhere.',
+    sample: { sign_in: 'aws-readonly', cloud: 'aws', workspace_id: '01a2273d-97a2-7000-9e62-918f72541c92', thread: 'th_1', subject: 'org:acme-dev:repo:acme/shop-demo:branch:main', audience: 'sts.amazonaws.com', started_by: 'person', people: ['01a2273d-97a2-7000-9e62-918f72541c95'], minutes: 15 },
   },
   // CTL-13: the rules for messages (docs/cloud/message-rules.md): the name and the kind of a rule, never a word, a pattern, a subject, a file or an address that it says
   'message_rule.created': {

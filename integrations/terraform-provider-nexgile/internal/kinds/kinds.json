@@ -5279,6 +5279,287 @@
    ]
   },
   {
+   "kind": "cloud-sign-ins",
+   "name": "cloud_sign_in",
+   "title": "For the work of which repositories, or under which sets of rules, commands sign in to a cloud account without a saved key",
+   "why": "the page also shows what to enter in the cloud, and tries it",
+   "one": false,
+   "may": [
+    "create",
+    "change",
+    "delete"
+   ],
+   "isProtected": false,
+   "scopes": {
+    "read": "settings_secrets:read",
+    "write": "settings_secrets:write"
+   },
+   "key": {
+    "as": "name",
+    "from": "name"
+   },
+   "fields": [
+    {
+     "name": "name",
+     "as": "name",
+     "words": "The name.",
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 60,
+     "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+     "required": true,
+     "more": "At most 60 characters."
+    },
+    {
+     "name": "settings",
+     "as": "settings",
+     "words": "The cloud, and the names that it gave.",
+     "type": "object",
+     "fields": [
+      {
+       "name": "cloud",
+       "as": "cloud",
+       "words": "Which cloud it is; the other fields belong to one cloud each.",
+       "type": "string",
+       "enum": [
+        "aws",
+        "google",
+        "azure",
+        "vault",
+        "other"
+       ],
+       "required": true,
+       "more": "One of `aws`, `google`, `azure`, `vault` or `other`."
+      },
+      {
+       "name": "role",
+       "as": "role",
+       "words": "With `aws`: the ARN of the role. With `vault`: the name of the role.",
+       "type": "string",
+       "default": "",
+       "when": {
+        "by": "cloud",
+        "in": [
+         "aws",
+         "vault"
+        ],
+        "needed": []
+       },
+       "more": "Only with `cloud` = `aws` or `vault`. Left out: `\"\"`."
+      },
+      {
+       "name": "region",
+       "as": "region",
+       "words": "With `aws`: the region that commands use.",
+       "type": "string",
+       "default": "",
+       "when": {
+        "by": "cloud",
+        "in": [
+         "aws"
+        ],
+        "needed": []
+       },
+       "more": "Only with `cloud` = `aws`. Left out: `\"\"`."
+      },
+      {
+       "name": "provider",
+       "as": "provider",
+       "words": "With `google`: the full name of the provider.",
+       "type": "string",
+       "default": "",
+       "when": {
+        "by": "cloud",
+        "in": [
+         "google"
+        ],
+        "needed": []
+       },
+       "more": "Only with `cloud` = `google`. Left out: `\"\"`."
+      },
+      {
+       "name": "account",
+       "as": "account",
+       "words": "With `google`: the service account whose rights the work gets. Empty: the subject itself has the rights.",
+       "type": "string",
+       "default": "",
+       "when": {
+        "by": "cloud",
+        "in": [
+         "google"
+        ],
+        "needed": []
+       },
+       "more": "Only with `cloud` = `google`. Left out: `\"\"`."
+      },
+      {
+       "name": "project",
+       "as": "project",
+       "words": "With `google`: the project that commands use.",
+       "type": "string",
+       "default": "",
+       "when": {
+        "by": "cloud",
+        "in": [
+         "google"
+        ],
+        "needed": []
+       },
+       "more": "Only with `cloud` = `google`. Left out: `\"\"`."
+      },
+      {
+       "name": "tenant",
+       "as": "tenant",
+       "words": "With `azure`: the id of the tenant.",
+       "type": "string",
+       "default": "",
+       "when": {
+        "by": "cloud",
+        "in": [
+         "azure"
+        ],
+        "needed": []
+       },
+       "more": "Only with `cloud` = `azure`. Left out: `\"\"`."
+      },
+      {
+       "name": "client",
+       "as": "client",
+       "words": "With `azure`: the client id of the application or the managed identity.",
+       "type": "string",
+       "default": "",
+       "when": {
+        "by": "cloud",
+        "in": [
+         "azure"
+        ],
+        "needed": []
+       },
+       "more": "Only with `cloud` = `azure`. Left out: `\"\"`."
+      },
+      {
+       "name": "subscription",
+       "as": "subscription",
+       "words": "With `azure`: the subscription that commands use.",
+       "type": "string",
+       "default": "",
+       "when": {
+        "by": "cloud",
+        "in": [
+         "azure"
+        ],
+        "needed": []
+       },
+       "more": "Only with `cloud` = `azure`. Left out: `\"\"`."
+      },
+      {
+       "name": "address",
+       "as": "address",
+       "words": "With `vault`: the address of Vault.",
+       "type": "string",
+       "default": "",
+       "when": {
+        "by": "cloud",
+        "in": [
+         "vault"
+        ],
+        "needed": []
+       },
+       "more": "Only with `cloud` = `vault`. Left out: `\"\"`."
+      },
+      {
+       "name": "mount",
+       "as": "mount",
+       "words": "With `vault`: the path of its sign-in method.",
+       "type": "string",
+       "maxLength": 200,
+       "pattern": "^[\\w-]+(?:\\/[\\w-]+)*$",
+       "default": "jwt",
+       "when": {
+        "by": "cloud",
+        "in": [
+         "vault"
+        ],
+        "needed": []
+       },
+       "more": "Only with `cloud` = `vault`. At most 200 characters. Left out: `\"jwt\"`."
+      },
+      {
+       "name": "namespace",
+       "as": "namespace",
+       "words": "With `vault`: the namespace.",
+       "type": "string",
+       "default": "",
+       "when": {
+        "by": "cloud",
+        "in": [
+         "vault"
+        ],
+        "needed": []
+       },
+       "more": "Only with `cloud` = `vault`. Left out: `\"\"`."
+      }
+     ],
+     "required": true
+    },
+    {
+     "name": "audience",
+     "as": "audience",
+     "words": "For whom the token is. Empty: what the cloud usually wants.",
+     "type": "string",
+     "maxLength": 600,
+     "default": "",
+     "more": "At most 600 characters. Left out: `\"\"`."
+    },
+    {
+     "name": "minutes",
+     "as": "minutes",
+     "words": "How long a token lasts.",
+     "type": "int",
+     "min": 5,
+     "max": 60,
+     "default": 15,
+     "more": "From 5 to 60. Left out: `15`."
+    },
+    {
+     "name": "outside",
+     "as": "outside",
+     "words": "Whether work that something outside started gets a token too.",
+     "type": "bool",
+     "default": false,
+     "more": "Left out: `false`."
+    },
+    {
+     "name": "repositoryIds",
+     "as": "repository_ids",
+     "words": "The ids of the repositories whose work gets a token.",
+     "type": "set",
+     "of": {
+      "type": "string",
+      "pattern": "id"
+     },
+     "maxItems": 200,
+     "default": [],
+     "ref": "repositories",
+     "more": "Such as `data.nexgile_repository.x.id`. At most 200. Left out: `[]`."
+    },
+    {
+     "name": "ruleSetIds",
+     "as": "rule_set_ids",
+     "words": "The ids of the sets of rules; work for which one of them holds gets a token.",
+     "type": "set",
+     "of": {
+      "type": "string",
+      "pattern": "id"
+     },
+     "maxItems": 200,
+     "default": [],
+     "ref": "rule-sets",
+     "more": "Such as `nexgile_rule_set.x.id`. At most 200. Left out: `[]`."
+    }
+   ]
+  },
+  {
    "kind": "personal-data",
    "name": "personal_data",
    "title": "What happens to personal data in files that are read",
