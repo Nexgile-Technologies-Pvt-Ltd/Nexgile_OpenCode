@@ -219,6 +219,8 @@ test('the runner is killed in the middle: one thread, its work once, and the mes
   await expect.poll(stateOf(org, thread.id), { timeout: LONG }).toBe('finished')
   expect(containerOf(workspace.id)).not.toBe(killed)
   const now = await door.read(thread.id)
+  // A machine of its own brings the last commit a moment after it says that the work has ended
+  await expect.poll(() => commitsOf(workspace.id, now.branch!), { timeout: 30_000 }).toContain('Note: last')
   const commits = commitsOf(workspace.id, now.branch!)
   expect(commits.filter(one => one === 'Note: one')).toHaveLength(1)
   expect(commits.filter(one => one === 'Note: last')).toHaveLength(1)
