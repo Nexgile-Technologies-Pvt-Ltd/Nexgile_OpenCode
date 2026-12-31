@@ -85,6 +85,9 @@ describe('a list that has more than it shows', () => {
       ['beside the mark of this page', (next, now) => ({ cursor: now, ...(next !== null && { nextCursor: next }) })],
     ]
     for (const [what, named] of NAMES) expect([what, (await pages(named).all()).length]).toEqual([what, 3])
+    // what an entry says about its own next one is not it
+    const chained = doorWith({ list: ({ cursor }) => { if (cursor !== undefined) throw new ToolError('list', 'No such page.'); return { items: [{ ...entry(1), next: 't-2' }, { ...entry(2), next: 't-3' }] } } }, listing({ cursor: '{next}' }))
+    expect(await chained.all()).toHaveLength(2)
     // under a name that nobody knows it is not found
     expect(await pages((next) => ({ bookmark: next })).all()).toHaveLength(1)
   })

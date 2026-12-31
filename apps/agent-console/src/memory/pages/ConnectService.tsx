@@ -172,10 +172,12 @@ export function ConnectService({ area, known, toCard, now, offer }: OfNow & { of
         {offer.talks && <Tick field="talks" label={t('memoryService.talks.connect', { service: visible(offer.talks.title) })} hint={t('memoryService.talks.what')} error={null} isOn={draft.talks} set={(talks) => set({ talks, isAgreed: false }, 'agreed')} />}
         {offer.joins && (
           <JoinTools
+            key={draft.address}
             form={joined}
             set={(form) => {
               setJoined(form)
-              setWrong(new Map([...wrong].filter(([field]) => field !== 'join')))
+              // while the tools came, somebody can have pressed the button for the whole form
+              setWrong((last) => new Map([...last].filter(([field]) => field !== 'join')))
             }}
             look={look}
             known={null}

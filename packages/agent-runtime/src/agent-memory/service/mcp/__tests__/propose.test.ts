@@ -30,6 +30,16 @@ describe('tools with names of their own', () => {
       forget: ['drop_subject', { subject: '{owner}' }],
     })
   })
+  test('where an entry is deleted by a name, the Runtime gives it that name, also when the field can stay empty', async () => {
+    const got = await proposed(tool('save_memory', { key: TEXT, value: TEXT, title: TEXT }, { required: ['value'] }), tool('list_memories', { prefix: TEXT }, { required: [] }), tool('delete_memory', { key: TEXT }), tool('read_memory', { key: TEXT }))
+    expect(got).toEqual({ write: ['save_memory', { key: '{name}', value: '{text}' }], list: ['list_memories', {}], delete: ['delete_memory', { key: '{name}' }], read: ['read_memory', { key: '{name}' }] })
+  })
+  test('a tool that nobody could call, because its fields are described with something from elsewhere, is not proposed', async () => {
+    const add = (content: Json) => tool('add_memory', { content, user_id: TEXT })
+    expect((await add({ $ref: 'https://tools.acme.example/text.json' })).problem).not.toBeNull()
+    expect(await proposed(add({ $ref: 'https://tools.acme.example/text.json' }))).toEqual({})
+    expect(await proposed(add(TEXT))).toEqual({ write: ['add_memory', { content: '{text}', user_id: '{owner}' }] })
+  })
   test('a tool that deletes one is not proposed for a whole person, and one without a person is proposed for nobody', async () => {
     const got = await proposed(tool('drop_note', { noteId: TEXT, subject: TEXT }), tool('drop_table', { table: TEXT }), tool('look_up_weather', { query: TEXT }))
     expect(got).toEqual({ delete: ['drop_note', { noteId: '{id}', subject: '{owner}' }] })

@@ -37,6 +37,11 @@ async function begin(page: Page, { address, key }: { address: string; key: strin
   await dialog(page).getByLabel('Key', { exact: true }).fill(key)
 }
 const look = (page: Page, button = 'Look at its tools') => dialog(page).getByRole('button', { name: button }).click()
+/** Whoever presses the next button before the tools are there is told to look at them first. */
+async function lookAndSee(page: Page): Promise<void> {
+  await look(page)
+  await expect(ofCall(page, 'List the entries')).toBeVisible()
+}
 async function agree(page: Page): Promise<void> {
   await dialog(page).getByRole('checkbox', { name: /^I agree/ }).check()
   await dialog(page).getByLabel('Reason, for the record').fill(REASON)
@@ -72,8 +77,26 @@ test('the proposal is right, a field that is wrong is named at its place, and th
   await page.route(tools, (route) => route.abort(), { times: 1 })
   await look(page)
   await expect(dialog(page).getByRole('alert').first()).toContainText('No answer came, and it was not done.')
+  // the tools of a server that somebody has replaced by another one while they came are not shown for that one
+  const address = dialog(page).getByLabel('Address', { exact: true })
+  let letThrough = (): void => undefined
+  await page.route(tools, async (route) => { await new Promise<void>((go) => (letThrough = go)); await route.continue() }, { times: 1 })
   await look(page)
+  await address.fill('https://memory.another.example/mcp')
+  const came = page.waitForResponse(tools)
+  letThrough()
+  await came
+  await expect(dialog(page).getByRole('button', { name: 'Look at its tools' })).not.toHaveAttribute('aria-disabled', 'true')
+  await expect(ofCall(page, 'Add an entry')).toHaveCount(0)
+  await address.fill(server.address)
+  // whoever is faster than the server hears what is missing, and that goes away with the tools
+  await page.route(tools, async (route) => { await new Promise<void>((go) => (letThrough = go)); await route.continue() }, { times: 1 })
+  await look(page)
+  await tryIt(page)
+  await expect(dialog(page)).toContainText('Look at the tools of the server first.')
+  letThrough()
   await expect(dialog(page)).toContainText('The server has 8 tools.')
+  await expect(dialog(page)).not.toContainText('Look at the tools of the server first.')
   await expect.poll(async () => (await heardOn(page)).filter(({ by }) => by === 'alert').map(({ text }) => text)).toContain('The server has 8 tools. Look whether each task has the right one.')
   for (const [call, tool] of [['Add an entry', 'add_memory'], ['List the entries', 'get_memories'], ['Delete an entry', 'delete_memory'], ['Change an entry', 'update_memory'], ['Read one entry', 'get_memory'], ['Find entries for a question', 'search_memories'], ['Delete everything about a person', 'delete_all_memories']] as const) {
     await expect(toolOf(page, call)).toHaveValue(tool)
@@ -138,14 +161,14 @@ test('joined in another way while it is used: what is left out is named, and ano
   await listen(context)
   const page = await open(bench, context, area)
   await begin(page, await does(bench))
-  await look(page)
+  await lookAndSee(page)
   await agree(page)
   await tryIt(page)
   await used(page)
 
   await settled(page)
   await beside(page).getByRole('button', { name: 'Join its tools again' }).click()
-  await look(page)
+  await lookAndSee(page)
   await expect(toolOf(page, 'Find entries for a question')).toHaveValue('search_memories')
   // the places in the answers are known by now
   await ofCall(page, 'List the entries').getByText('Where its answer has them').click()
@@ -186,8 +209,7 @@ test('a server with a header of its own that is asked for one customer at a time
   const server = await does(bench, {}, 'mcpFacts')
   await begin(page, server)
   await dialog(page).getByLabel('Header with the key (optional)').fill(server.place!.header)
-  await look(page)
-  await expect(ofCall(page, 'List the entries')).toBeVisible()
+  await lookAndSee(page)
   await agree(page)
   await tryIt(page)
   await used(page)
