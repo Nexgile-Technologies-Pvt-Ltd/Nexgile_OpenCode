@@ -183,6 +183,8 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     // how much was found on a page, and none of it
     case 'file.page_read':
     case 'file.reading_asked':
+    // with which key, and nothing of what was in it
+    case 'protect.used':
     case 'computer.opened':
     case 'computer.taken':
     case 'computer.given_back':

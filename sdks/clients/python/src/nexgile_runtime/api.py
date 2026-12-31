@@ -21,6 +21,10 @@ secrets.change PUT /api/v1/areas/{area}/secrets/{secret}
 secrets.delete DELETE /api/v1/areas/{area}/secrets/{secret}
 secrets.history GET /api/v1/areas/{area}/secrets/{secret}/history
 secrets.put_value POST /api/v1/areas/{area}/secrets/{secret}/value
+secrets.key GET /api/v1/areas/{area}/secrets/{secret}/key
+secrets.make_key POST /api/v1/areas/{area}/secrets/{secret}/key
+secrets.add_old_key POST /api/v1/areas/{area}/secrets/{secret}/old-keys
+secrets.delete_old_key DELETE /api/v1/areas/{area}/secrets/{secret}/old-keys/{key}
 secrets.test POST /api/v1/areas/{area}/secrets/{secret}/test
 secrets.take POST /api/v1/areas/{area}/secrets/{secret}/take
 secrets.drop POST /api/v1/areas/{area}/secrets/{secret}/drop
@@ -1009,6 +1013,7 @@ class FileInfo(TypedDict):
     until: str | None
     run: str | None
     written: FileInfoWritten | None
+    isShut: bool
     read: FileInfoRead | None
     recognised: FileInfoRecognised | None
     hasPictures: bool
@@ -1107,6 +1112,7 @@ class RunFile(TypedDict):
     until: str | None
     run: str | None
     written: RunFileWritten | None
+    isShut: bool
     read: RunFileRead | None
     recognised: RunFileRecognised | None
     hasPictures: bool

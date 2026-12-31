@@ -379,6 +379,11 @@ export class DecisionReader {
         seen.add(step.id)
         return [one, ...this.behind(checkValue([step.with ?? {}, step.rows ?? null, step.value ?? null] as Json, { steps: {} }).references, seen)]
       }
+      // whatever it does with a key, it is about this value
+      if (step?.kind === 'protect' && !seen.has(step.id)) {
+        seen.add(step.id)
+        return [one, ...this.behind(checkValue(step.value as Json, { steps: {} }).references, seen)]
+      }
       // what stands there now is what this step has taken from others
       if (step?.kind === 'remember' && !seen.has(step.id)) {
         seen.add(step.id)

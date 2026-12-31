@@ -4,7 +4,7 @@
  * every text again. Numbers of customers and orders go by the names of their fields, and all dates move together (`dates.ts`).
  */
 import type { Reading } from '@nexgile/agent-spec/orders'
-import { CONTENT_MEANINGS, type Json } from '../contracts/index.ts'
+import { CONTENT_MEANINGS, isOpened, type Json } from '../contracts/index.ts'
 import { datesIn, type Day, dayNumber, movedBy, type Order } from './dates.ts'
 import type { Finder } from './finder.ts'
 import { cardLike, ibanLike, ipLike, macLike, madeHouse, madeStreet, madePhone, madeTown, madeWord, numberLike, partsOfAddress, phoneAs, placeLike, ssnLike, uuidLike } from './made-up.ts'
@@ -230,6 +230,7 @@ export class CaseReplacer {
       const places: Place[] = []
       for (const { kind, sign, start, end, read } of found[at++]!) {
         // the sign of a value that the case hid: nobody here knows what it was, and nobody has to
+        if (isOpened(kind)) continue
         if (checked.values.has(sign) && kind !== 'secret' && (this.options.isInPackage(read) || isMadeUp(read))) continue
         places.push({ start, end, piece: this.asWritten(this.piece(kind, read, isNumber && start === 0 && end === real.length), real.slice(start, end)) })
       }

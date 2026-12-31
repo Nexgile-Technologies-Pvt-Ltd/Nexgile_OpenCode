@@ -21,6 +21,7 @@ import { STUDIO_REGISTRY_ROUTES } from './schemas/studio-registry.ts'
 import { STUDIO_PART_ROUTES } from './schemas/studio-parts.ts'
 import { STUDIO_PIPELINE_ROUTES } from './schemas/studio-pipeline.ts'
 import { STUDIO_PROGRESS_ROUTES } from './schemas/studio-progress.ts'
+import { STUDIO_PROTECT_ROUTES } from './schemas/studio-protect.ts'
 import { GIVEN_CHECKER_ROUTES, STUDIO_GIVEN_ROUTES } from './schemas/studio-given.ts'
 import { STUDIO_STORE_ROUTES } from './schemas/studio-store.ts'
 import { STUDIO_CONTENT_RULES_ROUTES } from './schemas/studio-content-rules.ts'
@@ -91,6 +92,7 @@ export const STUDIO_AREA_ROUTES = {
   ...STUDIO_USE_ROUTES,
   ...STUDIO_BUILDERS_ROUTES,
   ...STUDIO_PROGRESS_ROUTES,
+  ...STUDIO_PROTECT_ROUTES,
   ...STUDIO_GIT_ROUTES,
   ...STUDIO_CASE_TEST_ROUTES,
   ...STUDIO_TREND_ROUTES,

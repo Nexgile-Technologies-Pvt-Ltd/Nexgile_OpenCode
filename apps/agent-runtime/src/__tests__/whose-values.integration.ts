@@ -4,6 +4,7 @@
  * their end, and no mark may stand in an answer that is not for whoever asks (docs/agents/database.md, "Who reads what was read").
  */
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import { newKeyText } from '@nexgile/protect'
 import { startWorker, type RunningWorker } from '@nexgile/adk/worker'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { hasOwnBenches, type OwnBenches, ownBenches } from '@nexgile/agent-runtime/box/testing'
@@ -40,12 +41,13 @@ beforeAll(async () => {
   const { url } = values
   if (hasOwnBenches) benches = ownBenches()
   boxes = await answeringBoxes((call) => values.script(call))
-  t = await createInstallation((text) => `${withFeatures('answer_sources', 'computers', 'files', 'knowledge', 'memory', 'sealed_box', 'web', 'workbench')(text).replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    connections:
+  t = await createInstallation((text) => `${withFeatures('answer_sources', 'computers', 'connections', 'files', 'flows', 'knowledge', 'memory', 'sealed_box', 'web', 'workbench')(text).replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    connections:
       mine: { kind: http, settings: { url: "${url}", sign_in: { person: { authorize_url: "${url}/authorize", token_url: "${url}/token", client_id: agents, client_in: body } } }, secret: { env: CLIENT } }
       ours: { kind: http, settings: { url: "${url}", sign_in: bearer }, secret: { env: ACCOUNT } }
       far: { kind: worker }
       portal: { kind: web, settings: { sites: [${PORTAL}], forms: [${PORTAL}], browser: true, programs: true, packages: { pypi: { address: "https://pypi.example.test" } } } }
 ${microsoft.connection('books', [SITE])}    pageOwners: [shop-lead]
+    secrets: { sealer: { place: { env: SEALER }, purposes: [lock] } }
     roles:
       administrator: { people: [owner@acme.test] }
 `)}models:
@@ -56,7 +58,7 @@ ${microsoft.connection('books', [SITE])}    pageOwners: [shop-lead]
 ${microsoft.network}${boxes.settings}`)
   // the proxy is a setting of the whole process, and this file has one of its own
   Object.assign(t.env, boxes.env)
-  Object.assign(process.env, t.env, microsoft.env, { CLIENT: 'made-up', ACCOUNT: 'token-ours' })
+  Object.assign(process.env, t.env, microsoft.env, { CLIENT: 'made-up', ACCOUNT: 'token-ours', SEALER: await newKeyText('secret', { at: new Date() }) })
   program = await t.start({ fetch: (address, init) => (address.startsWith(url) ? fetch(address, init) : quietSignInService(address, init)), computers: values.computers, benches: benches?.keeper ?? null, env: process.env as Record<string, string> })
   const admin = await addPerson(program, 'Olivia', { finance: ['administrator'] })
   await call(program, admin, 'PUT', `${AREA}/box`, { isOn: true, reason: 'For the scripts.' })
@@ -65,7 +67,7 @@ ${microsoft.network}${boxes.settings}`)
   if (shelf.status !== 201) throw new Error(`${shelf.status} ${JSON.stringify(shelf.body)}`)
   await activate(program, values.files())
   const until = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
-  for (const one of [...[...values.workflows.keys()].map((id) => `workflow/orders/${id}`), 'agent/orders/clerk', 'agent/orders/looker', 'agent/orders/surfer', 'agent/orders/decider']) expect((await call(program, admin, 'PUT', `${AREA}/identities/${one}`, { sponsor: admin.id, until, connections: { mine: 'mine', ours: 'ours', far: 'far', books: 'books' } })).status).toBe(200)
+  for (const one of [...[...values.workflows.keys()].map((id) => `workflow/orders/${id}`), 'agent/orders/clerk', 'agent/orders/looker', 'agent/orders/surfer', 'agent/orders/digger', 'agent/orders/decider']) expect((await call(program, admin, 'PUT', `${AREA}/identities/${one}`, { sponsor: admin.id, until, connections: { mine: 'mine', ours: 'ours', far: 'far', books: 'books' } })).status).toBe(200)
 
   who.mia = await addPerson(program, 'Mia', { finance: ['builder', 'staff'] }) // starts runs, and has no role for values
   who.otto = await addPerson(program, 'Otto', { finance: ['operator', 'staff'] }) // starts runs, and is an operator
@@ -201,8 +203,8 @@ const OPERATORS: ReadonlySet<Name> = new Set(['otto', 'olga', 'key of an operato
 const AUDITORS: ReadonlySet<Name> = new Set(['ada', 'key of an auditor'])
 /** Whom a question names. The last one is of the Runtime itself: which of two approved documents is right. No package has decided what stands in it. */
 const ASKED: Readonly<Record<string, readonly Name[]>> = { 'role:shop-lead': ['lea'], 'role:staff': ['mia', 'otto', 'nora'], 'shop-lead': ['lea'] }
-/** What an action was called with, which whoever approves it and operators have to know: in the record of the run, and on the page of the approval, of the action, and of a result that nobody knows. */
-const CALLED_WITH = /^\/runs\/\S+ .*<(action\.asked of a action>\.input|approval\.said>\.saw|approval\.decided>\.(saw|decisions\.saw))\b|^\/approvals\/\S+ (.*<(action\.asked of a action>\.input|approval\.said>\.saw|approval\.decided>\.(saw|decisions\.saw))|\.(earlier\.)?decisions\.saw|\.input|\.changes)\b|^\/actions\/\S+ \.(undo\.)?input\b|^\/unknown-results\/\S+ \.(input|key)\b/
+/** What an action was called with, or why an agent wants a package, which whoever approves it and operators have to know: in the record of the run, and on the page of the approval, of the action, and of a result that nobody knows. */
+const CALLED_WITH = /^\/runs\/\S+ .*<(action\.asked of a action>\.input|approval\.said>\.saw|approval\.decided>\.(saw|decisions\.saw))\b|^\/approvals\/\S+ (.*<(action\.asked of a action>\.input|approval\.said>\.saw|approval\.decided>\.(saw|decisions\.saw))|\.(earlier\.)?decisions\.saw|\.input|\.changes|\.workbench\.why)\b|^\/actions\/\S+ \.(undo\.)?input\b|^\/unknown-results\/\S+ \.(input|key)\b/
 /** What a run is called by, which the package chooses: a name for lists, for everybody with a role in the area. */
 const NAME = /\.(subject|caseKey)$/
 /** The name of a document that its owner has approved, and why, and why one of two is right: for everybody with a role that sees the approved pages. */
