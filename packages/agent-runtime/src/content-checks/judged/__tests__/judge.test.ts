@@ -71,6 +71,13 @@ describe('the answer', () => {
     expect(answer.ok && wordsOf([LETTER], answer)).toEqual([['Promises a return', 'This fund brings you 5 percent a year, guaranteed.', 'guaranteed'], ['No discount above 10 percent', 'And  you\nget 15 percent off.', 'you\nget 15 percent']])
     expect(answer.ok && answer.found.map(({ why }) => why)).toEqual(['It promises a return.', ''])
   })
+  test('words with any sign in them are found: a sign that a pattern refuses must not look like a model that is away', () => {
+    for (const words of ['log-in', 'summer-rain-7', ...[...String.raw`!"#$%&'()*+,-./:;<=>?@[\]^_\`{|}~`].map((sign) => `a${sign}b`)]) {
+      const texts = [`Here stands ${words} for you.`]
+      const answer = readPart(JSON.stringify({ found: [{ rule: 1, sentence: 1, words }] }), RULES, texts, partsOf(texts)[0]!)
+      expect(answer.ok && wordsOf(texts, answer).map(([, , found]) => found)).toEqual([words])
+    }
+  })
   test('words that do not stand there, or are all of the sentence, are left out, and the find stays', () => {
     for (const words of ['a profit without risk', 'This fund brings you 5 percent a year, guaranteed.', '', '(((', 'x '.repeat(100)]) {
       const answer = read(JSON.stringify({ found: [{ rule: 1, sentence: 2, words }] }))
