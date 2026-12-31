@@ -40,6 +40,8 @@ export interface FollowOptions {
   newId?: () => string
   now?: () => number
   wait?: (ms: number, signal: AbortSignal) => Promise<void>
+  /** The sign-in had ended when these words were sent. The page goes now. */
+  onSignedOut?: (text: string) => void
 }
 
 const watchTab = (changed: () => void): (() => void) => {
@@ -208,6 +210,7 @@ export class SharedChatFollow {
       mark('sent')
     } catch (error) {
       mark('failed', error)
+      if (statusOf(error) === 401) this.o.onSignedOut?.(text)
     }
   }
 

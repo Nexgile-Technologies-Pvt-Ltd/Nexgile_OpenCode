@@ -8,6 +8,8 @@ import type { ActivityItem } from '@nexgile/ui/chat'
 import { ActivityCardsOverlay, FullscreenOverlayBase, ImagePreviewOverlay, MultiDiffPreviewOverlay } from '@nexgile/ui/overlay'
 import { IsolatedFrame } from '@nexgile/ui/frames'
 import { extractOverlayCards } from '@nexgile/ui/tool-parsers'
+import { useThemeHere } from '../web-editor/page-theme'
+import { HIDDEN_WRITE } from './entries-view'
 
 export type Shown =
   | { kind: 'step'; activity: ActivityItem; activities: ActivityItem[] }
@@ -15,12 +17,11 @@ export type Shown =
   | { kind: 'pictures'; items: { src: string; label?: string }[]; first: number; read(src: string): Promise<string> }
   | { kind: 'creation'; name: string; version: number; html: string }
 
-const themeNow = (): 'light' | 'dark' => (document.documentElement.classList.contains('dark') ? 'dark' : 'light')
 const oneWay = (path: string): string => path.replace(/\\/g, '/')
 
 export default function SharedChatDetails({ shown, onClose }: { shown: Shown; onClose(): void }) {
   const { t } = useTranslation()
-  const [theme] = useState(themeNow)
+  const theme = useThemeHere()
   if (shown.kind === 'pictures') {
     const { items, first, read } = shown
     return <ImagePreviewOverlay isOpen onClose={onClose} filePath={items[first]?.src ?? ''} items={items} initialIndex={first} title={items[first]?.label} loadDataUrl={read} theme={theme} />
@@ -32,7 +33,12 @@ export default function SharedChatDetails({ shown, onClose }: { shown: Shown; on
     : changes.find(({ filePath }) => shown.path !== undefined && oneWay(filePath) === oneWay(shown.path))?.id
   if (shown.kind === 'changes' || focused) return <MultiDiffPreviewOverlay isOpen onClose={onClose} changes={changes} consolidated={shown.kind === 'changes'} focusedChangeId={focused} theme={theme} />
   const { activity } = shown
-  return <ActivityCardsOverlay isOpen onClose={onClose} cards={extractOverlayCards(activity)} title={activity.displayName || activity.toolName || t('cloud.sharedChat.reader.step')} theme={theme} onOpenUrl={(url) => { if (/^https?:/i.test(url)) window.open(url, '_blank', 'noopener,noreferrer') }} />
+  const { intent = '', toolInput } = activity
+  // A change that is left out: which file it was, and that there is no more to see
+  const cards = activity.toolName === HIDDEN_WRITE
+    ? [{ id: 'left-out', label: t('cloud.sharedChat.reader.step'), data: { type: 'generic' as const, title: typeof toolInput?.file_path === 'string' ? toolInput.file_path : '', content: intent } }]
+    : extractOverlayCards(activity)
+  return <ActivityCardsOverlay isOpen onClose={onClose} cards={cards} title={(activity.toolName === HIDDEN_WRITE ? '' : activity.displayName || activity.toolName) || t('cloud.sharedChat.reader.step')} theme={theme} onOpenUrl={(url) => { if (/^https?:/i.test(url)) window.open(url, '_blank', 'noopener,noreferrer') }} />
 }
 
 /** The page of a creation as the chat shows it to its workspace: without the network, and `window.nexgile` answers it nothing. */

@@ -28,12 +28,14 @@ export function countFailedActivities(activities: ActivityItem[]): number {
 }
 
 /** What kind of step a tool call is, for the summary and the live line */
-export type StepKind = 'read' | 'edit' | 'write' | 'command' | 'search' | 'list' | 'webSearch' | 'fetch' | 'subtask' | 'todo' | 'other'
+export type StepKind = 'read' | 'edit' | 'write' | 'changed' | 'command' | 'search' | 'list' | 'webSearch' | 'fetch' | 'subtask' | 'todo' | 'other'
 
 const KIND_BY_TOOL: Record<string, StepKind> = {
   read: 'read', notebookread: 'read',
   edit: 'edit', multiedit: 'edit', notebookedit: 'edit',
   write: 'write',
+  // In a chat that somebody reads without what was written (SHW-4): a change that has nothing to open
+  left_out_write: 'changed',
   bash: 'command', powershell: 'command',
   grep: 'search', glob: 'search', find: 'search',
   ls: 'list',
@@ -84,7 +86,8 @@ export function stepTarget(activity: ActivityItem): string | undefined {
   switch (stepKind(activity.toolName)) {
     case 'read':
     case 'edit':
-    case 'write': {
+    case 'write':
+    case 'changed': {
       const path = filePathOf(activity)
       return path ? fileNameOfPath(path) : undefined
     }
@@ -169,7 +172,7 @@ export function summarizeWorkLog(activities: ActivityItem[]): WorkLogSummary {
     if (found && found.state === 'done' && state !== 'done') continue
     const group = found && !(found.state !== 'done' && state === 'done') ? found : { calls: 0, targets: new Set<string>(), first: step, state }
     group.calls++
-    const key = onFile ? filePathOf(step) : stepTarget(step)
+    const key = onFile || kind === 'changed' ? filePathOf(step) : stepTarget(step)
     if (key) group.targets.add(key)
     groups.set(kind, group)
     if ((kind === 'edit' || kind === 'write') && state !== 'failed') {
@@ -213,6 +216,9 @@ export function summarizeWorkLog(activities: ActivityItem[]): WorkLogSummary {
         break
       case 'write':
         parts.push(files === 1 && target ? i18n.t('turnCard.summary.wroteFile', { file: target }) : i18n.t('turnCard.summary.wroteFiles', { count: files }))
+        break
+      case 'changed':
+        parts.push(files === 1 && target ? i18n.t('turnCard.summary.changedFile', { file: target }) : i18n.t('turnCard.summary.changedFiles', { count: files }))
         break
       case 'command':
         // The turn's only step: its description says it best ("Run the tests")

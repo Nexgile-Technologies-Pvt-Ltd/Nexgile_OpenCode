@@ -40,6 +40,14 @@ describe('summarizeWorkLog: what the steps did, as Claude Code words it', () => 
     expect(summarizeWorkLog([failed])).not.toHaveProperty('stopped')
   })
 
+  it('says of a change whose text was left out which file it was, and nothing of its lines (SHW-4)', () => {
+    const changed = (file: string) => step('left_out_write', { file_path: file }, { intent: `Changed ${file}. What was written is left out.` })
+    expect(summarizeWorkLog([step('Bash', { command: 'npm test' }), changed('src/tax.ts')])).toEqual({ text: 'Ran a command, changed tax.ts', additions: 0, deletions: 0 })
+    expect(summarizeWorkLog([changed('src/tax.ts'), changed('src/net.ts')]).text).toBe('Changed 2 files')
+    expect(describeStep(changed('src/tax.ts'))).toEqual({ text: 'Changed src/tax.ts. What was written is left out.' })
+    expect(turnFileChanges([changed('src/tax.ts')])).toEqual([])
+  })
+
   it('names kinds in the order they ran, one file by name, several by count', () => {
     const summary = summarizeWorkLog([
       step('Read', { file_path: 'C:\\code\\src\\math.js' }),

@@ -21,6 +21,8 @@ import { sharedChatPath } from './paths'
 import { CAN_KEYS, chatInWorkspacePath, peopleWords, sharedProblem, stateWords, untilWords } from './shared-model'
 
 const SEARCH_MS = 300
+/** A link that a finger hits. */
+const THUMB = 'pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center'
 const WHICH_KEYS: Record<SharedChatWhich, string> = { with_me: 'cloud.sharedChat.list.withMe', by_me: 'cloud.sharedChat.list.byMe', all: 'cloud.sharedChat.list.all' }
 const EMPTY_KEYS: Record<SharedChatWhich, string> = { with_me: 'cloud.sharedChat.list.emptyWithMe', by_me: 'cloud.sharedChat.list.emptyByMe', all: 'cloud.sharedChat.list.emptyAll' }
 
@@ -48,7 +50,7 @@ export function SharedChatList({ client }: { client: VisitClient }) {
         const href = which === 'with_me' ? sharedChatPath(org.slug, one.id) : which === 'by_me' && one.workspace ? chatInWorkspacePath(org.slug, one.workspace.id, one.workspace.chatId) : null
         return (
           <div className="flex min-w-0 flex-col gap-0.5">
-            {href ? <ShellLink href={href} className={`${LINK} text-label wrap-anywhere`} data-shared-chat-link={one.id}>{title}</ShellLink> : <span className="text-label font-medium wrap-anywhere">{title}</span>}
+            {href ? <ShellLink href={href} className={`${LINK} ${THUMB} text-label wrap-anywhere`} data-shared-chat-link={one.id}>{title}</ShellLink> : <span className="text-label font-medium wrap-anywhere">{title}</span>}
             <span className="text-secondary wrap-anywhere">
               {which === 'all' && one.workspace ? `${shortName(one.workspace.name, 60)} · ` : ''}{stateWords(one, locale, t)}
             </span>
@@ -75,7 +77,7 @@ export function SharedChatList({ client }: { client: VisitClient }) {
       <div className="flex min-w-0 flex-col gap-1">
         <h1 ref={heading} tabIndex={-1} className={PAGE_TITLE}>{t('web.titles.sharedChats')}</h1>
         <p className={PAGE_DESCRIPTION}>{t('cloud.sharedChat.list.lead')}</p>
-        {isAdmin && <ShellLink href={`/o/${encodeURIComponent(org.slug)}/settings/shared-chats`} className={`${LINK} self-start text-label-sm`} data-shared-chat-rule-link>{t('cloud.sharedChat.rule.label')}</ShellLink>}
+        {isAdmin && <ShellLink href={`/o/${encodeURIComponent(org.slug)}/settings/shared-chats`} className={`${LINK} ${THUMB} self-start text-label-sm`} data-shared-chat-rule-link>{t('cloud.sharedChat.rule.label')}</ShellLink>}
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-3">
         <div role="group" aria-label={t('cloud.sharedChat.list.which')} className="flex min-w-0 flex-wrap rounded-lg border border-border p-0.5">

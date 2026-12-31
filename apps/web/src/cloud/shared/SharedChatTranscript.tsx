@@ -10,7 +10,7 @@ import { Download, EyeOff, FileText, Film, ImageOff, Play } from 'lucide-react'
 import type { SharedChatEntry, SharedChatFile } from '@nexgile/platform-client'
 import { SystemMessage, TurnCard, UserMessageBubble, type ActivityItem } from '@nexgile/ui/chat'
 import type { AssistantTurn, Turn } from '@nexgile/ui/chat/turn-utils'
-import { PlatformProvider, type PlatformActions } from '@nexgile/ui/context'
+import { PlatformProvider, ShikiThemeProvider, type PlatformActions } from '@nexgile/ui/context'
 import { lazyPart } from '@nexgile/ui/lazy-part'
 import { TooltipProvider } from '@nexgile/ui/tooltip'
 import { formatBytes } from '../../format'
@@ -18,6 +18,7 @@ import { ensureWebFrames } from '../../host/frames'
 import { webCrashReporter } from '../../host/shell-host'
 import { shortName } from '../../shell/display'
 import { FOCUS } from '../looks'
+import { useThemeHere } from '../web-editor/page-theme'
 import { attachedTo, SharedChatView, type Block, type BlockPart, type ShownCreation } from './entries-view'
 import type { SharedChatFollow } from './follow'
 import { dataUrlOf } from './file-bytes'
@@ -52,14 +53,18 @@ export default function SharedChatTranscript({ follow, entries, isWorking, onDra
   const [shown, setShown] = useState<Shown | null>(null)
   const view = useMemo(() => new SharedChatView({ wrote: (files) => (files.length === 1 ? t('cloud.sharedChat.reader.wroteOne', { file: files[0] }) : t('cloud.sharedChat.reader.wrote', { count: files.length })) }), [i18n.language]) // eslint-disable-line react-hooks/exhaustive-deps -- the words change with the language
   const blocks = view.of(entries, isWorking)
+  // Code is coloured for the theme of the page, also when that changes while it is open
+  const codeTheme = useThemeHere() === 'dark' ? 'github-dark' : 'github-light'
   const drawn = useRef(onDrawn)
   drawn.current = onDrawn
   useEffect(() => { drawn.current() }, [])
   return (
     <TooltipProvider>
-      <div className="flex min-w-0 flex-col gap-5" data-shared-transcript="">
-        {blocks.map((block) => <SharedBlock key={block.key} block={block} follow={follow} onShow={setShown} />)}
-      </div>
+      <ShikiThemeProvider shikiTheme={codeTheme}>
+        <div className="flex min-w-0 flex-col gap-5" data-shared-transcript="">
+          {blocks.map((block) => <SharedBlock key={block.key} block={block} follow={follow} onShow={setShown} />)}
+        </div>
+      </ShikiThemeProvider>
       {shown && <Suspense fallback={null}><SharedChatDetails shown={shown} onClose={() => setShown(null)} /></Suspense>}
     </TooltipProvider>
   )

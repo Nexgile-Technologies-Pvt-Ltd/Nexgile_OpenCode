@@ -52,7 +52,6 @@ export function SharedChatComposer({ follow, chat, outgoing, draft, setDraft, on
           value={draft}
           placeholder={t('cloud.sharedChat.reader.placeholder')}
           enterKeyHint="send"
-          data-keeps-itself="page"
           aria-invalid={isTooLong || undefined}
           aria-describedby={isTooLong ? `${id}-long` : undefined}
           onChange={(event) => setDraft(event.target.value)}

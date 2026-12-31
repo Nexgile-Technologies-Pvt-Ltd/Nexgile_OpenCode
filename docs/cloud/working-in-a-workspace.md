@@ -283,6 +283,8 @@ before anything is accepted or rejected. **Restore**, **Edit** and **Undo** refu
 after you were asked, so that you can look at it first. When two people answer the same request of the agent, the first
 answer counts, and the other person is told that theirs came too late.
 
+Somebody who has no place in the workspace can still be shown one chat of it, to read or to write in: **Share** at the top of the chat ([Share one chat](share-a-chat.md)).
+
 If the owner changes your role while you have the workspace open, the page reloads at the same place with your new role.
 If they remove your access, the page shows "not found".
 
