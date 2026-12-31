@@ -9,7 +9,7 @@ import type { AreaFeature } from './features.ts'
 import type { Settings } from './settings.ts'
 
 /** What an alert asks about is there only with this part. */
-export const PART_OF_KIND: Partial<Record<AlertWhen['kind'], AreaFeature>> = { budget: 'budgets', score: 'quality', finding: 'quality', cost: 'usage', connection_away: 'connections', tries_over: 'schedules' }
+export const PART_OF_KIND: Partial<Record<AlertWhen['kind'], AreaFeature>> = { budget: 'budgets', score: 'quality', finding: 'quality', cost: 'usage', connection_away: 'connections', tries_over: 'schedules', calls_wrong: 'schedules' }
 
 /** What the form alone cannot say. `plain`: an address without encryption is taken too, on the machine of a developer. */
 export function alertProblems({ when, tell }: AlertRule, features: readonly AreaFeature[], { plain }: { plain: boolean }): SettingProblem[] {

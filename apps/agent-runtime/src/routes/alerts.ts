@@ -2,7 +2,7 @@
  * The alerts of an area (OBS-4, #2050): what is asked, who is told and by which way, what was told in the last time, and who has taken it. An alert is a
  * setting, `alerts.<name>`: it is taken away with the routes of the settings. docs/agents/alerts.md is the page.
  */
-import { ALERT_ID, ALERT_KINDS, type AlertRule, alertSchema, NOT_SENT, OF_LIMIT, OF_TRIES, reasonOf } from '@nexgile/agent-runtime/alerts'
+import { ALERT_ID, ALERT_KINDS, type AlertRule, alertSchema, NOT_SENT, OF_CALLS, OF_LIMIT, OF_TRIES, reasonOf } from '@nexgile/agent-runtime/alerts'
 import type { Json } from '@nexgile/agent-runtime/contracts'
 import { type AlertTimeRow, countRoles, getPersonInArea, listConnections, listLastAlerts, listToldAlerts, listTroubles, pageOf, type PersonInArea, type ToldAlertRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
@@ -29,7 +29,7 @@ const PAGE = 50
 
 const AlertName = z.string().regex(ALERT_ID, 'is not a name: small letters, digits and "-", at most 64')
 /** Of what was told, a budget that tells somebody has a name too, `limit:` and its own, and so has what the operators hear of runs that are tried again: `tries:operators`. */
-const ToldName = z.string().refine((name) => ALERT_ID.test([OF_LIMIT, OF_TRIES].reduce((left, start) => (left === name && name.startsWith(start) ? name.slice(start.length) : left), name)), 'is not a name: small letters, digits and "-", at most 64')
+const ToldName = z.string().refine((name) => ALERT_ID.test([OF_LIMIT, OF_TRIES, OF_CALLS].reduce((left, start) => (left === name && name.startsWith(start) ? name.slice(start.length) : left), name)), 'is not a name: small letters, digits and "-", at most 64')
 /** What it asks, whom it tells and when, as the settings file writes it. */
 const Rule = z.record(z.string(), z.unknown())
 /** By the place of the way in `tell`. */

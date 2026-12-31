@@ -152,7 +152,7 @@ async function fileIn({ headers, body }: Response, schema: DataSchema | null, sy
 const holdsFile = (schema: DataSchema | null): boolean =>
   schema?.type === 'object' ? Object.values(schema.properties).some(holdsFile) : schema?.type === 'array' ? holdsFile(schema.items) : schema?.type === 'string' && schema.format === 'file'
 
-const charsetOf = (type: string | null): string | undefined => /;\s*charset\s*=\s*"?([^\s";]+)/i.exec(type ?? '')?.[1]
+export const charsetOf = (type: string | null): string | undefined => /;\s*charset\s*=\s*"?([^\s";]+)/i.exec(type ?? '')?.[1]
 
 interface XmlOptions {
   schema: DataSchema | null

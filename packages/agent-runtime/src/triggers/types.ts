@@ -9,7 +9,7 @@ import type { RunStart } from '../interpreter/index.ts'
 import type { StoredOthers } from '../others/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import type { TryAgainSetting } from '../series/index.ts'
-import type { AreaTx, FileGiver, Store, TriggerKind, WholeRoom } from '../store/index.ts'
+import type { AreaTx, FileGiver, ReadyTrigger, Store, TriggerKind, WholeRoom } from '../store/index.ts'
 import type { FieldCode } from './field-code.ts'
 import type { HeadersOfStart } from './passed-on.ts'
 
@@ -27,6 +27,8 @@ export type StartRefusal =
   /** Nobody trusts the key any more that signed the active release. */
   | 'release_revoked'
   | 'release_unusable'
+  /** Of a schedule that calls a web address: its connection is not there any more, or it cannot use it. */
+  | 'no_connection'
   | 'input_wrong'
   /** The expression for the key of the case gives nothing. All cases would become one. */
   | 'no_case_key'
@@ -178,6 +180,8 @@ export interface StartNow {
   plannedAt: Date
   idempotencyKey?: string
   alsoWrite?: StartRequest['alsoWrite']
+  /** What the schedule would be, when somebody tries it before they keep it. Its row is there. Left out: as it stands in the database. */
+  row?: ReadyTrigger
 }
 
 export interface StartsOptions {

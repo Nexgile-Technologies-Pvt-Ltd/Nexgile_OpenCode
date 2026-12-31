@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { Dot } from '../../runs/pages/StateMark.tsx'
 import { nameOfRun } from '../../runs/name.ts'
-import { None } from '../../schedules/pages/ScheduleList.tsx'
+import { None } from '../../schedules/pages/None.tsx'
 import { useAfter } from '../../schedules/pages/use-soon.ts'
 import { areaPath } from '../../state/address.ts'
 import { EVERY_MS, useAnswer, useNow, useTexts } from '../../state/console.tsx'

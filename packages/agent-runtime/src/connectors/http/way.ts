@@ -58,7 +58,7 @@ export interface HttpWayOptions {
 type WaySettings = Pick<HttpSettings, 'at_once' | 'per_second'> & SignInSettings
 
 /** `secrets`: what must not stand in a message that quotes the answer. */
-type Take<T> = (response: Response, at: Date, secrets: readonly string[]) => Promise<T>
+export type Take<T> = (response: Response, at: Date, secrets: readonly string[]) => Promise<T>
 
 /** The system during one call. */
 export interface OpenSystem<S> {

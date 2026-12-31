@@ -8706,6 +8706,28 @@
                         "additionalProperties": false
                       }
                     },
+                    "schedules": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "bases": {
                       "type": "array",
                       "items": {
@@ -8752,6 +8774,7 @@
                   "required": [
                     "packages",
                     "runs",
+                    "schedules",
                     "bases",
                     "index"
                   ],
@@ -35612,7 +35635,8 @@
                           "queue_long",
                           "ends_soon",
                           "action_unknown",
-                          "tries_over"
+                          "tries_over",
+                          "calls_wrong"
                         ]
                       }
                     },
@@ -170051,7 +170075,7 @@
     "/api/v1/areas/{area}/starts": {
       "get": {
         "operationId": "starts.list",
-        "summary": "What starts runs in the area, as its active releases say: people, programs, events and the clock, each with its limit and the runs that wait in its line. Whoever has only a role that a package names gets the starts that are open to them.",
+        "summary": "What starts runs in the area, as its active releases say: people, programs, events and the clock (a schedule that only calls a web address has no release, and stands in `schedules.list`), each with its limit and the runs that wait in its line. Whoever has only a role that a package names gets the starts that are open to them.",
         "description": "Needs a role in the area, also one that only a package names.",
         "parameters": [
           {
@@ -173006,7 +173030,8 @@
                 "on",
                 "paused",
                 "stopped",
-                "gone"
+                "gone",
+                "no_connection"
               ]
             }
           },
@@ -173089,6 +173114,124 @@
                             "type": [
                               "string",
                               "null"
+                            ]
+                          },
+                          "call": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "connection": {
+                                    "type": "string"
+                                  },
+                                  "method": {
+                                    "type": "string",
+                                    "enum": [
+                                      "GET",
+                                      "HEAD",
+                                      "POST",
+                                      "PUT",
+                                      "PATCH",
+                                      "DELETE"
+                                    ]
+                                  },
+                                  "path": {
+                                    "type": "string"
+                                  },
+                                  "expects": {
+                                    "type": "object",
+                                    "properties": {
+                                      "from": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "to": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "contains": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "from",
+                                      "to",
+                                      "contains"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "within": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "sameTwice": {
+                                    "type": "boolean"
+                                  },
+                                  "tell": {
+                                    "type": "object",
+                                    "properties": {
+                                      "failed": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "slowerThan": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "failed",
+                                      "slowerThan"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "trouble": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "gone",
+                                          "other_kind",
+                                          "of_people",
+                                          "in_message"
+                                        ]
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "connection",
+                                  "method",
+                                  "path",
+                                  "expects",
+                                  "within",
+                                  "sameTwice",
+                                  "tell",
+                                  "trouble"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
                             ]
                           },
                           "at": {
@@ -173243,7 +173386,8 @@
                               "on",
                               "paused",
                               "stopped",
-                              "gone"
+                              "gone",
+                              "no_connection"
                             ]
                           },
                           "paused": {
@@ -173545,6 +173689,7 @@
                           "version",
                           "workflow",
                           "workflowTitle",
+                          "call",
                           "at",
                           "timeZone",
                           "leaveOut",
@@ -173875,6 +174020,49 @@
                         "additionalProperties": false
                       }
                     },
+                    "connections": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "address": {
+                            "type": "string"
+                          },
+                          "trouble": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "of_people",
+                                  "in_message"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "address",
+                          "trouble"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "mayChangeOutside": {
+                      "type": "boolean"
+                    },
+                    "callMakers": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "twoPeople": {
                       "type": "boolean"
                     }
@@ -173884,6 +174072,9 @@
                     "workflows",
                     "calendars",
                     "timeValues",
+                    "connections",
+                    "mayChangeOutside",
+                    "callMakers",
                     "twoPeople"
                   ],
                   "additionalProperties": false
@@ -173991,7 +174182,7 @@
                   "name": {
                     "type": "string",
                     "maxLength": 220,
-                    "pattern": "^[a-z0-9-]{1,100}_[a-z0-9-]{1,100}_(?:[a-z0-9-]{1,100}|_[a-z0-9]{8})$"
+                    "pattern": "^(?:[a-z0-9-]{1,100}_[a-z0-9-]{1,100}_(?:[a-z0-9-]{1,100}|_[a-z0-9]{8})|call__[a-z0-9]{8})$"
                   },
                   "value": {}
                 },
@@ -174117,13 +174308,28 @@
                     },
                     "isSameCase": {
                       "type": "boolean"
+                    },
+                    "now": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
                     "problems",
                     "next",
                     "first",
-                    "isSameCase"
+                    "isSameCase",
+                    "now"
                   ],
                   "additionalProperties": false
                 }
@@ -174317,6 +174523,124 @@
                             "null"
                           ]
                         },
+                        "call": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "connection": {
+                                  "type": "string"
+                                },
+                                "method": {
+                                  "type": "string",
+                                  "enum": [
+                                    "GET",
+                                    "HEAD",
+                                    "POST",
+                                    "PUT",
+                                    "PATCH",
+                                    "DELETE"
+                                  ]
+                                },
+                                "path": {
+                                  "type": "string"
+                                },
+                                "expects": {
+                                  "type": "object",
+                                  "properties": {
+                                    "from": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "to": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "contains": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "from",
+                                    "to",
+                                    "contains"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "within": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "sameTwice": {
+                                  "type": "boolean"
+                                },
+                                "tell": {
+                                  "type": "object",
+                                  "properties": {
+                                    "failed": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "slowerThan": {
+                                      "anyOf": [
+                                        {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "failed",
+                                    "slowerThan"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "trouble": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "gone",
+                                        "other_kind",
+                                        "of_people",
+                                        "in_message"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "connection",
+                                "method",
+                                "path",
+                                "expects",
+                                "within",
+                                "sameTwice",
+                                "tell",
+                                "trouble"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "at": {
                           "type": "array",
                           "items": {
@@ -174469,7 +174793,8 @@
                             "on",
                             "paused",
                             "stopped",
-                            "gone"
+                            "gone",
+                            "no_connection"
                           ]
                         },
                         "paused": {
@@ -174771,6 +175096,7 @@
                         "version",
                         "workflow",
                         "workflowTitle",
+                        "call",
                         "at",
                         "timeZone",
                         "leaveOut",
@@ -175815,6 +176141,67 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "calls": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "run": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                "tookMs": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "status": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "problem": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "begins": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "isCut": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "run",
+                                "at",
+                                "tookMs",
+                                "status",
+                                "problem",
+                                "begins",
+                                "isCut"
+                              ],
+                              "additionalProperties": false
+                            }
                           }
                         },
                         "required": [
@@ -175827,10 +176214,14 @@
                           "by",
                           "isLate",
                           "run",
-                          "series"
+                          "series",
+                          "calls"
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "showsAnswers": {
+                      "type": "boolean"
                     },
                     "open": {
                       "type": "array",
@@ -176187,6 +176578,7 @@
                   "required": [
                     "timeZone",
                     "starts",
+                    "showsAnswers",
                     "open",
                     "next"
                   ],
@@ -176363,6 +176755,124 @@
                             "null"
                           ]
                         },
+                        "call": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "connection": {
+                                  "type": "string"
+                                },
+                                "method": {
+                                  "type": "string",
+                                  "enum": [
+                                    "GET",
+                                    "HEAD",
+                                    "POST",
+                                    "PUT",
+                                    "PATCH",
+                                    "DELETE"
+                                  ]
+                                },
+                                "path": {
+                                  "type": "string"
+                                },
+                                "expects": {
+                                  "type": "object",
+                                  "properties": {
+                                    "from": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "to": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "contains": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "from",
+                                    "to",
+                                    "contains"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "within": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "sameTwice": {
+                                  "type": "boolean"
+                                },
+                                "tell": {
+                                  "type": "object",
+                                  "properties": {
+                                    "failed": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "slowerThan": {
+                                      "anyOf": [
+                                        {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "failed",
+                                    "slowerThan"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "trouble": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "gone",
+                                        "other_kind",
+                                        "of_people",
+                                        "in_message"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "connection",
+                                "method",
+                                "path",
+                                "expects",
+                                "within",
+                                "sameTwice",
+                                "tell",
+                                "trouble"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "at": {
                           "type": "array",
                           "items": {
@@ -176515,7 +177025,8 @@
                             "on",
                             "paused",
                             "stopped",
-                            "gone"
+                            "gone",
+                            "no_connection"
                           ]
                         },
                         "paused": {
@@ -176817,6 +177328,7 @@
                         "version",
                         "workflow",
                         "workflowTitle",
+                        "call",
                         "at",
                         "timeZone",
                         "leaveOut",
@@ -177034,6 +177546,124 @@
                             "null"
                           ]
                         },
+                        "call": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "connection": {
+                                  "type": "string"
+                                },
+                                "method": {
+                                  "type": "string",
+                                  "enum": [
+                                    "GET",
+                                    "HEAD",
+                                    "POST",
+                                    "PUT",
+                                    "PATCH",
+                                    "DELETE"
+                                  ]
+                                },
+                                "path": {
+                                  "type": "string"
+                                },
+                                "expects": {
+                                  "type": "object",
+                                  "properties": {
+                                    "from": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "to": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "contains": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "from",
+                                    "to",
+                                    "contains"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "within": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "sameTwice": {
+                                  "type": "boolean"
+                                },
+                                "tell": {
+                                  "type": "object",
+                                  "properties": {
+                                    "failed": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "slowerThan": {
+                                      "anyOf": [
+                                        {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "failed",
+                                    "slowerThan"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "trouble": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "gone",
+                                        "other_kind",
+                                        "of_people",
+                                        "in_message"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "connection",
+                                "method",
+                                "path",
+                                "expects",
+                                "within",
+                                "sameTwice",
+                                "tell",
+                                "trouble"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "at": {
                           "type": "array",
                           "items": {
@@ -177186,7 +177816,8 @@
                             "on",
                             "paused",
                             "stopped",
-                            "gone"
+                            "gone",
+                            "no_connection"
                           ]
                         },
                         "paused": {
@@ -177488,6 +178119,7 @@
                         "version",
                         "workflow",
                         "workflowTitle",
+                        "call",
                         "at",
                         "timeZone",
                         "leaveOut",
@@ -178031,6 +178663,751 @@
         ],
         "x-roles": [
           "operator",
+          "administrator"
+        ],
+        "x-feature": "schedules"
+      }
+    },
+    "/api/v1/areas/{area}/schedules/calls/{name}": {
+      "put": {
+        "operationId": "schedules.keep_call",
+        "summary": "Makes a schedule that calls a web address, or changes it: the connection of the area, the method, the path, what is sent, the expected answer and the times. With another method than GET or HEAD it needs a role that the area names in `callMakers`. The same request twice makes one change.",
+        "description": "Needs the role administrator in the area. Only where the area has the part \"schedules\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "replaces": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 2147483647
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "value",
+                  "replaces",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "changed",
+                        "waits"
+                      ]
+                    },
+                    "number": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "proposal": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "number",
+                    "proposal"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "administrator"
+        ],
+        "x-feature": "schedules"
+      }
+    },
+    "/api/v1/areas/{area}/schedules/calls/{name}/remove": {
+      "post": {
+        "operationId": "schedules.remove_call",
+        "summary": "Takes away a schedule that calls a web address. A call that has gone out is not taken back, and its history and its runs stay.",
+        "description": "Needs the role administrator in the area. Only where the area has the part \"schedules\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "replaces": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 2147483647
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "replaces",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "changed",
+                        "waits"
+                      ]
+                    },
+                    "number": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "proposal": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "number",
+                    "proposal"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "administrator"
+        ],
+        "x-feature": "schedules"
+      }
+    },
+    "/api/v1/areas/{area}/schedules/calls/{name}/try": {
+      "post": {
+        "operationId": "schedules.try_call",
+        "summary": "Calls the address once and at once as this value says, before somebody keeps it. It is a run like those of the clock, with the same rules, limits and record, and `schedules.history` has it under this name. With the header Idempotency-Key, the same request can be sent again. What is kept is called with `schedules.start`.",
+        "description": "Needs the role administrator in the area. Only where the area has the part \"schedules\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "value"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "runId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                    },
+                    "isNew": {
+                      "type": "boolean"
+                    },
+                    "waitsFor": {
+                      "type": "object",
+                      "properties": {
+                        "for": {
+                          "type": "string",
+                          "enum": [
+                            "unit",
+                            "area",
+                            "package",
+                            "other_packages",
+                            "agent",
+                            "person",
+                            "access_key"
+                          ]
+                        },
+                        "package": {
+                          "type": "string"
+                        },
+                        "agent": {
+                          "type": "string"
+                        },
+                        "unit": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "per": {
+                          "type": "string",
+                          "enum": [
+                            "hour",
+                            "day",
+                            "week",
+                            "month",
+                            "any_60_minutes",
+                            "any_24_hours",
+                            "any_7_days"
+                          ]
+                        },
+                        "until": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "isHeld": {
+                          "type": "boolean"
+                        },
+                        "isClosed": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "isCall": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "isSlow": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "share": {
+                          "type": "string",
+                          "enum": [
+                            "full",
+                            "grows"
+                          ]
+                        },
+                        "says": {
+                          "type": "string"
+                        },
+                        "own": {
+                          "type": "object",
+                          "properties": {
+                            "what": {
+                              "type": "string",
+                              "enum": [
+                                "tokens",
+                                "runs"
+                              ]
+                            },
+                            "limit": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "left": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "what",
+                            "limit",
+                            "left"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "seconds": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "for",
+                        "per",
+                        "until",
+                        "isHeld",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "runId",
+                    "isNew"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
           "administrator"
         ],
         "x-feature": "schedules"
@@ -180877,7 +182254,7 @@
                   "name": {
                     "type": "string",
                     "maxLength": 220,
-                    "pattern": "^[a-z0-9-]{1,100}_[a-z0-9-]{1,100}_(?:[a-z0-9-]{1,100}|_[a-z0-9]{8})$"
+                    "pattern": "^(?:[a-z0-9-]{1,100}_[a-z0-9-]{1,100}_(?:[a-z0-9-]{1,100}|_[a-z0-9]{8})|call__[a-z0-9]{8})$"
                   },
                   "value": {},
                   "arrival": {

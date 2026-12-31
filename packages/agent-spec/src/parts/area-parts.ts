@@ -218,9 +218,9 @@ export const AREA_PARTS = {
   },
   schedules: {
     title: { en: 'Schedules on a page', de: 'Zeitpläne auf einer Seite' },
-    does: { en: 'An administrator says on a page when something starts, on which days not and with what. An operator pauses it, lets it go on and starts it now.', de: 'Wer die Rolle „Verwaltung“ hat, legt auf einer Seite fest, wann etwas startet, an welchen Tagen nicht und womit. Wer die Rolle „Betrieb“ hat, hält es an, lässt es weiterlaufen und startet es sofort.' },
+    does: { en: 'An administrator says on a page when something starts, on which days not and with what. A schedule can also call a web address by itself. An operator pauses it, lets it go on and starts it now.', de: 'Wer die Rolle „Verwaltung“ hat, legt auf einer Seite fest, wann etwas startet, an welchen Tagen nicht und womit. Ein Zeitplan kann auch selbst eine Webadresse aufrufen. Wer die Rolle „Betrieb“ hat, hält es an, lässt es weiterlaufen und startet es sofort.' },
     beside: ['settings'],
-    tried: { with: 'program', on: '2026-12-28', how: ONLY_THE_RUNTIME },
+    tried: { with: 'program', on: '2026-12-31', how: { en: 'With the real Runtime and its database. The web addresses that it called were those of a made-up service.', de: 'Mit der echten Runtime und ihrer Datenbank. Die Webadressen, die sie aufrief, waren die eines erfundenen Dienstes.' } },
     guide: 'schedules',
   },
   sealed_box: {

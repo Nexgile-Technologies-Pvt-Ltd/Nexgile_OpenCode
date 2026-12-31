@@ -9,6 +9,7 @@ import { SecretUnreadable } from '@nexgile/agent-runtime/secrets'
 import { tryAgainSchema, type TryAgainSetting } from '@nexgile/agent-runtime/series'
 import { type AreaTx, listConnections, listRunWebhooks, listSecrets, type ProgramGrant, sha256 } from '@nexgile/agent-runtime/store'
 import { SIGN_FORMS } from '@nexgile/agent-runtime/event-addresses'
+import { CALL_PACKAGE } from '@nexgile/agent-runtime/schedules'
 import { type EventFromSender, listStarts, noSuchStart, noSuchWorkflow, type StartRefusal, type StartRefused, type StartToSee } from '@nexgile/agent-runtime/triggers'
 import { z } from 'zod'
 import { addressOfEvents } from '../event-secrets.ts'
@@ -34,6 +35,7 @@ const CODES: Record<StartRefusal, HttpErrorCode> = {
   say_which: 'bad_request',
   release_revoked: 'conflict',
   release_unusable: 'conflict',
+  no_connection: 'conflict',
   input_wrong: 'bad_request',
   no_case_key: 'bad_request',
   case_key_hidden: 'bad_request',
@@ -356,14 +358,14 @@ export const startRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/starts',
     who: { kind: 'any_role' },
-    summary: 'What starts runs in the area, as its active releases say: people, programs, events and the clock, each with its limit and the runs that wait in its line. Whoever has only a role that a package names gets the starts that are open to them.',
+    summary: 'What starts runs in the area, as its active releases say: people, programs, events and the clock (a schedule that only calls a web address has no release, and stands in `schedules.list`), each with its limit and the runs that wait in its line. Whoever has only a role that a package names gets the starts that are open to them.',
     answer: z.object({ starts: z.array(Start) }),
     async handle({ runtime, area, caller }) {
       const { origin, path } = runtime.settings.address
       const [seesAll, roles] = [seesAllRuns(caller, area), rolesOf(caller, area)]
       const mayStart = MAY_START.some((role) => roles.has(role))
       const isForYou = ({ kind, openTo }: StartToSee): boolean => (caller.kind === 'person' ? kind === 'manual' && (mayStart || openTo.some((role) => roles.has(role))) : kind === 'api' && mayStart)
-      const starts = (await listStarts(runtime.store, area)).filter((start) => seesAll || isForYou(start))
+      const starts = (await listStarts(runtime.store, area)).filter((start) => start.package !== CALL_PACKAGE && (seesAll || isForYou(start)))
       const titleOf = await workflowTitles(runtime, area)
       const appOf = await appsToSee(runtime, area, starts)
       const isSetUpHere = hasFeature(runtime.settings, area, 'event_addresses') && starts.some(({ kind }) => kind === 'event')

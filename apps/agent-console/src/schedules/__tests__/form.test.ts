@@ -1,7 +1,8 @@
 /** What a person writes for a schedule, and the setting that becomes of it. That the Runtime takes each setting of the form is a test in the browser (`e2e/schedules.e2e.ts`). */
 import { describe, expect, test } from 'bun:test'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
-import { draftOf, emptyDraft, fieldDraft, idOf, isSame, newName, type OneSchedule, placeOf, read, type ScheduleDraft, type ScheduleValue, takesTime, timesFor } from '../form.ts'
+import { draftOf, emptyDraft, fieldDraft, isSame, type OneSchedule, placeOf, read, type ScheduleDraft, type ScheduleValue, takesTime, timesFor } from '../form.ts'
+import { idOf, newName } from '../names.ts'
 import { whenOf } from '../when.ts'
 
 const INPUT = {

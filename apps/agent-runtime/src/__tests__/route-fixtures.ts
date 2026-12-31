@@ -338,6 +338,16 @@ async function changedSetting({ runtime: { settingsDesk, areaSettings } }: Progr
   if (made.kind !== 'changed') throw new Error(JSON.stringify(made))
   return { name, replaces: made.number }
 }
+/** A schedule that calls an address at which nobody answers, once a year. */
+const callOf = async (program: Program) => ({ title: 'Ask the stock', at: ['0 3 1 1 *'], timeZone: 'Europe/Berlin', call: { connection: await sameConnection(program), method: 'GET', path: '/stock' } })
+const newCall = (): string => `call__${crypto.randomUUID().slice(0, 8)}`
+/** One that somebody has kept. */
+async function keptCall(program: Program): Promise<{ name: string; replaces: number | null }> {
+  const name = newCall()
+  const made = await program.runtime.settingsDesk.change('finance', { name: `schedules.${name}`, value: await callOf(program), replaces: null, reason: 'For a test', by: 'mia' })
+  if (made.kind !== 'changed' && !(made.kind === 'refused' && made.code === 'unknown')) throw new Error(JSON.stringify(made))
+  return { name, replaces: made.kind === 'changed' ? made.number : null }
+}
 /** A budget of the area that nobody has used, as its page shows it. Without the part nobody sees one. */
 async function newBudget({ runtime: { settingsDesk, budgets } }: Program): Promise<{ id: string; limit: string; until: string }> {
   const [id, runs] = [`test-${crypto.randomUUID().slice(0, 8)}`, 1_000_000]
@@ -947,6 +957,9 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'schedules.look': { who: ['administrator'], status: 200, request: async () => ({ path: `${SCHEDULES}/look`, body: { name: 'nights_returns_nightly', value: { at: ['0 7 * * *'] } } }) },
   'schedules.get': { who: EVERY_ROLE, status: 200, request: async (program) => (await nightsIn(program), { path: `${SCHEDULES}/${NIGHTLY}` }) },
   'schedules.history': { who: EVERY_ROLE, status: 200, request: async (program) => (await nightsIn(program), { path: `${SCHEDULES}/${NIGHTLY}/starts` }) },
+  'schedules.keep_call': { who: ['administrator'], status: 200, request: async (program) => ({ path: `${SCHEDULES}/calls/${newCall()}`, body: { value: await callOf(program), replaces: null, reason: 'The stock is asked once a year' } }) },
+  'schedules.remove_call': { who: ['administrator'], status: 200, request: async (program) => { const { name, replaces } = await keptCall(program); return { path: `${SCHEDULES}/calls/${name}/remove`, body: { replaces, reason: 'Nobody needs it' } } } },
+  'schedules.try_call': { who: ['administrator'], status: 201, request: async (program) => ({ path: `${SCHEDULES}/calls/${newCall()}/try`, body: { value: await callOf(program) } }) },
   'schedules.pause': { who: ['operator', 'administrator'], status: 200, request: async (program) => (await nightsIn(program), { path: `${SCHEDULES}/${NIGHTLY}/pause` }) },
   'schedules.go_on': { who: ['operator', 'administrator'], status: 200, request: async (program) => (await nightsIn(program), { path: `${SCHEDULES}/${NIGHTLY}/go-on`, body: {} }) },
   'schedules.start': { who: ['operator', 'administrator'], status: 201, request: async (program) => (await nightsIn(program), { path: `${SCHEDULES}/${NIGHTLY}/start` }) },

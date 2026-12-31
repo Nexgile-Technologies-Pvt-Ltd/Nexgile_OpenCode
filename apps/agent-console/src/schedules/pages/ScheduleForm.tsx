@@ -1,5 +1,6 @@
-/** The form in which an administrator says when something starts, on which days not, with what, and what becomes of a start that is missed. Nothing of it needs a new release. */
+/** The form in which an administrator says when something starts or which web address is called, on which days not, with what, and what becomes of a start that is missed. Nothing of it needs a new release. */
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { ApiError } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
@@ -22,10 +23,14 @@ import { Switch } from '../../ui/Switch.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { useHeard } from '../../ui/Voice.tsx'
-import { type Choices, draftOf, emptyDraft, idOf, isSame, newName, type OneSchedule, placeOf, type Problems, read, type ScheduleDraft, type ScheduleValue, type Workflow } from '../form.ts'
+import { type CallDraft, wholeAddress } from '../call.ts'
+import { type Choices, draftOf, emptyCallDraft, emptyDraft, isSame, type OneSchedule, placeOf, type Problems, read, type ScheduleDraft, type ScheduleValue, type Workflow } from '../form.ts'
+import { CALL, idOf, newName } from '../names.ts'
 import { type SafeAgain, triesWords } from '../tries.ts'
 import { cityOf, leaveOutWords, whenWords } from '../when.ts'
 import { messageKey, nameOf } from '../words.ts'
+import { CallAnswer, CallFields, CallMore, TellFields } from './CallFields.tsx'
+import { CallNow, SentCall } from './CallNow.tsx'
 import { InputPart } from './InputPart.tsx'
 import { LeaveOutFields } from './LeaveOutFields.tsx'
 import { NextFive } from './NextFive.tsx'
@@ -54,6 +59,12 @@ interface ScheduleFormProps {
   choices: Choices
   /** Null: a new one. */
   one: OneSchedule | null
+  /** A new one that calls a web address, in place of starting a workflow. */
+  isNewCall?: boolean
+  /** The place beside the form, for what a call shows and asks there: its next times, and whom to tell. */
+  beside?: HTMLElement | null
+  /** What stands in the form was called. `id`: of the schedule, also of one that nobody has kept yet. */
+  onCalled?(id: string): void
   /** When the page heard last what holds. */
   at: number | null
   refresh(): void
@@ -64,15 +75,16 @@ interface ScheduleFormProps {
   onGoing?(is: boolean): void
 }
 
-export function ScheduleForm({ area, me, choices, one, at, refresh, onSaved, onRemoved, onGoing }: ScheduleFormProps) {
+export function ScheduleForm({ area, me, choices, one, isNewCall = false, beside = null, onCalled, at, refresh, onSaved, onRemoved, onGoing }: ScheduleFormProps) {
   const texts = useTexts()
   const { t, language } = texts
   const { client } = useConsole()
   const box = useRef<HTMLDivElement>(null)
   const focusOn = useFocusAfterDrawing()
-  const place = `${area.id}/${one?.schedule.id ?? ''}`
+  const isCall = one ? one.schedule.call !== null : isNewCall
+  const place = `${area.id}/${one?.schedule.id ?? (isCall ? CALL : '')}`
   const { ofPackage = null, setting = null } = one ?? {}
-  const saved = useMemo(() => (one ? draftOf(one, inputOfWorkflow(choices.workflows, `${one.schedule.package}/${one.schedule.workflow}`)) : emptyDraft(choices.timeZone)), [JSON.stringify([one?.schedule.at, one?.schedule.version, one?.ofPackage, one?.setting?.change?.number]), choices])
+  const saved = useMemo(() => (one ? draftOf(one, inputOfWorkflow(choices.workflows, `${one.schedule.package}/${one.schedule.workflow}`)) : isCall ? emptyCallDraft(choices) : emptyDraft(choices.timeZone)), [JSON.stringify([one?.schedule.at, one?.schedule.version, one?.ofPackage, one?.setting?.change?.number]), choices])
   const [edit, setKept] = useState<Edit | null>(() => kept.get(place) ?? null)
   const [wrong, setWrong] = useState<Wrong>(NONE)
   const [isAsking, setAsking] = useState(false)
@@ -84,16 +96,25 @@ export function ScheduleForm({ area, me, choices, one, at, refresh, onSaved, onR
 
   // the name of a new one is made here once, so the same request sent again makes no second one
   const names = useRef(new Map<string, string>())
-  if (one === null && draft.workflow !== '' && !names.current.has(draft.workflow)) names.current.set(draft.workflow, newName(draft.workflow))
-  const name = one?.schedule.name ?? names.current.get(draft.workflow) ?? ''
+  const whose = isCall ? CALL : draft.workflow
+  if (one === null && whose !== '' && !names.current.has(whose)) names.current.set(whose, newName(whose))
+  const name = one?.schedule.name ?? names.current.get(whose) ?? ''
 
   const safe = one ? one.schedule.safeAgain : (choices.workflows.find((each) => `${each.package}/${each.workflow}` === draft.workflow)?.safeAgain ?? null)
-  const found = read(draft, input, ofPackage, safe)
+  const found = read(draft, input, ofPackage, safe, { connections: choices.connections, times: choices.timeValues.map(({ id }) => id), mayChangeOutside: choices.mayChangeOutside })
+  const isCallWrong = [...found.problems.keys()].some((field) => field.startsWith('call.'))
   const isShown = name !== '' && !found.problems.has('when')
   // a new one can be looked at before it has a title
-  const value = !isShown ? undefined : found.value && one === null && found.value.title === '' ? { ...found.value, title: '-' } : found.value
+  const value = !isShown && !(isCall && name !== '') ? undefined : found.value && {
+    ...found.value, ...(one === null && found.value.title === '' && { title: '-' }),
+    // its times stand there also while somebody still writes what it calls
+    // and whoever calls now sees what goes out, whatever is wrong with its times
+    ...(!isShown && { at: ['0 7 * * *'] }),
+    ...(isCallWrong && { call: { connection: found.value.call!.connection || 'none', method: 'GET' as const, path: '' } }),
+  }
   const { look, isNow } = useLook(area.id, name, value)
 
+  const setCall = (field: string, part: Partial<CallDraft>): void => set(field, { call: { ...draft.call!, ...part } })
   const setEdit = (next: Edit | null): void => {
     if (next) kept.set(place, next)
     else kept.delete(place)
@@ -126,11 +147,12 @@ export function ScheduleForm({ area, me, choices, one, at, refresh, onSaved, onR
   const ofRuntime = (problems: ReadonlyArray<{ field: string; message: string }>): Wrong => new Map(problems.toReversed().map(({ field, message }) => [placeOf(field), said(message)]))
   const show = (problems: Wrong): void => {
     setWrong(problems)
-    if (problems.size > 0) focusOn(() => box.current?.querySelector<HTMLElement>('[aria-invalid="true"]:is(input, select, textarea), [aria-invalid="true"] :is(input, select, textarea, button), [data-wrong] :is(input, select)'))
+    if (problems.size > 0) focusOn(() => [box.current, beside].map((part) => part?.querySelector<HTMLElement>('[aria-invalid="true"]:is(input, select, textarea), [aria-invalid="true"] :is(input, select, textarea, button), [data-wrong] :is(input, select)')).find(Boolean))
   }
-  /** False: something is missing, and the form says what. */
-  const isReady = (): boolean => {
-    const problems: Wrong = new Map([...(isNow && look ? ofRuntime(look.problems) : []), ...ofForm(found.problems)])
+  /** False: something is missing, and the form says what. `only`: of what is called alone, because the times do not matter to who calls it now. */
+  const isReady = (only?: 'call'): boolean => {
+    const all: Wrong = new Map([...(isNow && look ? ofRuntime(look.problems) : []), ...ofForm(found.problems)])
+    const problems: Wrong = only ? new Map([...all].filter(([field]) => field.startsWith(`${only}.`))) : all
     show(problems)
     return problems.size === 0
   }
@@ -169,6 +191,9 @@ export function ScheduleForm({ area, me, choices, one, at, refresh, onSaved, onR
     </Notice>
   )
   const isOwn = one === null || one.schedule.isOwn
+  const address = choices.connections.find((each) => each.name === draft.call?.connection)?.address ?? ''
+  /** Of a call, the next times and whom to tell stand beside the form. */
+  const inTheirPlace = (part: ReactNode): ReactNode => (isCall && beside ? createPortal(part, beside) : part)
   const waits = sending.offBecause !== null
   const wrongOf = (field: string): ReactNode => wrong.get(field) ?? null
   const inInput = [...wrong].filter(([field]) => field.startsWith('input.')).map(([field, text]) => [field.slice('input.'.length), text] as const)
@@ -184,7 +209,7 @@ export function ScheduleForm({ area, me, choices, one, at, refresh, onSaved, onR
           </Link>
         </Notice>
       )}
-      {one === null && (
+      {one === null && !isCall && (
         <WhichWorkflow
           workflows={choices.workflows}
           chosen={draft.workflow}
@@ -193,15 +218,25 @@ export function ScheduleForm({ area, me, choices, one, at, refresh, onSaved, onR
           onChoose={(workflow, title, before) => set('workflow', { workflow, fields: {}, ...((draft.title.trim() === '' || draft.title === before) && { title }) })}
         />
       )}
-      {one === null && <Title draft={draft} ofPackage={ofPackage} isOwn={isOwn} error={wrongOf('title')} set={(part) => set('title', part)} />}
+      {(one === null || isCall) && <Title draft={draft} ofPackage={ofPackage} isOwn={isOwn} error={wrongOf('title')} set={(part) => set('title', part)} />}
+      {draft.call && <CallFields draft={draft.call} choices={choices} wrongOf={wrongOf} set={setCall} />}
+      {isCall && <p aria-hidden className="text-label font-medium">{t('schedules.form.when')}</p>}
       <WhenFields when={draft.when} timeZone={draft.timeZone} areaZone={choices.timeZone} error={wrongOf('when')} zoneError={wrongOf('timeZone')} onWhen={(when) => set('when', { when })} onZone={(timeZone) => set('timeZone', { timeZone })} />
+      {draft.call && <CallAnswer draft={draft.call} wrongOf={wrongOf} set={setCall} />}
+      {draft.call && (
+        <More title={t('schedules.call.more')} isSet={draft.call.headers.length > 0 || draft.call.contains !== '' || draft.call.isSameTwice} isWrong={['call.headers', 'call.contains', 'call.sameTwice'].some((field) => wrong.has(field))}>
+          <CallMore draft={draft.call} wrongOf={wrongOf} set={setCall} />
+        </More>
+      )}
+      <MoreOfTimes isFolded={isCall} isSet={draft.isHolidays || draft.isDays || draft.tries.times > 0 || saved.catchUp !== 'last' || saved.whileRunning !== 'leave_out'} isWrong={[...wrong.keys()].some((field) => /^(leaveOut|days|catchUp|whileRunning|tryAgain)/.test(field))}>
       <div className="space-y-2">
         <LeaveOutFields draft={draft} calendars={choices.calendars} timeZone={draft.timeZone} error={wrongOf('leaveOut')} daysError={wrongOf('days')} set={set} />
         <CatchUp draft={draft} error={wrongOf('catchUp')} set={(part) => set('catchUp', part)} />
         <WhileRunning draft={draft} error={wrongOf('whileRunning')} set={(part) => set('whileRunning', part)} />
       </div>
-      <TriesFields draft={draft.tries} safe={safe} wrongOf={wrongOf} set={(field, part) => set(field, { tries: { ...draft.tries, ...part } })} />
-      {draft.workflow !== '' && (
+      <TriesFields draft={draft.tries} safe={safe} isCall={isCall} wrongOf={wrongOf} set={(field, part) => set(field, { tries: { ...draft.tries, ...part } })} />
+      </MoreOfTimes>
+      {draft.workflow !== '' && !isCall && (
         <InputPart
           input={input}
           ofPackage={ofPackage}
@@ -213,7 +248,7 @@ export function ScheduleForm({ area, me, choices, one, at, refresh, onSaved, onR
           forget={(field) => heal(`input.${field}`)}
         />
       )}
-      {isOwn && (draft.eachTime || look?.isSameCase || wrong.has('case')) && (
+      {isOwn && !isCall && (draft.eachTime || look?.isSameCase || wrong.has('case')) && (
         <label data-field="case" data-wrong={wrong.has('case') ? '' : undefined} className="flex min-h-7 items-start gap-2 text-label pointer-coarse:min-h-11">
           <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={draft.eachTime} onChange={(event) => set('case', { eachTime: event.target.checked })} />
           <span className="min-w-0">
@@ -222,12 +257,13 @@ export function ScheduleForm({ area, me, choices, one, at, refresh, onSaved, onR
           </span>
         </label>
       )}
-      {one !== null && <Title draft={draft} ofPackage={ofPackage} isOwn={isOwn} error={wrongOf('title')} set={(part) => set('title', part)} />}
+      {one !== null && !isCall && <Title draft={draft} ofPackage={ofPackage} isOwn={isOwn} error={wrongOf('title')} set={(part) => set('title', part)} />}
 
-      <NextFive
+      {inTheirPlace(<NextFive
         look={look}
         isOld={!isNow && isShown}
         timeZone={draft.timeZone}
+        {...(isCall && { sent: isCallWrong ? null : <SentCall sent={look?.first?.input} address={address} /> })}
         nameOfField={(field) => (Object.hasOwn(input.properties, field) ? visible(fieldOf(field, input.properties[field]!, false).title) : visible(field))}
         instead={
           !isShown ? (
@@ -238,7 +274,16 @@ export function ScheduleForm({ area, me, choices, one, at, refresh, onSaved, onR
             <p className="mt-1 font-medium">{said(problems[0]!.message)}</p>
           ) : null
         }
-      />
+      />)}
+      {draft.call && inTheirPlace(
+        <section aria-labelledby="call-tell" className="min-w-0 rounded-lg border bg-paper p-4">
+          <h2 id="call-tell" className="mb-2 text-label-lg font-semibold">
+            {t('schedules.call.tell')}
+          </h2>
+          <TellFields draft={draft.call} wrongOf={wrongOf} set={setCall} />
+        </section>,
+      )}
+      {isCall && <p className="text-label text-secondary">{t('schedules.call.from')}</p>}
       <div role="alert" className="empty:hidden">
         {wrong.has('input') && <Notice kind="bad">{wrongOf('input')}</Notice>}
         {one !== null && wrong.has('workflow') && <Notice kind="bad">{wrongOf('workflow')}</Notice>}
@@ -247,6 +292,9 @@ export function ScheduleForm({ area, me, choices, one, at, refresh, onSaved, onR
         {isChanged && one && <p className="text-label font-medium">{t('schedules.unsaved')}</p>}
         {!isAsking && other}
         <div className="flex flex-wrap items-center gap-3">
+          {found.value?.call && (
+            <CallNow area={area.id} name={name} value={{ title: '-', at: ['0 7 * * *'], timeZone: draft.timeZone, call: found.value.call }} look={isNow ? look : null} address={address} offBecause={null} mayOpen={() => isReady('call')} onDone={() => onCalled?.(idOf(name))} />
+          )}
           <ReasonDialog
             label={t('schedules.keep')}
             look="main"
@@ -254,7 +302,7 @@ export function ScheduleForm({ area, me, choices, one, at, refresh, onSaved, onR
             title={t(one ? 'schedules.keep.title' : 'schedules.keep.title.new', { title: one ? nameOf(one.schedule) : visible(draft.title.trim()) })}
             confirm={t('schedules.keep.now')}
             reasonLabel={t('changes.reason')}
-            mayOpen={isReady}
+            mayOpen={() => isReady()}
             onOpen={() => {
               sending.open()
               setAsking(true)
@@ -285,6 +333,7 @@ export function ScheduleForm({ area, me, choices, one, at, refresh, onSaved, onR
               onSaved(became.current === 'waits' ? 'schedules.said.waits' : one ? 'schedules.said.kept' : 'schedules.said.made', one?.schedule.id ?? idOf(name))
             }}
           >
+            {draft.call && <p className="font-mono text-mono-ui wrap-anywhere">{`${draft.call.method} ${visible(wholeAddress(address, draft.call.path.trim()))}`}</p>}
             <Summary draft={draft} choices={choices} lines={found.lines} tryAgain={found.value?.tryAgain ?? ofPackage?.tryAgain ?? (saved.tries.times > 0 ? { times: 0 } : null)} safe={safe} setting={forSending.setting} />
           </ReasonDialog>
           <span id="schedule-same" className="text-label text-secondary">
@@ -301,6 +350,21 @@ export function ScheduleForm({ area, me, choices, one, at, refresh, onSaved, onR
       }} />}
     </div>
   )
+}
+
+/** What few people need stays folded, unless something is said in it or is wrong in it. */
+function More({ title, isSet, isWrong, children }: { title: string; isSet: boolean; isWrong: boolean; children: ReactNode }) {
+  const [isOpen, setOpen] = useState(isSet)
+  return (
+    <details open={isOpen || isWrong} onToggle={(event) => setOpen(event.currentTarget.open)} className="text-label">
+      <summary className="inline-block min-h-7 cursor-pointer underline underline-offset-2 pointer-coarse:min-h-11 pointer-coarse:pt-2.5">{title}</summary>
+      <div className="mt-3 space-y-4">{children}</div>
+    </details>
+  )
+}
+function MoreOfTimes({ isFolded, ...rest }: { isFolded: boolean; isSet: boolean; isWrong: boolean; children: ReactNode }) {
+  const { t } = useTexts()
+  return isFolded ? <More title={t('schedules.call.moreTimes')} {...rest} /> : rest.children
 }
 
 const MORE = { toFile: 'schedules.toFile.more', remove: 'schedules.remove.more', toPackage: 'schedules.toPackage.more' } as const satisfies Record<string, TextKey>

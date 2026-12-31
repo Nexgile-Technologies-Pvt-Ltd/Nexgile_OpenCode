@@ -2932,6 +2932,25 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, ...form, shows: () => expect(page.locator('[data-schedule]').filter({ hasText: title })).toHaveCount(1), count: async () => (await get(`schedules?search=${title}`)).schedules.length }
     },
   },
+  'a call that somebody makes at once, before they keep it': {
+    route: 'schedules.try_call',
+    // the second press has the name of the first, so nothing goes out twice
+    hears: /^Called\. What came back stands under “Last calls”\./,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page } = await at(bench, context, 'teletype', 'starts/clock?new=call', ['administrator'])
+      const its = main(page).getByRole('region', { name: 'Call an address' })
+      const path = `/${unique('call')}`
+      await its.getByRole('combobox', { name: 'Connection' }).selectOption('stock')
+      await its.getByLabel('Path').fill(path)
+      await its.getByRole('button', { name: 'Call now' }).click()
+      return {
+        page, button: () => dialog(page).getByRole('button', { name: 'Call now' }),
+        shows: () => expect(main(page).getByRole('region', { name: 'Last calls' })).toContainText('204 as expected'),
+        count: async () => (await bench.tell('stock', { area: 'teletype' })).asked.filter((one: any) => one.path === path).length,
+      }
+    },
+  },
   'the next try of a run that begins now': {
     route: 'runs.try_now',
     hears: /The next try has begun\./,

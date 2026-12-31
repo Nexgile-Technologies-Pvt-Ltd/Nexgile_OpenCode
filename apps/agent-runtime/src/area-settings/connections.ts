@@ -19,6 +19,7 @@ import { type LookUp, lookUp, type NotOutside, overHttpsProxy, plainHost, type R
 import type { Mirror } from '@nexgile/agent-runtime/connectors/web'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
 import { type ConnectionNeed, sayNeeds } from '@nexgile/agent-runtime/releases'
+import { type AreaSchedules, whyNoCall } from '@nexgile/agent-runtime/schedules'
 import { isPlaceOfPage, nameIn, SECRET_PLACES, type SecretPlace } from '@nexgile/agent-runtime/secrets'
 import { type AreaTx, deleteConnection, deleteSecret, deleteStoredSecret, forgetConnectionLook, isConnectionCheckAtWork, isConnectionProofAtWork, lockReleases, type PersonInArea, putConnection } from '@nexgile/agent-runtime/store'
 import { mirrorSecret } from '@nexgile/agent-connectors/secrets'
@@ -237,6 +238,12 @@ export function connectionsKind({ areas, development, folder }: Pick<Settings, '
             if (after && before?.kind === after.kind) return []
             const said = sayNeeds(name, await needsIn(tx, name), after?.kind ?? null)
             return said === null ? [] : [{ path: [], message: said }]
+          },
+          async doubts(_tx: AreaTx, { key: name, before, after }: { key: string; before: ConnectionSettings | undefined; after: ConnectionSettings | undefined }, now: (of: string) => unknown) {
+            if (whyNoCall(before) !== null || whyNoCall(after) === null || !areaOf(id).features.includes('schedules')) return []
+            const calls = Object.values(now('schedules') as AreaSchedules).filter(({ call }) => call?.connection === name).map(({ title }) => `"${title}"`)
+            const named = calls.length > 5 ? `${calls.slice(0, 5).join(', ')} and ${calls.length - 5} more` : calls.join(', ')
+            return calls.length === 0 ? [] : [{ code: 'schedules_call', message: `${calls.length === 1 ? `The schedule ${named} calls` : `These schedules call`} an address over it${calls.length === 1 ? ' and stops' : `, and stop: ${named}`}.` }]
           },
         }
       },

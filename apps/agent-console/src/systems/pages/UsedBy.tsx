@@ -38,8 +38,24 @@ export function UsedBy({ area, connection: { name }, timeZone }: { area: AreaOfM
           </Link>
         </p>
       )}
+      {(known.data?.schedules.length ?? 0) > 0 && (
+        <section aria-labelledby="used-by-schedules" className="mb-3 max-w-3xl rounded-lg border bg-paper px-4 py-4 text-label">
+          <h2 id="used-by-schedules" className="mb-1 text-label-lg font-semibold">
+            {t('connections.uses.schedules')}
+          </h2>
+          <ul className="list-disc space-y-1 ps-5">
+            {known.data!.schedules.map(({ id, title }) => (
+              <li key={id} className="break-words">
+                <Link to={`${areaPath(area.id, 'starts', 'clock')}?${new URLSearchParams({ open: id }).toString()}`} className="underline underline-offset-2">
+                  {visible(title)}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {known.data?.packages.length === 0 ? (
-        known.data.bases.length === 0 && !known.data.index && <p>{t('connections.uses.none', { connection: name })}</p>
+        known.data.bases.length === 0 && known.data.schedules.length === 0 && !known.data.index && <p>{t('connections.uses.none', { connection: name })}</p>
       ) : (
         <ul className="max-w-3xl space-y-3">
           {known.data?.packages.map((one) => (

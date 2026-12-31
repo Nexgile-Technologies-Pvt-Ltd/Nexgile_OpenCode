@@ -173,6 +173,8 @@ export const LATE = [
   'runs.tags',
   'runs.views',
   'schedules',
+  'schedules.call',
+  'schedules.calls',
   'secrets',
   'sending',
   'sentences',

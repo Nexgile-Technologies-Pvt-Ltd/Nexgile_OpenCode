@@ -27,8 +27,8 @@ import { momentIn } from '../ui/time.ts'
 import { isHere, seesAllRuns, type AreaOfMe, type ConsolePageProps } from './index.ts'
 
 /** Whoever starts something by hand needs neither of them. */
-const CLOCK = { path: 'starts/clock', load: async () => (await withLateTexts(import('../schedules/pages/ByClock.tsx'), 'changes', 'runs.budget', 'schedules', 'sending', 'setting', 'starts', 'starts.form', 'starts.refused', 'tries', 'tries.why')).ByClock }
-const SYSTEMS = { path: 'starts/systems', load: async () => (await withLateTexts(import('../event-addresses/pages/BySystems.tsx'), 'addresses', 'changes', 'runs.budget', 'schedules', 'sending', 'setting', 'starts', 'starts.form', 'starts.refused')).BySystems }
+const CLOCK = { path: 'starts/clock', load: async () => (await withLateTexts(import('../schedules/pages/ByClock.tsx'), 'changes', 'runs.budget', 'schedules', 'schedules.call', 'schedules.calls', 'sending', 'setting', 'starts', 'starts.form', 'starts.refused', 'tries', 'tries.why')).ByClock }
+const SYSTEMS = { path: 'starts/systems', load: async () => (await withLateTexts(import('../event-addresses/pages/BySystems.tsx'), 'addresses', 'changes', 'schedules', 'sending', 'setting', 'starts', 'starts.form')).BySystems }
 
 type Start = Answer<'starts.list'>['starts'][number]
 

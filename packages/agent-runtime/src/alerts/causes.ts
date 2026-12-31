@@ -11,9 +11,10 @@ import { dayAfter, dayOf, hourOfDay } from '../ledger/index.ts'
 import { ASKED_WITHIN_MS } from '../models/states.ts'
 import { nameOfFind } from '../people/rules.ts'
 import { type DayOfAgent, finishedDays, isUnder } from '../quality/numbers.ts'
+import { CALL_PACKAGE, USUAL_FAILED } from '../schedules/index.ts'
 import { RENEW_TROUBLE } from '../secrets/index.ts'
 import {
-  type AreaTx, countFailedRuns, countQueuedRuns, type FoundByJudge, getUnknownActions, type KeptTest, type KindDayRow, lastDayTold, listConnections, listConnectionTests, listEndingThings, listFoundByJudges, listFoundByRules, listKindDays, listLateSchedules, listModelTroubles, listQualityDays, listSlowRuns, listTriesToTell, listWaitingApprovals, sumCostSince,
+  type AreaTx, countFailedRuns, countQueuedRuns, type FoundByJudge, getUnknownActions, type KeptTest, type KindDayRow, lastDayTold, listCallsWrong, listConnections, listConnectionTests, listEndingThings, listFoundByJudges, listFoundByRules, listKindDays, listLateSchedules, listModelTroubles, listQualityDays, listSlowRuns, listTriesToTell, listWaitingApprovals, sumCostSince,
   type TriesToTell,
 } from '../store/index.ts'
 import type { AlertWhen } from './rule.ts'
@@ -186,6 +187,12 @@ export async function causesOf(tx: AreaTx, when: AlertWhen, now: Date, { alert, 
     }
     case 'tries_over':
       return known((await listTriesToTell(tx, ago(TRIES_WITHIN_MS))).map((one) => ({ about: { run: one.run, ...(one.of !== null && { try: String(one.of) }) }, found: foundOfTries(one), since: one.at })))
+    case 'calls_wrong':
+      return known((await listCallsWrong(tx, { usual: USUAL_FAILED, package: CALL_PACKAGE })).map(({ triggerId, what, title, times, problem, status, tookMs, since }) => ({
+        about: { schedule: triggerId, what },
+        found: { title, ...(what === 'failed' && { times }), ...(what === 'failed' && problem !== null && { problem }), ...(status !== null && { status }), ...(tookMs !== null && { tookMs }) },
+        since,
+      })))
   }
 }
 
