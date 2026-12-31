@@ -150,3 +150,15 @@ test('somebody takes the same thing out of the bin first', async () => {
   })
   expect(await w.ask('bring-back-file', { site, thrown: 'Loan.txt' })).toMatchObject({ kind: expect.stringMatching(/not_sent|refused/), message: expect.stringMatching(/just taken it out of the bin/) })
 })
+
+test('somebody takes the name while the copy is asked for, and a version goes while a person says yes', async () => {
+  const library = await contracts()
+  const file = await lies('Loan.txt')
+  w.onTheWay(async ([, { pathname }], send) => {
+    if (pathname.endsWith('/copy')) await lies('Second.txt', { text: 'Faster' })
+    return send()
+  })
+  expect(await w.ask('copy-file', { library, file, name: 'Second.txt' })).toMatchObject({ code: 'bad_input', message: expect.stringMatching(/"Second\.txt"/) })
+  w.onTheWay((_, send) => send())
+  expect(await w.ask('go-back-to-version', { library, file, version: '7.0' }, { agreed: {} } as never)).toMatchObject({ code: 'bad_input', message: expect.stringMatching(/"Loan\.txt" has no version 7\.0/) })
+})

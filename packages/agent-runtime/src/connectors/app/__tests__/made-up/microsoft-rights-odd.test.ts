@@ -54,8 +54,13 @@ test('before the yes and after it, half an answer is no right', async () => {
     await w.refused('give-right', { ...at, who: ADAM, may: 'read' }, /./, 'bad_answer')
   }
   // the site gets to know them with the change, and does not say who they are
-  instead(/\/ensureuser$/i, () => ({}))
+  const sent: string[] = []
+  w.onTheWay(async ([, { pathname }], send) => {
+    sent.push(pathname)
+    return /\/ensureuser$/i.test(pathname) ? Response.json({}) : send()
+  })
   expect((await w.ask('give-right', { ...at, who: ADAM, may: 'read' }, { agreed: {} } as never)).kind).not.toBe('done')
+  expect(sent.filter((one) => /roleassignment\(/i.test(one))).toEqual([])
   asBefore()
   expect(await people()).toEqual(before)
 })
