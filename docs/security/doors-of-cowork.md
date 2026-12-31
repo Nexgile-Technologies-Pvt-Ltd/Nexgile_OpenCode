@@ -159,13 +159,13 @@ an old version of a call; two at the same moment; too much of everything; and th
 
 ### Threads for scripts, and the calls to their address
 
-- **Addresses:** `apps/platform-api/src/cowork/threads/api/callbacks.ts`
+- **Addresses:** `apps/platform-api/src/cowork/threads/api/callbacks.ts`, `/api/v1/threads/*`
 - **Switch:** `cloud.start_outside`
-- **Who may come:** a token with the rights for threads. An owner or admin names the hosts that may be called.
+- **Who may come:** a token with the rights for threads, and the program in the terminal of a person who signed in (switch `cloud.terminal_program`). An owner or admin names the hosts that may be called.
 - **What is behind it:** agents that work in a workspace and cost money; and a call of ours to an address that a script chose.
 - **The worst:** the call is led into our own network; a script answers an approval; a chain of threads starts itself without end.
-- **What holds it:** only public addresses over HTTPS on the list are called, the address that was looked at is the one that is called, and no redirect is followed; a call is signed and says no word of the thread; an approval is never given through this door; a thread from outside may start one more, and that one none.
-- **Tests:** [`threads.integration.ts`](../../apps/platform-api/src/cowork/threads/__tests__/threads.integration.ts), [`callbacks.integration.ts`](../../apps/platform-api/src/cowork/threads/api/__tests__/callbacks.integration.ts)
+- **What holds it:** only public addresses over HTTPS on the list are called, the address that was looked at is the one that is called, and no redirect is followed; a call is signed and says no word of the thread; an approval is never given by a token: only by a person who is signed in, with the right to approve in that workspace; a thread from outside may start one more, and that one none.
+- **Tests:** [`threads.integration.ts`](../../apps/platform-api/src/cowork/threads/__tests__/threads.integration.ts), [`callbacks.integration.ts`](../../apps/platform-api/src/cowork/threads/api/__tests__/callbacks.integration.ts), [`terminal.integration.ts`](../../apps/platform-api/src/cowork/threads/api/__tests__/terminal.integration.ts)
 - **Tried:** nobody yet
 - **Open:** nothing
 

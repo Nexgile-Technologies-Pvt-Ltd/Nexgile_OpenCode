@@ -147,13 +147,19 @@ Each begins with `/api/v1/orgs/:orgId/threads`, where `:orgId` is the id of your
 | Call | What it does | Right |
 | --- | --- | --- |
 | `POST` | Starts a thread. Answers 202 at once; the thread is `queued` | `threads:write` |
-| `GET` | Lists threads, those that changed last first. `state` and `door` take one or several values with commas, `workspaceId`, `person` takes `me` or an id, `since` a time | `threads:read` |
+| `GET` | Lists threads, those that changed last first. `state` and `door` take one or several values with commas, `workspaceId`, `person` takes `me` or an id, `since` a time, `id` the first characters of an id, at least 4 | `threads:read` |
 | `GET /:id` | How it stands. With `waitFor=change` it waits for the next change | `threads:read` |
 | `POST /:id/messages` | `answer` answers its question, `text` gives it more work, also after it ended | `threads:write` |
-| `GET /:id/messages` | What was written in it, the oldest first. `after` takes the id of the last message that you have | `threads:read` |
+| `GET /:id/messages` | What was written in it, the oldest first. `after` takes the id of the last message that you have. With `steps=true` also what the agent does in between: `from` is `step`, `tool` names what it used, `step` says how far it is, and `text` with what | `threads:read` |
 | `GET /:id/changes` | The files that its branch changes, with the number of lines | `threads:read` |
+| `GET /:id/patch` | The changes as `git apply` takes them, see [below](#changes-that-you-did-not-push) | `threads:read` |
+| `GET /:id/asks` | What it asks to be allowed, such as a command. `mayAnswer` says whether you may answer it | `threads:read` |
+| `POST /:id/asks/:askId` | `answer` is `approve`, `allow_thread` or `deny` | none: only a person who is signed in, in the app or in [the terminal](../terminal/README.md) |
 | `POST /:id/stop` | Stops it | `threads:write` |
 | `GET /:id/calls` | What was sent to its `callbackUrl`, and what your address answered | `threads:read` |
+
+`GET /api/v1/threads/places` tells where you may start threads: your organisations, and with `remote` (`owner/name`, or an address as Git knows it) the
+repository that it names there. `refused` says why an organisation does not let you.
 
 `GET /api/v1/openapi.json` has every field, and generators of clients read it.
 
@@ -169,10 +175,28 @@ Each begins with `/api/v1/orgs/:orgId/threads`, where `:orgId` is the id of your
 | `budgetUsd` | What it may spend. Without one it has the usual budget of your organisation |
 | `baseBranch` | The branch it starts from. Without one it is the default branch |
 | `openPullRequest` | `true`: it opens a pull request when it is done. It never merges one |
+| `changes` | Changes that are at no host yet, see [below](#changes-that-you-did-not-push) |
 | `callbackUrl` | An address that hears of each change, see below |
 
 A new workspace waits until its owner opened it and trusted the repository: `needs_you`, with `trust` in `question.needs`. Use a
 workspace that worked with the repository before, or name it with `workspaceId`.
+
+## Changes that you did not push
+
+A thread can begin with changes that are only in your folder. Send them with the start: `baseCommit` is the whole id of a commit that your Git host
+has, and `patch` is what `git diff --binary --full-index <baseCommit>` prints, up to 5 MB.
+
+```json
+{ "repository": "acme/shop", "task": "…", "changes": { "baseCommit": "6f1c…", "patch": "diff --git a/…" } }
+```
+
+- The folder of the thread begins at that commit, with your changes in it and not committed. They become part of what the thread changes.
+- A patch that is not UTF-8 goes in base64, with `"encoding": "base64"`.
+- Whoever starts it needs the right to change files in the workspace. The platform keeps the changes only until the workspace has them.
+- A workspace that is too old for it does not start the thread without them: it ends with `workspace_too_old`.
+
+`GET /:id/patch` gives back what the thread changed. `patch` goes onto `baseCommit`, or, when you sent changes, onto those: `sent` are they. With
+`tooLarge` there are more than 8 MB, and its branch has them. The workspace is not woken for it: `state` is `asleep` then.
 
 ## The states
 

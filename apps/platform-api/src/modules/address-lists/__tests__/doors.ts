@@ -64,7 +64,7 @@ export const OTHER_ROUTES: Record<string, string> = {
   'webhooks.linear': SIGNED, 'chatPrograms.hear': SIGNED,
   'webhooks.gitlab_issues': SIGNED, 'webhooks.mail': SIGNED, 'webhooks.slack': SIGNED, 'webhooks.teams': SIGNED,
   // each tool asks for its organisation
-  'mcp.post': ASKS,
+  'mcp.post': ASKS, 'threads.places': ASKS,
   // machines
   'machines.pair': MACHINE, 'relay.pair': MACHINE, 'studioLink.pair': MACHINE,
 }

@@ -487,6 +487,12 @@ export function deprecationHeaders(d: { since: string; sunset: string; link: str
   ]
 }
 
+/** Of a route's scopes those that a caller of this kind can have, by the names that it knows them by; all of them when it can have none. */
+function scopesFor(principal: RequestContext['principal'], scopes: readonly string[]): readonly string[] {
+  const own = scopes.filter(principal.kind === 'oauth' ? isOAuthScope : isScope)
+  return own.length > 0 ? own : scopes
+}
+
 /** 403 for an API token without the scopes a route needs (PLT-14 step 6). */
 export function insufficientScope(requiredScopes: readonly string[]): ApiError {
   return new ApiError('forbidden', 'This token does not have the scope this route needs.', {
@@ -851,7 +857,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
     // An OAuth token (HND-06) too: its scopes are OAuth names, which reach a route only once the route lists them.
     const tokenScopes = ctx.principal.kind === 'api_token' || ctx.principal.kind === 'oauth' ? ctx.principal.scopes : null
     if (tokenScopes && !(route.scopes ?? []).some((s) => tokenScopes.includes(s))) {
-      throw insufficientScope(route.scopes ?? [])
+      throw insufficientScope(scopesFor(ctx.principal, route.scopes ?? []))
     }
     // OPS-14: a person who has not accepted the current legal documents reaches only the routes of the acceptance
     // screen and sign-out (403 legal_not_accepted). Public routes answer everyone alike and are not checked.
@@ -1033,7 +1039,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
         const auditTarget: Record<string, string> =
           decision.reason === 'not_member' ? { organization_id: orgId } : resource ? { org_id: orgId, [`${resource.type}_id`]: resource.id } : { org_id: orgId }
         await writeDenied({ action, reason: decision.reason, status: decision.status, orgId, target: auditTarget, isRepeat: decision.isRepeat === true })
-        if (decision.reason === 'scope') throw insufficientScope(route.scopes ?? [])
+        if (decision.reason === 'scope') throw insufficientScope(scopesFor(ctx.principal, route.scopes ?? []))
         if (decision.reason === 'sso_required') deps.sso.metrics.enforcementRefusals.inc()
         throw deniedError(decision)
       }

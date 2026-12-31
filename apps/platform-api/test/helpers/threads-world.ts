@@ -172,7 +172,7 @@ export async function threadsWorld(tag: string, on?: { w: OrgsWorld; c: TwoOrgCo
       }
       at.set(req.id, thread)
     }
-    return { ok: true, now: now(thread), ...(req.secrets ? { keepsLimits: true } : {}) }
+    return { ok: true, now: now(thread), ...(req.secrets ? { keepsLimits: true } : {}), ...(req.changes ? { hasChanges: true } : {}) }
   })
   runner.onCall('threads:sendToOutsideThread', (args) => {
     const req = args[1] as SendToOutsideThreadRequest
@@ -201,6 +201,8 @@ export async function threadsWorld(tag: string, on?: { w: OrgsWorld; c: TwoOrgCo
     if (!thread) return { ok: false, code: 'thread_gone', message: 'The thread was deleted.' }
     const said = thread.inside?.[req.what]
     if (said) return said
+    if (req.what === 'patch') return { ok: true, what: 'patch' }
+    if (req.what === 'now') return { ok: true, what: 'now', report: null, asks: [] }
     if (req.what === 'changes') return { ok: true, what: 'changes', files: [], more: false, base: 'main' }
     return { ok: true, what: 'messages', messages: thread.told.map((text, i) => ({ id: `${thread.id}-m${i + 1}`, from: 'person', door: 'api', text, at: new Date(w.clock.now).toISOString() })), more: false }
   })

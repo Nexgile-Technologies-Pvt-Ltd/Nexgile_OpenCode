@@ -6854,6 +6854,17 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'threads.send': outsideThreadFixture((t) => ({ params: { threadId: t.threadId }, body: { text: 'Go on.' } })),
   'threads.changes': outsideThreadFixture((t) => ({ params: { threadId: t.threadId } })),
   'threads.calls': outsideThreadFixture((t) => ({ params: { threadId: t.threadId } })),
+  'threads.patch': outsideThreadFixture((t) => ({ params: { threadId: t.threadId } })),
+  'threads.asks': outsideThreadFixture((t) => ({ params: { threadId: t.threadId } })),
+  'threads.answer': outsideThreadFixture((t) => ({ params: { threadId: t.threadId, askId: 'ask-1' }, body: { answer: 'approve' } })),
+  // CLI-2: the address of a repository of A: B hears of its own organisation, and not that the repository is there
+  'threads.places': {
+    setup: async (ctx) => {
+      const { ids } = await anOutsideThread(ctx)
+      const [repository] = await ctx.world.t.admin<Array<{ id: string; full_name: string }>>`select id, full_name from repositories where org_id = ${A(ctx)} and provider <> 'import' limit 1`
+      return { input: { query: { remote: repository?.full_name ?? 'secret/repository' } }, ids: [...ids, A(ctx), ctx.orgA.slug, ...(repository ? [repository.id, repository.full_name] : [])], expect: 200 }
+    },
+  },
   'threads.stop': outsideThreadFixture((t) => ({ params: { threadId: t.threadId } })),
   'orgs.apiTokens.workspaces.read': outsideThreadFixture((t) => ({ params: { tokenId: t.tokenId } })),
   'orgs.apiTokens.workspaces.set': outsideThreadFixture((t) => ({ params: { tokenId: t.tokenId }, body: { workspaceIds: [] } })),

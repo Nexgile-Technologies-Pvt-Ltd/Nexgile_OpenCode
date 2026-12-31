@@ -622,6 +622,10 @@ const CoworkThreadDetails = z.strictObject({
   /** Of a message whose writer does not work in the workspace: the person of the thread, with whose rights it goes on. */
   inTheNameOf: Uuid.optional(),
   errorCode: Code.optional(),
+  /** CLI-2: how much came along that was not pushed yet. */
+  changesBytes: z.number().int().min(1).optional(),
+  /** Of an approval. */
+  answer: z.enum(['approve', 'allow_thread', 'deny']).optional(),
 })
 /** SPC-06: what a version name event says about it: ids, the version's kind and revision, and the name's length (never the name). */
 const VersionNameDetails = z.strictObject({
@@ -6049,6 +6053,13 @@ export const AUDIT_ACTIONS = {
     details: CoworkThreadDetails,
     description: 'Someone sent a message to such a thread from outside the app (never the words).',
     sample: { door: 'slack', workspaceId: '01a2273d-97a2-7000-9e62-918f72541cb2', state: 'queued', spentUsd: 0.42 },
+  },
+  // CLI-2: the terminal, by a person who is signed in there.
+  'cowork_thread.approval_answered': {
+    targetType: 'cowork_thread',
+    details: CoworkThreadDetails,
+    description: 'Someone answered from the terminal what such a thread asked to be allowed (never what it wants to do).',
+    sample: { door: 'cli', workspaceId: '01a2273d-97a2-7000-9e62-918f72541cb2', state: 'needs_you', answer: 'approve' },
   },
   'cowork_thread.stop_requested': {
     targetType: 'cowork_thread',

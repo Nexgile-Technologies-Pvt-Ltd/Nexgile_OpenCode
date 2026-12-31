@@ -93,7 +93,7 @@ export const SPENDING: SpendingTable = {
     'threads:getWait': null,
     'threads:answerWait': 'thread',
   },
-  // DOR-4: a yes from a chat program lets the thread go on, which it does with its own budget
+  // DOR-4, CLI-2: a yes from a chat program or the terminal lets the thread go on, which it does with its own budget
   'cowork-chat': { 'workspaces:get': null, 'threads:answerOutsideAsk': 'thread' },
   // AUT-8: words for the coordinator of a workstream, and a yes to the threads that it suggests
   'cowork-workstreams': { 'workspaces:get': null, 'threads:outsideWorkstream': 'thread' },

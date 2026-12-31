@@ -76036,6 +76036,7 @@
   "web.oauth.error.title": "This sign-in can't continue",
   "web.oauth.error.unknownClient": "Nexgile does not know this app. Start the sign-in again from the app; it may need to register again.",
   "web.oauth.errors.scopeNotRequested": "The app did not ask for that permission. Start the sign-in again from the app.",
+  "web.oauth.scope.coworkApprove": "Say yes or no to what a thread asks to be allowed, as you",
   "web.oauth.scope.coworkRead": "See your workspaces and threads",
   "web.oauth.scope.coworkWrite": "Start threads, send messages and stop them",
   "web.oauth.scope.skillsRead": "Read your organisation's Skills Library and load its skills, as you",

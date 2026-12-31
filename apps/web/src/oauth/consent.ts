@@ -14,6 +14,7 @@ export const OAUTH_SCOPE_KEYS: Readonly<Record<OAuthScope, string>> = {
   'skills:write': 'web.oauth.scope.skillsWrite',
   'cowork:read': 'web.oauth.scope.coworkRead',
   'cowork:write': 'web.oauth.scope.coworkWrite',
+  'cowork:approve': 'web.oauth.scope.coworkApprove',
 }
 
 /** The error page's message for each `code`. */

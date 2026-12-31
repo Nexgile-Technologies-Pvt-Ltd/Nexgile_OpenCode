@@ -107,8 +107,8 @@ export const PLATFORM_SERVICES = {
    */
   'cowork-doors': { channels: ['workspaces:get', 'threads:startOutsideThread', 'threads:sendToOutsideThread', 'threads:readOutsideThread', 'threads:stopThread', 'threads:getProject'], pushes: [] },
   /**
-   * What a person presses in a chat program (DOR-4): the yes or no to something that a thread from outside asks to approve. platform-api has
-   * checked that this person may approve in this workspace. The runner takes only what the chat showed whole, and never a merge. This service
+   * What a person presses in a chat program (DOR-4) or in the terminal (CLI-2): the yes or no to something that a thread from outside asks to approve. platform-api has
+   * checked that this person may approve in this workspace. The runner takes only what was shown whole, and never a merge. This service
    * starts nothing and reads no thread: `cowork-doors` does.
    */
   'cowork-chat': { channels: ['workspaces:get', 'threads:answerOutsideAsk'], pushes: [] },

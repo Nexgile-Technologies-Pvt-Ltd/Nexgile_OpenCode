@@ -111,6 +111,14 @@ They are kept only until the thread has them.
   and wakes the calls whose thread changed. It answers after 50 seconds at the latest, and at once when the process is told to stop.
 - **The chat and the changed files** are read from the runner (`threads:readOutsideThread`, `inside.ts`). A workspace that sleeps is not woken for
   it: the answer says `asleep`.
+- **Changes that were not pushed** (CLI-2) come with the start, up to 5 MB. They wait in `cowork_threads.changes_patch` until the workspace has them
+  and are then removed there. They need the right to change files (`cowork.files.change`). A runner that knows them answers `hasChanges`; one that does
+  not is stopped, and the thread ends with `workspace_too_old`, so nobody gets a result without their own changes.
+- **What a thread asks** (`asks.ts`) is answered only by a person: by their session, or by the sign-in of the terminal (OAuth scope `cowork:approve`,
+  first-party clients only), with the right `cowork.approve` in the workspace. The answer goes to the runner as `cowork-chat`, like an answer in Slack:
+  the service of the doors cannot approve. The record says who, in which thread and what (`cowork_thread.approval_answered`).
+- **The terminal** (`callers.ts`) uses these routes with that sign-in. Its threads have the door `cli`, and it is refused where
+  `cloud.terminal_program` is off.
 - **Calls to an address** (`callbacks.ts`): each change is written into `cowork_thread_calls` in its own transaction, without the text of the
   thread, and the job sends the thread as it stands then. Only public addresses are called; the address that was looked at is the one that
   is called, and no redirect is followed. The secret of a host and the address of a thread are kept encrypted.

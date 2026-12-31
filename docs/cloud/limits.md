@@ -2843,10 +2843,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `threadMachines.start` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |
 | `threadMachines.stop` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines/:machineId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |
 | `threadMachines.update` (PATCH /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines/:machineId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |
+| `threads.answer` (POST /api/v1/orgs/:orgId/threads/:threadId/asks/:askId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.asks` (GET /api/v1/orgs/:orgId/threads/:threadId/asks) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
 | `threads.calls` (GET /api/v1/orgs/:orgId/threads/:threadId/calls) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
 | `threads.changes` (GET /api/v1/orgs/:orgId/threads/:threadId/changes) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
 | `threads.list` (GET /api/v1/orgs/:orgId/threads) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
 | `threads.messages` (GET /api/v1/orgs/:orgId/threads/:threadId/messages) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.patch` (GET /api/v1/orgs/:orgId/threads/:threadId/patch) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `threads.places` (GET /api/v1/threads/places) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
 | `threads.read` (GET /api/v1/orgs/:orgId/threads/:threadId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
 | `threads.send` (POST /api/v1/orgs/:orgId/threads/:threadId/messages) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
 | `threads.start` (POST /api/v1/orgs/:orgId/threads) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
@@ -3265,6 +3269,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studioLink.proofs` | request | 2 MiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.tests` | request | 4 KiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.use` | request | 16 MiB | — | 413 `payload_too_large` | STU-12 |
+| A request body of `threads.start` | request | 8 MiB | — | 413 `payload_too_large` | DOR-2 |
 | A request body of `waitlist.join` | request | 16 KiB | — | 413 `payload_too_large` | OPS-16 |
 | A request body of `webhooks.azure_boards` | request | 5 MiB | — | 413 `payload_too_large` | JSY-4 |
 | A request body of `webhooks.azure_devops` | request | 5 MiB | — | 413 `payload_too_large` | PLT-05 |

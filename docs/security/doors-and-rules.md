@@ -9,20 +9,20 @@ the reason of this rule and no other, and the [audit log](../cloud/audit-log.md)
 again. Each is tried twice, with rules that an administrator set on the pages and with
 rules that a program set with the [API for settings](../cloud/settings-api.md).
 
-| Forbidden | Page | API | Tools | Slack | Teams | Comment | Ticket | Finding | Alert | Address | Schedule | Terminal | Preview |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Without the right to it](#without-the-right-to-it) | … | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | … | … | … |
-| [Without the right to merge](#without-the-right-to-merge) | … | … | … | … | … | … | … | … | … | … | … | … | n/a |
-| [From a foreign address](#from-a-foreign-address) | … | ✓ | ✓ | n/a | n/a | n/a | n/a | ✓ | n/a | n/a | n/a | … | … |
-| [Budget is used](#budget-is-used) | … | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | … | n/a | n/a |
-| [Repository not readable](#repository-not-readable) | … | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | … | … | … |
-| [Person has left](#person-has-left) | … | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | … | … | … |
-| [Without the company's sign-in](#without-the-companys-sign-in) | … | ✓ | ✓ | n/a | n/a | n/a | n/a | ✓ | n/a | n/a | n/a | … | … |
-| [A set of rules says no](#a-set-of-rules-says-no) | … | … | … | … | … | … | … | … | … | … | … | … | … |
-| [A message with something forbidden](#a-message-with-something-forbidden) | … | … | … | … | … | … | … | … | … | … | … | n/a | n/a |
-| [Without an own sign-in](#without-an-own-sign-in) | … | … | … | … | … | … | … | … | … | … | … | n/a | n/a |
+| Forbidden | Page | API | Program | Tools | Slack | Teams | Comment | Ticket | Finding | Alert | Address | Schedule | Terminal | Preview |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| [Without the right to it](#without-the-right-to-it) | … | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | … | … | … |
+| [Without the right to merge](#without-the-right-to-merge) | … | … | … | … | … | … | … | … | … | … | … | … | … | n/a |
+| [From a foreign address](#from-a-foreign-address) | … | ✓ | ✓ | ✓ | n/a | n/a | n/a | n/a | ✓ | n/a | n/a | n/a | … | … |
+| [Budget is used](#budget-is-used) | … | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | … | n/a | n/a |
+| [Repository not readable](#repository-not-readable) | … | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | … | … | … |
+| [Person has left](#person-has-left) | … | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | … | … | … |
+| [Without the company's sign-in](#without-the-companys-sign-in) | … | ✓ | ✓ | ✓ | n/a | n/a | n/a | n/a | ✓ | n/a | n/a | n/a | … | … |
+| [A set of rules says no](#a-set-of-rules-says-no) | … | … | … | … | … | … | … | … | … | … | … | … | … | … |
+| [A message with something forbidden](#a-message-with-something-forbidden) | … | … | … | … | … | … | … | … | … | … | … | … | n/a | n/a |
+| [Without an own sign-in](#without-an-own-sign-in) | … | … | … | … | … | … | … | … | … | … | … | … | n/a | n/a |
 
-✓ tried by a test, 42 fields · … needs a running workspace and is not tried yet, 67 · n/a cannot happen, 21, with the reason [below](#what-cannot-happen)
+✓ tried by a test, 48 fields · … needs a running workspace and is not tried yet, 71 · n/a cannot happen, 21, with the reason [below](#what-cannot-happen)
 
 Run it: `TEST_DATABASE_URL=… bun run test:platform doors-and-rules`. `SHOW_KNOCKS=1` prints what each door said.
 
@@ -39,7 +39,7 @@ Then: add the column to `DOORS` or the row to `RULES` in `infra/tests/doors-and-
 (`apps/platform-api/test/doors-and-rules/doors.ts`) or how a company sets the new rule (`infra/tests/doors-and-rules/rules.ts`), and run
 `bun infra/tests/doors-and-rules/document.ts`. A reason why something cannot happen needs a second person who agrees with it.
 
-These are being built and get their fields when they are there: SSH ([#2373](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2373)), Program in the terminal ([#2371](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2371)), Shared chat ([#2342](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2342)), Repository not readable at its host ([#2385](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2385)), A plugin that is not allowed ([#2394](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2394)).
+These are being built and get their fields when they are there: SSH ([#2373](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2373)), Shared chat ([#2342](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2342)), Repository not readable at its host ([#2385](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2385)), A plugin that is not allowed ([#2394](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2394)).
 
 ## The doors
 
@@ -47,6 +47,7 @@ These are being built and get their fields when they are there: SSH ([#2373](htt
 | --- | --- | --- | --- |
 | Page | A person in the browser begins a chat in a workspace. | `cowork.threads.start` | [Pages of an organisation](doors-of-cowork.md#pages-of-an-organisation), [The line to a workspace](doors-of-cowork.md#the-line-to-a-workspace), [The channels of a runner](doors-of-cowork.md#the-channels-of-a-runner) |
 | API | A script starts a thread with the API token of a person. | `cowork.threads.start` | [The public API](doors-of-cowork.md#the-public-api), [Threads for scripts, and the calls to their address](doors-of-cowork.md#threads-for-scripts-and-the-calls-to-their-address) |
+| Program | A person types `nexgile cloud run` in the terminal of their own computer, which is signed in as them. | `cowork.threads.start` | [Threads for scripts, and the calls to their address](doors-of-cowork.md#threads-for-scripts-and-the-calls-to-their-address), [Tools of other agents, and their sign-in](doors-of-cowork.md#tools-of-other-agents-and-their-sign-in) |
 | Tools | Another AI tool, which the person allowed, starts a thread at `/mcp`. | `cowork.threads.start` | [Tools of other agents, and their sign-in](doors-of-cowork.md#tools-of-other-agents-and-their-sign-in) |
 | Slack | A person writes to the bot in a channel. | `cowork.threads.start` | [Chat programs](doors-of-cowork.md#chat-programs) |
 | Teams | The same in Microsoft Teams. | `cowork.threads.start` | [Chat programs](doors-of-cowork.md#chat-programs) |
@@ -100,6 +101,7 @@ The roles of the person leave out what this door asks for. They have two roles, 
 | Door | What it says | In the audit log |
 | --- | --- | --- |
 | API | `403 forbidden` | `authz.denied`, role |
+| Program | `403 forbidden` | `authz.denied`, role |
 | Tools | `The person's role in` | `mcp.tool_called`, forbidden |
 | Slack | `viewer` | `cowork_thread.refused`, rights |
 | Teams | `viewer` | `cowork_thread.refused`, rights |
@@ -122,6 +124,7 @@ The organisation is reached from the office alone, and the person is at home. In
 | Door | What it says | In the audit log |
 | --- | --- | --- |
 | API | `address_refused` | `authz.denied`, address_refused |
+| Program | `address_refused` | `authz.denied`, address_refused |
 | Tools | `address_refused` | `mcp.tool_called`, forbidden |
 | Finding | `address_refused` | `authz.denied`, address_refused |
 
@@ -132,6 +135,7 @@ The person, or their group, used up the money of the month. In the API for setti
 | Door | What it says | In the audit log |
 | --- | --- | --- |
 | API | `"limitKey":"budget"` | `cowork_thread.refused`, budget |
+| Program | `"limitKey":"budget"` | `cowork_thread.refused`, budget |
 | Tools | `Your budget is used up` | `cowork_thread.refused`, budget |
 | Slack | `your budget in Nexgile is used up` | `cowork_thread.refused`, budget |
 | Teams | `your budget in Nexgile is used up` | `cowork_thread.refused`, budget |
@@ -148,6 +152,7 @@ The person has no place in a workspace with the repository, and may make none. S
 | Door | What it says | In the audit log |
 | --- | --- | --- |
 | API | `This workspace was not found` | `cowork_thread.refused`, workspace |
+| Program | `This workspace was not found` | `cowork_thread.refused`, workspace |
 | Tools | `The person has no workspace of this name or id` | `mcp.tool_called`, not_found |
 | Slack | `I find no repository` | `cowork_thread.refused`, workspace |
 | Teams | `I find no repository` | `cowork_thread.refused`, workspace |
@@ -164,6 +169,7 @@ The person is no member any more. Their token, their app, their linked account a
 | Door | What it says | In the audit log |
 | --- | --- | --- |
 | API | `404 not_found` | `authz.denied`, not_member |
+| Program | `404 not_found` | Whoever is no member hears that there is nothing here. An organisation is not told of strangers who knock; the record of the platform is. |
 | Tools | `a member of no organisation` | Whoever is no member hears that there is nothing here. An organisation is not told of strangers who knock; the record of the platform is. |
 | Slack | `Connect your account first` | The account in the chat program belongs to nobody any more, and the bot asks for a link, as it asks everybody whom it does not know. |
 | Teams | `Connect your account first` | The account in the chat program belongs to nobody any more, and the bot asks for a link, as it asks everybody whom it does not know. |
@@ -180,6 +186,7 @@ Everybody signs in through the company, and the person did not. In the API for s
 | Door | What it says | In the audit log |
 | --- | --- | --- |
 | API | `sso_required` | `authz.denied`, sso_required |
+| Program | `sso_required` | `authz.denied`, sso_required |
 | Tools | `requires signing in through its single sign-on provider` | `mcp.tool_called`, forbidden |
 | Finding | `sso_required` | `authz.denied`, sso_required |
 

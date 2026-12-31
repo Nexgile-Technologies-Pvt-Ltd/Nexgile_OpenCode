@@ -8,8 +8,12 @@
  * GET    /api/v1/orgs/:orgId/threads/:threadId/messages       threads.messages   threads:read
  * POST   /api/v1/orgs/:orgId/threads/:threadId/messages       threads.send       threads:write
  * GET    /api/v1/orgs/:orgId/threads/:threadId/changes        threads.changes    threads:read
+ * GET    /api/v1/orgs/:orgId/threads/:threadId/patch          threads.patch      threads:read (the changes as `git apply` takes them, CLI-2)
+ * GET    /api/v1/orgs/:orgId/threads/:threadId/asks           threads.asks       threads:read (what it asks a person to approve, CLI-2)
+ * POST   /api/v1/orgs/:orgId/threads/:threadId/asks/:askId    threads.answer     a person who is signed in, in the app or in the terminal; no token
  * GET    /api/v1/orgs/:orgId/threads/:threadId/calls          threads.calls      threads:read
  * POST   /api/v1/orgs/:orgId/threads/:threadId/stop           threads.stop       threads:write
+ * GET    /api/v1/threads/places                               threads.places     threads:read (the caller's organisations, and which one has a repository, CLI-2)
  *
  * And what an administrator says about it in the settings, where no token reaches:
  *
@@ -20,6 +24,8 @@
  *
  * - A token acts for a person: its owner, or for a service token the administrator who named its workspaces. What they may not do in a
  *   workspace at that moment, the token may not do either.
+ * - The computer's own sign-in (`nexgile cloud login`) reaches these routes too, with the OAuth scopes `cowork:read`, `cowork:write` and `cowork:approve`.
+ *   Other AI tools with such a scope use `/mcp`.
  * - The messages and the changed files are read in the workspace. One that sleeps is not woken: `notice` says so in words.
  */
 import { z } from 'zod'
@@ -40,10 +46,27 @@ export const COWORK_THREAD_API_LIMITS = {
   /** The key in `Idempotency-Key` stays the key of its thread or message for good; 24 hours are for the answer. */
   messages: 100,
   files: 300,
+  /** Bytes of the changes that may come with a start (CLI-2), and of the whole request. */
+  changesBytes: 5 * 1024 * 1024,
+  startBodyBytes: 8 * 1024 * 1024,
+  /** Addresses of a folder's repository, and organisations of a person. */
+  remotes: 20,
+  places: 100,
 } as const
 
 const words = (max: number) => z.string().min(1).max(max)
 const Repository = z.string().trim().min(1).max(300)
+
+/**
+ * Changes that are at no host yet (CLI-2): the output of `git diff --binary --full-index <baseCommit>`. The thread's folder begins with them, not
+ * committed, on a branch that begins at `baseCommit`, which the repository has at its host.
+ */
+export const CoworkThreadSentChanges = z.strictObject({
+  baseCommit: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/, { message: 'must be the whole id of a commit, in small letters' }),
+  /** In base64 when `encoding` says so: a patch is not always UTF-8. At most `changesBytes` when it is decoded. */
+  patch: z.string().min(1),
+  encoding: z.enum(['utf-8', 'base64']).default('utf-8'),
+})
 
 export const StartCoworkThreadBody = z.strictObject({
   /** What to do, in the words of whoever asks. */
@@ -62,6 +85,7 @@ export const StartCoworkThreadBody = z.strictObject({
   context: z.array(z.strictObject({ title: z.string().max(L.contextTitle).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }), text: words(L.context) })).max(L.contextItems).optional(),
   /** An `https` address that gets each change, on a host that an administrator allowed. */
   callbackUrl: z.string().min(1).max(COWORK_THREAD_API_LIMITS.callbackUrl).optional(),
+  changes: CoworkThreadSentChanges.optional(),
 })
 export type StartCoworkThreadBody = z.infer<typeof StartCoworkThreadBody>
 
@@ -90,6 +114,8 @@ const oneOf = <const T extends readonly [string, ...string[]]>(values: T) =>
     })
 
 export const ListCoworkThreadsQuery = z.strictObject({
+  /** The beginning of an id, or a whole one: people type the first letters. */
+  id: z.string().regex(/^[0-9a-f]{4}[0-9a-f-]{0,32}$/i, { message: 'must be the beginning of the id of a thread, 4 characters or more' }).optional(),
   state: oneOf(COWORK_THREAD_STATES).optional(),
   door: oneOf(COWORK_THREAD_DOORS).optional(),
   workspaceId: Id.optional(),
@@ -152,7 +178,8 @@ const inside = {
 
 export const CoworkThreadMessage = z.strictObject({
   id: z.string().min(1).max(300),
-  from: z.enum(['person', 'agent']),
+  /** `step`: something that the agent did; only with `steps=true`. `text` says what it was done with, such as the command. */
+  from: z.enum(['person', 'agent', 'step']),
   /** Who wrote it, where the chat knows it. */
   name: z.string().max(300).nullable(),
   /** The door it came through; null: it was written in the app, or by the agent. */
@@ -162,6 +189,9 @@ export const CoworkThreadMessage = z.strictObject({
   cut: z.boolean(),
   /** The agent said it between two steps, and goes on. */
   interim: z.boolean(),
+  /** Of a step: the tool, and how far it is. */
+  tool: z.string().max(200).optional(),
+  step: z.enum(['running', 'done', 'failed']).optional(),
   at: Timestamp,
 })
 export type CoworkThreadMessage = z.infer<typeof CoworkThreadMessage>
@@ -171,6 +201,8 @@ export const CoworkThreadMessagesQuery = z.strictObject({
   after: Cursor.optional(),
   cursor: Cursor.optional(),
   limit: Limit(COWORK_THREAD_API_LIMITS.messages, 50),
+  /** What the agent does between its messages too. */
+  steps: z.enum(['true', 'false']).transform((v) => v === 'true').default(false),
 })
 /** The oldest first. `nextCursor`: null when there is no more now; the id of the last message goes on from there later. */
 export const CoworkThreadMessages = z.strictObject({ ...inside, items: z.array(CoworkThreadMessage).max(COWORK_THREAD_API_LIMITS.messages), nextCursor: Cursor.nullable() })
@@ -186,6 +218,68 @@ export const CoworkThreadChangedFile = z.strictObject({
 /** The files that its branch changes against `base`, the branch it started from. `more`: there are more than are listed. */
 export const CoworkThreadChanges = z.strictObject({ ...inside, base: z.string().max(300).nullable(), items: z.array(CoworkThreadChangedFile).max(COWORK_THREAD_API_LIMITS.files), more: z.boolean() })
 export type CoworkThreadChanges = z.infer<typeof CoworkThreadChanges>
+
+const Patch = z.strictObject({ encoding: z.enum(['utf-8', 'base64']), text: z.string() })
+export type CoworkThreadPatchText = z.infer<typeof Patch>
+/**
+ * What the thread changed, as `git apply` takes it (CLI-2). `patch`: from `baseCommit`, or, when changes came with the start, from those: `sent` are they,
+ * from `baseCommit`. Null: there is nothing, or it cannot be read. `tooLarge`: more than 8 MB; its branch has it all.
+ */
+export const CoworkThreadPatch = z.strictObject({
+  ...inside,
+  /** The branch it started from. */
+  base: z.string().max(300).nullable(),
+  baseCommit: z.string().max(64).nullable(),
+  sent: Patch.nullable(),
+  patch: Patch.nullable(),
+  tooLarge: z.boolean(),
+})
+export type CoworkThreadPatch = z.infer<typeof CoworkThreadPatch>
+
+export const COWORK_THREAD_ASK_ACTIONS = ['run', 'edit', 'use', 'other'] as const
+/** Something that the thread wants to do and may not without a person (CLI-2). */
+export const CoworkThreadAsk = z.strictObject({
+  id: z.string().min(1).max(300),
+  /** Runs a command, uses a tool of a source, changes a file, or something else. */
+  action: z.enum(COWORK_THREAD_ASK_ACTIONS),
+  /** The whole command, or the tool with what it is called with. Of one for the app: a part of it, or only its tool. */
+  what: z.string().max(20_000),
+  /** Why it is asked. */
+  reason: z.string().max(2_000).nullable(),
+  /** All lines of an edit. `replaces`: the file has so many lines now, and none of them stays. */
+  edit: z.strictObject({ lines: z.array(z.strictObject({ kind: z.enum(['added', 'removed', 'same', 'gap']), text: z.string() })), replaces: z.int().min(0).nullable() }).nullable(),
+  /** It is answered in the app: it cannot be shown whole here, or it does what nobody approves from afar, such as a merge. It can be denied here. */
+  inApp: z.boolean(),
+})
+export type CoworkThreadAsk = z.infer<typeof CoworkThreadAsk>
+/** `mayAnswer`: the caller is a person who may approve in the thread's workspace. A token never may. */
+export const CoworkThreadAsks = z.strictObject({ ...inside, items: z.array(CoworkThreadAsk).max(100), mayAnswer: z.boolean() })
+export type CoworkThreadAsks = z.infer<typeof CoworkThreadAsks>
+
+/** `approve`: this once. `allow_thread`: the same thing for the rest of the thread. */
+export const COWORK_THREAD_ANSWERS = ['approve', 'allow_thread', 'deny'] as const
+export type CoworkThreadAnswer = (typeof COWORK_THREAD_ANSWERS)[number]
+export const AnswerCoworkThreadBody = z.strictObject({ answer: z.enum(COWORK_THREAD_ANSWERS) })
+/** The thread as it is known last: what it does with the answer is its next change. */
+export const AnsweredCoworkThread = CoworkThread.extend({ answered: z.enum(COWORK_THREAD_ANSWERS) })
+export type AnsweredCoworkThread = z.infer<typeof AnsweredCoworkThread>
+
+/** Why nobody starts a thread there now. `rights`: the person's role, or no workspace was named for the token. */
+export const COWORK_THREAD_PLACE_REFUSALS = ['off', 'rights', 'suspended', 'sso_required', 'address_refused'] as const
+/** An organisation of the caller, and the repository there that one of the addresses names (CLI-2). */
+export const CoworkThreadPlace = z.strictObject({
+  organisation: z.strictObject({ id: Id, slug: z.string(), name: z.string() }),
+  /** Null: the caller may start threads there. */
+  refused: z.enum(COWORK_THREAD_PLACE_REFUSALS).nullable(),
+  repository: z.strictObject({ id: Id, fullName: z.string().max(300), defaultBranch: z.string().max(300).nullable() }).nullable(),
+})
+export type CoworkThreadPlace = z.infer<typeof CoworkThreadPlace>
+/** `remote`: an address of the repository as Git knows it, or `owner/name`; several are given one after the other. */
+export const CoworkThreadPlacesQuery = z.strictObject({
+  remote: z.union([z.string(), z.array(z.string())]).transform((v) => (typeof v === 'string' ? [v] : v)).pipe(z.array(z.string().trim().min(1).max(2_000)).max(COWORK_THREAD_API_LIMITS.remotes)).default([]),
+})
+export const CoworkThreadPlaces = z.strictObject({ items: z.array(CoworkThreadPlace).max(COWORK_THREAD_API_LIMITS.places) })
+export type CoworkThreadPlaces = z.infer<typeof CoworkThreadPlaces>
 
 /** What changed, as the names of the fields of a thread. */
 export const COWORK_THREAD_CHANGED = ['state', 'waitsFor', 'pause', 'question', 'report', 'error', 'link', 'branch', 'pullRequest', 'budgetUsd', 'stoppedBy', 'startedAt'] as const
@@ -278,22 +372,27 @@ const OrgParams = z.strictObject({ orgId: Id })
 const ThreadParams = z.strictObject({ orgId: Id, threadId: z.string().min(1).max(100) })
 const TokenParams = z.strictObject({ orgId: Id, tokenId: Id })
 const HostParams = z.strictObject({ orgId: Id, hostId: Id })
+const AskParams = ThreadParams.extend({ askId: z.string().min(1).max(300) })
 const PATH = '/api/v1/orgs/:orgId/threads'
 const HOSTS = '/api/v1/orgs/:orgId/callback-hosts'
-const read = { auth: 'session_or_token', scopes: ['threads:read'], scope: 'org' } as const
-const write = { auth: 'session_or_token', scopes: ['threads:write'], scope: 'org' } as const
+const read = { auth: 'session_or_token', scopes: ['threads:read', 'cowork:read'], scope: 'org' } as const
+const write = { auth: 'session_or_token', scopes: ['threads:write', 'cowork:write'], scope: 'org' } as const
 const settings = { auth: 'session', scope: 'org' } as const
 const SECRET_IN_ANSWER = 'the answer holds the secret, which is shown once'
 
 export const COWORK_THREAD_ROUTES = {
   'threads.list': defineRoute({ id: 'threads.list', method: 'GET', path: PATH, params: OrgParams, query: ListCoworkThreadsQuery, response: CoworkThreadList, ...read }),
-  'threads.start': defineRoute({ id: 'threads.start', method: 'POST', path: PATH, params: OrgParams, body: StartCoworkThreadBody, response: StartedCoworkThread, status: 202, idempotency: 'supported', ...write }),
+  'threads.start': defineRoute({ id: 'threads.start', method: 'POST', path: PATH, params: OrgParams, body: StartCoworkThreadBody, response: StartedCoworkThread, status: 202, idempotency: 'supported', maxBodyBytes: COWORK_THREAD_API_LIMITS.startBodyBytes, ...write }),
   'threads.read': defineRoute({ id: 'threads.read', method: 'GET', path: `${PATH}/:threadId`, params: ThreadParams, query: ReadCoworkThreadQuery, response: CoworkThread, answerSeconds: 70, ...read }),
   'threads.messages': defineRoute({ id: 'threads.messages', method: 'GET', path: `${PATH}/:threadId/messages`, params: ThreadParams, query: CoworkThreadMessagesQuery, response: CoworkThreadMessages, ...read }),
   'threads.send': defineRoute({ id: 'threads.send', method: 'POST', path: `${PATH}/:threadId/messages`, params: ThreadParams, body: SendToCoworkThreadBody, response: SentToCoworkThread, status: 202, idempotency: 'supported', ...write }),
   'threads.changes': defineRoute({ id: 'threads.changes', method: 'GET', path: `${PATH}/:threadId/changes`, params: ThreadParams, response: CoworkThreadChanges, ...read }),
+  'threads.patch': defineRoute({ id: 'threads.patch', method: 'GET', path: `${PATH}/:threadId/patch`, params: ThreadParams, response: CoworkThreadPatch, ...read }),
+  'threads.asks': defineRoute({ id: 'threads.asks', method: 'GET', path: `${PATH}/:threadId/asks`, params: ThreadParams, response: CoworkThreadAsks, ...read }),
+  'threads.answer': defineRoute({ id: 'threads.answer', method: 'POST', path: `${PATH}/:threadId/asks/:askId`, params: AskParams, body: AnswerCoworkThreadBody, response: AnsweredCoworkThread, idempotency: 'supported', auth: 'session_or_token', scopes: ['cowork:approve'], scope: 'org' }),
   'threads.calls': defineRoute({ id: 'threads.calls', method: 'GET', path: `${PATH}/:threadId/calls`, params: ThreadParams, query: z.strictObject({ cursor: Cursor.optional(), limit: Limit(100, 50) }), response: CoworkThreadCalls, ...read }),
   'threads.stop': defineRoute({ id: 'threads.stop', method: 'POST', path: `${PATH}/:threadId/stop`, params: ThreadParams, response: StoppedCoworkThread, ...write }),
+  'threads.places': defineRoute({ id: 'threads.places', method: 'GET', path: '/api/v1/threads/places', query: CoworkThreadPlacesQuery, response: CoworkThreadPlaces, auth: 'session_or_token', scopes: ['threads:read', 'cowork:read'], scope: 'user' }),
   'orgs.apiTokens.workspaces.read': defineRoute({ id: 'orgs.apiTokens.workspaces.read', method: 'GET', path: '/api/v1/orgs/:orgId/api-tokens/:tokenId/workspaces', params: TokenParams, response: ApiTokenWorkspaces, ...settings }),
   'orgs.apiTokens.workspaces.set': defineRoute({ id: 'orgs.apiTokens.workspaces.set', method: 'PUT', path: '/api/v1/orgs/:orgId/api-tokens/:tokenId/workspaces', params: TokenParams, body: SetApiTokenWorkspacesBody, response: ApiTokenWorkspaces, ...settings }),
   'callbackHosts.list': defineRoute({ id: 'callbackHosts.list', method: 'GET', path: HOSTS, params: OrgParams, response: z.strictObject({ hosts: z.array(CallbackHost).max(COWORK_THREAD_API_LIMITS.callbackHosts) }), ...settings }),

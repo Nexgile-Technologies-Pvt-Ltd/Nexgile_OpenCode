@@ -6,7 +6,8 @@
  * The settings are for people alone: naming the workspaces of a service token, and the hosts that may hear of changes.
  */
 import type { OrgTx } from '@nexgile/db'
-import { COWORK_THREAD_API_LIMITS, mayThere, placeIn, type ApiTokenWorkspaces, type COWORK_THREAD_ROUTES, type CoworkThread, type WorkspaceRole } from '@nexgile/platform-client'
+import type { z } from 'zod'
+import { type CoworkThreadSentChanges, COWORK_THREAD_API_LIMITS, FIRST_PARTY_CLIENT_ID, mayThere, placeIn, type ApiTokenWorkspaces, type COWORK_THREAD_ROUTES, type CoworkThread, type WorkspaceRole } from '@nexgile/platform-client'
 import { auditActor } from '../../../audit/route-hook.ts'
 import { orgScope } from '../../../authz/authorize.ts'
 import { standingIn } from '../../../authz/own-roles.ts'
@@ -18,28 +19,48 @@ import type { RateLimitRule } from '../../../http/middleware/rate-limit.ts'
 import { onPurpose } from '../../../http/waited.ts'
 import { requireRecentAuth } from '../../../modules/identity/recent-auth.ts'
 import { listThreads, mayWork, readThread, sendMessage, START_OUTSIDE_FLAG, startThread, stopThread, type DoorCaller } from '../service.ts'
+import type { SentChanges } from '../store.ts'
 import { apiCaller, nothingNamed, workspacesOfToken } from './callers.ts'
 import { addHost, callbackAddress, callsOf, keepAddress, listHosts, removeHost, renewHost } from './callbacks.ts'
-import { readChanges, readMessages } from './inside.ts'
+import { answerAsk, mayApprove } from './asks.ts'
+import { readAsks, readChanges, readMessages, readPatch } from './inside.ts'
+import { placesOf } from './places.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 60 }
 const WRITES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 const SETTINGS: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 /** A secret is shown, or a program gets workspaces to work in: right after a sign-in, as a new token (modules/api-tokens/handlers.ts). */
 const RECENT_AUTH_SECONDS = 900
-const OWN_AUDIT = 'written in the transaction of the change: cowork_thread.requested, .message_sent, .stop_requested, api_token.workspaces_named, callback_host.added, .renewed, .removed'
+const OWN_AUDIT = 'written in the transaction of the change: cowork_thread.requested, .message_sent, .stop_requested, .approval_answered, api_token.workspaces_named, callback_host.added, .renewed, .removed'
 
 const toRead = { action: 'workspace.list', orgFrom: 'params.orgId', transaction: 'authz-only' } as const
 const toWork = { action: 'cowork.threads.start', orgFrom: 'params.orgId', transaction: 'authz-only' } as const
+const toApprove = { action: 'cowork.approve', orgFrom: 'params.orgId', transaction: 'authz-only' } as const
 const toSet = { action: 'api_token.service.manage', orgFrom: 'params.orgId' } as const
 
 /** A key of `Idempotency-Key` belongs to the token, or to the person who is signed in: two scripts may count their builds alike. */
 const keyOf = (ctx: RequestContext, caller: DoorCaller): string => `${caller.tokenId ?? caller.userId}:${ctx.headers.get('idempotency-key')?.trim() || Bun.randomUUIDv7()}`
 
+/** The first and the last id that begin like this. */
+function idsFrom(start: string): readonly [string, string] {
+  const signs = start.toLowerCase().replaceAll('-', '').slice(0, 32)
+  const whole = (fill: string) => signs.padEnd(32, fill).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5')
+  return [whole('0'), whole('f')]
+}
+
+function sentChanges({ baseCommit, patch, encoding }: z.infer<typeof CoworkThreadSentChanges>): SentChanges {
+  if (encoding === 'base64' && !/^[A-Za-z0-9+/\s]+={0,2}\s*$/.test(patch)) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.changes.patch', message: 'is not base64' }] })
+  return { baseCommit, patch: Buffer.from(patch, encoding) }
+}
+
+/** The routes of an organisation decide with their action; this one is of the caller's organisations, and asks each of them (places.ts). */
+const signedInOrToken = async ({ principal }: RequestContext) =>
+  principal.kind === 'user' || principal.kind === 'api_token' || (principal.kind === 'oauth' && principal.clientId === FIRST_PARTY_CLIENT_ID) ? ('allow' as const) : ('deny' as const)
+
 const notFound = () => new ApiError('not_found', 'This thread was not found.')
 
 export function coworkThreadHandlers(deps: AppDeps): Handlers<typeof COWORK_THREAD_ROUTES> {
-  const callerOf = (ctx: RequestContext, orgId: string) => apiCaller(deps.db, ctx, orgId)
+  const callerOf = (ctx: RequestContext, orgId: string) => apiCaller(deps, ctx, orgId)
   const forThread = async (ctx: RequestContext, orgId: string): Promise<DoorCaller> => {
     const caller = await callerOf(ctx, orgId)
     if (!caller) throw notFound()
@@ -104,8 +125,9 @@ export function coworkThreadHandlers(deps: AppDeps): Handlers<typeof COWORK_THRE
       async handle(ctx, { params, query }) {
         const caller = await callerOf(ctx, params.orgId)
         if (!caller) return { items: [], nextCursor: null }
-        const { state, door, workspaceId, person, since, cursor, limit } = query
+        const { id, state, door, workspaceId, person, since, cursor, limit } = query
         const { threads, next } = await listThreads(caller, {
+          ...(id ? { ids: idsFrom(id) } : {}),
           ...(state ? { states: state } : {}),
           ...(door ? { doors: door } : {}),
           ...(workspaceId ? { workspaceId } : {}),
@@ -124,9 +146,9 @@ export function coworkThreadHandlers(deps: AppDeps): Handlers<typeof COWORK_THRE
       async handle(ctx, { params, body }) {
         const caller = await callerOf(ctx, params.orgId)
         if (!caller) throw nothingNamed()
-        const { callbackUrl, ...input } = body
+        const { callbackUrl, changes, ...input } = body
         const address = callbackUrl === undefined ? null : callbackAddress(callbackUrl)
-        const { thread, created, workspace } = await startThread(caller, { key: keyOf(ctx, caller), ...input }, address ? (tx, row) => keepAddress(tx, row.id, address) : undefined)
+        const { thread, created, workspace } = await startThread(caller, { key: keyOf(ctx, caller), ...input, ...(changes ? { changes: sentChanges(changes) } : {}) }, address ? (tx, row) => keepAddress(tx, row.id, address) : undefined)
         return { ...thread, created, otherWorkspaces: workspace.others }
       },
     },
@@ -145,10 +167,10 @@ export function coworkThreadHandlers(deps: AppDeps): Handlers<typeof COWORK_THRE
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params, query }) {
-        const { after, cursor, limit } = query
+        const { after, cursor, limit, steps } = query
         if (after !== undefined && cursor !== undefined && after !== cursor) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is the same as after: give one of them' }] })
         const from = after ?? cursor
-        return readMessages(await forThread(ctx, params.orgId), params.threadId, { limit, ...(from === undefined ? {} : { after: from }) })
+        return readMessages(await forThread(ctx, params.orgId), params.threadId, { limit, steps, ...(from === undefined ? {} : { after: from }) })
       },
     },
     'threads.send': {
@@ -166,6 +188,39 @@ export function coworkThreadHandlers(deps: AppDeps): Handlers<typeof COWORK_THRE
       rateLimit: READS,
       audit: null,
       handle: async (ctx, { params }) => readChanges(await forThread(ctx, params.orgId), params.threadId),
+    },
+    'threads.patch': {
+      authz: toRead,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return readPatch(await forThread(ctx, params.orgId), params.threadId)
+      },
+    },
+    'threads.asks': {
+      authz: toRead,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const caller = await forThread(ctx, params.orgId)
+        return readAsks(caller, params.threadId, (workspaceId) => mayApprove(caller, workspaceId))
+      },
+    },
+    'threads.answer': {
+      authz: toApprove,
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      handle: async (ctx, { params, body }) => answerAsk(await forThread(ctx, params.orgId), params.threadId, params.askId, body.answer, ctx.headers.get('idempotency-key')?.trim() || null),
+    },
+    'threads.places': {
+      authz: signedInOrToken,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { query }) {
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return { items: await placesOf(deps, ctx, query.remote, (orgId) => callerOf(ctx, orgId)) }
+      },
     },
     'threads.calls': {
       authz: toRead,

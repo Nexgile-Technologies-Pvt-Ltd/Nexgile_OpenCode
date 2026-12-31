@@ -27,6 +27,9 @@
  * scopes `threads:read` and `threads:write` under the names that a person reads on the consent page (`SAME_AS_TOKEN_SCOPE`); a personal
  * API token with those has them at `/mcp` (mcp/auth.ts).
  *
+ * CLI-2 opens the API for threads to `cowork:read` and `cowork:write` of our own program, and adds `cowork:approve`, which is first-party only: a
+ * person answers in the terminal what a thread asks to be allowed. No API token has a scope for that.
+ *
  * A route names the scopes that reach it (`scopes` in packages/platform-client), so an action in a scope's list
  * matters only on that scope's routes:
  * - `workspaces:write` includes `workspace.list`: starting and stopping are authorised as `workspace.list` plus the
@@ -133,6 +136,8 @@ export const OAUTH_SCOPE_ACTIONS = {
   // DOR-3: threads of Cowork from other AI tools
   'cowork:read': SCOPES['threads:read'],
   'cowork:write': SCOPES['threads:write'],
+  // CLI-2: a person's answer from the terminal (first-party only); no API token has the like
+  'cowork:approve': ['workspace.list', 'cowork.approve'],
 } as const satisfies Record<OAuthScope, readonly Action[]>
 
 /** An OAuth scope that opens the same as an API token scope of another name. */

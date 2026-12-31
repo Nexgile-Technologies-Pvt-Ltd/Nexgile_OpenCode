@@ -135,6 +135,24 @@ async function api(): Promise<OpenDoor> {
   return door
 }
 
+/** The computer of the person, which signed in once: it does not know what the company changed since. */
+async function program(): Promise<OpenDoor> {
+  const T = await apiWorld('lst3cli')
+  const who = T.P.dana
+  await T.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values ('cloud.terminal_program', ${{ enabled: true, percent: 100 }}::jsonb, now(), 'test') on conflict (key) do update set rules = excluded.rules`
+  const computer = await T.terminal(who)
+  let keys = 0
+  const door: OpenDoor = {
+    w: T.w, app: T.app, orgId: T.A, owner: T.P.owner, who, workspaceId: await workspaceFor(T, who, T.P.owner),
+    async knock() {
+      const { status, body } = await T.api(computer, 'POST', T.path(), { task: TASK, workspaceId: door.workspaceId }, { 'idempotency-key': `walk-${++keys}`, 'x-test-ip': HOME })
+      return { through: status < 300, says: told(status, body) }
+    },
+    close: () => T.close(),
+  }
+  return door
+}
+
 async function mcp(): Promise<OpenDoor> {
   const T = await mcpWorld('lst3mcp')
   const who = T.P.dana
@@ -309,5 +327,5 @@ async function address(): Promise<OpenDoor> {
 
 /** The doors that the platform holds alone. */
 export const PLATFORM_DOORS: Partial<Record<DoorId, () => Promise<OpenDoor>>> = {
-  api, mcp, slack: chat('lst3sl', slackChat), teams: chat('lst3te', (now) => teamsChat(now)), comment, ticket, finding, alert, address,
+  api, program, mcp, slack: chat('lst3sl', slackChat), teams: chat('lst3te', (now) => teamsChat(now)), comment, ticket, finding, alert, address,
 }
