@@ -446,11 +446,11 @@ Screens fill up one small button at a time, and nobody notices. So one test open
 
 | What | Target of a rebuilt page |
 |---|---|
-| Where the content starts, from the top of the window: the first line of a document, of a list, of a form | 160 px |
+| Where the content starts, from the top of the window: the first line of a document, of a list, of a form | 160 px, or what the row of the page names: 172 px for the texts of a spec, 189 px for the list of requirements |
 | Buttons, links and fields above that line, the app's header included, the project's side menu not | 15 (20 with the agent's panel open, which has five of its own) |
 | Parts wider than the window | none |
 | Presses from the project's home to one of its 22 places, at 1440×900; reached since 28 December 2026 with the side menu (SHL-1) | 1 to the daily ones and Settings, 2 to every other |
-| In a list, at 1440×900: rows that stand whole in the window, and controls in it | knowledge 20 rows and 34 controls, skills 18 rows, work items 29 controls |
+| In a list, at 1440×900: rows that stand whole in the window, and controls in it | knowledge 12 rows and 32 controls, skills 11 rows and 38 controls, work items 29 controls |
 
 A page is held to its target once it is rebuilt (plan #1848). Until then the test holds it to the numbers it had on
 28 December 2026: it may become better, not worse. A failure names every control it counted.
@@ -459,6 +459,10 @@ A page is held to its target once it is rebuilt (plan #1848). Until then the tes
 row.** That task adds `reached` to the row, with what the new page keeps, and from then on the page is held to
 the target. Nobody raises a number to make the test green: what is too much goes into the page's menu,
 or away.
+
+The numbers were set again once, on 31 December 2026. Specs had got a calmer look with more room around its lists and
+larger rows, and the owner of the product chose to keep it. Since then most pages begin 6 pixels further down than the plan
+asked for, and Knowledge and Skills show 12 and 11 rows where the targets were 20 and 18.
 
 The functions are in `apps/web/e2e/specs/support/measure.ts`, for the test of a single screen too: `firstTextLine`,
 `controlsAbove`, `overflow`, `pressesTo`, `rowsShown`, and `openStill`, which opens a page and waits until every answer is
