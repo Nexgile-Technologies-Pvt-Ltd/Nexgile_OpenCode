@@ -325,7 +325,7 @@ export async function bringBackPromotion(env: PromotionEnv, tx: OrgTx, actor: Pr
   const at = (version: number) => trees.of({ branch: target.id, version })
   const values = await valuesToKeep(tx, main.id, await placeOf(tx, main.id, row.sourceId, row.sourceName), target)
   // from what came in to what was there before: that, on the newest version
-  const joined = await trees.join(await trees.keeping({ base: await at(row.targetVersion), theirs: await at(target.version), mine: await at(row.targetBefore) }, values), input.decisions)
+  const joined = await trees.join(await trees.keeping(await trees.sidesOfUndo(edgeOf(all, id), { branch: target.id, version: target.version }), values), input.decisions)
   const { conflicts, decided } = joined
   if (conflicts.length > 0) throw bothChanged(conflicts)
   const files = await trees.afterUndo(joined.files, edgeOf(all, id), { branch: target.id, version: target.version })

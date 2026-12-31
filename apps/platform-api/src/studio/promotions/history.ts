@@ -31,6 +31,14 @@ export interface Edge {
 /** For each branch the last of its versions that is there. */
 export type Has = ReadonlyMap<string, number>
 
+/** What a version says at one place, and since which version the file has these contents. Null: nobody knows it any more, because the branch is gone for good. */
+export type Said<T> = (of: Point) => { value: T | undefined; since: number } | null
+
+interface Last<T> {
+  value: T | undefined
+  writer: Point
+}
+
 const NOTHING: Has = new Map()
 const NONE: ReadonlySet<Edge> = new Set()
 const upTo = (has: Has, branch: string): number => has.get(branch) ?? 0
@@ -161,7 +169,93 @@ export class BranchHistory {
   afterUndo(edge: Edge, now: Point): Rest {
     const files = new Files(this.has(now))
     files.change(this.brought(edge), this.lost(edge))
-    return files.rest(this.walk([now], ({ to, undone }, has) => upTo(has, to) >= undone, new Set([edge])))
+    return files.rest(this.knownAfter(edge, now))
+  }
+  /** What the newest version still has when this is taken out of it. */
+  knownAfter(edge: Edge, now: Point): Has {
+    return this.walk([now], ({ to, undone }, has) => upTo(has, to) >= undone, new Set([edge]))
+  }
+
+  /**
+   * What a branch says at one place in the last words that are still there: of a change that `known` has. Where a change was taken out, something else can stand: what that
+   * change found in the branch in which somebody made it. This branch may never have said that, or somebody brought it back here. `again`: changes that come back with it.
+   * Undefined: no words are left, or nobody can tell.
+   */
+  lastWords<T>(of: Point, known: Has, said: Said<T>, again: readonly Part[] = []): { value: T | undefined } | undefined {
+    const looked = new Map<string, Last<T> | undefined>()
+    const look = (at: Point): Last<T> | undefined => {
+      const key = `${at.branch}@${at.version}`
+      if (!looked.has(key)) looked.set(key, last(at))
+      return looked.get(key)
+    }
+    const last = (at: Point): Last<T> | undefined => {
+      const here = said(at)
+      if (!here) return undefined
+      const writer = this.writer(at, said)
+      if (writer && upTo(known, writer.branch) >= writer.version) return { value: here.value, writer }
+      const version = this.since(at, said)
+      const before = this.before({ branch: at.branch, version })
+      const edge = (this.into.get(at.branch) ?? []).find(({ t, made }) => t === version && !made)
+      const [own, came] = [before ? look(before) : undefined, edge ? look({ branch: edge.from, version: edge.s }) : undefined]
+      // it brought words that are still there too, and that were new here
+      return own && came ? (upTo(this.has(before!), came.writer.branch) < came.writer.version ? came : own) : (own ?? came)
+    }
+    return again.reduce((latest, { branch, upTo: version }) => {
+      const one = look({ branch, version })
+      // whoever wrote these knew of the others
+      return one && (!latest || upTo(this.has(one.writer), latest.writer.branch) >= latest.writer.version) ? one : latest
+    }, look(of))
+  }
+
+  /** Whether words (`said`: does a version have them?) are of a change that `known` has, in whichever branch. */
+  areThere<T>(of: Point, known: Has, said: Said<T | true>, again: readonly Part[] = []): boolean {
+    const from = [of, ...again.map(({ branch, upTo: version }) => ({ branch, version })), ...[...known].map(([branch, version]) => ({ branch, version }))]
+    return from.some((start) => {
+      const at = this.newestThatSays(true, start, said)
+      const writer = at && this.writer(at, said)
+      return writer !== null && upTo(known, writer.branch) >= writer.version
+    })
+  }
+
+  /** The version before this one. Before the first one of a branch: the version from which it was made. */
+  private before({ branch, version }: Point): Point | null {
+    if (version > 1) return { branch, version: version - 1 }
+    const made = (this.into.get(branch) ?? []).find((edge) => edge.made)
+    return made ? { branch: made.from, version: made.s } : null
+  }
+
+  /** Since which version of the branch the same stands there. */
+  private since<T>({ branch, version }: Point, said: Said<T>): number {
+    const { value, since } = said({ branch, version })!
+    let first = since
+    for (let before; first > 1 && (before = said({ branch, version: first - 1 })) && before.value === value; ) first = before.since
+    return first
+  }
+
+  /** The version in which somebody wrote what stands there now. Null: nobody can tell. */
+  private writer<T>(of: Point, said: Said<T>): Point | null {
+    for (let at = of; ; ) {
+      const here = said(at)
+      // a branch that is gone for good: nobody can look further
+      if (!here) return at
+      const version = this.since(at, said)
+      const edge = (this.into.get(at.branch) ?? []).find(({ t, undone }) => t === version || undone === version)
+      if (!edge) return { branch: at.branch, version }
+      const from = edge.t === version ? { branch: edge.from, version: edge.s } : { branch: at.branch, version: edge.t - 1 }
+      // it says the same, or said it before, and where something was taken out, that is what counts again
+      const next = this.newestThatSays(here.value, from, said) ?? this.newestThatSays(here.value, this.before({ branch: at.branch, version }), said)
+      if (!next) return null
+      at = next
+    }
+  }
+
+  private newestThatSays<T>(value: T | undefined, from: Point | null, said: Said<T>): Point | null {
+    for (let at = from; at; ) {
+      const here = said(at)
+      if (!here || here.value === value) return at
+      at = this.before({ branch: at.branch, version: here.since })
+    }
+    return null
   }
 
   /** What went away with a version, because it had the news that somebody brought it back. */
