@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, type ChatAccount, type ChatProgram, type ChatRoom } from '@nexgile/platform-client'
 import { en } from '../../../specs/__tests__/fixtures'
-import { accountSaid, changeOf, chatProblem, draftOf, installedSaid, lastMessageOf, namesNobody, problemKeyOf, programName, programNote, programShort, programState, roomNote, rowOf, showsText, spaced, tokenOf, wayHint, wayLabel, whoText, withoutInstalled } from '../model'
+import { accountSaid, appPlaceOf, changeOf, chatProblem, draftOf, fieldProblems, installedSaid, lastMessageOf, namesNobody, numberOf, problemKeyOf, programName, programNote, programShort, programState, roomNote, rowOf, showsText, spaced, tokenOf, wayHint, wayLabel, whoText, withoutInstalled } from '../model'
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const say = (key: string, values?: Record<string, string | number>) => en(key, values)
@@ -24,15 +24,24 @@ describe('a program', () => {
     // somebody took it out there, or switched off the line that the platform opens
     expect(['invalid_auth', 'app_uninstalled', 'token_revoked', 'link_disabled', 'forbidden_team'].map((word) => note('login', word)!.replace('web.chatPrograms.', ''))).toEqual(['note.login', 'note.gone', 'note.gone', 'word.socketOff', 'word.socketOff'])
     expect(note('away', 'link_disabled')).toBe('web.chatPrograms.note.away')
-    const right = { name: 'files:read', why: 'Reads pictures.' }
+    const right = { name: 'files:read', why: 'Reads pictures.', where: [] }
     expect([[right], [right, right]].map((missing) => en(note('missing', null, missing)!, { title: 'Slack', count: missing.length }))).toEqual([
       'The app lacks a right in Slack. Add it on the page of the app, install the app there once more, then check again.',
       'The app lacks 2 rights in Slack. Add them on the page of the app, install the app there once more, then check again.',
     ])
   })
+  test('Microsoft Teams: a team that did not agree, an administrator who blocked the app, and a secret that ended', () => {
+    const missing = [{ name: 'ChannelMessage.Read.Group', why: 'Reads what is above.', where: ['Support', 'Finance'] }]
+    expect(en(programNote({ state: 'missing', word: null, missing })!)).toContain('An owner of the team takes the app out and adds it again')
+    expect(en(programNote({ state: 'login', word: 'BotDisabledByAdmin', missing: [] })!)).toStartWith('An administrator of Teams has blocked the app.')
+    expect(en(programNote({ state: 'login', word: 'secret_ended', missing })!)).toStartWith('This secret has ended.')
+    const on = (appPage: string | null) => appPlaceOf({ appPage, title: 'Microsoft Teams' })
+    expect(['https://entra.microsoft.com/#view/x', 'https://admin.teams.microsoft.com/policies/manage-apps', 'https://api.slack.com/apps/A1/oauth', null, 'no address'].map(on)).toEqual(['Microsoft Entra', 'Teams admin center', 'Microsoft Teams', 'Microsoft Teams', 'Microsoft Teams'])
+  })
   test('each way to connect has words, and one of tomorrow has its own name', () => {
     expect(['address', 'line', 'tomorrow', 'constructor'].map((way) => wayLabel({ way }, 'Slack', say))).toEqual(['Slack sends its events here', 'This platform opens the line itself', 'tomorrow', 'constructor'])
-    expect(['address', 'line', 'constructor'].map((way) => (wayHint({ way }) ? 1 : 0))).toEqual([1, 1, 0])
+    expect(['address', 'line', 'secret', 'certificate', 'constructor'].map((way) => (wayHint({ way }) ? 1 : 0))).toEqual([1, 1, 1, 1, 0])
+    expect(['secret', 'certificate'].map((way) => wayLabel({ way }, 'Microsoft Teams', say))).toEqual(['With a client secret', 'With a certificate'])
   })
   test('back from the page of a chat program: each end has a sentence, once, and nothing of the address is shown that is no word', () => {
     const back = (search: string) => { const it = installedSaid(search); return it && [it.isGood, en(it.key, it.values)] }
@@ -106,6 +115,7 @@ describe('an account', () => {
     expect(lastMessageOf({ accounts: [account('linked'), account('linked', { lastMessageAt: '2027-01-02T08:00:00.000Z' }), account('linked', { lastMessageAt: '2027-01-01T08:00:00.000Z' })] })).toBe('2027-01-02T08:00:00.000Z')
     expect(rowOf({ person: person(5, 'Dana'), accounts: [] } as never)).toBe(id(5))
     expect(rowOf({ person: null, accounts: [account('asked')] } as never)).toBe(id(3))
+    expect(['U04KMSTONE', 'aacccd9b/e7b3e99f/29:1xYz/ab'].map(numberOf)).toEqual(['U04KMSTONE', 'e7b3e99f'])
   })
 })
 
@@ -114,6 +124,9 @@ describe('what was refused', () => {
     expect(words(err('conflict', { reason: 'login', word: 'invalid_auth' }))).toBe('Made-up chat did not take this (invalid_auth). Nothing was changed.')
     // what somebody can do about a word that is known stands in the sentence
     for (const [details, says] of [[{ reason: 'other_workspace' }, 'connected already'], [{ reason: 'login', word: 'no_bot_token' }, 'begins with xoxb-'], [{ reason: 'login', word: 'no_app_token' }, 'begins with xapp-'], [{ reason: 'login', word: 'forbidden_team' }, 'Socket Mode'], [{ reason: 'login', word: 'whole_company' }, 'Choose one workspace']] as const) expect(words(err('conflict', details))).toContain(says)
+    for (const [word, says] of [['invalid_client', 'does not take this secret or certificate'], ['unauthorized_client', 'knows no app'], ['no_such_tenant', 'knows no such tenant'], ['secret_ended', 'has ended']] as const) expect(words(err('conflict', { reason: 'login', word }))).toContain(says)
+    expect(fieldProblems(err('validation_failed', [{ path: 'body.fields.appId', message: 'This is no Microsoft App ID.' }, { path: 'body.kind', message: 'x' }, { path: 'body.fields.a b', message: 'x' }, { path: 7 }], 400))).toEqual({ appId: 'This is no Microsoft App ID.' })
+    expect([err('conflict', [{ path: 'body.fields.appId', message: 'x' }]), err('validation_failed', { path: 'body.fields.appId' }, 400), null].map(fieldProblems)).toEqual([{}, {}, {}])
     expect(words(err('conflict', { reason: 'missing', word: 'chat:write' }))).toContain('Something is missing in Made-up chat: chat:write.')
     expect(words(err('conflict', { reason: 'busy', word: '429' }))).toBe('Made-up chat does not answer now (429). Nothing was changed. Try again in a moment.')
     expect(words(err('quota_exceeded', { limitKey: 'cowork_chat.programs', limit: 20 }, 429))).toContain('At most 20 chat programs')

@@ -9,9 +9,10 @@
  */
 import { createHash, randomUUID } from 'node:crypto'
 import { appAddress, BadCommand, decoded, filesIn, isRecord, jsonOf, onlyFields, partsOf, PEOPLE, personOf, textIn, typeOf, uuidOf, type Answer, type AppCall, type AppService, type Around, type FileIn, type Input, type Person, type SentAnswer, type ShownMessage } from './core.ts'
-import { jwkOf, jwtOf, keys } from './oauth.ts'
+import { jwkOf, jwtOf, keys, makeKey, type SigningKey } from './oauth.ts'
 import { BOT_API, DEV_ENTRA, entraId, principalOf, tokenOf } from './microsoft/entra.ts'
 import type { MicrosoftService } from './microsoft.ts'
+import { readTeamsApp, type TeamsApp } from './teams-app.ts'
 
 const SERVICE_HOST = 'smba.trafficmanager.net'
 const METADATA_HOST = 'login.botframework.com'
@@ -26,6 +27,8 @@ export const DEV_TEAMS_BOT = {
 const ANSWER_MS = 15_000
 /** 100 KB in UTF-16, with everything but the image: https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/format-your-bot-messages */
 const LARGEST = 100 * 1024
+/** Cards of a message that a person can still look at while the bot changes it. */
+const EARLIER_KEPT = 20
 const STREAM_MS = 10 * 60_000
 const DAY = 86_400_000
 const LONGEST_CARD_VERSION = 1.5
@@ -57,12 +60,16 @@ export interface Message {
   only: Person | null
   /** What the client shows after an answer to a press. */
   note?: string
+  /** The cards that stood there before the bot changed the message, the newest last. */
+  earlier?: Record<string, unknown>[][]
   /** Of a message that came over Microsoft Graph: its HTML and its mentions, as they were written. */
   html?: string
   mentions?: Record<string, unknown>[]
   /** Those that somebody pasted into its text. They lie at Teams itself. */
   pictures?: { id: string; type: string; bytes: Uint8Array }[]
   subject?: string
+  /** What stands below its text: the files and the pictures, as Teams writes them in its HTML. */
+  tail?: string
   /** When it was last written, changed, deleted or reacted to. Without it: when it was written. */
   changedAt?: number
   reactions?: { type: string; by: Person; at: number }[]
@@ -84,6 +91,8 @@ export interface Place {
   kind?: 'private' | 'shared'
   about?: string | null
   madeAt?: number
+  /** Of a chat: the rights in it that the app was given. */
+  consents?: string[]
 }
 export interface Team {
   id: string
@@ -91,6 +100,10 @@ export interface Team {
   name: string
   channels: Place[]
   installed: boolean
+  /** The rights in this team that an owner gave the app when it came in: resource-specific consent. */
+  consents?: string[]
+  /** Channels that somebody deleted, and can bring back for 30 days. */
+  gone?: Place[]
   about?: string | null
   isPublic?: boolean
   isArchived?: boolean
@@ -98,7 +111,19 @@ export interface Team {
   /** What its owners allow, as Graph names it. */
   settings?: Record<string, Record<string, unknown>>
 }
-export interface Member { id: string; name: string; email: string; oid: string; person: Person | null; guest: boolean; owner?: boolean }
+export interface Member {
+  id: string
+  name: string
+  email: string
+  oid: string
+  person: Person | null
+  guest: boolean
+  owner?: boolean
+  /** Somebody of another company, in a shared channel. */
+  tenant?: string
+}
+/** Somebody whom a test makes up beyond the people of the company. */
+interface Newcomer extends Person { kind: 'colleague' | 'guest' | 'other_company' }
 interface Stream { id: string; sequence: number; text: string; at: number; closed: boolean; writing: boolean; place: string }
 
 class No extends Error {
@@ -181,6 +206,8 @@ export interface TeamsService extends AppService {
   /** For Microsoft Graph: the same teams and chats, as the people have them. */
   readonly rooms: {
     teams(): readonly Team[]
+    /** What the app may do in a team, or in a chat, because somebody there agreed to it. */
+    consents(place: Place): readonly string[]
     /** The chats of people: not the ones with the bot. */
     chats(): Place[]
     chat(people: readonly Person[], topic: string | null): Place
@@ -200,7 +227,14 @@ export function createTeams(around: Around): TeamsService {
   const microsoft = () => around.service<MicrosoftService>('microsoft')
   const serviceUrl = () => `${at(SERVICE_HOST)}/${REGION}/${DEV_ENTRA.tenantId}/`
 
-  let bot: { endpoint: string | null; allMessages: boolean; files: boolean; fileTokens: 'required' | 'not_yet'; sso: boolean; targeted: boolean; disabled: boolean }
+  /** The key that came in place of the first one. */
+  let signs: SigningKey | null = null
+  let bot: { endpoint: string | null; allMessages: boolean; files: boolean; fileTokens: 'required' | 'not_yet'; sso: boolean; targeted: boolean; disabled: boolean; ownApps: boolean }
+  /** What the file of the app says that somebody uploaded. Without one the app is there as `bot` says. */
+  let app: TeamsApp | null
+  /** People see the name that the file of the app says: https://learn.microsoft.com/en-us/microsoftteams/platform/resources/schema/manifest-schema */
+  const botName = (): string => app?.name ?? DEV_TEAMS_BOT.name
+  let newcomers: Map<string, Newcomer>
   let places: Map<string, Place>
   let teams: Team[]
   let streams: Map<string, Stream>
@@ -208,6 +242,8 @@ export function createTeams(around: Around): TeamsService {
   let images: Map<string, FileIn>
   /** What bots put into the OneDrive of the people, by `uniqueId`. */
   let files: Map<string, FileIn>
+  /** The names of the files in the folders of the channels. */
+  let stored: Set<string>
   /** So many calls that write get 412. */
   let crowded: number
   let last = 0
@@ -219,17 +255,23 @@ export function createTeams(around: Around): TeamsService {
     last = Math.max(last + 1, now().getTime())
     return String(last)
   }
-  const memberOf = (person: Person): Member => ({ id: teamsUser(person), name: person.name, email: person.email, oid: entraId(person), person, guest: person.outside })
+  const kindOf = (person: Person) => newcomers.get(person.key)?.kind
+  const memberOf = (person: Person): Member => ({ id: teamsUser(person), name: person.name, email: person.email, oid: entraId(person), person, guest: person.outside && kindOf(person) !== 'other_company', ...(kindOf(person) === 'other_company' && { tenant: DEV_ENTRA.otherTenantId }) })
+  const personHere = (value: unknown): Person => newcomers.get(typeof value === 'string' ? value.trim().toLowerCase() : '') ?? personOf(value)
   const people = (...names: string[]) => names.map(name => memberOf(personOf(name)))
 
   function start(): void {
-    bot = { endpoint: null, allMessages: false, files: true, fileTokens: 'required', sso: true, targeted: true, disabled: false }
+    signs = null
+    bot = { endpoint: null, allMessages: false, files: true, fileTokens: 'required', sso: true, targeted: true, disabled: false, ownApps: true }
+    app = null
+    newcomers = new Map()
     places = new Map()
     streams = new Map()
     blocked = new Set()
     images = new Map()
     offered = new Map()
     files = new Map()
+    stored = new Set()
     crowded = 0
     last = 0
     const team = (name: string, installed: boolean, channels: string[], members: Member[]): Team => {
@@ -265,6 +307,10 @@ export function createTeams(around: Around): TeamsService {
     tenant: { id: DEV_ENTRA.tenantId },
     ...more,
   })
+  /** What was agreed to there. "When a user installs an agent or app in a team, its channel-related RSC permissions … are automatically extended to all of the team's standard channels, but not its shared and private channels" */
+  const consentsIn = (place: Place): readonly string[] => (!place.installed ? [] : (place.team ? place.team.consents : place.consents) ?? [])
+  /** "By default, agents in group chats and channels only receive messages when they're directly @mentioned" */
+  const hears = (place: Place, isForBot: boolean) => place.installed && (place.scope === 'personal' || isForBot || bot.allMessages || consentsIn(place).includes(place.team ? 'ChannelMessage.Read.Group' : 'ChatMessage.Read.Chat'))
   const conversationOf = (place: Place, root: string | null) => ({
     ...(place.scope === 'personal' ? {} : { isGroup: true }),
     conversationType: place.scope,
@@ -292,7 +338,7 @@ export function createTeams(around: Around): TeamsService {
       aud: forged === 'other_bot' ? uuidOf('entra/app/other-bot') : DEV_ENTRA.bot.clientId,
     }
     // The claim is `serviceurl` in the token and in every SDK of Microsoft, `serviceUrl` in the text of the document
-    const { right, wrong } = keys()
+    const { right, wrong } = { ...keys(), ...(signs && { right: signs }) }
     return wrongKey ? jwtOf(wrong, claims, right.kid) : jwtOf(right, claims, forged === 'not_endorsed' ? `${right.kid}-other` : right.kid)
   }
 
@@ -311,7 +357,7 @@ export function createTeams(around: Around): TeamsService {
   }
   /** What every message of Teams has. */
   const activity = (place: Place, type: string, id: string, person: Person, root: string | null, more: Record<string, unknown> = {}) => ({
-    type, id, ...stamps(), serviceUrl: serviceUrl(), channelId: 'msteams', from: fromOf(person), conversation: conversationOf(place, root), recipient: { id: DEV_TEAMS_BOT.id, name: DEV_TEAMS_BOT.name }, channelData: channelData(place), locale: 'en-US', ...more,
+    type, id, ...stamps(), serviceUrl: serviceUrl(), channelId: 'msteams', from: fromOf(person), conversation: conversationOf(place, root), recipient: { id: DEV_TEAMS_BOT.id, name: botName() }, channelData: channelData(place), locale: 'en-US', ...more,
   })
   const clientInfo = { locale: 'en-US', country: 'DE', platform: 'Web', timezone: 'Europe/Berlin', type: 'clientInfo' }
   const outcome = (answer: SentAnswer | null) => (answer === null ? { sent: false, why: 'the bot has no messaging_endpoint: POST /_dev/teams/bot' } : { sent: true, answer: { status: answer.status, ...(answer.problem ? { problem: answer.problem } : {}) } })
@@ -346,25 +392,57 @@ export function createTeams(around: Around): TeamsService {
     return message
   }
 
+  /** An app is let into a private or a shared channel for itself: https://learn.microsoft.com/en-us/microsoftteams/platform/build-apps-for-shared-private-channels */
+  async function channelTakes(place: Place, person: Person, on: boolean): Promise<SentAnswer | null> {
+    if (on && !app?.channels) throw new BadCommand(`the app does not say in its manifest that it works in a ${place.kind} channel: supportsChannelFeatures`)
+    if (on && !place.team!.installed) throw new BadCommand('the app comes into the team first')
+    place.installed = on
+    return post('conversationUpdate', { ...activity(place, 'conversationUpdate', `f:${randomUUID()}`, person, null), channelData: channelData(place, { eventType: on ? 'channelMemberAdded' : 'channelMemberRemoved', channel: { id: place.id, name: place.name }, team: teamNamed(place.team!) }), [on ? 'membersAdded' : 'membersRemoved']: [{ id: DEV_TEAMS_BOT.id }] })
+  }
+  const teamNamed = (team: Team) => ({ id: team.id, name: team.name, aadGroupId: team.groupId })
+
   /** The app comes into a chat or a team: two events, as Teams sends them. */
   async function installIn(place: Place, person: Person, on: boolean, isByItself = false): Promise<SentAnswer | null> {
-    const whole = place.team ? place.team.channels : [place]
-    if (place.team) place.team.installed = on
+    if (place.kind) return channelTakes(place, person, on)
+    const { team } = place
+    if (team && on && app && app.permissions.team.length > 0 && !place.members.some(m => m.owner && m.person?.key === person.key)) throw new BadCommand(`${person.name} is no owner of ${team.name}: only an owner agrees to the rights that the app asks for in a team`)
+    const whole = team ? team.channels.filter(c => !on || !c.kind) : [place]
+    if (team) Object.assign(team, { installed: on, consents: on ? (app?.permissions.team ?? []) : [] })
+    else place.consents = on ? (app?.permissions.chat ?? []) : []
     for (const one of whole) one.installed = on
-    const first = whole[0]!
+    // "conversation.id in both the conversation update and installation update activities identifies the channel selected during installation or the General channel by default"
+    const first = team && on ? place : whole[0]!
     // https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/conversations/send-proactive-messages: no welcome when it is true
-    const settings = isByItself ? { settings: { backgroundInstall: true } } : {}
-    const update = { conversation: conversationOf(first, null), channelData: channelData(first, { ...settings, ...(place.team && { eventType: on ? 'teamMemberAdded' : 'teamMemberRemoved', team: { id: place.team.id, name: place.team.name, aadGroupId: place.team.groupId } }) }) }
+    const settings = isByItself || (team && on) ? { settings: { ...(isByItself && { backgroundInstall: true }), ...(team && on && { selectedChannel: { id: place.id } }) } } : {}
+    const update = { conversation: conversationOf(first, null), channelData: channelData(first, { ...settings, ...(team && { eventType: on ? 'teamMemberAdded' : 'teamMemberRemoved', team: teamNamed(team) }) }) }
     const members = { [on ? 'membersAdded' : 'membersRemoved']: [...(place.scope === 'personal' && on ? [{ id: teamsUser(person), aadObjectId: entraId(person) }] : []), { id: DEV_TEAMS_BOT.id }] }
     const answer = await post('conversationUpdate', { ...activity(first, 'conversationUpdate', `f:${randomUUID()}`, person, null), ...update, ...members })
     await post(`installationUpdate/${on ? 'add' : 'remove'}`, { ...activity(first, 'installationUpdate', `f:${randomUUID()}`, person, null), ...update, action: on ? 'add' : 'remove' })
     return answer
   }
 
+  const escaped = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('\n', '<br>')
+  /** A message as the people and Microsoft Graph have it. */
+  const pageOf = (isForBot: boolean, text: string, tail: string) => `<div><div>${isForBot ? `<at id="0">${botName()}</at>&nbsp;` : ''}${escaped(text)}</div>\n</div>${tail}`
+  const MENTIONS_BOT = [{ id: 0, mentionText: botName(), mentioned: { device: null, user: null, conversation: null, application: { '@odata.type': '#microsoft.graph.teamworkApplicationIdentity', id: DEV_ENTRA.bot.clientId, displayName: botName(), applicationIdentityType: 'bot' } } }]
+  /** "Files shared in channels are stored in SharePoint": in the folder of the channel, and a second one with the same name gets a number. */
+  function intoTeam(place: Place, person: Person, file: FileIn): Record<string, unknown> {
+    const team = place.team!
+    const drives = microsoft().drives()
+    const known = team.channels[0]!.members.flatMap(m => (m.person && !newcomers.has(m.person.key) ? [m.person.key] : []))
+    drives.folderFor(team, place.name, known)
+    const [, stem, ending] = /^(.*?)(\.[^.]*)?$/.exec(file.name)!
+    let name = file.name
+    for (let n = 1; stored.has(`${place.id}/${name}`); n++) name = `${stem} ${n}${ending ?? ''}`
+    stored.add(`${place.id}/${name}`)
+    const { web_url: contentUrl } = drives.put({ in: team.name, path: `${place.name}/${name}`, ...(newcomers.has(person.key) ? {} : { by: person.key }) }, file.bytes)
+    return { id: randomUUID(), contentType: 'reference', contentUrl, content: null, name, thumbnailUrl: null, teamsAppId: null, teamsAppSourceId: null }
+  }
+
   async function say(input: Input) {
-    onlyFields(input, 'person', 'text', 'in', 'mention', 'files', 'reply_to', 'private', 'at_once', 'forged')
-    const person = personOf(input.person)
-    if (person.outside && !microsoft().entra.isGuest(person)) throw new BadCommand(`${person.name} is not in this company: POST /_dev/microsoft/guest invites them`)
+    onlyFields(input, 'person', 'text', 'in', 'mention', 'files', 'reply_to', 'private', 'at', 'at_once', 'forged')
+    const person = personHere(input.person)
+    if (person.outside && !kindOf(person) && !microsoft().entra.isGuest(person)) throw new BadCommand(`${person.name} is not in this company: POST /_dev/microsoft/guest invites them`)
     const place = placeIn(input, person)
     const files = filesIn(input)
     const text = files.length > 0 ? textIn(input, 'text', '') : textIn(input, 'text')
@@ -377,28 +455,41 @@ export function createTeams(around: Around): TeamsService {
     const parent = input.reply_to === undefined ? null : place.messages.find(m => m.id === input.reply_to)
     if (parent === undefined) throw new BadCommand('reply_to is the id of a message of the same place')
     const mention = place.scope !== 'personal' && input.mention !== false && !isPrivate
-    const html = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('\n', '<br>')
     // "The message text contains mention markup such as <at>@agentname</at>"
-    const said = mention ? `<at>${DEV_TEAMS_BOT.name}</at> ${text}` : text
-    const entities: Record<string, unknown>[] = [...(mention ? [{ type: 'mention', mentioned: { id: DEV_TEAMS_BOT.id, name: DEV_TEAMS_BOT.name }, text: `<at>${DEV_TEAMS_BOT.name}</at>` }] : []), clientInfo]
+    const said = mention ? `<at>${botName()}</at> ${text}` : text
+    const entities: Record<string, unknown>[] = [...(mention ? [{ type: 'mention', mentioned: { id: DEV_TEAMS_BOT.id, name: botName() }, text: `<at>${botName()}</at>` }] : []), clientInfo]
     const attachments: Record<string, unknown>[] = []
+    const kept: Record<string, unknown>[] = []
+    const pictures: NonNullable<Message['pictures']> = []
+    let tail = ''
     const site = `/personal/${person.email.replace(/[@.]/g, '_')}`
     for (const file of files) {
       if (file.type.startsWith('image/')) {
         const id = `0-frca-${roomId(`${around.next()}`)}`
         images.set(id, file)
         attachments.push({ contentType: 'image/*', contentUrl: `${serviceUrl()}v3/attachments/${id}/views/original` })
+        tail += `<p><img alt="image" src="picture:${pictures.length}" itemscope="image/png"></p>`
+        pictures.push({ id: Buffer.from(`id=${id},type=1`).toString('base64url'), type: file.type, bytes: file.bytes })
       } else if (place.scope === 'personal' && bot.files) {
         // "Traditional bots receive files only in personal chats"
         attachments.push({ contentType: CARD.download, contentUrl: `https://fabrikam-my.sharepoint.com${site}/Documents/Microsoft Teams Chat Files/${file.name}`, name: file.name, content: { downloadUrl: microsoft().files.download(site, () => file, bot.fileTokens === 'required' ? 'bot' : 'url', 10), uniqueId: randomUUID().toUpperCase(), fileType: /\.([^.]+)$/.exec(file.name)?.[1] ?? '' } })
+      } else if (place.team) {
+        // the bot hears nothing of it but the mark in the text; Microsoft Graph names it
+        const reference = intoTeam(place, person, file)
+        kept.push(reference)
+        tail += `<attachment id="${String(reference.id)}"></attachment>`
       }
     }
-    attachments.push({ contentType: 'text/html', content: `<div><div>${mention ? `<span itemscope="" itemtype="http://schema.skype.com/Mention" itemid="0">${DEV_TEAMS_BOT.name}</span>&nbsp;` : ''}${html(text)}</div>\n</div>` })
-    const message = add(place, { by: person, text: said, attachments, entities, only: isPrivate ? person : null, ...(parent ? { root: parent.root, replyTo: parent.root } : {}) })
+    // Not documented: how the bot sees which message somebody answers in a chat. The page of Teams itself puts a quote on top
+    const quoted = place.scope === 'groupChat' && parent ? `<blockquote itemscope="" itemtype="http://schema.skype.com/Reply" itemid="${parent.id}"><strong itemprop="mri">${escaped(parent.by?.name ?? botName())}</strong><span itemprop="time" itemid="${parent.id}"></span><p itemprop="preview">${escaped(plainText(parent.text).replace(/<\/?at>/g, '').slice(0, 200))}</p></blockquote>` : ''
+    attachments.push({ contentType: 'text/html', content: `${quoted}<div><div>${mention ? `<span itemscope="" itemtype="http://schema.skype.com/Mention" itemid="0">${botName()}</span>&nbsp;` : ''}${escaped(text)}</div>\n</div>${kept.map(k => `<attachment id="${String(k.id)}"></attachment>`).join('')}` })
+    const at = input.at === undefined ? undefined : Date.parse(textIn(input, 'at'))
+    if (at !== undefined && Number.isNaN(at)) throw new BadCommand('at is a time such as 2026-12-31T09:00:00Z')
+    const page = place.scope === 'personal' ? {} : { html: pageOf(mention, text, tail), tail, pictures, mentions: mention ? MENTIONS_BOT : [] }
+    const message = add(place, { by: person, text: said, attachments: place.team ? kept : attachments, entities, ...page, only: isPrivate ? person : null, ...(at === undefined ? {} : { at }), ...(parent ? { root: parent.root, replyTo: parent.root } : {}) })
     if (!parent) message.root = message.id
-    // "By default, agents in group chats and channels only receive messages when they're directly @mentioned"
-    const heard = place.installed && (place.scope === 'personal' || mention || isPrivate || bot.allMessages)
-    const shown = { ...activity(place, 'message', message.id, person, message.root), ...(isPrivate ? { recipient: { id: DEV_TEAMS_BOT.id, name: DEV_TEAMS_BOT.name, isTargeted: true } } : {}), textFormat: 'plain', text: said, attachments, entities, ...(parent && place.scope === 'channel' ? { replyToId: message.root } : {}) }
+    const heard = hears(place, mention || isPrivate)
+    const shown = { ...activity(place, 'message', message.id, person, message.root), ...(isPrivate ? { recipient: { id: DEV_TEAMS_BOT.id, name: botName(), isTargeted: true } } : {}), textFormat: 'plain', text: said, attachments, entities, ...(parent && place.scope === 'channel' ? { replyToId: message.root } : {}), ...(at === undefined ? {} : { timestamp: new Date(at).toISOString() }) }
     const body = forged === 'other_tenant' ? { ...shown, conversation: { ...shown.conversation, tenantId: DEV_ENTRA.otherTenantId }, channelData: { ...shown.channelData, tenant: { id: DEV_ENTRA.otherTenantId } } } : shown
     const kind = `message/${place.scope}`
     if (!heard) return { id: message.id, conversation: shown.conversation.id, sent: false, why: place.installed ? 'nobody mentioned the bot' : 'the app is not installed there' }
@@ -413,10 +504,10 @@ export function createTeams(around: Around): TeamsService {
   /** Over Microsoft Graph. The bot hears it as it hears what a person types: when it is mentioned, or when it hears everything. */
   function write(place: Place, person: Person, { content, html, mentions, attachments, parent, toBot, subject }: Written): Message {
     const text = html ? plainText(content) : content
-    const entities: Record<string, unknown>[] = [...(toBot ? [{ type: 'mention', mentioned: { id: DEV_TEAMS_BOT.id, name: DEV_TEAMS_BOT.name }, text: `<at>${DEV_TEAMS_BOT.name}</at>` }] : []), clientInfo]
+    const entities: Record<string, unknown>[] = [...(toBot ? [{ type: 'mention', mentioned: { id: DEV_TEAMS_BOT.id, name: botName() }, text: `<at>${botName()}</at>` }] : []), clientInfo]
     const message = add(place, { by: person, text, attachments, entities, ...(html ? { html: content } : {}), ...(subject === undefined ? {} : { subject }), mentions, ...(parent ? { root: parent.root, replyTo: parent.root } : {}) })
     if (!parent) message.root = message.id
-    if (place.installed && (toBot || bot.allMessages)) around.later(() => post(`message/${place.scope}`, { ...activity(place, 'message', message.id, person, message.root), textFormat: 'plain', text, attachments, entities, ...(parent ? { replyToId: message.root } : {}) }), 0)
+    if (hears(place, toBot)) around.later(() => post(`message/${place.scope}`, { ...activity(place, 'message', message.id, person, message.root), textFormat: 'plain', text, attachments, entities, ...(parent ? { replyToId: message.root } : {}) }), 0)
     return message
   }
   function chat(members: readonly Person[], topic: string | null): Place {
@@ -430,7 +521,7 @@ export function createTeams(around: Around): TeamsService {
   /** The places that have the same people: all channels of a team, but not its private and shared ones. */
   const everybodyIn = (place: Place) => (place.kind ? [place] : place.team?.channels.filter(c => !c.kind) ?? [place])
   function channelFor(team: Team, name: string, kind: 'private' | 'shared' | null, members: Member[] | null): Place {
-    const place: Place = { id: `19:${randomUUID().replaceAll('-', '')}@thread.tacv2`, scope: 'channel', name, team, members: members ?? team.channels[0]?.members ?? [], installed: team.installed, messages: [], about: null, madeAt: now().getTime(), ...(kind && { kind }) }
+    const place: Place = { id: `19:${randomUUID().replaceAll('-', '')}@thread.tacv2`, scope: 'channel', name, team, members: members ?? team.channels[0]?.members ?? [], installed: team.installed && !kind, messages: [], about: null, madeAt: now().getTime(), ...(kind && { kind }) }
     team.channels.push(place)
     places.set(place.id, place)
     return place
@@ -445,35 +536,42 @@ export function createTeams(around: Around): TeamsService {
   /** A person changes, deletes or brings back what they wrote. */
   async function changed(input: Input, what: 'edit' | 'delete' | 'undelete') {
     onlyFields(input, 'person', 'id', ...(what === 'edit' ? ['text'] : []))
-    const person = personOf(input.person)
+    const person = personHere(input.person)
     const id = textIn(input, 'id')
     const place = [...places.values()].find(p => p.messages.some(m => m.id === id))
     const message = place?.messages.find(m => m.id === id)
-    if (!place || !message || message.by?.key !== person.key || message.deleted !== (what === 'undelete')) throw new BadCommand(`there is no message ${id.slice(0, 40)} of ${person.name} to ${what}`)
+    // "Owners can delete sent messages": https://learn.microsoft.com/en-us/microsoftteams/messaging-policies-in-teams. That page speaks of messages of people; that one of a
+    // bot can be deleted too, its status codes say (ActivityNotFoundInConversation, "Message doesn't exist or has been deleted")
+    const isOwners = what === 'delete' && message?.by === null && place?.team && place.members.some(m => m.person?.key === person.key && m.owner)
+    if (!place || !message || (message.by?.key !== person.key && !isOwners) || message.deleted !== (what === 'undelete')) throw new BadCommand(`there is no message ${id.slice(0, 40)} of ${person.name} to ${what}`)
     if (what === 'edit') {
       const mention = message.text.startsWith('<at>') ? message.text.slice(0, message.text.indexOf('</at>') + 6) : ''
       message.text = mention + textIn(input, 'text')
+      if (message.tail !== undefined) message.html = pageOf(mention !== '', textIn(input, 'text'), message.tail)
       message.edited = true
     } else message.deleted = what === 'delete'
     message.changedAt = now().getTime()
+    if (message.by === null) return { sent: false, why: 'the bot is not told of its own messages' }
     const eventType = { edit: 'editMessage', delete: 'softDeleteMessage', undelete: 'undeleteMessage' }[what]
-    const heard = place.installed && (place.scope === 'personal' || bot.allMessages || message.entities.some(e => e.type === 'mention') || message.only !== null)
+    const heard = hears(place, message.entities.some(e => e.type === 'mention') || message.only !== null)
     if (!heard) return { sent: false, why: 'the bot does not hear messages there' }
     const shown = { ...activity(place, what === 'delete' ? 'messageDelete' : 'messageUpdate', id, person, message.root), channelData: channelData(place, { eventType }), entities: message.entities, ...(what === 'delete' ? {} : { textFormat: 'plain', text: message.text }) }
     return outcome(await post(eventType, shown))
   }
 
-  const cardsOf = (message: Message) => message.attachments.filter(a => a.contentType === CARD.adaptive)
   async function press(input: Input) {
-    onlyFields(input, 'person', 'id', 'button', 'inputs')
-    const person = personOf(input.person)
+    onlyFields(input, 'person', 'id', 'button', 'inputs', 'before', 'data')
+    const person = personHere(input.person)
     const { place, message } = messageIn(input)
     if (message.by !== null) throw new BadCommand('only a message of the bot has buttons')
+    if (input.before !== undefined && typeof input.before !== 'boolean') throw new BadCommand('before is true or false')
     if (!place.members.some(m => m.person?.key === person.key) || (message.only && message.only.key !== person.key)) throw new BadCommand(`${person.name} does not see this message`)
-    const cards = cardsOf(message)
-    const buttons = actionsOf(cards.map(c => c.content))
     const wanted = textIn(input, 'button')
-    const button = buttons.find(b => b.title === wanted || b.id === wanted || b.verb === wanted)
+    const fits = (b: Record<string, unknown>) => [b.title, b.id, b.verb].includes(wanted) && (input.data === undefined || JSON.stringify(b.data) === JSON.stringify(input.data))
+    const all = [message.attachments, ...(input.before === true ? (message.earlier ?? []).toReversed() : [])].map(one => one.filter(a => a.contentType === CARD.adaptive))
+    const cards = all.find(one => actionsOf(one.map(c => c.content)).some(fits)) ?? all[0]!
+    const buttons = actionsOf(cards.map(c => c.content))
+    const button = buttons.find(fits)
     if (!button) throw new BadCommand(`there is no button ${JSON.stringify(wanted.slice(0, 60))}: there is ${buttons.map(b => JSON.stringify(b.title ?? b.id)).join(', ') || 'none'}`)
     if (button.type === 'Action.OpenUrl') return { opens: button.url }
     if (button.type !== 'Action.Submit' && button.type !== 'Action.Execute') return { sent: false, why: `${String(button.type)} stays in the client` }
@@ -505,10 +603,194 @@ export function createTeams(around: Around): TeamsService {
     return isRecord(body.value) && typeof body.value.message === 'string' ? `says: ${body.value.message}` : 'Something went wrong. Please try again.'
   }
 
+  /**
+   * Somebody takes a command out of the menu of a message ("More actions"). It comes also where the app is not.
+   * https://learn.microsoft.com/en-us/microsoftteams/platform/messaging-extensions/how-to/action-commands/define-action-command and create-task-module
+   */
+  async function act(input: Input) {
+    onlyFields(input, 'person', 'id', 'command', 'at_once')
+    const person = personHere(input.person)
+    const { place, message } = messageIn(input)
+    if (!place.members.some(m => m.person?.key === person.key)) throw new BadCommand(`${person.name} does not see this message`)
+    if (!app) throw new BadCommand('nobody has uploaded the file of the app: POST /_dev/teams/app_file')
+    const own = personal(person)
+    // "Install the app for themselves, in a chat or in a team": the menu shows it to whoever has it in one of them
+    if (!own.installed && ![...places.values()].some(p => p.installed && p.members.some(m => m.person?.key === person.key))) throw new BadCommand(`${person.name} does not have the app, so its commands are not in the menu`)
+    const wanted = textIn(input, 'command', app.actions[0]?.title ?? '')
+    const action = app.actions.find(a => a.title === wanted || a.id === wanted)
+    if (!action) throw new BadCommand(`there is no command ${JSON.stringify(wanted.slice(0, 60))} for a message: there is ${app.actions.map(a => JSON.stringify(a.title)).join(', ') || 'none'}`)
+    const by = message.by
+    const messagePayload = {
+      ...(place.team ? { linkToMessage: `https://teams.microsoft.com/l/message/${place.id}/${message.id}` } : {}), id: message.id, replyToId: message.replyTo, createdDateTime: new Date(message.at).toISOString(), lastModifiedDateTime: message.changedAt === undefined ? null : new Date(message.changedAt).toISOString(), deleted: false, summary: null, importance: 'normal', locale: 'en-us',
+      body: { contentType: 'html', content: message.html?.replace(/src="picture:\d+"/g, '') ?? `<div><div>${escaped(message.text)}</div>\n</div>` },
+      from: { device: null, conversation: null, user: by ? { userIdentityType: 'aadUser', id: entraId(by), displayName: by.name } : null, application: by ? null : { applicationIdentityType: 'bot', id: DEV_ENTRA.bot.clientId, displayName: botName() } },
+      reactions: [], mentions: message.mentions ?? [], attachments: message.attachments.filter(a => a.contentType === 'reference').map(a => ({ id: a.id, contentType: a.contentType, contentUrl: a.contentUrl, content: null, name: a.name, thumbnailUrl: null })),
+    }
+    const name = action.fetches ? 'composeExtension/fetchTask' : 'composeExtension/submitAction'
+    const sent = post(`invoke/${name}`, { ...activity(place, 'invoke', `f:${randomUUID()}`, person, message.root), name, value: { commandId: action.id, commandContext: 'message', ...(action.fetches ? {} : { data: {} }), messagePayload, context: { theme: 'default' } } })
+    if (input.at_once === true) return { sent: bot.endpoint !== null }
+    const answer = await sent
+    const body = answer === null ? null : jsonOf(Buffer.from(answer.body))
+    const task = isRecord(body) && isRecord(body.task) ? body.task : null
+    // "{ "task": { "type": "message", "value": "Message to display" } }": https://learn.microsoft.com/en-us/microsoftteams/platform/task-modules-and-cards/what-are-task-modules
+    const client = answer?.status !== 200 ? 'Unable to reach the app. Try again.' : task?.type === 'message' ? `says: ${String(task.value)}` : task?.type === 'continue' ? 'opens a dialog' : 'shows nothing'
+    return { ...outcome(answer), client }
+  }
+
+  /** What owners and members do with their teams and channels. A bot hears of it when the app is there. */
+  function teamIn(input: Input, field = 'team'): Team {
+    const asked = textIn(input, field).toLowerCase()
+    const found = teams.find(t => t.name.toLowerCase() === asked || t.id === asked || t.groupId === asked)
+    if (!found) throw new BadCommand(`there is no team ${JSON.stringify(asked.slice(0, 80))}: there is ${teams.map(t => t.name).join(', ')}`)
+    return found
+  }
+  function channelIn(input: Input): Place {
+    const asked = textIn(input, 'channel')
+    const found = teams.flatMap(t => [...t.channels, ...(t.gone ?? [])]).find(c => c.id === asked || nameOf(c).toLowerCase() === asked.toLowerCase())
+    if (!found) throw new BadCommand(`there is no channel ${JSON.stringify(asked.slice(0, 80))}: it is named as in Finance/Invoices`)
+    return found
+  }
+  const NAMES = /[~#%&*{}+/\\:<>?|'"]/
+  function newName(input: Input): string {
+    const name = textIn(input, 'name').trim()
+    if (name === '' || name.length > 50 || NAMES.test(name)) throw new BadCommand('a name has 1 to 50 characters, and none of ~ # % & * { } + / \\ : < > ? | \' "')
+    return name
+  }
+  /** https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/conversations/subscribe-to-conversation-events: it is a message in the first channel of the team. */
+  async function tells(team: Team, eventType: string, channel: Place | null = null) {
+    const first = team.channels[0]!
+    if (!team.installed || (channel?.kind && !channel.installed)) return { sent: false, why: 'the app is not there' }
+    const owner = first.members.find(m => m.owner)?.person ?? first.members[0]!.person!
+    return outcome(await post(eventType, { ...activity(first, 'conversationUpdate', `f:${randomUUID()}`, owner, null), channelData: { ...(channel ? { channel: { id: channel.id, name: channel.name } } : {}), team: teamNamed(team), eventType, tenant: { id: DEV_ENTRA.tenantId } } }))
+  }
+  const world: AppService['commands'] = {
+    app_file: {
+      takes: '{ base64 } somebody uploads the file of the app (a ZIP with manifest.json and its pictures) for the company. What it says holds from then on; teams that have the app already agree to new rights when it comes in again',
+      run(input) {
+        onlyFields(input, 'base64')
+        if (!bot.ownApps) throw new BadCommand('the administrator of Teams does not let anybody upload an app of the company')
+        app = readTeamsApp(Buffer.from(textIn(input, 'base64'), 'base64'), DEV_ENTRA.bot.clientId, app)
+        bot = { ...bot, files: app.files, targeted: app.targeted }
+        return app
+      },
+    },
+    consent: {
+      takes: '{ in: "Finance/General", rights } an owner of a team, or somebody of a chat, takes rights away that the app was given there, or gives them back: the names in rights are the ones that it has then',
+      run(input) {
+        onlyFields(input, 'in', 'rights')
+        const place = [...places.values()].find(p => p.scope !== 'personal' && nameOf(p).toLowerCase() === textIn(input, 'in').toLowerCase())
+        if (!place) throw new BadCommand('in is a group chat or a channel, such as Refunds or Finance/General')
+        if (!Array.isArray(input.rights) || input.rights.some(r => typeof r !== 'string')) throw new BadCommand('rights is a list such as ["ChannelMessage.Read.Group"]')
+        ;(place.team ?? place).consents = input.rights as string[]
+        return { rights: consentsIn(place) }
+      },
+    },
+    action: { takes: '{ person, id, command?, at_once? } a person takes a command of the app out of the menu of a message, by its title or id. client says what Teams shows then', run: act },
+    person: {
+      takes: '{ key, name, kind?: "colleague" | "guest" | "other_company" } one more person. Somebody of another company comes into a shared channel only',
+      run(input) {
+        onlyFields(input, 'key', 'name', 'kind')
+        const key = textIn(input, 'key').trim().toLowerCase()
+        const kind = textIn(input, 'kind', 'colleague')
+        if (kind !== 'colleague' && kind !== 'guest' && kind !== 'other_company') throw new BadCommand('kind is colleague, guest or other_company')
+        if (!/^[a-z0-9][a-z0-9 ._-]{0,59}$/.test(key) || newcomers.has(key) || PEOPLE.some(p => p.key === key)) throw new BadCommand('key is a new short name, such as dana')
+        const made: Newcomer = { key, name: textIn(input, 'name'), email: `${key.replace(/[^a-z0-9]+/g, '-')}@${kind === 'other_company' ? 'northwind' : 'fabrikam'}.test`, outside: kind !== 'colleague', kind }
+        newcomers.set(key, made)
+        return { id: teamsUser(made), aad: entraId(made), tenant: kind === 'other_company' ? DEV_ENTRA.otherTenantId : DEV_ENTRA.tenantId, name: made.name }
+      },
+    },
+    join: {
+      takes: '{ person, in, leave? } a person comes into a team, a private or shared channel or a group chat, or leaves it',
+      run(input) {
+        onlyFields(input, 'person', 'in', 'leave')
+        const person = personHere(input.person)
+        const asked = textIn(input, 'in')
+        const place = places.get(asked) ?? [...places.values()].find(p => p.scope !== 'personal' && nameOf(p).toLowerCase() === asked.toLowerCase())
+        if (!place || place.scope === 'personal') throw new BadCommand('in is a group chat or a channel, such as Refunds or Finance/General')
+        if (kindOf(person) === 'other_company' && place.kind !== 'shared') throw new BadCommand(`${person.name} is of another company: only a shared channel takes them`)
+        for (const one of everybodyIn(place)) one.members = [...one.members.filter(m => m.person?.key !== person.key), ...(input.leave === true ? [] : [memberOf(person)])]
+        return { members: place.members.length }
+      },
+    },
+    team: {
+      takes: '{ name, owner, channels? } a person makes a team, with a channel General and others',
+      run(input) {
+        onlyFields(input, 'name', 'owner', 'channels')
+        const [owner, name] = [personHere(input.owner), newName(input)]
+        if (teams.some(t => t.name.toLowerCase() === name.toLowerCase())) throw new BadCommand('there is a team with this name')
+        const more = input.channels ?? []
+        if (!Array.isArray(more)) throw new BadCommand('channels is a list of names')
+        const made = teamFor(name, 'General', owner)
+        for (const channel of more) channelFor(made, newName({ name: channel }), null, null)
+        return { id: made.id, group_id: made.groupId, channels: made.channels.map(c => ({ id: c.id, name: c.name })) }
+      },
+    },
+    channel: {
+      takes: '{ team, name, kind?: "private" | "shared", people? } a channel more. people: who is in a private or a shared one, beside the owners of the team',
+      async run(input) {
+        onlyFields(input, 'team', 'name', 'kind', 'people')
+        const [team, name] = [teamIn(input), newName(input)]
+        const kind = input.kind === undefined ? null : textIn(input, 'kind')
+        if (kind !== null && kind !== 'private' && kind !== 'shared') throw new BadCommand('kind is private or shared')
+        const owners = team.channels[0]!.members.filter(m => m.owner)
+        const more = Array.isArray(input.people) ? input.people.map(p => memberOf(personHere(p))) : []
+        if (kind !== 'shared' && more.some(m => m.tenant)) throw new BadCommand('only a shared channel takes somebody of another company')
+        const made = channelFor(team, name, kind, kind === null ? null : [...owners, ...more.filter(m => !owners.some(o => o.id === m.id))])
+        return { id: made.id, name, ...(await tells(team, 'channelCreated', made)) }
+      },
+    },
+    rename: {
+      takes: '{ channel or team, name } a channel ("Finance/Invoices") or a team gets another name',
+      async run(input) {
+        onlyFields(input, 'channel', 'team', 'name')
+        const name = newName(input)
+        if (input.team !== undefined) {
+          const team = teamIn(input)
+          team.name = name
+          return tells(team, 'teamRenamed')
+        }
+        const channel = channelIn(input)
+        if (channel === channel.team!.channels[0]) throw new BadCommand('the first channel keeps its name')
+        channel.name = name
+        return tells(channel.team!, 'channelRenamed', channel)
+      },
+    },
+    remove: {
+      takes: '{ channel, undo? } somebody deletes a channel, or brings it back',
+      async run(input) {
+        onlyFields(input, 'channel', 'undo')
+        const channel = channelIn(input)
+        const team = channel.team!
+        if (channel === team.channels[0]) throw new BadCommand('the first channel can not be deleted')
+        const isThere = team.channels.includes(channel)
+        if (isThere === (input.undo === true)) throw new BadCommand(isThere ? 'it is there' : 'it is deleted already')
+        if (isThere) {
+          team.channels = team.channels.filter(c => c !== channel)
+          team.gone = [...(team.gone ?? []), channel]
+          places.delete(channel.id)
+        } else {
+          team.gone = team.gone!.filter(c => c !== channel)
+          team.channels.push(channel)
+          places.set(channel.id, channel)
+        }
+        return tells(team, isThere ? 'channelDeleted' : 'channelRestored', channel)
+      },
+    },
+    archive: {
+      takes: '{ team, undo? } an owner puts a team away, or takes it back into use',
+      async run(input) {
+        onlyFields(input, 'team', 'undo')
+        const team = teamIn(input)
+        team.isArchived = input.undo !== true
+        return tells(team, team.isArchived ? 'teamArchived' : 'teamUnarchived')
+      },
+    },
+  }
+
   /** A person says yes or no to a file that the bot offers. */
   async function takeFile(input: Input) {
     onlyFields(input, 'person', 'id', 'accept')
-    const person = personOf(input.person)
+    const person = personHere(input.person)
     const { place, message } = messageIn(input)
     const card = message.attachments.find(a => a.contentType === CARD.consent)
     const offer = offered.get(message.id)
@@ -519,7 +801,7 @@ export function createTeams(around: Around): TeamsService {
     const name = String(card.name)
     const site = `/personal/${person.email.replace(/[@.]/g, '_')}`
     const uniqueId = randomUUID().toUpperCase()
-    const contentUrl = `https://fabrikam-my.sharepoint.com${site}/Documents/Applications/${DEV_TEAMS_BOT.name}/${name}`
+    const contentUrl = `https://fabrikam-my.sharepoint.com${site}/Documents/Applications/${botName()}/${name}`
     const uploadInfo = () => ({
       contentUrl, name, uniqueId, fileType: /\.([^.]+)$/.exec(name)?.[1] ?? '', tenantId: DEV_ENTRA.tenantId,
       uploadUrl: microsoft().files.upload(site, (bytes) => {
@@ -672,6 +954,8 @@ export function createTeams(around: Around): TeamsService {
     if (parent === undefined) throw new No(404, 'ActivityNotFoundInConversation', 'Conversation not found.')
     const info = (Array.isArray(body.entities) ? body.entities : []).find(e => isRecord(e) && String(e.type).toLowerCase() === 'streaminfo') as Record<string, unknown> | undefined
     const thread = root ?? (place.scope === 'channel' ? parent?.root : undefined) ?? null
+    // "agents can't post messages or Adaptive Cards in private channel conversations". Not documented: the code
+    if (place.kind === 'private') throw new No(403, 'Forbidden', 'The bot can not write in a private channel.')
     if (info) return streamed(place, body, info, thread)
     const checked = check(body, place)
     limited('app', [[50, 1]])
@@ -686,7 +970,8 @@ export function createTeams(around: Around): TeamsService {
       if (!member) throw new No(400, 'Bad Argument', 'The recipient is not a member of the conversation.')
       only = member.person
     }
-    const of = { by: null, entities: checked.entities, only, replyTo, ...(thread === null ? {} : { root: thread }) }
+    // an answer in a channel belongs to the first message of its thread, for Microsoft Graph too
+    const of = { by: null, entities: checked.entities, only, replyTo: place.scope === 'channel' && thread !== null ? thread : replyTo, ...(thread === null ? {} : { root: thread }) }
     const card = checked.attachments.find(a => a.contentType === CARD.consent)
     // "Teams splits this activity into two separate activities. As the activity is split, you do not receive the message ID in response"
     if (checked.text !== '' && checked.attachments.length > 0) {
@@ -715,7 +1000,7 @@ export function createTeams(around: Around): TeamsService {
 
   const memberShown = (m: Member) => {
     const [given, ...rest] = m.name.split(' ')
-    return { id: m.id, name: m.name, aadObjectId: m.oid, objectId: m.oid, givenName: given, surname: rest.join(' '), email: m.email, userPrincipalName: m.person ? principalOf(m.person) : m.email, tenantId: DEV_ENTRA.tenantId, userRole: m.guest ? 'guest' : 'user' }
+    return { id: m.id, name: m.name, aadObjectId: m.oid, objectId: m.oid, givenName: given, surname: rest.join(' '), email: m.email, userPrincipalName: m.person ? principalOf(m.person) : m.email, tenantId: m.tenant ?? DEV_ENTRA.tenantId, userRole: m.guest ? 'guest' : 'user' }
   }
 
   /** A new conversation: with one person, or a new thread in a channel. */
@@ -737,10 +1022,13 @@ export function createTeams(around: Around): TeamsService {
     const members = Array.isArray(body.members) ? body.members : []
     if (members.length !== 1 || !isRecord(members[0]) || typeof members[0].id !== 'string') throw bad('Bot can start a conversation with one member only')
     const { id } = members[0]
-    const person = PEOPLE.find(p => teamsUser(p) === id || entraId(p) === id)
+    const everybody = [...PEOPLE, ...newcomers.values()]
+    const byPair = everybody.find(p => teamsUser(p) === id)
+    const person = byPair ?? everybody.find(p => entraId(p) === id)
     if (!person) throw new No(403, 'ForbiddenOperationException', 'Failed to decrypt pairwise id')
     const place = personal(person)
-    // "Your app must be installed for the person" before it can write to them first
+    // "Your app must be installed for the person" before it can write to them first; with the id that a team or a chat gives of its member, the app there is enough
+    if (byPair && !place.installed && [...places.values()].some(p => p.scope !== 'personal' && p.installed && p.members.some(m => m.id === id))) place.installed = true
     if (!place.installed) throw new No(403, 'ForbiddenOperationException', "The bot is not installed in user's personal scope")
     const answer = isRecord(body.activity) ? send(place.id, body.activity, null, false) : null
     return given(201, { id: place.id, ...(answer ? { activityId: (answer.body as { id?: string }).id } : {}) })
@@ -748,9 +1036,9 @@ export function createTeams(around: Around): TeamsService {
 
   function connector(call: AppCall): Answer {
     signedIn(call)
-    // `/emea/<tenant>/v3/…`: what the serviceUrl of a message says
-    const found = /^\/[a-z]+\/([^/]+)(\/v3\/.*)$/.exec(call.path)
-    if (!found || found[1] !== DEV_ENTRA.tenantId) throw new No(404, 'ServiceError', 'The address does not begin with the serviceUrl of a message.')
+    // `/emea/<tenant>/v3/…`: what the serviceUrl of a message says; `/teams/v3/…`: "one of the global service URLs"
+    const found = /^\/(?:teams|[a-z]+\/([^/]+))(\/v3\/.*)$/.exec(call.path)
+    if (!found || (found[1] ?? DEV_ENTRA.tenantId) !== DEV_ENTRA.tenantId) throw new No(404, 'ServiceError', 'The address does not begin with the serviceUrl of a message.')
     const path = found[2]!
     const parsed = ['POST', 'PUT'].includes(call.method) ? jsonOf(call.body) : {}
     if (!isRecord(parsed)) throw bad('Activity could not be parsed: the body is a JSON object')
@@ -772,7 +1060,7 @@ export function createTeams(around: Around): TeamsService {
       const checked = check(body, place)
       if (body.type !== 'message') throw bad('A message is replaced by a message')
       limited(`${place.id}/sends`, SENDS)
-      Object.assign(message, { text: checked.text, attachments: checked.attachments, entities: checked.entities, edited: true })
+      Object.assign(message, { text: checked.text, attachments: checked.attachments, entities: checked.entities, edited: true, earlier: [...(message.earlier ?? []), message.attachments].slice(-EARLIER_KEPT) })
       delete message.note
       return given(200, { id: message.id })
     }
@@ -808,7 +1096,7 @@ export function createTeams(around: Around): TeamsService {
       if (!team) throw new No(404, 'ConversationNotFound', 'Team not found.')
       if (!team.installed) throw new No(403, 'BotNotInConversationRoster', 'The bot is not part of the conversation roster.')
       // The first channel has no name here: the client writes "General" in the language of the person
-      return given(200, path.endsWith('/conversations') ? { conversations: team.channels.map((c, i) => (i === 0 ? { id: c.id } : { id: c.id, name: c.name })) } : { id: team.id, name: team.name, aadGroupId: team.groupId, channelCount: team.channels.length, memberCount: team.channels[0]!.members.length })
+      return given(200, path.endsWith('/conversations') ? { conversations: team.channels.filter(c => c.installed).map((c, i) => ({ id: c.id, ...(i > 0 && { name: c.name }), type: c.kind ?? 'standard' })) } : { id: team.id, name: team.name, aadGroupId: team.groupId, channelCount: team.channels.length, memberCount: team.channels[0]!.members.length })
     }
     if ((p = on('GET', '/v3/attachments/{id}')) || (p = on('GET', '/v3/attachments/{id}/views/{view}'))) {
       const image = images.get(p.id!)
@@ -819,7 +1107,7 @@ export function createTeams(around: Around): TeamsService {
   }
 
   const metadata = (path: string): Answer => {
-    const { right } = keys()
+    const right = signs ?? keys().right
     if (path === '/v1/.well-known/openidconfiguration') return { status: 200, body: { issuer: BOT_API, authorization_endpoint: 'https://invalid.botframework.com', jwks_uri: `${at(METADATA_HOST)}/v1/.well-known/keys`, id_token_signing_alg_values_supported: ['RS256'], token_endpoint_auth_methods_supported: ['private_key_jwt'] } }
     // The second one is a key that signs for other channels, so a message of Teams is not to be taken with it
     if (path === '/v1/.well-known/keys') return { status: 200, body: { keys: [jwkOf(right, { endorsements: ['msteams', 'webchat', 'directline'] }), { ...jwkOf(right, { endorsements: ['telegram'] }), kid: `${right.kid}-other`, x5t: `${right.kid}-other` }] } }
@@ -830,7 +1118,7 @@ export function createTeams(around: Around): TeamsService {
     name: 'teams',
     label: 'Microsoft Teams, for a bot',
     hosts: [SERVICE_HOST, METADATA_HOST],
-    rooms: { teams: () => teams, chats: () => [...places.values()].filter(p => p.scope === 'groupChat'), chat, team: teamFor, channel: channelFor, memberOf, write, add },
+    rooms: { teams: () => teams, consents: consentsIn, chats: () => [...places.values()].filter(p => p.scope === 'groupChat'), chat, team: teamFor, channel: channelFor, memberOf, write, add },
     handle(call) {
       if (call.host === METADATA_HOST) return call.method === 'GET' ? metadata(call.path) : { status: 405 }
       try {
@@ -851,7 +1139,8 @@ export function createTeams(around: Around): TeamsService {
     },
     state: () => ({
       bot: { ...bot, messaging_endpoint: bot.endpoint },
-      teams: teams.map(t => ({ id: t.id, group_id: t.groupId, name: t.name, installed: t.installed })),
+      app,
+      teams: teams.map(t => ({ id: t.id, group_id: t.groupId, name: t.name, installed: t.installed, consents: t.consents ?? [], archived: t.isArchived === true })),
       conversations: [...places.values()].map(p => ({
         id: p.id, name: nameOf(p), scope: p.scope, person: p.scope === 'personal' ? p.members[0]!.person!.key : null, installed: p.installed, members: p.members.length,
         messages: p.messages.map(m => ({ id: m.id, from: m.by?.key ?? 'bot', text: m.text, ...(m.attachments.length > 0 ? { attachments: m.attachments } : {}), ...(m.entities.length > 0 ? { entities: m.entities } : {}), root: m.root, ...(m.only ? { only: m.only.key } : {}), edited: m.edited, deleted: m.deleted, ...(m.note ? { client: m.note } : {}), ...(streams.has(m.id) ? { stream: streams.get(m.id)!.closed ? 'closed' : 'open' } : {}) })),
@@ -861,10 +1150,12 @@ export function createTeams(around: Around): TeamsService {
     }),
     signIns: () => ({ app_id: DEV_ENTRA.bot.clientId, app_password: DEV_ENTRA.bot.clientSecret, tenant_id: DEV_ENTRA.tenantId, openid_metadata: `${at(METADATA_HOST)}/v1/.well-known/openidconfiguration`, service_url: serviceUrl(), token: `${at('login.microsoftonline.com')}/${DEV_ENTRA.tenantId}/oauth2/v2.0/token with the scope ${BOT_API}/.default` }),
     commands: {
+      ...world,
       bot: {
-        takes: '{ messaging_endpoint?, all_messages?, supports_files?, file_tokens?: "required" | "not_yet", sign_in_without_password?, targeted_messages?, disabled? } enters where the bot is reached, and what its manifest and the administrator say',
+        takes: '{ messaging_endpoint?, all_messages?, supports_files?, file_tokens?: "required" | "not_yet", sign_in_without_password?, targeted_messages?, disabled?, own_apps?, new_keys?: true } enters where the bot is reached, and what its manifest and the administrator say. own_apps: whether somebody may upload an app of the company. new_keys: Microsoft signs with another key from now on',
         run(input) {
-          onlyFields(input, 'messaging_endpoint', 'all_messages', 'supports_files', 'file_tokens', 'sign_in_without_password', 'targeted_messages', 'disabled')
+          onlyFields(input, 'messaging_endpoint', 'all_messages', 'supports_files', 'file_tokens', 'sign_in_without_password', 'targeted_messages', 'disabled', 'own_apps', 'new_keys')
+          if (input.new_keys === true) signs = makeKey()
           const on = (field: string, now: boolean) => {
             if (input[field] !== undefined && typeof input[field] !== 'boolean') throw new BadCommand(`${field} is true or false`)
             return (input[field] as boolean | undefined) ?? now
@@ -872,22 +1163,22 @@ export function createTeams(around: Around): TeamsService {
           if (input.file_tokens !== undefined && input.file_tokens !== 'required' && input.file_tokens !== 'not_yet') throw new BadCommand('file_tokens is required (from 1 March 2027 on) or not_yet')
           bot = {
             endpoint: input.messaging_endpoint === undefined ? bot.endpoint : input.messaging_endpoint === null ? null : appAddress(input.messaging_endpoint, 'messaging_endpoint'),
-            allMessages: on('all_messages', bot.allMessages), files: on('supports_files', bot.files), fileTokens: (input.file_tokens as 'required' | undefined) ?? bot.fileTokens, sso: on('sign_in_without_password', bot.sso), targeted: on('targeted_messages', bot.targeted), disabled: on('disabled', bot.disabled),
+            allMessages: on('all_messages', bot.allMessages), files: on('supports_files', bot.files), fileTokens: (input.file_tokens as 'required' | undefined) ?? bot.fileTokens, sso: on('sign_in_without_password', bot.sso), targeted: on('targeted_messages', bot.targeted), disabled: on('disabled', bot.disabled), ownApps: on('own_apps', bot.ownApps),
           }
           return { ...bot }
         },
       },
-      say: { takes: `{ person, text, in?: "personal" | "Refunds" | "Finance/General", mention?, files?, reply_to?, private?, at_once?, forged? } a person writes to the bot. mention: false leaves the mention out; private: only the bot sees it; at_once: does not wait for the answer; forged: ${FORGED.join(', ')}`, run: say },
+      say: { takes: `{ person, text, in?: "personal" | "Refunds" | "Finance/General", mention?, files?, reply_to?, private?, at?, at_once?, forged? } a person writes to the bot. mention: false leaves the mention out; private: only the bot sees it; at: when it was written, now without it; at_once: does not wait for the answer; forged: ${FORGED.join(', ')}`, run: say },
       edit: { takes: '{ person, id, text } a person changes their message', run: input => changed(input, 'edit') },
-      delete: { takes: '{ person, id } a person deletes their message', run: input => changed(input, 'delete') },
+      delete: { takes: '{ person, id } a person deletes their message, or an owner of a team one of the bot', run: input => changed(input, 'delete') },
       undelete: { takes: '{ person, id } a person brings a deleted message back', run: input => changed(input, 'undelete') },
-      press: { takes: '{ person, id, button, inputs? } a person presses a button of a card, by its title, id or verb', run: press },
+      press: { takes: '{ person, id, button, inputs?, before?, data? } a person presses a button of a card, by its title, id or verb. before: also one that was there before the bot changed the card, because the person looks at it still; data: of several with one title, the one that sends this', run: press },
       file: { takes: '{ person, id, accept } a person says yes or no to a file that the bot offers', run: takeFile },
       install: {
         takes: '{ person, in?, remove?, by_itself? } a person installs the app for themselves, in a group chat or in a team, or takes it out. by_itself: Teams installs it without them (backgroundInstall), as it does for whoever writes to an app that is not there yet',
         async run(input) {
           onlyFields(input, 'person', 'in', 'remove', 'by_itself')
-          const person = personOf(input.person)
+          const person = personHere(input.person)
           const place = placeIn(input, person)
           return { conversation: place.id, ...outcome(await installIn(place, person, input.remove !== true, input.by_itself === true)) }
         },
@@ -896,7 +1187,7 @@ export function createTeams(around: Around): TeamsService {
         takes: '{ person, on?: false } a person blocks the bot',
         run(input) {
           onlyFields(input, 'person', 'on')
-          const person = personOf(input.person)
+          const person = personHere(input.person)
           if (input.on === false) blocked.delete(person.key)
           else blocked.add(person.key)
           return { blocked: [...blocked] }
@@ -915,7 +1206,7 @@ export function createTeams(around: Around): TeamsService {
         takes: '{ person, id, reaction?: "like", remove? } a person reacts to a message of the bot',
         async run(input) {
           onlyFields(input, 'person', 'id', 'reaction', 'remove')
-          const person = personOf(input.person)
+          const person = personHere(input.person)
           const { place, message } = messageIn(input)
           if (message.by !== null) throw new BadCommand('the bot hears of reactions to its own messages only')
           return outcome(await post('messageReaction', { ...activity(place, 'messageReaction', `f:${messageId()}`, person, message.root), [input.remove === true ? 'reactionsRemoved' : 'reactionsAdded']: [{ type: textIn(input, 'reaction', 'like') }], replyToId: message.id }))
@@ -942,7 +1233,7 @@ export function createTeams(around: Around): TeamsService {
         takes: '{ person, in } a guest of the company comes into a team or a group chat',
         run(input) {
           onlyFields(input, 'person', 'in')
-          const person = personOf(input.person)
+          const person = personHere(input.person)
           if (!microsoft().entra.isGuest(person)) throw new BadCommand(`${person.name} is no guest of this company: POST /_dev/microsoft/guest invites them`)
           const place = [...places.values()].find(p => p.scope !== 'personal' && nameOf(p).toLowerCase() === textIn(input, 'in').toLowerCase())
           if (!place) throw new BadCommand('in is a group chat or a channel, such as Refunds or Finance/General')
@@ -952,7 +1243,7 @@ export function createTeams(around: Around): TeamsService {
       },
     },
     messages(): ShownMessage[] {
-      return [...places.values()].flatMap(p => p.messages.filter(m => !m.deleted).map(m => ({ at: new Date(m.at).toISOString(), from: m.by?.name ?? DEV_TEAMS_BOT.name, place: p.scope === 'personal' ? `chat with ${p.name}` : nameOf(p), text: m.text || (m.attachments.length > 0 ? `[${m.attachments.map(a => String(a.contentType).split('.').at(-1)).join(', ')}]` : ''), more: m.id }))).sort((a, b) => a.at.localeCompare(b.at))
+      return [...places.values()].flatMap(p => p.messages.filter(m => !m.deleted).map(m => ({ at: new Date(m.at).toISOString(), from: m.by?.name ?? botName(), place: p.scope === 'personal' ? `chat with ${p.name}` : nameOf(p), text: m.text || (m.attachments.length > 0 ? `[${m.attachments.map(a => String(a.contentType).split('.').at(-1)).join(', ')}]` : ''), more: m.id }))).sort((a, b) => a.at.localeCompare(b.at))
     },
     guide: {
       follows: [
@@ -966,10 +1257,22 @@ export function createTeams(around: Around): TeamsService {
         'https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/rate-limit',
         'https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/authentication/bot-sso-overview',
         'https://learn.microsoft.com/en-us/adaptive-cards/authoring-cards/universal-action-model',
+        'https://learn.microsoft.com/en-us/microsoftteams/platform/resources/schema/manifest-schema',
+        'https://learn.microsoft.com/en-us/microsoftteams/platform/graph-api/rsc/grant-resource-specific-consent',
+        'https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/conversations/channel-messages-for-bots-and-agents',
+        'https://learn.microsoft.com/en-us/microsoftteams/platform/build-apps-for-shared-private-channels',
+        'https://learn.microsoft.com/en-us/microsoftteams/platform/messaging-extensions/how-to/action-commands/define-action-command',
+        'https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/conversations/send-proactive-messages',
       ],
       read: '2026-12-28',
-      notPlayed: ['the token service of the Bot Framework (token.botframework.com): a bot takes the token of the person from the call signin/tokenExchange', 'dialogs, tabs, message extensions and meetings', 'the upload of an app package: `bot` says what its manifest would', 'a private or shared channel, tags', 'whether Teams sends a message again when the bot does not answer in 15 seconds: no document says so, and the fault `sent_twice` plays it'],
+      notPlayed: [
+        'the token service of the Bot Framework (token.botframework.com): a bot takes the token of the person from the call signin/tokenExchange', 'a dialog that a command opens, a search command, tabs and meetings', 'a check of the file of an app against the whole schema: it reads what decides how the bot is reached. Without a file `bot` says what its manifest would',
+        'the approval of an app by an administrator, its rules for who may agree to rights in a team, and an upgrade of an app that is there already: it is taken out and comes in again', 'a shared channel in the teams of others, tags', 'threads in chats, which are a preview',
+        'whether Teams sends a message again when the bot does not answer in 15 seconds: no document says so, and the fault `sent_twice` plays it',
+      ],
       refusals: [
+        { what: 'A message of the bot in a private channel', answer: '403', document: 'https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/conversations/channel-and-group-conversations' },
+        { what: 'A first message to a person who does not have the app, with their number of the company. With the one that a team gives of its member it goes', answer: '403 ForbiddenOperationException', document: 'https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/conversations/send-proactive-messages' },
         { what: 'A call without a token, with one that ran out, or with one for something else', answer: '401', document: 'https://learn.microsoft.com/en-us/azure/bot-service/rest-api/bot-framework-rest-connector-authentication#bot-to-connector' },
         { what: 'A conversation in which the app is not installed', answer: '403 BotNotInConversationRoster', document: 'https://learn.microsoft.com/en-us/microsoftteams/platform/bots/build-conversational-capability#status-codes-from-agent-conversational-apis' },
         { what: 'A person who blocked the bot, or an administrator who turned it off', answer: '403 ConversationBlockedByUser or BotDisabledByAdmin', document: 'https://learn.microsoft.com/en-us/microsoftteams/platform/bots/build-conversational-capability#status-codes-from-agent-conversational-apis' },

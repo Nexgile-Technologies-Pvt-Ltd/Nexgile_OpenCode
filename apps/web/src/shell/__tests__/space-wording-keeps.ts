@@ -915,6 +915,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.releases.report.team.caption_one': 'otherTeam',
   'studio.releases.report.team.caption_other': 'otherTeam',
   'studio.releases.report.team.team': 'otherTeam',
+  'web.chatPrograms.file.add': 'otherTeam',
+  'web.chatPrograms.note.consents': 'otherTeam',
   'web.notifications.email.specs.feedback.answered.body': 'otherTeam',
   'web.notifications.email.specs.feedback.live.body': 'otherTeam',
   'web.notifications.types.feedback.live.description': 'otherTeam',

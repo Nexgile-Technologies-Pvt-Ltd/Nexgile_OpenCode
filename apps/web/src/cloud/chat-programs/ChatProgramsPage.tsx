@@ -25,8 +25,9 @@ import { shortName } from '../../shell/display'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useStep } from '../use-step'
+import { AppFile } from './AppFile'
 import { ConnectDialog, OUTSIDE, Rights } from './ConnectDialog'
-import { accountSaid, chatProblem, installedSaid, lastMessageOf, nameOf, problemKeyOf, programName, programNote, programShort, programState, roomNote, rowOf, showsText, whoText, withoutInstalled, type Said, type Tone } from './model'
+import { accountSaid, appPlaceOf, chatProblem, installedSaid, lastMessageOf, nameOf, numberOf, problemKeyOf, programName, programNote, programShort, programState, roomNote, rowOf, showsText, whoText, withoutInstalled, type Said, type Tone } from './model'
 import { RoomDialog } from './RoomDialog'
 
 const REREAD_MS = 30_000
@@ -98,7 +99,7 @@ function Programs() {
             {programs.map((program) => (
               <li key={program.id} className="flex min-w-0">
                 <ProgramCard
-                  program={program} mayChange={all.mayChange} hasKind={all.kinds.some((one) => one.kind === program.kind)} onChanged={changed} onStale={refresh} onTold={setTold} onLogin={() => connect(program)}
+                  program={program} mayChange={all.mayChange} kind={all.kinds.find((one) => one.kind === program.kind) ?? null} onChanged={changed} onStale={refresh} onTold={setTold} onLogin={() => connect(program)}
                   onLooked={() => setRound((n) => n + 1)}
                   onRemoved={() => {
                     set({ ...all, items: all.items.filter((one) => one.id !== program.id), mine: all.mine.filter((one) => one.programId !== program.id) })
@@ -134,8 +135,8 @@ function Programs() {
 
 const SMALL = 'min-h-9 !px-3 !text-label-sm max-sm:min-h-11'
 
-function ProgramCard({ program, mayChange, hasKind, onChanged, onStale, onTold, onLogin, onLooked, onRemoved }: {
-  program: ChatProgram; mayChange: boolean; hasKind: boolean; onChanged(program: ChatProgram): void; onStale(): void; onTold(words: string): void; onLogin(): void; onLooked(): void; onRemoved(): void
+function ProgramCard({ program, mayChange, kind, onChanged, onStale, onTold, onLogin, onLooked, onRemoved }: {
+  program: ChatProgram; mayChange: boolean; kind: ChatProgramList['kinds'][number] | null; onChanged(program: ChatProgram): void; onStale(): void; onTold(words: string): void; onLogin(): void; onLooked(): void; onRemoved(): void
 }) {
   const { t } = useTranslation()
   const { orgId } = useCurrentOrg()
@@ -148,7 +149,9 @@ function ProgramCard({ program, mayChange, hasKind, onChanged, onStale, onTold, 
   const Login = isOut ? PrimaryButton : SecondaryButton
   const { busy, error, run } = useStep()
   const [isAsking, setAsking] = useState(false)
-  const [shows, setShows] = useState<'address' | 'problems' | null>(null)
+  // the app is made once the bot is connected: until it is in a channel, that is the next step
+  const hasFile = mayChange && kind?.ways.some((one) => one.way === program.way && one.fileAfter) === true
+  const [shows, setShows] = useState<'address' | 'problems' | 'file' | null>(hasFile && program.rooms === 0 && program.state === 'works' ? 'file' : null)
   const step = (work: () => Promise<ChatProgram>, words: string) => run(async () => {
     try {
       onChanged(await work())
@@ -172,7 +175,7 @@ function ProgramCard({ program, mayChange, hasKind, onChanged, onStale, onTold, 
       </div>
       {note && <p className="text-label-sm wrap-anywhere" data-chat-note="">{t(note, { title: program.title, count: program.missing.length })}{program.word && program.missing.length === 0 && <> <code className="font-mono text-caption">{program.word}</code></>}</p>}
       {program.missing.length > 0 && <Rights rights={program.missing} name="missing" />}
-      {program.appPage && program.state !== 'works' && program.state !== 'paused' && <p className="text-label-sm"><a href={program.appPage} target="_blank" rel="noopener noreferrer" className={`inline-flex items-center gap-1.5 max-sm:min-h-11 ${OUTSIDE}`} data-chat-app-page=""><ExternalLink aria-hidden="true" className="size-4 shrink-0" />{t('web.chatPrograms.do.appPage', { title: program.title })}</a></p>}
+      {program.appPage && program.state !== 'works' && program.state !== 'paused' && <p className="text-label-sm"><a href={program.appPage} target="_blank" rel="noopener noreferrer" className={`inline-flex items-center gap-1.5 max-sm:min-h-11 ${OUTSIDE}`} data-chat-app-page=""><ExternalLink aria-hidden="true" className="size-4 shrink-0" />{t('web.chatPrograms.do.appPage', { title: appPlaceOf(program) })}</a></p>}
       <p className="text-label-sm text-secondary wrap-anywhere">
         {[
           program.botName && t('web.chatPrograms.bot', { name: shortName(program.botName) }),
@@ -186,13 +189,15 @@ function ProgramCard({ program, mayChange, hasKind, onChanged, onStale, onTold, 
           <div className="mt-auto flex min-w-0 flex-wrap gap-2">
             <SecondaryButton className={SMALL} disabled={busy} aria-label={t('web.chatPrograms.do.checkOf', { name })} onClick={() => step(async () => { const { item } = await platform.call('chatPrograms.check', { params }); onLooked(); return item }, 'web.chatPrograms.told.checked')} data-chat-check="">{t(busy ? 'web.chatPrograms.do.busy' : 'web.chatPrograms.do.check')}</SecondaryButton>
             <SecondaryButton className={SMALL} disabled={busy} aria-label={t(isPaused ? 'web.chatPrograms.do.goOnOf' : 'web.chatPrograms.do.pauseOf', { name })} onClick={() => step(async () => (await platform.call('chatPrograms.update', { params, body: { paused: !isPaused, version: program.version } })).item, isPaused ? 'web.chatPrograms.told.goesOn' : 'web.chatPrograms.told.paused')} data-chat-pause={String(!isPaused)}>{t(isPaused ? 'web.chatPrograms.do.goOn' : 'web.chatPrograms.do.pause')}</SecondaryButton>
-            {hasKind && <Login className={SMALL} disabled={busy} aria-haspopup="dialog" aria-label={t(isOut ? 'web.chatPrograms.do.againOf' : 'web.chatPrograms.do.loginOf', { name })} onClick={onLogin} data-chat-login="">{t(isOut ? 'web.chatPrograms.do.again' : 'web.chatPrograms.do.login')}</Login>}
+            {kind && <Login className={SMALL} disabled={busy} aria-haspopup="dialog" aria-label={t(isOut ? 'web.chatPrograms.do.againOf' : 'web.chatPrograms.do.loginOf', { name })} onClick={onLogin} data-chat-login="">{t(isOut ? 'web.chatPrograms.do.again' : 'web.chatPrograms.do.login')}</Login>}
+            {hasFile && <SecondaryButton className={SMALL} aria-expanded={shows === 'file'} aria-label={t('web.chatPrograms.do.fileOf', { name })} onClick={() => setShows(shows === 'file' ? null : 'file')} data-chat-file-open="">{t('web.chatPrograms.do.file')}</SecondaryButton>}
             {program.address && <SecondaryButton className={SMALL} aria-expanded={shows === 'address'} aria-label={t('web.chatPrograms.do.addressOf', { name })} onClick={() => setShows(shows === 'address' ? null : 'address')} data-chat-address="">{t('web.chatPrograms.do.address')}</SecondaryButton>}
             <SecondaryButton className={SMALL} aria-expanded={shows === 'problems'} aria-label={t('web.chatPrograms.do.problemsOf', { name })} onClick={() => setShows(shows === 'problems' ? null : 'problems')} data-chat-problems="">{t('web.chatPrograms.do.problems')}</SecondaryButton>
             <SecondaryButton className={`${SMALL} !text-destructive`} disabled={busy} aria-haspopup="dialog" aria-label={t('web.chatPrograms.do.removeOf', { name })} onClick={() => setAsking(true)} data-chat-remove="">{t('web.chatPrograms.do.remove')}</SecondaryButton>
           </div>
           {error !== null && <div data-chat-refused=""><ProblemNotice problem={chatProblem(error, program.title)} /></div>}
           {shows === 'address' && program.address && <ToldValues><ToldValue copy name="chat-address" label={t('web.chatPrograms.address', { title: program.title })} value={program.address} /></ToldValues>}
+          {shows === 'file' && <AppFile program={program} />}
           {shows === 'problems' && <Problems program={program} />}
         </>
       )}
@@ -366,7 +371,7 @@ function People({ orgId, programs, onUnlinked }: { orgId: string; programs: read
         className: 'min-w-0 lg:min-w-48 lg:max-w-96',
         cell: (row) => row.person
           ? <bdi className="font-medium wrap-anywhere">{nameOf(row.person, t)}</bdi>
-          : <span className="wrap-anywhere">{t('web.chatPrograms.person.unknown')} <bdi className="font-medium">{row.accounts[0]?.name}</bdi> <bdi className="font-mono text-caption text-secondary">{row.accounts[0]?.outsideId}</bdi></span>,
+          : <span className="wrap-anywhere">{t('web.chatPrograms.person.unknown')} <bdi className="font-medium">{row.accounts[0]?.name}</bdi> <bdi className="font-mono text-caption text-secondary">{numberOf(row.accounts[0]?.outsideId ?? '')}</bdi></span>,
       },
       ...(programs.length <= COLUMNS
         // somebody of whom nobody knows who they are has an account in one program, and nothing to say about the others

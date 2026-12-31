@@ -41,6 +41,7 @@ export const GUIDE_FILES = {
   'message-rules': 'docs/cloud/message-rules.md',
   'api-threads': 'docs/cloud/api-threads.md',
   'cowork-slack': 'docs/cloud/slack.md',
+  'cowork-teams': 'docs/cloud/teams.md',
   'api-logs': 'docs/specs/export-api-logs.md',
   'test-accounts': 'docs/specs/test-accounts-file.md',
   'good-examples': 'docs/specs/good-examples.md',

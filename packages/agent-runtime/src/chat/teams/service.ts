@@ -9,6 +9,7 @@ import { type Fetch, retryAfterOf } from '../http.ts'
 import { addressOf, answerIn, askFor, bytesOf, hostOf } from '../calls.ts'
 import { ChannelProblem } from '../channel.ts'
 import { assertionOf, readCertificate } from './certificate.ts'
+import { KeysNotRead } from '../signing-keys.ts'
 import { SigningKeys } from './proof.ts'
 
 const SECOND = 1000
@@ -18,6 +19,12 @@ const FILE_WITHIN_MS = 25 * SECOND
 /** A token is asked for anew so long before it ends. */
 const RENEW_BEFORE_S = 5 * 60
 const BOT_SCOPE = 'https://api.botframework.com/.default'
+const GRAPH_SCOPE = 'https://graph.microsoft.com/.default'
+/** Longer than this nobody waits for Microsoft Graph within a call: it takes one a second for each channel. */
+const SHORT_WAIT_MS = 3 * SECOND
+const MOST_STEPS = 4
+/** Why a sign-in was refused, where the word of OAuth says too little: https://learn.microsoft.com/en-us/entra/identity-platform/reference-error-codes */
+const SIGN_IN_WORDS: Readonly<Record<string, string>> = { 90002: 'no_such_tenant', 7000222: 'secret_ended' }
 const GUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 /** Where people have their files, in each cloud of Microsoft. */
 const SHAREPOINT = /^[a-z0-9-]+\.sharepoint(?:-mil|-df)?\.(?:com|us|cn|de)$/
@@ -70,7 +77,11 @@ export class TeamsService {
     const keys = new SigningKeys(`${this.login}/${encodeURIComponent(tenant)}/v2.0/.well-known/openid-configuration`, this.deps)
     if (GUID.test(tenant)) return (this.people = { keys, tenantId: tenant.toLowerCase() })
     // "https://login.microsoftonline.com/{tenant number}/v2.0"
-    const tenantId = (await keys.get()).issuer.split('/').find((part) => GUID.test(part))
+    const { issuer } = await keys.get().catch((error: unknown) => {
+      // for a name that nobody has, Microsoft answers 400 with `invalid_tenant`
+      throw error instanceof KeysNotRead && error.word === 'keys_400' ? new ChannelProblem('login', 'no_such_tenant') : error
+    })
+    const tenantId = issuer.split('/').findLast((part) => GUID.test(part))
     if (tenantId === undefined) throw new ChannelProblem('login', 'no_such_tenant')
     return (this.people = { keys, tenantId: tenantId.toLowerCase() })
   }
@@ -101,9 +112,12 @@ export class TeamsService {
     }
     const body = new URLSearchParams({ grant_type: 'client_credentials', client_id: appId, scope, ...proof })
     const answer = await this.fetch(address, { method: 'POST', headers: { accept: 'application/json' }, body, redirect: 'error', signal: AbortSignal.timeout(WITHIN_MS) })
-    const { access_token: access, expires_in: lasts, error } = await answerIn(answer)
+    const { access_token: access, expires_in: lasts, error, error_codes: codes } = await answerIn(answer)
     // it says what is wrong with the login with 400 or 401, such as `invalid_client`
-    if (!answer.ok && answer.status !== 429 && answer.status < 500) throw new ChannelProblem('login', typeof error === 'string' && /^[a-z_]{1,60}$/.test(error) ? error : 'token_refused')
+    if (!answer.ok && answer.status !== 429 && answer.status < 500) {
+      const known = Array.isArray(codes) ? codes.map((code) => SIGN_IN_WORDS[String(code)]).find((word) => word !== undefined) : undefined
+      throw new ChannelProblem('login', known ?? (typeof error === 'string' && /^[a-z_]{1,60}$/.test(error) ? error : 'token_refused'))
+    }
     if (!answer.ok || typeof access !== 'string') throw new ChannelProblem('away', 'token_service_away', retryAfterOf(answer.headers, now))
     return { access, renewAt: now.getTime() + Math.max((Number(lasts) || 0) - RENEW_BEFORE_S, 60) * SECOND }
   }
@@ -115,20 +129,52 @@ export class TeamsService {
     await this.token(tenantId, BOT_SCOPE)
   }
 
+  /** One question with a token of the bot, and once more with a new one: somebody has given the bot another secret, and what the old one had opened is closed. */
+  private async askWith(scope: string, address: string, init: RequestInit & { headers: Record<string, string> }): Promise<Response> {
+    const { tenantId } = await this.tenant()
+    const ask = async (): Promise<Response> => this.fetch(address, { signal: AbortSignal.timeout(WITHIN_MS), ...init, headers: { ...init.headers, authorization: `Bearer ${await this.token(tenantId, scope)}` } })
+    const answer = await ask()
+    if (answer.status !== 401) return answer
+    await answer.body?.cancel()
+    this.tokens.delete(`${tenantId} ${scope}`)
+    return ask()
+  }
+
+  /**
+   * Something that Microsoft Graph gives (`/teams/…`). `right`: what a refusal says that the app does not have.
+   * https://learn.microsoft.com/en-us/graph/api/channel-list-messages (read on 31 December 2026)
+   */
+  async graph(path: string, right: string): Promise<Record<string, unknown>> {
+    return answerIn(await this.graphed(path, right, { redirect: 'error' }))
+  }
+
+  private async graphed(path: string, right: string, init: RequestInit): Promise<Response> {
+    for (let isAgain = false; ; isAgain = true) {
+      const answer = await this.askWith(GRAPH_SCOPE, `${addressOf('graph.microsoft.com', this.deps.at)}/v1.0${path}`, { ...init, method: 'GET', headers: { accept: 'application/json' } })
+      if (answer.ok || (answer.status >= 300 && answer.status < 400)) return answer
+      const retry = retryAfterOf(answer.headers, this.deps.now())
+      const code = codeIn(await answerIn(answer))
+      if (answer.status === 429 && !isAgain && (retry ?? SECOND) <= SHORT_WAIT_MS) {
+        await new Promise((resolve) => setTimeout(resolve, retry ?? SECOND))
+        continue
+      }
+      if (answer.status === 403) throw new ChannelProblem('refused', 'no_consent', null, right)
+      throw problemOf(answer.status, code, retry)
+    }
+  }
+
+  /** The bytes of something in Microsoft Graph, which leads to where files lie. */
+  async graphBytes(path: string, right: string, most: number): Promise<Uint8Array> {
+    const answer = await this.graphed(path, right, { redirect: 'manual', signal: AbortSignal.timeout(FILE_WITHIN_MS) })
+    const next = answer.headers.get('location')
+    if (next === null) return bytesOf(answer, most)
+    await answer.body?.cancel()
+    return this.follow(next, new Headers(), most)
+  }
+
   /** One call to the Bot Connector. Every answer that is no yes ends with a `ChannelProblem`. */
   async call(method: 'POST' | 'PUT' | 'GET' | 'DELETE', address: string, body?: object): Promise<Record<string, unknown>> {
-    const { tenantId } = await this.tenant()
-    const ask = async (): Promise<Response> => {
-      const authorization = `Bearer ${await this.token(tenantId, BOT_SCOPE)}`
-      return this.fetch(address, { method, headers: { authorization, accept: 'application/json', ...(body && { 'content-type': 'application/json; charset=utf-8' }) }, ...(body && { body: JSON.stringify(body) }), redirect: 'error', signal: AbortSignal.timeout(WITHIN_MS) })
-    }
-    let answer = await ask()
-    // somebody has given the bot another secret, and what the old one had opened is closed
-    if (answer.status === 401) {
-      await answer.body?.cancel()
-      this.tokens.delete(`${tenantId} ${BOT_SCOPE}`)
-      answer = await ask()
-    }
+    const answer = await this.askWith(BOT_SCOPE, address, { method, headers: { accept: 'application/json', ...(body && { 'content-type': 'application/json; charset=utf-8' }) }, ...(body && { body: JSON.stringify(body) }), redirect: 'error' })
     const said = await answerIn(answer)
     if (answer.ok) return said
     throw problemOf(answer.status, codeIn(said), retryAfterOf(answer.headers, this.deps.now()))
@@ -140,14 +186,18 @@ export class TeamsService {
     const headers = new Headers()
     if (isPicture) headers.set('authorization', `Bearer ${await this.token(tenantId, BOT_SCOPE)}`)
     else await this.openFile(headers, address, tenant ?? tenantId)
+    return this.follow(address, headers, most, isPicture)
+  }
+
+  private async follow(address: string, headers: Headers, most: number, isPicture = false): Promise<Uint8Array> {
     let to = address
-    for (let steps = 0; ; steps++) {
+    for (let steps = 1; ; steps++) {
       if (!isPicture && !this.isOfFiles(to)) throw new ChannelProblem('refused', 'file_elsewhere')
       const answer = await this.fetch(to, { headers, redirect: 'manual', signal: AbortSignal.timeout(FILE_WITHIN_MS) })
       const next = answer.headers.get('location')
       if (answer.ok) return bytesOf(answer, most)
       await answer.body?.cancel()
-      if (isPicture || next === null || answer.status < 300 || answer.status > 399 || steps === 3) throw problemOf(answer.status, 'file_not_given', retryAfterOf(answer.headers, this.deps.now()))
+      if (isPicture || next === null || answer.status < 300 || answer.status > 399 || steps === MOST_STEPS) throw problemOf(answer.status, 'file_not_given', retryAfterOf(answer.headers, this.deps.now()))
       to = new URL(next, to).href
       // the token is for the first host alone
       headers.delete('authorization')

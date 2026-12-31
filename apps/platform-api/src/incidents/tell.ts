@@ -5,6 +5,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { IncidentMessageKind, IncidentProblem } from '@nexgile/platform-client'
+import { placeInRoom } from '../cowork/chat/kinds.ts'
 import { enqueueSend } from '../cowork/chat/queue.ts'
 import { readRoom, wantMessage as sayInChat } from '../cowork/chat/store.ts'
 import { openPlaces, type OpenPlaces } from './clean.ts'
@@ -49,15 +50,11 @@ export async function wantMessage(tx: OrgTx, env: Pick<IncidentsEnv, 'publicUrl'
   await enqueueTell(tx, id)
 }
 
-/** How a chat program calls the place of a channel itself, outside its threads. One that is not here cannot be written to first. */
-const CHANNEL_PLACES: Readonly<Record<string, (channel: string) => string>> = { slack: (channel) => channel }
-export const CHANNEL_KINDS = Object.keys(CHANNEL_PLACES)
-
 async function toChannel(tx: OrgTx, env: IncidentsEnv, agent: AgentRow, message: Pick<MessageDbRow, 'id' | 'content'>, now: Date): Promise<IncidentProblem | null> {
   const room = agent.roomId ? await readRoom(tx, agent.roomId) : null
   if (!room || !room.isThere || room.isArchived || !env.chatOn(tx.orgId)) return 'channel_gone'
   const [program] = await tx.named('incidents.chat_program')<{ kind: string }>`select kind from cowork_chat_programs where org_id = ${tx.orgId} and id = ${room.programId}`
-  const place = program && Object.hasOwn(CHANNEL_PLACES, program.kind) ? CHANNEL_PLACES[program.kind]!(room.outsideId) : null
+  const place = program ? placeInRoom(program.kind, room) : null
   if (place === null) return 'channel_gone'
   const { text, links } = message.content
   // a channel that shows no reports hears that there is one

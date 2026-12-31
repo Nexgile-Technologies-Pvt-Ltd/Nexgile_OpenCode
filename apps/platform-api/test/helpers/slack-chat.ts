@@ -240,6 +240,7 @@ export async function slackChat(now: () => number, way: 'address' | 'line' = 'ad
     renamed: ({ id, name, isArchived }) => does(() => (isArchived === undefined ? slack.do('slack', 'rename', { channel: id, name }) : slack.do('slack', 'archive', { channel: id, ...(isArchived ? {} : { undo: true }) }))),
     forged: ({ headers, body }) => ({ headers: new Headers({ ...Object.fromEntries(headers), 'x-slack-signature': `v0=${'0'.repeat(64)}` }), body }),
     shown: (at) => below(at).map(shownOf),
+    begun: (room) => roomIn(room.id).messages.filter((m) => m.bot && !m.deleted && (m.thread === null || m.thread === m.ts)).map(shownOf),
     fail(...problems) {
       for (const problem of problems) {
         const fault = FAULTS[problem]
