@@ -103,8 +103,12 @@ describe('a change of the rules', () => {
     const off = sm.onSessionComplete(evt => { ends.push(evt) })
     let announced = 0
     const offAnnounced = onManagedSettingsChanged(() => { announced++ })
+    // The process of an agent holds a part of the rules itself
+    let told = 0
+    ;(mias.managed.agent as unknown as { rulesChanged: () => void }).rulesChanged = () => { told++ }
     rules = { 'person:erin': { mode: 'ask', models: ['claude-haiku-5-5', 'quick-*'] } }
     await sm.rulesChanged()
+    expect(told).toBe(1)
     expect([one, two, mias].map(({ aborts }) => aborts.length)).toEqual([1, 0, 0])
     expect([one, two, mias].map(({ managed }) => managed.permissionMode)).toEqual(['ask', 'ask', 'allow-all'])
     const notice = one.managed.messages.find(message => message.role === 'info' && message.infoLevel === 'warning')!.content as string

@@ -83,6 +83,16 @@ export function withRules(settings: ManagedSettings, { models, sources, mode }: 
   }
 }
 
+/** What the process of an agent holds itself, because its commands and the pages that it fetches start there: the program that knows the rules tells it. */
+export interface ProcessRules {
+  /** Only these addresses; null: no set says any. */
+  network: string[] | null
+  /** Which sets say so, for the end of a sentence. */
+  saidBy: string
+  /** Variables of the process that a command does not get any more. */
+  without: string[]
+}
+
 /** Whether these rules let a host be reached: `example.com`, `*.example.com` (which holds `example.com` too), each on every port or on the one it names. */
 export function hostAllowedByRules({ network }: HeldRules, host: string, port: number): boolean {
   if (!network) return true
