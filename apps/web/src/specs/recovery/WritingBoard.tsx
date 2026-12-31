@@ -144,11 +144,11 @@ function useHelperPress(client: SpecsClient, params: RunParams, store: RunWorkSt
 type HelperPress = Omit<ReturnType<typeof useHelperPress>, 'problem'> & { mayPlan: boolean }
 
 /** One helper: what it writes, for how long, what it does now, and how far it is. */
-function HelperCard({ helper, isNew, work, pages, press }: { helper: RecoveryHelper; isNew: boolean; work: RecoveryWork; pages: RecoveryWorkPages | null; press: HelperPress }) {
+function HelperCard({ helper, isNew, pages, press }: { helper: RecoveryHelper; isNew: boolean; pages: RecoveryWorkPages | null; press: HelperPress }) {
   const { t } = useTranslation()
   const { state, doing, failed, error } = helper
   const name = helperName(t, helper, isNew)
-  const minutes = minutesOf(helper, work.at)
+  const minutes = minutesOf(helper)
   const left = state === 'done' ? leftBy(helper, pages) : null
   const said = doing ? doingWords(doing, isNew) : null
   const may = pressOf(helper, press.mayPlan)
@@ -203,7 +203,7 @@ function Helpers({ isNew, work, pages, press, onShowAreas }: { isNew: boolean; w
         <h3 id={id} className="text-label-lg font-semibold">{running === 0 ? t('specs.recovery.work.helpers.none') : t('specs.recovery.work.helpers.title', { count: running, number: formatNumber(running) })}</h3>
         {helpers.length > 1 && <p className="text-label-sm text-foreground/70">{t('specs.recovery.work.helpers.know')}</p>}
       </div>
-      {helpers.length > 0 && <ul className="grid min-w-0 gap-3 @md:grid-cols-2 @2xl:grid-cols-3">{helpers.map((h) => <HelperCard key={h.id} helper={h} isNew={isNew} work={work} pages={pages} press={press} />)}</ul>}
+      {helpers.length > 0 && <ul className="grid min-w-0 gap-3 @md:grid-cols-2 @2xl:grid-cols-3">{helpers.map((h) => <HelperCard key={h.id} helper={h} isNew={isNew} pages={pages} press={press} />)}</ul>}
       {others.length > 0 && (
         <p className="text-label-sm text-foreground/70" data-work-more={others.reduce((n, state) => n + more[state], 0)}>
           {t('specs.recovery.work.more.lead')} {others.map((state) => t(`specs.recovery.work.more.${state}`, { count: more[state], number: formatNumber(more[state]) })).join(', ')}.
