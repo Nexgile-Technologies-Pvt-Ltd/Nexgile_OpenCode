@@ -12,9 +12,10 @@ import { memberAllows } from '../../authz/policy.ts'
 import { isApiError } from '../../http/errors.ts'
 import { workspacePeopleWho } from '../../modules/runners/access.ts'
 import { runnerWorkspaceId } from '../../specs/agent-jobs/runner-workspace.ts'
+import { whatIsMissing } from '../threads/refused.ts'
 import { actingFor, COWORK_DOORS_SERVICE, mayWork, sendMessage } from '../threads/service.ts'
 import { hasEnded, readThreadRow, type ThreadRow } from '../threads/store.ts'
-import { callerOf, choose, type Desk, endIn, inOrg, type Linked, nowOf, say, sayHourly, stop } from './desk.ts'
+import { callerOf, choose, type Desk, endIn, inOrg, type Linked, noteRefused, nowOf, say, sayHourly, stop } from './desk.ts'
 import { enqueueSend } from './queue.ts'
 import { repositoriesFor } from './repositories.ts'
 import { changeMessage, type MessageRow, namesOf, readConversation, readMessage } from './store.ts'
@@ -98,6 +99,7 @@ async function openAsk(tx: OrgTx, d: Desk, { account }: Linked, id: string, forA
   if (!m || !content || !c?.threadId || isAnswerable(content.question) === forApproval) return over('unknown_button')
   const thread = await readThreadRow(tx, c.threadId)
   const may = thread !== null && (forApproval ? (await workspacePeopleWho(tx, thread.workspaceId, 'cowork.approve')).includes(account.userId) : await mayWork(tx, thread.workspaceId, account.userId))
+  if (thread && !may) await noteRefused(tx, d, account.userId, 'answer', forApproval && (await mayWork(tx, thread.workspaceId, account.userId)) ? 'rights' : await whatIsMissing(tx, account.userId, 'workspace'), { threadId: thread.id, workspaceId: thread.workspaceId })
   if (!thread || !may) return over('not_answer', WORDS.not_answer)
   const by = (await namesOf(tx, [account.userId])).get(account.userId) ?? account.name
   if (content.pressed?.event === d.row.id) return { m, content, thread, by, isAgain: true }

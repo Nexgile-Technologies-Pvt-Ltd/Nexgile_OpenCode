@@ -106,8 +106,15 @@ const list: Run<'list_code_workspaces'> = async (deps, input, ctx) => {
   }
 }
 
+/** The one organisation that a call can mean: its record shows the call also when what it names is not there for this person. */
+const noteOnly = (ctx: McpToolContext, organisation: string | undefined): void => {
+  const [org, second] = named(ctx, organisation)
+  if (org && !second) noteThread(ctx, org)
+}
+
 const start: Run<'start_code_thread'> = async (deps, input, ctx) => {
   const { organisation, workspace, repository, task, title, context, requestId: _requestId, ...rest } = input
+  noteOnly(ctx, organisation)
   const made = await once(deps, ctx, 'start_code_thread', input, async (key) => {
     const level = await levelOf(deps, ctx)
     const { org, caller, where } = await placeForThread(deps, ctx, { ...(organisation ? { organisation } : {}), ...(workspace ? { workspace } : {}), ...(repository ? { repository } : {}) })
@@ -178,6 +185,7 @@ const get: Run<'get_code_thread'> = async (deps, input, ctx) => {
 
 const send: Run<'send_to_code_thread'> = async (deps, input, ctx) => {
   const { thread: ref, organisation, text: words, isAnswer = false } = input
+  noteOnly(ctx, organisation)
   const made = await once(deps, ctx, 'send_to_code_thread', input, async (key) => {
     const { org, caller, thread } = await oneThread(deps, ctx, ref, organisation, 'write')
     const sent = await sendMessage(caller, thread.id, { key, text: words, isAnswer })
@@ -191,6 +199,7 @@ const send: Run<'send_to_code_thread'> = async (deps, input, ctx) => {
 }
 
 const stop: Run<'stop_code_thread'> = async (deps, input, ctx) => {
+  noteOnly(ctx, input.organisation)
   const { org, caller, thread: before } = await oneThread(deps, ctx, input.thread, input.organisation, 'write')
   const { thread: after, stopped } = await stopThread(caller, before.id)
   const { thread, next, text } = await told(deps, ctx, { org, caller, thread: after })

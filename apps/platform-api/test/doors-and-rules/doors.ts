@@ -275,6 +275,10 @@ async function alert(): Promise<OpenDoor> {
 
 async function address(): Promise<OpenDoor> {
   const T = await startsWorld('lst3adr')
+  // each knock takes a quarter of an hour, and a budget that is used up is a new one in the next month: the tries do not go over midnight of its last day
+  const start = new Date(T.w.clock.now)
+  const nextMonth = Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1)
+  if (nextMonth - T.w.clock.now < 12 * 3_600_000) T.w.clock.now = nextMonth + 60_000
   const who = T.P.editor
   const workspaceId = await T.workspace()
   await T.tell(workspaceId, [task('nightly')])

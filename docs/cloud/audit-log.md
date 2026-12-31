@@ -29,6 +29,8 @@ await deps.auditSink.record(
 - **Same transaction.** The row commits or rolls back with the change, so a failed audit write fails the change. An
   organisation route that names its action (`audit: 'org.updated'`) gets its success row written by the binder inside
   the route's transaction. Refusals (`authz.denied`) and failures are written on their own: nothing changed.
+  Whoever is refused at a door outside the app, such as a chat program, a comment or a ticket, is in the log as `cowork_thread.refused`, with
+  the door and what is missing; [each rule at each door](../security/doors-and-rules.md) has a test that looks for its entry.
 - **Catalogue.** `action` must be an entry of `src/audit/catalogue.ts`; `details` is parsed with the action's
   `z.strictObject` schema and `target.type` checked against the entry. A row with the outcome `denied` or `failure` may lack
   details: many are known only once the change is made. In `development` and `test` a mismatch throws.
@@ -1106,6 +1108,7 @@ audit rows until retention or OPS-07 removes them.
 | `callback_host.renewed` | `callback_host` | `host` |  | An administrator made the secret of such a host anew. The old one signs too for a day. |
 | `callback_host.removed` | `callback_host` | `host` |  | An administrator took such a host away: nothing is sent there any more, also not for threads that work already. |
 | `cowork_thread.requested` | `cowork_thread` | `door`, `workspaceId`, `repositoryId`, `workspaceChoice`, `state`, `permissionMode`, `budgetUsd`, `spentUsd`, `service`, `inTheNameOf`, `errorCode` |  | Someone started a thread in a workspace from outside the app: through the API, another AI tool, a chat program, a comment on a pull request or the terminal (door), with its workspace and how that was found, its budget and what it may do without asking. |
+| `cowork_thread.refused` | `cowork_thread` | `door`, `asked`, `reason`, `workspaceId`, `repositoryId`, `service`, `inTheNameOf` |  | Someone asked for a thread from outside the app, or wrote to one, answered one or stopped one there, and was refused; at a door where work begins by itself (`alert`), that person is the one it would have worked for. `reason`: a right is missing (`rights`), they may not work in the workspace or see it (`workspace`), a budget is used up, the chat channel does not listen to them (`room`), they left the organisation, or nobody knows whose account it is (`not_known`). What the API refuses before that is `authz.denied`. |
 | `cowork_thread.message_sent` | `cowork_thread` | `door`, `workspaceId`, `repositoryId`, `workspaceChoice`, `state`, `permissionMode`, `budgetUsd`, `spentUsd`, `service`, `inTheNameOf`, `errorCode` |  | Someone sent a message to such a thread from outside the app (never the words). |
 | `cowork_thread.stop_requested` | `cowork_thread` | `door`, `workspaceId`, `repositoryId`, `workspaceChoice`, `state`, `permissionMode`, `budgetUsd`, `spentUsd`, `service`, `inTheNameOf`, `errorCode` |  | Someone stopped such a thread from outside the app. |
 | `cowork_thread.started` | `cowork_thread` | `door`, `workspaceId`, `repositoryId`, `workspaceChoice`, `state`, `permissionMode`, `budgetUsd`, `spentUsd`, `service`, `inTheNameOf`, `errorCode` |  | Such a thread works on its workspace's runner. |

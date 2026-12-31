@@ -5981,6 +5981,22 @@ export const AUDIT_ACTIONS = {
       budgetUsd: 5,
     },
   },
+  // LST-3: whoever was refused there stands beside whoever was not.
+  'cowork_thread.refused': {
+    targetType: 'cowork_thread',
+    details: z.strictObject({
+      door: z.enum(COWORK_THREAD_DOORS),
+      asked: z.enum(['start', 'message', 'answer', 'stop']),
+      reason: z.enum(['rights', 'workspace', 'budget', 'room', 'not_member', 'not_known']),
+      workspaceId: Uuid.optional(),
+      repositoryId: Uuid.optional(),
+      service: z.literal(true).optional(),
+      inTheNameOf: Uuid.optional(),
+    }),
+    description:
+      'Someone asked for a thread from outside the app, or wrote to one, answered one or stopped one there, and was refused; at a door where work begins by itself (`alert`), that person is the one it would have worked for. `reason`: a right is missing (`rights`), they may not work in the workspace or see it (`workspace`), a budget is used up, the chat channel does not listen to them (`room`), they left the organisation, or nobody knows whose account it is (`not_known`). What the API refuses before that is `authz.denied`.',
+    sample: { door: 'slack', asked: 'start', reason: 'budget', repositoryId: '01a2273d-97a2-7000-9e62-918f72541cb3' },
+  },
   'cowork_thread.message_sent': {
     targetType: 'cowork_thread',
     details: CoworkThreadDetails,

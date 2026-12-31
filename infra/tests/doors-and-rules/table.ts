@@ -10,9 +10,12 @@
 /** Where the tests of a field are: on the platform alone (with every push), on a stack with real workspaces, or on both. */
 export type Where = 'platform' | 'stack' | 'both'
 
+/** What the organisation's audit log holds of whoever was refused, `<action> <reason>`, or why it names nobody. */
+export type Recorded = { row: string } | { nobody: string }
+
 export type Field =
-  /** `says`: a piece of what whoever knocks is told, for the reason of this rule and of no other. */
-  | { says: string; at: Where }
+  /** `says`: a piece of what whoever knocks is told, for the reason of this rule and of no other. `record`: what administrators read of it. */
+  | { says: string; at: Where; record: Recorded }
   /** Needs a workspace that runs, and is not tried yet. */
   | { later: string }
   /** Nothing can be tried here. `agreed`: who looked at the reason besides its author. */
@@ -152,7 +155,7 @@ export const NO_ROW: ReadonlyArray<{ why: string; kinds: readonly string[] }> = 
 
 // ── the fields ─────────────────────────────────────────────────────────────
 
-const here = (says: string): Field => ({ says, at: 'platform' })
+const here = (says: string, record: Recorded): Field => ({ says, at: 'platform', record })
 /** What needs a real workspace comes with `apps/web/e2e/walks/strict-company.e2e.ts`. */
 const later = (what = 'It needs a workspace that runs.'): Field => ({ later: what })
 const never = (cannot: string, agreed: string | null = null): Field => ({ cannot, agreed })
@@ -162,37 +165,45 @@ const CALLED = 'The call comes from the other service, with its signature. It do
 const FOR_SOMEBODY = 'Nobody calls: the platform does it by itself, for the person who set it up. Setting it up is refused from a foreign address.'
 const NO_SIGN_IN = 'Nobody signs in at this door. Whose work it is was settled by somebody who was signed in, and ends when the person leaves.'
 
+// where the record of a refusal is written: by the route itself, by the door, or by the tool that was called
+const route = (reason: string): Recorded => ({ row: `authz.denied ${reason}` })
+const door = (reason: string): Recorded => ({ row: `cowork_thread.refused ${reason}` })
+const tool = (code: string): Recorded => ({ row: `mcp.tool_called ${code}` })
+const STRANGER: Recorded = { nobody: 'Whoever is no member hears that there is nothing here. An organisation is not told of strangers who knock; the record of the platform is.' }
+const UNLINKED: Recorded = { nobody: 'The account in the chat program belongs to nobody any more, and the bot asks for a link, as it asks everybody whom it does not know.' }
+const WAITS: Recorded = { nobody: 'Nothing is refused: the message waits, and the page of the task says for what.' }
+
 export const FIELDS: Readonly<Record<RuleId, Readonly<Record<DoorId, Field>>>> = {
   right: {
-    page: later(), api: here('403 forbidden'), mcp: here("The person's role in"), slack: here('viewer'), teams: here('viewer'), comment: here('Your role in this organisation of Nexgile may not start work'),
-    ticket: here('may start work in no workspace'), finding: here('403 forbidden'), alert: here('no_right'), address: here('waiting for rights'), schedule: later(), terminal: later(), preview: later(),
+    page: later(), api: here('403 forbidden', route('role')), mcp: here("The person's role in", tool('forbidden')), slack: here('viewer', door('rights')), teams: here('viewer', door('rights')), comment: here('Your role in this organisation of Nexgile may not start work', door('rights')),
+    ticket: here('may start work in no workspace', door('rights')), finding: here('403 forbidden', route('role')), alert: here('no_right', door('rights')), address: here('waiting for rights', WAITS), schedule: later(), terminal: later(), preview: later(),
   },
   merge: {
     page: later(), api: later(), mcp: later(), slack: later(), teams: later(), comment: later(), ticket: later(), finding: later(), alert: later(), address: later(), schedule: later(), terminal: later(),
     preview: never('A preview shows an app that runs. No agent works behind it, and it has no way to a pull request.'),
   },
   address: {
-    page: later(), api: here('address_refused'), mcp: here('address_refused'), slack: never(CALLED), teams: never(CALLED), comment: never(CALLED), ticket: never(CALLED),
-    finding: here('address_refused'), alert: never(CALLED), address: never(CALLED), schedule: never(FOR_SOMEBODY), terminal: later(), preview: later(),
+    page: later(), api: here('address_refused', route('address_refused')), mcp: here('address_refused', tool('forbidden')), slack: never(CALLED), teams: never(CALLED), comment: never(CALLED), ticket: never(CALLED),
+    finding: here('address_refused', route('address_refused')), alert: never(CALLED), address: never(CALLED), schedule: never(FOR_SOMEBODY), terminal: later(), preview: later(),
   },
   budget: {
-    page: later(), api: here('"limitKey":"budget"'), mcp: here('Your budget is used up'), slack: here('your budget in Nexgile is used up'), teams: here('your budget in Nexgile is used up'), comment: here('Your budget is used up'),
-    ticket: here('your budget in Nexgile is used up'), finding: here('"limitKey":"budget"'), alert: here('budget'), address: here('waiting for budget'), schedule: later(),
+    page: later(), api: here('"limitKey":"budget"', door('budget')), mcp: here('Your budget is used up', door('budget')), slack: here('your budget in Nexgile is used up', door('budget')), teams: here('your budget in Nexgile is used up', door('budget')), comment: here('Your budget is used up', door('budget')),
+    ticket: here('your budget in Nexgile is used up', door('budget')), finding: here('"limitKey":"budget"', door('budget')), alert: here('budget', door('budget')), address: here('waiting for budget', WAITS), schedule: later(),
     terminal: never('A terminal uses no model, so it costs nothing that a budget counts. What an agent does there is counted at its chat.'),
     preview: never('A preview uses no model. It shows an app that runs already.'),
   },
   place: {
-    page: later(), api: here('This workspace was not found'), mcp: here('The person has no workspace of this name or id'), slack: here('I find no repository'), teams: here('I find no repository'),
-    comment: here('No workspace of yours holds this repository'), ticket: here('may start work in no workspace'), finding: here('No workspace of yours holds this repository'), alert: here('no_right'), address: here('waiting for rights'),
+    page: later(), api: here('This workspace was not found', door('workspace')), mcp: here('The person has no workspace of this name or id', tool('not_found')), slack: here('I find no repository', door('workspace')), teams: here('I find no repository', door('workspace')),
+    comment: here('No workspace of yours holds this repository', door('workspace')), ticket: here('may start work in no workspace', door('workspace')), finding: here('No workspace of yours holds this repository', door('workspace')), alert: here('no_right', door('workspace')), address: here('waiting for rights', WAITS),
     schedule: later(), terminal: later(), preview: later(),
   },
   left: {
-    page: later(), api: here('404 not_found'), mcp: here('a member of no organisation'), slack: here('Connect your account first'), teams: here('Connect your account first'), comment: here('Nexgile does not know who you are'),
-    ticket: here('I cannot take work from you'), finding: here('404 not_found'), alert: here('no_right'), address: here('waiting for rights'), schedule: later(), terminal: later(), preview: later(),
+    page: later(), api: here('404 not_found', route('not_member')), mcp: here('a member of no organisation', STRANGER), slack: here('Connect your account first', UNLINKED), teams: here('Connect your account first', UNLINKED), comment: here('Nexgile does not know who you are', door('not_known')),
+    ticket: here('I cannot take work from you', door('not_member')), finding: here('404 not_found', STRANGER), alert: here('no_right', door('not_member')), address: here('waiting for rights', WAITS), schedule: later(), terminal: later(), preview: later(),
   },
   'sign-in': {
-    page: later(), api: here('sso_required'), mcp: here('requires signing in through its single sign-on provider'), slack: never(NO_SIGN_IN), teams: never(NO_SIGN_IN), comment: never(NO_SIGN_IN), ticket: never(NO_SIGN_IN),
-    finding: here('sso_required'), alert: never(NO_SIGN_IN), address: never(NO_SIGN_IN), schedule: never(NO_SIGN_IN), terminal: later(), preview: later(),
+    page: later(), api: here('sso_required', route('sso_required')), mcp: here('requires signing in through its single sign-on provider', tool('forbidden')), slack: never(NO_SIGN_IN), teams: never(NO_SIGN_IN), comment: never(NO_SIGN_IN), ticket: never(NO_SIGN_IN),
+    finding: here('sso_required', route('sso_required')), alert: never(NO_SIGN_IN), address: never(NO_SIGN_IN), schedule: never(NO_SIGN_IN), terminal: later(), preview: later(),
   },
   set: {
     page: later(), api: later(), mcp: later(), slack: later(), teams: later(), comment: later(), ticket: later(), finding: later(), alert: later(), address: later(), schedule: later(), terminal: later(),

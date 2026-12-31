@@ -85,6 +85,17 @@ export async function standingIn(tx: OrgTx, userId: string): Promise<Standing | 
   return row?.standing ?? null
 }
 
+/**
+ * The same for somebody before whom no sign-in stands, such as the writer of a message in a chat program: what a sign-in refuses is refused
+ * here, an account that is switched off or suspended, and a member whose last day is over.
+ */
+export async function memberNow(tx: OrgTx, userId: string): Promise<Standing | null> {
+  const [row] = await tx.named('authz.member_now')<{ may: boolean }>`
+    select (u.disabled_at is null and u.suspended_at is null and u.deleted_at is null and (m.ends_at is null or m.ends_at > now())) as may
+    from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and m.user_id = ${userId}`
+  return row?.may === true ? standingIn(tx, userId) : null
+}
+
 /** `standingIn` of the person that a route or a tool acts for: 404 for nobody of the organisation. */
 export async function memberStanding(tx: OrgTx, userId: string): Promise<Standing> {
   const who = await standingIn(tx, userId)

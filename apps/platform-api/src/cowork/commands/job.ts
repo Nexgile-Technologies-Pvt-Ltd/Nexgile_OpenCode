@@ -37,7 +37,8 @@ import { hostOf, pullRequestUrl } from '../../review/hosts.ts'
 import { azureThreadOf } from '../../review/hosts/azure-devops.ts'
 import { enqueuePullRequestJob as enqueueReview } from '../../review/pull-request-job.ts'
 import { MAY_NOT_START } from '../../review/texts.ts'
-import { startThread, stopAtDoor } from '../threads/service.ts'
+import { whyRefused, type WhyRefused } from '../threads/refused.ts'
+import { refusedAtDoor, startThread, stopAtDoor } from '../threads/service.ts'
 import { hasEnded, linkOf, readThreadRow } from '../threads/store.ts'
 import { commandHostOf, type CommandHost, type CommentAt } from './host.ts'
 import { commandIn, type Command } from './read.ts'
@@ -73,7 +74,8 @@ export type CommandOutcome =
 /** Said to the person in one line; nothing starts. */
 class Refused extends Error {
   override readonly name = 'Refused'
-  constructor(message: string, readonly link?: Link) {
+  /** `why`: somebody may not do this, and it was not `startThread` that said so; the organisation's record names them. */
+  constructor(message: string, readonly link?: Link, readonly why?: WhyRefused) {
     super(message)
   }
 }
@@ -128,7 +130,7 @@ async function decide(env: CommandsEnv, ctx: Pick<JobContext, 'jobId'>, orgId: s
 
   const person = await personAt(env, orgId, repository, writer)
   const may = await mayWrite(env.rights, orgId, repository, host, writer, person)
-  if (may !== 'yes') return refuseWriter(env, orgId, { repository, host, at, comment, person }, may)
+  if (may !== 'yes') return refuseWriter(env, orgId, { repository, host, at, comment, person }, may, command)
   await host.seen(at)
 
   const row = await env.db.withOrg(orgId, (tx) => commandOf(tx, { repositoryId: repository.id, prNumber: at.number, place: at.place, commentId: at.commentId, conversation, command: command.kind }, new Date(env.now())), { name: 'comment_commands.take' })
@@ -139,6 +141,8 @@ async function decide(env: CommandsEnv, ctx: Pick<JobContext, 'jobId'>, orgId: s
     return await run(env, ctx, asked, command)
   } catch (err) {
     if (!(err instanceof Refused)) throw err
+    const { why } = err
+    if (why) await noteRefused(env, orgId, asked, command, why)
     await answerOnce(env, asked, oneLine(at, err.message, host.words, err.link))
     return 'refused'
   }
@@ -159,7 +163,7 @@ async function howToLink(env: CommandsEnv, orgId: string, a: Pick<Asked, 'reposi
 }
 
 /** Nobody who may not push hears who could. On a public repository a stranger hears nothing at all. */
-async function refuseWriter(env: CommandsEnv, orgId: string, a: Pick<Asked, 'repository' | 'host' | 'at' | 'comment' | 'person'>, may: Exclude<Awaited<ReturnType<typeof mayWrite>>, 'yes'>): Promise<CommandOutcome> {
+async function refuseWriter(env: CommandsEnv, orgId: string, a: Pick<Asked, 'repository' | 'host' | 'at' | 'comment' | 'person'>, may: Exclude<Awaited<ReturnType<typeof mayWrite>>, 'yes'>, command: Command): Promise<CommandOutcome> {
   const { name } = a.host.words
   const isKnown = a.repository.isPrivate || (a.person !== null && may !== 'no')
   if (!isKnown) return may === 'no' ? 'not_writer' : 'writer_unknown'
@@ -169,6 +173,7 @@ async function refuseWriter(env: CommandsEnv, orgId: string, a: Pick<Asked, 'rep
     const [how, page] = await howToLink(env, orgId, a, true)
     return [`${name} does not tell Nexgile who may push here. ${how}`, page]
   }
+  if (may === 'no') await noteRefused(env, orgId, a, command, a.person ? 'rights' : 'not_known')
   const [sentence, link] = await say()
   await a.host.answer(a.at, a.comment.conversation, null, commandMark(a.at.place, a.at.commentId), oneLine(a.at, sentence, a.host.words, link))
   return may === 'no' ? 'not_writer' : 'writer_unknown'
@@ -196,7 +201,7 @@ async function run(env: CommandsEnv, ctx: Pick<JobContext, 'jobId'>, a: Asked, c
 async function actorOf(env: CommandsEnv, a: Asked): Promise<string> {
   const { person, repository, orgId } = a
   if (person) {
-    if (!memberAllows(person.who, 'cowork.threads.start')) throw new Refused(MAY_NOT_START)
+    if (!memberAllows(person.who, 'cowork.threads.start')) throw new Refused(MAY_NOT_START, undefined, 'rights')
     return person.userId
   }
   const { actsFor } = repository
@@ -204,12 +209,16 @@ async function actorOf(env: CommandsEnv, a: Asked): Promise<string> {
     const who = await env.db.withOrg(orgId, (tx) => standingIn(tx, actsFor), { name: 'comment_commands.acts_for' })
     if (who && memberAllows(who, 'cowork.threads.start')) return actsFor
   }
-  if (repository.isRelayed) throw new Refused('Nexgile does not know who you are. An owner or admin can name the person for whom such commands work (Settings, Git)')
+  if (repository.isRelayed) throw new Refused('Nexgile does not know who you are. An owner or admin can name the person for whom such commands work (Settings, Git)', undefined, 'not_known')
   const [how, page] = await howToLink(env, orgId, a, false)
-  throw new Refused(`Nexgile does not know who you are. ${how}`, page)
+  throw new Refused(`Nexgile does not know who you are. ${how}`, page, 'not_known')
 }
 
-const auditActor = (a: Asked): AuditEventInput['actor'] => (a.person ? { type: 'user', id: a.person.userId } : { type: 'webhook', id: `comment:${a.at.commentId}` })
+const auditActor = (a: Pick<Asked, 'person' | 'at'>): AuditEventInput['actor'] => (a.person ? { type: 'user', id: a.person.userId } : { type: 'webhook', id: `comment:${a.at.commentId}` })
+
+/** Whoever was refused is in the organisation's record, as whoever was not. */
+const noteRefused = (env: CommandsEnv, orgId: string, a: Pick<Asked, 'person' | 'at' | 'repository'>, { kind }: Command, reason: WhyRefused): Promise<void> =>
+  env.db.withOrg(orgId, (tx) => refusedAtDoor(tx, { door: 'comment', asked: kind === 'stop' ? 'stop' : 'start', reason, actor: auditActor(a), repositoryId: a.repository.id }), { name: 'comment_commands.refused' })
 
 async function record(env: CommandsEnv, tx: OrgTx, a: Asked, command: 'task' | 'review' | 'drift' | 'stop', more: { acts_for?: string; thread_id?: string } = {}): Promise<void> {
   await env.audit.record({
@@ -308,7 +317,7 @@ async function review(env: CommandsEnv, ctx: Pick<JobContext, 'jobId'>, a: Asked
     }, { userId, name: 'comment_commands.review' })
   } catch (err) {
     if (!(err instanceof ApiError) || err.status >= 500) throw err
-    throw new Refused(repository.isPrivate ? err.message : 'Nexgile could not start the review now')
+    throw new Refused(repository.isPrivate ? err.message : 'Nexgile could not start the review now', undefined, whyRefused(err) ?? undefined)
   }
   await answerOnce(env, a, oneLine(at, 'Nexgile reviews this pull request again. What it finds stands beside the lines and in its summary', a.host.words))
   return 'review_asked'

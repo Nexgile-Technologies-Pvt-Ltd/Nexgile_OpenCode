@@ -48,6 +48,7 @@ import { requireBudget } from '../../modules/usage/budget-gate.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter, Histogram } from '../../observability/metrics.ts'
 import { chooseWorkspace, type Chosen } from './choose.ts'
+import { recordRefused, type RefusedAtDoor, whatIsMissing, whyRefused } from './refused.ts'
 import { type AlarmRules, followedOf, forgetTask, hasEnded, insertFiles, insertMessage, insertThread, leaveEnded, listThreadRows, lockKey, messageOfKey, type MessageRow, openThreadsIn, openThreadsOf, readThreadRow, ROOM_JOB, saveThread, settleMessage, startsOfToken, statesOf, type ThreadFile, type ThreadFilter, threadJson, threadOfKey, type ThreadPatch, type ThreadRow, type ThreadStateChange, waitingMessages } from './store.ts'
 
 /** The switch of all doors. */
@@ -333,6 +334,29 @@ async function recordCall(env: CoworkThreadsEnv, tx: OrgTx, caller: DoorCaller, 
   )
 }
 
+/** Somebody was refused at a door before anything was asked of this service. */
+export const refusedAtDoor = (tx: OrgTx, what: RefusedAtDoor): Promise<void> => recordRefused(threadsEnv().audit, tx, what)
+
+/** Whoever is refused is in the record too, in a transaction of its own: that of the refusal is rolled back. */
+async function orRecorded<T>(env: CoworkThreadsEnv, caller: DoorCaller, about: Pick<RefusedAtDoor, 'asked' | 'threadId' | 'workspaceId' | 'repositoryId'>, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work()
+  } catch (error) {
+    const why = whyRefused(error)
+    if (why) {
+      const { door, tokenId, writer, userId, isService, request, orgId } = caller
+      const refused: RefusedAtDoor = { ...about, door, reason: why, isService, request, actor: tokenId ? { type: 'api_token', id: tokenId } : { type: 'user', id: writer ?? userId }, inTheNameOf: writer !== userId && writer !== undefined ? userId : undefined }
+      try {
+        await env.db.withOrg(orgId, async (tx) => recordRefused(env.audit, tx, { ...refused, reason: await whatIsMissing(tx, userId, why) }), { name: 'cowork.threads.refused' })
+      } catch (failed) {
+        // the refusal stands; that it is not in the record is an error of ours
+        env.logger.error('A refusal at a door was not recorded', { event: 'cowork_threads.refusal_not_recorded', org_id: orgId, door, asked: about.asked, reason: why, err: failed })
+      }
+    }
+    throw error
+  }
+}
+
 // ── changes ─────────────────────────────────────────────────────────────────
 
 /** `before` is null for a new thread. */
@@ -517,6 +541,10 @@ async function checkTokenRate(env: CoworkThreadsEnv, tx: OrgTx, tokenId: string)
 /** `within` writes what a door keeps about the thread, in the same transaction; a second call with the same key does not get there. */
 export async function startThread(caller: DoorCaller, input: StartThreadInput, within?: (tx: OrgTx, thread: ThreadRow) => Promise<void>): Promise<StartedThread> {
   const env = threadsEnv()
+  return orRecorded(env, caller, { asked: 'start', workspaceId: input.workspaceId, repositoryId: input.repository }, () => start(env, caller, input, within))
+}
+
+async function start(env: CoworkThreadsEnv, caller: DoorCaller, input: StartThreadInput, within?: (tx: OrgTx, thread: ThreadRow) => Promise<void>): Promise<StartedThread> {
   checkSwitch(env, caller)
   const key = checkedKey(input.key)
   const task = checkedText('task', input.task, L.task)
@@ -637,6 +665,10 @@ const refusal = (reason: string, message: string, more: Record<string, unknown> 
 
 export async function sendMessage(caller: DoorCaller, threadId: string, input: SendMessageInput, within?: (tx: OrgTx, thread: ThreadRow, messageId: string) => Promise<void>): Promise<SentMessage> {
   const env = threadsEnv()
+  return orRecorded(env, caller, { asked: 'message', threadId }, () => send(env, caller, threadId, input, within))
+}
+
+async function send(env: CoworkThreadsEnv, caller: DoorCaller, threadId: string, input: SendMessageInput, within?: (tx: OrgTx, thread: ThreadRow, messageId: string) => Promise<void>): Promise<SentMessage> {
   checkSwitch(env, caller)
   const key = checkedKey(input.key)
   const text = checkedText('text', input.text, L.message)
@@ -681,7 +713,7 @@ const sent = (env: CoworkThreadsEnv, row: ThreadRow, m: MessageRow, created: boo
 /** Stops it now for everybody who follows it, and tells its runner. One that ended is answered as it is. */
 export async function stopThread(caller: DoorCaller, threadId: string): Promise<{ thread: CoworkThread; stopped: boolean }> {
   const env = threadsEnv()
-  return env.db.withOrg(
+  const stop = () => env.db.withOrg(
     caller.orgId,
     async (tx) => {
       const row = await threadFor(tx, caller, threadId, 'change')
@@ -693,6 +725,7 @@ export async function stopThread(caller: DoorCaller, threadId: string): Promise<
     },
     { name: 'cowork.threads.stop' },
   )
+  return orRecorded(env, caller, { asked: 'stop', threadId }, stop)
 }
 
 /**
