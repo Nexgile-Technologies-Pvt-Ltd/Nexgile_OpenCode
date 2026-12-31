@@ -191,7 +191,7 @@ function Calls({ area, run, times: { calls, moreCalls }, names, events }: { area
                 {thought !== null && (of === run ? <Thought view={thoughts.get(thought)} /> : <Link to={areaPath(area, 'runs', of)} className="underline underline-offset-2">{t('times.thought')}</Link>)}
               </RowName>
               <Cell of="firstWord" className="whitespace-nowrap">
-                {!isMeasured ? notMeasured : firstWordMs === null ? t('times.calls.noWord') : lengthIn(language, firstWordMs)}
+                {!isMeasured ? notMeasured : firstWordMs === null ? <span className="whitespace-normal">{t('times.calls.noWord')}</span> : lengthIn(language, firstWordMs)}
                 {ms !== null && <span className="block text-secondary">{t('times.calls.of', { time: lengthIn(language, ms) })}</span>}
               </Cell>
               <Cell of="speed">{!isMeasured ? notMeasured : wordsInSecond !== null ? wordsInSecond.toLocaleString(tagOf(language), { maximumFractionDigits: wordsInSecond < 10 ? 1 : 0 }) : firstWordMs === null ? '–' : t('times.calls.atOnce')}</Cell>
@@ -205,8 +205,11 @@ function Calls({ area, run, times: { calls, moreCalls }, names, events }: { area
               ))}</Cell>
               <Cell of="out" className="whitespace-nowrap">{tokens ? count(tokens.output, tokens.estimated) : '–'}</Cell>
               <Cell of="stopped">
-                {failure === 'canceled' ? t('times.calls.cut') : failure !== null ? <span className="text-destructive">{t('times.calls.failed', { why: whyText(texts, failure) })}</span> : stopped !== null ? visible(stoppedText(texts, stopped)) : isMeasured ? notTold : notMeasured}
-                {pause !== null && <span className="block text-secondary">{t('times.calls.again', { time: lengthIn(language, pause) })}</span>}
+                {/* no word is broken to make the column narrower */}
+                <div className="wrap-break-word">
+                  {failure === 'canceled' ? t('times.calls.cut') : failure !== null ? <span className="text-destructive">{t('times.calls.failed', { why: whyText(texts, failure) })}</span> : stopped !== null ? visible(stoppedText(texts, stopped)) : isMeasured ? notTold : notMeasured}
+                  {pause !== null && <span className="block text-secondary">{t('times.calls.again', { time: lengthIn(language, pause) })}</span>}
+                </div>
               </Cell>
             </Row>
           )
