@@ -333,7 +333,8 @@ That happens three times at most.
   its page.
 
 **How long and how much.** It is one agent job on the project's quick model. It has the limits of all agent jobs, and one of its own: 60 % of what the
-writing cost, or US$0.10 for each requirement where that is not known, but at least US$0.30. In a long run it is paid from the budget of the run. The answer says what it
+writing cost, or US$0.10 for each requirement where that is not known, but at least US$0.30. In a long run it is paid from the budget of the run, and may take what its
+requirements usually cost with the model of the run, also when that is more than one agent job may cost. The answer says what it
 did and what it cost, and has a **Stop**. What was filled until then stays; the pages are always whole. A check that ended early, for example because the day's
 limit was reached, says why, and what it did not look at can be looked at later.
 

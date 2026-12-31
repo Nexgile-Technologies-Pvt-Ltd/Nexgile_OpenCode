@@ -786,7 +786,8 @@ describe('a check that ends early', () => {
       // all that nobody looked at are the cases of the other page
       const isThrough = async () => {
         const { depth } = await chatOf(a)
-        return depth?.added === 1 && depth.notLooked === REQUIREMENT_CASE_IDS.length
+        const [first] = (await w.t.admin`select bool_and(r.is_done) as "isDone" from depth_check_requirements r join depth_checks c on c.id = r.check_id where c.project_id = ${p.id} and r.page_key = 'p1'`) as [{ isDone: boolean | null }]
+        return depth?.added === 1 && depth.notLooked === REQUIREMENT_CASE_IDS.length && first.isDone === true
       }
       while (!(await isThrough())) await Bun.sleep(20)
       stopped = press((await checksOf(p.id))[0]!.id, 'stop')
@@ -1009,10 +1010,11 @@ describe('an answer of a long run', () => {
     const [connection] = (await w.t.admin`select slug from org_ai_connections where org_id = ${A}`) as [{ slug: string }]
     await offerModels(w.t.admin, A, connection.slug)
     await w.t.admin`update recovery_runs set budget_usd = 100 where id = ${runId}`
-    const checked = async (word: string | null, may = false) => {
+    const checked = async (word: string | null, may = false, count = 2) => {
       await w.t.admin`update recovery_runs set model_word = ${word}, may_be_weaker = ${may} where id = ${runId}`
       agent.requests.length = 0
-      const a = await answered(p.id, [card('p1', pageOf(VOUCHERS, requirement(2, 'Give a voucher back', FULL), requirement(3, 'Print a voucher', FULL)))], { costUsd: 0.1 })
+      const all = Array.from({ length: count }, (_, i) => requirement(i + 2, ['Give a voucher back', 'Print a voucher'][i] ?? `Look at voucher ${i + 1}`, FULL))
+      const a = await answered(p.id, [card('p1', pageOf(VOUCHERS, ...all))], { costUsd: 0.1 })
       await w.t.admin`insert into recovery_jobs (id, org_id, project_id, run_id, kind, message_id, chat_id, state, max_cost_usd, cost_usd, lease_until, finished_at) values (${Bun.randomUUIDv7()}, ${A}, ${p.id}, ${runId}, 'area', ${a.messageId}, ${a.chatId}, 'done', 1, 0.5, ${new Date(w.clock.now)}, ${new Date(w.clock.now)})`
       await settle()
       const [row] = (await w.t.admin`select state, reason, model, max_cost_usd::float8 as most from depth_checks where message_id = ${a.messageId}`) as [{ state: string; reason: string | null; most: number; model: { model: string; step: string; insteadOf?: string } | null }]
@@ -1026,6 +1028,12 @@ describe('an answer of a long run', () => {
       // a look with the strong one costs several times as much: with the limit of the quick one it stopped in the middle, and what it found was lost
       expect(recommended.most).toBe(0.3)
       expect(strong.most).toBeGreaterThan(0.6)
+      // and for a large branch more than a single job may cost: its limit is the budget of the run, as long as there is room in it
+      const many = await checked('strong', false, 12)
+      expect([many.state, many.most > 1]).toEqual(['done', true])
+      await w.t.admin`update recovery_runs set budget_usd = (select spent_usd from recovery_runs where id = ${runId}) + 0.9 where id = ${runId}`
+      expect((await checked('strong', false, 12)).most).toBeLessThanOrEqual(0.9)
+      await w.t.admin`update recovery_runs set budget_usd = 100 where id = ${runId}`
       // a run from before has no word: the quick model of the project, as in every other check
       const before = await checked(null)
       expect([before.state, before.chosen]).toEqual(['done', undefined])
@@ -1033,7 +1041,7 @@ describe('an answer of a long run', () => {
       expect(await checked('strong')).toMatchObject({ state: 'failed', reason: 'not_answered', asked: [] })
       expect(await checked('strong', true)).toMatchObject({ state: 'done', chosen: HAIKU, insteadOf: OPUS, asked: [HAIKU] })
       const did = await w.t.db.withOrg(A, (tx) => whatModelsDid(tx, runId))
-      expect(did).toEqual([{ step: 'complete', model: HAIKU, insteadOf: null, count: 1 }, { step: 'complete', model: HAIKU, insteadOf: OPUS, count: 1 }, { step: 'complete', model: OPUS, insteadOf: null, count: 1 }])
+      expect(did).toEqual([{ step: 'complete', model: OPUS, insteadOf: null, count: 3 }, { step: 'complete', model: HAIKU, insteadOf: null, count: 1 }, { step: 'complete', model: HAIKU, insteadOf: OPUS, count: 1 }])
     } finally {
       await allowModels(w.t.admin, A, null)
     }
