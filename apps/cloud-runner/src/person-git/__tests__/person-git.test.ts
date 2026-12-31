@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { join, resolve } from 'node:path'
 import type { RunnerPersonGit, RunnerPersonPullRequest } from '@nexgile/platform-client/internal'
 import { chatHooks, setPersonInHooks } from '@nexgile/server-core/threads/worktrees'
-import { personGitNote, type AccountAsk, type GitTurnPerson } from '@nexgile/shared/git/person-git'
+import { NO_PERSON_STARTS, personGitNote, type AccountAsk, type GitTurnPerson } from '@nexgile/shared/git/person-git'
 import { SESSION_GIT_ENV, sessionGitEnv, sessionGitName, sessionGitPlace } from '@nexgile/shared/sandbox'
 import { credentialHelperValue } from '../../github/gitconfig.ts'
 import { readGitHubHost } from '../../github/host.ts'
@@ -287,6 +287,52 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
   test('a schedule, an event or a service: nobody asked, so it is the bot, also where a name is required', async () => {
     expect(await session('s1', NOBODY)).toEqual([{ as: 'bot', why: 'no_person', provider: 'github', host: 'github.com' }])
     expect((await credential('s1', 'https://github.com/acme/shop.git')).password).toBe(FULL)
+    for (const start of NO_PERSON_STARTS) {
+      expect(await session('s1', { kind: 'nobody', start })).toEqual([{ as: 'bot', why: start, provider: 'github', host: 'github.com' }])
+      expect((await credential('s1', 'https://github.com/acme/shop.git')).password).toBe(FULL)
+    }
+    expect(asks).toEqual([])
+  })
+
+  test('knows whose name a pull request has, for its card', async () => {
+    const pull = { title: 'Fix the total', body: '', head: 'fix/total', base: 'main', draft: false }
+    const URL_7 = 'https://github.com/acme/shop/pull/7'
+    await session('s1', person(OLIVIA))
+    await git.openPull({ sessionId: 's1' }, 'https://github.com/acme/shop.git', pull)
+    expect(git.openedAs({ sessionId: 's1' }, { url: URL_7, head: 'fix/total' })).toEqual({ as: 'person', name: 'Olivia Müller' })
+    // one that somebody opened at GitHub, or that a bot did while Olivia worked: nothing is made up
+    expect(git.openedAs({ sessionId: 's1' }, { url: 'https://github.com/acme/shop/pull/8', head: 'fix/total' })).toBeNull()
+    expect(git.openedAs({ sessionId: 's1' }, { url: 'https://github.com/acme/shop/pull/8', head: 'fix/total', isBots: true })).toBeNull()
+
+    // `gh` opens our bot's, and GitHub says that it was a bot
+    await session('nightly', { kind: 'nobody', start: 'schedule' })
+    const nightly = { url: 'https://github.com/acme/shop/pull/9', head: 'raise-versions' }
+    expect([git.openedAs({ sessionId: 'nightly' }, nightly), git.openedAs({ sessionId: 'nightly' }, { ...nightly, isBots: true })]).toEqual([null, { as: 'bot', why: 'schedule' }])
+    clock += GRACE_MS * 2
+    git.turnEnded('nightly')
+    expect(git.openedAs({ sessionId: 'nightly' }, { ...nightly, isBots: true })).toEqual({ as: 'bot', why: 'schedule' })
+
+    // the runner opens it at the other Git servers and behind Create PR, also for our bot
+    more = [{ provider: 'gitlab', host: 'gitlab.com', baseUrl: 'https://gitlab.com', readsHere: true, repositories: [{ id: SHOP_WEB, fullName: 'acme/web', cloneUrl: 'https://gitlab.com/acme/web.git' }], person: null, needs: null }]
+    choice = { identity: 'person', required: false }
+    clock += 60_000
+    expect(await git.openPull({ personId: EDDIE }, 'https://github.com/acme/shop.git', pull)).toBeNull()
+    expect(git.openedAs({ personId: EDDIE }, { url: nightly.url, head: 'fix/total' })).toEqual({ as: 'bot', why: 'not_linked' })
+    await session('nightly', { kind: 'nobody', start: 'event' })
+    expect(await git.openPull({ sessionId: 'nightly' }, 'https://gitlab.com/acme/web.git', pull)).toBeNull()
+    expect(git.openedAs({ sessionId: 'nightly' }, { url: 'https://gitlab.com/acme/web/-/merge_requests/3', head: 'fix/total' })).toEqual({ as: 'bot', why: 'event' })
+
+    // the bot with somebody beside it, and with nobody
+    choice = { identity: 'bot_with_person', required: false }
+    clock += 60_000
+    await session('s1', person(OLIVIA))
+    expect(git.openedAs({ sessionId: 's1' }, { url: nightly.url, head: 'x', isBots: true })).toEqual({ as: 'bot', beside: 'Olivia Müller' })
+    await session('s2', person(EDDIE))
+    expect(git.openedAs({ sessionId: 's2' }, { url: nightly.url, head: 'x', isBots: true })).toBeNull()
+
+    // our bot, or the switch off: no card says anything
+    isOn = false
+    expect(git.openedAs({ sessionId: 's1' }, { url: URL_7, head: 'fix/total' })).toBeNull()
   })
 
   test('two people in one turn: from the second one on it is nobody\'s', async () => {
@@ -303,7 +349,7 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
 
   test('our bot with the person beside it: one line in the message, a merge and an amend too', async () => {
     choice = { identity: 'bot_with_person', required: false }
-    expect(await session('s1', person(OLIVIA))).toEqual([{ as: 'bot', why: null, provider: 'github', host: 'github.com' }])
+    expect(await session('s1', person(OLIVIA))).toEqual([{ as: 'bot', why: null, beside: 'Olivia Müller', provider: 'github', host: 'github.com' }])
     const folder = checkout()
     const line = 'Co-authored-by: Olivia Müller <41+olivia-dev@users.noreply.github.com>'
     const first = await commit('s1', folder)

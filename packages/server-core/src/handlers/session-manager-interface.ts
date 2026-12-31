@@ -31,7 +31,7 @@ import type {
   SessionProjectState,
 } from '@nexgile/shared/protocol'
 import type { SessionBundle, DispatchMode } from '@nexgile/shared/sessions'
-import type { PersonGitHost } from '@nexgile/shared/git/person-git'
+import type { OpenedFor, PersonGitHost, PullRequestName } from '@nexgile/shared/git/person-git'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import type { EventSink } from '../transport'
 import type { WentOn } from '../sessions/session-manager/budget-end'
@@ -198,6 +198,8 @@ export interface ISessionManager {
   /** For whom this session works now, by user id (turn-persons.ts): one person, or nobody when it is unclear. What it
    *  has the app write to another session is sent for them (`SendMessageOptions.actsFor`). */
   personsOf?(sessionId: string): readonly string[]
+  /** Whose name a new pull request has at its Git server, for its card (PRQ-6). Undefined: nothing to say of it. */
+  pullRequestName?(by: OpenedFor, pull: { url: string; head: string; isBots?: boolean }): PullRequestName | undefined
   /** Where the access to Specs comes from, when there is one here (CWK-1). */
   readonly coworkSpecsHost?: CoworkSpecsHost | null
   setCoworkSpecsHost?(host: CoworkSpecsHost | null): void

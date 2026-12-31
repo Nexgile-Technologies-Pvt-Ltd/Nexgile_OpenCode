@@ -19,6 +19,7 @@ import { requestHostName, threadPrButtonKeys, threadPrButtons, threadPrLabelKeys
 import { THREAD_PR_BADGE_KEYS, isPrWatched, threadPrBadge, type ThreadPrBadge } from '@nexgile/shared/threads/pr-watch'
 import { FailedJobs } from './FailedJobs'
 import { prNewsText } from './pr-news-text'
+import { PrCardName } from './PrCardName'
 import { cleanError } from './thread-pr-action'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
@@ -154,6 +155,7 @@ export function PrCard({ entry, thread, workspaceId, projectSlug, onAction }: {
         {repoPr && <div className="text-label-sm text-secondary" data-testid="pr-card-status">{threadPrStatusKeys(repoPr).map(key => t(key)).join(' · ')}</div>}
         {repoPr && <FailedJobs pr={repoPr} read={job => window.electronAPI.threads.getPrJobLog(workspaceId, projectSlug, entry.threadId, { ...job, folder: entry.repo })} />}
         {entry.by === 'person' && <div className="text-label-sm text-tertiary">{t('threads.pr.openedByYou')}</div>}
+        <PrCardName name={entry.name} />
         {Review && repoPr && <Review url={entry.url} isOpen={canChange(repoPr)} />}
       </li>
     )
@@ -171,6 +173,7 @@ export function PrCard({ entry, thread, workspaceId, projectSlug, onAction }: {
       {pr && <div className="text-label-sm text-secondary" data-testid="pr-card-status">{threadPrStatusKeys(pr).map(key => t(key)).join(' · ')}</div>}
       {pr && <FailedJobs pr={pr} read={job => window.electronAPI.threads.getPrJobLog(workspaceId, projectSlug, entry.threadId, job)} />}
       {entry.by === 'person' && <div className="text-label-sm text-tertiary">{t('threads.pr.openedByYou')}</div>}
+      <PrCardName name={entry.name} />
       {!thread && <div className="text-label-sm text-tertiary">{t('threads.pr.gone')}</div>}
       {Review && pr && <Review url={entry.url} isOpen={canChange(pr)} />}
       {thread && pr && <PrCardSwitches workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} />}

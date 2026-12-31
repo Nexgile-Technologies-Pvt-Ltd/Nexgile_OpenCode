@@ -46,6 +46,7 @@ interface FakePr {
   isDraft: boolean
   mergeable: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN'
   reviewDecision: '' | 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED'
+  author?: { is_bot: boolean }
   statusCheckRollup: Array<{ status?: string; conclusion?: string; state?: string }>
 }
 
@@ -288,6 +289,33 @@ describe('a repository without a commit', () => {
 })
 
 describe('the PR card', () => {
+  it('says whose name the pull request has, also for one that Create PR opened (PRQ-6)', async () => {
+    const asked: unknown[] = []
+    ;(sessions.api as { pullRequestName?: ThreadRunnerSessions['pullRequestName'] }).pullRequestName = (by, pull) => {
+      asked.push([by, pull])
+      return 'personId' in by ? { as: 'person', name: 'Eddie Editor' } : pull.isBots ? { as: 'bot', why: 'schedule' } : undefined
+    }
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const names = () => readProjectChat(root, project.slug).flatMap(e => (e.kind === 'pr_card' ? [e.name] : []))
+    const urls = [1, 2, 3].map(number => `https://github.com/acme/shop/pull/${number}`)
+    for (const [index, title] of ['Nightly', 'By hand', 'Button'].entries()) {
+      const th = add(project.slug, title)
+      await runner.schedule('ws', project.id)
+      const started = get(project.slug, th.id)
+      commitAndPush(started)
+      if (title !== 'Button') github.open(started.branch!, title === 'Nightly' ? { author: { is_bot: true } } : {})
+      sessions.end(started.sessionId!, 'Done.')
+      await runner.settled()
+      if (title === 'Button') await runner.prAction('ws', project.id, th.id, 'create_pr', 'user-eddie')
+      expect(asked).toEqual([[title === 'Button' ? { personId: 'user-eddie' } : { sessionId: started.sessionId! }, { url: urls[index]!, head: started.branch!, ...(title === 'Nightly' ? { isBots: true } : {}) }]])
+      asked.length = 0
+      // read again, it is not asked again
+      await runner.refreshPr('ws', project.id, th.id)
+      expect(asked).toEqual([])
+    }
+    expect(names()).toEqual([{ as: 'bot', why: 'schedule' }, undefined, { as: 'person', name: 'Eddie Editor' }])
+  })
+
   it('appears when the thread opens a PR from its branch, and its buttons follow the PR\'s state', async () => {
     const project = createProject(root, { name: 'Shop', workingDirectory: repo })
     const th = add(project.slug, 'Fix login')

@@ -22,13 +22,13 @@ import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { RunnerPersonGit, RunnerPersonGitServer, RunnerPersonPull } from '@nexgile/platform-client/internal'
 import type { PullRequestBy } from '@nexgile/server-core/github-host-hooks'
-import { isAccountNeed, type AccountAsk, type ActingAt, type GitTurnPerson, type PersonGitHost, type PersonGitSession } from '@nexgile/shared/git/person-git'
+import { isAccountNeed, type AccountAsk, type ActingAt, type GitTurnPerson, type PersonGitHost, type PersonGitSession, type PullRequestName } from '@nexgile/shared/git/person-git'
 import { OTHER_COMMANDS, SESSION_GIT_FILES, sessionGitEnv, sessionGitName, shellOf } from '@nexgile/shared/sandbox'
 import type { GitHubHost } from '../github/host.ts'
 import { startCredentialSocket, type CredentialAnswer, type CredentialSocket, type CredentialSocketOptions } from '../github/credential-socket.ts'
 import { tokenForRepository, type GitHubTokenBroker } from '../github/token-broker.ts'
 import { logEvent } from '../log.ts'
-import { addressAsked, addressesOf, nameOf, remotesOf, repositoryAt, repositoryOfOurs, serverAt } from './addresses.ts'
+import { addressAsked, addressesOf, nameOf, remotesOf, repositoryAt, repositoryOfOurs, serverAt, webOf } from './addresses.ts'
 import { commandFile, globalFile, namesFiles, type ServerNames } from './config.ts'
 import { PersonGitRefusal, PLATFORM_AWAY, type PersonGitConnection } from './connection.ts'
 import { decide, refusalWords, shown, type Acting } from './decide.ts'
@@ -105,7 +105,15 @@ interface Turn {
   person: () => GitTurnPerson
   /** When the turn ended; null while it runs. */
   endedAt: number | null
+  /** What held at each Git server, as its commands had it last. */
+  at: ActingAt[]
 }
+
+/** How many pull requests it remembers whose name they have. */
+const OPENED_KEPT = 500
+
+/** Null: there is nothing to say, since the organisation did not ask for a person's name or our bot simply does it. */
+const nameOfPull = (at: Extract<ActingAt, { as: 'bot' }>): PullRequestName | null => (at.why || at.beside ? { as: 'bot', ...(at.why && { why: at.why }), ...(at.beside && { beside: at.beside }) } : null)
 
 export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
   const { connection, brokers, host } = options
@@ -115,6 +123,14 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
   const shells = new Map<string, GitTurnPerson>()
   const listeners = new Set<(ask: AccountAsk, state: 'needed' | 'there') => void>()
   const waiting = new Map<string, { ask: AccountAsk; until: number }>()
+  /** Whose name a pull request got: by its address, or by who opened it (`openedBy`) while our bot does that itself. */
+  const opened = new Map<string, PullRequestName>()
+  const openedBy = (id: string, head: string, web: string): string => `${id}\n${head}\n${web}`
+  const keepOpened = (key: string, name: PullRequestName): void => {
+    opened.delete(key)
+    opened.set(key, name)
+    if (opened.size > OPENED_KEPT) opened.delete(opened.keys().next().value!)
+  }
   let looking: ReturnType<typeof setInterval> | undefined
   /** What the organisation chose, as last heard. */
   let choice: Pick<RunnerPersonGit, 'identity' | 'required'> = { identity: 'bot', required: false }
@@ -183,7 +199,10 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     const place = await places.get(id)
     if (!place) return []
     const who = place.who()
-    return writeNames(place, await answerFor(who), who)
+    const at = writeNames(place, await answerFor(who), who)
+    const turn = turns.get(id)
+    if (turn && who !== 'idle') turn.at = at
+    return at
   }
 
   // ── what a command asks ────────────────────────────────────────────────────
@@ -297,8 +316,13 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
 
   async function open(id: string, who: Who, remote: string, pull: Omit<PullToOpen, 'repository'>): Promise<RunnerPersonPull | null> {
     const at = await actingAt(who, (servers) => repositoryAt(servers, remote, host)?.server ?? serverAt(servers, remote, host))
-    if (!at || at.acting.as === 'bot') return null
+    if (!at) return null
     const { acting, server } = at
+    if (acting.as === 'bot') {
+      const name = nameOfPull(shown(acting, server) as Extract<ActingAt, { as: 'bot' }>)
+      if (name) keepOpened(openedBy(id, pull.head, webOf(server, host)), name)
+      return null
+    }
     if (acting.as === 'nobody') {
       askFor(id, who, server, at.answer.accountsPage, acting.why)
       throw new Error(refusalWords(acting.why, server.provider))
@@ -308,9 +332,10 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     const head = branchOf(pull.head, repository.fullName.slice(0, repository.fullName.indexOf('/')))
     if (head === null) throw new Error('The branch of the pull request has to be in the repository itself, not in a fork of it.')
     try {
-      const opened = await connection.pull({ ...pull, userId: acting.personId, repositoryId: repository.id, head })
-      logEvent('git.person_pull', { result: 'ok', provider: server.provider, number: opened.number })
-      return opened
+      const done = await connection.pull({ ...pull, userId: acting.personId, repositoryId: repository.id, head })
+      keepOpened(done.url, { as: 'person', name: acting.person.name })
+      logEvent('git.person_pull', { result: 'ok', provider: server.provider, number: done.number })
+      return done
     } catch (error) {
       logEvent('git.person_pull', { result: 'refused', provider: server.provider }, 'warn')
       throw new Error(await wordsOf(id, who, server, error))
@@ -428,7 +453,7 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
   return {
     follow: () => follow({ kind: 'nobody' }).catch(() => undefined),
     async turnBegins(session: PersonGitSession) {
-      turns.set(session.id, { person: session.person, endedAt: null })
+      turns.set(session.id, { person: session.person, endedAt: null, at: [] })
       try {
         await follow(session.person())
         if (!isActive()) return []
@@ -474,6 +499,16 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
       if (!of || of.kind === 'several' || (of.kind === 'person' ? of.id === personId : personId === null)) return
       shells.set(sessionId, { kind: 'several' })
       void refresh(shellOf(sessionId)).catch(() => undefined)
+    },
+    openedAs(by, { url, head, isBots }) {
+      if (!isActive()) return null
+      const known = opened.get(url)
+      if (known) return known
+      const id = 'sessionId' in by ? by.sessionId : handsOf(by.personId)
+      for (const [key, name] of opened) if (key.startsWith(openedBy(id, head, '')) && url.startsWith(`${key.slice(openedBy(id, head, '').length)}/`)) return name
+      // `gh` opens our bot's at GitHub itself
+      const gitHubs = isBots ? turns.get(id)?.at.find((at) => at.provider === 'github') : undefined
+      return gitHubs?.as === 'bot' ? nameOfPull(gitHubs) : null
     },
     openPull: (by, remote, pull) => ('sessionId' in by ? open(by.sessionId, whoOf(by.sessionId), remote, pull) : open(handsOf(by.personId), { kind: 'person', id: by.personId }, remote, pull)),
     async handsOf(personId) {

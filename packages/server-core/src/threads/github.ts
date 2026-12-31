@@ -39,6 +39,7 @@ import {
   type PrInlineComment,
   type PrView,
 } from '@nexgile/shared/threads/pr-watch'
+import type { OpenedFor } from '@nexgile/shared/git/person-git'
 import type { ThreadMergeMethod, ThreadPr } from '@nexgile/shared/threads/types'
 import { parseRemoteUrl } from '../services/pr-watch/remote-url'
 import { startFailure } from '../utils/start-failure'
@@ -116,11 +117,12 @@ interface GhPr {
   state: string
   isDraft?: boolean
   mergeable?: string
+  author?: { is_bot?: boolean } | null
   reviewDecision?: string | null
   statusCheckRollup?: Array<{ name?: string; workflowName?: string; status?: string | null; conclusion?: string | null; state?: string | null; detailsUrl?: string | null; startedAt?: string | null }> | null
 }
 
-const PR_FIELDS = 'number,url,title,state,isDraft,mergeable,reviewDecision,statusCheckRollup'
+const PR_FIELDS = 'number,url,title,state,isDraft,mergeable,reviewDecision,statusCheckRollup,author'
 
 const FAILED = new Set(['FAILURE', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE', 'ERROR'])
 
@@ -154,6 +156,7 @@ export function threadPrOf(pr: GhPr, at: string): ThreadPr {
     mergeable: mergeable === 'CONFLICTING' ? 'conflicting' : mergeable === 'MERGEABLE' ? 'mergeable' : 'unknown',
     ...(checksOf(pr.statusCheckRollup) === 'failing' ? failingOf(pr) : {}),
     at,
+    ...(pr.author?.is_bot ? { isBots: true as const } : {}),
   }
 }
 
@@ -171,8 +174,8 @@ function failure(result: CommandResult, what: string): GitHubCliError {
 
 /** A PR as `gh` reaches it: its number, `owner/name` and address. */
 export type PrAddress = Pick<ThreadPr, 'number' | 'repo' | 'url'>
-/** For whom the app opens a pull request, for a host that can do it in their name (PRQ-6): who works in a session, or who pressed the button. */
-export type PullRequestBy = { sessionId: string } | { personId: string }
+/** For whom the app opens a pull request, for a host that can do it in their name (PRQ-6). */
+export type PullRequestBy = OpenedFor
 export interface PrToCreate {
   head: string
   base?: string
