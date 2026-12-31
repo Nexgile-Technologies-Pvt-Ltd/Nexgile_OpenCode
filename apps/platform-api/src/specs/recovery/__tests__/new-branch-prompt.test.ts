@@ -85,6 +85,14 @@ describe('a branch of a product without code', () => {
     expect(text(prompt(['app'], [], { pages: [{ name: 'users', title: 'Users', text: 'x', isSource: false }] }))).toContain('<untrusted_text name="Users">')
   })
 
+  test('WLK-5: what pages left out without a word is looked for on each of them, and is a flag where no document says it', () => {
+    const s = text(prompt(['app']))
+    expect(s).toMatch(/\*\*What pages leave out without a word\.\*\*.*it is a flag of the kind missing at the criterion where it belongs/)
+    for (const gap of ['A part of a picture that nothing explains', 'What stands in for something, and fails too', 'People outside the product whom an end concerns']) expect(s).toContain(`- **${gap}.**`)
+    // before the rules of a flag, which say how one is made
+    expect(s.indexOf('What pages leave out')).toBeLessThan(s.indexOf('kind missing', s.indexOf('People outside the product') + 200))
+  })
+
   test('what is left of each page, and which other pages it can link to', () => {
     const p = prompt(['app', 'inv'])
     const s = text({ ...p, features: [{ ...p.features[0]!, page: { missing: ['Limits', 'Errors'] } }, p.features[1]!] })

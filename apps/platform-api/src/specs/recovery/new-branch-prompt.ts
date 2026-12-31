@@ -148,6 +148,15 @@ const steps = (p: NewBranchPrompt): string[] => [
   NO_OTHER_PRODUCT,
 ]
 
+/** What a measured night left out without a word (WLK-5): it stood in no sentence of the documents, so no criterion missed it. */
+const SILENT_GAPS = [
+  '**What pages leave out without a word.** Look for these three on every page. Where no document and no answer says it, it is a flag of the kind missing at the criterion where it belongs, with two or three likely answers. Never pass over it, and never make up what it means:',
+  '',
+  '- **A part of a picture that nothing explains.** Go through a sketch or a photo of a screen part by part: each tab, field, button, message, number, colour and mark. A page that has the screen says what each of them is for; a number counts something, and somebody has to say what.',
+  '- **What stands in for something, and fails too.** A second person, a second address, another try: say what happens when that one is not there either, or was never named.',
+  '- **People outside the product whom an end concerns.** When a request is refused, stopped or late, somebody who does not work with the product may wait for the answer: who tells them, and how.',
+]
+
 const restsOn = (p: Pick<NewBranchPrompt, 'answers'>): string[] => [
   '## Where each criterion comes from',
   '',
@@ -163,6 +172,8 @@ const restsOn = (p: Pick<NewBranchPrompt, 'answers'>): string[] => [
   'When two documents want two things, the criterion says what the newer one wants, and the other side is a flag of the kind contradicts. `other` names a page by its `documentId`. The description and the answers have none: there the kind is unclear, and `says` names the place.',
   '',
   '**Nobody is asked twice.** What a person answered (the text `answers` below, and the questions about the tree) or decided under Open points is settled: the criterion says that, with it as its source, and a document that says something else is no flag any more.',
+  '',
+  ...SILENT_GAPS,
   '',
   ...flagRules({ comments: false }),
   '',
