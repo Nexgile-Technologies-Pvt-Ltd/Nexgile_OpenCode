@@ -94,7 +94,7 @@ export function ChooseDialog({ client, params, name, now, onClose, onChosen }: {
     >
       <div className="@container flex min-w-0 flex-col gap-4">
         <h3 id={`${id}-whose`} className="sr-only">{t('web.ownSignIns.page.title')}</h3>
-        <ChoiceCards
+        <ChoiceCards<PersonSourceMode>
           labelledBy={`${id}-whose`}
           name="whose-sign-in"
           value={mode}
