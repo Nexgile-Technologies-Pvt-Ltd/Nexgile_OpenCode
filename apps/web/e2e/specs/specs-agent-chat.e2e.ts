@@ -70,6 +70,7 @@ import { join } from 'node:path'
 import type { Locator, Page, Request } from '@playwright/test'
 import type { AgentChatMessage, Suggestion } from '@nexgile/platform-client'
 import { lastMessageRole, lastUserText, offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
+import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import type { ConsoleGuard } from '../support/guards.ts'
@@ -267,6 +268,12 @@ function readRules(body: unknown, project: string, ...skills: string[]) {
   return name ? { toolCalls: skills.map(skill => ({ name, arguments: { project, skill } })) } : { content: 'read_skill was not offered.' }
 }
 
+/**
+ * Without `specs.full_depth`. With it a card asks one question after the other (specs-one-question.e2e.ts), a page is made with its text at once
+ * (specs-take-over.e2e.ts), and a tool that shows a picture says which model could look at it (specs-agent-pictures.e2e.ts).
+ */
+const asBefore = (team: SpecsTeam) => setFlag('specs.full_depth', '--deny-org', team.orgSlug)
+
 test.describe('Ask the agent with runner containers', () => {
   test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
 
@@ -457,6 +464,7 @@ test.describe('Ask the agent with runner containers', () => {
     const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
     allowNetworkChanges(team, consoleGuard)
     await shareConnection(team, model)
+    await asBefore(team)
     const target: EditorSpec = await editorSpec(team, { [ANA]: 'editor' }, 'KI')
     await seedDocument(team, target.documents.requirements!, REQUIREMENTS)
     fileId = await uploadScreen(team, target.project.id)
@@ -633,6 +641,7 @@ test.describe('GRN-2: the Questions card with runner containers', () => {
     const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: BEN, orgRole: 'editor' }])
     allowNetworkChanges(team, consoleGuard)
     await shareConnection(team, model)
+    await asBefore(team)
     const target: EditorSpec = await editorSpec(team, { [ANA]: 'editor', [BEN]: 'editor' }, 'GQ')
     const askPage = `${specsPaths.project(team.orgSlug, target.project.key)}/ask`
     const ana = team.people[ANA]!.page
@@ -766,6 +775,7 @@ test.describe('GRN-2: the Questions card with runner containers', () => {
     const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
     allowNetworkChanges(team, consoleGuard)
     await shareConnection(team, model)
+    await asBefore(team)
     // a project admin: deleting a work item needs one
     const target: EditorSpec = await editorSpec(team, { [ANA]: 'admin' }, 'AW')
     const specs = [target.spec, await createSpec(team, target.project.id, { name: 'Billing', type: 'feature' }), await createSpec(team, target.project.id, { name: 'Exports', type: 'feature' })]
@@ -860,6 +870,7 @@ test.describe('GRN-2: the Questions card with runner containers', () => {
     const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
     allowNetworkChanges(team, consoleGuard)
     await shareConnection(team, model)
+    await asBefore(team)
     const target: EditorSpec = await editorSpec(team, { [ANA]: 'editor' }, 'GF')
     // the second click of the double click, the second tab and the taken name are answered 409, as they should be
     // (the guard matches the message or its address; the test's own checks say what each answered)
