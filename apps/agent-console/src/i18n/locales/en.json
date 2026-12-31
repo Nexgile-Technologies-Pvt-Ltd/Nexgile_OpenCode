@@ -16344,6 +16344,7 @@
   "runs.problem.kept_of_a_person": "It comes from the own access of a person, and others would read it there.",
   "runs.problem.key_reused": "The same key was used before with another input.",
   "runs.problem.model_unavailable": "The language model did not answer.",
+  "runs.problem.needs_proof": "This is about a person, and the visitor had not yet shown that it is them. The window asks them for it.",
   "runs.problem.no_access": "The area does not let it use this system.",
   "runs.problem.no_answer": "No answer came in time.",
   "runs.problem.no_connection": "The area does not have this connection.",

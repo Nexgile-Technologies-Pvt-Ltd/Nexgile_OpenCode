@@ -188,6 +188,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
         },
       }),
       ...(agent.chat?.sheets && { sheets: agent.chat.sheets }),
+      ...(agent.chat?.public && { isPublic: { proof: agent.chat.public.tools.some(({ proof }) => proof !== undefined), handsOver: agent.chat.public.hand_over !== undefined } }),
       ...sourcesOf(agent, input),
       ...(agent.team && {
         team: {

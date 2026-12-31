@@ -231,6 +231,7 @@ The Runtime cannot know what people changed after the copy was made. Look at eac
 | What is [asked outside](outside-answers.md#while-somebody-is-asked) | A link that somebody took back since is good again, and a domain that was forbidden since is allowed. Take it back and forbid it once more |
 | Roles given by hand | Somebody may have one again that was taken away. Roles from groups come right with the next sign-in |
 | People in a [chat program](channels.md) | Somebody whose link was undone since is linked again, and gets answers there with their rights. Undo it once more |
+| [Agents for people without an account](public-agents.md) | One that you closed since is open again, with the limits of the copy. Close it before you open the area. What a visitor has deleted since is there again |
 | Who may [ask your agents](asked-by-others.md) | An agent of another platform to which you closed an agent since can ask it again |
 | [Webhooks](programs.md) | One that was deleted since is there again, and is called as soon as the area is open. One that was made since is gone |
 | What administrators [set in the Console](area-settings.md) | Connections, limits, budgets, content checks and switches are those of the copy. A secret that you replaced since is the old one: enter the new one again |

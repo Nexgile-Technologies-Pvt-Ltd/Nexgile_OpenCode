@@ -82,7 +82,7 @@ export interface ApiRoutes {
           studio?: boolean
           help?: boolean
         }
-        features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
+        features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
         isCheck?: true
       }>
       version: string
@@ -616,7 +616,7 @@ export interface ApiRoutes {
         }> | null
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
-      features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
+      features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
     }
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
@@ -20926,11 +20926,11 @@ export interface ApiRoutes {
     answer: {
       timeZone: string
       parts: Array<{
-        name: "a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
+        name: "a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
         state: "on" | "off" | "waits"
         from: "file" | "page" | "start" | "nobody"
         fixed: "in_file" | "locked" | null
-        lacks: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
+        lacks: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
         needs: Array<{
           kind: "model" | "box" | "browser_box" | "computer_box" | "workbench_box" | "studio" | "mail" | "office"
           must: boolean
@@ -20954,7 +20954,7 @@ export interface ApiRoutes {
           reason: string
         } | null
       }>
-      began: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
+      began: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
       isForTests: boolean
       waiting: Array<{
         id: string
@@ -20978,7 +20978,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       parts: Array<{
-        part: "a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
+        part: "a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
         on: boolean
         replaces: number | null
       }>
@@ -21000,7 +21000,7 @@ export interface ApiRoutes {
       area: string
     }
     query: {
-      part?: "a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
+      part?: "a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
       before?: number
       limit?: number
     }
@@ -21028,7 +21028,7 @@ export interface ApiRoutes {
   'new_parts.stops': {
     params: {
       area: string
-      part: "a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
+      part: "a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
     }
     query: undefined
     body: undefined
@@ -33600,6 +33600,449 @@ export interface ApiRoutes {
       id: string
     }
   }
+  /** The agents that people without an account talk with or did once, how this day goes for each, and those that an administrator can open: a release says that they are made for it. */
+  'public_agents.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      agents: Array<{
+        id: string
+        package: string
+        agent: string
+        state: "open" | "closed"
+        name: string
+        byLink: boolean
+        byWindow: boolean
+        byA2a: boolean
+        sites: Array<string>
+        perVisitor: number
+        perNetwork: number
+        forAll: number | null
+        dayUsd: string
+        keepDays: number
+        version: number
+        reason: string
+        openedBy: string
+        openedAt: string
+        changedBy: string
+        changedAt: string
+        release: {
+          package: string
+          packageTitle: string
+          version: string
+          agent: string
+          title: string
+          name: string
+          languages: Array<string>
+          tools: Array<{
+            use: string
+            title: string
+            proof: "email" | "number" | null
+          }>
+          handOver: {
+            workflow: string
+            title: string
+          } | null
+          maxTurns: number
+          keepDays: number
+        } | null
+        troubles: Array<"gone" | "not_public" | "release_revoked" | "stopped" | "no_mail" | "no_harm_check" | "few_at_once" | "plain_http" | "proxy_unsaid">
+        atOnce: number | null
+        kept: number
+        today: {
+          talks: number
+          unanswered: number
+          usd: string
+          counts: Record<string, {
+            count: number
+            who: number
+          }>
+        }
+        refusedSites: Array<{
+          site: string
+          times: number
+        }>
+      }>
+      choices: Array<{
+        package: string
+        packageTitle: string
+        version: string
+        agent: string
+        title: string
+        name: string
+        languages: Array<string>
+        tools: Array<{
+          use: string
+          title: string
+          proof: "email" | "number" | null
+        }>
+        handOver: {
+          workflow: string
+          title: string
+        } | null
+        maxTurns: number
+        keepDays: number
+      }>
+      address: string
+      usual: {
+        perVisitor: number
+        perNetwork: number
+        dayUsd: string
+        keepDays: number
+      }
+    }
+  }
+  /** Lets people without an account talk with an agent whose release says that it is made for them. Who did it and why stands in the record of the area. */
+  'public_agents.open': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      package: string
+      agent: string
+      name: string
+      byLink: boolean
+      byWindow: boolean
+      byA2a: boolean
+      sites: Array<string>
+      perVisitor: number
+      perNetwork: number
+      forAll: number | null
+      dayUsd: string
+      keepDays: number
+      reason: string
+    }
+    answer: {
+      id: string
+    }
+  }
+  /** Says anew where an agent stands and how much it may do. With "open", one that was closed is open again. */
+  'public_agents.change': {
+    params: {
+      area: string
+      agent: string
+    }
+    query: undefined
+    body: {
+      name: string
+      byLink: boolean
+      byWindow: boolean
+      byA2a: boolean
+      sites: Array<string>
+      perVisitor: number
+      perNetwork: number
+      forAll: number | null
+      dayUsd: string
+      keepDays: number
+      open?: boolean
+      version: number
+      reason: string
+    }
+    answer: {
+      id: string
+    }
+  }
+  /** Closes an agent at once: nobody without an account begins a talk or gets an answer any more, and answers on their way end. Twice is once. */
+  'public_agents.close': {
+    params: {
+      area: string
+      agent: string
+    }
+    query: undefined
+    body: {
+      reason?: string
+    }
+    answer: {
+      id: string
+    }
+  }
+  /** Questions of visitors that had no answer, or none that helped, the newest first: which talk and which message, and why it counts as one. */
+  'public_agents.unanswered': {
+    params: {
+      area: string
+      agent: string
+    }
+    query: {
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      questions: Array<{
+        conversation: string
+        turn: number
+        why: "failed" | "nothing_found" | "asked_again" | "wants_person"
+        at: string
+      }>
+      next: string | null
+    }
+  }
+  /** What an opened agent says before the first word, and with which talk the visitor goes on. "used_up": nobody begins a talk before tomorrow. */
+  'visitors.look': {
+    params: {
+      place: string
+      name: string
+    }
+    query: {
+      door?: "page" | "window"
+      site?: string
+      language?: string
+    }
+    body: undefined
+    answer: {
+      face: {
+        state: "open" | "used_up" | "stopped"
+        name: string
+        greeting: string
+        data: string
+        questions: Array<string>
+        closed: string | null
+        otherWay: string | null
+        language: "en" | "de"
+        languages: Array<"en" | "de">
+        look: {
+          color: string | null
+          sign: string | null
+        }
+        privacy: string | null
+        canHandOver: boolean
+        keepDays: number
+        mostLetters: number
+      }
+      talk: string | null
+    }
+  }
+  /** Sends a message. Without "talk" a new one begins. The same "key" once more is the same message, so nothing is said twice. */
+  'visitors.say': {
+    params: {
+      place: string
+      name: string
+    }
+    query: {
+      door?: "page" | "window"
+      site?: string
+      language?: string
+    }
+    body: {
+      text: string
+      key: string
+      talk?: string | null
+      riddle?: {
+        text: string
+        answer: string
+      }
+    }
+    answer: {
+      kind: "taken"
+      talk: string
+      turn: number
+      isNew: boolean
+    } | {
+      kind: "riddle"
+      riddle: {
+        text: string
+        bits: number
+      }
+    }
+  }
+  /** What was said in a talk of this visitor, and what the window asks for: a code that was sent by email, or a number. */
+  'visitors.messages': {
+    params: {
+      place: string
+      name: string
+      talk: string
+    }
+    query: {
+      door?: "page" | "window"
+      site?: string
+      language?: string
+      before?: number
+    }
+    body: undefined
+    answer: {
+      messages: Array<{
+        turn: number
+        at: string
+        said: string
+        answer: string
+        state: "in_line" | "works" | "waits" | "held" | "answered" | "stopped" | "failed"
+        canTryAgain: boolean
+      }>
+      hasEarlier: boolean
+      proofs: Array<{
+        id: string
+        kind: "email" | "number"
+        label: string | null
+        nextAt: string | null
+      }>
+      events: number
+    }
+  }
+  /** Follows the answers of a talk while they are written, as text/event-stream. */
+  'visitors.follow': {
+    params: {
+      place: string
+      name: string
+      talk: string
+    }
+    query: {
+      door?: "page" | "window"
+      site?: string
+      language?: string
+      after?: number
+    }
+    body: undefined
+    answer: {
+      type: "turn.began"
+      number: number
+      turn: number
+    } | {
+      type: "text"
+      number: number
+      turn: number
+      from: number
+      text: string
+    } | {
+      type: "turn.ended"
+      number: number
+      turn: number
+      state: "answered" | "stopped"
+    } | {
+      type: "turn.failed"
+      number: number
+      turn: number
+      canTryAgain: boolean
+    } | {
+      type: "state"
+      turn: number
+      state: "in_line" | "works" | "waits" | "held" | "answered" | "stopped" | "failed"
+    } | {
+      type: "again"
+      number: number
+    }
+  }
+  /** Ends the answer that is being written. */
+  'visitors.stop': {
+    params: {
+      place: string
+      name: string
+      talk: string
+    }
+    query: {
+      door?: "page" | "window"
+      site?: string
+      language?: string
+    }
+    body: undefined
+    answer: null
+  }
+  /** Lets the last message be answered once more, when its answer has failed. */
+  'visitors.again': {
+    params: {
+      place: string
+      name: string
+      talk: string
+    }
+    query: {
+      door?: "page" | "window"
+      site?: string
+      language?: string
+    }
+    body: undefined
+    answer: {
+      turn: number
+    }
+  }
+  /** The code from the email, or the number that only this person knows. Whether there is such a person at all is told to nobody. */
+  'visitors.prove': {
+    params: {
+      place: string
+      name: string
+      talk: string
+      proof: string
+    }
+    query: {
+      door?: "page" | "window"
+      site?: string
+      language?: string
+    }
+    body: {
+      typed: string
+    }
+    answer: {
+      result: "proven" | "wrong" | "over" | "wait"
+      left: number | null
+    }
+  }
+  /** Sends another code. The one before opens nothing any more. */
+  'visitors.code_again': {
+    params: {
+      place: string
+      name: string
+      talk: string
+      proof: string
+    }
+    query: {
+      door?: "page" | "window"
+      site?: string
+      language?: string
+    }
+    body: undefined
+    answer: {
+      nextAt: string
+    }
+  }
+  /** Gives a message to a person of the company, with a way to answer. A case begins with it. */
+  'visitors.hand_over': {
+    params: {
+      place: string
+      name: string
+    }
+    query: {
+      door?: "page" | "window"
+      site?: string
+      language?: string
+    }
+    body: {
+      contact: string
+      message: string
+      key: string
+      talk?: string | null
+      riddle?: {
+        text: string
+        answer: string
+      }
+    }
+    answer: {
+      kind: "handed_over"
+    } | {
+      kind: "riddle"
+      riddle: {
+        text: string
+        bits: number
+      }
+    }
+  }
+  /** Deletes everything that this visitor has said and proven. What was given to a person of the company stays with them. */
+  'visitors.forget': {
+    params: {
+      place: string
+      name: string
+    }
+    query: {
+      door?: "page" | "window"
+      site?: string
+      language?: string
+    }
+    body: undefined
+    answer: {
+      kept: number
+    }
+  }
   /** The libraries for programs that start runs: which version goes with this Runtime, and the one line that installs it in each language. */
   'libraries.get': {
     params: {
@@ -34595,6 +35038,21 @@ webhooks.list ~/webhooks aou
 .test +~/webhooks/{webhook}/test ao
 webhook_calls.list ~/webhook-calls aou
 .send_again +~/webhook-calls/{call}/again ao
+public_agents.list ~/public-agents aou
+.open +~/public-agents a
+.change =~/public-agents/{agent} a
+.close +~/public-agents/{agent}/close a
+.unanswered ~/public-agents/{agent}/unanswered aou
+visitors.look /api/v1/public/{place}/{name} -
+.say +/api/v1/public/{place}/{name}/messages -
+.messages /api/v1/public/{place}/{name}/talks/{talk} -
+.follow /api/v1/public/{place}/{name}/talks/{talk}/events -
+.stop +/api/v1/public/{place}/{name}/talks/{talk}/stop -
+.again +/api/v1/public/{place}/{name}/talks/{talk}/again -
+.prove +/api/v1/public/{place}/{name}/talks/{talk}/proofs/{proof} -
+.code_again +/api/v1/public/{place}/{name}/talks/{talk}/proofs/{proof}/again -
+.hand_over +/api/v1/public/{place}/{name}/person -
+.forget !/api/v1/public/{place}/{name}/visitor -
 libraries.get ~/libraries
 grpc.look ~/grpc aou
 .file /api/v1/runtime.proto -

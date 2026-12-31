@@ -33,6 +33,8 @@ export interface BudgetsBase {
   studioRules?: Pick<StudioRules, 'budgets' | 'limits' | 'usedElsewhere' | 'onChange'>
   /** The share of this Runtime in a limit of a unit will not be enough, or it goes by other limits now, so Studio should hear of it. */
   onShort?(): void
+  /** What the visitors of the agents for people without an account may cost in a day (#2177). */
+  ofVisitors?(area: string): Budgets
   /** There may be something free now. */
   onMore(): void
 }
@@ -52,12 +54,12 @@ const limitsOfUnits = (rules: NonNullable<BudgetsBase['studioRules']>): Budgets 
     { for: 'unit', unit, packages, per, ...amountOf(what, amount), atEnd, asks: 'calls', shared: id, timeZone, ...(says !== undefined && { says }), ...(more && { more: { amount: String(more.amount / (what === 'money' ? 1_000_000 : 1)), until: more.until } }) } as UnitLimit,
   ]))
 
-export async function createBudgets({ settings, areaSettings, store, releases, others, engine, clock, log, studioRules, onShort, onMore }: BudgetsBase, everyMs = ROUND_EVERY_MS): Promise<{ budgets: BudgetDesk; part: Part }> {
+export async function createBudgets({ settings, areaSettings, store, releases, others, engine, clock, log, studioRules, onShort, ofVisitors, onMore }: BudgetsBase, everyMs = ROUND_EVERY_MS): Promise<{ budgets: BudgetDesk; part: Part }> {
   const hasOwn = (area: string): boolean => hasFeature(settings, area, 'budgets')
   // a unit in Studio can get a budget at any time, so such a Runtime counts in all its areas from the start
-  const isOn = (area: string): boolean => studioRules !== undefined || hasOwn(area)
+  const isOn = (area: string): boolean => studioRules !== undefined || hasOwn(area) || hasFeature(settings, area, 'public_agents')
   /** Those of Studio stand last: an administrator here gives no other budget their name. */
-  const budgetsOf = (area: string): Budgets => ({ ...(hasOwn(area) && areaSettings.of(area, 'budgets')), ...(studioRules && { ...budgetsOfUnits(studioRules, area), ...limitsOfUnits(studioRules) }) })
+  const budgetsOf = (area: string): Budgets => ({ ...(hasOwn(area) && areaSettings.of(area, 'budgets')), ...(studioRules && { ...budgetsOfUnits(studioRules, area), ...limitsOfUnits(studioRules) }), ...ofVisitors?.(area) })
   const { budgetOf } = agentRequests({ dollarsFor: dollarsFor(settings.models) })
   const models = new Map<string, ModelsOfArea>()
   const lookAtModels = async (area: string): Promise<void> => {

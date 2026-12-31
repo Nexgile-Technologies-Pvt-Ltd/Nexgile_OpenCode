@@ -82,6 +82,10 @@ describe('an agent for people without an account', () => {
     expect(over('{ workflow: service, contact: contact, message: message, talk: talk }', swap('workflows/service.yaml', 'talk: { type: string, title: What was said before, maxLength: 100000 }', 'talk: { type: integer }'))).toEqual(['PUBLIC_HAND_OVER chat.public.hand_over.talk'])
   })
 
+  test('the workflow that hears of them starts with a button', () => {
+    expect(found(swap('workflows/service.yaml', '{ id: by-hand, kind: manual }', '{ id: by-hand, kind: api }'))).toContain('PUBLIC_HAND_OVER chat.public.hand_over.workflow')
+  })
+
   test('visitors decide and start nothing in their own package, and in other packages the word means what it did', () => {
     expect(found(swap('workflows/service.yaml', '{ id: by-hand, kind: manual }', '{ id: by-hand, kind: manual, open_to: [role:visitor] }'))).toEqual(['VISITOR_DECIDES triggers.0.open_to.0'])
     expect(checkPackage(changed('refund', swap('workflows/refund.yaml', '    kind: manual\n', '    kind: manual\n    open_to: [role:visitor]\n'))).findings).toEqual([])

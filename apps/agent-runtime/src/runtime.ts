@@ -89,6 +89,7 @@ import type { Part } from './parts.ts'
 import type { ModelsBefore } from './models-before.ts'
 import type { PriceDates } from './price-dates.ts'
 import type { Programs } from './programs-part.ts'
+import type { PublicAgents } from './public-agents-part.ts'
 import type { MemoryServicePages, MemoryServicesInProgram } from './memory-services.ts'
 import type { OrganizationAbove } from './area-settings/memory-services.ts'
 import type { OutsidePlaces } from '@nexgile/agent-runtime/outside-places'
@@ -311,6 +312,8 @@ export interface Runtime {
   readonly asked: Asked
   /** For other programs: what happens in the runs, and the addresses that are called for it. */
   readonly programs: Programs
+  /** Agents that people talk with without an account. */
+  readonly publicAgents: PublicAgents
   /** Where people talk with agents in the chat program that they use anyway. */
   readonly channels: ChannelDesk
   /** Where an administrator sets them up. */

@@ -201,6 +201,8 @@ export interface AgentStepRequest extends AskedAsHelper {
     writes?: StepWrites
     /** What it may put beside a chat. */
     sheets?: readonly SheetKind[]
+    /** `PromptParts.isPublic` */
+    isPublic?: { proof: boolean; handsOver: boolean }
     /** Every sentence of its answer needs a source. Left out: nobody looks. */
     sources?: StepSources
     /** The agents that it may ask, and how many of them work side by side. */

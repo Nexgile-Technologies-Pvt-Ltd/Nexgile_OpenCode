@@ -73,6 +73,7 @@ import { outsideRoutes } from './outside.ts'
 import { pageRoutes } from './pages.ts'
 import { peopleRoutes } from './people.ts'
 import { programRoutes } from './programs.ts'
+import { publicAgentRoutes } from './public-agents.ts'
 import { caseSetRoutes } from './case-sets.ts'
 import { caseTestRoutes } from './case-tests.ts'
 import { qualityRoutes } from './quality.ts'
@@ -116,6 +117,7 @@ import { usePlannedRoutes } from './use-planned.ts'
 import { useReportRoutes } from './use-report.ts'
 import { workRoutes } from './work.ts'
 import { workerRoutes } from './worker.ts'
+import { visitorRoutes } from './visitors.ts'
 
 export const ROUTES: readonly Route[] = [
   ...healthRoutes,
@@ -224,6 +226,8 @@ export const ROUTES: readonly Route[] = [
   ...outsideRoutes,
   ...mailDesignRoutes,
   ...programRoutes,
+  ...publicAgentRoutes,
+  ...visitorRoutes,
   ...libraryRoutes,
   ...grpcRoutes(() => ROUTES),
   ...telemetryRoutes,

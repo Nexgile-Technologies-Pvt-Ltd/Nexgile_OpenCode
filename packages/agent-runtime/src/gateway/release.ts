@@ -7,6 +7,7 @@ import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { actionOf, appOf } from '@nexgile/agent-spec/apps'
 import type { CheckedExpression, CheckedTemplate, CheckedValue, RunPersonField } from '@nexgile/agent-spec/expr'
 import { checkPlace, type Place, placesOfAction } from '@nexgile/agent-spec/places'
+import { isForVisitors, type PublicAgent } from '@nexgile/agent-spec/public-agents'
 import {
   type Action, type AgentPackage, type ConnectionKind, type CountLimit, type DataSchema, type DocumentUse, durationMs, limitsOf, mayFindNothing, type NeededApproval, needsApproval, type ObjectData, promptReadsOf, type Read, type SumLimit,
   isAppCall, personFieldsOf, personIn, personNeededBy, type ToolKind, toolOf, useOf, walkSteps,
@@ -148,6 +149,12 @@ export class PreparedRelease {
       const prompts = promptReadsOf(agent).filter((ref) => !agent.tools.includes(ref))
       return { tools: new Set([...agent.tools, ...prompts]), prompts: new Set(prompts), mayAct: agent.mode === 'act', rules: this.rules(refs.filter(({ kind }) => kind === 'rule').map(({ id: rule }) => rule)) }
     })
+  }
+
+  /** What the package says of an agent for people without an account (#2177). Null: it is for others, or there is no such agent. */
+  forVisitors(id: string): PublicAgent | null {
+    const agent = own(this.pkg.agents, id)
+    return agent && isForVisitors(agent) ? agent.chat.public : null
   }
 
   /** What an agent may let this helper of its team do. Null: there is no such agent, or this is no helper of it. */

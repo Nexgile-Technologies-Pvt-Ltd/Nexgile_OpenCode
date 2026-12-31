@@ -272,6 +272,8 @@ export interface Settings {
   /** Where people open this Runtime: `https://tools.example.com/agents`, without a slash at the end. */
   address: { origin: string; path: string; secure: boolean }
   listen: { host: string; port: number }
+  /** So many proxies stand in front of it, each of which writes down who has come to it (`X-Forwarded-For`). Null: nobody has said it. */
+  proxies: number | null
   /** The header in which the proxy in front of this Runtime hands on the certificate that a sender of events has shown to it. Null: nobody can sign with one. */
   clientCertificateHeader: string | null
   database: { url: string; ownerUrl: string | null; connections: number }
@@ -737,6 +739,7 @@ function schemas({ folder, env }: SettingsSource) {
     }),
     // the image names another one: in a container, nobody outside reaches this one
     listen: listenAt(DEFAULT_PORT, env.NEXGILE_AGENTS_LISTEN),
+    proxies: z.int().min(0).max(10).nullish().transform((v) => v ?? null),
     clientCertificateHeader: z.string().toLowerCase().regex(/^[a-z0-9][a-z0-9-]{1,99}$/, 'is not the name of a header, such as "client-cert"').nullish().transform((v) => v ?? null),
     // from the variable when the file names none: the task that migrates then has the same settings as the program, which does not get the login
     database: z.strictObject({ url: databaseUrl, ownerUrl: env[OWNER_URL] ? databaseUrl.prefault({ env: OWNER_URL }) : databaseUrl.optional(), connections: z.int().min(2).max(200).default(10) }).transform((v) => ({ ...v, ownerUrl: v.ownerUrl ?? null })),

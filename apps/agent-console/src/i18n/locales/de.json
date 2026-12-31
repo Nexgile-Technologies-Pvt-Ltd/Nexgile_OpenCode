@@ -16344,6 +16344,7 @@
   "runs.problem.kept_of_a_person": "Es stammt aus dem eigenen Zugang einer Person, und andere würden es dort lesen.",
   "runs.problem.key_reused": "Derselbe Schlüssel wurde schon mit einer anderen Eingabe verwendet.",
   "runs.problem.model_unavailable": "Das Sprachmodell hat nicht geantwortet.",
+  "runs.problem.needs_proof": "Es geht um eine Person, und wer schreibt, hatte noch nicht gezeigt, dass er oder sie es ist. Das Fenster fragt danach.",
   "runs.problem.no_access": "Der Bereich erlaubt ihm dieses System nicht.",
   "runs.problem.no_answer": "Es kam nicht rechtzeitig eine Antwort.",
   "runs.problem.no_connection": "Der Bereich hat diese Verbindung nicht.",

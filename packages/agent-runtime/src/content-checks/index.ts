@@ -17,7 +17,7 @@ export { DEFAULT_HARM_POLICY, HARM_ANSWERS, harmLevels, isInOrder, looksForHarm,
 export { hidesInNames, type HidesInName } from './names.ts'
 export { holdsNotKept, type HoldsNotKept } from './not-kept.ts'
 export { joinEqual, joinPolicies, looserPlaces, type LooserPlace, withAtLeast, writeContentPolicy } from './join.ts'
-export { policyOfPackage, withPackage } from './of-package.ts'
+export { policyOfPackage, rulesOfRelease, withPackage } from './of-package.ts'
 export { createSealer, type Sealer } from './seal.ts'
 export { SIGN, signsIn, type SignPlace } from './signs.ts'
 export { MOVE_OF_RECORDINGS } from './days/kept.ts'

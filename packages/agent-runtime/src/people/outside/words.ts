@@ -73,7 +73,7 @@ type Block = { text: string; is?: 'small' | 'code' } | { button: string; before:
 type Facts = ReadonlyArray<{ label: string; value: string }>
 
 /** The same content twice: as plain text, and with a button for whoever reads HTML. Nothing in it is loaded from anywhere. */
-function written(language: MailLanguage, subject: string, blocks: readonly Block[]): Written {
+export function written(language: MailLanguage, subject: string, blocks: readonly Block[]): Written {
   const text = blocks.map((block) => {
     if ('facts' in block) return block.facts.map(({ label, value }) => `${label}: ${value}`).join('\n')
     return 'button' in block ? [`${block.before}\n${block.link}`, ...(block.no ? [`${block.no.words}:\n${block.no.link}`] : [])].join('\n\n') : block.text

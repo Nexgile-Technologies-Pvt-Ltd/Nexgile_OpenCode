@@ -52,6 +52,7 @@ export const PART_FROM_START: Readonly<Record<AreaPartName, StartStep | Before<P
   a2a: { first: 'decide', what: { en: 'With which agents outside the agents here may work', de: 'Mit welchen Agenten außerhalb die Agenten hier arbeiten dürfen' } },
   alerts: { first: 'decide', what: { en: 'Who is told, and at which addresses', de: 'Wer es erfährt und an welchen Adressen' } },
   flows: { first: 'decide', what: { en: 'Whether agents may ask people outside by email, and at which domains', de: 'Ob Agenten Personen außerhalb per E-Mail fragen dürfen und bei welchen Domains' } },
+  public_agents: { first: 'decide', what: { en: 'Which agents people without an account may talk with, and on which websites', de: 'Mit welchen Agenten Menschen ohne Konto reden dürfen und auf welchen Websites' } },
   programs: { first: 'decide', what: { en: 'Which addresses are told about runs', de: 'Welche Adressen von Läufen erfahren' } },
   event_addresses: { first: 'decide', what: { en: 'Which systems may start an agent from outside', de: 'Welche Systeme einen Agenten von außen starten dürfen' } },
   outside_index: { first: 'set_up', what: { en: 'An index outside for the documents', de: 'Ein Index außerhalb für die Dokumente' } },

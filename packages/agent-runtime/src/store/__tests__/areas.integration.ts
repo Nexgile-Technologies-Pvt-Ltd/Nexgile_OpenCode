@@ -20,7 +20,7 @@ const FOLDER = join(import.meta.dir, '..')
 /** What was found on a page beside its words. */
 const FOUND_ON_PAGE = { pieces: 2, unsurePieces: 1, words: 9, unsure: 3, certainty: 80 }
 /** What is no query: opening the store, the object store, errors and constants. */
-const NO_QUERY = ['CAME_BY', 'CONFIRMED', 'statesOf', 'FIND_PLACES', 'FIND_STATES', 'PROVEN_HOW', 'IN_THEIR_NAME', 'MAY_OF', 'OVER_A2A', 'PROGRAM_MAY', 'KIND_JOB_STATES', 'KIND_PAUSES','CHANGE_RESULTS', 'changesWhere', 'isDone', 'MEMORY_CALLERS', 'MEMORY_COUNTED', 'MEMORY_DID', 'MEMORY_FINDINGS', 'OUT_OF_PAGE', 'OWNERS_POLICIES', 'USUAL_CHOOSING', 'ofKind', 'CASE_SET_STATES', 'MOST_IN_SET', 'SET_LEFT_OUT', 'SET_RUN_SAYS', 'SET_RUN_STATES', 'LEFT_OUT', 'ROUND_STATES', 'MOST_ROUND_WORKS', 'readAsSet', 'NO_ORIGIN', 'originColumns', 'ownerField', 'ownerOfField', 'REPOSITORY_STATES', 'CHECKS_NOW', 'READING', 'TIMES_OF_USE', 'TOLD_USE_OF', 'USE_BY', 'countsByMonth', 'RUNTIME_FULL', 'isFull', 'storeError', 'unlessLeftOut', 'withSameLetters', 'buildSearchIndexes', 'countTables', 'isOneByOne', 'isWebPage', 'stateOfComputer', 'stateOfWorkbench', 'WRONG_ANSWERS', 'pageOf', 'tookTooLong', 'ANY_MODEL', 'RUN_HAS', 'toColumns', 'RUN_SUMS', 'RUN_FILE_STATES', 'MOST_RUN_FILES', 'rowsInOrder', 'ROWS_BY', 'ROW_NUMBERS', 'MORE_NUMBERS', 'RUN_CARDS', 'USUAL_CARDS', 'MOST_CARDS', 'EVENT_OUTCOMES', 'FROM_SYSTEM', 'isSeenBy', 'newHolder', 'BANK_KINDS', 'PERSONAL_KINDS', 'toTrigger', 'triggerColumns', 'ASKING', 'ROLE_ENDS', 'changedAt', 'RUN_GROUPS', 'STEPS_OF_TIMES', 'numbersFrom', 'LAST_WAY', 'CARD_COMES_MS', 'cardKey', 'hashOfClient', 'MOST_DELETED', 'cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'USAGE_BY', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'timeOfPart', 'RUNS_AND_ANSWERS', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat', 'sourceColumns', 'toSource', 'LOOK_EVERY_MS']
+const NO_QUERY = ['VISITORS', 'visitorsPerson', 'publicIdOf', 'PUBLIC_DOORS', 'PUBLIC_COUNTS', 'PUBLIC_QUESTION_SAID', 'UNANSWERED_WHY', 'CAME_BY', 'CONFIRMED', 'statesOf', 'FIND_PLACES', 'FIND_STATES', 'PROVEN_HOW', 'IN_THEIR_NAME', 'MAY_OF', 'OVER_A2A', 'PROGRAM_MAY', 'KIND_JOB_STATES', 'KIND_PAUSES','CHANGE_RESULTS', 'changesWhere', 'isDone', 'MEMORY_CALLERS', 'MEMORY_COUNTED', 'MEMORY_DID', 'MEMORY_FINDINGS', 'OUT_OF_PAGE', 'OWNERS_POLICIES', 'USUAL_CHOOSING', 'ofKind', 'CASE_SET_STATES', 'MOST_IN_SET', 'SET_LEFT_OUT', 'SET_RUN_SAYS', 'SET_RUN_STATES', 'LEFT_OUT', 'ROUND_STATES', 'MOST_ROUND_WORKS', 'readAsSet', 'NO_ORIGIN', 'originColumns', 'ownerField', 'ownerOfField', 'REPOSITORY_STATES', 'CHECKS_NOW', 'READING', 'TIMES_OF_USE', 'TOLD_USE_OF', 'USE_BY', 'countsByMonth', 'RUNTIME_FULL', 'isFull', 'storeError', 'unlessLeftOut', 'withSameLetters', 'buildSearchIndexes', 'countTables', 'isOneByOne', 'isWebPage', 'stateOfComputer', 'stateOfWorkbench', 'WRONG_ANSWERS', 'pageOf', 'tookTooLong', 'ANY_MODEL', 'RUN_HAS', 'toColumns', 'RUN_SUMS', 'RUN_FILE_STATES', 'MOST_RUN_FILES', 'rowsInOrder', 'ROWS_BY', 'ROW_NUMBERS', 'MORE_NUMBERS', 'RUN_CARDS', 'USUAL_CARDS', 'MOST_CARDS', 'EVENT_OUTCOMES', 'FROM_SYSTEM', 'isSeenBy', 'newHolder', 'BANK_KINDS', 'PERSONAL_KINDS', 'toTrigger', 'triggerColumns', 'ASKING', 'ROLE_ENDS', 'changedAt', 'RUN_GROUPS', 'STEPS_OF_TIMES', 'numbersFrom', 'LAST_WAY', 'CARD_COMES_MS', 'cardKey', 'hashOfClient', 'MOST_DELETED', 'cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'USAGE_BY', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'timeOfPart', 'RUNS_AND_ANSWERS', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat', 'sourceColumns', 'toSource', 'LOOK_EVERY_MS']
 
 /** The functions of `admin.ts`, which see all areas, and why each has to. */
 /** A session that sales has open in a place outside of its network. */
@@ -389,6 +389,12 @@ const TALK = { id: 'talk-of-sales', personId: PERSON, package: 'refunds', agent:
 const TURN = { conversationId: 'talk-of-sales', body: 'digest', said: new Uint8Array([1]), at, isNewer: false }
 const SHEET: Omit<store.NewSheetVersion, 'runId'> = { conversationId: TALK.id, number: null, kind: 'chart', by: 'agent', basedOn: null, isForAll: false, turn: 1, requestKey: 'show', head: new Uint8Array([5]), body: new Uint8Array([6]), digest: 'd', size: 1, rests: ['seen'], at, mostSheets: 50, mostVersions: 200 }
 const SUMMARY: Omit<store.NewSummary, 'runId'> = { conversationId: TALK.id, isForAll: false, basedOn: null, upTo: 1, waiting: [], messages: 1, by: 'agent', isCorrected: false, body: new Uint8Array([3]), rests: [], at, oldestAt: at }
+/** An agent of sales for people without an account (#2177), one of its visitors with the conversation above, and what they have proven. */
+const TERMS: store.PublicTerms = { name: 'help', byLink: true, byWindow: false, byA2a: false, sites: [], perVisitor: 30, perNetwork: 200, forAll: null, dayUsd: '10', keepDays: 30 }
+const OPENED = { ...TERMS, id: 'opened', package: 'refunds', agent: 'refund-agent', title: 'Refunds', reason: 'r', by: 'p', at }
+const VISITOR = { id: 'visitor', publicId: OPENED.id, secret: 'digest of a secret', door: 'page' as const, site: null, language: 'en', riddle: null, at }
+const SHOWN = { id: 'proof-of-visitor', visitorId: VISITOR.id, conversation: TALK.id, tool: 'get-order', kind: 'email' as const, value: 'digest of an address', address: 'sealed', at }
+const COUNTED = { publicId: OPENED.id, day: '2026-12-04', what: 'messages' as const }
 const heldOf = ({ runId }: Pick<Ids, 'runId'>): store.HeldTurn => ({ conversationId: TALK.id, number: 1, runId, last: 1, isNotWanted: false, isAnswered: false, isOver: false, writer: null, shown: null })
 /** new-parts.ts: whatever a part has */
 const ALL_WORK = ['conversations', 'talks', 'sources', 'bases', 'basesWithFacts', 'basesOutside', 'graphsOutside', 'computers', 'askedOutside', 'tasksOfOthers', 'webhooks', 'workbenches'] as const satisfies readonly store.WorkOfParts[]
@@ -506,6 +512,38 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listCaseWithBefore: { call: (tx, ids) => store.listCaseWithBefore(tx, ids.caseId), answer: [] },
   listCaseKeys: { call: (tx, ids) => store.listCaseKeys(tx, [ids.caseId]).then((keys) => keys.size), answer: 0 },
   // conversation-sheets.ts
+  // public-agents.ts
+  listPublicAgents: { call: (tx) => store.listPublicAgents(tx), answer: [] },
+  getPublicAgent: { call: (tx) => store.getPublicAgent(tx, { id: OPENED.id }), answer: null },
+  // both areas can have one of this name
+  addPublicAgent: { call: (tx) => store.addPublicAgent(tx, { ...OPENED, id: 'mine' }), answer: 'added' },
+  changePublicAgent: { call: (tx) => store.changePublicAgent(tx, { id: OPENED.id, version: 1 }, { ...TERMS, name: 'other', state: 'closed', opens: false, title: 'Other', reason: 'r', by: 'p', at }), answer: null },
+  isPublicOpen: { call: (tx) => store.isPublicOpen(tx, OPENED.id), answer: false },
+  addPublicVisitor: { call: (tx) => store.addPublicVisitor(tx, { ...VISITOR, id: 'mine' }), answer: 'refused' },
+  findPublicVisitor: { call: (tx) => store.findPublicVisitor(tx, OPENED.id, VISITOR.secret), answer: null },
+  getPublicVisitor: { call: (tx) => store.getPublicVisitor(tx, VISITOR.id), answer: null },
+  seePublicVisitor: { call: (tx) => store.seePublicVisitor(tx, VISITOR.id, { language: 'de', key: 'k', at }), answer: undefined },
+  deletePublicVisitor: { call: (tx) => store.deletePublicVisitor(tx, VISITOR.id), answer: false },
+  addPublicTalk: { call: (tx) => store.addPublicTalk(tx, { conversation: TALK.id, publicId: OPENED.id, visitorId: VISITOR.id, at }), answer: 'refused' },
+  listPublicTalks: { call: (tx) => store.listPublicTalks(tx, VISITOR.id), answer: [] },
+  isPublicTalkOf: { call: (tx) => store.isPublicTalkOf(tx, VISITOR.id, TALK.id), answer: false },
+  visitorOfRun: { call: (tx, ids) => store.visitorOfRun(tx, ids.runId), answer: null },
+  notePublicQuestion: { call: (tx) => store.notePublicQuestion(tx, { conversation: TALK.id, turn: 1, said: 'wants_person', at }), answer: undefined },
+  listUnanswered: { call: (tx) => store.listUnanswered(tx, OPENED.id), answer: [] },
+  addPublicProof: { call: (tx) => store.addPublicProof(tx, { ...SHOWN, id: 'mine' }), answer: 'refused' },
+  getPublicProof: { call: (tx) => store.getPublicProof(tx, VISITOR.id, SHOWN.id), answer: null },
+  listOpenProofs: { call: (tx) => store.listOpenProofs(tx, VISITOR.id, TALK.id), answer: [] },
+  hasProven: { call: (tx) => store.hasProven(tx, VISITOR.id, { kind: 'number', tool: null, values: ['digest of a number'], since: new Date(0) }), answer: false },
+  changePublicProof: { call: (tx) => store.changePublicProof(tx, SHOWN.id, { code: 'c', sentAt: at, address: null, tries: 5, state: 'closed', provenAt: null }), answer: undefined },
+  countPublic: { call: (tx) => store.countPublic(tx, { ...COUNTED, who: 'visitor v' }), answer: 'refused' },
+  countPublicFor: { call: (tx) => store.countPublicFor(tx, COUNTED, 'visitor v'), answer: 'refused' },
+  countPublicName: { call: (tx) => store.countPublicName(tx, { ...COUNTED, what: 'site' }, 'https://other.example', 5), answer: 'refused' },
+  listPublicNames: { call: (tx) => store.listPublicNames(tx, { ...COUNTED, what: 'site' }), answer: [] },
+  readPublicUsd: { call: (tx) => store.readPublicUsd(tx, store.visitorsPerson(OPENED.id), COUNTED.day), answer: '0' },
+  listPublicAtWork: { call: (tx) => store.listPublicAtWork(tx, OPENED.id), answer: [] },
+  readPublicCount: { call: (tx) => store.readPublicCount(tx, COUNTED), answer: 0 },
+  readPublicDay: { call: (tx) => store.readPublicDay(tx, { day: COUNTED.day, from: new Date(0), to: new Date('2030-01-01') }).then((all) => all.filter(({ publicId }) => publicId === OPENED.id)), answer: [] },
+  deleteOldPublic: { call: (tx) => store.deleteOldPublic(tx, { before: new Date('2030-01-01'), day: '2030-01-01', proofs: new Date('2030-01-01') }), answer: 0 },
   addSheetVersion: { call: (tx, ids) => store.addSheetVersion(tx, { ...SHEET, runId: ids.runId }), answer: { kind: 'gone' } },
   getSheet: { call: (tx) => store.getSheet(tx, TALK.id, 1), answer: null },
   listSheets: { call: (tx) => store.listSheets(tx, TALK.id), answer: [] },
@@ -3032,6 +3070,15 @@ beforeAll(async () => {
     await store.addTurn(tx, { ...TURN, number: 1, runId, key: 'first', channel: 'slack' })
     await store.addSummary(tx, { ...SUMMARY, runId })
     await store.addSheetVersion(tx, { ...SHEET, runId })
+    await store.addPublicAgent(tx, OPENED)
+    await store.addPublicVisitor(tx, VISITOR)
+    await store.addPublicTalk(tx, { conversation: TALK.id, publicId: OPENED.id, visitorId: VISITOR.id, at })
+    await store.notePublicQuestion(tx, { conversation: TALK.id, turn: 1, said: 'nothing_found', at })
+    await store.addPublicProof(tx, { ...SHOWN, id: 'proof-of-number', kind: 'number', value: 'digest of a number', address: null })
+    await store.changePublicProof(tx, 'proof-of-number', { code: null, sentAt: null, address: null, tries: 0, state: 'proven', provenAt: at })
+    await store.addPublicProof(tx, SHOWN)
+    await store.countPublicFor(tx, COUNTED, 'visitor v')
+    await store.countPublicName(tx, { ...COUNTED, what: 'site' }, 'https://other.example', 5)
     // the second message waits for the answer to the first one
     await store.addStart(tx, { runId: waits, triggerId: null, forPerson: null, accessKey: null, content: null, at, waits: true })
     await store.addTurn(tx, { ...TURN, number: 2, runId: waits, key: 'later' })
