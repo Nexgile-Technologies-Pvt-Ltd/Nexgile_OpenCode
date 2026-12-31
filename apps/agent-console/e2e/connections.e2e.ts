@@ -491,16 +491,16 @@ for (const language of ['en', 'de'] as const) for (let from = 0; from < OF_MICRO
   })
 }
 
-test('Slack, Discord, Telegram and Calendly: what each one can do, that it is for good, and to whom it may write, in both languages', async ({ page, context, bench }) => {
+test('Slack, Discord, Telegram and Calendly: what each one can do, whether it is for good, and to whom it may write, in both languages', async ({ page, context, bench }) => {
   await asAdministrator(bench, context, 'chandlery')
-  for (const [app, action, about] of [
-    ['slack', 'Send a message to a channel', '"@channel" in the text stays plain text'],
-    ['discord', 'Send a message to a channel', '2,000'],
-    ['telegram', 'Send a message to a chat', 'only to people who wrote to it before'],
-    ['calendly', 'Cancel a date', 'the guest has to book again'],
+  for (const [app, action, about, back] of [
+    ['slack', 'Send a message to a channel', '"@channel" in the text stays plain text', 'For good'],
+    ['discord', 'Send a message to a channel', 'A long text becomes several messages', 'Can be put back'],
+    ['telegram', 'Send a message to a chat', 'only to people who wrote to it before', 'Can be put back'],
+    ['calendly', 'Cancel a date', 'the guest has to book again', 'For good'],
   ] as const) {
     await open(page, bench, 'chandlery', `/ready/${app}`)
-    await expect(row(page, action)).toContainText('For good')
+    await expect(row(page, action)).toContainText(back)
     await row(page, action).getByRole('link', { name: action }).click()
     await expect(main(page)).toContainText(about)
     if (app !== 'calendly') await expect(main(page)).toContainText('Nothing goes out before an administrator has listed')
