@@ -266,6 +266,9 @@ describe('who may', () => {
     expect(runner.calls).toHaveLength(0)
     // The owner of the workspace has chats of their own to bring, and not this one
     expect((await everything(P.owner, id)).slice(2)).toEqual([404, 404, 404, 404])
+    const theirs = await out(P.owner, own.id, id)
+    expect([theirs.status, reasonOf(theirs)]).toEqual([409, 'other_move'])
+    expect(runner.calls.filter(call => JSON.stringify(call).includes(id))).toHaveLength(0)
     // Not at another workspace either, and not by the routes of the other way
     expect((await get(P.editor, other.id, id)).status).toBe(404)
     expect((await app.call(P.editor, 'POST', path(own.id, `/${id}/finish`))).status).toBe(404)
