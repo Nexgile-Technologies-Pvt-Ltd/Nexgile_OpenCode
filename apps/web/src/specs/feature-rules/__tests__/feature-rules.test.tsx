@@ -358,7 +358,7 @@ describe('RUL-2: how far a rule can be relied on', () => {
     const earlier = textOf(one(certainty({ state: 'without_evidence', confirmation: by({ current: false }), evidence: { pieces: 2, unchecked: 0, changed: 0, earlierWording: 2 } })))
     // QAL-2: somebody looked, for other words: "no evidence" alone would hide that
     for (const part of ['Its words changed after its lines of code were read', 'Confirmed in an earlier wording', 'A cart is kept for 5 days.', 'By Ada Editor', '2 places in the code were named for an earlier wording']) expect(earlier).toContain(part)
-    expect(textOf(one(certainty({ state: 'without_evidence', confirmation: null, evidence: NONE })))).toContain('No code is named for it')
+    expect(textOf(one(certainty({ state: 'without_evidence', confirmation: null, evidence: NONE })))).toContain('No code named for it')
     const words = certainty({ state: 'without_evidence', evidence: { ...NONE, pieces: 1, earlierWording: 1, readText: 'A cart is kept for 5 days.' } })
     expect(textOf(one(words))).toContain('When its code was read, the rule said “A cart is kept for 5 days.”. Nobody has read the code for the words it has now.')
     expect(textOf(one({ ...words, state: 'confirmed', confirmation: by() }))).not.toContain('A cart is kept for 5 days.')
@@ -666,7 +666,7 @@ describe('RUL-4: what was decided about a rule that looks wrong', () => {
       const value = rules()
       value.items = [{ ...value.items[0]!, certainty: certainty(), ...o }]
       value.certainty = { read: 1, concluded: 0, observed: 0, confirmed: 0, withoutEvidence: 0 }
-      return [ruleMarksOf(value, t)[0]!.text, textOf(render(createElement(RulesList, { state: { status: 'ready', value }, filter: 'all', selectedRule: null, locale: 'en', hrefOf: () => null, onFilter: noop, onShow: noop, onRetry: noop }))).includes('Read in the code earlier')]
+      return [ruleMarksOf(value, t)[0]!.text, textOf(render(createElement(RulesList, { state: { status: 'ready', value }, filter: 'all', selectedRule: null, locale: 'en', hrefOf: () => null, onFilter: noop, onShow: noop, onRetry: noop }))).includes('Read earlier in the code')]
     }
     expect(words({})).toEqual(['read', false])
     expect(words({ codeToday: [] })).toEqual(['read', false])
@@ -676,6 +676,24 @@ describe('RUL-4: what was decided about a rule that looks wrong', () => {
     expect(words({ codeToday: [{ ...today, why: 'code_is_wrong', does: null, right: 'more than 60 days late' }] })).toEqual(['read', false])
     // what a person confirmed, and what was only concluded, keeps its word
     expect(words({ certainty: certainty({ state: 'concluded', reason: 'By the name' }), codeToday: [today] })).toEqual(['concluded', false])
+  })
+
+  test('what a mark in the text is called has the words that stand on it, for whoever presses it by voice', () => {
+    const states: Partial<FeatureRuleView>[] = [
+      ...RULE_CERTAINTIES.map((state) => ({ certainty: certainty({ state, reason: state === 'concluded' ? 'By the name' : null, evidence: NONE }) })),
+      { certainty: certainty({ state: 'concluded', reason: 'Der Agent hat keine Quelle dafür genannt.', evidence: NONE }) },
+      { certainty: certainty({ state: 'concluded', evidence: { ...NONE, told: 1 } }) },
+      { certainty: certainty({ state: 'without_evidence', evidence: { ...NONE, earlierWording: 2 } }) },
+      { certainty: certainty(), codeWrong: { difference: 3, item: 'NEX-12', byName: null, at: '2026-12-21T09:00:00.000Z' } },
+      { decision: fix('bug') },
+    ]
+    for (const one of states) {
+      const value = rules()
+      value.items = value.items.map((item, i) => (i === 0 ? { ...item, ...one } : item))
+      const marks = ruleMarksOf(value, t)
+      expect(marks.length).toBeGreaterThan(0)
+      for (const { text, label } of marks) expect([label.toLowerCase(), label.toLowerCase().includes(text.toLowerCase())]).toEqual([label.toLowerCase(), true])
+    }
   })
 
   test('QAL-2: a rule whose code a check found wrong names the work item that changes it, and the question; a bug of an open point says it already', () => {

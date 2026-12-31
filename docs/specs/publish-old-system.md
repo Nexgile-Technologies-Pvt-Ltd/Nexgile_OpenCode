@@ -53,7 +53,7 @@ the words of the rule, and at the beginning how many rules have it. It says what
 
 It stands a second time at each difference from the handbook that such a rule has: the words that were compared there are those of the comparison. What was decided there
 speaks of the handbook ("The rule holds, and the handbook is out of date"), because the code can be wrong about another thing of the same rule. The state
-of such a rule is "Read in the code earlier".
+of such a rule is "Read earlier in the code".
 
 Where the organisation [lets people read code only in repositories that they can open](../cloud/code-index.md#who-sees-code), the files say that the code does something else and
 not what: everybody who reads the documents can download them.
