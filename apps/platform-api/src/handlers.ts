@@ -45,6 +45,7 @@ import { orgPreviewHandlers, previewHandlers, runnerPreviewHandlers } from './mo
 import { allWorkHandlers } from './cowork/all-work/handlers.ts'
 import { sharedChatHandlers } from './cowork/shares/handlers.ts'
 import { chatMoveHandlers } from './modules/chat-moves/index.ts'
+import { computerHandlers } from './modules/computers/index.ts'
 import { publicationHandlers } from './modules/publications/index.ts'
 import { fileTransferHandlers } from './modules/file-transfers/handlers.ts'
 import { sourceSignInHandlers } from './modules/source-sign-ins/handlers.ts'
@@ -338,6 +339,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...wikiHandlers(deps),
     ...benefitHandlers(deps),
     ...hostedCodeHandlers(deps),
+    ...computerHandlers(deps),
     ...dataHandlers(deps),
     ...allPullRequestHandlers(deps),
     ...withPlaces(deps.packagePlaces, {

@@ -9,7 +9,7 @@
 import { LoadingRows } from '../../shell/LoadingState'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, BookOpen, ChartColumn, FolderGit2, GitPullRequest, Globe, Inbox, MessagesSquare, Plus, ScanSearch, ShieldCheck, Siren } from 'lucide-react'
+import { ArrowLeft, BookOpen, ChartColumn, FolderGit2, GitPullRequest, Globe, Inbox, Laptop, MessagesSquare, Plus, ScanSearch, ShieldCheck, Siren } from 'lucide-react'
 import { memberAllows, type MemberStanding, type Workspace } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
@@ -26,6 +26,7 @@ import { agentsProblem, type AgentsProblem } from './agents-errors'
 import { keptPagesPath } from '../data/kept'
 import { canCreateWorkspace, coworkPath, groupWorkspaces, newWorkspacePath, openWorkspacePath, takeGoneNotice, workspaceActions, type WorkspaceAction } from './agents-model'
 import { allWorkPath, useWaiting } from '../all-work/waiting'
+import { ownComputersPath } from '../computers/computers-model'
 import { publishedPagesPath } from '../published/paths'
 import { sharedChatsPath } from '../shared/paths'
 import { placeWords, waitsAt } from '../line/line-words'
@@ -215,6 +216,7 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
   const waitingWork = useWaiting(org.orgId)
   const hasWikis = useFlagOffByDefault('cloud.repository_wiki', org.orgId) === 'on'
   const hasPublished = useFlagOffByDefault('cloud.published_creations', org.orgId) === 'on'
+  const hasComputers = useFlagOffByDefault('cloud.local_folder', org.orgId) === 'on'
   const hasShared = useFlagOffByDefault('cloud.shared_chats', org.orgId) === 'on' && !org.personal
   const hasAnswers = useFlagOffByDefault('cloud.data_agent', org.orgId) === 'on' && memberAllows(org, 'data.ask')
   // `?busy` opens the list: the link of the notification that somebody waits for a workspace
@@ -296,6 +298,7 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
               {hasAnswers && <ShellLink href={keptPagesPath(org.slug)} className={`${SECONDARY_BUTTON_CLASS} min-h-11 gap-2`} data-open-answers=""><ChartColumn aria-hidden="true" className="size-4" />{t('cloud.agents.dataPages')}</ShellLink>}
               {hasPublished && <ShellLink href={publishedPagesPath(org.slug)} className={`${SECONDARY_BUTTON_CLASS} min-h-11 gap-2`} data-open-published=""><Globe aria-hidden="true" className="size-4" />{t('web.titles.published')}</ShellLink>}
               {hasShared && <ShellLink href={sharedChatsPath(org.slug)} className={`${SECONDARY_BUTTON_CLASS} min-h-11 gap-2`} data-open-shared-chats=""><MessagesSquare aria-hidden="true" className="size-4" />{t('web.titles.sharedChats')}</ShellLink>}
+              {hasComputers && <ShellLink href={ownComputersPath(org.slug)} className={`${SECONDARY_BUTTON_CLASS} min-h-11 gap-2`} data-open-computers=""><Laptop aria-hidden="true" className="size-4" />{t('web.titles.ownComputers')}</ShellLink>}
               {hasLine && <SecondaryButton ref={whoIsBusy} className="min-h-11" aria-haspopup="dialog" onClick={() => setAsking(true)} data-line-who="">{t('cloud.line.who')}</SecondaryButton>}
               {mayCreate && items.length > 0 && <NewWorkspaceButton orgSlug={org.slug} enabled={createOn} />}
             </div>

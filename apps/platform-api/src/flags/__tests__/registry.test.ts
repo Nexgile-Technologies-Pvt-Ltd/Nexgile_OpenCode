@@ -101,6 +101,8 @@ describe('the registry', () => {
       ['cloud.code_completion', false, '2027-06-28'],
       // CLI-5: a chat goes on in the cloud, off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.handoff', false, '2027-06-25'],
+      // CLI-7: folders of people's own computers for their chats in the cloud, off until the owner turns it on
+      ['cloud.local_folder', false, '2027-06-28'],
       ['cloud.published_creations', false, '2027-06-28'],
       ['cloud.push', false, '2027-06-28'],
       // EVR-6: a hint for a first message that leaves out something important
@@ -1092,6 +1094,10 @@ describe('the registry', () => {
       'commentCommands.repositories.list',
       'commentCommands.repositories.update',
       // WIS-4: databases that a chat can ask
+      'computers.list',
+      'computers.rules',
+      'computers.saveRules',
+      'computers.share',
       'data.addNote',
       'data.addSchedule',
       'data.ask',

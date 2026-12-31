@@ -787,6 +787,19 @@ export const FLAGS = [
     enforcedIn: 'modules/chat-moves/service.ts (the job chat_moves.take), out.ts (the file that a runner stores), and cowork/all-work/service.ts (what a runner tells), and the runner, through the heartbeat (apps/cloud-runner/src/chat-moves.ts and all-work.ts)',
   },
   {
+    key: 'cloud.local_folder',
+    description:
+      "A chat in the cloud works with folders of its person's own computer (CLI-7): the desktop app shares them for a time, asks at the computer before each command, and opens the line itself. Only the person's own chats, and only as far as the organisation's rule allows (off until an administrator changes it). Off: no computer connects, no chat has the tools, and what was shared stops.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: ['computers.list', 'computers.share', 'computers.rules', 'computers.saveRules'] },
+    enforcedIn: 'modules/computers/service.ts (each call of a workspace, and every line of a computer every ten seconds), and the runner, through the heartbeat (apps/cloud-runner/src/computers.ts); computers.stop works whatever this says',
+  },
+  {
     key: 'cloud.published_creations',
     description:
       'Creations with an address (SHW-3): whoever may change files in a workspace publishes a creation, for the people of the organisation, for named people, or for everybody with the link when an administrator allows it. It is shown from a copy that the platform keeps, so no workspace has to run; the next version goes to the same address, and visitors can keep notes with it. Off by default until the owner turns it on; off, no address opens and nothing is deleted.',

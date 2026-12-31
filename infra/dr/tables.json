@@ -1051,6 +1051,12 @@
   "publications": {
     "optional": true
   },
+  "computers": {
+    "optional": true
+  },
+  "computer_rules": {
+    "optional": true
+  },
   "shared_chat_entries": {
     "optional": true
   },

@@ -69,6 +69,7 @@ export const SAMPLES: Partial<Record<SettingsKind, () => Promise<Sample>>> = {
   'file-limit': async () => ({ id: 'org', change: { mb: 200 } }),
   previews: async () => ({ id: 'org', change: { owners: 'org', days: 3 } }),
   'published-pages': async () => ({ id: 'org', change: { reach: 'people', days: 30 } }),
+  'own-computers': async () => ({ id: 'org', change: { reach: 'read' } }),
   'shared-chats': async () => ({ id: 'org', change: { most: 'read' } }),
   'ai-connections': async () => ({
     create: { slug: `models-${++made}`, name: 'Our models', presetId: 'deepseek', providerType: 'pi', models: ['deepseek-chat'], defaultModel: 'deepseek-chat', apiKey: guardedValue(), workspaceScope: 'all' },

@@ -2681,6 +2681,9 @@ The base tables:
   asks now. It goes with its task. `cowork_task_messages` gets what the check said of a message, what it cost, who decided in its place, and the hash of the mark by which an event of GitHub
   is known that came in twice. `0764_cowork_task_checks_index.sql` indexes the messages that wait for a check or a person, and the marks, without a lock. Expand only: a new table, and
   columns that may be empty.
+- `0765_computers.sql` (CLI-7, [folders of own computers](../desktop/share-a-folder.md)) adds two tables on the tenant convention with `guest_limit`: `computers`, one row for each computer whose
+  person lets their chats use folders on it, found by the SHA-256 of the secret of its line, never with the names of the folders; and `computer_rules`, how far that may go in an organisation. Expand
+  only: new tables.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

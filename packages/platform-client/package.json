@@ -10,6 +10,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./build-server": "./src/build-server.generated.ts",
+    "./computer-line": "./src/computer-line.ts",
     "./connect-snippets": "./src/connect-snippets.ts",
     "./internal": "./src/internal/index.ts",
     "./mcp-tools": "./src/mcp-tools.ts",

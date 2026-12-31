@@ -327,6 +327,18 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **Tried:** dev172, 31 December 2026: against the running stack, a page for the organisation asked for with its address and no account, 400 guessed addresses, an address of before, broken and long names, another version than the one online, a note while visitors may not write, a write from another site, the author choosing "everybody" against the rules, the administrator closing it while it is open: all refused, and a page that is not there, that ended or that is for others has the same answer in the same time. A script in a page tried cookies, storage, the network and the window around it: refused.
 - **Open:** nothing
 
+### The line of a person's own computer
+
+- **Addresses:** `wss://<app>/api/v1/computers/line`, a WebSocket that the desktop app opens
+- **Switch:** `cloud.local_folder`, and the setting **Own computers** of the organisation, which is off until an administrator allows it
+- **Who may come:** a computer whose person opened folders to their own chats, with the secret of this one share. It has five seconds to say it.
+- **What is behind it:** nothing of the platform. The other way round: whoever gets hold of a line gets the calls of that person's chats, and could answer them.
+- **The worst:** a stranger holds the line of somebody's computer and gives their chats wrong files, or a chat of another person, or of nobody, gets to the files of a computer.
+- **What holds it:** 256 random bits, stored as a SHA-256; a share ends after its time, with the sign-in, the membership and the rules, looked at every ten seconds and before each call. Only a chat that its person began and wrote in may ask. What may be touched is decided at the computer once more: the folders, the rules of the app, the sandbox and a question before each command. More in [share-a-folder.md](../desktop/share-a-folder.md).
+- **Tests:** [`computers.integration.ts`](../../apps/platform-api/test/computers.integration.ts), [`computers-broken.integration.ts`](../../apps/platform-api/test/computers-broken.integration.ts), [`paths.test.ts`](../../packages/server-core/src/local-folders/__tests__/paths.test.ts), [`files.test.ts`](../../packages/server-core/src/local-folders/__tests__/files.test.ts)
+- **Tried:** dev172, 31 December 2026, against two copies of platform-api on this machine: wrong and old secrets, a secret of another share, words before the first message, a message that is too large, 121 tries in a minute from one address, a computer of another organisation, a chat of another member, a chat that an automation began, 60 ways out of a folder with the paths of three systems: all refused.
+- **Open:** nothing
+
 ### VS Code in the browser
 
 - **Addresses:** `apps/cloud-runner/src/web-editor/front.mjs`

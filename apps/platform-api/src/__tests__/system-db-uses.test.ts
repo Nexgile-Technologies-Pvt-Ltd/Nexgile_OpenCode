@@ -41,6 +41,8 @@ describe('SYSTEM_DB_USES.md', () => {
       'chat_moves.sweep',
       'code_index.hosted',
       'company.lookup',
+      'computers.line',
+      'computers.sweep',
       'connection_tries',
       'cowork_chat.due',
       'data.due',

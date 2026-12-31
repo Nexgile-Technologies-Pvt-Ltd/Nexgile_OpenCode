@@ -31,7 +31,7 @@ const WORK: Record<string, readonly string[]> = {
   'a workspace and its threads': ['workspaces', 'workspace-line', 'threads', 'chat-moves', 'publications', 'shared-chats', 'environment-proposals', 'pull-requests', 'code-searches', 'incidents'],
   'files of the library': ['knowledge', 'knowledge-folders', 'knowledge-links', 'knowledge-places', 'objects', 'skills'],
   'questions to databases and their answers': ['data-answers', 'data-pages'],
-  'a person, for themselves': ['me', 'editor-settings', 'dictation', 'meeting-accounts', 'connected-systems', 'push-messages', 'outside-action-accounts'],
+  'a person, for themselves': ['me', 'computers', 'editor-settings', 'dictation', 'meeting-accounts', 'connected-systems', 'push-messages', 'outside-action-accounts'],
   'what one person asks another': ['join-requests', 'role-request', 'role-requests', 'handover'],
   'the directory of the company, with its own token': ['scim'],
   'one agent of Studio and what is in it': ['studio/projects', 'studio/tours'],

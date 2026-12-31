@@ -163,6 +163,8 @@ export interface SessionSandboxOptions {
    * the one that all share. Default: the session's.
    */
   gitOf?: () => string | null;
+  /** False: commands get no caches of package managers from the home folder (CLI-7: what else is in `~/.cache` is nobody's business). Default: they do. */
+  hasCaches?: boolean;
   /** Whose sign-in to the organisation's cloud accounts the commands get (MCH-13, `session-identity.ts`). Read on every command; null: none. Default: the session's. */
   identityOf?: () => string | null;
   /**
@@ -565,7 +567,7 @@ export class SessionSandbox {
       mkdirSync(this.options.sessionPath, { recursive: true });
       writable.push(resolve(this.options.sessionPath));
     }
-    for (const cache of cachePaths(this.home)) if (existsSync(cache)) writable.push(cache);
+    if (this.options.hasCaches !== false) for (const cache of cachePaths(this.home)) if (existsSync(cache)) writable.push(cache);
     const readable = this.options.workspaceRootPath && existsSync(this.options.workspaceRootPath)
       ? [resolve(this.options.workspaceRootPath)]
       : [];

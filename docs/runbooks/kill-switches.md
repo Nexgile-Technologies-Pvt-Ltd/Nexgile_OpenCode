@@ -3702,6 +3702,21 @@ Off by default until the owner turns it on (`set cloud.previews --enabled true`,
 - **Less than all of it**: an administrator ends one address, those of one person or all under **Settings, Previews**, and says there with whom people may share
   (`owners` and `editors` at `nobody` keeps new ones from being made and ends the open ones).
 
+### cloud.local_folder
+
+Off by default until the owner turns it on (`set cloud.local_folder --enabled true`, or `--allow-org <slug>` for some organisations). It is the switch of
+[folders of own computers](../desktop/share-a-folder.md). An organisation has its own setting besides, which is off too.
+
+- **When**: a chat reaches something on a computer that its person did not open, a chat of somebody else gets to a computer, or the lines make platform-api slow
+  (`computer_lines_open`, `computer_calls_total`).
+- **Command and back on**: `set cloud.local_folder --enabled false`, or `set cloud.local_folder --deny-org <slug>` for one organisation, then
+  `set cloud.local_folder --enabled true`. It counts at the next flag read (10 seconds) on platform-api, and on the runners at their next heartbeat.
+- **What people see**: every line is closed within ten seconds, and a command that runs is ended. The desktop app says that the organisation does not allow it any
+  more. A chat has no tools for computers from its next message on, and says so when it had them before. **Own computers** is in no menu.
+- **What keeps working**: the chats and everything else in them. Each share is over: when the switch is back on, a person opens the folders again.
+- **Less than all of it**: an administrator says under **Settings, Own computers** how far it may go (`off` closes all computers of the organisation), a person presses
+  **Stop**, and `"allowCloudFolders": false` in the managed settings of a company's computers switches it off there.
+
 ### cloud.published_creations
 
 Off by default until the owner turns it on (`set cloud.published_creations --enabled true`, or `--allow-org <slug>` for some organisations). It is the switch of

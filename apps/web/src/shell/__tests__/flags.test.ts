@@ -279,12 +279,13 @@ describe('the routes a flag gates', () => {
       ['allWork', 'cloud.handoff'],
       ['published', 'cloud.published_creations'],
       ['sharedChats', 'cloud.shared_chats'],
+      ['ownComputers', 'cloud.local_folder'],
       ['connectChat', 'cloud.chat_programs'],
       ['specs', 'specs.enabled'],
       ['studio', 'studio.enabled'],
     ])
     // Security, the searches, the incidents, the wikis, the kept answers, the pull requests, all work, the published pages, the shared chats, the link of a chat program and Studio are off by default, so their pages wait for the answer
-    expect(SHELL_ROUTES.filter(r => r.flagOffByDefault).map(r => r.name)).toEqual(['security', 'searches', 'incidents', 'wiki', 'dataAnswers', 'pullRequests', 'allWork', 'published', 'sharedChats', 'connectChat', 'studio'])
+    expect(SHELL_ROUTES.filter(r => r.flagOffByDefault).map(r => r.name)).toEqual(['security', 'searches', 'incidents', 'wiki', 'dataAnswers', 'pullRequests', 'allWork', 'published', 'sharedChats', 'ownComputers', 'connectChat', 'studio'])
     for (const r of SHELL_ROUTES) if (r.flag) expect(FLAG_KEYS as readonly string[]).toContain(r.flag)
   })
 })

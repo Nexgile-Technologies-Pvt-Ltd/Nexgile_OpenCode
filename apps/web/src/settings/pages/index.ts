@@ -57,6 +57,8 @@ registerOrgSettingsPage({ id: 'previews', group: 'security', titleKey: 'web.sett
 registerOrgSettingsPage({ id: 'published-pages', group: 'security', titleKey: 'web.settings.publishedPages.title', order: 61, action: 'org.update', flag: 'cloud.published_creations', load: () => import('./PublishedPagesPage') })
 // SHW-4: how far people may share a single chat
 registerOrgSettingsPage({ id: 'shared-chats', group: 'security', titleKey: 'web.titles.sharedChats', order: 62, action: 'org.update', flag: 'cloud.shared_chats', teamOnly: true, load: () => import('./SharedChatsPage') })
+// CLI-7: how far people may let their own chats use folders of their computers
+registerOrgSettingsPage({ id: 'own-computers', group: 'security', titleKey: 'web.titles.ownComputers', order: 63, action: 'org.update', flag: 'cloud.local_folder', load: () => import('./OwnComputersPage') })
 // WEB-18. API tokens: owners and admins.
 registerOrgSettingsPage({ id: 'api-tokens', group: 'security', titleKey: 'web.settings.apiTokens.title', order: 70, action: 'api_token.service.manage', load: () => import('./ApiTokensPage') })
 // Every member sees the plan block; the meters and the daily view need `usage.read` (owners and admins).

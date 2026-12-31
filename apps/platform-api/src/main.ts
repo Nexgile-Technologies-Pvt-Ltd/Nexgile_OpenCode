@@ -399,6 +399,7 @@ import { registerStudioRuntimeJobs } from './studio/runtimes/jobs.ts'
 import { registerBuiltinSeedHook, registerSeedBuiltinJob } from './skills-library/seed.ts'
 import { startKnowledgeChunksGauge } from './knowledge/metrics.ts'
 import { registerChatMoveJobs } from './modules/chat-moves/index.ts'
+import { registerComputerJobs, registerComputersExportPart } from './modules/computers/index.ts'
 import { registerPublicationJobs, registerPublishedPagesExportPart } from './modules/publications/index.ts'
 import { registerFileTransferJobs } from './modules/file-transfers/jobs.ts'
 import { previewsDoor, previewSocketRoute, registerPreviewJobs } from './modules/previews/index.ts'
@@ -589,6 +590,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   deps.lifecycle.onShutdown('shared_chats.followers', () => deps.sharedChatFollowers.close())
   deps.lifecycle.onShutdown('studio_link.waiting', () => deps.studioLink.close())
   deps.lifecycle.onShutdown('own_machines.connections', () => deps.ownMachines.close())
+  deps.lifecycle.onShutdown('computers.lines', () => deps.computers.close())
   deps.lifecycle.onShutdown('code_index.search', () => deps.hostedCode.close())
   // LNG-1.3: the model that reads a question takes seconds to load; the first search would not wait for it
   if (vectors && config.roles.has('api') && deps.flags.isEnabled('specs.knowledge_meaning')) deps.embedder?.warm()
@@ -859,6 +861,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     webSockets.register(gw.route)
     // MCH-9: the connections that the machines of customers open
     webSockets.register(deps.ownMachines.doors.route)
+    // CLI-7: the lines of people's own computers that let the cloud use a folder
+    webSockets.register(deps.computers.lines.route)
     // SHW-1: the WebSockets of the apps that run in workspaces
     const previews = previewsDoor(deps)
     if (previews) {
@@ -1287,6 +1291,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SHW-1: preview addresses whose time is over
     registerPreviewJobs(registry, () => deps)
     registerPublicationJobs(registry, () => deps)
+    registerComputerJobs(registry, () => deps)
     // SHW-4: shared chats whose day is over, or whose people are gone
     registerSharedChatJobs(registry, () => deps)
     // SAG-02: uploaded knowledge files are converted (in a child process or the extract service), checked and indexed
@@ -1610,6 +1615,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerEditorSettingsExportPart(deps.keys)
     // SHW-3: the creations that a person published, and what they wrote into published pages
     registerPublishedPagesExportPart()
+    registerComputersExportPart()
     // MCH-1: the machines of threads that a person started or asked to keep
     registerThreadMachinesExportPart()
     registerOwnUseExportPart()
@@ -1852,6 +1858,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       void collab?.close()
       // MCH-9: the machines of customers connect to another copy now, and the calls that run here end over the old connections
       deps.ownMachines.drain()
+      // CLI-7: people's computers connect to another copy at once
+      deps.computers.close()
       const idle = await servers.waitForIdle(deadline)
       if (!idle) logger.warn('Grace time ended with requests still running', { event: 'shutdown_grace_ended', in_flight: servers.inFlight() })
       await deps.lifecycle.runHooks(Math.max(500, deadline - Date.now()), logger)

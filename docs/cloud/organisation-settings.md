@@ -57,6 +57,7 @@ A group without a page that your role can see is not shown.
 | Previews | the apps of workspaces that are open to others, with who came; end them; who may share with whom, and for how long (behind the switch `cloud.previews`) | as owner | not shown | not shown |
 | Published pages | how far people may publish creations, for how long, and whether a page may ask an AI model (behind the switch `cloud.published_creations`) | as owner | not shown | not shown |
 | Shared chats | how far people may share a single chat with others of the organisation (behind the switch `cloud.shared_chats`) | as owner | not shown | not shown |
+| Own computers | how far people may let their own chats use folders of their computers (behind the switch `cloud.local_folder`) | as owner | not shown | not shown |
 | API tokens | service tokens up to Admin, revoke any member's token | as owner | not shown | not shown |
 | Audit log | read, filter, export | as owner | for an [auditor](organisations-and-roles.md#auditors) | for an auditor |
 | Usage and plan | the plan, the meters, day by day, CSV export | as owner | the plan only | the plan only |

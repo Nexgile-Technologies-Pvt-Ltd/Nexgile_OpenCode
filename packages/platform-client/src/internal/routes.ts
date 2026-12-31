@@ -44,6 +44,8 @@
  * POST /internal/v1/runner/editor-settings  runner.webEditor.settings    the session token (SHW-6)
  * POST /internal/v1/runner/work             runner.allWork               the session token (CLI-8)
  * …    /internal/v1/runner/shared-chats…    runner.sharedChats.…         the session token (SHW-4; `shared-chats.ts` lists the six)
+ * POST /internal/v1/runner/computers        runner.computers             the session token (CLI-7)
+ * POST /internal/v1/runner/computers/call   runner.computerCall          the session token (CLI-7)
  * GET  /internal/v1/runner/chat-moves/:moveId/content   runner.chatMoves.content   the session token (CLI-5)
  * POST /internal/v1/runner/chat-moves/:moveId/begin      runner.chatMoves.begin     the session token (CLI-6)
  * PUT  /internal/v1/runner/chat-moves/:moveId/parts/:part runner.chatMoves.part     the session token (CLI-6)
@@ -51,7 +53,7 @@
  *
  * The credential names the runner instance, its workspace and organisation: no path, query or body field does. A
  * refused credential answers 401 `unauthenticated` with `details.reason`, one of `RUNNER_AUTH_REFUSALS`.
- * Bodies are at most 1 MiB (8 MiB between a workspace and its threads' machines, 4 MiB for the settings of an editor). Routes that other issues add under `/internal/v1/runner/` follow the same rules.
+ * Bodies are at most 1 MiB (8 MiB between a workspace and its threads' machines, 4 MiB for the settings of an editor, 14 MiB for a file that a chat writes on a person's computer). Routes that other issues add under `/internal/v1/runner/` follow the same rules.
  *
  * Browser-safe: zod only, no Node imports.
  */
@@ -127,6 +129,7 @@ import { IDENTITY_TOKENS_ROUTE, RunnerIdentityTokens, RunnerIdentityTokensReques
 import { RULES_ROUTE, RunnerRules, RunnerRulesHeld } from './rules.ts'
 import { RunnerSystems, SYSTEMS_ROUTE } from './systems.ts'
 import { REPOSITORY_WIKI_ROUTE, RunnerWiki, RunnerWikiRequest } from './repository-wiki.ts'
+import { COMPUTER_CALL_BYTES, COMPUTER_CALL_ROUTE, COMPUTER_LINES_TYPE, COMPUTERS_ROUTE, RunnerComputerCall, RunnerComputers, RunnerComputersRequest } from './computers.ts'
 import { DATA_ASK_ROUTE, DATA_LINES_TYPE, DATA_NOTE_ROUTE, DATA_ROUTE, RunnerData, RunnerDataAsk, RunnerDataPropose, RunnerDataProposed, RunnerDataRequest } from './data.ts'
 
 /** Why a runner credential was refused (`details.reason` of the 401, and the audit and metrics reason). */
@@ -492,6 +495,27 @@ export const RUNNER_ROUTES = {
     auth: 'runner',
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // CLI-7: a folder of a person's own computer, for that person's chats (internal/computers.ts).
+  'runner.computers': defineRoute({
+    id: 'runner.computers',
+    method: 'POST',
+    path: `/internal/v1/runner/${COMPUTERS_ROUTE}`,
+    body: RunnerComputersRequest,
+    response: RunnerComputers,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.computerCall': defineRoute({
+    id: 'runner.computerCall',
+    method: 'POST',
+    path: `/internal/v1/runner/${COMPUTER_CALL_ROUTE}`,
+    body: RunnerComputerCall,
+    response: { kind: 'stream', contentTypes: [COMPUTER_LINES_TYPE] },
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: COMPUTER_CALL_BYTES,
   }),
   // WIS-4: the organisation's databases, for the agents of a workspace (internal/data.ts).
   'runner.data': defineRoute({
