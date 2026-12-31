@@ -33,7 +33,7 @@ import { blocksWriter, createSuggestion, createWrittenSuggestion, decideSuggesti
 import { depthCheckEnv, startDepthChecks } from '../check-env.ts'
 import { answerWrote, DEPTH_PLACE_JOB, DEPTH_START_JOB } from '../check-queue.ts'
 import { startForAnswer } from '../check-start.ts'
-import { checksOfRun, takeCostOfRun } from '../check-store.ts'
+import { checksOfRun, READING_MS, takeCostOfRun, turnToRead, writeNotes } from '../check-store.ts'
 import { DEPTH_WATCHER, registerDepthCheckJobs } from '../check-watch.ts'
 import { recordNamedCases } from '../../requirement-cases/record.ts'
 
@@ -236,6 +236,57 @@ describe('the pages of an answer', () => {
     good(AgentJobAnswer, await w.call(P.eddie, 'GET', `${org()}/agent-jobs/${check!.job}`))
   })
 
+  test('checks that begin at the same moment read the same sources once, and each has what they leave open', async () => {
+    const p = await newProject()
+    const about = { notes: (prompt: string) => (prompt.includes('do these sources say the same') ? [] : [{ is: 'open', words: 'take at most 3 vouchers', why: 'Nobody says for which order.' }]), place: () => [{ note: 'N1', at: 'P1.R1' }], fill: (gap: { finding: string | null }) => (gap.finding === 'open' ? { do: 'question', question: 'Three for which order?', why: 'The handbook leaves it open.', answers: [{ title: 'Each', text: 'THE SYSTEM SHALL count each order.' }, { title: 'All', text: 'THE SYSTEM SHALL count all orders of a day.' }] } : undefined) }
+    // whoever reads is done only when both are at work
+    const both = Promise.withResolvers<void>()
+    play(about, async (prompt) => {
+      const kind = depthPromptKind(prompt)
+      if (count('look') >= 2) both.resolve()
+      if (kind === 'read' || kind === 'compare') await Promise.race([both.promise, Bun.sleep(20_000)])
+    })
+    const two = [await answered(p.id, [card('p1', pageOf(VOUCHERS))]), await answered(p.id, [card('p1', pageOf(requirement(1, 'Give a voucher back', FULL)))])]
+    await settle()
+    expect([count('read'), count('compare'), count('place')]).toEqual([1, 1, 2])
+    for (const a of two) expect((await chatOf(a)).depth).toMatchObject({ state: 'done', questions: a === two[0] ? 2 : 1 })
+    // and whoever comes later reads nothing either
+    await answered(p.id, [card('p1', pageOf(requirement(1, 'Print a voucher', FULL)))])
+    await settle()
+    expect([count('read'), count('place')]).toEqual([1, 3])
+  })
+
+  test('whose turn it is to read: one at a time, not for ever, and again when an answer was left out', async () => {
+    const p = await newProject()
+    await answered(p.id, [card('p1', pageOf(VOUCHERS))])
+    await answered(p.id, [card('p1', pageOf(VOUCHERS))])
+    await settle()
+    const [one, two] = await checksOf(p.id)
+    const sha = 'ab'.repeat(32)
+    const as = (state: string) => w.t.admin`update depth_checks set state = ${state}, ended_at = case when ${state} = 'working' then null else now() end, notes = null, sources_sha = ${sha} where project_id = ${p.id}`
+    const turn = (check: { id: string }, after = 0) => w.t.db.withOrg(A, (tx) => turnToRead(tx, { id: check.id, projectId: p.id }, sha, new Date(w.clock.now + after)))
+    const keep = (check: { id: string }, notes: Parameters<typeof writeNotes>[2]) => w.t.db.withOrg(A, (tx) => writeNotes(tx, check.id, notes))
+    await as('working')
+    expect((await Promise.all([turn(one!), turn(two!)])).sort()).toEqual(['read', 'wait'])
+    await as('working')
+    expect([await turn(one!), await turn(two!), await turn(one!)]).toEqual(['read', 'wait', 'read'])
+    // its program is gone
+    expect([await turn(two!, READING_MS - 1_000), await turn(two!, READING_MS + 1_000)]).toEqual(['wait', 'read'])
+    await as('working')
+    await turn(one!)
+    await keep(one!, null)
+    expect(await turn(two!)).toBe('read')
+    const notes = [{ kind: 'open' as const, where: 'S1', words: 'at most 3 vouchers', other: null, why: 'Nobody says for which order.' }]
+    await keep(two!, notes)
+    expect(await turn(one!)).toEqual({ notes })
+    // whoever reads and is stopped keeps nobody waiting
+    await as('working')
+    await turn(one!)
+    await w.t.admin`update depth_checks set state = 'stopped', ended_at = now() where id = ${one!.id}`
+    expect(await turn(two!)).toBe('read')
+    await as('done')
+  })
+
   test('taken over, its question is a comment with answers that a person can press, and the cases of the requirement are kept', async () => {
     const p = await newProject()
     const a = await answered(p.id, [card('p1', pageOf(VOUCHERS))])
@@ -288,7 +339,10 @@ describe('the pages of an answer', () => {
 
   test('a case that the two do not agree on is a question with what each of them says', async () => {
     const p = await newProject()
-    play({ fill: (gap) => (gap.caseId === 'limits' ? { do: 'not_needed', why: 'Vouchers have no limit.' } : undefined) })
+    play({
+      looks: (_, id, page) => (id === 'limits' ? { is: 'missing', where: page.sources[0]!.key, words: 'take at most 3 vouchers', why: 'The handbook names one.' } : undefined),
+      fill: (gap) => (gap.caseId === 'limits' ? { do: 'not_needed', why: 'Vouchers have no limit.' } : undefined),
+    })
     const a = await answered(p.id, [card('p1', pageOf(requirement(1, 'Redeem a voucher', [FULL[0]!, FULL[2]!])))])
     await settle()
     expect((await chatOf(a)).depth).toMatchObject({ state: 'done', added: 0, questions: 1 })
@@ -299,7 +353,7 @@ describe('the pages of an answer', () => {
     expect(question!.reasons!.reader.length).toBeGreaterThan(0)
     const documentId = await takeOver(a)
     const [thread] = await comments(documentId)
-    expect(thread!.flag!.says).toBe('Two agents do not agree. One says: Vouchers have no limit. The other one says: handbook.md: "For limits: take at most 3 vouchers."')
+    expect(thread!.flag!.says).toBe('Two agents do not agree. One says: Vouchers have no limit. The other one says: The handbook names one. handbook.md: "take at most 3 vouchers"')
     expect(thread!.other).toMatchObject({ readable: true, type: 'file', name: 'handbook.md' })
   })
 
@@ -680,13 +734,12 @@ describe('the list of the pages that the agent wrote', () => {
     const p = await newProject()
     const a = await answered(p.id, [card('p1', pageOf(VOUCHERS)), card('p2', pageOf(requirement(1, 'Give back', FULL)))])
     const seen: boolean[][] = []
-    let isStopped = false
-    play({}, async () => {
-      if (isStopped) return
-      isStopped = true
+    // nobody answers before the Stop is through
+    let stop: Promise<void> | null = null
+    play({}, () => (stop ??= (async () => {
       seen.push((await pagesOf(a)).map((x) => x.isLookedAt))
       await press((await checksOf(p.id))[0]!.id, 'stop')
-    })
+    })()))
     await settle()
     expect(seen).toEqual([[true, true]])
     const stopped = await pagesOf(a)

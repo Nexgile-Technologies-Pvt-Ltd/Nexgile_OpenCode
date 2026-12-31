@@ -176,7 +176,7 @@ const quoted = (words: string, name: string) => `${name}: "${words.replace(/\s+/
 function saysOfQuestion(q: AskedQuestion, at: { where: string; words: string } | null, sources: readonly CheckedSource[]): string {
   const source = at && sourceOf(at.where, sources)
   if (!q.reasons) return q.why
-  const reader = q.reasons.reader || (source ? (isChat(source) ? CHAT_SAYS : quoted(at!.words, source.name)) : '')
+  const reader = [q.reasons.reader, source && (isChat(source) ? CHAT_SAYS : quoted(at!.words, source.name))].filter(Boolean).join(' ')
   return [`Two agents do not agree. One says: ${q.reasons.writer}`, reader && `The other one says: ${reader}`].filter(Boolean).join(' ')
 }
 

@@ -27,7 +27,7 @@ import { readPage, writePage } from './check-pages.ts'
 import { askInDocument } from './check-queue.ts'
 import { sourcesToRead, type Cited, type SourcesRead } from './check-sources.ts'
 import {
-  changeCheck, countsOf, endRequirements, isOver, keepRequirements, knownOf, notesOf, readCheck, requirementsOf, writeNotes,
+  changeCheck, countsOf, endRequirements, isOver, keepRequirements, knownOf, notesOf, readCheck, requirementsOf, turnToRead, writeNotes,
   type CheckedPage, type CheckedRequirementRow, type DepthCheckRow,
 } from './check-store.ts'
 
@@ -40,6 +40,8 @@ export interface CheckJob {
 /** Titles of the project's other pages, and people, that the agents are shown. */
 const OTHER_PAGES = 100
 const PEOPLE = 40
+/** Between two looks whether another check has read the sources. */
+const NOTES_ASK_MS = 1_000
 /** Files that stand beside a name. */
 const FILES_OF_PERSON = 3
 
@@ -236,6 +238,13 @@ function portsOf(env: DepthCheckEnv, job: CheckJob, round: Round, turns: JobTurn
         await keepRequirements(tx, now, page, some.map((r) => ({ ...r, course: withPeople(r.course) })), new Date(env.now()))
         await changeCheck(tx, now, { counts: countsOf(await requirementsOf(tx, now.id), now.pages.length, now.counts.added) })
       }),
+    async othersNotes() {
+      for (;;) {
+        const turn = await inOrg('turn_to_read', async (tx) => turnToRead(tx, await atWork(tx, job), sources.sha, new Date(env.now())))
+        if (turn !== 'wait') return turn === 'read' ? null : turn.notes
+        await Bun.sleep(NOTES_ASK_MS)
+      }
+    },
     keepNotes: (notes) => inOrg('notes', async (tx) => writeNotes(tx, (await atWork(tx, job)).id, notes)),
   }
 }

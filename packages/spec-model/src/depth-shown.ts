@@ -157,7 +157,11 @@ export function sourceLines(all: readonly ShownSource[], leftOut: number): strin
   ];
 }
 
-/** What both agents read, the same for every question about one page, so that a model's cache makes the next one cheap. */
+/**
+ * What both agents read about one page. In every question the job stands first, in the same words each time, then the sources, then
+ * the page, and at the end what is asked of this page alone: a model that keeps the beginning of a question (its cache) then reads
+ * the job and the sources once for all pages, and that is most of what many short pages cost.
+ */
 export function material(page: DepthPage): string[] {
   return [
     DATA,
@@ -177,6 +181,9 @@ export function material(page: DepthPage): string[] {
     '',
   ];
 }
+
+/** The last line of a question whose job stands at its beginning: behind so much data, it is said once more what is wanted. */
+export const answerNow = (tag: string): string => `That was the last of it. Now do the job as it is told at the beginning, and answer with the one code block tagged \`${tag}\`.`;
 
 export interface QuotedWords {
   /** The key of a criterion, a question or a source. */

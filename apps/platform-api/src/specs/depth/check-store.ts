@@ -194,12 +194,32 @@ export async function takeCostOfRun(tx: OrgTx, runId: string): Promise<number> {
 
 export async function notesOf(tx: OrgTx, projectId: string, sourcesSha: string): Promise<SourceNote[] | null> {
   const [row] = await tx.named('specs.depth_check.notes')<{ notes: { list: SourceNote[] } }>`
-    select notes from depth_checks where org_id = ${tx.orgId} and project_id = ${projectId} and sources_sha = ${sourcesSha} and notes is not null order by created_at desc limit 1`
+    select notes from depth_checks where org_id = ${tx.orgId} and project_id = ${projectId} and sources_sha = ${sourcesSha} and notes -> 'list' is not null order by created_at desc limit 1`
   return row?.notes.list ?? null
 }
 
-export async function writeNotes(tx: OrgTx, checkId: string, notes: readonly SourceNote[]): Promise<void> {
-  await tx.named('specs.depth_check.write_notes')`update depth_checks set notes = ${json({ list: notes })}::text::jsonb where org_id = ${tx.orgId} and id = ${checkId}`
+/** Whoever began to read this long ago and has said nothing since does not read any more: its program is gone. */
+export const READING_MS = 90_000
+
+/**
+ * The notes of these sources, or whose turn it is to make them. A meeting is taken over page by page, and each page is looked at by itself: of the
+ * checks that begin at the same moment one reads the sources, and the others wait for what it finds.
+ */
+export async function turnToRead(tx: OrgTx, check: Pick<DepthCheckRow, 'id' | 'projectId'>, sourcesSha: string, at: Date): Promise<{ notes: SourceNote[] } | 'read' | 'wait'> {
+  await tx.named('specs.depth_check.reading_lock')`select pg_advisory_xact_lock(hashtextextended(${`depth_notes:${tx.orgId}:${check.projectId}:${sourcesSha}`}, 0))`
+  const notes = await notesOf(tx, check.projectId, sourcesSha)
+  if (notes) return { notes }
+  const others = await tx.named('specs.depth_check.others_read')`
+    select 1 from depth_checks where org_id = ${tx.orgId} and project_id = ${check.projectId} and sources_sha = ${sourcesSha} and id <> ${check.id} and state = 'working'
+      and (notes ->> 'readingSince')::timestamptz > ${new Date(at.getTime() - READING_MS)} limit 1`
+  if (others.length > 0) return 'wait'
+  await tx.named('specs.depth_check.reads')`update depth_checks set notes = ${json({ readingSince: at.toISOString() })}::text::jsonb where org_id = ${tx.orgId} and id = ${check.id}`
+  return 'read'
+}
+
+/** Null: nothing that is worth keeping, and somebody else may read. */
+export async function writeNotes(tx: OrgTx, checkId: string, notes: readonly SourceNote[] | null): Promise<void> {
+  await tx.named('specs.depth_check.write_notes')`update depth_checks set notes = ${notes && json({ list: notes })}::text::jsonb where org_id = ${tx.orgId} and id = ${checkId}`
 }
 
 // ── the requirements ────────────────────────────────────────────────────────
@@ -299,6 +319,16 @@ export async function moveToDocument(tx: OrgTx, at: { messageId: string; proposa
   // at work: it goes on in the document
   if (check?.pages.some((p) => p.key === at.proposalId)) await changeCheck(tx, check, { pages: check.pages.map((p) => (p.key === at.proposalId ? { ...p, documentId: at.documentId } : p)) })
   return rows.length > 0 && (check === null || isOver(check.state))
+}
+
+/** BIG-3: the page was taken back and its card waits again: what the check says of it belongs to the card, as if nobody had taken it over. */
+export async function pageLeftDocument(tx: OrgTx, documentId: string): Promise<void> {
+  const rows = await tx.named('specs.depth_check.left_document')<{ checkId: string }>`
+    update depth_check_requirements set document_id = null, placed_at = null, recorded_at = null where org_id = ${tx.orgId} and document_id = ${documentId} and message_id is not null returning check_id as "checkId"`
+  for (const checkId of new Set(rows.map((r) => r.checkId))) {
+    const check = await readCheck(tx, { id: checkId }, { lock: true })
+    if (check) await changeCheck(tx, check, { pages: check.pages.map((p) => (p.documentId === documentId ? { ...p, documentId: null } : p)) })
+  }
 }
 
 /** What was said of a document's requirements and is not in the document yet, the newest of each. */
