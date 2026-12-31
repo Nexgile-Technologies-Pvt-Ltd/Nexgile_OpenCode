@@ -117,6 +117,45 @@ describe('the full screen', () => {
     expect(shown.text()).not.toContain('Allow this command?')
   })
 
+  it('asks no longer once the turn was stopped', async () => {
+    const shown = await chat()
+    shown.engine.say({ type: 'permission_request', request: { requestId: 'p1', sessionId: 'chat-1', toolName: 'Bash', command: 'npm test', description: '' } })
+    expect(shown.text()).toContain('Allow this command?')
+    shown.engine.say({ type: 'interrupted' })
+    expect(shown.text()).not.toContain('Allow this command?')
+  })
+
+  it('shows the mode that another window chose', async () => {
+    const shown = await chat()
+    expect(shown.rows()[0]).toContain('Manual')
+    shown.engine.say({ type: 'permission_mode_changed', permissionMode: 'safe' })
+    expect(shown.rows()[0]).toContain('Plan')
+  })
+
+  it('gives the words back when the engine does not take them', async () => {
+    const shown = await chat()
+    shown.engine.say({ type: 'complete' })
+    shown.engine.answers.sendMessage = async () => { throw new Error('The message is too long') }
+    shown.type('And the tax')
+    shown.key('enter')
+    await shown.settle()
+    expect(shown.app.editor.text).toBe('And the tax')
+    expect(shown.text()).toContain('The message is too long')
+  })
+
+  it('asks about a plan until it was answered, also in another window', async () => {
+    const shown = await chat()
+    const plan = { id: 'plan-1', role: 'plan', content: 'First the test, then the voucher.', timestamp: 3 }
+    shown.engine.say({ type: 'plan_submitted', message: plan })
+    shown.engine.say({ type: 'complete' })
+    expect(shown.text()).toContain('❯ ')
+    expect(shown.talk.chat!.asks.map((ask) => ask.kind)).toEqual(['plan'])
+    const session = shown.engine.sessions.get('chat-1')!
+    shown.engine.sessions.set('chat-1', { ...session, isProcessing: false, messages: [{ ...plan, planDecision: 'accepted' }] } as unknown as typeof session)
+    await shown.talk.chat!.load()
+    expect(shown.talk.chat!.asks).toEqual([])
+  })
+
   it('takes a no with words to the agent', async () => {
     const shown = await chat()
     shown.engine.say({ type: 'permission_request', request: { requestId: 'p1', sessionId: 'chat-1', toolName: 'Bash', command: 'rm -r build', description: '', canRemember: false } })
