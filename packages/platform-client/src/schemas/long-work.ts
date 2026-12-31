@@ -23,6 +23,8 @@ export const LONG_WORK_STEPS = [
   'map',
   /** The pages of a branch: features, requirements, criteria, designs. */
   'write',
+  /** A second agent looks whether a page says everything, and writes what is missing (DPH-5). */
+  'complete',
   /** What people wrote and no branch read. */
   'read_rest',
   /** Features of different branches that say the same. */
@@ -57,6 +59,8 @@ export const LONG_WORK_KIND_OF_STEP = {
   compare: 'quick',
   map: 'quick',
   write: 'strong',
+  // a second agent that is not the writer, and that quotes the words it rests on
+  complete: 'quick',
   read_rest: 'quick',
   merge: 'quick',
   // measured (bench/old-systems): the quick model finds as many of the wrong rules as the strong one, for a fifth of the money

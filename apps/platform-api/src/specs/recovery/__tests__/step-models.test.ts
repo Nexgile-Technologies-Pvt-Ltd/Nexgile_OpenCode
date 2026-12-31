@@ -134,7 +134,7 @@ test('what the end of a piece of work says of its model', () => {
 })
 
 test('no step of long work is without an entry: whoever starts one names it from the table', async () => {
-  const glob = new Bun.Glob('{recovery,rule-verdicts,second-look,code-sorts,rule-reasons}/*.ts')
+  const glob = new Bun.Glob('{recovery,rule-verdicts,second-look,code-sorts,rule-reasons,depth}/*.ts')
   const named = new Set<string>()
   for await (const file of glob.scan(`${import.meta.dir}/../..`)) {
     const code = await Bun.file(`${import.meta.dir}/../../${file}`).text()

@@ -147,7 +147,7 @@ export const modelSaid = (error: string | null): ModelSaid => (error === MODEL_A
 
 /** What must be on for the words of a run to count. */
 const SWITCHES = [FULL_DEPTH_FLAG, 'specs.model_words'] as const satisfies readonly FlagKey[]
-export type SwitchOn = (key: FlagKey, who: { orgId: string; userId: string }) => boolean
+export type SwitchOn = (key: (typeof SWITCHES)[number], who: { orgId: string; userId: string }) => boolean
 
 /** Nobody started it yet: then there is nothing to choose a model for. */
 export const wordsCount = (switchOn: SwitchOn, orgId: string, userId: string | null): boolean => userId !== null && SWITCHES.every((key) => switchOn(key, { orgId, userId }))

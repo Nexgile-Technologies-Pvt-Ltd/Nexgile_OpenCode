@@ -201,6 +201,7 @@ and as often as they like while it is planned or paused. Without the switch ever
 | Comparing the documents with the code (`compare`) | quick |
 | The map of the system (`map`) | quick |
 | Writing the pages: features, requirements, criteria, designs (`write`) | strong |
+| [Is it complete?](checks.md#is-it-complete) A second agent looks at each page and writes what is missing (`complete`) | quick |
 | Reading what no part had read (`read_rest`) | quick |
 | Looking for the same feature twice (`merge`) | quick |
 | The first look at a rule beside its code (`check`) | quick |

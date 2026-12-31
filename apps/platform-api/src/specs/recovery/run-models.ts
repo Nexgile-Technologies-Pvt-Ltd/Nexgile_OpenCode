@@ -18,10 +18,11 @@ export async function whatModelsDid(tx: OrgTx, runId: string): Promise<Did> {
     from (
       select model from recovery_jobs where org_id = ${tx.orgId} and run_id = ${runId} and state = 'done'
       union all select model from recovery_readings where org_id = ${tx.orgId} and run_id = ${runId} and state = 'done'
+      union all select model from depth_checks where org_id = ${tx.orgId} and run_id = ${runId} and state = 'done'
       union all select model from rule_verdict_jobs where org_id = ${tx.orgId} and run_id = ${runId} and answered > 0
     ) m where m.model is not null group by 1, 2, 3`
   const place = (step: LongWorkStep) => LONG_WORK_STEPS.indexOf(step)
-  return rows.filter((r) => place(r.step) >= 0).sort((a, b) => place(a.step) - place(b.step) || b.count - a.count || a.model.localeCompare(b.model)).slice(0, 200)
+  return rows.filter((r) => place(r.step) >= 0).sort((a, b) => place(a.step) - place(b.step) || b.count - a.count || a.model.localeCompare(b.model) || (a.insteadOf ?? '').localeCompare(b.insteadOf ?? '')).slice(0, 200)
 }
 
 /** The models that wrote each area, the last one first. An answer that ran out of time and wrote something counts. */

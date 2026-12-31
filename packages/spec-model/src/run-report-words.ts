@@ -72,6 +72,7 @@ const STEPS: Readonly<Record<string, string>> = {
   compare: 'specs.recovery.models.did.compare',
   map: 'specs.recovery.models.did.map',
   write: 'specs.recovery.models.did.write',
+  complete: 'specs.recovery.models.did.complete',
   read_rest: 'specs.recovery.models.did.read_rest',
   merge: 'specs.recovery.models.did.merge',
   check: 'specs.recovery.models.did.check',

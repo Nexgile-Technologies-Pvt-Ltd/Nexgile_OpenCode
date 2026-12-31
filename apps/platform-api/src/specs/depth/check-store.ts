@@ -4,6 +4,7 @@ import type { DepthCheck, DepthCheckBegan, DepthCheckReason, DepthCheckState } f
 import { countsOfCourses, endedEarly, type AskedQuestion, type RequirementCourse } from '@nexgile/spec-model/depth-course'
 import type { DepthSourceKind } from '@nexgile/spec-model/depth-shown'
 import type { SourceNote } from '@nexgile/spec-model/depth-sources'
+import type { WorkModel } from '../recovery/step-models.ts'
 import { notifyAnswer } from '../agent-chat/store.ts'
 import type { KeptRequirement, StoredCourse } from './check-course.ts'
 
@@ -49,6 +50,8 @@ export interface DepthCheckRow {
   agentJobId: string | null
   /** The long run whose answer it looks at. */
   runId: string | null
+  /** TIM-3: the model that the word of that run gives to this step; null: the project's quick one. */
+  model: WorkModel | null
   maxCostUsd: number
   costUsd: number
   counts: CheckCounts
@@ -78,7 +81,7 @@ export const isOver = (state: DepthCheckState): boolean => state !== 'waiting' &
 
 const CHECK = (tx: OrgTx) => tx.fragment`
   c.id, c.project_id as "projectId", c.message_id as "messageId", c.document_id as "documentId", c.began, c.requested_by as "requestedBy", c.state, c.reason, c.pages,
-  c.agent_job_id as "agentJobId", c.run_id as "runId", c.max_cost_usd::float8 as "maxCostUsd", c.cost_usd::float8 as "costUsd", c.counts, c.sources_sha as "sourcesSha", c.sources,
+  c.agent_job_id as "agentJobId", c.run_id as "runId", c.model, c.max_cost_usd::float8 as "maxCostUsd", c.cost_usd::float8 as "costUsd", c.counts, c.sources_sha as "sourcesSha", c.sources,
   c.created_at as "createdAt", c.started_at as "startedAt", c.ended_at as "endedAt"`
 const rowOf = (row: DepthCheckRow): DepthCheckRow => ({ ...row, counts: { ...NO_COUNTS, ...row.counts } })
 const json = (value: unknown) => JSON.stringify(value)
@@ -112,10 +115,10 @@ export async function newestCheckOf(tx: OrgTx, documentId: string): Promise<Dept
 }
 
 /** A check that waits; null when one of the same answer or document is at work. */
-export async function insertCheck(tx: OrgTx, check: Pick<DepthCheckRow, 'id' | 'projectId' | 'messageId' | 'documentId' | 'began' | 'requestedBy' | 'pages' | 'agentJobId' | 'runId' | 'maxCostUsd' | 'counts'>, at: Date): Promise<boolean> {
+export async function insertCheck(tx: OrgTx, check: Pick<DepthCheckRow, 'id' | 'projectId' | 'messageId' | 'documentId' | 'began' | 'requestedBy' | 'pages' | 'agentJobId' | 'runId' | 'model' | 'maxCostUsd' | 'counts'>, at: Date): Promise<boolean> {
   const rows = await tx.named('specs.depth_check.insert')`
-    insert into depth_checks (id, org_id, project_id, message_id, document_id, began, requested_by, pages, agent_job_id, run_id, max_cost_usd, counts, created_at)
-    values (${check.id}, ${tx.orgId}, ${check.projectId}, ${check.messageId}, ${check.documentId}, ${check.began}, ${check.requestedBy}, ${json(check.pages)}::text::jsonb, ${check.agentJobId}, ${check.runId}, ${check.maxCostUsd}, ${json(check.counts)}::text::jsonb, ${at})
+    insert into depth_checks (id, org_id, project_id, message_id, document_id, began, requested_by, pages, agent_job_id, run_id, model, max_cost_usd, counts, created_at)
+    values (${check.id}, ${tx.orgId}, ${check.projectId}, ${check.messageId}, ${check.documentId}, ${check.began}, ${check.requestedBy}, ${json(check.pages)}::text::jsonb, ${check.agentJobId}, ${check.runId}, ${check.model && json(check.model)}::text::jsonb, ${check.maxCostUsd}, ${json(check.counts)}::text::jsonb, ${at})
     on conflict do nothing returning id`
   return rows.length > 0
 }

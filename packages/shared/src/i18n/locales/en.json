@@ -31394,6 +31394,7 @@
   "specs.recovery.models.did.change_page": "Changing pages after the report",
   "specs.recovery.models.did.check": "Checking the rules",
   "specs.recovery.models.did.compare": "Comparing documents with the code",
+  "specs.recovery.models.did.complete": "Looking whether the pages are complete",
   "specs.recovery.models.did.last_check": "The last check",
   "specs.recovery.models.did.map": "The map of the system",
   "specs.recovery.models.did.match_tickets": "Matching tickets with the rules",

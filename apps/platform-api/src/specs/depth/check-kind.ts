@@ -1,6 +1,6 @@
 /**
  * DPH-5: the agent job `check_depth` (docs/specs/checks.md#is-it-complete). Only check-start.ts creates it. It is one job that asks its agents
- * several times (`converse`, check-work.ts), on the project's quick model and without a tool: what it reads stands in its questions.
+ * several times (`converse`, check-work.ts), on the project's quick model (in a long run that of its word) and without a tool: what it reads stands in its questions.
  *
  * However the job ends, its check ends with it, in the same transaction (`onEndedWithout`): a Stop, a limit, a runner that is gone.
  */
@@ -15,6 +15,7 @@ import { authorizeSpecs } from '../authz.ts'
 import type { DepthCheckEnv } from './check-env.ts'
 import { DEPTH_KIND } from './check-start.ts'
 import { isOver, readCheck } from './check-store.ts'
+import { givenModel } from '../recovery/step-models.ts'
 import { endCheck, workOn } from './check-work.ts'
 
 const REASONS: Readonly<Record<string, DepthCheckReason>> = {
@@ -32,6 +33,8 @@ export function depthCheckKind(envOf: () => DepthCheckEnv): AgentJobKind {
   return {
     kind: DEPTH_KIND,
     automatable: false,
+    // TIM-3: in a long run the word of the run says which model looks
+    modelOf: async (tx, job) => givenModel(tx, job.projectId, (await readCheck(tx, { jobId: job.id }))?.model),
 
     async authorize(tx, actor, input, env) {
       refuseOtherFields(input, ['target', 'instruction', 'selection', 'specId', 'documentId', 'workItemIds', 'sources'])
@@ -49,7 +52,7 @@ export function depthCheckKind(envOf: () => DepthCheckEnv): AgentJobKind {
       if (!env.isOn({ orgId, userId: requestedBy })) throw new AgentJobTargetGone('turned_off', 'feature_disabled')
       const check = await readCheck(tx, { jobId: job.id })
       if (!check || isOver(check.state)) throw new AgentJobTargetGone('check_over')
-      const model = await quickModelOf(tx, projectId, modelWords)
+      const model = check.model && modelWords ? null : await quickModelOf(tx, projectId, modelWords)
       return { prompt: '', context: null, noFiles: true, thinking: 'off', ...(model ? { model } : {}), converse: (turns) => workOn(env, { orgId, jobId: job.id, userId: requestedBy }, turns) }
     },
 

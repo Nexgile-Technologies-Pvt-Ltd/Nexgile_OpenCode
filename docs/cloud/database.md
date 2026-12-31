@@ -2289,6 +2289,7 @@ The base tables:
 - `0622_previews.sql` (SHW-1, [preview addresses](previews.md)) adds, on the tenant convention, `previews`, one row for each address of an app that runs in a
   workspace, with a unique index on its name over all organisations, because a visitor names it before anybody knows the organisation, and one on the app, so that
   the same app has one address at a time; and `preview_passes`, the SHA-256 of the codes and passes that let a browser in. Both go with the workspace. Expand only.
+- `0623_depth_check_models.sql` (TIM-3) adds `depth_checks.model`: the model of a check that looks at the pages of a long run. Null is the project's quick model. Expand only, no new table.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

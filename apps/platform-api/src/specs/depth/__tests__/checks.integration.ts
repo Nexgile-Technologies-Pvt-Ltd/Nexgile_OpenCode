@@ -17,6 +17,7 @@ import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { addKnowledgeFile, readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import { depthAgent, depthPromptKind, type DepthPlay } from '../../../../test/helpers/scripted-depth.ts'
 import { scriptedJobs, type ScriptedJobs } from '../../../../test/helpers/scripted-jobs.ts'
+import { allowModels, HAIKU, offerModels, OPUS } from '../../../../test/helpers/offered-models.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../../flags/store.ts'
 import { agentJobWaitsIdle, handOnAgentJobs, resetAgentJobShutdownForTests } from '../../agent-jobs/dispatcher.ts'
@@ -24,6 +25,7 @@ import { agentJobsEnv, configureAgentJobs } from '../../agent-jobs/service.ts'
 import type { DocumentProposal } from '../../agent-chat/proposals.ts'
 import { readLiveDocument } from '../../collab/index.ts'
 import { aRecoveryRun } from '../../agents-at-work/__tests__/world.ts'
+import { whatModelsDid } from '../../recovery/run-models.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { blocksWriter, createWrittenSuggestion, decideSuggestion, suggestionsEnv, type SuggestionActor } from '../../suggestions.ts'
 import { depthCheckEnv, startDepthChecks } from '../check-env.ts'
@@ -660,6 +662,37 @@ describe('an answer of a long run', () => {
     const b = await inRun([card('p1', pageOf(VOUCHERS))])
     await settle()
     expect((await chatOf(b)).depth).toMatchObject({ state: 'failed', reason: 'cost_limit', costUsd: 0 })
+  })
+
+  test('TIM-3: its check takes the model that the word of the run says; one that is away is not replaced in silence', async () => {
+    const p = await newProject()
+    const runId = await aRecoveryRun(w.t.admin, { orgId: A, projectId: p.id, person: P.eddie.userId, now: w.clock.now }, { state: 'running' })
+    const [connection] = (await w.t.admin`select slug from org_ai_connections where org_id = ${A}`) as [{ slug: string }]
+    await offerModels(w.t.admin, A, connection.slug)
+    await w.t.admin`update recovery_runs set budget_usd = 100 where id = ${runId}`
+    const checked = async (word: string | null, may = false) => {
+      await w.t.admin`update recovery_runs set model_word = ${word}, may_be_weaker = ${may} where id = ${runId}`
+      agent.requests.length = 0
+      const a = await answered(p.id, [card('p1', pageOf(VOUCHERS))])
+      await w.t.admin`insert into recovery_jobs (id, org_id, project_id, run_id, kind, message_id, chat_id, state, max_cost_usd, cost_usd, lease_until, finished_at) values (${Bun.randomUUIDv7()}, ${A}, ${p.id}, ${runId}, 'area', ${a.messageId}, ${a.chatId}, 'done', 1, 0.5, ${new Date(w.clock.now)}, ${new Date(w.clock.now)})`
+      await settle()
+      const [row] = (await w.t.admin`select state, reason, model from depth_checks where message_id = ${a.messageId}`) as [{ state: string; reason: string | null; model: { model: string; step: string; insteadOf?: string } | null }]
+      return { state: row.state, reason: row.reason, chosen: row.model?.model, step: row.model?.step, insteadOf: row.model?.insteadOf, asked: [...new Set(agent.requests.map((r) => r.model))] }
+    }
+    try {
+      expect(await checked('strong')).toMatchObject({ state: 'done', chosen: OPUS, step: 'complete', asked: [OPUS] })
+      expect(await checked('recommended')).toMatchObject({ state: 'done', chosen: HAIKU, asked: [HAIKU] })
+      // a run from before has no word: the quick model of the project, as in every other check
+      const before = await checked(null)
+      expect([before.state, before.chosen]).toEqual(['done', undefined])
+      await allowModels(w.t.admin, A, [HAIKU])
+      expect(await checked('strong')).toMatchObject({ state: 'failed', reason: 'not_answered', asked: [] })
+      expect(await checked('strong', true)).toMatchObject({ state: 'done', chosen: HAIKU, insteadOf: OPUS, asked: [HAIKU] })
+      const did = await w.t.db.withOrg(A, (tx) => whatModelsDid(tx, runId))
+      expect(did).toEqual([{ step: 'complete', model: HAIKU, insteadOf: null, count: 1 }, { step: 'complete', model: HAIKU, insteadOf: OPUS, count: 1 }, { step: 'complete', model: OPUS, insteadOf: null, count: 1 }])
+    } finally {
+      await allowModels(w.t.admin, A, null)
+    }
   })
 })
 

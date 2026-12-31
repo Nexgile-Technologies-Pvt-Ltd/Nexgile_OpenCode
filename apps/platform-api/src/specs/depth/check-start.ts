@@ -14,7 +14,8 @@ import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { createAgentJobWith } from '../agent-jobs/service.ts'
 import type { DocumentProposal } from '../agent-chat/proposals.ts'
 import { readMessage } from '../agent-chat/store.ts'
-import { readRun } from '../recovery/store.ts'
+import { modelsOfRun, type WorkModel } from '../recovery/step-models.ts'
+import { readRun, type RunRow } from '../recovery/store.ts'
 import { readJobs } from '../recovery/work-store.ts'
 import { requirementSha } from '../requirement-cases/rows.ts'
 import { lookKey } from './check-course.ts'
@@ -81,19 +82,23 @@ async function joined(tx: OrgTx, by: Parameters<typeof readCheck>[1], want: Want
   return there && !isOver(there.state) ? changeCheck(tx, there, { pages: pagesTogether(there.pages, want.pages) }) : null
 }
 
-const rowOf = (want: Wanted, more: Pick<DepthCheckRow, 'agentJobId' | 'maxCostUsd'>): Parameters<typeof insertCheck>[1] => ({
-  ...more, id: Bun.randomUUIDv7(), projectId: want.projectId, messageId: want.messageId, documentId: want.documentId, began: want.began, requestedBy: want.userId, runId: want.runId, pages: want.pages,
+const rowOf = (want: Wanted, more: Pick<DepthCheckRow, 'agentJobId' | 'maxCostUsd'> & { model?: WorkModel | null }): Parameters<typeof insertCheck>[1] => ({
+  model: null, ...more, id: Bun.randomUUIDv7(), projectId: want.projectId, messageId: want.messageId, documentId: want.documentId, began: want.began, requestedBy: want.userId, runId: want.runId, pages: want.pages,
   counts: { ...NO_COUNTS, pages: want.pages.length, requirements: want.requirements },
 })
 
 async function begun(env: DepthCheckEnv, tx: OrgTx, want: Wanted, isAsked: boolean): Promise<DepthCheckRow> {
   const jobs = env.jobs()
-  const room = want.runId === null ? Infinity : await roomInRun(tx, want.runId)
+  const run = want.runId === null ? null : await readRun(tx, want.runId, { lock: true })
+  const room = run ? await roomInRun(tx, run) : Infinity
   if (room < RUN_LEAST_USD) return notBegun(env, tx, want, 'cost_limit')
   const share = want.writingUsd === null ? PER_REQUIREMENT_USD * want.requirements : PART_OF_WRITING * want.writingUsd
   const maxCostUsd = usd(Math.min(jobs.config.jobMaxCostUsd, Math.max(LEAST_USD, share), room))
-  const check = rowOf(want, { agentJobId: null, maxCostUsd })
-  if (!isAsked) await refuseWhenNotReady(tx, want.projectId, env.hostedModel)
+  const ready = isAsked ? null : await refuseWhenNotReady(tx, want.projectId, env.hostedModel)
+  // TIM-3: in a run its word says which model looks; one that is away is not replaced in silence
+  const chosen = run && ready ? (await modelsOfRun(tx, run, { switchOn: jobs.flagEnabled, hosted: ready.hostedModel, at: new Date(env.now()) }))('complete', run) : null
+  if (chosen && 'away' in chosen) return notBegun(env, tx, want, 'not_answered')
+  const check = rowOf(want, { agentJobId: null, maxCostUsd, model: chosen?.model ?? null })
   const job = await createAgentJobWith(jobs, tx, {
     projectId: want.projectId, kind: DEPTH_KIND, requestedBy: want.userId, source: isAsked ? 'person' : 'automation', maxCostUsd,
     depthCheck: { checkId: check.id, documentId: want.documentId, requirements: want.requirements },
@@ -103,11 +108,10 @@ async function begun(env: DepthCheckEnv, tx: OrgTx, want: Wanted, isAsked: boole
 }
 
 /** What the run may still spend, without what works for it now may cost. Its row is held. */
-async function roomInRun(tx: OrgTx, runId: string): Promise<number> {
-  const run = await readRun(tx, runId, { lock: true })
-  if (!run || run.budgetUsd === null) return Infinity
-  const areas = await readJobs(tx, runId, { state: 'running' })
-  return run.budgetUsd - run.spentUsd - areas.reduce((n, j) => n + j.maxCostUsd, 0) - (await checksOfRun(tx, runId)).reservedUsd
+async function roomInRun(tx: OrgTx, run: RunRow): Promise<number> {
+  if (run.budgetUsd === null) return Infinity
+  const areas = await readJobs(tx, run.id, { state: 'running' })
+  return run.budgetUsd - run.spentUsd - areas.reduce((n, j) => n + j.maxCostUsd, 0) - (await checksOfRun(tx, run.id)).reservedUsd
 }
 
 async function notBegun(env: DepthCheckEnv, tx: OrgTx, want: Wanted, reason: DepthCheckReason): Promise<DepthCheckRow> {
