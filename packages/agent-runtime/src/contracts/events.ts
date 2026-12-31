@@ -392,8 +392,10 @@ interface ProtectUsed {
   does: 'encrypt' | 'decrypt' | 'sign' | 'check'
   /** `aes-256-gcm`, `openpgp`. */
   way: string
-  /** The names of the keys with their numbers: `north-pgp.5f0c93ab12de7781`. */
+  /** The names of the keys with their numbers: `north-pgp.5f0c93ab12de7781`. For whom something is encrypted, with which it is opened, or whose signature is right. */
   keys: string[]
+  /** The keys whose signature is inside what was encrypted or opened. Not there: it is not signed, or nobody has asked whose it is. */
+  signers?: string[]
   /** How many values. Null: it was a file. */
   count: number | null
   file: string | null

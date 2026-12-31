@@ -27,10 +27,10 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     title: 'Accounts, organisations, roles and sign-in',
     pages: [
       'cloud/sign-in', 'cloud/signing-in', 'cloud/single-sign-on', 'cloud/allowed-addresses', 'cloud/single-sign-on-entra-id', 'cloud/single-sign-on-google-workspace',
-      'cloud/single-sign-on-okta', 'cloud/directory', 'cloud/organisations-and-roles', 'cloud/roles', 'cloud/rule-sets', 'cloud/message-rules', 'cloud/organisation-settings', 'cloud/api-tokens', 'cloud/oauth', 'cloud/home', 'cloud/setup',
+      'cloud/single-sign-on-okta', 'cloud/directory', 'cloud/organisations-and-roles', 'cloud/roles', 'cloud/rule-sets', 'cloud/message-rules', 'cloud/organisation-settings', 'cloud/settings-api', 'cloud/api-tokens', 'cloud/oauth', 'cloud/home', 'cloud/setup',
       'cloud/notifications', 'cloud/notifications-and-tokens', 'cloud/on-the-phone', 'specs/roles', 'specs/guests', 'specs/deputies', 'specs/handover',
     ],
-    routes: ['auth', 'me', 'orgs', 'addressList', 'roles', 'ruleSets', 'messageRules', 'invitations', 'setupHandovers', 'sso', 'scim', 'oauth', 'guests', 'guest', 'legal', 'waitlist', 'keys', 'notifications', 'push', 'handover', 'specs.guests', 'specs.members', 'specs.deputies'],
+    routes: ['auth', 'me', 'orgs', 'addressList', 'roles', 'ruleSets', 'messageRules', 'settingsApi', 'invitations', 'setupHandovers', 'sso', 'scim', 'oauth', 'guests', 'guest', 'legal', 'waitlist', 'keys', 'notifications', 'push', 'handover', 'specs.guests', 'specs.members', 'specs.deputies'],
     channels: ['auth', 'onboarding', 'credentials', 'cloud-workspace'],
   },
   {
@@ -50,8 +50,8 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     id: 'workspace',
     title: 'Cloud workspaces: chats, terminal, browser, files, AI connections',
     pages: [
-      'cloud/workspaces-and-runners', 'cloud/working-in-a-workspace', 'cloud/browser-and-terminal', 'cloud/databases-in-a-workspace', 'cloud/screen', 'cloud/previews', 'cloud/web-editor', 'cloud/move-a-chat', 'cloud/all-work', 'cloud/files-in-the-browser',
-      'cloud/features-in-the-browser', 'cloud/inner-systems', 'cloud/scheduled-tasks', 'cloud/start-a-task', 'cloud/agents-in-tickets', 'cloud/chat-programs', 'cloud/slack', 'cloud/task-limits', 'cloud/threads-from-outside', 'cloud/api-threads', 'cloud/threads-from-other-tools', 'cloud/sources', 'cloud/personal-sign-ins', 'cloud/ai-connections', 'cloud/organisation-ai', 'cloud/dictation', 'cloud/secrets-and-keys', 'cloud/own-machines', 'cloud/environments', 'cloud/docker-in-a-workspace',
+      'cloud/workspaces-and-runners', 'cloud/working-in-a-workspace', 'cloud/browser-and-terminal', 'cloud/databases-in-a-workspace', 'cloud/screen', 'cloud/previews', 'cloud/web-editor', 'cloud/page-edits', 'cloud/move-a-chat', 'cloud/all-work', 'cloud/files-in-the-browser',
+      'cloud/features-in-the-browser', 'cloud/inner-systems', 'cloud/scheduled-tasks', 'cloud/start-a-task', 'cloud/agents-in-tickets', 'cloud/chat-programs', 'cloud/slack', 'cloud/teams', 'cloud/task-limits', 'cloud/threads-from-outside', 'cloud/api-threads', 'cloud/threads-from-other-tools', 'cloud/sources', 'cloud/personal-sign-ins', 'cloud/ai-connections', 'cloud/organisation-ai', 'cloud/dictation', 'cloud/secrets-and-keys', 'cloud/own-machines', 'cloud/environments', 'cloud/docker-in-a-workspace',
     ],
     routes: ['workspaces', 'threadMachines', 'environments', 'machines', 'tasks', 'starts', 'ticketStarts', 'chatPrograms', 'threads', 'callbackHosts', 'runner', 'network', 'previews', 'webEditor', 'fileTransfers', 'chatMoves', 'allWork', 'ai', 'sourceSignIns', 'personSources', 'secrets', 'objects', 'storage', 'specs.agentModels', 'specs.modelWords'],
     channels: [
@@ -65,11 +65,11 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     title: 'What Nexgile knows of the code: index, graph, history, search, owners, findings',
     pages: [
       'cloud/code-index', 'cloud/code-graph', 'cloud/code-history', 'specs/search', 'specs/code-uses', 'specs/code-owners', 'specs/unused-code',
-      'specs/new-code', 'specs/api-callers', 'specs/export-api-logs', 'specs/security-findings', 'cloud/security-findings', 'cloud/other-scanners', 'cloud/code-searches', 'cloud/alerts-and-incidents', 'specs/removed-files', 'specs/second-look',
+      'specs/new-code', 'specs/api-callers', 'specs/export-api-logs', 'specs/security-findings', 'cloud/security-findings', 'cloud/other-scanners', 'cloud/code-searches', 'cloud/alerts-and-incidents', 'cloud/public-code-check', 'specs/removed-files', 'specs/second-look',
     ],
     routes: [
       'specs.search', 'specs.codeUses', 'specs.codeOwners', 'specs.codePage', 'specs.codeRules', 'specs.codeAreas', 'specs.codeImports', 'specs.unusedCode',
-      'specs.newCode', 'specs.apiCallers', 'specs.findings', 'specs.securityContacts', 'specs.secondLook', 'specs.knowledgeRemovals', 'security', 'codeSearches', 'incidents',
+      'specs.newCode', 'specs.apiCallers', 'specs.findings', 'specs.securityContacts', 'specs.secondLook', 'specs.knowledgeRemovals', 'security', 'codeSearches', 'incidents', 'publicCode',
     ],
     channels: ['workbench'],
   },

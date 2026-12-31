@@ -184,6 +184,7 @@ function checkHandOver(known: Known, agent: Visited, add: Add): void {
   }
   const missing = required.filter((name) => !given.includes(name))
   if (missing.length > 0) wrong('workflow', `The workflow "${workflow.id}" needs ${listed(missing, 5)} too, and the window asks only for a message and a way to answer. Its case would never begin.`, `Take ${listed(missing, 5)} out of "required" in ${of}, or make a workflow of its own for the visitors.`)
+  if (!workflow.triggers.some(({ kind }) => kind === 'manual')) wrong('workflow', `The workflow "${workflow.id}" does not start with a button, and the window starts it in this way. Its case would never begin.`, `Add "- { id: by-hand, kind: manual }" to "triggers" in ${of}.`)
 }
 
 /** In a package for visitors, their role decides nothing and starts nothing by itself. */

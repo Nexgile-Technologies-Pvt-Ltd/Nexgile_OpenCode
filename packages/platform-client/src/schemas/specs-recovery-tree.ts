@@ -491,6 +491,8 @@ export const RecoveryStart = z.strictObject({
   tickets: z.array(z.strictObject({ id: Id, kind: z.enum(TRACKER_CONNECTION_KINDS), key: z.string(), count: Count })),
   /** False: there is no repository, and no text that a tree could be made of. */
   hasSource: z.boolean(),
+  /** There are pages of features already, whoever wrote them: an agent can check their rules beside the code without a run that writes. */
+  hasPages: z.boolean(),
   /** That of the project's documents, in which all of it is written, whatever language the sources have. */
   language: z.enum(SPEC_LANGUAGES),
   /** Why the project's agent cannot work now; null: it can. */

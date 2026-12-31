@@ -7,7 +7,7 @@
  * - what is looser than the organisation: not offered, and said where a set has it already;
  * - who sees what: an admin, somebody with only the right to manage rules, an editor, another organisation; the right is taken away while the page is open;
  * - two people at one set; a name that is taken; two presses; a set that is deleted meanwhile;
- * - an answer that fails, a line that is cut while saving, answers that take five seconds;
+ * - an answer that fails, a line that is cut while saving, answers that take five seconds; the sign-in ends while somebody writes a set;
  * - names that are long, written from right to left or look like HTML; 200 sets; one set at 1,000 places;
  * - with the keyboard only, at a zoom of 200 %; a personal space; the switch off.
  */
@@ -18,7 +18,7 @@ import { seedPeople } from './support/budgets.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { madeUpWorkspaces } from './support/made-up-workspaces.ts'
 import { localStack } from './support/notifications.ts'
-import { signedInRequestContext } from './support/people.ts'
+import { signedInRequestContext, signInEnds } from './support/people.ts'
 import { budgetCounts, percentile, pressToShown } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { giveRole, makeGroup, makeRole, rolesOn } from './support/roles.ts'
@@ -391,6 +391,32 @@ test('an answer that fails says so and can be asked again; a line that is cut wh
   let5s()
   await expect(said(page)).toHaveText(r('edit.done', { name: 'Strict' }))
   expect((await listed(page, org)).items[0]!.rules).toEqual({ mode: 'ask', threadsAtOnce: 7 })
+})
+
+test('the sign-in ends while somebody writes a set: nothing is stored, and after a new one the words are there again', async ({ page, org, signInAs, consoleGuard }) => {
+  consoleGuard.allow(/status of 401/)
+  await ruleSetsOn(org)
+  await openSets(page, org)
+  const about = 'For the two shops that take money, <b>also</b> at night'
+  const write = async () => {
+    await page.locator('[data-rule-set-new]').first().click()
+    await expect(dialog(page, 'rule-set')).toBeVisible()
+  }
+  await write()
+  await dialog(page, 'rule-set').getByLabel(r('form.name'), { exact: true }).fill('Payments')
+  await dialog(page, 'rule-set').getByLabel(r('form.description'), { exact: true }).fill(about)
+  await signInEnds(page, save(page))
+  await signInAs(page, org.owner.email, setsPage(org))
+  await expect(page.locator('[data-kept-typing] [data-kept-words]')).toHaveText(['Payments', about])
+  await page.locator('[data-kept-small]').click()
+  expect((await listed(page, org)).items).toEqual([])
+  await write()
+  await expect(dialog(page, 'rule-set').getByLabel(r('form.name'), { exact: true })).toHaveValue('Payments')
+  await expect(dialog(page, 'rule-set').getByLabel(r('form.description'), { exact: true })).toHaveValue(about)
+  await save(page).click()
+  await expect(cards(page)).toHaveCount(1)
+  await expect(page.locator('[data-kept-typing]')).toHaveCount(0)
+  expect((await listed(page, org)).items[0]).toMatchObject({ name: 'Payments', description: about })
 })
 
 test('names of every kind, 200 sets, and one of them at 1,000 places', async ({ page, org }) => {

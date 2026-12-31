@@ -2,7 +2,7 @@
  * PostgreSQL beside a workspace (MCH-6): one server for all databases, in the version that somebody chose. The commands sign in as `app`, which
  * may do everything in it, as in the usual image of a container; `nexgile` is the runner's own.
  */
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, mkdirSync, openSync, readSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { MAIN_DATABASE } from '@nexgile/shared/protocol'
 import { ProgramError, runProgram, ServerProgram, type ProgramRequest } from './program.ts'
@@ -33,6 +33,21 @@ const FROM_18 = 'io_method = sync\n'
 type Sql = InstanceType<typeof Bun.SQL>
 
 const codeOf = (error: unknown): string => String((error as { errno?: unknown })?.errno ?? '')
+
+/** What `pg_dump` 17 and newer write at the head of every dump, and a server before 17 does not know. It is 0 there as well. */
+const NEW_SETTING = '^SET transaction_timeout = 0;\\r*$'
+const HEAD_LINES = 200
+
+function knowsAll(version: string, file: string): boolean {
+  if (Number(version) >= 17) return true
+  const head = Buffer.alloc(16_384)
+  const open = openSync(file, 'r')
+  try {
+    return !new RegExp(NEW_SETTING, 'm').test(head.toString('latin1', 0, readSync(open, head)))
+  } finally {
+    closeSync(open)
+  }
+}
 
 export class Postgres implements Engine {
   private server: ServerProgram | null = null
@@ -187,25 +202,27 @@ export class Postgres implements Engine {
   }
 
   async fill(file: string, folder: string, signal: AbortSignal): Promise<void> {
+    const psql = [join(this.o.home, 'bin/psql'), '-h', this.run, '-U', 'app', '-d', MAIN_DATABASE, '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f']
+    const [command, ...args] = knowsAll(this.o.version, file) ? [...psql, file] : ['/bin/bash', '-c', `set -o pipefail; file=$1; shift; sed '1,${HEAD_LINES}s/${NEW_SETTING}//' "$file" | "$@" -`, 'fill', file, ...psql]
     const { code, output, timedOut } = await runProgram(this.o.launch, {
-      command: join(this.o.home, 'bin/psql'), args: ['-h', this.run, '-U', 'app', '-d', MAIN_DATABASE, '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f', file],
-      env: { PGPASSWORD: this.o.password }, readable: [this.run, folder], cwd: folder,
+      command: command!, args, env: { PGPASSWORD: this.o.password }, readable: [this.run, folder], cwd: folder,
     }, { limitMs: COPY_LIMIT_MS, signal, onLine: this.o.say })
     if (code === 0) return
     // psql:/data/workspace/acme/shop-demo/db/seed.sql:300: ERROR:  relation "orders" does not exist
     const found = /^psql:(.*):(\d+): (?:ERROR|FATAL|error): +(.*)$/m.exec(output)
     if (!found) throw new ProgramError(timedOut ? 'It took longer than 30 minutes.' : whyIn(output))
     const [, where, line, what] = found
-    throw new ProgramError(`${where === file ? 'Line' : `${where!.split('/').at(-1)}, line`} ${line}: ${noSpace(what!) ?? what}`)
+    throw new ProgramError(`${where === file || where === '<stdin>' ? 'Line' : `${where!.split('/').at(-1)}, line`} ${line}: ${noSpace(what!) ?? what}`)
   }
 
   /** Brings everything of an older or newer server along, with the roles and all databases. This one was not made yet. */
-  async takeFrom(old: Postgres, signal?: AbortSignal): Promise<void> {
+  async takeFrom(old: Engine, signal?: AbortSignal): Promise<void> {
+    if (!(old instanceof Postgres)) throw new Error('not a PostgreSQL')
     await old.start()
     await this.init()
     await this.start()
     // The runner's own role is there already. What the newest program writes and an older server does not know is left out
-    const left = [`/^CREATE ROLE ${ADMIN};$/d`, `/^ALTER ROLE ${ADMIN} WITH /d`, ...(Number(this.o.version) < 17 ? ['/^SET transaction_timeout = 0;$/d'] : [])]
+    const left = [`/^CREATE ROLE ${ADMIN};$/d`, `/^ALTER ROLE ${ADMIN} WITH /d`, ...(Number(this.o.version) < 17 ? [`/${NEW_SETTING}/d`] : [])]
     await this.pipe(
       `"$BIN/pg_dumpall" -h "$OLD" -U ${ADMIN} --no-statistics | sed ${left.map(rule => `-e '${rule}'`).join(' ')} | "$BIN/psql" -h "$RUN" -U ${ADMIN} -d postgres -X -q -v ON_ERROR_STOP=1`,
       { OLD: old.run, RUN: this.run, PGPASSWORD: this.o.adminPassword }, [old.run, this.run], signal,

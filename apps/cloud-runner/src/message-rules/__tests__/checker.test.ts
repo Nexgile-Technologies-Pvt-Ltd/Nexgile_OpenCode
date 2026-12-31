@@ -139,10 +139,11 @@ describe('names, while the program that knows them cannot work', () => {
   const gateWith = (rule: RuleHere, times: number, patienceMs: number) => {
     const dir = mkdtempSync(join(tmpdir(), 'nx-book-'))
     open.push(() => rmSync(dir, { recursive: true, force: true }))
-    const real = checker()
+    const short = checker({ againMs: 5, patienceMs })
     let asked = 0
-    const short = { check: async (...of: Parameters<MessageChecker['check']>) => (await real.check(...of)).map((one) => (++asked <= times ? { ...one, gaps: [{ gap: 'names', rule: null }] } : one)) } as unknown as MessageChecker
-    const gate = new MessageGate({ sessionOf: (chat) => chat, rulesOf: () => list(rule), checker: short, book: new MessageBook(join(dir, 'b.json')), hits: () => {}, excerpt: 0, againMs: 5, patienceMs })
+    const check = short.check.bind(short)
+    short.check = async (...of) => (await check(...of)).map((one) => (++asked <= times ? { ...one, gaps: [{ gap: 'names', rule: null }] } : one))
+    const gate = new MessageGate({ sessionOf: (chat) => chat, rulesOf: () => list(rule), checker: short, book: new MessageBook(join(dir, 'b.json')), hits: () => {}, excerpt: 0 })
     const look = () => gate.look({ sessionId: 'one', method: 'POST', body: new TextEncoder().encode(JSON.stringify({ messages: [{ role: 'user', content: `to ${MAIL}` }] })).buffer, encoding: null }, new AbortController().signal)
     return { look, asked: () => asked }
   }

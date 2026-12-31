@@ -364,6 +364,7 @@ function OldKeys({ area, one, at, refresh, old, mayChange, say, toHeading }: Par
         >
           <p className="text-label">{t('secrets.key.old.add.more')}</p>
           <ValueFields
+            isInFile
             label={t('secrets.key')}
             fields={null}
             given={{ [VALUE]: value }}

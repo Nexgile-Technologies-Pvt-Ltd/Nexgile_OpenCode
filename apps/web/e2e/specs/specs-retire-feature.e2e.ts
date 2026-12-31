@@ -62,9 +62,10 @@ async function start(page: Page): Promise<void> {
 async function featuresInTree(page: Page): Promise<string[]> {
   await page.setViewportSize({ width: 1440, height: 900 })
   const group = page.locator('.document-tree').getByRole('treeitem', { name: new RegExp(`^${en('specs.features.navigator.title')}`) })
-  await expect(group).toBeVisible({ timeout: 30_000 })
-  if ((await group.getAttribute('aria-expanded')) === 'false') await group.press('ArrowRight')
   const names = page.locator('.document-tree [data-kind="feature"]')
+  // where Specs is in full depth the features stand in the tree themselves, without a group around them (DPH-7)
+  await expect(group.or(names).first()).toBeVisible({ timeout: 30_000 })
+  if ((await group.count()) > 0 && (await group.getAttribute('aria-expanded')) === 'false') await group.press('ArrowRight')
   await expect(names.first()).toBeVisible()
   return await names.evaluateAll((all) => all.map((one) => one.getAttribute('title')!))
 }

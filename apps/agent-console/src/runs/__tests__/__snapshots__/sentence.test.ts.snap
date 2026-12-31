@@ -406,6 +406,20 @@ exports[`every event has a sentence in every language en 1`] = `
     Keys: partner.5f0c93ab12de7781"
 ,
   
+"protect.used: “Read the letter” encrypted a file.
+    (good)
+    Way: openpgp
+    Keys: bank.5f0c93ab12de7781, audit.0e4d11c27a90b3f6
+    Signed by: ours.40d81b7ce2a9f053"
+,
+  
+"protect.used: “Read the letter” decrypted a file. The record does not show what is in it.
+    (good)
+    Way: openpgp
+    Keys: bank.5f0c93ab12de7781, audit.0e4d11c27a90b3f6
+    Signed by: ours.40d81b7ce2a9f053"
+,
+  
 "protect.used: “Read the letter” checked a signature. It does not count.
     (bad)
     Why: There is no signature.
@@ -3987,6 +4001,20 @@ exports[`every event has a sentence in every language de 1`] = `
     (good)
     Verfahren: openpgp
     Schlüssel: partner.5f0c93ab12de7781"
+,
+  
+"protect.used: „Read the letter“ hat eine Datei verschlüsselt.
+    (good)
+    Verfahren: openpgp
+    Schlüssel: bank.5f0c93ab12de7781, audit.0e4d11c27a90b3f6
+    Unterschrieben von: ours.40d81b7ce2a9f053"
+,
+  
+"protect.used: „Read the letter“ hat eine Datei entschlüsselt. Das Protokoll zeigt ihren Inhalt nicht.
+    (good)
+    Verfahren: openpgp
+    Schlüssel: bank.5f0c93ab12de7781, audit.0e4d11c27a90b3f6
+    Unterschrieben von: ours.40d81b7ce2a9f053"
 ,
   
 "protect.used: „Read the letter“ hat eine Unterschrift geprüft. Sie gilt nicht.

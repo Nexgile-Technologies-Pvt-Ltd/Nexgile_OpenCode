@@ -9,6 +9,7 @@ import type { PermissionMode } from '@nexgile/shared/agent/modes'
 import type { BackgroundTaskOutput } from '@nexgile/shared/protocol'
 import { pendingLabelValueEditAtom } from '@/atoms/label-value-edit'
 import { useOptionalAppShellContext } from '@/context/AppShellContext'
+import { PageEditsOfChat } from '@/components/browser/PageEditsCard'
 import type { BackgroundTask } from '../ActiveTasksBar'
 import { ActiveOptionBadges } from '../ActiveOptionBadges'
 import { InputContainer } from './InputContainer'
@@ -92,7 +93,9 @@ export function ChatInputZone({
   const setPendingLabelValueEdit = useSetAtom(pendingLabelValueEditAtom)
   const mayWrite = useRightsAllow('sessions:sendMessage')
   const looksOnly = React.useContext(LooksOnlyContext)
-  const panelId = useOptionalAppShellContext()?.panelId
+  const shell = useOptionalAppShellContext()
+  const panelId = shell?.panelId
+  const sendsWordsOnly = shell?.sendsWordsOnly
   const shouldShowOptionBadges = showOptionBadges ?? !compactMode
   const inputResetKey = `${sessionId}::${inputProps.structuredInput?.type ?? 'freeform'}`
 
@@ -159,6 +162,16 @@ export function ChatInputZone({
           onStopTask={onStopTask}
           onDismissTask={onDismissTask}
           onOpenTaskOutput={onOpenTaskOutput}
+        />
+      )}
+
+      {/* The changes by hand on a page of the chat's browser (SHW-5), for whoever may write here */}
+      {!looksOnly && mayWrite && (
+        <PageEditsOfChat
+          sessionId={sessionId}
+          isDisabled={!!inputProps.structuredInput || inputProps.disableSend || inputProps.disabled}
+          isWithoutPictures={sendsWordsOnly}
+          onSend={(text, attachments) => inputProps.onSubmit(text, attachments)}
         />
       )}
 

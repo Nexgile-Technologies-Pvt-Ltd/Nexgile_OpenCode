@@ -48,7 +48,10 @@ interface DocumentRow {
   repositoryId: string | null
 }
 
-/** The live designs of the project, the oldest first, without those of features that the product no longer has; then those of its specs that say something. */
+/** The design of a new change whose facts nobody worked out yet (document-facts.ts, some minutes at most) is its headings alone when it is as short as this. */
+const HEADINGS_BYTES = 700
+
+/** The live designs of the project, the oldest first, without those of features that the product no longer has; then those of its specs that say something: a new change has a design with its headings alone, and nobody wrote in it. */
 async function documentsOf(tx: OrgTx, projectId: string): Promise<DocumentRow[]> {
   return tx.named('specs.design_map.documents')<DocumentRow>`
     with features as materialized (
@@ -59,7 +62,7 @@ async function documentsOf(tx: OrgTx, projectId: string): Promise<DocumentRow[]>
     from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     left join features f on f.id = d.design_feature_id
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and d.retired_at is null and d.code_release_id is null and f.retired_at is null
-      and (d.kind = 'system_design' or (d.kind = 'design' and s.id is not null and s.deleted_at is null and d.size_bytes > 0))
+      and (d.kind = 'system_design' or (d.kind = 'design' and s.id is not null and s.deleted_at is null and d.size_bytes > 0 and not (d.revision = 1 and case when d.is_written is null then d.size_bytes < ${HEADINGS_BYTES} else not d.is_written end)))
     order by (d.spec_id is not null), d.created_at, d.id
     limit ${2 * DESIGN_MAP_LIMITS.entries}`
 }

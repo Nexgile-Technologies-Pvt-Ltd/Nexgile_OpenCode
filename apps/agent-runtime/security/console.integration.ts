@@ -128,7 +128,7 @@ test('W1 no answer lets another site read it or show it in a frame', async () =>
 }, 120_000)
 
 /** A number that nothing has, in the form of this one: a route may refuse another form before it looks for the thing. */
-const missingLike = (thing: string): string => (/^\d+$/.test(thing) ? '987654321' : /^[0-9a-f]{12}$/.test(thing) ? 'ba9876543210' : /^[0-9a-f]{64}$/.test(thing) ? 'b'.repeat(64) : /^call__[a-z0-9]{8}$/.test(thing) ? 'call__nowhere8' : /^memory-[0-9a-f-]{36}\W\d+$/.test(thing) ? thing.replace(/[0-9a-f-]{36}/, crypto.randomUUID()) : crypto.randomUUID())
+const missingLike = (thing: string): string => (/^\d+$/.test(thing) ? '987654321' : /^[0-9a-f]{12}$/.test(thing) ? 'ba9876543210' : /^[0-9a-f]{16}$/.test(thing) ? 'ba98765432109876' : /^[0-9a-f]{64}$/.test(thing) ? 'b'.repeat(64) : /^call__[a-z0-9]{8}$/.test(thing) ? 'call__nowhere8' : /^memory-[0-9a-f-]{36}\W\d+$/.test(thing) ? thing.replace(/[0-9a-f-]{36}/, crypto.randomUUID()) : crypto.randomUUID())
 
 test('R4 the numbers of things of another area, on every route: they are not there, and nobody learns that they are somewhere else', async () => {
   // a person, a release in Studio and a design of an email belong to no area

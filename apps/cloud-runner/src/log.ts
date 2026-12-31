@@ -59,6 +59,8 @@ export type RunnerLogEvent =
   | 'person_sources.rules'
   | 'person_sources.for_all'
   | 'person_sources.file'
+  | 'public_code.check'
+  | 'public_code.follow'
   | 'secrets.name_skipped'
   | 'secrets.env_too_large'
   | 'rpc.refused'

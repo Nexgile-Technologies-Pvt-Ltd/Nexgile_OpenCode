@@ -21,7 +21,7 @@ function setUp(options: MeaningFinderOptions = {}, way = '') {
   open.push(finder)
   return { finder, started, said }
 }
-const KLEIN = [{ kind: 'name' as const, start: 5, end: 10 }]
+const KLEIN = [{ kind: 'name' as const, start: 5, end: 10, sure: 0.9 }]
 const isGone = (pid: number) => {
   try {
     process.kill(pid, 0)
@@ -97,7 +97,7 @@ describe('trouble', () => {
     expect(await Promise.all(others)).toEqual(Array.from({ length: 5 }, () => [KLEIN]))
     expect(started.length).toBeGreaterThanOrEqual(2)
     expect(started.length).toBeLessThanOrEqual(4)
-    expect(await finder.find(['after Klein'])).toEqual([[{ kind: 'name', start: 6, end: 11 }]])
+    expect(await finder.find(['after Klein'])).toEqual([[{ kind: 'name', start: 6, end: 11, sure: 0.9 }]])
   })
 
   test('a process that hangs is ended, and the text that did it is refused', async () => {

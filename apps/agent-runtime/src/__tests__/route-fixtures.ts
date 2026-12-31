@@ -567,6 +567,10 @@ async function keptIn(program: Program, name: 'letters-of-customer' | 'seen' = '
   return `/api/v1/areas/finance/kept/${(await program.runtime.kept.list('finance', { text: key ?? name, package: null, workflow: null, after: null, limit: 1 })).values[0]!.id}`
 }
 
+/** Each from a network of its own, where the settings say that a proxy tells it: in a minute, one has 300 requests. */
+const byVisitor = (path: string, body?: unknown) => async () => ({ path, body, headers: { 'x-forwarded-for': `198.51.100.${Math.floor(Math.random() * 256)}` } })
+const PUBLIC_TERMS = { name: 'help', byLink: true, byWindow: false, byA2a: false, sites: [], perVisitor: 30, perNetwork: 200, forAll: null, dayUsd: '10.00', keepDays: 30, reason: WHY }
+
 export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'health.live': { who: 'anyone', status: 200, request: at('/health/live') },
   'health.ready': { who: 'anyone', status: 200, request: at('/health/ready') },
@@ -776,6 +780,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // this Runtime is not connected, so Studio has none for it
   'studio.install': { who: ['operator'], status: 404, request: at(`/api/v1/areas/finance/studio/releases/${'a'.repeat(64)}/install`) },
   'checks.test': { who: ['administrator'], status: 404, request: at('/api/v1/areas/finance/checks/nobody-has-it/test') },
+  'checks.compare': { who: ['administrator'], status: 404, request: async () => ({ path: '/api/v1/areas/finance/checks/nobody-has-it/compare', body: { language: 'en' } }) },
   'connections.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/connections') },
   'connection_choices.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/connection-choices') },
   'connections.forms': { who: ['administrator'], status: 200, request: at('/api/v1/areas/finance/connection-forms') },
@@ -902,6 +907,24 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'notices.sharepoint': { who: 'anyone', status: 401, request: async () => ({ path: '/api/v1/notices/sharepoint?area=finance', body: { value: [] } }) },
   'notices.drive': { who: 'anyone', status: 401, request: async () => ({ path: '/api/v1/notices/drive?area=finance', body: {} }) },
   'other_agents.called': { who: 'anyone', status: 401, request: async () => ({ path: '/api/v1/agent-calls/finance.00000000-0000-4000-8000-000000000000', body: {} }) },
+  // no release here has an agent for people without an account. What an administrator does with one: public-agents.integration.ts, and what a visitor can do: visitors.integration.ts
+  'public_agents.list': { who: ['administrator', 'operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/public-agents') },
+  'public_agents.open': { who: ['administrator'], keys: false, status: 409, request: async () => ({ path: '/api/v1/areas/finance/public-agents', body: { package: 'nobody', agent: 'has-it', ...PUBLIC_TERMS } }) },
+  'public_agents.change': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/public-agents/nobody', body: { ...PUBLIC_TERMS, version: 1 } }) },
+  'public_agents.close': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/public-agents/nobody/close', body: { reason: WHY } }) },
+  'public_agents.unanswered': { who: ['administrator', 'operator', 'auditor'], status: 404, request: at('/api/v1/areas/finance/public-agents/nobody/unanswered') },
+  'visitors.page': { who: 'anyone', status: 404, request: byVisitor('/talk/finance/nobody') },
+  'visitors.window': { who: 'anyone', status: 404, request: byVisitor('/talk/finance/nobody/window.js') },
+  'visitors.look': { who: 'anyone', status: 404, request: byVisitor('/api/v1/public/finance/nobody') },
+  'visitors.say': { who: 'anyone', status: 404, request: byVisitor('/api/v1/public/finance/nobody/messages', { text: 'Hello', key: 'made-up-key' }) },
+  'visitors.messages': { who: 'anyone', status: 404, request: byVisitor('/api/v1/public/finance/nobody/talks/nobody') },
+  'visitors.follow': { who: 'anyone', status: 404, request: byVisitor('/api/v1/public/finance/nobody/talks/nobody/events') },
+  'visitors.stop': { who: 'anyone', status: 404, request: byVisitor('/api/v1/public/finance/nobody/talks/nobody/stop') },
+  'visitors.again': { who: 'anyone', status: 404, request: byVisitor('/api/v1/public/finance/nobody/talks/nobody/again') },
+  'visitors.prove': { who: 'anyone', status: 404, request: byVisitor('/api/v1/public/finance/nobody/talks/nobody/proofs/nobody', { typed: '123456' }) },
+  'visitors.code_again': { who: 'anyone', status: 404, request: byVisitor('/api/v1/public/finance/nobody/talks/nobody/proofs/nobody/again') },
+  'visitors.hand_over': { who: 'anyone', status: 404, request: byVisitor('/api/v1/public/finance/nobody/person', { contact: 'nora@visitor.test', message: 'Hello', key: 'made-up-key' }) },
+  'visitors.forget': { who: 'anyone', status: 404, request: byVisitor('/api/v1/public/finance/nobody/visitor') },
   'asked.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/asked') },
   'asked.callers': { who: ['administrator'], keys: false, status: 200, request: at('/api/v1/areas/finance/asked/callers') },
   'asked.switch': { who: ['administrator'], keys: false, status: 409, request: async () => ({ path: '/api/v1/areas/finance/asked/switch', body: { on: true, seen: 99, reason: WHY } }) },

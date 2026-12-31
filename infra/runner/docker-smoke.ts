@@ -13,7 +13,7 @@
  * 2. The first command starts the engine. A PostgreSQL container answers in less than 5 seconds. A company's own registry
  *    with its own certificate and a sign-in: `docker pull` and a build take images from it.
  * 3. A Compose project with a web page and a database: the page is reached as `localhost` in another terminal and in the
- *    Browser panel; its files are the project's.
+ *    Browser panel; its files are the project's. A container reaches the PostgreSQL that runs beside the workspace (MCH-6).
  * 4. Nobody gets out: privileged containers, the host's folders and processes, the runner's own files and ports, other
  *    networks, the engine's socket used from inside a container. Of the company's own network a container reaches what an Admin opened.
  * 5. A container that takes too much memory ends, and the workspace goes on; memory is never two programs' at once.
@@ -29,6 +29,7 @@ import { join } from 'node:path'
 import { createServer } from 'node:http'
 import { connect as connectTo } from 'node:net'
 import type { WorkspaceMachineState } from '../../packages/protocol/src/index.ts'
+import { usualChoice, type SideServicesState } from '../../packages/protocol/src/side-services.ts'
 import { TunnelFailed } from '../../packages/tunnel/src/index.ts'
 import { REGISTRY, startCompanyRegistry } from './smoke-registry.ts'
 import { Checks, docker, FILES, haveImages, IMAGE, now, option, sleep, startWorkspace, waitFor, type Workspace } from './workspace-container.ts'
@@ -177,6 +178,16 @@ async function main(): Promise<number> {
     check(changed.text.replace(/\s+/g, ' ') === '<h1>Closed</h1> <h1>Closed</h1>', 'a file that is changed in the project is changed in the container', changed.text)
     check(/^\S+ nexgile nexgile\s+from-the-container$/.test((await me.run(two, 'stat -c "%a %U %G" smoke/site/made; cat smoke/site/made')).text), 'and a file of the container belongs to the workspace')
     await me.run(one, `docker compose exec -T db psql -U postgres -qc 'create table kept(n int); insert into kept values (1)'`)
+    // MCH-6: the workspace's own PostgreSQL, on a port that the project's container does not have
+    workspace.platform.setHeartbeatAnswer({ enabledFeatures: ['cloud.containers', 'cloud.side_services'], containers: OFFER })
+    const databases = () => me.call<SideServicesState>('side-services:state')
+    await waitFor('the databases beside the workspace', async () => (await databases()).isOffered, 20_000, 200)
+    await me.call('side-services:set', 'postgres', { ...usualChoice('postgres'), isOn: true, port: 5544 })
+    await waitFor('PostgreSQL', async () => (await databases()).services.find(one => one.kind === 'postgres')?.status === 'ready', 20_000, 200)
+    const beside = await me.run(await me.terminal('beside'), `docker run --rm -e PGPASSWORD -e PGUSER -e PGDATABASE ${POSTGRES} psql -h host.docker.internal -p 5544 -Atc 'select 40 + 2' 2>&1; docker run --rm ${POSTGRES} psql -w "host=host.docker.internal port=5544 user=app dbname=app" -c 'select 1' 2>&1`)
+    check(/^42$/m.test(beside.text) && /no password supplied/.test(beside.text), 'a container reaches the database beside the workspace at host.docker.internal, with its password only', beside.text)
+    offer(OFFER)
+    await waitFor('the end of the databases', async () => !(await databases()).isOffered, 20_000, 200)
 
     console.log('4. ways out')
     for (const [what, args, says] of WAYS_OUT) {

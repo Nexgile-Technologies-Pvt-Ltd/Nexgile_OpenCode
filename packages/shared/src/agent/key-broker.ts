@@ -61,6 +61,8 @@ export interface AgentKeyGrant {
    * text for that answer, so the Claude backend names the reason from here.
    */
   refusal?(): string | null
+  /** CTL-13: why the rules of the organisation for messages held this grant's last request back, or null when it went. */
+  heldBack?(): string | null
   revoke(): void
 }
 

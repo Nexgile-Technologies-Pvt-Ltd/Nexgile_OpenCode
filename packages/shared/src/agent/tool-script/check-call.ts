@@ -17,6 +17,7 @@
 
 import type { PermissionCallback } from '../backend/types.ts'
 import { applyGuardedModeCheck, needsGuardedModeCheck, type GuardedModeCheck } from '../core/guarded-mode.ts'
+import { throughPullRequestGate } from '../core/pull-request-gate.ts'
 import type { HooksJsonPreToolUseResult } from '../core/hooks-json-runtime.ts'
 import {
   forceHookPermissionPrompt,
@@ -65,6 +66,7 @@ export async function checkScriptedToolCall(
     if (needsGuardedModeCheck(result, checkInput, deps.guardedModeCheck)) {
       result = await applyGuardedModeCheck(result, checkInput, deps.guardedModeCheck, { signal })
     }
+    result = await throughPullRequestGate(result, { toolName, input, sessionId: checkInput.sessionId, workingDirectory: checkInput.workingDirectory, signal })
 
     let finalInput = input
     switch (result.type) {

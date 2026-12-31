@@ -35,10 +35,20 @@ const SEVERAL: readonly ContentKind[] = ['name', 'date']
  */
 export type NumberValues = (kind: ContentKind, known: readonly HiddenValueRow[], last: number) => (index: number) => { number: number; last: number }
 
-async function knownValues(tx: AreaTx, caseId: string, digests: readonly string[]): Promise<Map<string, HiddenValueRef>> {
+/**
+ * Those of the values that the case knows. Both lists are laid on one another and grouped, so the time grows with their length only. A file of 10,000 people hides
+ * 50,000 values of a new case at once. The database has not counted them by then, takes them for a few, and in a join would compare each one with all the others:
+ * that took more than a minute.
+ */
+async function knownValues(tx: AreaTx, caseId: string, values: readonly NewHiddenValue[]): Promise<Map<string, HiddenValueRef>> {
+  const wanted = values.flatMap(({ kind, digests }) => digests.map((digest) => ({ kind, digest })))
   const rows = await sqlOf(tx)<HiddenValueRef & { digest: string }>`
-    select kind, number, digest from hidden_values
-    where area_id = ${tx.area} and case_id = ${caseId} and digest in (select jsonb_array_elements_text(${JSON.stringify(digests)}::text::jsonb))`
+    select kind, max(number) as number, digest from (
+      select kind, number, digest from hidden_values where area_id = ${tx.area} and case_id = ${caseId}
+      union all
+      select w.kind, null, w.digest from jsonb_to_recordset(${JSON.stringify(wanted)}::text::jsonb) as w (kind text, digest text)
+    ) as known_and_wanted
+    group by kind, digest having count(number) > 0 and count(*) > count(number)`
   return new Map(all(rows).map(({ digest, kind, number }) => [digest, { kind, number }]))
 }
 
@@ -51,11 +61,10 @@ export async function hideValues(
   { caseId, tag, values, numberValues, at }: { caseId: string; tag: string; values: readonly NewHiddenValue[]; numberValues?: NumberValues; at: Date },
 ): Promise<{ tag: string; values: HiddenValueRef[] }> {
   const sql = sqlOf(tx)
-  const digests = values.flatMap((value) => value.digests)
   const find = (known: ReadonlyMap<string, HiddenValueRef>, value: NewHiddenValue) => value.digests.map((digest) => known.get(digest)).find((ref) => ref !== undefined)
 
   // mostly the case knows them all, and nobody has to wait for anybody
-  let known = await knownValues(tx, caseId, digests)
+  let known = await knownValues(tx, caseId, values)
   if (values.length > 0 && values.every((value) => find(known, value))) {
     const signs = one(await sql<{ tag: string }>`select tag from case_signs where area_id = ${tx.area} and case_id = ${caseId}`)
     return { tag: signs!.tag, values: values.map((value) => find(known, value)!) }
@@ -64,7 +73,7 @@ export async function hideValues(
   const [signs] = await sql<{ tag: string; counts: string }>`
     insert into case_signs as s (area_id, case_id, tag) values (${tx.area}, ${caseId}, ${tag})
     on conflict (area_id, case_id) do update set tag = s.tag returning tag, counts::text as counts`
-  known = await knownValues(tx, caseId, digests)
+  known = await knownValues(tx, caseId, values)
   const counts = JSON.parse(signs!.counts) as Partial<Record<ContentKind, number>>
   const isNew = (value: NewHiddenValue) => find(known, value) === undefined
   const numbers = new Map<ContentKind, ReturnType<NumberValues>>()
@@ -125,13 +134,18 @@ export async function getCaseMove(tx: AreaTx, caseId: string, fresh?: { digest: 
     where v.area_id = ${tx.area} and v.case_id = ${caseId} and v.kind = 'moved_by'`)
 }
 
-/** Those of the values that the case has. */
+/** Those of the values that the case has. Grouped, as in `knownValues`: a step that writes a file of 10,000 people asks for 50,000 of them. */
 export async function getHiddenValues(tx: AreaTx, caseId: string, refs: readonly HiddenValueRef[]): Promise<HiddenValueRow[]> {
   const rows = await sqlOf(tx)<HiddenValueRow>`
-    select v.kind, v.number, s.tag, v.ciphertext, v.key_id as "keyId"
-    from hidden_values v join case_signs s on s.area_id = v.area_id and s.case_id = v.case_id
-    where v.area_id = ${tx.area} and v.case_id = ${caseId}
-      and (v.kind, v.number) in (select r.kind, r.number from jsonb_to_recordset(${JSON.stringify(refs)}::text::jsonb) as r (kind text, number int))`
+    select v.kind, v.number, s.tag, v.ciphertext, v."keyId" from case_signs s cross join (
+      select kind, number, (array_agg(ciphertext) filter (where ciphertext is not null))[1] as ciphertext, max(key_id) as "keyId" from (
+        select kind, number, ciphertext, key_id from hidden_values where area_id = ${tx.area} and case_id = ${caseId}
+        union all
+        select r.kind, r.number, null, null from jsonb_to_recordset(${JSON.stringify(refs)}::text::jsonb) as r (kind text, number int)
+      ) as known_and_wanted
+      group by kind, number having count(key_id) > 0 and count(*) > count(key_id)
+    ) v
+    where s.area_id = ${tx.area} and s.case_id = ${caseId}`
   return all(rows)
 }
 

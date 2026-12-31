@@ -118,9 +118,9 @@ test('the page says what it has: the program, its values in the file, those of t
     expect.objectContaining({ id: 'judge:long', title: 'Says enough', values: { least: 60 }, program: program_, severity: { critical: 1 }, ofPackage: { high: 1 } }),
   ])
   const choice = async () => (await get('/quality/choices', people.ada)).agents[0].judges.find((one: { id: string }) => one.id === 'judge:long')
-  expect(await choice()).toMatchObject({ role: null, costUsd: 0, program: program_, hasNoBox: false })
+  expect(await choice()).toMatchObject({ role: null, costUsd: 0, program: program_, hasNoBox: false, whyNoBox: null })
   await program.runtime.code.turn('finance', false, 'Nobody has read it', { kind: 'person', id: 'test' })
-  expect(await choice()).toMatchObject({ hasNoBox: true })
+  expect(await choice()).toMatchObject({ hasNoBox: true, whyNoBox: 'not_allowed' })
 })
 
 test('the box is away at night: the runs wait, the page says why, nobody counts them as bad, and they are judged when it is back, once each', async () => {

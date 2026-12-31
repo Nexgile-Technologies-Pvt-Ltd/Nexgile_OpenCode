@@ -46,6 +46,8 @@ import { startSigningSocket } from './signing-socket.ts'
 /** What a turn started may still push this long after it. */
 export const GRACE_MS = 2 * 60_000
 export const LOOK_MS = 15_000
+/** So long the answer "the organisation has no key" holds; what begins at one time asks once. */
+export const NO_KEY_MS = 2_000
 /** Git asks the platform for the branches first: by then a server that took the access back has said so. */
 export const PUSH_LOOK_MS = 3_000
 /** Nobody links an account hours later without writing again, which asks anew. */
@@ -193,8 +195,8 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     return answer
   }
   /** Null: nobody signs here. */
-  const signingFor = async (who: Who): Promise<RunnerCommitSigning | null> => {
-    const answer = signing.isOn() ? await signing.connection.of(signerId(who)) : null
+  const signingFor = async (who: Who, keptMs?: number): Promise<RunnerCommitSigning | null> => {
+    const answer = signing.isOn() ? await signing.connection.of(signerId(who), keptMs) : null
     signs = answer ?? NO_SIGNING
     hasSigned = signs !== NO_SIGNING && (hasSigned || signs.organisation !== null || signs.person !== null)
     return answer
@@ -588,7 +590,8 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
   /** Asks what holds now; what was chosen since the last time holds in every folder. */
   async function follow(who: Who): Promise<void> {
     await answerFor(who)
-    await signingFor(who)
+    // who made the first key and then sends a message expects signed commits of it: "no key" is asked again
+    await signingFor(who, isSigning() ? undefined : NO_KEY_MS)
     const holds = JSON.stringify([isActive(), choice, isSigning(), signs.organisation])
     const isNew = holds !== held
     held = holds

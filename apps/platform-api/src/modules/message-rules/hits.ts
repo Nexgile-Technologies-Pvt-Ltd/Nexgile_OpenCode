@@ -12,10 +12,10 @@ export const EXCERPT_LABEL = 'message-rule-excerpt'
 
 export function registerMessageRuleHits({ encryptForOrg }: { encryptForOrg: EncryptForOrg }): () => void {
   return registerRunnerEventSink(['message_rule.hit'], async ({ id, at, userId, data }, { tx, workspaceId }) => {
-    const { excerpt, ...hit } = MessageRuleHitData.parse(data)
+    const { excerpt, of = id, ...hit } = MessageRuleHitData.parse(data)
     const keeps = excerpt !== undefined && excerpt !== '' && (await readForAll(tx)).excerpts
     await insertHits(tx, [{
-      ...hit, id, at: new Date(at), userId: userId ?? null, workspaceId, excerpt: keeps ? packEncrypted(await encryptForOrg(tx, { label: EXCERPT_LABEL, id }, excerpt)) : null,
+      ...hit, id: of, at: new Date(at), userId: userId ?? null, workspaceId, excerpt: keeps ? packEncrypted(await encryptForOrg(tx, { label: EXCERPT_LABEL, id: of }, excerpt)) : null,
     }])
   })
 }

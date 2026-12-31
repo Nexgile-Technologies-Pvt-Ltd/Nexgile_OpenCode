@@ -451,6 +451,18 @@ whoever may manage them gives sets of rules to repositories, groups, workspaces,
 - **How to see that it works**: `runner_rules_refused` in the platform's log says that a machine did not take an answer, and why; the machine then goes on
   with the rules that it had.
 
+### cloud.settings_api
+
+Not a kill switch: the rollout of the settings through the API (CLI-10, [the guide](../cloud/settings-api.md)), off by default. While it is on for an
+organisation, a token with the scopes of the settings reads and writes what Owners and Admins set on the pages, and the pages say what is kept in code.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.settings_api --enabled true --allow-org <slug> …`.
+- **Turn it off when** a program changes settings that nobody asked for. Revoking its token is better, because the pages and other programs go on:
+  the audit log names the token of each change. `bun run admin flags kill cloud.settings_api …`, or `--remove-allow-org <slug>` for one organisation.
+- **What stops**: 403 `feature_disabled` for every route below `/config`, at once, and the pages say nothing about code any more. What was set stays as it
+  is, and people change it on the pages as before.
+- **How to see that it works**: the rows of the audit log whose actor is an API token, and `settings.marked` for a setting that is kept in code.
+
 ### cloud.message_rules
 
 Not a kill switch: the rollout of the rules for messages (CTL-13, [the guide](../cloud/message-rules.md)), off by default. While it is on for an
@@ -3457,6 +3469,21 @@ Off by default until the owner turns it on (`set cloud.findings --enabled true`,
 - **Other scanners and repair in groups**: no scanner is read or written to, and no further pull request of a group begins; those that are open stay. When it
   is on again, each scanner is read within the hour, states that waited are written, and the groups go on.
 
+### cloud.public_code_check
+
+Off by default until the owner turns it on (`set cloud.public_code_check --enabled true`, or `--allow-org <slug>` for some organisations). An organisation is checked only when an
+owner or an admin of it turned the check on, too.
+
+- **When**: [the check of new code against public code](../cloud/public-code-check.md) keeps pull requests from being opened that should be, threads write good code anew
+  again and again, the set of fingerprints is wrong, or it takes too much memory of the service.
+- **Command and back on**: `set cloud.public_code_check --enabled false`, or `set cloud.public_code_check --deny-org <slug>` for one organisation, then
+  `set cloud.public_code_check --enabled true`. It counts at the next flag read (10 seconds).
+- **What people see**: the card "Copied from public code?" is not on the page Searches. Programs get 403 `feature_disabled`. A thread opens its pull request without a check, also one
+  that was told to write lines anew just before.
+- **What keeps working**: everything else. The checks that were made stay.
+- **Only the set is wrong**: `bun scripts/public-code-set.ts remove` in `apps/platform-api` takes it away, or `put` lays another one there; each instance sees it within 5 minutes.
+  Checks then say that nobody compared.
+
 ### cloud.weakness_search
 
 Off by default until the owner turns it on (`set cloud.weakness_search --enabled true`, or `--allow-org <slug>` for some organisations). It needs `cloud.findings` too.
@@ -3593,6 +3620,20 @@ does not need `cloud.previews`.
 - **What keeps working**: the workspaces, the app's own code editor, terminals and previews. Saved files are saved. What was typed and not saved, settings and
   extensions stay, and are there when it is back.
 - **`cloud.terminal` off** ends the editors too, because one can start programs in them.
+
+### cloud.page_edits
+
+Off by default until the owner turns it on (`set cloud.page_edits --enabled true`, or `--allow-org <slug>` for some organisations). It also needs
+`cloud.browser_tool`. The guide: [Change a page by hand](../cloud/page-edits.md).
+
+- **When**: the changes on a page disturb what people test there, or an agent writes something else into the code than what was shown.
+- **Command and back on**: `set cloud.page_edits --enabled false`, or `set cloud.page_edits --deny-org <slug>` for one organisation, then
+  `set cloud.page_edits --enabled true`. It counts at the next flag read (10 seconds) on platform-api, on the runners at their next heartbeat, and in an
+  open page within a minute.
+- **What people see**: **Select element** puts the element into the message box, as it did before. The panel beside the page and the list above the message
+  box are gone. The channels answer `FEATURE_DISABLED`, and the agent's browser tool has no `check-edits`.
+- **What keeps working**: the Browser panel with everything else. Nothing is lost in the code: a change by hand was never written there. What is still on an
+  open page goes when the page is loaded again.
 
 ### cloud.prompt_hints
 

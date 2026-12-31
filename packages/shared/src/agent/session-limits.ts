@@ -7,6 +7,8 @@
  * - `readCommands`: the beginnings of commands that the mode `safe` runs besides its own list. They go through the same check: one simple
  *   command, or a pipe of commands that only read; no redirect, no substitution.
  *
+ * - `asksNobody`: what its mode does not run by itself is refused at once instead of asking a person. An alarm at night waits for nobody.
+ *
  * A session that another one starts has the limits of that one. They hold until the app stops; whoever attaches the thread again sets them
  * again before its agent starts.
  *
@@ -15,12 +17,13 @@
 export interface SessionLimits {
   secrets?: readonly string[]
   readCommands?: readonly string[]
+  asksNobody?: boolean
 }
 
 const limits = new Map<string, SessionLimits>()
 
 export function setSessionLimits(sessionId: string, given: SessionLimits | undefined): void {
-  if (given && (given.secrets || given.readCommands?.length)) limits.set(sessionId, given)
+  if (given && (given.secrets || given.readCommands?.length || given.asksNobody)) limits.set(sessionId, given)
   else limits.delete(sessionId)
 }
 
@@ -37,3 +40,5 @@ export function mayHaveSecret(sessionId: string | undefined, name: string): bool
 }
 
 export const readCommandsOf = (sessionId: string | undefined): readonly string[] | undefined => (sessionId === undefined ? undefined : limits.get(sessionId)?.readCommands)
+
+export const asksNobody = (sessionId: string | undefined): boolean => sessionId !== undefined && limits.get(sessionId)?.asksNobody === true

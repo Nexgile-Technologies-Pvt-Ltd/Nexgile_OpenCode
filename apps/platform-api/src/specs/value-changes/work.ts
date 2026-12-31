@@ -20,7 +20,7 @@ import type { ValueChangesEnv } from './env.ts'
 import { FULL_DEPTH_FLAG, said } from './events.ts'
 import { codeQuery, hasCode } from './find.ts'
 import { SAME_VALUE_KIND } from './kind.ts'
-import { changesOfJob, changesToAsk, isAsked, isForPeople, nowOf, placesOfChanges, readChange, readPlaces, statusOf, waitsForReading, writeChange, writePlaces, type ChangeRow, type PlaceRow } from './store.ts'
+import { changesOfJob, changesToAsk, dropPlaces, isAsked, isExample, isForPeople, nowOf, placesOfChanges, readChange, readPlaces, statusOf, waitsForReading, writeChange, writePlaces, type ChangeRow, type PlaceRow } from './store.ts'
 
 export const VALUE_CHANGES_WORK_JOB = 'specs.value_changes.work'
 export const VALUE_CHANGES_FINISHED_SUBSCRIBER = 'value_changes.job_finished'
@@ -110,9 +110,15 @@ async function nobodySays(env: ValueChangesEnv, tx: OrgTx, changeId: string, err
   const change = await readChange(tx, changeId, { lock: true })
   if (!change || change.state !== 'open') return
   const at = await nowOf(tx)
-  const places = await readPlaces(tx, changeId)
+  const all = await readPlaces(tx, changeId)
+  // an example that nobody read is only a guess of the program
+  const unread = all.filter((p) => isAsked(p) && isExample(p, change.facts))
+  const places = all.filter((p) => !unread.includes(p))
   // a late answer may still come: then they go on waiting in their rows, and the page says that nobody could tell
-  if (!keepsJob) await writePlaces(tx, places.filter(isAsked).map((p) => ({ ...p, means: 'unsure' as const })), at)
+  if (!keepsJob) {
+    await writePlaces(tx, places.filter(isAsked).map((p) => ({ ...p, means: 'unsure' as const })), at)
+    await dropPlaces(tx, unread.map((p) => p.id))
+  }
   // nothing but the code was left to look at, and nobody could
   const isOver = places.length === 0 && !keepsJob
   await writeChange(tx, { ...change, meaning: places.some((p) => p.judgedBy === 'agent') ? 'said' : 'silent', meaningError: error, ...(keepsJob ? {} : { agentJobId: null }), state: isOver ? 'over' : stateRead(change, places) }, at)

@@ -123,6 +123,7 @@ import type { MoreOfChat, NewChat, Partner } from '../chat-moves/take'
 import * as allWork from './session-manager/all-work'
 import * as farSessions from './session-manager/far-sessions'
 import * as computerUse from './session-manager/computer-use'
+import * as messageRules from './session-manager/message-rules'
 import * as mcpElicitation from './session-manager/mcp-elicitation'
 import * as userQuestions from './session-manager/user-questions'
 import { onComputerUseAllowedAppsRemoved, setComputerUsePlace, setComputerUseUnavailableReason, type ComputerUseController, type ComputerUseHost, type ComputerUsePermissionAnswer, type ComputerUsePermissionPrompt } from '@nexgile/shared/computer-use'
@@ -210,7 +211,7 @@ export class SessionManager implements ISessionManager {
     /** Full displayed prompt, populated only once it is ready to show. */
     request?: import('@nexgile/shared/protocol').PermissionRequest
     sessionId: string
-    type?: 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'supervised_review' | 'skill_commands'
+    type?: 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'supervised_review' | 'skill_commands' | 'message_rule'
     commandHash?: string
     /** For the tool_decision telemetry event (#80) */
     toolName?: string
@@ -307,6 +308,8 @@ export class SessionManager implements ISessionManager {
   computerUseControllers = new Map<string, ComputerUseController>()
   private stopRevokingComputerUseGrants: (() => void) | null = null
   /** Open computer-use prompts, keyed by permission request id. */
+  /** CTL-13: the open cards of rules that ask before something goes to a model. */
+  textAsks = new Map<string, { sessionId: string; close: (isYes: boolean) => void }>()
   pendingComputerUsePrompts = new Map<string, computerUse.PendingComputerUsePrompt>()
   /** The session using the computer right now (one at a time). */
   computerUseClaim: computerUse.ComputerUseClaim | null = null
@@ -601,6 +604,10 @@ export class SessionManager implements ISessionManager {
     permissions.applyPermissionPolicy.call(this)
     for (const { agent } of this.sessions.values()) agent?.rulesChanged?.()
     await turnLifecycle.stopTurnsNotAllowed.call(this)
+  }
+
+  modelNotAllowedNow(sessionId: string): turnLifecycle.ModelNotAllowed | null {
+    return turnLifecycle.modelNotAllowedNow.call(this, sessionId)
   }
 
   alsoFrom(sessionId: string, from: readonly string[]): void {
@@ -1105,8 +1112,8 @@ export class SessionManager implements ISessionManager {
   }
 
   /** Whether the runner has the memory for one more turn, which then counts as begun (idle-agents.ts). */
-  bookTurn(): boolean {
-    return idleAgents.bookTurn.call(this)
+  bookTurn(options?: idleAgents.BookTurnOptions): boolean {
+    return idleAgents.bookTurn.call(this, options)
   }
 
   tryRefreshAgentRuntime(managed: ManagedSession, reason: string): Promise<void> {
@@ -1503,6 +1510,10 @@ export class SessionManager implements ISessionManager {
     return asks
   }
 
+  askAboutText(sessionId: string, ask: import('@nexgile/shared/message-rules').AskAboutText, signal?: AbortSignal): Promise<boolean> {
+    return messageRules.askAboutText.call(this, sessionId, ask, signal)
+  }
+
   onSessionActivity(sessionId: string, listener: (event?: SessionActivityEvent) => void): () => void {
     return turnLifecycle.onSessionActivity.call(this, sessionId, listener)
   }
@@ -1595,6 +1606,7 @@ export class SessionManager implements ISessionManager {
   ): boolean {
     // Computer use asks per app from the session layer, not the agent: its answers end here.
     if (computerUse.resolveComputerUsePermission.call(this, requestId, allowed, alwaysAllow)) return true
+    if (messageRules.answerTextAsk.call(this, requestId, allowed)) return true
     return permissions.respondToPermission.call(this, sessionId, requestId, allowed, alwaysAllow, options)
   }
 

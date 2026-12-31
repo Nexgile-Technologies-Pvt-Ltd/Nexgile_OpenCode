@@ -28,7 +28,7 @@ const script = (...args: string[]): Promise<string> => platformScript(['scripts/
 export async function openShop(name: string, { tables = 0 }: { tables?: number } = {}): Promise<Shop> {
   return { name, ...(JSON.parse(await script('make', name, '--tables', String(tables))) as Omit<Shop, 'name'>) }
 }
-/** The company with 12 tables and 40 questions beside the shop (WIS-5). */
+/** The company with 12 tables and 40 questions, in the place of the shop (WIS-5). */
 export const companyIn = ({ name }: Shop): Promise<string> => script('company', name)
 export const closeShop = ({ name }: Shop): Promise<string> => script('drop', name)
 /** Something in the shop changes, by whoever owns it. */

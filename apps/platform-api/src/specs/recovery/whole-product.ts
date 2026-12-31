@@ -70,12 +70,18 @@ export async function startOf(on: On, tx: OrgTx, who: { userId: string; projectI
     read: [...writtenRead(written).map((r) => ({ ...r, leave: null })), ...knowledgeRows(knowledge, read, NAMED_AT_START)].slice(0, RECOVERY_TREE_LIMITS.read),
     tickets: ticketsOn(on, { orgId: tx.orgId, userId: who.userId }) ? (await copiedTickets(tx, who.projectId)).map((t) => ({ id: t.id, kind: t.kind, key: t.key, count: t.tickets })) : [],
     hasSource: repositories.length > 0 || parts.length > 0,
+    hasPages: await hasFeaturePages(tx, who.projectId),
     language: (await projectWritingStandard(tx, who.projectId)).language,
     agent: agent.reason,
     hasMachines: installed.hasMachines,
     last: last ? { runId: last.id, state: last.state, endedAt: last.endedAt!.toISOString() } : null,
     waiting: await pagesThatWait(tx, who.projectId),
   }
+}
+
+async function hasFeaturePages(tx: OrgTx, projectId: string): Promise<boolean> {
+  const rows = await tx.named('specs.recovery.has_pages')<{ one: number }>`select 1 as one from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and deleted_at is null limit 1`
+  return rows.length > 0
 }
 
 /**

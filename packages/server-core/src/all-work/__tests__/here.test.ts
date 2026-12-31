@@ -9,7 +9,8 @@ import { getSessionFilePath } from '@nexgile/shared/sessions'
 import { updateThreadsIndex } from '@nexgile/shared/threads'
 import { threadRecordSchema, type ThreadRecord } from '@nexgile/shared/threads/types'
 import type { ChatNow } from '../../sessions/session-manager/all-work'
-import { WorkHere, type WorkHereDeps } from '../here'
+import { WORK_LIMITS } from '@nexgile/shared/all-work/types'
+import { shortFolder, WorkHere, type WorkHereDeps } from '../here'
 import { FoldersInGit, repositoryName } from '../repository'
 
 const base = realpathSync(mkdtempSync(join(tmpdir(), 'all-work-')))
@@ -159,6 +160,20 @@ describe('where it works', () => {
     expect(of('beside')).toMatchObject({ folder: `${home}-other` })
     // In the cloud a folder is not told
     expect((await work({ home: null }).entries(at())).map(({ folder }) => folder)).toEqual([null, null, null, null, null, null, null])
+  })
+
+  test('folders of Windows, macOS and Linux', () => {
+    const mia = 'C:\\Users\\Mia Müller'
+    const windows = [`${mia}\\billing`, 'c:/users/mia müller/billing', mia, `${mia}er\\x`, '\\\\server\\share\\shop', 'D:\\work']
+    expect(windows.map(folder => shortFolder(folder, mia, true))).toEqual(['~\\billing', '~/billing', '~', `${mia}er\\x`, '\\\\server\\share\\shop', 'D:\\work'])
+    expect(shortFolder('C:\\work', 'C:\\', true)).toBe('~\\work')
+    const mac = ['/Users/mia/Größe & mehr', '/Users/mia/', '/users/mia/x', '/Volumes/team/shop', '/Users/mia\\x']
+    expect(mac.map(folder => shortFolder(folder, '/Users/mia', false))).toEqual(['~/Größe & mehr', '~/', '/users/mia/x', '/Volumes/team/shop', '/Users/mia\\x'])
+    // As root, whose home may be the top of the disk
+    expect(shortFolder('/srv', '/', false)).toBe('~/srv')
+    const long = shortFolder(`/home/mia/${'deep/'.repeat(200)}end`, '/home/mia', false)
+    expect(long).toHaveLength(WORK_LIMITS.place)
+    expect(long.startsWith('…') && long.endsWith('deep/end')).toBe(true)
   })
 
   test('addresses of a repository in every way that Git writes them', () => {

@@ -110,9 +110,11 @@ function StepFields({ step, at, count, form, faults, isAsked, busy, page, onStep
             <label className="flex min-w-0 items-start gap-2 text-label-sm"><input type="checkbox" checked={step.second} onChange={(event) => onStep({ second: event.target.checked })} className={CHECK} data-needs-second="" /><span>{t('studio.ways.step.second')}</span></label>
             <div className="grid min-w-0 gap-3 md:grid-cols-2">
               <TextField id={`${id}-judge`} label={t('studio.ways.step.judge')} hint={t('studio.ways.step.judgeHint')} value={step.judge} inputMode="decimal" autoComplete="off" maxLength={7} error={faultOf('judge')} onChange={(event) => onStep({ judge: event.target.value })} data-needs-judge="" />
-              <TextField id={`${id}-title`} label={t('studio.ways.step.title')} hint={t('studio.ways.step.titleHint')} value={step.title} maxLength={L.title} dir="auto" autoComplete="off" error={faultOf('title')} onChange={(event) => onStep({ title: event.target.value })} data-needs-title="" />
+              <div className="flex min-w-0 flex-col gap-3">
+                <Chosen name="people" label={t('studio.ways.step.people')} empty={t('studio.ways.step.noPeople')} all={people} chosen={step.people} most={L.people} disabled={busy} onChange={(next) => onStep({ people: next, ...(next.length === 0 && { title: '' }) })} />
+                {step.people.length > 0 && <TextField id={`${id}-title`} label={t('studio.ways.step.title')} hint={t('studio.ways.step.titleHint')} value={step.title} maxLength={L.title} dir="auto" autoComplete="off" error={faultOf('title')} onChange={(event) => onStep({ title: event.target.value })} data-needs-title="" />}
+              </div>
             </div>
-            <Chosen name="people" label={t('studio.ways.step.people')} empty={t('studio.ways.step.noPeople')} all={people} chosen={step.people} most={L.people} disabled={busy} onChange={(next) => onStep({ people: next })} />
           </fieldset>
         )}
         <Chosen name="places" label={t('studio.ways.step.places')} hint={t('studio.ways.step.placesHint')} empty={t('studio.ways.step.noPlaces')} all={places} chosen={step.places} most={L.places} disabled={busy} onChange={(next) => onStep({ places: next })} />
@@ -167,7 +169,7 @@ function Editor({ client, orgId, page, way, onClose, onDone }: { client: StudioC
           />
         ))}
       </ol>
-      {form.steps.length < MOST_STEPS && <p><SecondaryButton onClick={() => change({ steps: [...form.steps, newStep(crypto.randomUUID())] })} disabled={busy} data-add-step=""><Plus aria-hidden="true" className="size-4" />{t('studio.ways.step.add')}</SecondaryButton></p>}
+      {form.steps.length < MOST_STEPS && <p><SecondaryButton onClick={() => change({ steps: [...form.steps, newStep(crypto.randomUUID())] })} disabled={busy} data-add-step=""><Plus aria-hidden="true" className="me-1.5 size-4" />{t('studio.ways.step.add')}</SecondaryButton></p>}
       {problem && !problem.silent && <div data-way-refused={problem.key}><RequestError problem={problem} /></div>}
       {way && way.projects > 0 && <p className="text-label-sm text-secondary">{t('studio.ways.holdsFor', { count: way.projects, number: formatNumber(way.projects) })}</p>}
       <div className="flex flex-wrap gap-2">
@@ -229,7 +231,7 @@ export function Ways({ client, orgId, orgSlug }: { client: StudioClient; orgId: 
         <ShellLink href={studioPath(orgSlug)} className={PROJECT_BACK}><ArrowLeft aria-hidden="true" className="size-4 rtl:-scale-x-100" />{t('studio.ways.page.back')}</ShellLink>
         <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1 basis-80"><h1 ref={heading} tabIndex={-1} className={PAGE_TITLE}>{t('studio.ways.page.title')}</h1><p className={PAGE_DESCRIPTION}>{t('studio.ways.page.about')}</p></div>
-          {page?.may.change && editing !== 'new' && <PrimaryButton type="button" onClick={() => { setSaid(''); setEditing('new') }} disabled={isFull} title={isFull ? t('studio.ways.full', { max: formatNumber(L.ways) }) : undefined} data-new-way=""><Plus aria-hidden="true" className="size-4" />{t('studio.ways.newWay')}</PrimaryButton>}
+          {page?.may.change && editing !== 'new' && <PrimaryButton type="button" onClick={() => { setSaid(''); setEditing('new') }} disabled={isFull} title={isFull ? t('studio.ways.full', { max: formatNumber(L.ways) }) : undefined} data-new-way=""><Plus aria-hidden="true" className="me-1.5 size-4" />{t('studio.ways.newWay')}</PrimaryButton>}
         </div>
       </div>
       <SaidHere>{said !== '' && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm" data-way-said="">{said}</p>}</SaidHere>

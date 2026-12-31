@@ -375,6 +375,7 @@ export interface HttpMetrics {
   /** SCN-2: searches of whole repositories whose work ended or stands still, and what became of what the agents claimed. */
   codeSearches: Counter
   codeSearchClaims: Counter
+  publicCodeChecks: Counter
   /** SAG-05: feedback items stored (by source), public form posts refused (by reason), and the public form's answer time. */
   feedbackItems: Counter
   feedbackFormRejected: Counter
@@ -698,6 +699,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     pullRequestApprovals: registry.counter('pull_request_approvals_total', 'Approvals of pull requests by a rule, by end (approved, refused, withdrawn) and why (PRQ-9).', ['end', 'why']),
     codeSearches: registry.counter('code_searches_total', 'Searches of whole repositories whose work ended or stands still, by search, scope (all, changed), status (completed, stopped, failed) and reason (SCN-2).', ['search', 'scope', 'status', 'reason']),
     codeSearchClaims: registry.counter('code_search_claims_total', 'What agents claimed in searches of whole repositories, by end: holds, disproved, or not_in_code for lines that are not there (SCN-2).', ['end']),
+    publicCodeChecks: registry.counter('public_code_checks_total', 'New code compared with public code before a pull request, by state (checked, partly, not_checked) and outcome (free, noted, rewrite, held; SCN-7).', ['state', 'outcome']),
     feedbackItems: registry.counter('feedback_items_total', 'Feedback items stored, by source (web_form, api, mcp, member, application, alarm; SAG-05).', ['source']),
     feedbackFormRejected: registry.counter('feedback_form_rejected_total', 'Public feedback form posts refused or dropped, by reason (honeypot, rate_limited, disabled, origin, validation, csrf, sign_in; SAG-05).', ['reason']),
     feedbackApplicationRejected: registry.counter('feedback_application_rejected_total', "Messages of customers' own applications refused or dropped, by reason (key, origin, signature, off, rate_limited, honeypot, validation; BTN-1).", ['reason']),

@@ -55,6 +55,9 @@ const Word = z.string().max(200)
 /** A right that the app asks for, by its name in the chat program, and what needs it. */
 export const ChatProgramRight = z.strictObject({ name: z.string().max(100), why: z.string().max(500) })
 export type ChatProgramRight = z.infer<typeof ChatProgramRight>
+/** One that the app does not have. `where`: the teams in which nobody agreed to it, where each team does so by itself; empty: everywhere. */
+export const MissingChatRight = ChatProgramRight.extend({ where: z.array(z.string().max(300)).max(50) })
+export type MissingChatRight = z.infer<typeof MissingChatRight>
 
 export const ChatProgram = z.strictObject({
   id: Id,
@@ -77,7 +80,7 @@ export const ChatProgram = z.strictObject({
   /** Where the chat program sends its events. */
   address: z.string().max(2_000).nullable(),
   /** The rights that the app lacks there, by their names in the chat program, and what does not work without each. Only for those who may change it. */
-  missing: z.array(ChatProgramRight).max(50),
+  missing: z.array(MissingChatRight).max(50),
   /** The page of the app in the chat program, where somebody gives it a right. */
   appPage: z.string().max(2_000).nullable(),
   connectedBy: Person.nullable(),
@@ -87,7 +90,7 @@ export const ChatProgram = z.strictObject({
 export type ChatProgram = z.infer<typeof ChatProgram>
 
 /** What the form asks to connect a program of a kind. */
-export const ChatProgramField = z.strictObject({ name: z.string().max(60), label: Name, hint: z.string().max(500).nullable(), isSecret: z.boolean() })
+export const ChatProgramField = z.strictObject({ name: z.string().max(60), label: Name, hint: z.string().max(500).nullable(), isSecret: z.boolean(), /** A text of several lines, such as a certificate with its key. */ isLong: z.boolean().optional() })
 export type ChatProgramField = z.infer<typeof ChatProgramField>
 
 /** One way to connect a kind of program. The name and the text are the platform's: the app has words of its own for the ways that it knows. */
@@ -98,6 +101,8 @@ export const ChatProgramWay = z.strictObject({
   rights: z.array(ChatProgramRight).max(50),
   /** There is a file from which the app is made (`chatPrograms.prepare`). */
   hasFile: z.boolean(),
+  /** That file names the app by a number that the chat program gives first, so it is there only once the program is connected. */
+  fileAfter: z.boolean(),
   /** After the form, a page of the chat program asks whether the app may come in. */
   asksThere: z.boolean(),
 })
@@ -179,8 +184,8 @@ export const PreparedChatProgram = z.strictObject({
   /** The number that the program has here once it is connected. The same each time, until one is connected with it. */
   programId: Id,
   address: z.string().max(2_000),
-  file: z.strictObject({ name: z.string().max(200), type: z.string().max(100), text: z.string().max(100_000) }).nullable(),
-  /** The page of the chat program that makes an app of the file. */
+  file: z.strictObject({ name: z.string().max(200), type: z.string().max(100), text: z.string().max(100_000), /** `text` is Base64, for a file that is no text. */ isBase64: z.boolean() }).nullable(),
+  /** The page of the chat program that takes the file. */
   link: z.string().max(20_000).nullable(),
 })
 export type PreparedChatProgram = z.infer<typeof PreparedChatProgram>

@@ -18,6 +18,7 @@ import { WORKSHOP_PROTOTYPE } from '@nexgile/spec-model/skills/rubric-checks'
 import { AGREE, CARD, KEY, POINT, proposal, QUESTION, REPORTS, SHOWN, SPECS, state, TESTS_QUESTION, type PrototypeCall } from '../../../platform-api/test/skill-harness/prototype-run.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { finishWith, shareConnection } from './support/chat-turns.ts'
+import { answerQuestions, SKIP } from './support/question-card.ts'
 import { buildSkillProject } from './support/skill-projects.ts'
 import { editorContent, storedMarkdown } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -30,7 +31,6 @@ const VIC = 'viewer@acme.test'
 const chat = (page: Page) => page.locator('[data-agent-chat]')
 const box = (page: Page) => chat(page).locator('[data-chat-question]')
 const card = (page: Page) => chat(page).locator('[data-chat-questions]').last()
-const option = (page: Page, question: string, choice: string) => card(page).locator(`[data-question-option="${question}:${choice}"] input`)
 const lastAnswer = (page: Page) => chat(page).locator('[data-chat-message="agent"]').last()
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 
@@ -97,12 +97,7 @@ test('SCP-13: Prototype to product from the "/" menu: one card, three specs with
     await expect(card(ana)).toHaveAttribute('data-questions-state', 'open', { timeout: 30_000 })
     await expect(card(ana)).toContainText(AGREE)
     await expectNoSeriousViolations(ana, { include: '[data-agent-chat]' })
-    await option(ana, 'q1', 'a').focus()
-    await ana.keyboard.press('Space')
-    await option(ana, 'q2', 'a').focus()
-    await ana.keyboard.press('Space')
-    await card(ana).locator('[data-questions-submit]').focus()
-    await ana.keyboard.press('Enter')
+    await answerQuestions(card(ana), { q1: 'a', q2: 'a', q3: SKIP }, {}, { byKey: true })
     await expect(card(ana)).toHaveAttribute('data-questions-state', 'answered', { timeout: 30_000 })
   })
 

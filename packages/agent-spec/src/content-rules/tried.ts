@@ -5,6 +5,7 @@
  * The words of kinds, subjects and marks are strings here, because a Runtime can be newer than Studio and know more of them.
  */
 import { z } from 'zod'
+import { COMPARED_MOST, ComparisonSchema } from './compared.ts'
 import { FIT_BY, FIT_RULES, TOPIC_FITS } from './fit.ts'
 import { RuleMeasuresSchema } from './judged/measured.ts'
 import { FollowSchema, SeveritySchema } from './severity-schema.ts'
@@ -120,5 +121,7 @@ export const TriedTextSchema = z.object({
   judged: TriedJudgedSchema.optional(),
   /** Only when somebody asked how often the model is right, and then nothing else here says anything. A Runtime of before does not say it. */
   measured: RuleMeasuresSchema.optional(),
+  /** Only when somebody asked what the services of clouds find beside our own check (GRD-7), one for each service, and then nothing else here says anything. A Runtime of before does not say it. */
+  compared: z.array(ComparisonSchema).max(COMPARED_MOST).optional(),
 })
 export type TriedText = z.infer<typeof TriedTextSchema>

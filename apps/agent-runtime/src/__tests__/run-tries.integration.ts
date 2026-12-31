@@ -251,7 +251,7 @@ test('the program was started again between two tries, and without the part noth
   await reaches(runId, 'waits')
   await program.stop()
   // another release came meanwhile, without the part it needs nothing of it
-  program = await t.start({ env: t.env, fetch: (url, init) => fetch(url, init) }, t.settings((text) => text.replace(/schedules, |, schedules/g, '')))
+  program = await t.start({ env: t.env, fetch: (url, init) => fetch(url, init) }, t.settings((text) => text.replace(/schedules, |, schedules/g, ''), ['schedules']))
   await due(runId)
   await Bun.sleep(2500)
   for (const [method, path] of [['GET', ''], ['POST', '/now'], ['POST', '/stop']] as const) expect((await call(program, otto, method, at(`runs/${runId}/tries${path}`), method === 'GET' ? undefined : { reason: 'x' })).status).toBe(404)

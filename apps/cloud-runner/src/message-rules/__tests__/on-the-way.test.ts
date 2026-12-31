@@ -7,7 +7,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { RunnerEventEntry } from '../../events-outbox.ts'
-import { type KeyProxy, type KeyProxyOutcome, startKeyProxy } from '../../key-proxy/proxy.ts'
+import { type KeyGrant, type KeyProxy, type KeyProxyOutcome, startKeyProxy } from '../../key-proxy/proxy.ts'
 import { type MessageRulesHere, NOT_KNOWN_YET } from '../../rules/index.ts'
 import { createMessageRules, MESSAGE_BOOK_FILE, type MessageRules } from '../index.ts'
 import type { RuleHere } from '../protocol.ts'
@@ -47,7 +47,7 @@ let here: MessageRules
 let proxy: KeyProxy
 const people: Record<string, string> = { 'chat-1': id(50) }
 const start = () => createMessageRules({
-  configDir: dir, rulesOf: () => rules, sessionOf: (agent) => (agent === 'nobody' ? null : agent), personOf: (chat) => people[chat] ?? null, emit: (more) => { events.push(...more) }, log: (fields) => { logged.push(JSON.stringify(fields)) },
+  configDir: dir, rulesOf: () => rules, sessionOf: (agent) => (agent === 'nobody' ? null : agent), isBusy: () => false, personOf: (chat) => people[chat] ?? null, emit: (more) => { events.push(...more) }, log: (fields) => { logged.push(JSON.stringify(fields)) },
 })
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'nx-messages-'))
@@ -62,8 +62,8 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-const send = (body: unknown, { chat = 'chat-1', ...init }: RequestInit & { chat?: string } = {}) => {
-  const grant = proxy.grant({ sessionId: chat, targets: new Map([[host, { origin: `http://${host}`, paths: ['/v1'] }]]), loadKey: async () => 'real-key' })
+const send = (body: unknown, { chat = 'chat-1', grant: given, ...init }: RequestInit & { chat?: string; grant?: KeyGrant } = {}) => {
+  const grant = given ?? proxy.grant({ sessionId: chat, targets: new Map([[host, { origin: `http://${host}`, paths: ['/v1'] }]]), loadKey: async () => 'real-key' })
   return fetch(`${grant.baseUrl}/${host}/v1/messages`, { method: 'POST', body: typeof body === 'string' || body instanceof Uint8Array ? body as string : JSON.stringify(body), ...init, headers: { 'x-api-key': grant.token, 'content-type': 'application/json', ...(init.headers as Record<string, string>) } })
 }
 const says = (...texts: string[]) => ({ model: 'm', messages: texts.map((content) => ({ role: 'user', content })) })
@@ -127,7 +127,13 @@ describe('what a model gets', () => {
       expect([answer.status, ((await answer.json()) as { error: { message: string } }).error.message]).toEqual([403, expect.stringContaining('cannot be read')])
     }
     rules = NOT_KNOWN_YET
-    expect(await (await send(says('hello'))).json()).toMatchObject({ error: { code: 'message_rules', message: expect.stringContaining('has not got the rules') } })
+    const grant = proxy.grant({ sessionId: 'chat-1', targets: new Map([[host, { origin: `http://${host}`, paths: ['/v1'] }]]), loadKey: async () => 'real-key' })
+    expect(await (await send(says('hello'), { grant })).json()).toMatchObject({ error: { code: 'message_rules', message: expect.stringContaining('has not got the rules') } })
+    // the chat says why from here, until a request goes again
+    expect(grant.heldBack()).toContain('has not got the rules')
+    rules = list([PERSONAL])
+    expect([(await send(says('hello'), { grant })).status, grant.heldBack()]).toEqual([200, null])
+    seen.length = outcomes.length = 0
     here.look = () => Promise.reject(new Error(MAIL))
     const failed = await (await send(says('hello'))).text()
     expect(failed).toContain('Nothing was sent')

@@ -152,7 +152,7 @@ export function Bring({ client, params, orgSlug, list, here, into, query, around
             <What
               look={look} compared={compared} titles={around.titles} orgSlug={orgSlug} projectId={projectId} lookPath={go}
               both={<BothRow open={look.open} decided={look.decided} places={fewPlaces(look.conflicts, around)} disabled={busy} onThrough={(isAgain) => void goThrough(isAgain)} />}
-              yes={<Row name="yes" label={t('studio.promotions.yes.label')}>
+              yes={look.needs.step?.kind !== 'skips' && <Row name="yes" label={t('studio.promotions.yes.label')}>
                 <span className="flex min-w-0 flex-col gap-0.5" data-yes={yes ? 'needed' : 'none'}>
                   <span className="wrap-anywhere">{yes ? yesWords(t, yes) : t(look.target.protected ? 'studio.promotions.yes.you' : 'studio.promotions.yes.none')}</span>
                   {yes && whyYes(t, yes).map((words) => <span key={words} className="text-secondary">{words}</span>)}

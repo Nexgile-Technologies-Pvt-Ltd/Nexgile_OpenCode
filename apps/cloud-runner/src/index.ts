@@ -544,7 +544,7 @@ const [
   { ensureEngineWorkspace },
   { installRunnerCredentials },
   { setExtraCommandEnv, setPlainCommandEnv },
-  { CLAUDE_AUTH_ENV_KEYS },
+  { CLAUDE_AUTH_ENV_KEYS, isThreadSession },
   { MANAGED_ANTHROPIC_AUTH_ENV_KEYS, setConfigFolderTrustRule, setHostFolderTrustRule, setHostTrustableRule, getThreadsSettings },
   { createWorkspaceSecrets, fetchInitialSecrets },
   { startHeartbeat },
@@ -578,6 +578,7 @@ const [
   { createRunnerWebReader },
   { createSpecsConnection, turnPersonsStore },
   { startPersonGit },
+  { startPublicCodeCheck },
   { createPersonSources },
   { createWorkspacePeople, STALE_MS },
   { personRefusal, setPersonRights },
@@ -593,6 +594,7 @@ const [
   { WorkspaceRules },
   { createMessageRules },
   { setRulesOfSessions },
+  { setAskAboutTexts, setMessageRules },
   { JwksCache },
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
@@ -641,6 +643,7 @@ const [
   import('./web-reader.ts'),
   import('./specs-connection.ts'),
   import('./person-git/start.ts'),
+  import('./public-code/index.ts'),
   import('./person-sources/start.ts'),
   import('./workspace-people.ts'),
   import('@nexgile/shared/agent/person-rights'),
@@ -656,6 +659,7 @@ const [
   import('./rules/index.ts'),
   import('./message-rules/index.ts'),
   import('@nexgile/shared/rule-sets/in-force'),
+  import('@nexgile/shared/message-rules'),
   import('./jwks.ts'),
 ])
 const SESSION_EVENT_CHANNEL = RPC_CHANNELS.sessions.EVENT
@@ -703,10 +707,12 @@ const messageRules = rules ? createMessageRules({
     const chats = browserSessions?.sessions
     return chats?.has(agent) ? agent : sideSessionId(agent, chats?.keys() ?? []) ?? null
   },
+  isBusy: sessionId => browserSessions?.sessions.get(sessionId)?.isProcessing ?? false,
   personOf: sessionId => askersOf(sessionId)[0] ?? null,
   emit: events => { enqueueRunnerEvents(events); eventsFlusher?.kick() },
   log: (fields, level) => logEvent('message_rules', fields, level),
 }) : null
+setMessageRules(messageRules?.ofChat ?? null)
 // PRQ-6: whose name stands on commits and pull requests here, when the organisation chose the person who works
 const personGit = platformApi && session && github && !building
   ? await startPersonGit({ cfg, github, api: (timeoutMs, retries) => createPlatformApi({ baseUrl: platformApi.baseUrl, retries, timeoutMs, backoffMs: 250 * cfg.timeScale }), token: session.token, emit: (events) => { enqueueRunnerEvents(events); eventsFlusher?.kick() }, mergeRefusal: (id, who) => {
@@ -715,6 +721,10 @@ const personGit = platformApi && session && github && !building
       // a shell in which several people typed is no session: nobody knows whose command it is
       return people.refusal(asked.length === 0 && who !== 'idle' && who.kind === 'several' ? people.everybody() : asked, 'merge')
     } })
+  : null
+// SCN-7: new lines are compared with public code before there is a pull request, and at each new commit of one
+const publicCode = platformApi && session && github && !building
+  ? startPublicCodeCheck({ github, api: (timeoutMs, retries) => createPlatformApi({ baseUrl: platformApi.baseUrl, retries, timeoutMs, backoffMs: 250 * cfg.timeScale }), token: session.token, isThread: isThreadSession, timeScale: cfg.timeScale })
   : null
 // CTL-7: the sources that each person signs in to with their own account; a turn waits for its answers too
 const personSources = platformApi && session && !building
@@ -1747,6 +1757,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   }),
   createSessionManager: () => {
     const sm = new SessionManager()
+    setAskAboutTexts((chat, ask, signal) => sm.askAboutText(chat, ask, signal))
     sm.setBrowserPaneManager(browserHost.manager)
     // RUN-07: the dev_server tool, thread apps and a project's Run start their commands in the runner's terminals
     sm.setDevServerHost(terminals.devServers)
@@ -1944,6 +1955,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     usage.connectionKindOf = (sessionId) => (sessionManager.sessions.get(sessionId)?.llmConnection === HOSTED_RUNNER_CONNECTION_SLUG ? 'platform' : 'byok')
     // CWK-1: for whom each chat works, and the specs of the workspace's repositories for that person
     keepTurnPersonsIn(turnPersonsStore(cfg.configDir))
+    messageRules?.start()
     // CTL-1: what the budgets have to know of a chat, and the chat that ends with one
     if (spending) {
       const { before } = spending
@@ -2097,6 +2109,7 @@ const shutdown = createShutdown({
         specsConnection?.stop()
         taskStarts?.stop()
         personGit?.stop()
+        publicCode?.stop()
         personSources?.stop()
         rules?.stop()
         messageRules?.stop()

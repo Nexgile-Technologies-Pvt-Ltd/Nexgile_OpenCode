@@ -13,13 +13,17 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { editorSpec, seedDocument, type EditorSpec } from './support/spec-editor.ts'
-import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, isInDepth, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const VIC = 'viewer@acme.test'
 const REQUIREMENTS = `# Requirements Document\n\n## Introduction\n\nA till.\n\n## Requirements\n\n${['Pay by card', 'Print a receipt'].map((title, i) => `### Requirement ${i + 1}: ${title}\n\n**User Story:** As a cashier, I want this, so that the queue moves.\n\n#### Acceptance Criteria\n\n1. WHEN I press it THE SYSTEM SHALL do it.\n`).join('\n')}`
 
 const pageOf = (team: SpecsTeam, rest: string) => `${specsPaths.project(team.orgSlug, 'TIL')}${rest}`
 const bar = (page: Page) => page.locator('[data-page-bar]')
+/** The search in the bar of the page; with `specs.full_depth` it stands over every page, in the header (EAS-5). */
+const search = (page: Page) => bar(page).locator('[data-bar-action="search"]').or(page.locator('[data-search-input]')).filter({ visible: true }).first()
+/** Its entry in the menu of the page, where the header has none. */
+const searchEntry = async (team: SpecsTeam): Promise<string[]> => ((await isInDepth(team)) ? [] : ['search'])
 const dots = (page: Page) => bar(page).locator('[data-page-bar-menu]')
 const name = (page: Page) => bar(page).getByRole('heading', { level: 1 })
 const dialog = (page: Page, called: string) => page.locator(`[data-settings-dialog="${called}"]`)
@@ -82,7 +86,7 @@ test('SHL-6: the owner finds the name, the first thing to do and everything else
     await expect(name(page)).toBeFocused()
     await expect(page.locator('.specs-intro')).toHaveCount(0)
     expect(await topOf(page.locator('[data-releases-list]'))).toBeLessThanOrEqual(130)
-    expect(await entriesOf(page)).toEqual(['policy', 'search'])
+    expect(await entriesOf(page)).toEqual(['policy', ...(await searchEntry(team))])
     const add = bar(page).locator('[data-release-new]')
     await expect(add).toHaveAttribute('data-primary', '')
     await add.focus()
@@ -152,7 +156,7 @@ test('SHL-6: the owner finds the name, the first thing to do and everything else
     // one draft: "Drafts" would show the same as "All"
     await expect(page.locator('[data-change-filter]')).toHaveCount(0)
     expect(await topOf(page.locator('[data-changes-list]'))).toBeLessThanOrEqual(130)
-    expect(await entriesOf(page)).toEqual(['export', 'settings', 'search'])
+    expect(await entriesOf(page)).toEqual(['export', 'settings', ...(await searchEntry(team))])
     const downloaded = page.waitForEvent('download')
     await (await menu(page)).locator('[data-bar-entry="export"]').click()
     expect((await downloaded).suggestedFilename()).toMatch(/\.csv$/)
@@ -175,14 +179,14 @@ test('SHL-6: the owner finds the name, the first thing to do and everything else
     await openShown(page, team, pageOf(team, '/demands'), page.locator('[data-demand-lists="1"]'))
     await expect(name(page)).toHaveText(en('specs.menu.tool.demands'))
     expect(await topOf(page.locator('[data-demand-lists]'))).toBeLessThanOrEqual(170)
-    expect(await entriesOf(page)).toEqual(['use', 'search'])
+    expect(await entriesOf(page)).toEqual(['use', ...(await searchEntry(team))])
     await lookAt(page, 'use', 'use-control-list')
     await expectNoSeriousViolations(page)
     // the other page has nothing to begin: the search and the agent stand in the bar
     await page.locator('[data-demands-page="outside"]').click()
     await expect(page.locator('[data-outside-page]')).toBeVisible()
     await expect(bar(page).locator('[data-demand-list-new]')).toHaveCount(0)
-    await expect(bar(page).locator('[data-bar-action="search"]')).toBeVisible()
+    await expect(search(page)).toBeVisible()
     await page.locator('[data-demands-page="lists"]').click()
 
     await page.locator('[data-demand-list-link]').click()
@@ -192,7 +196,7 @@ test('SHL-6: the owner finds the name, the first thing to do and everything else
     await expect(page.locator('[data-list-in-short]')).toContainText(en('specs.controls.list.noFile'))
     expect(await topOf(page.locator('[data-demand-view]'))).toBeLessThanOrEqual(160)
     const entries = await entriesOf(page)
-    expect(entries.filter((e) => e !== 'links')).toEqual(['export', 'edition', 'change', 'people', 'lists', 'delete', 'search'])
+    expect(entries.filter((e) => e !== 'links')).toEqual(['export', 'edition', 'change', 'people', 'lists', 'delete', ...(await searchEntry(team))])
     await lookAt(page, 'export', 'export-demands')
     await lookAt(page, 'change', 'change-demand-list')
     await bar(page).locator('[data-demand-add]').click()
@@ -283,7 +287,7 @@ test('SHL-6: the five tools for a Viewer, in light and dark, at every width and 
     const offered: Record<string, readonly string[]> = { '/scope': ['releases'], '/changes': ['export'], [`/demands?list=${listId}`]: ['export', 'lists'] }
     for (const [path, ready] of pages) {
       await openShown(vic, team, pageOf(team, path), vic.locator(ready).first())
-      await expect(bar(vic).locator('[data-bar-action="search"]')).toBeVisible()
+      await expect(search(vic)).toBeVisible()
       await expect(bar(vic).locator('[data-primary]')).toHaveCount(0)
       if (offered[path]) expect(await entriesOf(vic), path).toEqual(offered[path])
       else await expect(dots(vic), path).toHaveCount(0)
@@ -396,7 +400,7 @@ test('SHL-6: the page of one release, of its comparison and of one change reques
     await expect(page.locator('[data-release-in-short]')).toContainText('Agreed with the shop.')
     await expect(page.locator('[data-release-in-short]')).toContainText(en('specs.releases.view.readOnly'))
     expect(await topOf(page.locator('[data-release-documents]'))).toBeLessThanOrEqual(250)
-    expect(await entriesOf(page)).toEqual(['download', 'releases', 'search'])
+    expect(await entriesOf(page)).toEqual(['download', 'releases', ...(await searchEntry(team))])
     // the name keeps the focus of the other views, and each has its number
     await page.locator('[data-release-view="approvals"]').click()
     await expect(page.locator('[data-release-approvals]').first()).toBeVisible()
@@ -451,14 +455,14 @@ test('SHL-6: the page of one release, of its comparison and of one change reques
     // the button that was pressed is gone: the keyboard goes on at the name
     await expect(name(page)).toBeFocused()
     await expect(page.locator('[data-change-my-turn]')).toBeVisible()
-    expect(await entriesOf(page)).toEqual(['take-back', 'requests', 'search'])
+    expect(await entriesOf(page)).toEqual(['take-back', 'requests', ...(await searchEntry(team))])
     await bar(page).locator('[data-change-action="decide"]').click()
     await expect(dialog(page, 'decide-change-request')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(bar(page).locator('[data-change-action="decide"]')).toBeFocused()
     // a Viewer reads it as it is, and follows what others do with it
     await openShown(vic, team, oneRequest, vic.locator('[data-change-read]'))
-    await expect(bar(vic).locator('[data-bar-action="search"]')).toBeVisible()
+    await expect(search(vic)).toBeVisible()
     expect(await entriesOf(vic)).toEqual(['requests'])
     await expectNoSeriousViolations(vic)
     await bar(page).locator('[data-change-action="decide"]').click()
@@ -565,7 +569,8 @@ test("SHL-6: the page of one bug of a test, and the project's settings", async (
     await openShown(page, team, pageOf(team, '/settings/general'), page.locator('[data-general-settings]'))
     await expect(name(page)).toHaveText(en('specs.project.settings.label'))
     await expect(page.locator('[data-project-settings] nav')).not.toContainText(en('specs.project.settings.label'), { useInnerText: true })
-    expect(await topOf(page.locator('[data-general-settings] form'))).toBeLessThanOrEqual(215)
+    // the calmer look of 31 December 2026 has 6 pixels more above it, as every page (docs/quality.md)
+    expect(await topOf(page.locator('[data-general-settings] form'))).toBeLessThanOrEqual(221)
     await expectNoSeriousViolations(page)
   })
 

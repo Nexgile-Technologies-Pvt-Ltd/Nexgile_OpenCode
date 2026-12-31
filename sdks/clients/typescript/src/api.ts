@@ -258,6 +258,7 @@ models.run_tests POST /api/v1/areas/{area}/models/release-tests
 models.test_search POST /api/v1/areas/{area}/models/roles/{role}/test
 models.connection GET /api/v1/areas/{area}/models/connections/{connection}
 checks.test POST /api/v1/areas/{area}/checks/{check}/test
+checks.compare POST /api/v1/areas/{area}/checks/{check}/compare
 tools.list_changes GET /api/v1/areas/{area}/tool-changes
 tools.get_change GET /api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}
 starts.list GET /api/v1/areas/{area}/starts
@@ -332,6 +333,8 @@ mail_designs.get GET /api/v1/areas/{area}/mail-designs
 mail_designs.shown GET /api/v1/areas/{area}/mail-designs/{design}/shown
 webhooks.list GET /api/v1/areas/{area}/webhooks
 webhook_calls.list GET /api/v1/areas/{area}/webhook-calls
+public_agents.list GET /api/v1/areas/{area}/public-agents
+public_agents.unanswered GET /api/v1/areas/{area}/public-agents/{agent}/unanswered
 libraries.get GET /api/v1/areas/{area}/libraries
 grpc.look GET /api/v1/areas/{area}/grpc
 telemetry.content GET /api/v1/areas/{area}/telemetry/content
@@ -363,7 +366,7 @@ export interface MeAreas {
   name: string
   roles: Array<string>
   sees: MeAreasSees
-  features?: Array<'a2a' | 'alerts' | 'answer_sources' | 'budgets' | 'changes_overview' | 'channels' | 'chat' | 'computers' | 'connections' | 'event_addresses' | 'files' | 'flows' | 'hosted' | 'knowledge' | 'knowledge_facts' | 'mcp' | 'memory' | 'model_choice' | 'models' | 'organization_rules' | 'outside_index' | 'programs' | 'quality' | 'questions' | 'run_questions' | 'runs' | 'schedules' | 'sealed_box' | 'settings' | 'signs' | 'tours' | 'usage' | 'web' | 'workbench' | (string & {})>
+  features?: Array<'a2a' | 'alerts' | 'answer_sources' | 'budgets' | 'changes_overview' | 'channels' | 'chat' | 'computers' | 'connections' | 'event_addresses' | 'files' | 'flows' | 'hosted' | 'knowledge' | 'knowledge_facts' | 'mcp' | 'memory' | 'model_choice' | 'models' | 'organization_rules' | 'outside_index' | 'programs' | 'public_agents' | 'quality' | 'questions' | 'run_questions' | 'runs' | 'schedules' | 'sealed_box' | 'settings' | 'signs' | 'tours' | 'usage' | 'web' | 'workbench' | (string & {})>
   isCheck?: unknown
 }
 

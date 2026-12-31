@@ -7,7 +7,6 @@ import { fieldsOfPlace, placeOf, settingsOf, waysOf, YES } from '../../http-serv
 import { Fields, OneField } from '../../http-services/pages/Fields.tsx'
 import { nameOfWay, WayFields } from '../../http-services/pages/SignIn.tsx'
 import { type EditProps, useEdit } from '../../http-services/pages/use-edit.tsx'
-import { withLateTexts } from '../../i18n/index.ts'
 import { hideable } from '../../pages/kinds.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useConsole, useTexts } from '../../state/console.tsx'
@@ -21,6 +20,7 @@ import { Tick } from '../../ui/Tick.tsx'
 import { allowsMore, asCardSays, type Card, hiddenOf, isAboutSignIn, isOf, isOutOfReach, nameFor, NAMES_AND_ADDRESSES, problemWords, sameAddress, skillsOf, type Told, toldIn, withMore, withSkill } from '../words.ts'
 import { useLook } from '../use-look.ts'
 import { AgentCard, Asking, SkillList, Unreadable } from './AgentCard.tsx'
+import { FOR_PACKAGE } from './for-package.ts'
 
 export interface AgentFormProps extends EditProps {
   /** Hosts inside the network that the settings file lets a page name. */
@@ -33,8 +33,6 @@ const LIMITS = ['seconds', 'a_minute']
 /** The address and the signature have places of their own, and where the agent works is asked where the card says it. */
 const ELSEWHERE = ['url', 'agent_at', 'signed']
 const TOLD = ['same', 'names', 'chosen'] as const satisfies readonly Told[]
-/** Loaded when somebody asks for the file: few people do. */
-export const FOR_PACKAGE = { path: 'a2a/for-package', load: async () => (await withLateTexts(import('./ForPackage.tsx'), 'a2a', 'mcp')).ForPackage }
 
 export function AgentForm({ hosts, children, ...props }: AgentFormProps) {
   const { t } = useTexts()

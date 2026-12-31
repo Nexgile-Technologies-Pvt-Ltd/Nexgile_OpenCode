@@ -41,7 +41,8 @@ export function ReadsCard({ of, place, isOld }: { of: Answered | null; place: Co
   )
 }
 
-function Reads({ reads, title }: { reads: StudioTriedText['reads']; title: string }) {
+/** The text with signs in the place of what is hidden. */
+export function Reads({ reads, title }: { reads: StudioTriedText['reads']; title: string }) {
   const { t } = useTranslation()
   const [shown, setShown] = useState(PARTS)
   const isLong = reads.length > shown || reads.reduce((sum, part) => sum + (typeof part === 'string' ? part.length : 0), 0) > 2_000

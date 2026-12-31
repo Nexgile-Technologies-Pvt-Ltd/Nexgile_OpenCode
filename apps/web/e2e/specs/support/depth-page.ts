@@ -6,9 +6,10 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { madeUpNight, manyNights } from '../../../../../scripts/__tests__/fixtures/nights.ts'
 import { judgeRelease } from '../../../../../scripts/specs-depth/gate.ts'
+import { pack, unpack } from '../../../../../scripts/specs-depth/nights/pack.ts'
 import type { Night } from '../../../../../scripts/specs-depth/nights/shape.ts'
 import { nightsPage } from '../../../../../scripts/specs-depth/page.ts'
-import { TARGETS } from '../../../../../scripts/specs-depth/targets.ts'
+import { NUMBER_IDS, TARGETS, type NumberId } from '../../../../../scripts/specs-depth/targets.ts'
 
 /** How far a number is from one night to the next in the made-up nights: 30 runs, two of them in one night, and one night without a run. */
 function nights(): Night[] {
@@ -24,6 +25,10 @@ function nights(): Night[] {
         }
       : {}),
   })).filter((_, i) => i !== 26)
+  // of one mistake nobody knows whether it was noticed: the judge had no money left
+  const last = all.at(-1)!
+  const lost = { counts: false, words: 'Who may read an invoice', run: 'invoice', id: '150', why: 'not judged: the budget of $3 for judging is used up' }
+  last.evidence = pack(Object.fromEntries(NUMBER_IDS.map((id: NumberId) => [id, [...unpack(last.evidence!, id), ...(id === 'mistakesFound' ? [lost] : [])]])))
   return [...all.slice(0, 5), madeUpNight({ at: '2027-01-05T20:00:00.000Z', by: 'hand' }), ...all.slice(5)]
 }
 

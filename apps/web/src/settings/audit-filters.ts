@@ -95,6 +95,7 @@ export const AUDIT_ACTION_FAMILIES = [
   'code_index',
   'code_search',
   'comment_command',
+  'public_code',
   'machine',
   'machine_pool',
   'environment',

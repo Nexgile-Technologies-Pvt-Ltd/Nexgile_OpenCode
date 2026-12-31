@@ -1452,7 +1452,13 @@ export interface ElectronAPI {
     /** Record a GIF of the browser from the panel's toolbar, or stop (any) recording and save it (BRW-08) */
     record(id: string, op: 'start' | 'stop'): Promise<import('@nexgile/shared/protocol').BrowserRecordingSummary | null>
     /** Select an element (BRW-07): the picker runs in the page until a click (the element) or a cancel (null) */
-    pickElement(id: string): Promise<import('@nexgile/shared/protocol').BrowserPickResult | null>
+    pickElement(id: string, options?: { edit?: boolean }): Promise<import('@nexgile/shared/protocol').BrowserPickResult | null>
+    /** Changes by hand (SHW-5): an element of the list again, with its values; null puts the ring around it away */
+    lookAtElement(id: string, path: import('@nexgile/shared/protocol').PageEditStep[] | null): Promise<import('@nexgile/shared/protocol').PageEditLook | null>
+    /** The list of the changes, the whole list instead of the one with this number, and the page without and with them */
+    pageEdits(id: string): Promise<import('@nexgile/shared/protocol').PageEdits>
+    editPage(id: string, rev: number, edits: import('@nexgile/shared/protocol').PageEdit[]): Promise<import('@nexgile/shared/protocol').PageEdits & { isLate?: true }>
+    editPictures(id: string): Promise<import('@nexgile/shared/protocol').PageEditPictures>
     cancelPick(id: string): Promise<void>
     /** The element under a point of the page (fractions of the viewport), for an annotation mark (BRW-07) */
     elementAt(id: string, x: number, y: number): Promise<import('@nexgile/shared/protocol').BrowserPickedElement | null>

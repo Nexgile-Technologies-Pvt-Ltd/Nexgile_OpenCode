@@ -70,7 +70,7 @@ export const LONG_FILES: Readonly<Record<string, number>> = {
   'apps/platform-api/test/guest-project-routes.integration.ts': 777,
   'apps/platform-api/src/specs/__tests__/api.integration.ts': 642,
   'apps/platform-api/test/tenant-isolation.integration.ts': 495,
-  'infra/load/agents/monday.integration.ts': 610,
+  'infra/load/agents/monday.integration.ts': 640,
   'apps/platform-api/test/area-routes.integration.ts': 298,
   'apps/agent-runtime/src/__tests__/worker-load.integration.ts': 296,
   'infra/load/agents/agents.integration.ts': 283,

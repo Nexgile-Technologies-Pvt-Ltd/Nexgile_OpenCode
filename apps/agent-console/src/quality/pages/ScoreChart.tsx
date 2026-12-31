@@ -8,7 +8,7 @@ import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { dayIn, shortDayIn } from '../../ui/time.ts'
 import { nounsOf, type WorkKind } from '../kinds.ts'
-import { countOf, gapsOf, HIGHEST, LOWEST, problemText, type ScoreDay, type ScoreDays, scoreIn, spanIn } from '../words.ts'
+import { countOf, gapsOf, HIGHEST, LOWEST, namesOf, type OneRelease, problemText, type ScoreDay, type ScoreDays, scoreIn, spanIn } from '../words.ts'
 
 const LINES = [1, 2, 3, 4, 5]
 /** Up to here each day has its name below it. */
@@ -16,12 +16,6 @@ const MANY_DAYS = 14
 /** So close to each other two releases get one name, on a wide page and on a phone. Their share of the width. */
 const NAME_NEEDS = { wide: 0.14, narrow: 0.36 }
 const heightOf = (score: number): number => ((score - LOWEST) / (HIGHEST - LOWEST)) * 100
-
-interface OneRelease {
-  version: string
-  /** From 0 to 1, at the time of the day at which it came. */
-  at: number
-}
 
 export function ScoreChart({ data, kind }: { data: ScoreDays; kind: WorkKind }) {
   const texts = useTexts()
@@ -110,20 +104,11 @@ function Line({ scores }: { scores: ReadonlyArray<number | null> }) {
 /** Releases that came close to each other are counted: their names are in the table. */
 function Names({ releases, needs, className }: { releases: readonly OneRelease[]; needs: number; className: string }) {
   const { t } = useTexts()
-  const groups: OneRelease[][] = []
-  for (const one of releases) {
-    const last = groups.at(-1)
-    if (last && one.at - last[0]!.at < needs) last.push(one)
-    else groups.push([one])
-  }
-  return groups.map(([first, ...more]) => {
-    const isAtEnd = first!.at > 1 - needs
-    return (
-      <span key={`${first!.version} ${first!.at}`} className={`absolute -top-6 max-w-40 truncate px-1.5 ${isAtEnd ? '-translate-x-full' : ''} ${className}`} style={{ left: `${first!.at * 100}%` }}>
-        {more.length === 0 ? t('quality.chart.release', { version: visible(first!.version) }) : t('quality.chart.releases', { count: more.length + 1 })}
-      </span>
-    )
-  })
+  return namesOf(releases, needs).map(({ version, at, isAtEnd, count }) => (
+    <span key={`${version} ${at}`} className={`absolute -top-6 max-w-40 truncate px-1.5 ${isAtEnd ? '-translate-x-full' : ''} ${className}`} style={{ left: `${at * 100}%` }}>
+      {count === 1 ? t('quality.chart.release', { version: visible(version) }) : t('quality.chart.releases', { count })}
+    </span>
+  ))
 }
 
 /** Below the middle of each day, as many as there is room for. */

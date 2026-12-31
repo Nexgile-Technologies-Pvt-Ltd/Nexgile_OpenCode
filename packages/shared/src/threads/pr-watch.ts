@@ -540,6 +540,9 @@ export interface PrWatchEntry {
   ended?: true
   /** PRQ-11: its description was not held against the team's template yet, after so many tries that failed. */
   templateTries?: number
+  /** SCN-7: the commit whose new lines were compared with public code last, and why the pull request waits because of them. */
+  codeSeen?: string
+  codeHeld?: string
 }
 
 /** Whether a PR is due: `minutes` after its last read, or every 10 once it has been quiet for an hour. */

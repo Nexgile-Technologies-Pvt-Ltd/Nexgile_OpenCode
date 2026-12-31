@@ -16,6 +16,7 @@ import type { HeadersOfStart } from '../triggers/passed-on.ts'
 import type { FilesOfPeople } from './handed.ts'
 import type { HeldPart } from './held.ts'
 import type { OutsidePlace, TalksElsewhere } from './outside.ts'
+import type { SignOfMessage } from './signs.ts'
 import type { ToolPart } from './steps.ts'
 import type { SaidBefore, SaidFile } from './texts.ts'
 
@@ -123,7 +124,11 @@ export interface TalkRequest {
   /** `StartRequest.throughKey` */
   throughKey?: string
   /** What goes with a new message in the same transaction. What it throws, the sender gets, and nothing of the message is written. */
-  alsoWrite?(tx: AreaTx, taken: Omit<MessageTaken, 'kind' | 'isNew'>): Promise<void>
+  alsoWrite?(tx: AreaTx, taken: Omit<MessageTaken, 'kind' | 'isNew'> & { /** What the message says of the answer before it: `isVisitor`, or an area that looks at real work. */ sign: SignOfMessage | null }): Promise<void>
+  /** Somebody without an account writes it (#2177): what a person of the area would have to let in is refused, because nobody of them waits there. */
+  isVisitor?: true
+  /** A new conversation is kept so long at most after its last message, also when its agent would keep it longer. */
+  keepAtMostMs?: number
 }
 export interface BeginRequest extends TalkRequest {
   package: string

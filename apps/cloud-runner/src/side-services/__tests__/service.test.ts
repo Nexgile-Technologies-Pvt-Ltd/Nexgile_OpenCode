@@ -113,6 +113,27 @@ describe('choosing', () => {
     expect(services.log('mysql')).toContain('filled by hand')
   })
 
+  test('while a script fills it, the script itself is connected; a thread waits for its end, and has what came of it', async () => {
+    writeFileSync(join(root, 'workspace/acme/shop/db/seed.sh'), '')
+    let theirs: Promise<{ answer: string; over(): void }> | null = null
+    let isAnswered = false
+    let own = ''
+    await (await serve({
+      runScript: async () => {
+        own = (await ask('PORT 5432 app\n')).answer
+        theirs = ask(`PORT 5432 ${TH1}\n`)
+        void theirs.then(() => { isAnswered = true })
+        await Bun.sleep(50)
+        expect(isAnswered).toBe(false)
+        engines.postgres!.write('app', 'from the script')
+      },
+    })).set('postgres', chosen('postgres', { fill: 'acme/shop/db/seed.sh' }))
+    for (let i = 0; i < 400 && !isAnswered; i++) await Bun.sleep(5)
+    expect(own).toStartWith('AT ')
+    expect((await theirs!).answer).toStartWith('AT ')
+    expect(engines.postgres!.read(TH1)).toBe('from the script\n')
+  })
+
   test('a file that stops in the middle leaves an empty database, and its line is said; the next one that is named fills it', async () => {
     writeFileSync(join(root, 'workspace/acme/shop/db/bad.sql'), `${'fine\n'.repeat(299)}WRONG here\n`)
     const services = await serve()
@@ -349,6 +370,39 @@ describe('what stays', () => {
     expect((await ask('PORT 5432 app\n')).answer).toBe('NO postgres This runner has no PostgreSQL 99. Its data stays for the one that has it.')
   })
 
+  test('another version takes everything along; when that does not go through, the older one goes on with all of it', async () => {
+    const data = join(root, 'data/side-services/data/postgres')
+    // The first try to go over to 18 stops when all of it is there already
+    let isBroken = true
+    const services = await serve({
+      engine: (kind, options) => {
+        const engine = new FakeEngine(options, did)
+        if (options.version === '18' && isBroken) engine.breaks.set('takeFrom', 'type "abstime" does not exist')
+        return (engines[kind] = engine)
+      },
+    })
+    services.set('postgres', chosen('postgres', { fill: 'db/seed.sql' }))
+    await until(services, 'postgres', 'ready');
+    (await ask(`PORT 5432 ${TH1}\n`)).over()
+    services.set('postgres', chosen('postgres', { version: '18', fill: 'db/seed.sql' }))
+    expect(await until(services, 'postgres', 'failed')).toMatchObject({ version: '16', reason: 'The data stays in version 16, because it did not go over to 18: type "abstime" does not exist' })
+    expect(readdirSync(data).sort()).toEqual(['16', 'about.json'])
+    // The one of 16 answers, also after the runner started again
+    await services.shutdown()
+    isBroken = false
+    const again = await serve()
+    expect(stateOf(again, 'postgres').version).toBe('16')
+    expect((await ask(`PORT 5432 ${TH1}\n`)).answer).toContain('postgres-16')
+    expect(engines.postgres!.read(TH1)).toBe('one\ntwo\n')
+
+    again.set('postgres', chosen('postgres', { version: '18', fill: 'db/seed.sql' }))
+    expect(await until(again, 'postgres', 'ready')).toMatchObject({ version: '18', threads: 1 })
+    expect((await ask(`PORT 5432 ${TH1}\n`)).answer).toContain('postgres-18')
+    expect([engines.postgres!.read('app'), engines.postgres!.read(TH1)]).toEqual(['one\ntwo\n', 'one\ntwo\n'])
+    expect(readdirSync(data).sort()).toEqual(['18', 'about.json'])
+    expect(did.filter(one => one.startsWith('fill'))).toHaveLength(1)
+  })
+
   test('the databases of threads that are gone go', async () => {
     const services = await serve({ timeScale: 0.0001 })
     services.set('redis', chosen('redis'))
@@ -373,6 +427,8 @@ describe('the switch of the organisation', () => {
     services.set('postgres', chosen('postgres', { fill: 'db/seed.sql' }))
     await until(services, 'postgres', 'ready')
     isOffered = false
+    // Before anybody looked, too
+    expect((await ask('PORT 5432 app\n')).answer).toBe('closed')
     services.look()
     expect(services.state()).toEqual({ isOffered: false, services: [] })
     expect(services.running()).toBeNull()

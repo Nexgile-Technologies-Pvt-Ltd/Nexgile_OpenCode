@@ -6,7 +6,7 @@
  */
 
 import type { Follow } from '@nexgile/agent-spec/content-rules'
-import type { CheckFinding, ContentAbout, ContentHarm, FoundKind, ContentMarkKind, ContentPlace, HarmLevel, HarmRule, Json, JudgedFinding, Judging } from '../contracts/index.ts'
+import type { CheckFinding, ContentAbout, ContentHarm, FoundKind, ContentMarkKind, ContentPlace, ContentShape, HarmLevel, HarmRule, Json, JudgedFinding, Judging } from '../contracts/index.ts'
 import type { ContentPolicy } from './policy.ts'
 
 export interface OutsideCheckRequest {
@@ -15,6 +15,8 @@ export interface OutsideCheckRequest {
   place: ContentPlace
   /** The rules that hold for this text. */
   policy: ContentPolicy
+  /** Whether the rules let a kind through here, or a person has allowed it. */
+  letsThrough(kind: ContentShape): boolean
   about: ContentAbout
   /** All texts of one value, in their order: the name of a field before what stands in it. */
   texts: readonly string[]

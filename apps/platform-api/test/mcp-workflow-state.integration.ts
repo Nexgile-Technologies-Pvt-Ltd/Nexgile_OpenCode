@@ -263,6 +263,7 @@ describe('the whole product in one go (WHL-7)', () => {
         return { at: read.structuredContent.wholeProduct as { url: string; state: string | null } | undefined, text: textOf(read) }
       }
       const saved = (state: object) => call(c, SET, { ...at(), state })
+      await setFlag('specs.full_depth', { enabled: false })
       expect((await saved({ step: 'features', product: 'new' })).structuredContent.wholeProduct).toBeUndefined()
       expect((await whole()).at).toBeUndefined()
       await setFlag('specs.full_depth', { enabled: true, allowOrgs: [A] })

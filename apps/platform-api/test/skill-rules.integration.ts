@@ -461,6 +461,7 @@ describe("the project's list of cases (DPH-3)", () => {
     const rules = (await f.inA((tx) => ruleSkillsOf(tx, f.project.id, false, 'requirements.write'))).find((s) => s.source === 'writing-rules/requirements')!.name
     await withTurn(turn, async (c) => {
       // off: the rules are as they were before
+      await setFlag('specs.full_depth', { enabled: false })
       expect((await read(c, rules)).structuredContent.instructions).not.toContain('nothing_yet')
       expect(codeOf(await call(c, 'suggest_spec_change', suggestRequirement('51')))).toBeNull()
 

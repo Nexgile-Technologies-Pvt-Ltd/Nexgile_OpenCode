@@ -69,6 +69,17 @@ describe('an answer that is kept', () => {
     expect(items.map(({ title }: { title: string }) => title).sort()).toEqual(['Orders in December', 'Orders in December (second way)'])
     expect((await x.audits(sales.id)).filter(({ action }) => action === 'data.page_kept').at(-1)).toMatchObject({ actor: 'user', details: { connection: 'sales', page: page.id, opens_with: 'again' } })
   })
+  test('leads to its chat as long as the workspace is there', async () => {
+    const page = await kept({ ...(await asked()), workspaceId: own, sessionId: 'session-1' })
+    const seen = async () => (await x.call(x.P.editor, 'GET', at(page.id), undefined, 200)).page as DataPage
+    expect(await seen()).toMatchObject({ workspaceId: own, sessionId: 'session-1' })
+    await x.w.t.admin`update workspaces set state = 'deleting', desired_state = 'deleted' where id = ${own}`
+    try {
+      expect(await seen()).toMatchObject({ workspaceId: null, sessionId: null, kept: { value: DECEMBER } })
+    } finally {
+      await x.w.t.admin`update workspaces set state = 'running', desired_state = 'running' where id = ${own}`
+    }
+  })
   test('sent twice, also at the same moment, is one page; the id of somebody else is refused without a word about it', async () => {
     const [id, answer] = [Bun.randomUUIDv7(), await asked()]
     const both = await Promise.all([kept({ id, ...answer }), kept({ id, ...answer })])

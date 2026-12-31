@@ -1,4 +1,7 @@
 /* BIG-2: what stands beside the words of a page that the agent wrote, before somebody takes it over */
+/* What front matter says to agents stands beside the text once the page is in the project (document-frame.css) */
+.written-page .spec-editor-content > .spec-front-matter { display: none; }
+
 .written-page .written-page-choice {
   display: inline-flex;
   align-items: center;

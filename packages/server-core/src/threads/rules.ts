@@ -4,7 +4,8 @@
  * Which sets hold for a thread follows from what it comes from: the people behind it, the scheduled task, the automation or the door that began it. Its record
  * keeps that from its start, so everything that goes on with the thread later is held by the same sets, and by those of whoever writes to it then.
  */
-import { rulesOfWork, saidBy, type RulesInForce } from '@nexgile/shared/rule-sets/in-force'
+import { getManagedSettings, isModelAllowed } from '@nexgile/shared/managed-settings'
+import { forWorkFrom, rulesOfWork, saidBy, type RulesInForce } from '@nexgile/shared/rule-sets/in-force'
 import type { ThreadHeldBack, ThreadRecord } from '@nexgile/shared/threads'
 
 /** How many sources a record keeps. */
@@ -31,6 +32,9 @@ export function heldBackBy(from: readonly string[], working: () => number): Thre
   const atOnce = held?.rules.threadsAtOnce
   return atOnce === undefined || working() < atOnce ? undefined : { atOnce, sets: [...held?.saidBy.threadsAtOnce ?? []] }
 }
+
+/** Whether work from there may use this model now. */
+export const mayUseModel = (from: readonly string[], model: string): boolean => forWorkFrom(from, () => isModelAllowed(getManagedSettings(), model))
 
 const threads = (count: number) => `${count} ${count === 1 ? 'thread' : 'threads'}`
 const named = (sets: readonly string[]) => (sets.length === 0 ? '' : ` (set${sets.length > 1 ? 's' : ''} of rules: ${sets.join(', ')})`)

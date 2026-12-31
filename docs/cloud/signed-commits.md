@@ -2,7 +2,10 @@
 
 A Git server can show beside a commit that it is **Verified**: it was signed with a key that an account there owns, and nobody changed it since. This page
 is for an Owner or Admin who wants that for the commits of their agents, for a person who wants their own commits signed, and for whoever reviews how it is
-done (PRQ-7, #2321, behind `cloud.signed_commits`).
+done.
+
+<!-- PRQ-7 (#2321), behind `cloud.signed_commits` (docs/runbooks/kill-switches.md). The app shows this page at /guides/signed-commits (apps/web/src/guides/guides.ts). -->
+<!-- The routes: packages/platform-client/src/schemas/git-signing.ts and internal/commit-signing.ts. The code: apps/platform-api/src/modules/git/signing/. -->
 
 ## Turn it on
 
@@ -30,7 +33,7 @@ and of "Update from base". What was made before is not signed again.
 ### What the commit then says
 
 The **committer** is the account that signs, because that is what the servers compare. The **author** stays who it was: our bot, or the person, as you chose
-under "[Whose name stands on a commit](github-app.md#whose-name-stands-on-commits)".
+under "Whose name stands on a commit and a pull request?".
 
 The App of GitHub cannot do this by itself: GitHub verifies the commits of an App only when they are made through its API, without an author of their own.
 The commits of agents are made with Git in the workspace. That is why an account has to hold the key.
@@ -48,11 +51,13 @@ The column **Signed** of "The last commits of your agents" says for each commit 
 
 | It says | What to do |
 | --- | --- |
-| No account has the key | Enter it at the account that signs, as a key for signing |
-| No account has the address | Confirm the address of the committer at the account, or change the account on the card |
-| The key and the address belong to two accounts | Enter the key at the account that has the address |
-| The key ended there | It was revoked or has expired at the server. Change the key |
+| Verified | Nothing |
+| Not verified: no account has the key | Enter it at the account that signs, as a key for signing |
+| Not verified: no account has the address | Confirm the address of the committer at the account, or change the account on the card |
+| Not verified: the key and the address belong to two accounts | Enter the key at the account that has the address |
+| Not verified: the key has ended there | It was revoked or has expired at the server. Change the key |
 | Signed | The server was not asked yet, or does not say (Azure DevOps, Bitbucket) |
+| Not signed | It was made before there was a key, or an agent left the signature out on purpose |
 
 Once a check finds the key, commits that were not verified before are asked for again. GitHub keeps a commit verified that was so once, also after the key is
 deleted there. GitLab does too when a key is deleted, and not when it is **revoked**.
@@ -85,7 +90,4 @@ committed without its signature instead.
   (`git.signing_key_added`, `git.signing_key_changed`, `git.signing_key_removed`, `git.signing_checked`).
 - `git log --show-signature` in a workspace knows the organisation's keys, also those of before, and the own keys of the people who can open the workspace.
 - The signature is the one of OpenSSH ([PROTOCOL.sshsig](https://github.com/openssh/openssh-portable/blob/master/PROTOCOL.sshsig)), with the namespace `git`, as
-  [Git writes and reads it](https://git-scm.com/docs/git-config#Documentation/git-config.txt-gpgformat).
-
-The routes are in `packages/platform-client/src/schemas/git-signing.ts` and `internal/commit-signing.ts`, the code in `apps/platform-api/src/modules/git/signing/`. To turn it
-off, see the [switch](../runbooks/kill-switches.md#cloudsigned_commits).
+  Git itself writes and reads it (`gpg.format = ssh`).

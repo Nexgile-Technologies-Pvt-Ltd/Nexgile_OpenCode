@@ -5442,6 +5442,28 @@ function incidentFixture(request: (ids: { agentId: string; incidentId: string; p
   }
 }
 
+/** SCN-7: a check of a repository of A, with words that name it, and what A wants. */
+function publicCodeFixture(request: (ids: { repositoryId: string }) => { query?: Record<string, string>; body?: unknown } = () => ({})): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const r = await aInstallation(ctx)
+      const id = Bun.randomUUIDv7()
+      const [branch, path, project, host] = [`a-copied-branch-${++n}`, `src/a-copied-file-${n}.ts`, `a-copied-package-${n}`, `codes-${n}.a.test`]
+      const at = new Date(ctx.world.clock.now)
+      const hit = { path, from: 1, to: 9, alike: 90, project: { name: project, version: '1.0.0', licence: 'GPL-3.0-only', url: null }, theirPath: 'index.js', theirFrom: 1, theirTo: 9, also: [], kind: 'strong', action: 'rewrite', isAllowed: false, foundBy: 'set', lines: [] }
+      await ctx.world.t.admin`
+        insert into public_code_checks (org_id, id, repository_id, branch, content_key, state, outcome, hits, lines, files, created_at, updated_at)
+        values (${A(ctx)}, ${id}, ${r.repoId}, ${branch}, ${'a'.repeat(64)}, 'checked', 'rewrite', ${[hit]}::jsonb, 9, 1, ${at}, ${at})`
+      await ctx.world.t.admin`
+        insert into public_code_settings (org_id, is_on, rules, service_address, service_agreed_at, changed_at) values (${A(ctx)}, true, ${{ permissive: 'note', weak: 'note', strong: 'rewrite', unknown: 'note' }}::jsonb, ${`https://${host}`}, ${at}, ${at})
+        on conflict (org_id) do update set service_address = excluded.service_address`
+      const rest = request({ repositoryId: r.repoId })
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId }, ...rest })
+      return { input: make(A(ctx)), ids: [r.id, r.repoId, r.login, r.fullName, id, branch, path, project, host], mixed: make(B(ctx)) }
+    },
+  }
+}
+
 /** SCN-2: a fixture of a route of the searches: one of A that a person stopped, in a repository of A, with words that name it. */
 function codeSearchFixture(request: (ids: { searchId: string; repositoryId: string }) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown; /** So there is no id of A that B could send in its own organisation. */ namesNothing?: true } = () => ({ namesNothing: true })): IsolationFixture {
   return {
@@ -6329,6 +6351,17 @@ const personSource = (more: (s: PersonSourceRow) => { params: Record<string, str
   },
 })
 
+/** CLI-10: a setting of A: one of its groups. It is reached by a person of B in A's organisation, and by its id in B's own. */
+const settingFixture = (more: (s: { id: string; name: string }) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown; namesNothing?: true }): IsolationFixture => ({
+  setup: async (ctx) => {
+    const [id, name] = [Bun.randomUUIDv7(), `A secret group ${++n}`]
+    await ctx.world.t.admin`insert into org_groups (id, org_id, name, description) values (${id}, ${A(ctx)}, ${name}, 'secret')`
+    const { params, namesNothing, ...rest } = more({ id, name })
+    const input = (orgId: string) => ({ params: { orgId, ...params }, ...rest })
+    return { input: input(A(ctx)), ids: [id, name], ...(!namesNothing && { mixed: input(B(ctx)) }) }
+  },
+})
+
 const KNOWLEDGE_UPLOAD_BODY = { files: [{ name: 'added-by-b.md', contentType: 'text/markdown', sizeBytes: 5, sha256: createHash('sha256').update('hello').digest('hex') }] }
 
 export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
@@ -6659,6 +6692,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.librarySkills.list': { exempt: "a runner's session token names its workspace and organisation; takes no id (skills-library.integration.ts: a runner of another workspace gets that workspace's list, never this one's)" },
   'runner.librarySkills.bundle': { exempt: "a runner's session token names its workspace and organisation; a name and version outside its own list are 404 (skills-library.integration.ts)" },
   'runner.specsAccess': { exempt: "a runner's session token names its workspace and organisation; the person it names counts only on that workspace's access list, and only with the projects they can open (cowork-specs.integration.ts: a person of another organisation gets the answer of a workspace without projects)" },
+  'runner.publicCode': { exempt: "a runner's session token names its workspace and organisation; a repository counts only while it is in that workspace (public-code-check.integration.ts: another organisation's gets 404 and leaves no row)" },
+  'runner.publicCodeCheck': { exempt: 'as runner.publicCode' },
+  'runner.publicCodeLines': { exempt: 'as runner.publicCode: a check that another workspace made is answered as one that is not there' },
   'runner.personGit': { exempt: "a runner's session token names its workspace and organisation; the person it names counts only while they are in that workspace (person-git-push.integration.ts: a person of another organisation gets the answer for nobody)" },
   'runner.personGitPush': { exempt: "a runner's session token names its workspace and organisation; a person who is not in that workspace, or a repository that is not, is 404 (person-git-push.integration.ts)" },
   'runner.personGitRead': { exempt: "a runner's session token names its workspace and organisation; a repository that is not in that workspace is 404 (person-git-servers.integration.ts)" },
@@ -7147,6 +7183,16 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx), systemId: s.id }, query: {} }, ids: s.ids, mixed: { params: { orgId: B(ctx), systemId: s.id }, query: {} } }
     },
   },
+  // CLI-10: the settings through one API; each kind asks the route of its page, which has its own fixture
+  'settingsApi.kinds': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'settingsApi.managed': settingFixture(() => ({ namesNothing: true, query: {} })),
+  'settingsApi.list': settingFixture(() => ({ namesNothing: true, params: { kind: 'groups' }, query: {} })),
+  'settingsApi.create': settingFixture(({ name }) => ({ namesNothing: true, params: { kind: 'groups' }, body: { value: { name, description: 'By B', people: [] } } })),
+  'settingsApi.check': settingFixture(({ id }) => ({ namesNothing: true, body: { settings: [{ kind: 'groups', id, value: { description: 'By B' } }], whole: ['groups'] } })),
+  'settingsApi.get': settingFixture(({ id }) => ({ params: { kind: 'groups', id } })),
+  'settingsApi.change': settingFixture(({ id }) => ({ params: { kind: 'groups', id }, body: { value: { description: 'By B' } } })),
+  'settingsApi.delete': settingFixture(({ id }) => ({ params: { kind: 'groups', id } })),
+  'settingsApi.unmark': settingFixture(({ id }) => ({ params: { kind: 'groups', id } })),
   // PLT-06: B's people get 404 for A's organisation, and B's admin in B for A's connection, before any host is called
   'git.connections.create': {
     setup: async (ctx) => ({
@@ -8088,6 +8134,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.findings.makeWorkItem': findingFixture((f, ctx) => ({ params: { orgId: A(ctx), findingId: f.id }, body: { title: 'Change input check in billing' } })),
 
   // SCN-1: the list of what is weak in the code
+  'publicCode.overview': publicCodeFixture(),
+  'publicCode.settings': publicCodeFixture(() => ({ body: { isOn: true, rules: { permissive: 'nothing', weak: 'note', strong: 'rewrite', unknown: 'note' }, waitsForCheck: true, allowed: [], version: 0 } })),
+  'publicCode.service': publicCodeFixture(() => ({ body: { address: 'https://codes.b.test', agreed: true, version: 0 } })),
+  'publicCode.removeService': publicCodeFixture(),
+  'publicCode.checks': publicCodeFixture(({ repositoryId }) => ({ query: { repositoryId } })),
+  'publicCode.file': publicCodeFixture(),
   'codeSearches.list': codeSearchFixture(),
   'codeSearches.of': codeSearchFixture(({ repositoryId }) => ({ params: { repositoryId } })),
   'codeSearches.settings': codeSearchFixture(({ repositoryId }) => ({ params: { repositoryId, search: 'weaknesses' }, body: SEARCH_BY_B })),
@@ -10298,6 +10350,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.contentRules.runExamples': studioContentRulesFixture({ body: () => ({ rules: 'newest', after: null }) }),
   'studio.contentRules.setsSeen': studioContentRulesFixture(),
   'studio.contentRules.measures': studioContentRulesFixture({ query: { rules: 'newest' } }),
+  'studio.contentRules.compare': studioContentRulesFixture({ body: () => ({ rules: 'newest', projectId: NOBODYS_ID, runtimeId: NOBODYS_ID, area: 'b', language: 'en' }) }),
   'studio.contentRules.measure': studioContentRulesFixture({ body: () => ({ rules: 'newest', projectId: NOBODYS_ID, runtimeId: NOBODYS_ID, area: 'b', rule: 'promises-return' }) }),
   'studio.contentRules.setReport': studioContentRulesFixture({ set: true, query: { format: 'json' } }),
   'studio.contentRules.timeReport': studioContentRulesFixture({ query: today() }),

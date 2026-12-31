@@ -32,6 +32,7 @@ A terminal that is open already reaches the port at once; the variables come wit
 | Redis | `REDIS_URL`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDISCLI_AUTH` |
 
 - `psql`, `pg_dump`, `createdb`, `mysql`, `mysqldump` and `redis-cli` are there while the database is on, and connect without an address or a password.
+  `psql`, `pg_dump` and `pg_restore` are of the version of the server, so that a dump goes into the same server again.
 - Under **Port, variables and log** you name more variables for the whole address, such as `SHOP_DATABASE_URL`, and another port.
 - A variable that a command has already, for example from a [secret](organisation-settings.md#secrets) of the same name, stays as it is.
 - The password is made for this workspace. It is on nobody's computer, and it is worth nothing elsewhere, since nothing outside of the workspace reaches the database.
@@ -43,7 +44,8 @@ A terminal that is open already reaches the port at once; the variables come wit
 It is a path in a repository, such as `db/seed.sql`. Where several repositories have a file of this name, begin with the repository: `acme/shop/db/seed.sql`. In the description of an environment it is a path
 from the described folder.
 
-- `.sql` goes through `psql` or `mysql`, with everything that these understand (`\copy`, `\i`, `DELIMITER`). A file of Redis holds one command on each line, as `redis-cli` reads it.
+- `.sql` goes through `psql` or `mysql`, with everything that these understand (`\copy`, `\i`, `DELIMITER`). A dump that a newer `pg_dump` wrote fills an older
+  PostgreSQL too, as long as it uses nothing that only the newer one has. A file of Redis holds one command on each line, as `redis-cli` reads it.
 - `.sh` runs as a command of the workspace, in the checkout that has it, with the variables above: migrations, a program that makes test data.
 - It runs once, when the database is made, and again after **Empty it**. If it fails, the card says the line and the reason, and the database is empty: half of a file is never left in it.
 - It has 30 minutes. An archive (`.sql.gz`, a dump of `pg_dump -Fc`) is unpacked by a `.sh`: `pg_restore -d "$DATABASE_URL" db/dump`.
@@ -85,7 +87,8 @@ service and no content. When two people change the same one at the same moment, 
 ## How it is kept inside
 
 - A server is a program in the same kind of sandbox as a command, with its own folder to write in and **no network at all**. It listens at a Unix socket, and the sandbox of each command carries
-  `localhost:5432` to it. So no other workspace, no container and no person on the internet has a port to reach.
+  `localhost:5432` to it. So no other workspace and no person on the internet has a port to reach. A container of the workspace's own
+  [Docker](docker-in-a-workspace.md) reaches them as it reaches every program of the workspace: at `host.docker.internal:5432`, with the password that the variables hold.
 - Commands do not see the files of the servers, and none of the runner's passwords for them.
 - What somebody runs through a server (`COPY … FROM PROGRAM`) runs in the server's sandbox, which has less than a command: no network, no access to the Git host, and nothing to write in but that
   server's data.

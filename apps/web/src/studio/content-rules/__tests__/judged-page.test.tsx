@@ -14,7 +14,8 @@ import { JudgedFinds } from '../JudgedFinds'
 import { OwnInWordsCard } from '../OwnInWords'
 import type { CardProps } from '../parts'
 import type { Change, Rules } from '../rules'
-import type { Judging, JudgingPlace, Measuring } from '../use-judging'
+import type { Judging, Measuring } from '../use-judging'
+import type { AskedPlace } from '../use-places'
 
 setupI18n()
 const plain = (shown: string) => shown.replaceAll(/<[^>]+>/g, ' ').replaceAll('&quot;', '"').replaceAll('&#x27;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&').replaceAll(/\s+/g, ' ').trim()
@@ -79,7 +80,7 @@ describe('own rules', () => {
 
 const at = '2026-12-31T10:00:00.000Z'
 const measure = (more: Partial<StudioRuleMeasure> = {}): StudioRuleMeasure => ({ of: 50, right: 48, missed: 1, wrongAlarms: 1, notJudged: 0, p95Ms: 1_100, costUsd: null, verdict: 'good', at, ...more })
-const PLACE: JudgingPlace = { key: 'r test', runtimeId: 'r', area: 'test', name: 'Kiel', models: [] }
+const PLACE: AskedPlace = { key: 'r test', runtimeId: 'r', area: 'test', name: 'Kiel', models: [] }
 const QUESTIONS = [{ rule: 'asks-health-data', texts: 50 }, { rule: 'promises-return', texts: 50 }, { rule: 'own/Discounts', texts: 0 }, { rule: 'own/New', texts: 20 }]
 const judging = (measured: StudioRuleMeasures['areas'][number]['measured'], more: Partial<Judging> = {}): Judging => {
   const told = { runtime: { id: 'r', name: 'Kiel' }, area: 'test', isTest: true, state: 'told' as const, costOf1000: null, measured }

@@ -534,6 +534,7 @@ function ThreadChat({ workspaceId, projectSlug, thread, readOnly, top }: { works
     onChatMatchInfoChange: undefined,
     // As Claude shows a turn: the model's words between its steps, not folded into "N steps"
     showTurnCommentary: true,
+    sendsWordsOnly: true,
     onSendMessage: (sessionId, message, attachments) => {
       // A reply the box handed over goes with the words (taken first, whatever happens next)
       const replyTo = takeOutgoingReply(sessionId)

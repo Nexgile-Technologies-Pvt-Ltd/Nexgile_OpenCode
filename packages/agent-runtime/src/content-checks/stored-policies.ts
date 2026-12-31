@@ -2,11 +2,12 @@
  * The rules for one text (SAF-1): those of the area, which have the rules of the organization in them already, joined with those of the package that
  * works on the case. Every check asks here, so nobody who checks a text has to think of the package, and nobody can forget it.
  */
-import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { ContentOf } from '../contracts/index.ts'
 import { releaseOfRun, releasesOfCase, type Store } from '../store/index.ts'
-import { policyOfPackage, withPackage } from './of-package.ts'
+import { rulesOfRelease, withPackage } from './of-package.ts'
 import { type ContentPolicy, withoutChosen } from './policy.ts'
+
+type Release = Parameters<typeof rulesOfRelease>[0]
 
 export interface StoredPoliciesOptions {
   store: Pick<Store, 'inArea'>
@@ -15,7 +16,7 @@ export interface StoredPoliciesOptions {
   /** Whether the area has the part that finds dates, links and the like (`organization_rules`). Without it: yes. */
   holdsChosen?(areaId: string): boolean
   /** Null: there is no such release, or it cannot be read any more. */
-  load(areaId: string, digest: string): Promise<Pick<AgentPackage, 'manifest'> | null>
+  load(areaId: string, digest: string): Promise<Release | null>
 }
 
 const MOST_RUNS = 20_000
@@ -38,8 +39,7 @@ class Kept<Value> {
 }
 
 const keyOf = (areaId: string, digest: string): string => `${areaId}/${digest}`
-const asksOf = (pkg: Pick<AgentPackage, 'manifest'> | null): { asks: ContentPolicy | null } | null =>
-  pkg && { asks: pkg.manifest.content_rules ? policyOfPackage(pkg.manifest.content_rules) : null }
+const asksOf = (pkg: Release | null): { asks: ContentPolicy | null } | null => pkg && { asks: rulesOfRelease(pkg) }
 
 export class StoredPolicies {
   private readonly releases = new Kept<string>(MOST_RUNS)
@@ -72,7 +72,7 @@ export class StoredPolicies {
   }
 
   /** A draft that somebody tries is installed with its run, and what it begins with is looked at before that. */
-  async knows(areaId: string, digest: string, draft: Pick<AgentPackage, 'manifest'>): Promise<void> {
+  async knows(areaId: string, digest: string, draft: Release): Promise<void> {
     await this.packages.get(keyOf(areaId, digest), async () => asksOf(draft))
   }
 

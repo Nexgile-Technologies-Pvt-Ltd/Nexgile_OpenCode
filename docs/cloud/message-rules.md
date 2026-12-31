@@ -55,6 +55,18 @@ can read the file's text with a command, which is looked at like any other.
 When the agent changes a file that holds a hidden value, the value stays in the file. A command that would need the value itself is not run: the agent hears
 why, and the person can run it.
 
+### In a chat
+
+- **Your message** is looked at before the chat keeps it. What a rule hides has its sign in the chat, in the chat's title and in every notification. A line under
+  the message names the rule and whom to ask. In the list of steps, a crossed eye says the same of what a command or a file answered.
+- **A message that a rule refuses** reaches no model. The chat says which rule it was, and your words are back in the box, so that you can change them.
+- **Where a rule asks**, a card names it. **Send it as it is** lets it through, in this chat alone. **Keep it hidden**, **Stop** and ten minutes without an answer
+  leave the sign. What you typed waits in memory only: after a restart of the workspace it stays hidden.
+- **A file that you attach** stays in the workspace as it is, like the files of a repository, and the agent gets its text with signs. Where a rule names the file, or
+  its whole text is held back, the chat keeps a sentence in its place and not the file.
+- **A file that a rule names** is not opened for an agent, whichever tool or command asks for it, and also under another name that links to it. For such a file
+  **Hide** and **Refuse** are the same. You can work with it yourself in the terminal.
+
 ### What is not seen
 
 - **Pictures.** Nobody reads what stands in them. A file that a rule names is stopped by its name, a picture too.
@@ -89,7 +101,7 @@ Each text comes as one `POST` with JSON:
   "place": "message",
   "person": { "id": "0198c0de-0000-7000-8000-000000000003", "email": "mia@example.com" },
   "workspace": "0198c0de-0000-7000-8000-000000000004",
-  "text": "Mail the invoice to [name 1 kfzqt]"
+  "text": "Mail the invoice to [person 1 kfzqt]"
 }
 ```
 
@@ -126,11 +138,17 @@ After **New secret** both secrets sign for a day, so that you can change it with
 
 ## How it works in a workspace
 
-- The platform hands the rules out together with the [sets of rules](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/cloud/rule-sets.md): signed, for each piece of work those that count for it, and kept beside the
+- The platform hands the rules out together with the sets of rules: signed, for each piece of work those that count for it, and kept beside the
   workspace, so that they hold after a restart and while the platform is away. The address of your own service is not among them.
 - Every request of an agent to a model passes the key proxy of the runner (`apps/cloud-runner/src/key-proxy`), whichever agent and provider it is, because
   only there is the key put in. It looks at every text in the request (`apps/cloud-runner/src/message-rules`), on a thread of its own. A text that was looked at
   before is known, so of a long conversation only what is new costs time. A request in which nothing is found leaves byte for byte as it came.
+- What a tool answers is looked at before that, as soon as it answered and before the chat keeps it: a command, a file, a source. The one place where an agent
+  does not allow this is a failed command of the Claude engine. Its output is looked at too, and the request that brings it to the model gets what came out.
+- A call of a tool is looked at before it runs. In a changed file the values stand again where the agent has signs, when that file has them already; a sign goes
+  into no command, no search and no source, and into no file that never had its value.
+- An agent writes down for itself what happened in a chat, in files beside the workspace. About a second after each turn the workspace looks at what is new in
+  them, and takes out what a rule holds back.
 - Which value a sign stands for is known in the memory of that thread and nowhere else. What is kept in `message-rules.json` beside the workspace, so that each find
   is written down once, are digests that only this workspace can make.
 - The checks are the same as those of agents (`packages/agent-runtime/src/content-checks`), and so is their quality: `accuracy.test.ts` measures it.

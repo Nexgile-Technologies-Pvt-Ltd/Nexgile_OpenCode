@@ -642,7 +642,7 @@ export type SessionEvent =
   | { type: 'text_complete'; sessionId: string; text: string; isIntermediate?: boolean; turnId?: string; parentToolUseId?: string; timestamp?: number; messageId?: string }
   | { type: 'tool_start'; sessionId: string; toolName: string; toolUseId: string; toolInput: Record<string, unknown>; toolIntent?: string; toolDisplayName?: string; toolDisplayMeta?: ToolDisplayMeta; turnId?: string; parentToolUseId?: string; timestamp?: number }
   // toolInput: replaces the input sent with tool_start (a browser_tool password fill is redacted once its result is known)
-  | { type: 'tool_result'; sessionId: string; toolUseId: string; toolName: string; result: string; turnId?: string; parentToolUseId?: string; isError?: boolean; timestamp?: number; toolInput?: Record<string, unknown>; toolDiffStats?: { additions: number; deletions: number }; artifact?: import('@nexgile/core/types').ArtifactToolRef }
+  | { type: 'tool_result'; sessionId: string; toolUseId: string; toolName: string; result: string; turnId?: string; parentToolUseId?: string; isError?: boolean; timestamp?: number; toolInput?: Record<string, unknown>; toolDiffStats?: { additions: number; deletions: number }; artifact?: import('@nexgile/core/types').ArtifactToolRef; underRules?: import('@nexgile/core/types').MessageUnderRules }
   | { type: 'error'; sessionId: string; error: string; timestamp?: number }
   | { type: 'typed_error'; sessionId: string; error: TypedError; timestamp?: number }
   | { type: 'complete'; sessionId: string; tokenUsage?: Session['tokenUsage']; hasUnread?: boolean; backgroundTasksAlive?: boolean }
@@ -1755,6 +1755,8 @@ export interface BrowserInstanceInfo {
   stepsRevision?: number
   /** How many steps the step rail lists (BRW-05). */
   stepCount?: number
+  /** Changes by hand on the page (SHW-5): the number of their list, which goes up with each change of it, and how many there are. */
+  pageEdits?: { rev: number; count: number }
   /** The page's open dialog, file chooser or field picker, shown as a card (BRW-11). */
   pageCard?: import('./browser-page-cards').BrowserPageCard
   /** A GIF or video recording of this browser runs (BRW-08). */

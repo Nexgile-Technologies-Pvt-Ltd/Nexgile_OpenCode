@@ -6,7 +6,6 @@ import { Fragment, useCallback, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { ArrowRight, ArrowDown, Pencil, Trash2, Undo2 } from 'lucide-react'
-import { written } from '@nexgile/agent-spec/signs'
 import type { StudioProjectStep, StudioProjectWay, StudioStepSingle, StudioStepValue, StudioStepValues, StudioWayChoice } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
@@ -23,9 +22,8 @@ import { usePress, type ProblemOf } from '../meanwhile'
 import { studioProjectPath, studioWaysPath } from '../paths'
 import { studioProblem, type StudioProblem } from '../studio-errors'
 import { useKeptFresh } from '../tests/use-kept'
-import { numberWords } from '../words'
 import { SELECT } from './Bring'
-import { placeOf, type Around } from './decide'
+import { placeOf, settingWords, type Around } from './decide'
 import type { Params } from './use-look'
 import { averageWords, bringPath } from './words'
 
@@ -37,11 +35,10 @@ const problemOf: ProblemOf = (_, error) => wayProblem(error)
 
 /** Values that a box names. All of them stand in the table below. */
 const IN_BOX = 3
-const single = (t: TFunction, value: StudioStepSingle): string =>
-  value === null ? t('studio.changes.value.none') : typeof value === 'boolean' ? t(value ? 'studio.changes.value.yes' : 'studio.changes.value.no') : typeof value === 'number' ? numberWords(value) : value === '' ? t('studio.changes.value.emptyText') : written(value)
-const cellWords = (t: TFunction, { state, value }: StudioStepValue['cells'][number]): string => (state === 'value' ? single(t, value) : t(`studio.ways.value.${state}`))
+type SettingAt = Pick<StudioStepValue, 'file' | 'path'>
+const cellWords = (around: Around, at: SettingAt, { state, value }: StudioStepValue['cells'][number]): string => (state === 'value' ? settingWords(value, at, around) : around.t(`studio.ways.value.${state}`))
 /** "limit › max": the last names that lead there. */
-const shortName = (around: Around, { file, path }: Pick<StudioStepValue, 'file' | 'path'>): string => (path.length === 0 ? placeOf({ file, path }, around).at(-1)! : placeOf({ file, path }, around).at(-1)!.replace(/^\S+ (?=\S+ › )/, ''))
+const shortName = (around: Around, { file, path }: SettingAt): string => (path.length === 0 ? placeOf({ file, path }, around).at(-1)! : placeOf({ file, path }, around).at(-1)!.replace(/^\S+ (?=\S+ › )/, ''))
 
 /** What must be true before something comes into a step: "tests green, judges over 4.2, second person". Empty: nothing. */
 export function needsWords(t: TFunction, { tests, judge, second, title, people, gone }: StudioProjectStep['needs']): string[] {
@@ -54,7 +51,7 @@ export const branchWords = (t: TFunction, branch: StudioProjectStep['branch']): 
 
 function Step({ step, isHere, values, around, orgSlug }: { step: StudioProjectStep; isHere: boolean; values: readonly StudioStepValue[]; around: Around; orgSlug: string }) {
   const { t } = useTranslation()
-  const own = values.filter(({ differs }) => differs).flatMap((value) => { const cell = value.cells.find((one) => one.step === step.id); return cell && cell.state === 'value' ? [`${shortName(around, value)} ${cellWords(t, cell)}`] : [] })
+  const own = values.filter(({ differs }) => differs).flatMap((value) => { const cell = value.cells.find((one) => one.step === step.id); return cell && cell.state === 'value' ? [`${shortName(around, value)} ${cellWords(around, value, cell)}`] : [] })
   return (
     <li className={`flex min-w-0 flex-1 basis-0 flex-col gap-1 rounded-lg border px-4 py-3 ${isHere ? 'border-accent bg-accent-tint' : 'border-border bg-sunken'}`} data-way-step={step.name} data-here={isHere || undefined}>
       <p className="flex min-w-0 flex-wrap items-center gap-2">
@@ -158,7 +155,7 @@ function AddValue({ client, params, around, onClose, onDone }: { client: StudioC
               const key = `${file} ${path.join(' ')}`
               return (
                 <li key={key} className="flex min-w-0 items-center justify-between gap-3 py-2 text-label-sm" data-setting={key}>
-                  <span dir="auto" className="min-w-0 wrap-anywhere"><span className="font-medium">{names.join(' › ')}</span><span className="line-clamp-2 text-secondary">{state === 'file' ? t('studio.ways.value.file') : single(t, value)}</span></span>
+                  <span dir="auto" className="min-w-0 wrap-anywhere"><span className="font-medium">{names.join(' › ')}</span><span className="line-clamp-2 text-secondary">{state === 'file' ? t('studio.ways.value.file') : settingWords(value, { file, path }, around)}</span></span>
                   <SecondaryButton onClick={() => void take(file, path)} disabled={busy !== null} aria-label={t('studio.ways.add.takeOf', { name: names.join(', ') })} className="min-h-8 shrink-0" data-take-setting="">{t(busy === key ? 'studio.ways.add.busy' : 'studio.ways.add.take')}</SecondaryButton>
                 </li>
               )
@@ -193,7 +190,7 @@ function Values({ client, params, way, values, around, onNext }: { client: Studi
   const differing = values.values.filter(({ differs }) => differs).length
   return (
     <details className="min-w-0" data-step-values-table={values.values.length}>
-      <summary className={SUMMARY}>{values.values.length === 0 ? t('studio.ways.values.none') : t('studio.ways.values.title', { count: values.values.length, number: formatNumber(values.values.length), differing: formatNumber(differing) })}</summary>
+      <summary className={SUMMARY}>{values.values.length === 0 ? t('studio.ways.values.none') : `${t('studio.ways.values.title', { count: values.values.length, number: formatNumber(values.values.length) })}${differing > 0 ? `, ${t('studio.ways.values.differ', { count: differing, number: formatNumber(differing) })}` : ''}`}</summary>
       <div className="mt-3 flex min-w-0 flex-col gap-3">
         <p className="text-label-sm text-secondary">{t('studio.ways.values.about')}</p>
         {problem && !problem.silent && <div data-way-refused={problem.key}><RequestError problem={problem} /></div>}
@@ -214,7 +211,7 @@ function Values({ client, params, way, values, around, onNext }: { client: Studi
                           <td key={id} role="cell" className="px-2 py-1.5 align-top @max-2xl:px-0 @max-2xl:py-0" data-of-step={name} data-state={own?.state ?? 'no_branch'}>
                             <span className="flex min-w-0 items-start gap-1">
                               <span aria-hidden="true" className="hidden shrink-0 text-secondary @max-2xl:inline">{name}:</span>
-                              <span dir="auto" className={`line-clamp-4 min-w-0 pt-0.5 wrap-anywhere ${own?.state === 'value' ? '' : 'text-secondary'}`}>{own ? cellWords(t, own) : t('studio.ways.value.no_branch')}</span>
+                              <span dir="auto" className={`line-clamp-4 min-w-0 pt-0.5 wrap-anywhere ${own?.state === 'value' ? '' : 'text-secondary'}`}>{own ? cellWords(around, value, own) : t('studio.ways.value.no_branch')}</span>
                               {own?.mayChange && own.state === 'value' && <button type="button" onClick={() => setEditing({ value, step: id })} aria-label={t('studio.ways.edit.of', { name: names.at(-1), step: name })} title={t('studio.ways.edit.button')} className="grid size-7 shrink-0 place-items-center rounded-md text-secondary outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent" data-edit-value=""><Pencil aria-hidden="true" className="size-3.5" /></button>}
                             </span>
                           </td>
@@ -309,7 +306,7 @@ export function Way({ client, params, orgSlug, around, news, last, onChanged }: 
               )
             })}
           </ol>
-          {last && <ShellLink href={`${bringPath(orgSlug, params.projectId, { bring: last.id })}&undo=1`} title={t('studio.ways.bringBack', { target: last.target })} className="inline-flex min-h-9 shrink-0 items-center gap-1.5 self-start rounded-lg border border-border bg-background px-3 text-label-sm font-medium outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent min-[64rem]:self-center" data-bring-last-back=""><Undo2 aria-hidden="true" className="size-4" />{t('studio.promotions.undo.button')}</ShellLink>}
+          {last && <ShellLink href={bringPath(orgSlug, params.projectId, { bring: last.id, undo: '1' })} title={t('studio.ways.bringBack', { target: last.target })} className="inline-flex min-h-9 shrink-0 items-center gap-1.5 self-start rounded-lg border border-border bg-background px-3 text-label-sm font-medium outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent min-[64rem]:self-center" data-bring-last-back=""><Undo2 aria-hidden="true" className="size-4" />{t('studio.promotions.undo.button')}</ShellLink>}
         </div>
       )}
       {way.way && valuesError !== null && <Problem error={valuesError} onRetry={valuesAgain} />}

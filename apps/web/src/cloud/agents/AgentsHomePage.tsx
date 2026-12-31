@@ -205,7 +205,8 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
   const usesAi = useFlag('cloud.ai', org.orgId)
   const hasLine = useSetFlag('specs.full_depth', org.orgId)
   const hasFindings = useFlagOffByDefault('cloud.findings', org.orgId) === 'on'
-  const hasSearches = useFlagOffByDefault('cloud.weakness_search', org.orgId) === 'on' && hasFindings
+  const hasPublicCode = useFlagOffByDefault('cloud.public_code_check', org.orgId) === 'on'
+  const hasSearches = (useFlagOffByDefault('cloud.weakness_search', org.orgId) === 'on' && hasFindings) || hasPublicCode
   const hasIncidents = useFlagOffByDefault('cloud.incident_agent', org.orgId) === 'on'
   const hasPullRequests = useFlagOffByDefault('cloud.pull_request_page', org.orgId) === 'on'
   const waitingWork = useWaiting(org.orgId)

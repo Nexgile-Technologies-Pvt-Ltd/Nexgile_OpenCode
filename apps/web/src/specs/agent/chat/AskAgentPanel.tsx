@@ -1683,6 +1683,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
                   <ChatModelChoice
                     offer={props.models}
                     work={work}
+                    isTyped={state.draft.trim() !== ''}
                     disabled={state.busy || state.opening || props.models.changing}
                     onChoose={props.onChooseModel}
                   />

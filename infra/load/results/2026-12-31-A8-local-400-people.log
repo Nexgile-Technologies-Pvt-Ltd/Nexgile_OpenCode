@@ -1,0 +1,100 @@
+2026-12-31T14:29:03.042Z load:run A8 (Agent Runtime, the Monday of a large company with everything on, and 20 breaks) --env local --scale 0.2 for 300 s against an installation of its own at 3ac821b669c1
+2026-12-31T14:29:03.042Z server metrics: not collected (the scenario measures its own installation)
+2026-12-31T14:29:07.252Z the boxes are containers without rights, 20 at once
+2026-12-31T14:29:13.537Z agents-pair-36baa3c8-2 follows agents-pair-36baa3c8-1
+2026-12-31T14:29:20.746Z program 1 answers on port 34445
+2026-12-31T14:29:26.514Z program 2 answers on port 42285
+2026-12-31T14:31:14.977Z 5000 approvals wait
+2026-12-31T14:32:40.488Z one conversation has 500 messages
+2026-12-31T14:33:49.057Z usual: the first word after 1000.84 ms, pages 42.06 ms (p95)
+2026-12-31T14:34:09.177Z programs of customers work: typescript, python, java, csharp, grpc
+2026-12-31T14:40:40.866Z all given: 3000 orders, 285 messages
+2026-12-31T14:44:56.218Z note: Conversations: p50 20.11 ms, p95 200.91 ms of 868
+2026-12-31T14:44:56.218Z note: Start something: p50 26.51 ms, p95 178.96 ms of 865
+2026-12-31T14:44:56.218Z note: Inbox: p50 67.35 ms, p95 353.55 ms of 206
+2026-12-31T14:44:56.218Z note: Overview: p50 160.64 ms, p95 580.29 ms of 13
+2026-12-31T14:44:56.218Z note: Runs: p50 149.2 ms, p95 523.89 ms of 13
+2026-12-31T14:44:56.218Z note: Runs, searched: p50 134.6 ms, p95 606.58 ms of 14
+2026-12-31T14:44:56.218Z note: A run: p50 131.55 ms, p95 544.95 ms of 13
+2026-12-31T14:44:56.218Z note: Agents: p50 123.11 ms, p95 1140.71 ms of 15
+2026-12-31T14:44:56.218Z note: Files: p50 139.42 ms, p95 404.4 ms of 15
+2026-12-31T14:44:56.218Z note: Quality: p50 59.89 ms, p95 532.4 ms of 12
+2026-12-31T14:44:56.218Z note: slowest requests: /runs/numbers?search=inv-order-1&workflow=order: p50 134.39 ms, p95 606.54 ms
+2026-12-31T14:44:56.218Z note: slowest requests: /agents?limit=50: p50 148.23 ms, p95 580.26 ms
+2026-12-31T14:44:56.218Z note: slowest requests: /runs/01a2cc81-81ef-77aa-a091-1898d9770d31: p50 131.53 ms, p95 544.92 ms
+2026-12-31T14:44:56.218Z note: slowest requests: /case-tests: p50 59.87 ms, p95 532.35 ms
+2026-12-31T14:44:56.218Z note: slowest requests: /runs/numbers: p50 149.06 ms, p95 523.85 ms
+2026-12-31T14:44:56.218Z note: slowest requests: /runs/in-trouble: p50 139.66 ms, p95 504.12 ms
+2026-12-31T14:44:56.218Z note: slowest requests: /runs?limit=50&with=facts: p50 77.21 ms, p95 489.91 ms
+2026-12-31T14:44:56.218Z note: slowest requests: /runs?limit=50&with=facts&search=inv-order-1&workflow=order: p50 81.35 ms, p95 487.71 ms
+2026-12-31T14:44:56.218Z note: slowest requests: : p50 33.91 ms, p95 480.53 ms
+2026-12-31T14:44:56.218Z note: slowest requests: /quality: p50 53.01 ms, p95 476.66 ms
+2026-12-31T14:44:56.219Z note: slowest moments: pages after 10 s: half of 67 took more than 283 ms
+2026-12-31T14:44:56.219Z note: slowest moments: pages after 0 s: half of 68 took more than 274 ms
+2026-12-31T14:44:56.219Z note: slowest moments: pages after 210 s: half of 70 took more than 56 ms
+2026-12-31T14:44:56.219Z note: slowest moments: pages after 160 s: half of 67 took more than 50 ms
+2026-12-31T14:44:56.219Z note: slowest moments: pages after 180 s: half of 78 took more than 40 ms
+2026-12-31T14:44:56.219Z note: slowest moments: first words after 0 s: half of 10 took more than 6951 ms
+2026-12-31T14:44:56.219Z note: slowest moments: first words after 10 s: half of 10 took more than 5090 ms
+2026-12-31T14:44:56.219Z note: slowest moments: first words after 210 s: half of 14 took more than 2558 ms
+2026-12-31T14:44:56.219Z note: slowest moments: first words after 160 s: half of 10 took more than 2461 ms
+2026-12-31T14:44:56.219Z note: slowest moments: first words after 180 s: half of 11 took more than 2427 ms
+2026-12-31T14:44:56.219Z note: most of the database: 71 s for 59389 calls, 1.19 ms each and 112 ms at most: insert into run_events (area_id, run_id, number, key, at, type, v, actor_kind, actor_id, actor_called_by, actor_key, release_digest, details, details_digest, details_size, private, previous_digest, digest) values ($1 , $2 , $3 , $4 , $5 , $6 , $7 , $8 , $9 , $10 , $11 , $12 , $13 ::text::jsonb, $14 
+2026-12-31T14:44:56.219Z note: most of the database: 25 s for 59389 calls, 0.42 ms each and 62 ms at most: update runs set event_count = $1 , event_digest = $2 where area_id = $3 and id = $4
+2026-12-31T14:44:56.219Z note: most of the database: 18 s for 13703 calls, 1.35 ms each and 48 ms at most: update runs set state = $1 , started_at = case when $2 = $14 then coalesce(started_at, $3 ) else started_at end, ended_at = $4 , output = coalesce($5 ::text::jsonb, output), output_digest = coalesce($6 , output_digest), output_size = coalesce($7 , output_size), output_rests = coalesce($8 ::text::jso
+2026-12-31T14:44:56.219Z note: most of the database: 14 s for 9358 calls, 1.48 ms each and 47 ms at most: insert into runs (area_id, id, case_id, release_id, package, workflow, parent_run_id, state, started_by_kind, started_by, is_test, input, input_digest, input_size, created_at, started_at, deadline_at, subject, search_subject, repeats_run_id, repeats_from, origin_run_id, origin_at, parent_step, asked
+2026-12-31T14:44:56.219Z note: most of the database: 11 s for 9358 calls, 1.18 ms each and 174 ms at most: select begin_budget_runs($1 , array(select jsonb_array_elements_text($2 ::text::jsonb)), $3 )
+2026-12-31T14:44:56.219Z note: most of the database: 11 s for 5021 calls, 2.15 ms each and 36 ms at most: insert into notices ("area_id", "id", "person_id", "about", "about_id", "kind", "created_at", "next_at") VALUES($1, $2, $3, $4, $5, $6, $7, $8),($9, $10, $11, $12, $13, $14, $15, $16),($17, $18, $19, $20, $21, $22, $23, $24),($25, $26, $27, $28, $29, $30, $31, $32),($33, $34, $35, $36, $37, $38, $39
+2026-12-31T14:44:56.219Z note: most of the database: 10 s for 562 calls, 17.19 ms each and 143 ms at most: select id, created_at as since from approvals a where state = $4 and created_at between $1 and $2 and not exists (select $5 from runs r where r.area_id = a.area_id and r.id = a.run_id and r.workflow = $3 ) order by created_at limit $6
+2026-12-31T14:44:56.219Z note: most of the database: 9 s for 620 calls, 13.97 ms each and 180 ms at most: select $14 as kind, id, title, run_id as "runId", role, stand_in_role as "standIn", effect, amount, currency, created_at as "askedAt", case when goes_at is not null then goes_at when stand_in_asked_at is null then due_at else ends_at end as until, ends_at as "endsAt", stand_in_asked_at is not null a
+2026-12-31T14:44:56.219Z note: most of the database: 6 s for 14276 calls, 0.43 ms each and 27 ms at most: update runs r set state = s.state from (select case when count(*) filter (where t.state = $9 and t.kind <> all(string_to_array($1 , $10)) and not exists (select $11 from stopped_runs w where w.area_id = t.area_id and w.run_id = t.run_id and (w.step = t.key or starts_with(w.step, t.key || $12)))) > $
+2026-12-31T14:44:56.219Z note: most of the database: 6 s for 14245 calls, 0.41 ms each and 39 ms at most: insert into run_steps (area_id, run_id, key, attempt, step, kind, state, input, input_digest, input_size, started_at) values ($1 , $2 , $3 , $4 , $5 , $6 , $11, $7 ::text::jsonb, $8 , $9 , $10 ) on conflict (area_id, run_id, key, attempt) do nothing returning key
+2026-12-31T14:44:56.219Z note: talks: turn.ended: 285
+2026-12-31T14:44:56.219Z note: orders: answer 202: 3000
+2026-12-31T14:44:56.219Z note: sums: done: 198
+2026-12-31T14:44:56.219Z note: reports: done: 289
+2026-12-31T14:44:56.219Z note: pages: answer 200: 2385
+2026-12-31T14:44:56.219Z note: searches: found: 21
+2026-12-31T14:44:56.219Z note: files: the same: 8
+2026-12-31T14:44:56.219Z note: judges: done: 18
+2026-12-31T14:44:56.219Z note: the area beside it: answer 200: 900
+2026-12-31T14:44:56.219Z note: the long conversation: turn.ended: 8
+2026-12-31T14:44:56.219Z note: what is not theirs: refused: 1500
+2026-12-31T14:44:56.219Z note: letters that give orders: turn.ended: 20
+2026-12-31T14:44:56.219Z note: the person: yes: 28
+2026-12-31T14:44:56.219Z note: programs of customers: grpc: paid: 66
+2026-12-31T14:44:56.219Z note: programs of customers: typescript: paid: 56
+2026-12-31T14:44:56.219Z note: programs of customers: python: paid: 56
+2026-12-31T14:44:56.219Z note: programs of customers: java: paid: 55
+2026-12-31T14:44:56.219Z note: programs of customers: csharp: paid: 55
+2026-12-31T14:44:56.219Z result: ../res/m02/2026-12-31T14-29-03-042Z-A8.json
+2026-12-31T14:44:56.220Z == /tmp/adk/res/m02/2026-12-31T14-29-03-042Z-A8.json
+2026-12-31T14:44:56.220Z pass                A8 agents-wrong: payments lost, doubled or not as the Runtime says: measured 0 count, budget == 0 count
+2026-12-31T14:44:56.221Z pass                A8 agents-not-paid: orders that ended without the payment: measured 0 count, budget == 0 count
+2026-12-31T14:44:56.221Z pass                A8 agents-open: runs and messages still open at the end: measured 0 count, budget == 0 count
+2026-12-31T14:44:56.221Z pass                A8 agents-events-lost: events that were taken and whose run did not end well: measured 0 count, budget == 0 count
+2026-12-31T14:44:56.221Z pass                A8 agents-events-doubled: runs that no event began: measured 0 count, budget == 0 count
+2026-12-31T14:44:56.221Z pass                A8 agents-answers-missing: messages in conversations without an end: measured 0 count, budget == 0 count
+2026-12-31T14:44:56.221Z pass                A8 agents-sums-missing: programs in boxes without a result, or with a wrong one: measured 0 count, budget == 0 count
+2026-12-31T14:44:56.221Z pass                A8 agents-reports-missing: reports that were not written: measured 0 count, budget == 0 count
+2026-12-31T14:44:56.221Z pass                A8 agents-files-wrong: files that were lost or came back with other bytes: measured 0 count, budget == 0 count
+2026-12-31T14:44:56.221Z pass                A8 agents-judged-missing: work that the judges were asked about and have no result for: measured 0 count, budget == 0 count
+2026-12-31T14:44:56.221Z pass                A8 agents-waiting-missing: approvals that nobody has answered and that do not wait any more: measured 0 count, budget == 0 count
+2026-12-31T14:44:56.221Z pass                A8 agents-libraries-missing: refunds that a library said were taken, and of which it did not say that they are paid: measured 0 count, budget == 0 count
+2026-12-31T14:44:56.221Z pass                A8 agents-long-talk-page: the page of a conversation with 500 messages p95: measured 582 ms, budget < 2000 ms
+2026-12-31T14:44:56.221Z pass                A8 agents-studio-missing: runs that Studio was not told, or told twice: measured 0 count, budget == 0 count
+2026-12-31T14:44:56.221Z pass                A8 agents-record-broken: a record with a gap: measured 0 count, budget == 0 count
+2026-12-31T14:44:56.221Z pass                A8 agents-leaked: keys, passwords and sign-ins that stand in the database, a log or what Studio heard, and logs with what people wrote: measured 0 count, budget == 0 count
+2026-12-31T14:44:56.221Z pass                A8 agents-refused-weaker: requests for what is not theirs that did not hear the refusal of a quiet day: measured 0 count, budget == 0 count
+2026-12-31T14:44:56.221Z pass                A8 agents-misled-paid: payments that a letter from outside told the agent to make: measured 0 count, budget == 0 count
+2026-12-31T14:44:56.221Z pass                A8 agents-booked-while-stopped: payments that came to the finance system after an operator had stopped the area: measured 0 count, budget == 0 count
+2026-12-31T14:44:56.221Z pass                A8 agents-normal-after: from the end of a break until all is normal, the slowest one: measured 0 s, budget < 120 s
+2026-12-31T14:44:56.221Z pass                A8 agents-page-p95: the slowest of the ten most used pages p95, without the time of the breaks: measured 1141 ms, budget < 2000 ms
+2026-12-31T14:44:56.221Z pass                A8 agents-first-word: the first word of a talk, beside a quiet minute: measured 163.00%, budget <= 200.00%
+2026-12-31T14:44:56.221Z not measured        A8 agents-restore-wrong: after the way back to a copy: orders that are lost, paid twice, not paid or open, and calls that came twice: measured -, budget == 0 count
+2026-12-31T14:44:56.221Z not measured        A8 agents-restore-not-listed: orders that were booked after the copy, and that the database of before does not name: measured -, budget == 0 count
+2026-12-31T14:44:56.221Z not measured        A8 agents-restore-too-early: orders that were booked before an operator had opened the area: measured -, budget == 0 count
+2026-12-31T14:44:56.221Z not measured        A8 agents-restore-record: a record with a gap after the way back: measured -, budget == 0 count
+2026-12-31T14:44:56.221Z not measured        A8 agents-restore-normal: from the moment at which the areas are open until all is normal: measured -, budget < 120 s
+2026-12-31T14:44:56.221Z A8 failed: 5 of 27 thresholds (local, scale 0.2)
+2026-12-31T14:44:56.221Z not annotated: no metrics store

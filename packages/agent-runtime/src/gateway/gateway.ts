@@ -69,6 +69,7 @@ import { type Entry, type Holder, PreparedRelease, type PreparedAction, type Pre
 import { isSignInRefused } from './sign-ins.ts'
 import { type Asking, type Back, errorName, NO_SUCH_FILE, personOf, type Seen, Systems, writeWithinMs } from './systems.ts'
 import { givenToUndo } from './undo-input.ts'
+import { assertPublic, gateOfVisitor, SILENT } from './of-visitor.ts'
 
 export interface GatewayOptions {
   /** Aborted when the program ends: calls that are out get their answer, and nothing new begins. */
@@ -371,6 +372,8 @@ export class Gateway implements ActionGateway {
     const who = await this.who(p) // 2
     const tool = this.tool(p, who, known) // 3
     if (tool.kind !== 'read') throw new Refused('not_named')
+    const open = request.agentId === null ? null : p.release.forVisitors(request.agentId)
+    const gate = open && (await gateOfVisitor(open, { request, run: p.run, isTest: this.parts.isTest ?? false, visitors: this.parts.visitors }))
     await this.forWhom(p, tool, who)
     await this.access(p, tool)
     await this.state(p, who, tool) // 4
@@ -418,12 +421,16 @@ export class Gateway implements ActionGateway {
       if (seen.code === HELD_BACK) await this.stop(p, tool)
       if (seen.code === ASKS_BACK && (await this.isAnswered(p, tool, back))) return this.read(p)
       if (seen.kind === 'not_sent' && seen.code === SETTINGS_AWAY) throw notNow(seen.message)
-      const said = (seen.kind === 'refused' && declinedBy(back, seen.message)) || { code: seen.code, message: seen.message }
+      // whether the system knows such a thing is told to nobody who has not proven who they are
+      if (seen.kind === 'refused') await gate?.holds(undefined)
+      const said = (seen.kind === 'refused' && declinedBy(back, seen.message)) || { code: seen.code, message: gate?.proof ? SILENT : seen.message }
       if (seen.kind === 'refused') return this.end(p, 'refused', { type: 'action.refused', v: 2, requestKey, problem: recordedProblem(said), allowedBy: [] }, { kind: 'refused', ...said })
       return this.end(p, request.nth === undefined ? 'failed' : `failed/${request.nth}`, { type: 'action.failed', v: 2, requestKey, attemptId: null, problem: recordedProblem(said), saw: null, allowedBy: [] }, { kind: 'failed', ...said })
     }
+    await gate?.holds(seen.output)
     if (!seen.shown) throw new Refused('content', 'A check of the content refuses the answer of the system, so it cannot be shown.')
     const output = seen.shown.value
+    await gate?.noteRead(seen.output)
     const { observationId } = await this.parts.observations.keep({ scope: request.scope, tool: request.tool, input: p.shown, forPerson: request.forPerson, at: seen.at, version: seen.version, output, ...(tool.use && { documents: pagesOf(seen.sources, tool.use) }) })
     if (back && back.answers.length > 0) await this.parts.asksBack!.noteRead(askedAbout(request), observationId)
     const { sources, notes, used = null, leaves = null } = seen
@@ -642,6 +649,8 @@ export class Gateway implements ActionGateway {
     const { tool: ref, forPerson } = p.request
     if (!tool || !holder.tools.has(`${ref.kind}:${ref.id}`)) throw new Refused('not_named', `There is no tool "${ref.kind}:${ref.id}" for you.`)
     if (ref.kind === 'action' && !holder.mayAct) throw new Refused('not_named', 'This agent only reads. It cannot change anything.')
+    const open = p.request.agentId === null ? null : p.release.forVisitors(p.request.agentId)
+    if (open) assertPublic(open, `${ref.kind}:${ref.id}`)
     // the agent that asks a helper does not hear what the instructions of the helper say, so it needs no right to them
     const lacks = holder.prompts?.has(`${ref.kind}:${ref.id}`) ? -1 : callers.findIndex((caller) => !caller.tools.has(`${ref.kind}:${ref.id}`) || (ref.kind === 'action' && !caller.mayAct))
     if (lacks >= 0) throw new Refused('not_named', `The agent that asked ${lacks === 0 ? 'you' : 'for this'} has no right to "${ref.kind}:${ref.id}", so you have none now.`, { calledBy: callersOf(p.request)[lacks]! })

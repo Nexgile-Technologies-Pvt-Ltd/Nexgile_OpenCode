@@ -16,6 +16,7 @@ import { SeverityMark } from '../../judges/Severity'
 import { useHasUnits } from '../../units/parts'
 import { agentFindingsPath, type Asked } from './address'
 import { Spark } from './Spark'
+import { watchProblemInShort } from '../words'
 import { keyOfAgent, nameOfAgent, nextOf, whenWords } from './words'
 
 const MARK = `${BADGE} max-w-full gap-1 whitespace-normal`
@@ -63,7 +64,8 @@ function Looked({ place, isOne, now }: { place: StudioFindingsPlace; isOne: bool
         : lookedAt ? <time dateTime={lookedAt} data-looked="">{whenWords(t, lookedAt, now)}</time> : !isOff && <span className="text-secondary" data-looked="never">{t('studio.findings.all.never')}</span>}
       {isOff && (canLook || look ? <span className={`${MARK} bg-sunken text-secondary`} data-look-off=""><EyeOff aria-hidden="true" className="size-3.5 shrink-0" />{t('studio.findings.all.isOff')}</span>
         : lookedAt === null && <span className="text-label-sm text-secondary" data-not-opened="">{t('studio.findings.all.notOpened')}</span>)}
-      {look?.isOn && look.problem && <span className={`${MARK} bg-destructive-tint text-destructive`} data-look-problem={look.problem}><CircleAlert aria-hidden="true" className="size-3.5 shrink-0" />{t('studio.findings.all.hasProblem')}</span>}
+      {/* that nothing was heard of the Runtime has a line of its own, with since when */}
+      {look?.isOn && look.problem && !(look.problem === 'silent' && silentSince) && <span className={`${MARK} bg-destructive-tint text-destructive`} data-look-problem={look.problem}><CircleAlert aria-hidden="true" className="size-3.5 shrink-0" />{t(watchProblemInShort(look.problem))}</span>}
       {silentSince && <span className={`${MARK} bg-destructive-tint text-destructive`} data-silent=""><Unplug aria-hidden="true" className="size-3.5 shrink-0" />{t('studio.findings.all.silent', { time: whenWords(t, silentSince, now) })}</span>}
     </span>
   )
@@ -79,7 +81,7 @@ function Row({ agent, orgSlug, asked, now }: Omit<RowsProps, 'agents'> & { agent
     <tr role="row" className="flex min-w-0 flex-col border-t border-border px-4 py-3 first:border-t-0 hover:bg-sunken @min-[60rem]:table-row @min-[60rem]:px-0" data-agent={keyOfAgent(agent)}>
       <th role="rowheader" scope="row" className="min-w-0 pb-1 text-start align-top font-normal @min-[60rem]:table-cell @min-[60rem]:ps-5 @min-[60rem]:pe-2.5 @min-[60rem]:py-3">
         <ShellLink href={agentFindingsPath(orgSlug, asked, agent)} dir="auto" className="flex min-h-6 w-fit max-w-full min-w-0 items-center text-label font-semibold wrap-anywhere outline-none hover:text-accent focus-visible:ring-2 focus-visible:ring-accent" data-open-agent="">{nameOfAgent(t, agent)}</ShellLink>
-        <span dir="auto" className="block text-label-sm text-secondary wrap-anywhere" data-agent-of="">{[written(project.title), ...(hasUnits && unit ? [written(unit.name)] : []), ownerWords(t, owner)].join(' · ')}</span>
+        <span dir="auto" className="block text-label-sm text-secondary wrap-anywhere" data-agent-of="">{[written(project.title), ...(hasUnits && unit ? [written(unit.name)] : []), owner === null ? t('studio.findings.all.noOwner') : ownerWords(t, owner)].join(' · ')}</span>
         {!isThere && <span className={`${MARK} mt-1 bg-sunken text-secondary`} data-agent-gone="">{t('studio.findings.all.gone')}</span>}
       </th>
       <Cell name="open" label={t('studio.findings.all.column.open')}><Open agent={agent} /></Cell>

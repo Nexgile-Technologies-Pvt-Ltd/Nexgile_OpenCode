@@ -30,6 +30,13 @@ edge, "30 days" and "a month". What it finds, it finds without an agent, in a se
 each whether it means the same as the one that changed, another thing, or that it is not sure, with a reason of a few words. It costs less than 3 cents.
 Without an AI connection, or when the agent does not answer, everything is found all the same, and you say yourself what means the same.
 
+**Examples beside the old limit are found, too.** With a limit of 5,000 euros a page says "when a clerk corrects the amount from 4,000 to 6,000 euros,
+the product asks for two approvers". With 10,000 that is wrong, and nothing in it says 5,000. So the program also takes the sentences, cells, test
+cases, work items and terms with a value between the old and the new one, at most 60, and the agent says which of them the limit decides. Only those
+are in the list, with what no longer fits, and with an example that does: as far from the new limit as the old one was from the old limit, so 6,000
+becomes 12,000, and as round. Where there is no such number, a person writes it. A cost of 6,000 euros a month, or a limit of its own in the next
+sentence, is not listed. Nor is an example that no agent has read, or one that is exactly the new value.
+
 **Files in Knowledge stay as they are.** A brief that says "up to 5,000 euros one approval is enough" says what was true when somebody wrote it, and nobody
 rewrites it. Below the list stands which files still say the old value, each with its sentence and a link that opens the file there. So you know which
 of them a newer file should [replace](knowledge.md), or which one a later reader has to doubt. They do not count among the places that wait for you, and when only a
@@ -66,7 +73,8 @@ opens by itself only when the side panel is open: nothing moves the lines while 
 one stands above it. As long as something waits, the bar above the page says
 **a value changed**, for everybody who may suggest or comment; press it to open the list.
 
-What means the same is ticked. What an agent was not sure of is not, and says why. **Look** opens the page of a place, marks the words, and keeps the list
+What means the same is ticked. What an agent was not sure of is not, and says why. A sentence that has the new value beside
+the old one ("at most 3 or 4 tools?") is not ticked either: it would say one thing twice, so read it. **Look** opens the page of a place, marks the words, and keeps the list
 beside it; the browser's Back leads to where you were. For a week after everything was changed the tab stays, so that you can take it back. Later its
 line under [**What happened**](versions.md) opens the page with the same list.
 
@@ -95,11 +103,12 @@ something else by now is left alone, and the list says so. When the program stop
 
 ## When an agent changes a value
 
-An agent that suggests another value for one sentence is told at once where else the old one stands, with the sentences, so that the same answer brings
-the new one to the places that mean the same. It names the ones that it left, and those that it cannot change with this tool, such as a test case. What it
-suggests waits for you as any other [suggestion](suggestions.md). It is told only of pages that the person it works for may open. The list beside the page and
-the comparison with the code ([drift-checks.md](drift-checks.md)) read a value with the same functions, so none of them says something else about "5.000 €"
-and "five thousand euros".
+An agent that suggests another value for one sentence is told at once where else the old one stands, with the sentences, so that the same answer
+brings the new one to the places that mean the same. It names the ones that it left, and those that it cannot change with this tool, such as a test
+case. What it suggests waits for you as any other [suggestion](suggestions.md). Sentences with a value between the old and the new one are told to it
+apart, for it to give an example that fits. It is told only of pages that the person it works for may open. The list beside the page and the
+comparison with the code ([drift-checks.md](drift-checks.md)) read a value with the same functions, so none of them says something else about "5.000
+€" and "five thousand euros".
 
 ## Who sees what
 

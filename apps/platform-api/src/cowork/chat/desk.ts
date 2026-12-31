@@ -6,8 +6,9 @@
  * whose account is linked (`cowork/threads/service.ts`), in no other way.
  */
 import { createHash } from 'node:crypto'
+import { imageInfo } from '@nexgile/file-readers/image-info'
 import type { OrgTx } from '@nexgile/db'
-import { type Button, type Channel, type ChannelEvent, ChannelProblem, codeIn, problemOf, type ReceivedFile, waitAfter, wordOf } from '@nexgile/agent-runtime/chat'
+import { type Button, type Channel, type ChannelEvent, ChannelProblem, codeIn, problemOf, type ReceivedFile, type SaidBefore, waitAfter, wordOf } from '@nexgile/agent-runtime/chat'
 import { COWORK_THREAD_LIMITS as L } from '@nexgile/platform-client'
 import { memberAllows, type Standing } from '../../authz/policy.ts'
 import { isApiError } from '../../http/errors.ts'
@@ -21,10 +22,11 @@ import { enqueueHear, enqueueSend, type PlaceOf } from './queue.ts'
 import { named, repositoriesFor, type WorkRepository } from './repositories.ts'
 import {
   type AccountRow, changeMessage, type ConversationRow, dropEvents, endEvent, EventLost, type EventRow, keepEvent, laterWords, memberNow, messagesOf, noteRights, openConversation, type ProgramRow, putOffEvent, readConversation, readProgram, reopenEvents,
-  resultOfEvent, type RoomRow, readRoom, saveConversation, saveRoom, roomSeen, seeAccount, seeRoom, takeEvent, unlinkAccount, wantMessage,
+  resultOfEvent, type RoomRow, readRoom, saveConversation, saveRoom, roomSeen, roomsLeft, seeAccount, seeRoom, takeEvent, unlinkAccount, wantMessage,
 } from './store.ts'
+import { onlyNamedIn } from './say.ts'
 import { privateName, threadLink } from './threads.ts'
-import { type Command, commandIn, type Contents, CONTEXT_TITLE, FILES_LEFT, LATE_NOTE, plainLine, REPOSITORIES_SHOWN, showsOf, shownOf, WORDS } from './words.ts'
+import { ANSWERS_NOTE, type Command, commandIn, type Contents, CONTEXT_TITLE, FILES_LEFT, LATE_NOTE, plainLine, quoted, REPOSITORIES_SHOWN, showsOf, shownOf, WORDS } from './words.ts'
 
 /** So long a process has for one event; after it another one goes on. */
 const HELD_MS = 3 * 60_000
@@ -86,10 +88,11 @@ async function aboutRoom(d: Desk): Promise<void> {
   const { event } = d
   await inOrg(d, 'room', async (tx) => {
     const room = roomOf(event)
-    if (room) {
-      await seeRoom(tx, d.program.id, roomSeen(room, event.kind === 'removed' ? false : event.kind === 'added' ? true : undefined), nowOf(d))
-      if (event.kind === 'added') await say(tx, d, WORDS.hello, { slot: `hello:${digest(event.key)}` })
-    }
+    if (event.whole) {
+      for (const one of event.whole.rooms) await seeRoom(tx, d.program.id, roomSeen(one, true), nowOf(d))
+      await roomsLeft(tx, d.program.id, event.whole.prefix, event.whole.rooms.map(({ id }) => id))
+    } else if (room) await seeRoom(tx, d.program.id, roomSeen(room, event.kind === 'removed' ? false : event.kind === 'added' ? true : undefined), nowOf(d))
+    if (room && event.kind === 'added') await say(tx, d, WORDS.hello, { slot: `hello:${digest(event.key)}` })
     await endIn(tx, d, 'room')
   })
 }
@@ -97,8 +100,18 @@ async function aboutRoom(d: Desk): Promise<void> {
 /** Somebody changed or deleted a message. Before a thread has it, the new words count; after it, they are told that nobody passes the change on. */
 async function changed(d: Desk): Promise<void> {
   const { event } = d
+  const { about: key } = event
+  const heard = key === undefined ? null : await inOrg(d, 'heard', async (tx) => {
+    const at = await readConversation(tx, { programId: d.program.id, place: event.place.id })
+    return (await resultOfEvent(tx, d.program.id, key)) ?? (at?.told.includes(key) ? { result: 'passed', waits: false } : null)
+  })
+  if (event.isCall && key !== undefined && heard === null) {
+    // nobody has heard of it before: with the name of the bot, it is a task from now on
+    const { about: _, isCall: __, ...rest } = event
+    return message({ ...d, event: { ...rest, key, kind: 'message' } })
+  }
   await inOrg(d, 'changed', async (tx) => {
-    const about = event.about === undefined ? null : await resultOfEvent(tx, d.program.id, event.about)
+    const about = event.about === undefined ? null : ((await resultOfEvent(tx, d.program.id, event.about)) ?? heard)
     // it is kept until the message comes, or goes on
     if (event.about !== undefined && (about === null || about.waits)) return endIn(tx, d, 'words_changed', { keeps: true })
     if (event.kind === 'changed' && (about?.result === 'started' || about?.result === 'passed')) await say(tx, d, WORDS.changed, { slot: `changed:${digest(event.about!)}` })
@@ -159,11 +172,18 @@ async function completed(d: Desk): Promise<Desk | null> {
   const { event, row, channel } = d
   if (event.rest === undefined || !channel.complete) return d
   const whole = await channel.complete(event)
-  if ('nobody' in whole) return inOrg(d, 'nobody', (tx) => endIn(tx, d, 'nobody')).then(() => null)
+  if ('nobody' in whole) {
+    await inOrg(d, 'nobody', async (tx) => {
+      if (whole.says) await say(tx, d, whole.says.text, { place: whole.says.place })
+      await endIn(tx, d, 'nobody')
+    })
+    return null
+  }
   const { place } = whole
   if (place.id === row.place) return { ...d, event: whole }
   // the chat with somebody alone, whose place was not known: what happens in it goes in one row with everything else there
   await inOrg(d, 'moved', async (tx) => {
+    if (whole.says !== undefined) await say(tx, d, whole.says, { place: place.id })
     await keepEvent(tx, d.program.id, { ...whole, key: `${whole.key}@`, writtenAt: row.writtenAt.toISOString() }, place.id, nowOf(d))
     await enqueueHear(tx, { programId: d.program.id, place: place.id })
     await endIn(tx, d, 'moved')
@@ -184,7 +204,7 @@ async function message(d: Desk): Promise<void> {
     return
   }
   // the words as the chat program writes them, as those of the message were: numbers in place of names
-  const later = event.choice === undefined ? await inOrg(d, 'later_words', (tx) => laterWords(tx, d.program.id, row.place, event.key)) : null
+  const later = event.choice === undefined ? await inOrg(d, 'later_words', (tx) => laterWords(tx, d.program.id, row.place, event.key, now)) : null
   if (later) {
     if (later.text === null) return inOrg(d, 'taken_back', (tx) => endIn(tx, d, 'taken_back'))
     d = { ...d, event: { ...event, text: later.text } }
@@ -238,27 +258,33 @@ async function words(d: Desk, linked: Linked): Promise<void> {
 const READS_FILES: ReadonlySet<string> = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf', 'application/json'])
 const isTaken = (type: string): boolean => READS_FILES.has(type) || type.startsWith('text/')
 
-/** The files that a thread can have; `left`: some of them it cannot. */
-async function filesOf(d: Desk, all: readonly ReceivedFile[] = d.event.files): Promise<{ files: OutsideFileInput[]; left: boolean }> {
+/** A picture of which the chat program does not say what kind it is: its first bytes do. */
+const SOME_PICTURE = 'image/*'
+
+/** The files that a thread can have. `left`: what the person hears about some that it cannot. */
+async function filesOf(d: Desk, all: readonly ReceivedFile[] = d.event.files): Promise<{ files: OutsideFileInput[]; left: string | null }> {
   const files: OutsideFileInput[] = []
-  let left = false
+  let left: string | null = null
   let bytes = 0
-  for (const { name, type, size, ref } of all) {
+  for (const { name, type, size, ref, cannot } of all) {
     const mediaType = type.split(';')[0]!.trim().toLowerCase()
-    if (!isTaken(mediaType) || files.length >= L.files || (size ?? 0) > L.fileBytes || !d.channel.file) {
-      left = true
+    if (cannot !== undefined || (!isTaken(mediaType) && mediaType !== SOME_PICTURE) || files.length >= L.files || (size ?? 0) > L.fileBytes || !d.channel.file) {
+      left ??= cannot ?? FILES_LEFT
       continue
     }
     let one: OutsideFileInput
     try {
-      one = { name, mediaType, bytes: await d.channel.file(ref) }
+      const given = await d.channel.file(ref)
+      const picture = mediaType === SOME_PICTURE ? imageInfo(given) : null
+      if (mediaType === SOME_PICTURE && !picture) throw new ChannelProblem('refused', 'no_picture')
+      one = { name: picture && !/\.\w+$/.test(name) ? `${name}.${picture.contentType.slice(6)}` : name, mediaType: picture?.contentType ?? mediaType, bytes: given }
       bytes += one.bytes.byteLength
       if (bytes > L.filesBytes) throw new ChannelProblem('refused', 'too_large')
       checkedFiles([one])
     } catch (error) {
       // the chat program is away for a moment: the message waits with its files
       if (!isApiError(error) && !['refused', 'gone'].includes(problemOf(error).code)) throw error
-      left = true
+      left ??= (isApiError(error) ? null : d.channel.whyNoFile?.(problemOf(error).word)) ?? FILES_LEFT
       continue
     }
     files.push(one)
@@ -301,10 +327,11 @@ async function passOn(d: Desk, { account, room }: Linked, c: ConversationRow, th
   if (!thread) return false
   const { files, left } = await filesOf(d)
   const isLate = c.lastAt !== null && row.writtenAt < c.lastAt
-  const said = text || withoutWords(files)
+  const answers = event.above?.map((one) => `(${ANSWERS_NOTE(one.by)}\n${quoted(one.text)})`) ?? []
+  const said = [text || withoutWords(files), ...answers].join('\n\n')
   if (!text && files.length === 0) {
     await inOrg(d, 'files_left', async (tx) => {
-      await say(tx, d, FILES_LEFT)
+      await say(tx, d, left ?? FILES_LEFT)
       await endIn(tx, d, 'files_left')
     })
     return true
@@ -313,7 +340,7 @@ async function passOn(d: Desk, { account, room }: Linked, c: ConversationRow, th
     await sendMessage(callerOf(d, account.userId, room), threadId, { key: keyOf(d), text: isLate ? `${said}\n\n(${LATE_NOTE})` : said, files }, async (tx) => {
       const now = (await readConversation(tx, { id: c.id }, { lock: true }))!
       await saveConversation(tx, now, { lastAt: isLate ? now.lastAt : row.writtenAt, told: [...now.told, event.key] }, nowOf(d))
-      if (left) await say(tx, d, FILES_LEFT)
+      if (left !== null) await say(tx, d, left)
       await endIn(tx, d, 'passed')
     })
     return true
@@ -350,25 +377,32 @@ function titleOf({ title, text }: ChannelEvent, above: string | null): string | 
 
 /** What was written before in the same thread of the chat: the agent reads it as information. The newest words are worth most. `first`: how the thread there begins. */
 async function contextOf(d: Desk): Promise<{ context: Array<{ title: string; text: string }>; first: string | null; keys: string[]; files: ReceivedFile[] }> {
-  const { event, channel } = d
-  if (event.place.isPrivate || !channel.before) return { context: [], first: null, keys: [], files: [] }
+  const before = [...(await beforeOf(d)), ...(d.event.above ?? [])]
+  const lines: string[] = []
+  let chars = 0
+  for (const one of [...before].reverse()) {
+    const line = `${one.by}${one.at ? ` (${one.at})` : ''}: ${one.text}`
+    chars += line.length + 2
+    if (chars > L.context / 2) break
+    lines.unshift(line)
+  }
+  return { context: lines.length > 0 ? [{ title: CONTEXT_TITLE, text: lines.join('\n\n') }] : [], first: before[0]?.text ?? null, keys: before.flatMap(({ key }) => key ?? []), files: before.flatMap(({ files }) => files ?? []).slice(-L.files) }
+}
+
+/** So often what stands above is asked for once more. It takes some seconds, and whoever wrote waits for the first sign. */
+const ASKS_ABOVE = 3
+async function beforeOf({ env, orgId, program, event, channel, row }: Desk): Promise<SaidBefore[]> {
+  if (event.place.isPrivate || !channel.before) return []
   try {
-    const before = await channel.before(event.place.id, event.key, { since: null, without: new Set() })
-    const lines: string[] = []
-    let chars = 0
-    for (const one of [...before].reverse()) {
-      const line = `${one.by} (${one.at}): ${one.text}`
-      chars += line.length + 2
-      if (chars > L.context / 2) break
-      lines.unshift(line)
-    }
-    return { context: lines.length > 0 ? [{ title: CONTEXT_TITLE, text: lines.join('\n\n') }] : [], first: before[0]?.text ?? null, keys: before.flatMap(({ key }) => key ?? []), files: before.flatMap(({ files }) => files ?? []).slice(-L.files) }
+    return await channel.before(event.place.id, event.key, { since: null, without: new Set() })
   } catch (error) {
-    // the task alone is worth more than no thread
     const problem = problemOf(error)
-    d.env.logger.info('What was written before was not read', { event: 'cowork_chat.no_context', program_id: d.program.id, code: problem.code, word: wordOf(problem) })
-    if (problem.right) await inOrg(d, 'right', (tx) => noteRights(tx, d.program.id, { one: problem.right! }))
-    return { context: [], first: null, keys: [], files: [] }
+    // "fix this" says nothing without the words above it, so a chat program that is away for a moment is asked again
+    if (['busy', 'away'].includes(problem.code) && row.tries <= ASKS_ABOVE) throw error
+    // the task alone is worth more than no thread
+    env.logger.info('What was written before was not read', { event: 'cowork_chat.no_context', program_id: program.id, code: problem.code, word: wordOf(problem) })
+    if (problem.right) await inOrg({ env, orgId }, 'right', (tx) => noteRights(tx, program.id, { one: problem.right! }))
+    return []
   }
 }
 
@@ -397,10 +431,10 @@ async function begin(d: Desk, linked: Linked, text: string): Promise<void> {
   if (!chosen) return
   const [{ context, first, keys, files: above }, url] = await Promise.all([contextOf(d), linkOfMessage(d)])
   // a picture of what is wrong often stands in the message above the one that calls the bot. Those of the call itself come first
-  const { files, left } = await filesOf(d, [...event.files, ...above.filter(({ ref, type }) => isTaken(type.toLowerCase()) && !event.files.some((one) => one.ref === ref))])
+  const { files, left } = await filesOf(d, [...event.files, ...above.filter(({ ref, type }) => (type === SOME_PICTURE || isTaken(type.toLowerCase())) && !event.files.some((one) => one.ref === ref))])
   if (!text && files.length === 0) {
     return inOrg(d, 'files_left', async (tx) => {
-      await say(tx, d, FILES_LEFT)
+      await say(tx, d, left ?? FILES_LEFT)
       await endIn(tx, d, 'files_left')
     })
   }
@@ -409,7 +443,7 @@ async function begin(d: Desk, linked: Linked, text: string): Promise<void> {
       const at = nowOf(d)
       const c = await openConversation(tx, { programId: program.id, place: event.place.id, roomId: room?.id ?? null, accountId: account.id }, at)
       await saveConversation(tx, c, { accountId: account.id, threadId: thread.id, round: c.round + 1, lastAt: row.writtenAt, told: [...c.told, ...keys, event.key], appSeen: null }, at)
-      if (left) await say(tx, d, FILES_LEFT)
+      if (left !== null) await say(tx, d, left)
       await endIn(tx, d, 'started')
     })
     if (!created) await inOrg(d, 'again', (tx) => endIn(tx, d, 'started_before'))
@@ -456,7 +490,7 @@ async function commanded(d: Desk, linked: Linked, command: Command): Promise<voi
   const { account, room, conversation: c, who } = linked
   switch (command.name) {
     case 'help':
-      return answer(d, WORDS.help(room !== null))
+      return answer(d, WORDS.help(room !== null, await onlyNamedIn(d.channel, event.place.id)))
     case 'link':
       return inOrg(d, 'link', async (tx) => {
         await say(tx, d, WORDS.already_connected(...(await nameOfOrg(tx, account.userId))))

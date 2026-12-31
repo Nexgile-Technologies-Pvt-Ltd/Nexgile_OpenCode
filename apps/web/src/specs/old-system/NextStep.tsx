@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import type { OldSystem, OldSystemNext, OldSystemStep, OldSystemStepName } from '@nexgile/platform-client'
 import { AlertCard } from '../components/AlertCard'
 import { SENTENCE_LIMIT } from '../components/piece-text'
-import { usd } from '../recovery/model'
+import { aboutCost, usd } from '../recovery/model'
 import { AUTO_ERROR_KEYS, AUTO_KEYS, AUTO_WITHOUT_PRICE_KEYS, isToPublish, reasonWords, STEP_KEYS, stepOf, wholeWords, whoseTurn } from './model'
 
 const NEXT_KEYS = {
@@ -80,7 +80,7 @@ export function NextStep({ system, isUnpriced = false, mayStart, mayBudget, user
     const again = next.action !== 'plan' ? reasonWords(stepOf(system, next.step)) : null
     const what = again && stepOf(system, next.step).state === 'needs_you' ? t(again.key, again.values) : t(keys.text)
     const cost = [
-      ...(estimate ? [isUnpriced ? t('specs.agent.price.unknown') : t('specs.oldSystem.next.cost', { low: usd(estimate.lowUsd), high: usd(estimate.highUsd) })] : []),
+      ...(estimate ? [isUnpriced ? t('specs.agent.price.unknown') : t(...aboutCost(estimate))] : []),
       ...(spentUsd > 0 ? [t('specs.oldSystem.next.spent', { spent: usd(spentUsd) })] : []),
     ]
     const sentences = itself ? [t('specs.oldSystem.next.itself'), ...cost, what] : [what, ...cost, ...(waitsForAmount && mayStart ? [t('specs.oldSystem.next.amountFirst')] : [])]

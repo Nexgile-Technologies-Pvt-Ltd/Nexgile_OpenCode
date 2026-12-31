@@ -39,6 +39,7 @@ import { SPEC_PLACEHOLDER, hasPlaceholder } from '@nexgile/spec-model/placeholde
 import type { Term } from '@nexgile/spec-model/terms'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
+import { flagsStore } from '../../shell/flags'
 import { waitAfter } from '../editor/edit-mapping'
 import { revealRange } from '../editor/reveal'
 import { isComment } from '../editor/nodes/RawBlockView'
@@ -68,7 +69,8 @@ export const CHECKS_REFRESH_MS = 30_000
 
 /**
  * The documents the checks read (a skill's front matter is among them: SSK-1). A feature and a system design document
- * are read for the project's terms (DSI-4) and for template placeholders; a knowledge note is not checked.
+ * are read for the project's terms (DSI-4) and for template placeholders, and the requirements on the page of a feature
+ * as those of a spec (DPH-1); a knowledge note is not checked.
  */
 export const CHECKED_KINDS: readonly SpecCheckDocumentKind[] = ['requirements', 'bugfix', 'design', 'tasks', 'steering', 'product', 'skill', 'feature', 'system_design']
 const SPEC_KINDS = new Set<string>(['requirements', 'bugfix', 'design', 'tasks'])
@@ -101,6 +103,8 @@ export interface SpecChecksDeps {
   anchor?: typeof collabAnchor
   /** SCP-5: whether quality targets are on in the organisation. */
   qualityOn?: (orgId: string) => boolean
+  /** DPH-1: whether the requirements on the page of a feature are checked (`specs.full_depth`). */
+  depthOn?: (orgId: string) => boolean
   /** The project's event stream (the page's shared one). */
   onEvent?: (orgId: string, projectId: string, listener: (event: { verb: string }) => void) => () => void
 }
@@ -175,6 +179,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
   let testedAt = Number.NEGATIVE_INFINITY
   let testedLoading = false
   const qualityOn = deps.qualityOn ?? qualityTargetsOn
+  const depthOn = deps.depthOn ?? ((orgId) => flagsStore.isSetOn(orgId, 'specs.full_depth'))
 
   // the page's editors have the plugin from the start (`specPageExtensions`); another editor gets it here
   const ownPlugin = !checkDecorationsKey.getState(editor.state)
@@ -325,7 +330,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     const aiTestSets = testSets && files.some((f) => f.kind === 'requirements' && usesAi(f.markdown)) ? testSets.facts() : null
     let result
     try {
-      result = await client.run(files, { ...options, ...(sourced ? { sourced } : {}), ...(notNow?.size ? { notNow: [...notNow] } : {}), ...(language ? { language } : {}), ...(variants.length > 0 ? { variants } : {}), ...(aiTestSets ? { aiTestSets } : {}), ...(terms.list.length > 0 ? { terms: terms.list } : {}), ...proofOf(files) })
+      result = await client.run(files, { ...options, ...(target.kind === 'feature' && depthOn(target.orgId) ? { featureRequirements: true } : {}), ...(sourced ? { sourced } : {}), ...(notNow?.size ? { notNow: [...notNow] } : {}), ...(language ? { language } : {}), ...(variants.length > 0 ? { variants } : {}), ...(aiTestSets ? { aiTestSets } : {}), ...(terms.list.length > 0 ? { terms: terms.list } : {}), ...proofOf(files) })
     } catch (error) {
       if (!stopped && mine === round) unavailable(error)
       return

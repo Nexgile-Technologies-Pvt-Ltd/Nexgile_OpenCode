@@ -29,8 +29,8 @@ install -m 0644 "$here/pgdg.asc" /usr/share/keyrings/pgdg.asc
 echo "deb [signed-by=/usr/share/keyrings/pgdg.asc] http://apt.postgresql.org/pub/repos/apt trixie-pgdg main" > /etc/apt/sources.list.d/pgdg.list
 apt-get update
 apt-get install -y --no-install-recommends ca-certificates curl xz-utils patchelf binutils
-packages="postgresql-client-$CLIENT libpq5 libreadline8t64 libnuma1 liburing2 libaio1t64 valkey-server valkey-tools libjemalloc2 liblzf1 liblua5.1-0 libhiredis1.1.0 libatomic1 libncurses6 libxslt1.1"
-for version in $POSTGRES; do packages="$packages postgresql-$version"; done
+packages="libpq5 libreadline8t64 libnuma1 liburing2 libaio1t64 valkey-server valkey-tools libjemalloc2 liblzf1 liblua5.1-0 libhiredis1.1.0 libatomic1 libncurses6 libxslt1.1"
+for version in $POSTGRES; do packages="$packages postgresql-$version postgresql-client-$version"; done
 mkdir debs root
 chmod 0777 debs
 # shellcheck disable=SC2086
@@ -41,13 +41,14 @@ mkdir -p "$out/lib/postgresql" "$out/share/postgresql" "$out/bin" "$out/libexec"
 # What PostgreSQL looks for beside its programs: both folders keep their places to each other
 for version in $POSTGRES; do
   mkdir -p "$out/lib/postgresql/$version/bin"
-  for name in postgres initdb; do cp "root/usr/lib/postgresql/$version/bin/$name" "$out/lib/postgresql/$version/bin/"; done
+  # A dump and its restore are for the version that wrote it; the other programs work with all
+  for name in postgres initdb psql pg_dump pg_dumpall pg_restore; do cp "root/usr/lib/postgresql/$version/bin/$name" "$out/lib/postgresql/$version/bin/"; done
   cp -r "root/usr/lib/postgresql/$version/lib" "$out/lib/postgresql/$version/lib"
   rm -rf "$out/lib/postgresql/$version/lib/bitcode" "$out/lib/postgresql/$version/lib/pgxs" "$out/lib/postgresql/$version/lib/"llvmjit*
   cp -r "root/usr/share/postgresql/$version" "$out/share/postgresql/$version"
   rm -rf "$out/share/postgresql/$version/man" "$out/share/postgresql/$version/tsearch_data/"*.sample
 done
-for name in psql pg_dump pg_dumpall pg_restore createdb dropdb createuser dropuser pg_isready vacuumdb reindexdb clusterdb pgbench; do
+for name in createdb dropdb createuser dropuser pg_isready vacuumdb reindexdb clusterdb pgbench; do
   cp "root/usr/lib/postgresql/$CLIENT/bin/$name" "$out/lib/postgresql/$CLIENT/bin/"
 done
 

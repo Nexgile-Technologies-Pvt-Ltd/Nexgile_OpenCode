@@ -39,7 +39,7 @@ import { mapFor, mapPromptLines, systemLines } from '../recovery/run-map.ts'
 import { sourcesPromptLines, type SourcesPrompt } from '../recovery/source-lines.ts'
 import { leftToRead } from '../recovery/source-state.ts'
 import { noteRunRead } from '../recovery/source-store.ts'
-import { pagesToCompare, speakingTickets, textsToCompare } from '../recovery/compare.ts'
+import { featuresElsewhere, pagesToCompare, speakingTickets, textsToCompare } from '../recovery/compare.ts'
 import { sourcesOfArea } from '../recovery/sources.ts'
 import { readArea, readAreas, readRunMap, type AreaPage, type AreaRow } from '../recovery/store.ts'
 import { readFeatures } from '../recovery/tree-store.ts'
@@ -404,6 +404,7 @@ export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: Recove
       left,
       pages,
       morePages: more,
+      elsewhere: await featuresElsewhere(tx, work.runId),
       speaking: await speakingTickets(tx, who, work.runId),
       features: await mergeCandidates(tx, work.runId),
       onDemand: input.readingNames,

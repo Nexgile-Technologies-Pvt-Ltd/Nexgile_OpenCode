@@ -580,6 +580,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'web.settings.audit.seal.*': 'apps/web/src/settings/pages/audit-overview/words.ts',
   'web.settings.audit.overview.*': 'apps/web/src/settings/pages/audit-overview/words.ts',
   // SCN-1: how bad a finding is, how sure, its kind, its state, who found it and the columns of the file.
+  // SCN-7: the table of the checks for the legal department, with the words of the page
+  'web.publicCode.file.*': 'apps/platform-api/src/security/public-code/csv.ts',
   'web.security.kind.*': 'apps/platform-api/src/security/findings/csv.ts',
   'web.security.severity.*': 'apps/platform-api/src/security/findings/csv.ts',
   'web.security.confidence.*': 'apps/platform-api/src/security/findings/csv.ts',
@@ -839,6 +841,13 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.contentRules.marks.then.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.memory.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.runs.*': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.clouds.*': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.personal.*': 'apps/web/src/studio/content-rules/PersonalPage.tsx',
+  'studio.contentRules.personal.beside.language.*': 'apps/web/src/studio/content-rules/BesideOurs.tsx',
+  'studio.contentRules.personal.column.*': 'apps/web/src/studio/content-rules/PersonalPage.tsx',
+  'studio.contentRules.personal.example.*': 'apps/web/src/studio/content-rules/PersonalPage.tsx',
+  'studio.contentRules.personal.hidden.date.*': 'apps/web/src/studio/content-rules/PersonalPage.tsx',
+  'studio.contentRules.personal.hidden.link.*': 'apps/web/src/studio/content-rules/PersonalPage.tsx',
   'studio.contentRules.models.*': 'apps/web/src/studio/content-rules/Models.tsx',
   'studio.contentRules.where.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.notHeld.*': 'apps/web/src/studio/content-rules/words.ts',

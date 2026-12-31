@@ -87,7 +87,7 @@ On the canvas, choose **Protect** among the new steps. The form asks for three t
 The key is a [named secret](named-secrets.md) of the area with a purpose. An administrator does this in the Console, under **Secrets**:
 
 1. Press **+ New secret**, and give it the short name that the package says.
-2. Under **What it is for**, choose **Key: steps encrypt and open with it**, or the one for signatures, or both.
+2. Under **Who uses it**, choose **Key: steps encrypt and open with it**, or the one for signatures, or both.
 3. **Make a new one here** makes a key in the Runtime. Its private half never leaves it, and nobody can read it, administrators included. The page shows the public half, for the partner. **Give one that I have** takes the text of a key: PEM, OpenPGP, or 32 bytes as hex or base64.
 
 For a partner whose files you encrypt or whose signature you check, their public half is enough. A secret with a purpose stays a key: no connection can sign in with it, so nobody can send it to a system of their own.
@@ -110,7 +110,7 @@ A text in the [layout of a partner](#in-the-form-of-a-partner) names no key. The
 | --- | --- |
 | The steps of the workflow | The value itself. They calculate with it, put it into a file, and give it to an action |
 | An agent, a judge, a step `classify` or `rank` | A sign such as `[opened 1 kfzqt]`, unless `agents_may_read` names the field. `true` lets them read all of it |
-| The record, the log, the traces | The sign. The record says what was done, with which key and with how many values |
+| The record, the log, the traces | The sign. The record says what was done, with which keys, whose signature is in it and with how many values |
 | People, on the page of a run | The sign, and no button that opens or saves a decrypted file |
 | People whom a step asks: an approval, a question | The sign, unless [`shownToPeople`](personal-data.md#where-the-true-value-comes-back) in the settings file of the area names `opened`. It is off at first. The page of the settings can take it back and not give it, and an organization with rules of its own for content has to name it too |
 | A system that an action goes to | The value: that is what the workflow opened it for. The rules for content of the area hold there as for everything else |

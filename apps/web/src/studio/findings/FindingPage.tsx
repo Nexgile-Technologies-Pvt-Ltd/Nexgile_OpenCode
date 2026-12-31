@@ -133,7 +133,8 @@ function OpenFinding({ client, projectId, findingId }: FindingProps) {
   const { change: known, state } = finding
   const tried = triedOf(change.look)
   const way = proposalOf(tried)
-  const waits = change.look !== null && !isOpen(change.look.change) && change.look.decision === null && way !== null
+  // as the list of all findings counts them: one that did not help waits for nobody
+  const waits = change.look !== null && !isOpen(change.look.change) && change.look.decision === null && way !== null && cameOf(change.look.change) === 'proposed'
   const isOver = state === 'repaired' || state === 'dismissed'
   const titleOf = model && titlesOf(model)
   const placeOf = (at: string | null) => (at === null ? null : titleOf && /^(read|action|rule):./.test(at) ? titleOfTool(titleOf, at) : at.replace(/^\w+:/, ''))

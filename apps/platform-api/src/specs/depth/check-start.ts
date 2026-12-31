@@ -121,12 +121,17 @@ async function begun(env: DepthCheckEnv, tx: OrgTx, want: Wanted, isAsked: boole
  * What the run may still spend, without what works for it now may cost. Its row is held. The answer that wrote these pages is over, and the run
  * may not have seen it yet: it holds what it cost and not what it might have cost. The answers of a run hold nearly all of its budget between
  * them, so otherwise what this one left is given to the next branch, and nobody looks whether its pages are complete.
+ *
+ * In a run without a tree an answer may cost what an area may, however little the run has left. A small run would never have room beside it, so what
+ * works there holds half of what is left at most.
  */
 async function roomInRun(tx: OrgTx, run: RunRow, { messageId, writingUsd }: Pick<Wanted, 'messageId' | 'writingUsd'>, at: Date): Promise<number> {
   if (run.budgetUsd === null) return Infinity
-  const areas = await readJobs(tx, run.id, { state: 'running' })
-  const held = areas.reduce((n, j) => n + (j.messageId === messageId && writingUsd !== null ? Math.min(j.maxCostUsd, writingUsd) : j.maxCostUsd), 0)
-  return run.budgetUsd - run.spentUsd - held - (await checksOfRun(tx, run.id, at, messageId)).reservedUsd
+  const left = run.budgetUsd - run.spentUsd - (await checksOfRun(tx, run.id, at, messageId)).reservedUsd
+  const working = await readJobs(tx, run.id, { state: 'running' })
+  const own = working.filter((j) => j.messageId === messageId).reduce((n, j) => n + Math.min(j.maxCostUsd, writingUsd ?? Infinity), 0)
+  const others = working.filter((j) => j.messageId !== messageId).reduce((n, j) => n + j.maxCostUsd, 0)
+  return left - own - (run.treeVersion > 0 ? others : Math.min(others, Math.max(0, left - own) / 2))
 }
 
 async function notBegun(env: DepthCheckEnv, tx: OrgTx, want: Wanted, reason: DepthCheckReason): Promise<DepthCheckRow> {

@@ -90,20 +90,22 @@ export interface TrustSummaryOptions {
 
 const toSlash = (path: string) => (sep === '/' ? path : path.split(sep).join('/'))
 
+/** For Git in a checkout, with nothing that could run the repository's code or reach the network. */
+export const READING_GIT = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'diff.external=', '-c', 'protocol.allow=never'] as const
+export const readingGitEnv = (): NodeJS.ProcessEnv => ({
+  ...process.env,
+  GIT_TERMINAL_PROMPT: '0',
+  // A partial clone (`--filter=blob:none`) never fetches a missing object for these commands
+  GIT_NO_LAZY_FETCH: '1',
+  GIT_OPTIONAL_LOCKS: '0',
+})
+
 /** A Git command run in a checkout, with nothing that could run the repository's code or reach the network. */
 export function gitIn(cwd: string, args: string[]): Promise<{ code: number | null; stdout: string; stderr: string }> {
-  const env: NodeJS.ProcessEnv = {
-    ...process.env,
-    GIT_TERMINAL_PROMPT: '0',
-    // A partial clone (`--filter=blob:none`) never fetches a missing object for these commands
-    GIT_NO_LAZY_FETCH: '1',
-    GIT_OPTIONAL_LOCKS: '0',
-  }
-  const config = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'diff.external=', '-c', 'protocol.allow=never']
   return new Promise(done => {
     let stdout = ''
     let stderr = ''
-    const child = spawn('git', [...config, '-C', cwd, ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn('git', [...READING_GIT, '-C', cwd, ...args], { env: readingGitEnv(), stdio: ['ignore', 'pipe', 'pipe'] })
     const timer = setTimeout(() => child.kill('SIGKILL'), GIT_TIMEOUT_MS)
     child.stdout.on('data', (c: Buffer) => { stdout += c.toString('utf8') })
     child.stderr.on('data', (c: Buffer) => { stderr = (stderr + c.toString('utf8')).slice(-4_096) })

@@ -31,7 +31,7 @@ export interface TalkProgram {
 }
 
 const ROSA_ONLY: Pick<MeaningFinder, 'find'> = {
-  find: async (texts) => texts.map((text) => [...text.matchAll(/Rosa Winter/g)].map(({ index }) => ({ kind: 'name', start: index, end: index + 11 }))),
+  find: async (texts) => texts.map((text) => [...text.matchAll(/Rosa Winter/g)].map(({ index }) => ({ kind: 'name', start: index, end: index + 11, sure: 1 }))),
 }
 
 export interface MoreOfMessage {

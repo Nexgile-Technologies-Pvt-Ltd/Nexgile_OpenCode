@@ -1,5 +1,5 @@
 /**
- * The ways of an organisation in the database (BLD-9; migration 0746_studio_ways.sql says what each column is for). The rules are in service.ts, and what a step
+ * The ways of an organisation in the database (BLD-9; migration 0748_studio_ways.sql says what each column is for). The rules are in service.ts, and what a step
  * asks for before something comes into it in conditions.ts. Every function runs in the caller's organisation transaction.
  */
 import type { OrgTx } from '@nexgile/db'

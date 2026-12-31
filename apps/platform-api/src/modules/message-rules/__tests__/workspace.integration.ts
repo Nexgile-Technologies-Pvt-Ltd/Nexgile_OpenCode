@@ -145,6 +145,27 @@ describe('what a workspace found', () => {
     expect((await list()).items[0]!.week).toBe(1)
   })
 
+  test('says what came of a question: the same line, counted once, and only for its own workspace', async () => {
+    const { rule } = await make({ name: 'Emails', what: EMAIL })
+    const [one, other] = [await runner(await workspace(ctx.members.A.editor)), await runner(await workspace(ctx.members.A.editor))]
+    const asked = found(rule, { outcome: 'hidden_asked' })
+    const tell = async (from: typeof one, event: object) => expect((await from.ask('POST', 'events', { events: [event] })).body).toEqual({ accepted: 1, rejected: [] })
+    const outcomes = async () => (await hits()).items.map(({ id, outcome }) => [id, outcome])
+    await tell(one, asked)
+    await tell(other, found(rule, { outcome: 'let_through', of: asked.id }))
+    expect(await outcomes()).toEqual([[asked.id, 'hidden_asked']])
+    for (const _ of [1, 2]) await tell(one, found(rule, { outcome: 'let_through', of: asked.id }))
+    expect(await outcomes()).toEqual([[asked.id, 'let_through']])
+    // never back, and nothing else in its place
+    for (const outcome of ['hidden_asked', 'noted', 'refused']) await tell(one, found(rule, { outcome, of: asked.id }))
+    expect(await outcomes()).toEqual([[asked.id, 'let_through']])
+    expect((await list()).items[0]!.week).toBe(1)
+    // the question itself got lost: what came of it stands there all the same
+    const lost = Bun.randomUUIDv7()
+    await tell(one, found(rule, { outcome: 'let_through', of: lost }))
+    expect(await outcomes()).toContainEqual([lost, 'let_through'])
+  })
+
   test('has its words only where the organisation wants them, encrypted, and nowhere else', async () => {
     const { rule } = await make({ name: 'Emails', what: EMAIL })
     await app.call(ctx.members.A.admin, 'PUT', path('-for-all'), { expectedVersion: 0, contact: '', exceptions: [], excerpts: true })

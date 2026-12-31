@@ -7,6 +7,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createProject, getProjectMemoryPath } from '@nexgile/shared/projects'
+import { setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
 import { newThreadsId, readThreadsIndex, threadMachineState, updateThreads, type ThreadMachinesOffer, type ThreadRecord } from '@nexgile/shared/threads'
 import { ThreadsService, type ThreadsServiceHost } from '../service'
 import type { FarTiming } from './home'
@@ -40,7 +41,7 @@ const make = (far = true, timing?: Partial<FarTiming>): ThreadsService => {
     resolveWorkspaceRoot: () => root,
     onChanged: () => {},
     settings: () => ({ maxAtOnce: 3 }),
-    sessions: { getSession: () => undefined, deleteSession: async () => {} },
+    sessions: { getSession: () => undefined, deleteSession: async () => {}, onSessionComplete: () => () => {}, onSessionActivity: () => () => {} },
     ...(far ? {
       far: {
         line, workspaces: () => [{ id: 'ws', rootPath: root }], credentials: { list: async () => [], get: async () => null },
@@ -158,6 +159,25 @@ describe('the machine of a finished thread', () => {
     updateThreads(root, slug, threads => { threads.find(th => th.id === other)!.resolvedAt = new Date().toISOString() })
     far.mayRest('ws', service.project('ws', slug), other)
     await settles(() => ended, ['m1 over', 'm2 over'])
+  })
+
+  it('CTL-6: a model that a set of rules forbids stopped it: its machine hears once that it goes on, when the model is allowed again', async () => {
+    let models: string[] | undefined = ['small-*']
+    const rules = () => (models ? { rules: { models }, saidBy: { models: ['Strict'] } } : null)
+    setRulesOfSessions(rules, rules)
+    try {
+      const service = make()
+      const id = finished({}, { sessionId: 's1', stopped: { reason: 'rules', at: new Date().toISOString(), why: 'The model "big" is not allowed.', model: 'big' } })
+      const told = () => farOf(service).waiting('ws', service.project('ws', slug), id).map((note) => note.do)
+      await service.rulesChanged('ws')
+      expect(told()).toEqual([])
+      models = undefined
+      await service.rulesChanged('ws')
+      await service.rulesChanged('ws')
+      expect(told()).toEqual(['resume'])
+    } finally {
+      setRulesOfSessions(null)
+    }
   })
 
   it('is tried again when the platform does not answer, and not without a pause', async () => {

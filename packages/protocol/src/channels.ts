@@ -1139,6 +1139,14 @@ export const RPC_CHANNELS = {
     PICK_ELEMENT: 'browser-pane:pick-element',
     CANCEL_PICK: 'browser-pane:cancel-pick',
     ELEMENT_AT: 'browser-pane:element-at',
+    /** SHW-5, changes by hand on a page: the element at a path of the list (null: the panel is closed), */
+    LOOK_AT_ELEMENT: 'browser-pane:look-at-element',
+    /** the list of the changes as it is now, */
+    PAGE_EDITS: 'browser-pane:page-edits',
+    /** the whole list instead of the one with this number, */
+    EDIT_PAGE: 'browser-pane:edit-page',
+    /** and the page without them and with them, for the message to the agent. */
+    EDIT_PICTURES: 'browser-pane:edit-pictures',
     CAPTURE_FOR_ANNOTATE: 'browser-pane:capture-for-annotate',
     LIST: 'browser-pane:list',
     NAVIGATE: 'browser-pane:navigate',

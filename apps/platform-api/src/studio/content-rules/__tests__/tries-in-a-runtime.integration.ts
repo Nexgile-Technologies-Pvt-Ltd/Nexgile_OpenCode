@@ -4,9 +4,9 @@
  * Run by `bun run test:platform studio/content-rules/__tests__/tries-in-a-runtime`.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import type { TriedText } from '@nexgile/agent-spec/content-rules'
+import type { Comparison, TriedText } from '@nexgile/agent-spec/content-rules'
 import { lockText, newTextKeys, openText, type StudioLinkOrder, type TextKeys, TextToTry } from '@nexgile/agent-spec/studio-link'
-import { StudioRuleTried, StudioRuntimeList, StudioRuntimeMade } from '@nexgile/platform-client'
+import { StudioRuleCompared, StudioRuleTried, StudioRuntimeList, StudioRuntimeMade } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { closePackageReading } from '../../reading/index.ts'
 import { releaseEnvOf } from '../../releases/routes.ts'
@@ -21,7 +21,7 @@ type TextOrder = Extract<StudioLinkOrder, { do: 'text' }>
 const WORD = 'Quetzalcoatl'
 const TEXT = `Send the plans of ${WORD} to DE89 3704 0044 0532 0130 00.`
 const FOUND: TriedText = {
-  verdict: 'ask', raises: false, reads: [`Send the plans of ${WORD} to `, { kind: 'iban', number: '1' }, '.'], more: 0, gaps: [], tookMs: 812.4,
+  verdict: 'ask', raises: false, reads: [`Send the plans of ${WORD} to `, { kind: 'iban', number: '1' }, ' on ', { kind: 'date', number: '1', shown: '3 June' }, '.'], more: 0, gaps: [], tookMs: 812.4,
   found: [{ what: 'server', name: 'export-control', says: 'ask', reason: 'It names a plan.', isAway: false, places: ['input'] }],
 }
 
@@ -136,6 +136,53 @@ describe('a text goes to a Runtime and comes back', () => {
     expect(said).not.toContain(WORD)
     const tables: Array<{ name: string }> = await db()`select c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind in ('r', 'p') and c.relname like 'studio%'`
     for (const { name } of tables) expect([name, (await db().unsafe(`select 1 from "${name}" t where t::text like '%${WORD}%' limit 1`)).length]).toEqual([name, 0])
+  })
+})
+
+describe('what the services of clouds find beside our own check (GRD-7)', () => {
+  const compare = (program: MadeUpRuntime, over: object = {}, who: Person = A.editor) => s.call(who, 'POST', '/compare', { rules: 'newest', projectId: project, runtimeId: program.id, area: TEST_AREA.id, language: 'de', ...over })
+  const NOTHING: TriedText = { verdict: 'pass', raises: false, reads: [], found: [], more: 0, gaps: [], tookMs: 0 }
+  const services: Comparison[] = [
+    {
+      isAnswered: true,
+      compared: {
+        name: 'Azure for people', service: 'azure-ai-language', region: 'westeurope', hasNoKey: true, least: 0.6, text: 'Kim Berg wohnt in Essen.', tookMs: 81,
+        rows: [{ kind: 'name', as: 'Person', words: 'Kim Berg', ours: 0.91, theirs: { sure: 0.97, counts: true }, then: 'hide' }, { kind: 'own', as: 'Something', words: 'Essen', ours: null, theirs: { sure: null, counts: false }, then: 'let_through' }],
+      },
+    },
+    { isAnswered: false, name: 'Armor', service: 'model-armor', why: 'It did not answer in time.' },
+  ]
+
+  test('no text of a person goes there, only the rules and the language; what each service found comes back, and the order is gone', async () => {
+    await s.signed({ content: { places: { to_model: { name: 'hide' } } } })
+    const program = await runtime()
+    const page = compare(program)
+    const { order, asked } = await taken(program)
+    expect(asked).toEqual({ text: '', place: 'input', organization: { content: { places: { to_model: { name: 'hide' } } } }, ofPackage: null, compare: { language: 'de' } })
+    await answered(program, order, { ...NOTHING, compared: services })
+    const { status, body: said, text } = await page
+    expect([status, status === 200 ? '' : text]).toEqual([200, ''])
+    expect(StudioRuleCompared.parse(said)).toEqual({ rules: { number: 1, state: 'signed' }, services })
+    expect(await rows()).toEqual([])
+  })
+
+  test('a Runtime of before says nothing about it, and the page hears that it needs a newer one; one without a service answers with none', async () => {
+    const program = await runtime()
+    const first = compare(program)
+    await answered(program, (await taken(program)).order, NOTHING)
+    expect((await first).body.error).toMatchObject({ code: 'conflict', details: { reason: 'runtime_too_old' } })
+    const second = compare(program)
+    await answered(program, (await taken(program)).order, { ...NOTHING, compared: [] })
+    expect((await second).body).toEqual({ rules: null, services: [] })
+  })
+
+  test('nobody asks an area with real work, whoever only reads the project asks none, and no other language goes there', async () => {
+    const program = await runtime()
+    const { status, body: said } = await compare(program, { area: REAL_AREA.id })
+    expect([status, said.error.code]).toEqual([409, 'conflict'])
+    expect((await compare(program, {}, A.viewer)).status).toBe(403)
+    expect((await compare(program, { language: 'fr' })).status).toBe(400)
+    expect(await rows()).toEqual([])
   })
 })
 

@@ -1,12 +1,13 @@
 /**
- * PRQ-6: the last commits of the organisation's agents with whose name stands on each, under the choice of that name
- * (`CommitNamesPanel.tsx`), for owners and admins (`git.commits.list`). Our bot's says why it is ours, such as a schedule that no
- * person stands behind. The chat has its name and a link for whoever may open its workspace.
+ * PRQ-6: the last commits of the organisation's agents with whose name stands on each, on the Git page under the choice of that name
+ * (`CommitNamesPanel.tsx`) and the key that signs them (`signing/SignedCommitsPanel.tsx`), for owners and admins (`git.commits.list`). Our
+ * bot's says why it is ours, such as a schedule that no person stands behind. The chat has its name and a link for whoever may open its
+ * workspace. While signed commits are switched on each says how it stands with its signature (PRQ-7).
  */
 import { useId, useMemo } from 'react'
 import { ExternalLink, GitCommitHorizontal } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { AgentCommit } from '@nexgile/platform-client'
+import type { AgentCommit, CommitSignature } from '@nexgile/platform-client'
 import { formatRelative } from '../format'
 import { chatPath } from '../home/waiting-words'
 import { useCurrentOrg } from '../shell/OrgRoute'
@@ -14,6 +15,8 @@ import { platform } from '../shell/platform'
 import { SettingsCard } from './components/SettingsCard'
 import { SettingsTable, type SettingsColumn } from './components/SettingsTable'
 import { usePagedList } from './components/use-paged-list'
+import { Pill } from './signing/SigningKeyParts'
+import { SHORT_DOUBTS, type Mark } from './signing/signing-model'
 
 const WHY: Record<NonNullable<AgentCommit['why']>, string> = {
   no_person: 'web.settings.git.lastCommits.why.noPerson',
@@ -26,6 +29,13 @@ const WHY: Record<NonNullable<AgentCommit['why']>, string> = {
   no_sign_in: 'web.settings.git.lastCommits.why.noSignIn',
 }
 
+const SIGNATURES: Record<CommitSignature | 'none', { tone: Mark['tone']; words: string }> = {
+  verified: { tone: 'good', words: 'web.settings.git.lastCommits.signature.verified' },
+  signed: { tone: 'open', words: 'web.settings.git.lastCommits.signature.signed' },
+  unverified: { tone: 'bad', words: 'web.settings.git.lastCommits.signature.unverified' },
+  none: { tone: 'open', words: 'web.settings.git.lastCommits.signature.none' },
+}
+
 type Translate = (key: string, values?: Record<string, string>) => string
 
 /** Whose name it is, as a person reads it. */
@@ -36,10 +46,22 @@ export function authorWords(commit: Pick<AgentCommit, 'as' | 'person'>, t: Trans
 
 export const chatWords = (commit: Pick<AgentCommit, 'chat' | 'workspace'>, t: Translate): string => commit.chat?.title || t('web.settings.git.lastCommits.chatIn', { workspace: commit.workspace.name })
 
+/** How it stands with its signature, and why a server does not call it verified. */
+function Signature({ commit }: { commit: Pick<AgentCommit, 'signature' | 'doubt'> }) {
+  const { t } = useTranslation()
+  const { tone, words } = SIGNATURES[commit.signature ?? 'none']
+  return (
+    <span className="flex flex-col items-start gap-0.5">
+      {commit.signature ? <Pill tone={tone} data-signed={commit.signature}>{t(words)}</Pill> : <span className="text-secondary" data-signed="none">{t(words)}</span>}
+      {commit.signature === 'unverified' && commit.doubt && <span className="text-caption text-secondary" data-commit-doubt={commit.doubt}>{t(SHORT_DOUBTS[commit.doubt])}</span>}
+    </span>
+  )
+}
+
 export const shortSha = (sha: string): string => sha.slice(0, 7)
 
-/** The columns (tested on their own: `last-commits.test.tsx`). */
-export function commitColumns(orgSlug: string, now: number, t: Translate): SettingsColumn<AgentCommit>[] {
+/** The columns (tested on their own: `last-commits.test.tsx`); `isSigning`: signed commits are switched on. */
+export function commitColumns(orgSlug: string, now: number, t: Translate, isSigning = false): SettingsColumn<AgentCommit>[] {
   return [
     {
       key: 'chat',
@@ -57,6 +79,7 @@ export function commitColumns(orgSlug: string, now: number, t: Translate): Setti
             </span>
             {/* where a phone has no room for the column of the names */}
             <span className="text-secondary [overflow-wrap:anywhere] md:hidden" data-commit-author-small="">{authorWords(commit, t)}</span>
+            {isSigning && <span className="md:hidden"><Signature commit={commit} /></span>}
             <span className="text-caption text-secondary [overflow-wrap:anywhere]">
               {commit.repository} · <time dateTime={commit.committedAt}>{formatRelative(commit.committedAt, now)}</time>
             </span>
@@ -82,6 +105,7 @@ export function commitColumns(orgSlug: string, now: number, t: Translate): Setti
       wideOnly: true,
       cell: commit => <span className="inline-block min-w-24 [overflow-wrap:anywhere]" data-commit-author={commit.as}>{authorWords(commit, t)}</span>,
     },
+    ...(isSigning ? [{ key: 'signed', header: t('web.settings.git.lastCommits.signed'), wideOnly: true as const, cell: (commit: AgentCommit) => <Signature commit={commit} /> }] : []),
   ]
 }
 
@@ -91,7 +115,7 @@ export function LastCommitsPanel() {
   const id = useId()
   const [snapshot, list] = usePagedList<AgentCommit>(`git-commits:${org.orgId}`, cursor => platform.call('git.commits.list', { params: { orgId: org.orgId }, query: cursor ? { cursor } : {} }))
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the words of a language; `t` is another function at each render
-  const columns = useMemo(() => commitColumns(org.slug, Date.now(), t), [org.slug, i18n.language, snapshot.items])
+  const columns = useMemo(() => commitColumns(org.slug, Date.now(), t, snapshot.items.some(commit => commit.signature !== undefined)), [org.slug, i18n.language, snapshot.items])
   const rowLabel = (commit: AgentCommit) => t('web.settings.git.lastCommits.row', { commit: shortSha(commit.sha), author: authorWords(commit, t), chat: chatWords(commit, t) })
   return (
     <div data-last-commits="">

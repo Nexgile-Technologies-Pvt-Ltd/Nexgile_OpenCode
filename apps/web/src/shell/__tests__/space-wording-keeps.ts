@@ -305,6 +305,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.handover.stayed.notOrgAdmin': 'team',
   'specs.handover.stayed.roleTooLow': 'team',
   // HLP-3: the only member of a personal space may make everything, so nobody is told who else can
+  'specs.help.empty.feedback.whoConnects': 'team',
   'specs.help.empty.skills.who': 'team',
   'specs.help.empty.who': 'team',
   // SGN-8: nobody else to stand in
@@ -914,6 +915,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.releases.report.team.caption_one': 'otherTeam',
   'studio.releases.report.team.caption_other': 'otherTeam',
   'studio.releases.report.team.team': 'otherTeam',
+  'web.chatPrograms.file.add': 'otherTeam',
+  'web.chatPrograms.note.consents': 'otherTeam',
   'web.notifications.email.specs.feedback.answered.body': 'otherTeam',
   'web.notifications.email.specs.feedback.live.body': 'otherTeam',
   'web.notifications.types.feedback.live.description': 'otherTeam',

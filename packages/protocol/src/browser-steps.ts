@@ -453,6 +453,8 @@ export function captionForBrowserCommand(parts: readonly string[], nameOf?: (ref
       return 'Remove mocks'
     case 'check-accessibility':
       return 'Check accessibility'
+    case 'check-edits':
+      return 'Check the changes by hand'
     case 'verify-element':
     case 'verify-text':
     case 'verify-list':

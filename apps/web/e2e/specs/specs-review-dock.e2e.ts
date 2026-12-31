@@ -205,7 +205,7 @@ test('LIV-5: nine changes in three documents with eleven presses and no mouse; t
     }
     await expect.poll(() => numbers(ana, shop.documents.merge)).toEqual(same(3 - i))
   }
-  await expect(dock(ana).locator('[data-dock-all-decided]')).toContainText('All decided here.')
+  await expect(dock(ana).locator('[data-dock-all-decided]')).toContainText('All changes here are decided.')
   await expect(nextDocument(ana)).toBeFocused()
   await expect(line(ana, shop.documents.merge)).toHaveAttribute('data-changed-state', 'decided')
 
@@ -765,6 +765,30 @@ test('LIV-5: one change, two on the same word, one over two criteria, a text tha
   await agent.close()
 })
 
+test('#2288: a change that stands in the text before the list of changes has it: the bar reads, and does not say that all is decided', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+  test.setTimeout(180_000)
+  const { team, shop, ana } = await setUp(browser, specsTeam, scriptedModel, consoleGuard, 'LATE')
+  const { saved } = shop.documents
+  const agent = await agentAtWork(team, ANA, shop.project.id)
+  await open(ana, team, shop, 'saved')
+  await expect(dock(ana)).toHaveCount(0)
+  // the server is slow: the text has the change over its own connection, the list of changes comes late
+  const held: Route[] = []
+  let isHeld = true
+  await ana.route(new RegExp(`/documents/${saved}/suggestions\\?`), (route) => (isHeld ? void held.push(route) : route.continue()))
+  await agent.change([{ document: saved, kind: 'insert', exact: 'the basket of the last visit', text: ' within one second' }])
+  await expect(words(ana).locator('[data-suggestion-id]').first()).toBeVisible({ timeout: 30_000 })
+  await expect(dock(ana).locator('[data-dock-reading]')).toHaveText(en('specs.suggestions.dock.reading'))
+  await expect(dock(ana).locator('[data-dock-all-decided]')).toHaveCount(0)
+  await expect.poll(() => held.length, { timeout: 20_000 }).toBeGreaterThan(0)
+  await expect(dock(ana).locator('[data-dock-reading]')).toBeVisible()
+  isHeld = false
+  for (const route of held) await route.continue()
+  await expect(counter(ana)).toHaveText('1 of 1 change', { timeout: 15_000 })
+  await accept(ana).click()
+  await expect(dock(ana).locator('[data-dock-all-decided]')).toContainText('All changes are decided. 1 accepted', { timeout: 10_000 })
+})
+
 test('QAL-1: with open flags the bar leads through them in place of the approval, and offers the approval once they are answered', async ({ page, browser, specsTeam, scriptedModel, consoleGuard }) => {
   test.setTimeout(180_000)
   const { team, shop, ana } = await setUp(browser, specsTeam, scriptedModel, consoleGuard, 'FL')
@@ -847,7 +871,7 @@ test('QAL-1: with open flags the bar leads through them in place of the approval
   ])
   await open(ana, team, shop, 'saved', `?chat=${agent.chatId}`)
   await accept(ana).click()
-  await expect(dock(ana).locator('[data-dock-all-decided]')).toContainText('All decided here.', { timeout: 10_000 })
+  await expect(dock(ana).locator('[data-dock-all-decided]')).toContainText('All changes here are decided.', { timeout: 10_000 })
   await expect(nextDocument(ana)).toBeFocused()
   await expect(dock(ana).locator('[data-dock-flags]')).toHaveCount(0)
 })

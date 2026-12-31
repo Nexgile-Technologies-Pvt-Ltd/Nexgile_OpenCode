@@ -1,7 +1,7 @@
 /**
  * BRW-07 (issue #133): Select an element and Annotate send part of the page to the chat composer.
  *
- * Select an element: an outline follows the pointer in the page; a click picks the element (the
+ * Select an element: an outline follows the pointer in the page; a click picks the element, and **Write about it instead** sends it (the
  * page never gets the click) and the composer gets its selector, text and page under "Browser
  * Feedback", with a picture cropped to it attached. Annotate: the user draws boxes and points on a
  * picture of the page, writes a note for each, and Send to chat attaches the numbered picture with
@@ -64,7 +64,7 @@ test('Select an element and Annotate put Browser Feedback with a picture into th
   await sendMessage(window, 'Open the home page')
   // (The chat's title is the reply's text: wait for the navigate call's result instead)
   await expect.poll(() => llm!.toolResult(1), { timeout: 90_000 }).toBeDefined()
-  const selectElement = window.getByRole('button', { name: 'Select an element to send to chat' })
+  const selectElement = window.getByRole('button', { name: 'Select an element to change it or to write about it' })
   if (!(await selectElement.isVisible().catch(() => false))) await window.getByRole('button', { name: 'Browser', exact: true }).click()
   await expect(selectElement).toBeVisible({ timeout: 30_000 })
 
@@ -72,9 +72,14 @@ test('Select an element and Annotate put Browser Feedback with a picture into th
   const windowsBefore = await popupOpened(app)
   await selectElement.click()
   const picking = window.locator('[data-browser-picking]')
-  await expect(picking).toHaveText(/Click an element in the page to send it to chat/)
+  await expect(picking).toHaveText(/Click an element in the page to change it/)
   await clickInPage(app, home, '#popup-blocked')
   await expect(picking).toHaveCount(0, { timeout: 15_000 })
+  // It can be changed by hand (page-edits.e2e.ts); to write about it takes one press more, and closes the panel beside the page
+  const editor = window.getByRole('complementary', { name: 'Change this element' })
+  await expect(editor.getByRole('heading')).toHaveText('Button “Open popup”')
+  await editor.getByRole('button', { name: 'Write about it instead' }).click()
+  await expect(editor).toHaveCount(0)
   await expect(composer(window)).toContainText('## Browser Feedback')
   await expect(composer(window)).toContainText('- Selector: `#popup-blocked`')
   await expect(composer(window)).toContainText('- Element: `<button>`')

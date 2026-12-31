@@ -3,7 +3,7 @@
  * word of a model as text. Address: `#<run>` for a night, `#<run>/<number>` for the sentences behind a number.
  */
 import type { Evidence } from '../count.ts'
-import { sayEven, sayValue } from '../say.ts'
+import { isJudged, sayEven, sayExpected, sayValue } from '../say.ts'
 import { NUMBER_IDS, NUMBERS, type NumberId } from '../targets.ts'
 import { changesOf, nightBefore, type Change } from './change.ts'
 import { unpack, type Packed } from './pack.ts'
@@ -228,6 +228,8 @@ function worseCard(night: Night, before: Night | null): HTMLElement {
   const worse = changes.filter((c) => c.way === 'worse')
   const better = changes.filter((c) => c.way === 'better')
   const names = (list: Change[]) => list.map((c) => `${titleOf(c.id)} ${said(c.id, c.to, night)} (${said(c.id, c.from, before)})`).join(', ')
+  // a share may read as a loss and be a gain, when the product grew that always had less of it
+  const evens = better.filter((c) => c.even).map((c) => `${titleOf(c.id)} ${sayValue({ unit: night.numbers[c.id]!.unit, value: c.even!.from })} -> ${sayValue({ unit: night.numbers[c.id]!.unit, value: c.even!.to })}`)
   const beforeDay = `the run of ${longDay(before.at)}, ${timeOf(before.at)} UTC`
   const missing = Math.round((Date.parse(dayOf(night.at)) - Date.parse(dayOf(before.at))) / DAY) - 1
   const { since } = night
@@ -235,7 +237,7 @@ function worseCard(night: Night, before: Night | null): HTMLElement {
   return el('section', { class: `card stack ${worse.length > 0 ? 'worse' : ''}`, style: 'gap: 8px' },
     el('h2', {}, worse.length > 0 ? `Worse than before: ${worse.length === 1 ? 'one number' : `${worse.length} numbers`}` : 'Nothing got worse'),
     worse.length > 0 && el('ul', {}, ...worse.map((c) => el('li', {}, el('span', { class: 'wide' }, el('b', {}, titleOf(c.id)), ` ${said(c.id, c.to, night)}, it was ${said(c.id, c.from, before)}${c.even ? `; ${sayEven(c, night.numbers[c.id]!.unit)}` : ''}${c.fell ? '. It met its target before.' : ''}`), el('button', { class: 'button', type: 'button', 'aria-label': `Open the sentences of: ${titleOf(c.id)}`, onclick: () => open(night, c.id) }, 'Open')))),
-    better.length > 0 && el('p', { class: 'quiet' }, `Better: ${names(better)}.`),
+    better.length > 0 && el('p', { class: 'quiet' }, `Better: ${names(better)}.${evens.length > 0 ? ` With each product as large as in the other run: ${evens.join(', ')}.` : ''}`),
     el('p', { class: 'quiet small' }, `Compared with ${beforeDay}.${missing > 0 ? ` There was no run on ${missing === 1 ? 'the night' : `the ${missing} nights`} between.` : ''}`),
     since === null
       ? el('p', { class: 'quiet small' }, 'Which commits came between is not known.')
@@ -264,7 +266,7 @@ function notFoundCard(night: Night): HTMLElement {
   card.append(list)
   void sentencesOf(night).then((packed) => {
     if (!packed) return list.replaceWith(el('p', { class: 'quiet' }, night.note ?? 'The sentences of this run were not kept.'))
-    const missed = unpack(packed, 'mistakesFound').map((e, i) => ({ e, i })).filter(({ e }) => !e.counts)
+    const missed = unpack(packed, 'mistakesFound').map((e, i) => ({ e, i })).filter(({ e }) => !e.counts && isJudged(e))
     if (missed.length === 0) return list.append(el('li', { class: 'quiet' }, 'Every planted mistake was noticed.'))
     list.append(...missed.slice(0, 5).map(({ e, i }) => el('li', { class: 'row' },
       el('span', { class: 'wide' }, `${e.id}. ${short(e.words, 120)}`, el('span', { class: 'quiet small', style: 'display: block' }, PRODUCT_TITLES[e.run as keyof typeof PRODUCT_TITLES] ?? e.run)),
@@ -328,6 +330,9 @@ function sentence(e: Evidence, isHere: boolean): HTMLElement {
     el('span', {}, e.id && el('b', {}, `${e.id} `), e.words),
     el('span', { class: 'small quiet' }, place, e.why ? ` · ${e.why}` : ''),
     e.restsOn && el('blockquote', { class: 'small' }, e.restsOn.words, el('span', { style: 'display: block' }, e.restsOn.where)),
+    e.planted?.pages && el('span', { class: 'small quiet' }, `${sayExpected(e.planted)}.`),
+    e.planted && el('details', { class: 'small', open: isHere || !e.counts }, el('summary', {}, `Where it was planted: ${some(e.planted.sources.length, 'place')}`),
+      ...e.planted.sources.map((s) => el('blockquote', { class: 'small' }, s.words, el('span', { style: 'display: block' }, s.where)))),
   )
 }
 
@@ -368,16 +373,18 @@ async function fill(night: Night, id: NumberId, here: number | null): Promise<vo
   const all = unpack(packed, id).map((e, i) => ({ e, i }))
   const against = COUNTS_AGAINST.includes(id)
   const sides = SIDES[id]
+  /** On which side a sentence stands: null where nobody judged it. */
+  const sideOf = ({ e }: { e: Evidence }): boolean | null => (isJudged(e) ? e.counts : null)
   // what is wrong is what somebody came for
-  let side = here !== null ? all[here]!.e.counts : sides ? against : true
-  if (sides && here === null && !all.some((x) => x.e.counts === side)) side = !side
+  let side: boolean | null = here !== null && all[here] ? sideOf(all[here]) : against
+  if (sides && here === null) side = [against, !against, null].find((s) => all.some((x) => sideOf(x) === s)) ?? against
   let shown = SHOWN
   const show = () => {
-    const rows = sides ? all.filter((x) => x.e.counts === side) : all
-    const count = (counts: boolean) => all.filter((x) => x.e.counts === counts).length
-    const button = (counts: boolean) => el('button', { class: 'button', type: 'button', 'aria-pressed': String(side === counts), onclick: () => ((side = counts), (shown = SHOWN), show()) }, `${sides![counts ? 1 : 0]} (${count(counts)})`)
+    const rows = sides ? all.filter((x) => sideOf(x) === side) : all
+    const count = (s: boolean | null) => all.filter((x) => sideOf(x) === s).length
+    const button = (counts: boolean | null) => el('button', { class: 'button', type: 'button', 'aria-pressed': String(side === counts), onclick: () => ((side = counts), (shown = SHOWN), show()) }, `${counts === null ? 'Not judged' : sides![counts ? 1 : 0]} (${count(counts)})`)
     list.replaceChildren(
-      ...(sides ? [el('div', { class: 'row', style: 'flex-wrap: wrap', role: 'group', 'aria-label': 'Which sentences' }, button(against), button(!against))] : [el('h3', {}, some(rows.length, 'place'))]),
+      ...(sides ? [el('div', { class: 'row', style: 'flex-wrap: wrap', role: 'group', 'aria-label': 'Which sentences' }, button(against), button(!against), count(null) > 0 && button(null))] : [el('h3', {}, some(rows.length, 'place'))]),
       rows.length === 0 ? el('p', { class: 'quiet', style: 'padding-top: 10px' }, 'None.') : el('ul', { style: 'margin-top: 8px' }, ...rows.slice(0, shown).map((x) => sentence(x.e, x.i === here))),
       ...(rows.length > shown ? [el('button', { class: 'button', type: 'button', onclick: () => ((shown += SHOWN * 5), show()) }, `Show more (${rows.length - shown} left)`)] : []),
     )
@@ -427,6 +434,7 @@ function page(night: Night): void {
       broken.length > 0 && el('section', { class: 'card', role: 'alert' }, el('span', { class: 'chip bad' }, 'not complete'), ` ${broken.join('. ')}. The numbers below are of what was written until then.`),
       worseCard(night, nightBefore(nights, night)),
       isLast && data.release.state === 'waits' && el('details', {}, el('summary', {}, 'Why a release waits'), el('ul', { class: 'lines' }, ...data.release.problems.map((p) => el('li', {}, p)))),
+      isLast && data.release.notes.length > 0 && el('details', {}, el('summary', {}, 'Worth knowing before a release'), el('ul', { class: 'lines' }, ...data.release.notes.map((p) => el('li', {}, p)))),
       data.broken.length > 0 && el('p', { class: 'quiet' }, `${data.broken.length === 1 ? 'One run is' : `${data.broken.length} runs are`} left out, because the file cannot be read: ${data.broken.map((b) => `${b.file} (${b.why})`).join(', ')}.`),
     ),
     el('div', { class: 'columns' }, numbersCard(night, isLast), el('div', { class: 'stack' }, notFoundCard(night), partsCard(night))),

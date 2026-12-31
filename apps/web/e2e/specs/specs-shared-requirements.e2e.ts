@@ -19,6 +19,7 @@ import { SharedRequirements } from '@nexgile/platform-client'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { openToolLink } from './support/feature-tools.ts'
 import { expectNoDocumentAction, focusDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { clientOf, expect, openShown, reloadShown, type SpecsTeam, specsPaths, test } from './support/specs-fixtures.ts'
 import { caretAtEndOf, documentText, editorSpec, openDocument, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
@@ -72,8 +73,7 @@ test('SGN-6: one requirement in several projects: shared, inserted, changed, tak
   const list = `${specsPaths.project(team.orgSlug, 'SEC')}/shared-requirements`
 
   await test.step('Lea shares the requirement the caret is in', async () => {
-    await openShown(lea, team, `${specsPaths.project(team.orgSlug, 'SEC')}/features`, lea.locator('[data-shared-requirements-link]'))
-    await press(lea, '[data-shared-requirements-link]')
+    await (await openToolLink(lea, team, 'SEC', 'sharedRequirements')).press('Enter')
     await expect(lea.locator('[data-shared-empty]')).toContainText('For other projects')
     await expectNoSeriousViolations(lea, { include: 'main' })
     await openDocument(lea, team, rules, 'requirements')

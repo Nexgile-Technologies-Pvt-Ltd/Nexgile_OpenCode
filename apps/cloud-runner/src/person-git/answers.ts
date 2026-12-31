@@ -33,8 +33,8 @@ export interface AnswersOptions<T> {
 }
 
 export interface Answers<T> {
-  /** Null: nothing is known, as the platform never answered. */
-  of(personId: string | null): Promise<T | null>
+  /** Null: nothing is known, as the platform never answered. `keptMs`: how old the answer may be, when it matters more than usual. */
+  of(personId: string | null, keptMs?: number): Promise<T | null>
   /** The next `of` asks again. */
   forget(personId: string | null): void
 }
@@ -89,9 +89,9 @@ export function createAnswers<T>({ ask: askPlatform, schema, file, choiceIn, ofN
   }
 
   return {
-    of(personId) {
+    of(personId, keptMs = answerMs) {
       const have = known.get(personId)
-      if (have && now() - have.at < answerMs && !isOld(have.answer)) return Promise.resolve(have.answer)
+      if (have && now() - have.at < keptMs && !isOld(have.answer)) return Promise.resolve(have.answer)
       if (now() < awayUntil) return Promise.resolve(best(personId))
       let running = asking.get(personId)
       if (!running) {

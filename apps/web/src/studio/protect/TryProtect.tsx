@@ -23,7 +23,7 @@ export interface TryProtectProps {
 
 const AREA = `${CONTROL} resize-y py-1.5 font-mono`
 const SUMMARY = `w-fit cursor-pointer rounded-sm text-label-sm font-medium text-accent ${FOCUS}`
-const WHOLE = 'max-h-48 min-w-0 overflow-auto rounded-md border border-border bg-background p-2 font-mono text-label-sm whitespace-pre-wrap wrap-anywhere'
+const WHOLE = 'min-w-0 overflow-auto rounded-md border border-border bg-background p-2 font-mono text-label-sm whitespace-pre-wrap wrap-anywhere'
 
 const bytesOf = (base64: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(base64), (letter) => letter.charCodeAt(0))
 async function contentOf(file: File): Promise<string> {
@@ -84,7 +84,8 @@ export function TryProtect({ editing: { client, project }, step, here }: TryProt
       </label>
     </div>
   )
-  const area = (name: 'text' | 'theirs', label: string, value: string, rows = 2) => (
+  // about 34 letters stand on a line of the side page
+  const area = (name: 'text' | 'theirs', label: string, value: string, rows = Math.min(6, Math.max(2, Math.ceil(value.length / 34)))) => (
     <div className="flex min-w-0 flex-col gap-1">
       <label htmlFor={`${id}-${name}`} className={PANEL_LABEL}>{label}</label>
       <textarea id={`${id}-${name}`} rows={rows} value={value} spellCheck={false} dir="auto" onChange={({ target }) => change({ [name]: target.value })} className={AREA} data-try-field={name} />
@@ -108,7 +109,7 @@ export function TryProtect({ editing: { client, project }, step, here }: TryProt
           )}
           {!(isTheirs && (does === 'decrypt' || inside)) && (isFile
             ? fileField('file', t(does === 'decrypt' ? 'studio.protect.try.inFile' : 'studio.protect.try.file'), isOwnFile ? draft.file!.name : t('studio.protect.try.madeUpFile', { name: SAMPLE_FILE.name }))
-            : area('text', t(does === 'decrypt' ? 'studio.protect.try.inText' : does === 'encrypt' || step.fields === undefined ? 'studio.protect.try.text' : 'studio.protect.try.object'), textOf(step, draft, does)))}
+            : area('text', t(does === 'decrypt' ? 'studio.protect.try.inText' : does === 'encrypt' || step.fields === undefined ? 'studio.protect.try.text' : 'studio.protect.try.object'), textOf(step, draft, here)))}
           {isTheirs && (isFile && (does === 'decrypt' || inside)
             ? fileField('theirFile', t('studio.protect.try.theirFile'), draft.theirFile?.name ?? null)
             : area('theirs', t(does === 'check' && !inside ? 'studio.protect.try.theirSignature' : 'studio.protect.try.theirText'), draft.theirs ?? '', 3))}
@@ -155,6 +156,11 @@ function Came({ answer: { problem, made, clear, signature }, sent }: { answer: S
   )
 }
 
+/** A long text that scrolls in its own frame, also with the keyboard alone. */
+const Whole = ({ name, className, children }: { name: string; className: string; children: string }) => (
+  <p dir="ltr" tabIndex={0} role="region" aria-label={name} className={`${WHOLE} ${FOCUS} ${className}`}>{children}</p>
+)
+
 /** The whole text for the other side, and the key with which their program can try it. */
 function More({ answer: { problem, made, signed, keys, signature }, sent: { step: { way }, file, theirs, isInside: inside } }: { answer: StudioProtectTried; sent: StudioProtectTry }) {
   const { t } = useTranslation()
@@ -166,7 +172,7 @@ function More({ answer: { problem, made, signed, keys, signature }, sent: { step
       {signed !== null && (
         <details className="min-w-0" data-try-signed="">
           <summary className={SUMMARY}>{t('studio.protect.try.signedText')}</summary>
-          <p dir="ltr" className={`${WHOLE} mt-2`}>{signed}</p>
+          <Whole name={t('studio.protect.try.signedText')} className="mt-2 max-h-48">{signed}</Whole>
         </details>
       )}
       {problem === null && made !== null && theirs === null && (isBytes
@@ -175,7 +181,7 @@ function More({ answer: { problem, made, signed, keys, signature }, sent: { step
           <details className="min-w-0" data-try-made="">
             <summary className={SUMMARY}>{t(signature !== null && !inside ? 'studio.protect.try.wholeSignature' : 'studio.protect.try.wholeText')}</summary>
             <div className="mt-2 flex min-w-0 flex-col items-start gap-2">
-              <p dir="ltr" className={`${WHOLE} w-full`}>{made}</p>
+              <Whole name={t(signature !== null && !inside ? 'studio.protect.try.wholeSignature' : 'studio.protect.try.wholeText')} className="max-h-48 w-full">{made}</Whole>
               <CopyButton text={made} name="made" label={t('studio.protect.try.copyText')} copied={copied} onCopied={setCopied} />
             </div>
           </details>
@@ -188,7 +194,7 @@ function More({ answer: { problem, made, signed, keys, signature }, sent: { step
             {keys.map(({ name: key, half, text }) => (
               <div key={key} className="flex min-w-0 flex-col items-start gap-1.5" data-try-key={key}>
                 <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-label-sm"><KeyRound aria-hidden="true" className="size-3.5 shrink-0" /><span className="font-medium wrap-anywhere">{key}</span> <span className="text-secondary">{t(`studio.protect.half.${half}`)}</span></p>
-                <p dir="ltr" className={`${WHOLE} max-h-28 w-full`}>{text}</p>
+                <Whole name={key} className="max-h-28 w-full">{text}</Whole>
                 <CopyButton text={text} name={key} label={t('studio.protect.try.copyKey', { name: key })} copied={copied} onCopied={setCopied} />
               </div>
             ))}

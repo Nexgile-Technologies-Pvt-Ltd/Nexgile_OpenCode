@@ -10,6 +10,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { LoadingRows } from '../../shell/LoadingState'
 import { statusOf } from '../../shell/errors'
+import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { comparisonPath, type Form } from '../changes/comparison'
 import { LINK, Problem } from '../changes/parts'
@@ -277,7 +278,9 @@ function Renew({ promotion: p, stale, onRenewed, ...props }: PanelProps & { prom
 function Ended({ details: { promotion: p, may, first }, again, newest, ...props }: PanelProps & { details: StudioPromotionDetails; again(): void; newest: number | null }) {
   const { client, params, orgSlug, here, around, files, host, onDone } = props
   const { t } = useTranslation()
-  const [isUndoing, setUndoing] = useState(props.query.get('undo') === '1' && may.undo && first.length === 0)
+  // in the address, because the way of the organisation has a button for it too
+  const isUndoing = props.query.get('undo') === '1' && may.undo && first.length === 0
+  const setUndoing = (next: boolean) => navigateShell(bringPath(orgSlug, params.projectId, { bring: p.id, undo: next ? '1' : null }), { replace: true })
   const { target, ended, undone } = p
   const nobody = t('studio.releases.somebody')
   const line = (label: ReactNode, name: string, children: ReactNode) => <Row name={name} label={label}>{children}</Row>
@@ -293,7 +296,7 @@ function Ended({ details: { promotion: p, may, first }, again, newest, ...props 
         ))}
         {p.decided > 0 && line(t('studio.promotions.both.label'), 'both', t('studio.promotions.both.wasDecided', { count: p.decided, number: formatNumber(p.decided) }))}
         {p.request?.url && line(t('studio.promotions.way.request'), 'request', <a href={p.request.url} target="_blank" rel="noreferrer" className={LINK}>{t('studio.promotions.host.title', { number: p.request.number, host })}</a>)}
-        {undone && line(t('studio.promotions.state.undone'), 'undone', (
+        {undone && line(t('studio.promotions.history.undone'), 'undone', (
           <>
             <span dir="auto" className="wrap-anywhere">{t('studio.promotions.end.by', { name: whoWords(t, undone.by, nobody), time: formatDateTime(undone.at) })}</span>
             {target.id && <ShellLink href={comparisonPath(orgSlug, target.id, { from: undone.version - 1, to: undone.version })} className={LINK} data-what-went="">{t('studio.branches.versionOf', { version: undone.version, branch: target.name })}</ShellLink>}
@@ -308,10 +311,10 @@ function Ended({ details: { promotion: p, may, first }, again, newest, ...props 
         </div>
       )}
       <p className="flex flex-wrap gap-2">
-        {may.undo && newest !== null && <SecondaryButton onClick={() => setUndoing(true)} disabled={first.length > 0} data-bring-back=""><Undo2 aria-hidden="true" className="size-4" />{t('studio.promotions.undo.button')}</SecondaryButton>}
+        {may.undo && newest !== null && <SecondaryButton onClick={() => setUndoing(true)} disabled={first.length > 0} data-bring-back=""><Undo2 aria-hidden="true" className="me-1.5 size-4" />{t('studio.promotions.undo.button')}</SecondaryButton>}
         {(p.state === 'closed' || p.state === 'withdrawn' || undone) && p.source.id && p.target.id && p.source.id === here.id && <ShellLink href={bringPath(orgSlug, here.id, { into: p.target.id })} className={`${LINK} inline-flex min-h-9 items-center`} data-bring-again="">{t('studio.promotions.end.again')}</ShellLink>}
       </p>
-      {isUndoing && newest !== null && <Undo client={client} params={params} orgSlug={orgSlug} promotion={p} newest={newest} around={around} files={files} host={host} onClose={() => setUndoing(false)} onDone={(next) => { setUndoing(false); onDone(t('studio.promotions.done.undone', { target: next.target.name, version: next.undone?.version }), p.id); again() }} />}
+      {isUndoing && newest !== null && <Undo client={client} params={params} orgSlug={orgSlug} promotion={p} newest={newest} around={around} files={files} host={host} onClose={() => setUndoing(false)} onDone={(next) => { onDone(t('studio.promotions.done.undone', { target: next.target.name, version: next.undone?.version }), p.id); again() }} />}
     </>
   )
 }

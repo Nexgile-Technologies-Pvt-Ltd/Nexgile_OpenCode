@@ -16,7 +16,7 @@ import { answerQuestions, ask, endedAs, goOnBody, lastAnswer, newChat, orGiveUp,
 import { untilPagesLookedAt } from './looks.ts'
 import type { RunRequest, STEPS } from './state.ts'
 import { acceptAll, changeEverywhere, note, takeProposals } from './take.ts'
-import { Failed, goOn, maybeOfProvider, modelProblem, refusalOf, Stopped, wordsOf, type World } from './world.ts'
+import { Failed, goOn, maybeOfProvider, modelProblem, refusalOf, RUN_BUDGET, Stopped, wordsOf, type World } from './world.ts'
 
 /** The meeting that the product `new` is written without, and that `change` brings. */
 export const MEETING = 'meeting-10-december.vtt'
@@ -257,7 +257,7 @@ async function keepAreas(w: World, seen: Map<string, SeenArea>): Promise<void> {
     const request: RunRequest = {
       id,
       what: `Write the pages of ${area.name}`,
-      ended: isDone ? (area.documents + suggested > 0 ? 'written' : 'nothing') : AREA_LIMITS.has(area.lastError!) ? 'stopped' : 'failed',
+      ended: isDone ? (area.documents + suggested > 0 ? 'written' : 'nothing') : AREA_LIMITS.has(area.lastError!) || model?.code === RUN_BUDGET ? 'stopped' : 'failed',
       why: isDone ? null : [wordsOf(areaErrorKey(area.lastError!)), model?.what].filter(Boolean).join(' '),
       code: isDone ? null : (model?.code ?? area.lastError),
       seconds: from === null ? 0 : Math.max(0, Math.round(((area.finishedAt ? Date.parse(area.finishedAt) : w.now()) - from) / 1_000)),
@@ -368,7 +368,7 @@ async function findCases(w: World, params: { orgId: string; projectId: string; f
     const why = isDone ? null : (model?.what ?? `Going through the cases of ${none + stopped} decisions stopped: ${problem?.reason ?? problem?.code ?? 'not begun'}`)
     const criteria = points.flatMap((p) => p.criteria).length
     const asked = questionsIn(points, 'open').length
-    w.part.requests.push({ id: `cases:${w.part.requests.length + 1}`, what: `Cases of ${MEETING}`, ended: !isDone ? 'failed' : criteria + asked > 0 ? 'written' : 'nothing', why, code: isDone ? null : (model?.code ?? problem?.code ?? 'internal'), seconds: Math.round((w.now() - begun) / 1_000), usd: 0, steps: [] })
+    w.part.requests.push({ id: `cases:${w.part.requests.length + 1}`, what: `Cases of ${MEETING}`, ended: !isDone ? (model?.code === RUN_BUDGET ? 'stopped' : 'failed') : criteria + asked > 0 ? 'written' : 'nothing', why, code: isDone ? null : (model?.code ?? problem?.code ?? 'internal'), seconds: Math.round((w.now() - begun) / 1_000), usd: 0, steps: [] })
     w.save()
     w.say(`Cases of ${MEETING}: ${why ?? `${criteria} criteria, ${asked} questions`}`)
     if (isDone || tries >= TRIES) return
@@ -388,7 +388,7 @@ async function keepReading(w: World, points: MeetingPoints, ms: number, begun: n
   w.part.requests.push({
     id: `${reading?.jobId ?? 'meeting'}:${w.part.requests.length + 1}`,
     what: `Read ${MEETING}`,
-    ended: isDone ? (points.points.length > 0 ? 'written' : 'nothing') : 'failed',
+    ended: isDone ? (points.points.length > 0 ? 'written' : 'nothing') : model?.code === RUN_BUDGET ? 'stopped' : 'failed',
     why: isDone ? null : why,
     code: isDone ? null : code,
     seconds: Math.round(ms / 1_000),

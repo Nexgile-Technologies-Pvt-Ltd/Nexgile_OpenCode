@@ -6,6 +6,7 @@ import type { OrgTx } from '@nexgile/db'
 import { type AddIncidentAgentBody, type ChangeIncidentAgentBody, INCIDENT_LIMITS, type IncidentAgent, type IncidentAgentChoices, type IncidentProblem } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import type { Standing } from '../authz/own-roles.ts'
+import { placeInRoom } from '../cowork/chat/kinds.ts'
 import { runnableWorkspaces } from '../handoff/workspaces.ts'
 import { ApiError } from '../http/errors.ts'
 import type { OpenRepositories } from '../security/findings/access.ts'
@@ -14,7 +15,7 @@ import type { FindingActor } from '../security/findings/types.ts'
 import { readCommandProblem } from './access.ts'
 import type { IncidentsEnv } from './env.ts'
 import { encryptedAddress, lookedToday, readAgent, readAgents, textArray, uuidArray, type AgentRow } from './store.ts'
-import { CHANNEL_KINDS, placeName } from './tell.ts'
+import { placeName } from './tell.ts'
 import { viewable } from './view.ts'
 import { webhookAddress } from './webhook.ts'
 
@@ -92,10 +93,10 @@ async function secretNames(tx: OrgTx, workspaceIds: readonly string[]): Promise<
 }
 async function channels(tx: OrgTx, env: Pick<IncidentsEnv, 'chatOn'>): Promise<IncidentAgentChoices['channels']> {
   if (!env.chatOn(tx.orgId)) return []
-  const rows = await tx.named('incidents.channels')<{ id: string; name: string; program: string }>`
-    select r.id, coalesce(r.name, r.outside_id) as name, p.name as program from cowork_chat_rooms r join cowork_chat_programs p on p.org_id = r.org_id and p.id = r.program_id
-    where r.org_id = ${tx.orgId} and r.is_there and not r.is_archived and p.kind = any(${textArray(CHANNEL_KINDS)}::text[]) order by lower(coalesce(r.name, r.outside_id)), r.id limit 500`
-  return rows.map((row) => ({ ...row, name: `#${row.name.replace(/^#/, '')}` }))
+  const rows = await tx.named('incidents.channels')<{ id: string; name: string; program: string; kind: string; outsideId: string; isPrivate: boolean }>`
+    select r.id, coalesce(r.name, r.outside_id) as name, p.name as program, p.kind, r.outside_id as "outsideId", r.is_private as "isPrivate" from cowork_chat_rooms r join cowork_chat_programs p on p.org_id = r.org_id and p.id = r.program_id
+    where r.org_id = ${tx.orgId} and r.is_there and not r.is_archived order by lower(coalesce(r.name, r.outside_id)), r.id limit 500`
+  return rows.filter(({ kind, ...room }) => placeInRoom(kind, room) !== null).map(({ id, name, program }) => ({ id, name: `#${name.replace(/^#/, '')}`, program }))
 }
 
 const toTell = (tell: Body['tell'] | undefined, before: AgentRow | null): Wanted['tell'] => {

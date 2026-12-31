@@ -31,7 +31,7 @@ export function Spark({ marks, to }: { marks: NonNullable<StudioAgentOfFindings[
   const { look, icon: Icon } = LOOKS[trend.trend]
   const end = points.at(-1)!
   return (
-    <span className="-my-1 inline-flex max-w-full items-center gap-2" data-trend={trend.trend}>
+    <span className="inline-flex max-w-full items-center gap-2 @min-[60rem]:-my-1" data-trend={trend.trend}>
       <svg role="img" aria-labelledby={`${id}-words`} width={WIDTH} height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className={`shrink-0 ${look}`}>
         <title id={`${id}-words`}>{words}</title>
         <polyline points={points.map(([a, b]) => `${a.toFixed(1)},${b.toFixed(1)}`).join(' ')} fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />

@@ -2,7 +2,7 @@
 name: triage-feedback
 description: "Use when the person asks to triage feedback, or a new feedback item came in: reads each item and the project's themes, then proposes for each item the theme that asks for the same thing (or a new theme with its feature), a quote of the item's own words, a brief update of the theme, and the work item that already covers it. Also when the person asks whether a theme is a bug, a wish, known already or back again."
 category: feedback
-version: 2
+version: 3
 ---
 
 # Triage feedback
@@ -13,7 +13,7 @@ This skill is the project's own copy: edit it to triage the way your team does.
 
 ## 1. Read the items and the themes
 
-1. **The items.** The ones the question names (`FB-12`), or the item the chat is on. When the question names none ("triage the new feedback"), list the project's themes first and triage the items in status **New** that the person points you to; when you cannot tell which items are new, ask for their keys. Read each one whole with `get_feedback_item`: its title, its text, its theme and the work items it is linked to.
+1. **The items.** The ones the question names (`FB-12`), or the item the chat is on. When the question names none ("sort the new feedback"), take the new items in no theme yet: `list_feedback_themes` names them, the oldest first (`unsorted`), and says how many there are. Never ask the person for their keys. When it names none, every item is sorted: say so. Read each one whole with `get_feedback_item`: its title, its text, its theme and the work items it is linked to.
 2. **The themes.** `list_feedback_themes` with the project: each theme's title, description, status, feature, brief and newest quotes. Read a theme whole with `get_feedback_theme` when its list entry does not tell you whether an item belongs in it. When the person asks whether we know a theme already, look there first: its `verdict` says what the platform found, and what that rests on. Section 5 says what the words mean.
 3. **The work items.** `list_work_items` with the project, `assignee: anyone` and the statuses that are not done or canceled, to find an item that already covers what a feedback item asks for.
 

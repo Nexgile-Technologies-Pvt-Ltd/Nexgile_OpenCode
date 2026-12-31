@@ -32,7 +32,7 @@ function Entry({ promotion: p, orgSlug, projectId, isOpen }: { promotion: Studio
   const nobody = t('studio.releases.somebody')
   const end = p.undone ?? p.ended
   return (
-    <li className={`grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 border-t border-border py-2.5 text-label-sm first:border-t-0 @2xl:grid-cols-[minmax(0,1.4fr)_9.5rem_minmax(0,1.2fr)_5.5rem] ${isOpen ? 'bg-fill-selected' : ''}`} data-promotion={p.id} data-state={standing}>
+    <li className={`grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 border-t border-border py-2.5 text-label-sm first:border-t-0 @2xl:grid-cols-[minmax(0,1.4fr)_9.5rem_minmax(0,1.2fr)_5.5rem] ${isOpen ? '-mx-2 rounded-md bg-fill-selected px-2' : ''}`} data-promotion={p.id} data-state={standing}>
       <span className="min-w-0 @max-2xl:col-start-1">
         <ShellLink href={bringPath(orgSlug, projectId, { bring: p.id })} aria-current={isOpen ? 'true' : undefined} className={`${LINK} wrap-anywhere`}><bdi>{t('studio.promotions.history.from', { source: p.source.name, target: p.target.name })}</bdi></ShellLink>
         {p.message && <span dir="auto" className="line-clamp-2 text-secondary wrap-anywhere">{written(p.message)}</span>}

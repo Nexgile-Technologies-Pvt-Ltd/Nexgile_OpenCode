@@ -234,8 +234,8 @@ export type RecoveryReportMissing = (typeof RECOVERY_REPORT_MISSING)[number]
 const Named = z.array(z.string()).max(L.named)
 /** What is no part of the documents on purpose. */
 export const RecoveryReportLeftOut = z.strictObject({
-  why: z.enum([...new Set([...RECOVERY_LEFT_OUT_REASONS, ...RECOVERY_NO_FEATURE_REASONS, 'person'] as const)] as [string, ...string[]]),
-  /** What it is, in a few words, or why a person left it out. */
+  why: z.enum([...new Set([...RECOVERY_LEFT_OUT_REASONS, ...RECOVERY_NO_FEATURE_REASONS, 'person', 'known'] as const)] as [string, ...string[]]),
+  /** What it is, in a few words, or why a person left it out. `known`: a feature that the last run knew, and made no page of. */
   text: z.string().max(600).nullable(),
   files: Count,
   names: Named,

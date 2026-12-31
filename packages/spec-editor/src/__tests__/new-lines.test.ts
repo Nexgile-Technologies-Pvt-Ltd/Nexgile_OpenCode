@@ -5,7 +5,7 @@ import { findQuoteInDoc } from '../collab/adapter.ts'
 import { parseSpecMarkdown, serializeSpecDoc } from '../codec.ts'
 import type { SpecDocumentKind } from '../kinds.ts'
 import { proposeBlocksChange } from '../block-changes.ts'
-import { furtherBlocks, newLinesPlace, type NewLinesPlace } from '../new-lines.ts'
+import { furtherBlocks, insertPlace, newLinesPlace, ownWordsAt, type NewLinesPlace } from '../new-lines.ts'
 import { specSchema } from '../schema.ts'
 import { decideSuggestion, proposeBlockSuggestion, proposeSuggestion, suggestionsIn } from '../suggestions.ts'
 
@@ -415,4 +415,65 @@ test('the blocks a text has after its first words', () => {
   // one line break before plain words is a soft one
   expect(furtherBlocks('two lines\nof one paragraph')).toBeNull()
   expect(furtherBlocks('one line\n\n')).toBeNull()
+})
+
+describe('WLK-6: a further criterion for the heading of a requirement, which stands for all of it', () => {
+  const STORY = `# Requirements Document
+
+### Requirement 1: Door
+
+**User Story:** As a guest, I want in, so that I am warm.
+
+#### Acceptance Criteria
+
+1. WHEN a guest rings THE SYSTEM SHALL open the door
+2. WHEN nobody rings THE SYSTEM SHALL wait
+
+Not relevant: the garden.
+
+### Requirement 2: Bell
+
+**User Story:** As a guest, I want to ring.
+
+### Requirement 3: Light
+
+#### Acceptance Criteria
+
+1. THE SYSTEM SHALL shine
+`
+  const [wait, rain] = ['2. WHEN nobody rings THE SYSTEM SHALL wait', 'WHEN it rains THE SYSTEM SHALL hurry']
+
+  test('it goes behind the last criterion, not between the heading and the story, and never into the next requirement', () => {
+    expect(accepted(STORY, [['insert', 'Requirement 1: Door', `\n3. ${rain}`]])).toBe(STORY.replace(wait, `${wait}\n\n3. ${rain}`))
+    // as with the last criterion itself quoted
+    expect(accepted(STORY, [['insert', 'SHALL wait', `\n3. ${rain}`]])).toBe(STORY.replace(wait, `${wait}\n\n3. ${rain}`))
+    expect(accepted(STORY, [['insert', 'Requirement 3: Light', `\n2. ${rain}`]])).toBe(`${STORY}\n2. ${rain}\n`)
+    // two answers, one after the other, keep their order
+    expect(accepted(STORY, [['insert', 'Requirement 1: Door', `\n3. ${rain}`], ['insert', 'Requirement 1: Door', '\n4. THE SYSTEM SHALL close']])).toBe(STORY.replace(wait, `${wait}\n\n3. ${rain}\n\n4. THE SYSTEM SHALL close`))
+  })
+
+  test('without its number, or with one that is taken, it gets the next free one of its requirement', () => {
+    expect(place(STORY, 'insert', 'Requirement 1: Door', `\n${rain}`)).toMatchObject({ markdown: `3. ${rain}\n` })
+    expect(place(STORY, 'insert', 'Requirement 1: Door', `\n2. ${rain}`)).toEqual({ refused: 'number_taken', number: 2, next: 3 })
+    const doc = open(STORY)
+    expect(insertPlace(doc, { ...find(doc, 'Requirement 1: Door'), text: `\n2. ${rain}` })).toMatchObject({ markdown: `3. ${rain}\n` })
+    // the last quoted heading of a requirement without criteria: the first one, at its end
+    expect(accepted(STORY, [['insert', 'Requirement 2: Bell', `\n1. ${rain}`]])).toBe(STORY.replace('I want to ring.\n', `I want to ring.\n\n1. ${rain}\n`))
+  })
+
+  test('a paragraph for the heading stays below it, and any other heading takes only the list right below it', () => {
+    expect(accepted(STORY, [['insert', 'Requirement 1: Door', '\n_Only for guests._']])).toBe(STORY.replace('### Requirement 1: Door\n', '### Requirement 1: Door\n\n_Only for guests._\n'))
+    expect(accepted(STORY, [['insert', 'Requirements Document', `\n1. ${rain}`]])).toBe(STORY.replace('# Requirements Document\n', `# Requirements Document\n\n1. ${rain}\n`))
+  })
+
+  test("a person's own words never go on in the line of a heading", () => {
+    const doc = open(STORY)
+    const own = (exact: string, text: string) => ownWordsAt(doc, find(doc, exact).to, text)
+    expect(own('Requirement 1: Door', ' It hurries\nwhen it rains ')).toBe('\n1. It hurries when it rains')
+    expect(own('Requirement 1: Door', `3. ${rain}`)).toBe(`\n3. ${rain}`)
+    expect(own('Requirements Document', 'For guests.')).toBe('\nFor guests.')
+    expect([own('SHALL wait', 'It stays'), own('SHALL wait', '“It” stays'), own('SHALL wait', ', for 30 days')]).toEqual([' It stays', ' “It” stays', ', for 30 days'])
+    const at = insertPlace(doc, { ...find(doc, 'Requirement 1: Door'), text: own('Requirement 1: Door', 'It hurries when it rains') })
+    expect(at).toMatchObject({ markdown: '3. It hurries when it rains\n' })
+  })
 })

@@ -2,7 +2,7 @@
  * WIS-4 (#2366): a made-up shop in the PostgreSQL of this machine, to connect under Settings, Databases. For work by hand and for the browser tests; never for a server.
  *
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts make [name] [--tables <n>]   prints how it is reached: host, port, database, and an account that can only read
- *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts company <name>                       makes the company with 12 tables and 40 questions beside the shop (WIS-5)
+ *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts company <name>                       puts the company with 12 tables and 40 questions in the place of the shop (WIS-5)
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts drop <name>
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts questions <id of a connection> <n>    writes so many made-up questions into its record
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts pages <id of a connection> <n>        keeps its first kept answer so many times more (WIS-5)
@@ -69,7 +69,10 @@ else if (command === 'make') {
 } else if (command === 'company') {
   const url = new URL(adminUrl)
   url.pathname = `/${name}`
-  await withClient(url.toString(), (client) => openCompany((statement, values) => client.query(statement, values), [reader]))
+  await withClient(url.toString(), async (client) => {
+    await client.query('drop schema sales, stock, hr cascade')
+    await openCompany((statement, values) => client.query(statement, values), [reader])
+  })
 } else if (command === 'questions') {
   const platform = new URL(adminUrl)
   platform.pathname = new URL(process.env.DATABASE_URL!).pathname

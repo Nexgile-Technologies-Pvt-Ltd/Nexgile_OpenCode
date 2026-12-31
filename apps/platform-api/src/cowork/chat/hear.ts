@@ -42,7 +42,7 @@ async function keep(env: ChatEnv, tx: OrgTx, program: ProgramRow, read: Extract<
   const { event } = read
   const { place } = event
   if (event.key.length > 500 || place.id.length > 1_000) return 'too_long'
-  if ((event.isAside || event.kind === 'changed' || event.kind === 'deleted') && !(await isKnownPlace(tx, program.id, place.id))) return 'aside'
+  if ((event.isAside || (event.kind === 'changed' && !event.isCall) || event.kind === 'deleted') && !(await isKnownPlace(tx, program.id, place.id))) return 'aside'
   if (!(await keepEvent(tx, program.id, event, place.id, new Date(env.now())))) return 'again'
   await enqueueHear(tx, { programId: program.id, place: place.id })
   return 'kept'

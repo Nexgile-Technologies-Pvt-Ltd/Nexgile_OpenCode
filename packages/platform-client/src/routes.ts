@@ -214,6 +214,7 @@ import { CODE_FINDING_ROUTES } from './schemas/code-findings.ts'
 import { FINDING_SOURCE_ROUTES } from './schemas/finding-sources.ts'
 import { INCIDENT_ROUTES } from './schemas/incidents.ts'
 import { CODE_SEARCH_ROUTES } from './schemas/code-searches.ts'
+import { PUBLIC_CODE_ROUTES } from './schemas/public-code.ts'
 import { SPECS_STANDARDS_ROUTES } from './schemas/specs-standards.ts'
 import { SPECS_AREA_ROUTES } from './schemas/specs-areas.ts'
 import { SPECS_SHARE_ROUTES } from './schemas/specs-shares.ts'
@@ -257,6 +258,7 @@ import { ENVIRONMENT_ROUTES } from './schemas/environments.ts'
 import { ENVIRONMENT_PROPOSAL_ROUTES } from './schemas/environment-proposals.ts'
 import { ENVIRONMENT_WORKSPACE_ROUTES } from './schemas/environment-workspaces.ts'
 import { CONTAINERS_ROUTES } from './schemas/containers.ts'
+import { SETTINGS_API_ROUTES } from './schemas/settings-api.ts'
 // PLT-15: the runner routes of the internal listener; their schemas stay under the `/internal` subpath.
 import { RUNNER_ROUTES } from './internal/routes.ts'
 // OPS-10: the operator routes of the internal listener (`/internal/v1/ops/`)
@@ -501,6 +503,7 @@ export const ROUTES = {
   ...FINDING_SOURCE_ROUTES,
   ...INCIDENT_ROUTES,
   ...CODE_SEARCH_ROUTES,
+  ...PUBLIC_CODE_ROUTES,
   ...SPECS_STANDARDS_ROUTES,
   ...SSO_ROUTES,
   ...PRIVACY_ROUTES,
@@ -518,6 +521,7 @@ export const ROUTES = {
   ...OWN_ROLE_ROUTES,
   ...RULE_SET_ROUTES,
   ...MESSAGE_RULE_ROUTES,
+  ...SETTINGS_API_ROUTES,
   ...DIRECTORY_ROUTES,
   ...STUDIO_AREA_ROUTES,
 } as const

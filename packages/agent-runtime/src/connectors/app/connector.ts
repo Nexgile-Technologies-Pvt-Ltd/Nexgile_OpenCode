@@ -461,7 +461,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     if (!named) throw new CallFailure('not_sent', 'no_action', `This version of the Runtime has no function "${action.code}" for ${app.name}.`)
     const notes = new Set<string>()
     const done = await byFunction({
-      ...partsFor(system, call, given, own, notes), ...more, kind, what: app.name, named, action, limit, call, signal: system.signal,
+      ...partsFor(system, call, given, own, notes), ...more, kind, what: app.name, named, action, limit, call, signal: system.signal, ...(options.pause && { pause: options.pause }),
       ask: (request, values, how, isRead) => asked(system, request, { ...given, input: values }, action.answer, { isRead, hasKey, files: call.files, how }),
     })
     return { ...done, notes: [...notes, ...done.notes] }

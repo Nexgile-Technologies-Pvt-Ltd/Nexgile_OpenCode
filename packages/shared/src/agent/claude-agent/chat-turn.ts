@@ -41,6 +41,7 @@ import { runSupervisedReview } from '../core/supervised-review.ts'
 import { captureCheckpointForToolUse } from '../../checkpoints/capture.ts'
 import { memoryWriteBlockedForSubagent } from '../../memory/subagent.ts'
 import { applyGuardedModeCheck, isAttended, needsGuardedModeCheck } from '../core/guarded-mode.ts'
+import { throughPullRequestGate } from '../core/pull-request-gate.ts'
 import { fileChangePreview } from '../core/file-change-preview.ts'
 import { getRtkPath } from '../core/rtk-detector.ts'
 import { getPromptSuggestionsEnabled, getRtkEnabled, getRtkExcludeCommands, getSubagentModel, getTerminalCommandTimeoutSeconds } from '../../config/storage.ts'
@@ -75,6 +76,8 @@ import { describeRunToolScript } from '../tool-script/run-tool-script.ts'
 import { loadPluginAgentDefinitions } from '../../plugins/agents.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
 import { buildHooksJsonSdkHooks, claudeFlagSettings } from './hooks-json-sdk.ts'
+import { ASKED_FOR_SECONDS, messageRulesOf } from '../../message-rules/index.ts'
+import { lookAtFailure, withOwnValues } from './turn-control.ts'
 
 export async function* chatTurn(
   this: ClaudeAgent,
@@ -528,7 +531,9 @@ export async function* chatTurn(
         // Internal hooks for permission handling and logging
         const internalHooks: Record<string, SdkAutomationCallbackMatcher[]> = {
         PreToolUse: [{
-          hooks: [this.pendingSteers.wrapHook(withHooksJsonPreToolUse(withAgentPreToolUseHooks(async (_hookInput, _toolUseId, hookOptions) => {
+          // a rule may ask somebody first (CTL-13), and a call whose hook ran out of time would run
+          ...(messageRulesOf(this.config.session?.id) && { timeout: 86_400 }),
+          hooks: [this.pendingSteers.wrapHook(withOwnValues(sessionId, resolvedCwd, withHooksJsonPreToolUse(withAgentPreToolUseHooks(async (_hookInput, _toolUseId, hookOptions) => {
             // Only handle PreToolUse events
             if (_hookInput.hook_event_name !== 'PreToolUse') {
               return { continue: true };
@@ -681,6 +686,9 @@ export async function* chatTurn(
                 signal: signals.length > 1 ? AbortSignal.any(signals) : signals[0],
               });
             }
+            // SCN-7: the new lines of a pull request are looked at before it is opened; any other call waits for nothing
+            const gated = throughPullRequestGate(checkResult, { toolName: input.tool_name, input: toolInput, sessionId, workingDirectory: this.config.session?.workingDirectory, signal: hookOptions?.signal });
+            if (gated !== checkResult) checkResult = await gated;
 
             // Agent calls that name no model get the decision model's pick or the Settings default,
             // when cheaper than the session's model (first-party Claude only: aliases may not resolve elsewhere).
@@ -844,7 +852,7 @@ export async function* chatTurn(
                 return { continue: true };
               }
             }
-          })))],
+          }))))],
         }],
         // The values of secrets are replaced by their names (replaceToolOutput), and large MCP tool
         // results (external servers, session tools) are saved to a file and summarized or previewed,
@@ -861,9 +869,11 @@ export async function* chatTurn(
         // paths excluded by the agent ignore files (filterIgnoredSearchOutput). Hooks run in
         // parallel on the original output; they act on different tools.
         PostToolUse: [{
+          // a person may be asked about it (CTL-13)
+          ...(messageRulesOf(this.config.session?.id) && { timeout: ASKED_FOR_SECONDS }),
           hooks: [
             // Secrets by their names, large MCP outputs by a summary or preview
-            async (input) => this.replaceToolOutput(input),
+            async (input, _toolUseId, hookOptions) => this.replaceToolOutput(input, hookOptions?.signal),
             async (input) => this.pinCreatedPrHook(input),
             async (input) => this.enforceCommandTimeoutHook(input),
             // Agent ignore files (E6-4): Glob / Grep results without excluded paths
@@ -875,14 +885,25 @@ export async function* chatTurn(
           ],
         }],
         PostToolUseFailure: [{
+          ...(messageRulesOf(this.config.session?.id) && { timeout: ASKED_FOR_SECONDS }),
           hooks: [
+            async (input, _toolUseId, hookOptions) => lookAtFailure.call(this, input, hookOptions?.signal),
             async (input) => this.agentPostToolUseHook(input),
             async () => this.waitForRequestSlot(),
           ],
         }],
         // The profile's rate limit (PRV-04) for a turn's first request
         UserPromptSubmit: [{
-          hooks: [async () => this.waitForRequestSlot()],
+          hooks: [
+            async () => this.waitForRequestSlot(),
+            // What the engine writes down for itself is looked at when it rests (CTL-13)
+            async (input) => {
+              const chat = this.config.session?.id;
+              const { transcript_path: place } = input as { transcript_path?: unknown };
+              if (chat && typeof place === 'string') messageRulesOf(chat)?.writesTo(chat, place);
+              return { continue: true };
+            },
+          ],
         }],
 
         // ═══════════════════════════════════════════════════════════════════════════

@@ -13,9 +13,13 @@ export interface CloudHarm {
 export interface CloudValue {
   /** Null: a kind that we do not have, or that has to be hidden whatever the area says for the kind. */
   kind: ContentShape | null
+  /** What else it can be, when the service does not say which of them it is. */
+  also?: readonly ContentShape[]
   start: number
   end: number
   as: string
+  /** How sure the service is, from 0 to 1, where it says so. */
+  sure?: number
 }
 
 export interface CloudFinds {
@@ -29,11 +33,13 @@ export interface CloudFinds {
   others: string[]
   /** It looked at a part of the text alone, or with some of its filters. */
   isPartial: boolean
+  /** Values of which it is less sure than the settings ask for. Nothing follows from them, and a page that compares shows them. */
+  unsure?: CloudValue[]
 }
 
 export const nothingFound = (): CloudFinds => ({ harms: [], values: [], orders: [], blocked: [], others: [], isPartial: false })
 
-export function together(all: readonly CloudFinds[]): Omit<CloudFinds, 'values'> {
+export function together(all: readonly CloudFinds[]): Omit<CloudFinds, 'values' | 'unsure'> {
   return {
     harms: all.flatMap(({ harms }) => harms), orders: all.flatMap(({ orders }) => orders), blocked: all.flatMap(({ blocked }) => blocked), others: all.flatMap(({ others }) => others),
     isPartial: all.some(({ isPartial }) => isPartial),

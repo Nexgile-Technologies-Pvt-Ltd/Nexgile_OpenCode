@@ -168,12 +168,20 @@ describe('the check', () => {
   test('an access that ended, and a server that is away, are told apart', async () => {
     const key = await added()
     const before = branchesOf('GitLab')
+    // what the server said of the key stays on the page: neither of the two says anything about it
+    const told = await check(key, 'GitLab')
+    expect(told).toMatchObject({ result: 'unverified', doubt: 'unknown_key' })
+    const kept = (await placeOf('GitLab'))?.check
+    expect(kept).toEqual(told)
+    w.clock.now += 1000
     await admin()`update git_token_credentials set state = 'invalid' where installation_id = ${connected.GitLab.installationId}`
     expect(await check(key, 'GitLab')).toMatchObject({ result: 'refused', said: expect.any(String) })
+    expect((await placeOf('GitLab'))?.check).toEqual(kept)
     await admin()`update git_token_credentials set state = 'valid' where installation_id = ${connected.GitLab.installationId}`
     s.net.route('git.contoso.test', { addresses: ['93.184.216.34'], port: 1 })
     w.clock.now += 1000
     expect(await check(key, 'GitLab')).toMatchObject({ result: 'away' })
+    expect((await placeOf('GitLab'))?.check).toEqual(kept)
     s.net.route('git.contoso.test', { addresses: ['93.184.216.34'], port: s.gitlab.port })
     expect(branchesOf('GitLab')).toBe(before)
   })

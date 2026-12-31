@@ -34,6 +34,26 @@ export interface Row {
   presses?: { today: number; target: number }
   /** A list, at 1440×900: how many rows stand whole in the window, and how many controls. */
   list?: { row: string; today: { rows: number; shown: number }; target: { rows?: number; shown?: number } }
+  /** What the page keeps where `specs.full_depth` is on and the plan "Specs in full depth" (#2219) made another page of it, with the reason beside it. */
+  depth?: { target: Partial<Record<Size, Numbers>> }
+}
+
+/**
+ * EAS-5: the search that finds everything stands in the header of each page, where `specs.full_depth` is on. It took the place of a search in the
+ * tree of the documents and of a page of its own, and it is one control more above the content of every page.
+ */
+const SEARCH_IN_HEADER = 1
+
+/** The row of a page where `specs.full_depth` is on. */
+export function rowInDepth(row: Row): Row {
+  const more = ([first, controls]: Numbers): Numbers => [first, controls + SEARCH_IN_HEADER]
+  const each = (numbers: (size: Size) => Numbers | undefined) => Object.fromEntries((Object.keys(SIZES) as Size[]).flatMap(size => { const n = numbers(size); return n ? [[size, n]] : [] }))
+  return {
+    ...row,
+    today: each(size => row.today[size] && more(row.today[size])),
+    target: each(size => row.depth?.target[size] ?? more(targetOf(row, size))),
+    ...(row.list && { list: { ...row.list, today: { ...row.list.today, shown: row.list.today.shown + SEARCH_IN_HEADER }, target: { ...row.list.target, ...(row.list.target.shown !== undefined && { shown: row.list.target.shown + SEARCH_IN_HEADER }) } } }),
+  }
 }
 
 export interface Measured {

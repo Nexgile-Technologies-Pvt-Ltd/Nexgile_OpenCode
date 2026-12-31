@@ -342,7 +342,7 @@ export const DatabaseAnswerSchema = z.object({
   value_column: answerText('The column with the number. null: the only one with numbers.'),
   label_column: answerText('The column that says what each row is, for example its week. With it there is a chart. null: there is one row.'),
   series_column: answerText('A second column that says what each row is, for example its country: each gets a colour. Only with row "all".'),
-  row: z.enum(['last', 'first', 'all']).nullable().optional().describe('Which row has the number: the last (null), the first, or "all" when the rows themselves are the answer. The row before it gives the change.'),
+  row: z.enum(['last', 'first', 'all']).nullable().optional().describe('Which row has the number: the last (null), the first, or "all" when the person asked for several numbers and the rows are the answer (a card with "all" has no single number: for "in 2026" ask for the year, not for its months). The row before it gives the change.'),
   check_column: answerText('The column with the number of the second question. null: the only one with numbers.'),
   unit: answerText('What is counted, for example "customers" or "%", or the code of a currency such as "EUR".'),
   period: answerText('The time that it is about, for example "28 December to 3 January".'),

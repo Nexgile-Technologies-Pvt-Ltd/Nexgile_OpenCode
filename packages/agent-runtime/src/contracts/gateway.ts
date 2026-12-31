@@ -124,6 +124,7 @@ export const REFUSALS = {
   no_person: 'It is done for a person, and nobody is named',
   person_unknown: 'It has to say something of the person for whom it is done that is not known here',
   not_named: 'The file of the agent does not name this tool',
+  needs_proof: 'Whoever asks has no account, and has not proven that the answer is about them',
   no_access: 'The area does not let this agent or workflow use the connection of the tool, or the person behind it does not give it their access',
   not_approved: 'The entry of the business map is not approved',
   outdated: 'The entry of the business map is outdated, or outside of its valid dates',

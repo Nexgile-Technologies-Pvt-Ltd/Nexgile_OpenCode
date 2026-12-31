@@ -6,7 +6,7 @@ import { findByMeaning } from '../by-meaning.ts'
 import type { FoundMeaning } from '../find-meanings.ts'
 
 const TEXT = 'Weber GmbH in Kent, Anna Weber, Essen'
-const at = <Kind extends string>(kind: Kind, words: string, more = {}) => ({ kind, start: TEXT.indexOf(words), end: TEXT.indexOf(words) + words.length, ...more })
+const at = <Kind extends string>(kind: Kind, words: string, more = {}) => ({ kind, start: TEXT.indexOf(words), end: TEXT.indexOf(words) + words.length, sure: 1, ...more })
 
 function finderWith(names: FoundMeaning[], places: FoundPlace[]) {
   const asked: string[] = []
@@ -53,7 +53,7 @@ describe('when both speak of the same words', () => {
     expect(await look([weber], [firm], ['name'])).toEqual(['name Weber'])
   })
   test('a person stays somebody, whatever a part of the name can be', async () => {
-    expect(await look([at('name', 'Anna Weber')], [{ kind: 'town', start: 20, end: 24 }], ['name', 'town'])).toEqual(['name Anna Weber'])
+    expect(await look([at('name', 'Anna Weber')], [{ kind: 'town', start: 20, end: 24, sure: 1 }], ['name', 'town'])).toEqual(['name Anna Weber'])
   })
   test('a word that is hardly a name is the town that it is', async () => {
     const hardly = at('name', 'Essen', { isHardlyAName: true })

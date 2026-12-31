@@ -114,6 +114,9 @@ export function howFar({ state, read, files, pages, wanted }: HowFar): number {
   return Math.min(NEARLY, Math.round(share * 100))
 }
 
+/** How far the agents are that compare the rules with the code. */
+export const howFarChecked = (rules: { all: number; open: number } | undefined): number => (rules && rules.all > 0 ? Math.min(NEARLY, Math.round(((rules.all - rules.open) / rules.all) * 100)) : 0)
+
 /** Which helpers have a card: those that work, then those that ended last and those that come next, in the order of the run. */
 export function onCards<T extends { state: HowFar['state']; position: number; endedAt: Date | null }>(all: readonly T[], room: number): T[] {
   const running = all.filter((h) => h.state === 'running').slice(0, room)

@@ -12,7 +12,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useSendOf } from '../hooks/use-send'
 import { budgetFault, budgetOffered } from '../old-specs/model'
 import { describedBy, Field } from '../parity/parts'
-import { amountOf, usd } from '../recovery/model'
+import { aboutCost, amountOf, usd } from '../recovery/model'
 import { autoFault, nameFault, oldSystemProblem, wholeWords } from './model'
 import type { ProjectParams } from './useOldSystem'
 
@@ -127,7 +127,7 @@ export function SortStartDialog({ client, params, sort, onClose, onStale, onStar
         <>
           <p>
             {t('specs.codeSort.start.waiting', { count: sort.waiting.pieces, number: formatNumber(sort.waiting.pieces) })}
-            {sort.estimate && !isUnpriced && <> {t('specs.oldSystem.next.cost', { low: usd(sort.estimate.lowUsd), high: usd(sort.estimate.highUsd) })}</>}
+            {sort.estimate && !isUnpriced && <> {t(...aboutCost(sort.estimate))}</>}
           </p>
           <p>{t('specs.codeSort.start.text')}</p>
         </>

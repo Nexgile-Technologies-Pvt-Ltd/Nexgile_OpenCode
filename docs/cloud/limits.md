@@ -483,6 +483,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `previews.saveRules` (PUT /api/v1/orgs/:orgId/preview-rules) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
 | `previews.unlock` (POST /api/v1/previews/unlock) | IP address | 20 | 10 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
 | `previews.update` (PATCH /api/v1/orgs/:orgId/workspaces/:workspaceId/previews/:previewId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
+| `publicCode.checks` (GET /api/v1/orgs/:orgId/public-code/checks) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-7 |
+| `publicCode.file` (GET /api/v1/orgs/:orgId/public-code/checks/file) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | SCN-7 |
+| `publicCode.overview` (GET /api/v1/orgs/:orgId/public-code) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-7 |
+| `publicCode.removeService` (DELETE /api/v1/orgs/:orgId/public-code/service) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-7 |
+| `publicCode.service` (PUT /api/v1/orgs/:orgId/public-code/service) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-7 |
+| `publicCode.settings` (PUT /api/v1/orgs/:orgId/public-code/settings) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-7 |
 | `pullRequestReview.ask` (POST /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/questions) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-5 |
 | `pullRequestReview.deleteDraft` (DELETE /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/review/drafts/:draftId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-5 |
 | `pullRequestReview.get` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/review) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-5 |
@@ -585,6 +591,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `runner.personSources` (POST /internal/v1/runner/person-sources) | runner instance | 900 | 1 hour | 429 `rate_limited` with `Retry-After` | CTL-7 |
 | `runner.previews.create` (POST /internal/v1/runner/previews) | organisation | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
 | `runner.protectorKey` (GET /internal/v1/runner/protector-key) | runner instance | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
+| `runner.publicCode` (POST /internal/v1/runner/public-code) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | SCN-7 |
+| `runner.publicCodeCheck` (POST /internal/v1/runner/public-code/check) | runner instance | 300 | 1 hour | 429 `rate_limited` with `Retry-After` | SCN-7 |
+| `runner.publicCodeLines` (POST /internal/v1/runner/public-code/lines) | runner instance | 300 | 1 hour | 429 `rate_limited` with `Retry-After` | SCN-7 |
 | `runner.refresh` (POST /internal/v1/runner/refresh) | runner instance | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.register` (POST /internal/v1/runner/register) | runner instance | 5 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.repositoryWiki` (POST /internal/v1/runner/repository-wiki) | runner instance | 1,200 | 1 hour | 429 `rate_limited` with `Retry-After` | WIS-3 |
@@ -652,6 +661,15 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `security.sources.read` (POST /api/v1/orgs/:orgId/security/sources/:sourceId/reading) | person | 30 | 10 min | 429 `rate_limited` with `Retry-After` | SCN-3 |
 | `security.sources.read` (POST /api/v1/orgs/:orgId/security/sources/:sourceId/reading) | organisation | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SCN-3 |
 | `security.sources.remove` (DELETE /api/v1/orgs/:orgId/security/sources/:sourceId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-3 |
+| `settingsApi.change` (PATCH /api/v1/orgs/:orgId/config/:kind/:id) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-10 |
+| `settingsApi.check` (POST /api/v1/orgs/:orgId/config/check) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-10 |
+| `settingsApi.create` (POST /api/v1/orgs/:orgId/config/:kind) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-10 |
+| `settingsApi.delete` (DELETE /api/v1/orgs/:orgId/config/:kind/:id) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-10 |
+| `settingsApi.get` (GET /api/v1/orgs/:orgId/config/:kind/:id) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-10 |
+| `settingsApi.kinds` (GET /api/v1/orgs/:orgId/config) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-10 |
+| `settingsApi.list` (GET /api/v1/orgs/:orgId/config/:kind) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-10 |
+| `settingsApi.managed` (GET /api/v1/orgs/:orgId/config/managed) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-10 |
+| `settingsApi.unmark` (DELETE /api/v1/orgs/:orgId/config/managed/:kind/:id) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-10 |
 | `setupHandovers.accept` (POST /api/v1/setup-handovers/accept) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `setupHandovers.accept` (POST /api/v1/setup-handovers/accept) | IP address | 2,000 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `setupHandovers.finish` (POST /api/v1/me/setup-handovers/:handoverId/finish) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
@@ -2254,6 +2272,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.contentRules.ask` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/ask) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.begin` (POST /api/v1/orgs/:orgId/studio/content-rules/beginnings/:beginning) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.changeExample` (PUT /api/v1/orgs/:orgId/studio/content-rules/examples/:exampleId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.contentRules.compare` (POST /api/v1/orgs/:orgId/studio/content-rules/compare) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.deleteExample` (DELETE /api/v1/orgs/:orgId/studio/content-rules/examples/:exampleId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.discard` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/discard) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.examples` (GET /api/v1/orgs/:orgId/studio/content-rules/examples) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
@@ -2955,6 +2974,9 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `runner.personSourceStates` | request | 1 MiB | — | 413 `payload_too_large` | CTL-7 |
 | A request body of `runner.personSources` | request | 1 MiB | — | 413 `payload_too_large` | CTL-7 |
 | A request body of `runner.previews.create` | request | 1 MiB | — | 413 `payload_too_large` | SHW-2 |
+| A request body of `runner.publicCode` | request | 1 MiB | — | 413 `payload_too_large` | SCN-7 |
+| A request body of `runner.publicCodeCheck` | request | 8 MiB | — | 413 `payload_too_large` | SCN-7 |
+| A request body of `runner.publicCodeLines` | request | 1 MiB | — | 413 `payload_too_large` | SCN-7 |
 | A request body of `runner.refresh` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.register` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.repositoryWiki` | request | 1 MiB | — | 413 `payload_too_large` | WIS-3 |
@@ -2981,6 +3003,9 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `secrets.org.put` | request | 512 KiB | — | 413 `payload_too_large` | PLT-09 |
 | A request body of `secrets.workspace.put` | request | 512 KiB | — | 413 `payload_too_large` | PLT-09 |
 | A request body of `security.file.take` | request | 20 MiB | — | 413 `payload_too_large` | SCN-1 |
+| A request body of `settingsApi.change` | request | 512 KiB | — | 413 `payload_too_large` | CLI-10 |
+| A request body of `settingsApi.check` | request | 4 MiB | — | 413 `payload_too_large` | CLI-10 |
+| A request body of `settingsApi.create` | request | 512 KiB | — | 413 `payload_too_large` | CLI-10 |
 | A request body of `skills.library.publish` | request | 10 MiB | — | 413 `payload_too_large` | SAG-03 |
 | A request body of `specs.agentChats.apply` | request | 1 MiB | — | 413 `payload_too_large` | SAG-09 |
 | A request body of `specs.agentChats.changeWaiting` | request | 512 KiB | — | 413 `payload_too_large` | TIM-4 |
@@ -3159,6 +3184,7 @@ Each organisation's limits come from its plan with its own overrides on top (PLT
 | Rules for messages ([message-rules.md](message-rules.md)) | organisation | 200 | at once | 422 `limit_reached` (`details.limit`: `message_rules`) | CTL-13 |
 | What all rules for messages look for, together | organisation | 2.1 MB | at once | 422 `limit_reached` (`details.limit`: `message_rules_bytes`) | CTL-13 |
 | Places that get a set of rules together | request | 100 | — | 400 `validation_failed` | CTL-6 |
+| Settings in one question what would change ([settings-api.md](settings-api.md)) | request | 500 | — | 400 `validation_failed` | CLI-10 |
 | Steps of the setup handed over to a colleague | organisation | 30 | 1 day | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | Workspaces (`workspaces.max`) | organisation | 20 (`PLATFORM_DEFAULT_MAX_WORKSPACES`) | at once | 402 `quota_exceeded` (`details.limitKey`: `workspaces.max`) | PLT-07, PLT-11 |
 | Workspaces running (`runners.running.max`) | organisation | 3 (`PLATFORM_DEFAULT_MAX_RUNNING`) | at once | 402 `quota_exceeded` (`details.limitKey`: `runners.running.max`); a scheduled wake is tried again 5 min later; with `specs.full_depth` on it waits in [the line](workspaces-and-runners.md#the-line) instead | PLT-07, PLT-11 |
@@ -3748,6 +3774,13 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Cost of the automatic reviews of a repository, where an Owner or Admin set it | repository | none until it is set | a UTC day; a UTC month | the review is left out, the check says until when; after a higher limit it can be made up | PRQ-2 |
 | Characters of a team's rules for the reviews (`REVIEW.md`) | review | 32,000 of one file, 40,000 together | — | the end is not read; the page and the summary say so | PRQ-2 |
 | Months in one file of the numbers of the reviews | request | 13 | — | 400 that names `to` | PRQ-2 |
+| New code that is compared with public code at once | check | 2,000 files, 100,000 fingerprints (about 60,000 new lines) | — | the rest is not compared: the check says "Only a part was checked", and so does the pull request | SCN-7 |
+| Passages kept of one check of public code | check | 100 | — | those that have to be written anew come first; the page says that only the first ones are kept | SCN-7 |
+| Projects whose code may be used | organisation | 200 names of 214 characters | — | 400 that names `allowed` | SCN-7 |
+| Checks of public code in one file | request | 10,000 | — | the newest ones are in it | SCN-7 |
+| Checks of public code kept | organisation | 1,095 days | — | the daily sweep deletes them | SCN-7 |
+| Time for the outside service that compares with public code | check | 12 s | — | the check goes on with our own set and says that the service gave no answer | SCN-7 |
+| The set of fingerprints of public code | installation | 512 MB, in the memory of each instance | — | `public-code-set.ts put` refuses it | SCN-7 |
 | Days that a rule watches before it may approve | rule | 14 | — | 409 `still_watching`; a change of its conditions begins them again | PRQ-9 |
 | Rules that approve small pull requests | organisation | 100 | — | 409 `too_many_rules` | PRQ-9 |
 | Changed lines and changed files of a pull request that a rule approves | pull request | 500 lines, 50 unless the rule says otherwise; 50 files | — | the rule leaves it to a person, and its record says why | PRQ-9 |

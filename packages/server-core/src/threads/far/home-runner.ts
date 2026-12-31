@@ -158,7 +158,8 @@ export class HomeThreadRunner extends ThreadRunner {
     const { stopped, heldBack } = thread as ThreadRecord
     this.patch(project, thread.id, th => { th.heldBack = undefined })
     this.host.changed(workspaceId, project.config.id)
-    if (stopped?.reason === 'rules') this.note(workspaceId, project, thread.id, { do: 'resume' })
+    // Its record says that it stopped until its machine heard this
+    if (stopped?.reason === 'rules' && !this.far.waiting(workspaceId, project, thread.id).some(note => note.do === 'resume')) this.note(workspaceId, project, thread.id, { do: 'resume' })
     for (const body of (heldBack?.waits ?? []) as NoteBody[]) {
       this.givePlace(project, thread.id, Date.now() + HEARS_MS)
       this.far.note(workspaceId, project, thread.id, body)

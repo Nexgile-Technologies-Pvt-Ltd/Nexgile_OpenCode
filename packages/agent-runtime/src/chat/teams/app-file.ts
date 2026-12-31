@@ -5,15 +5,19 @@
 import { crc32, deflateSync } from 'node:zlib'
 import { zipSync } from 'fflate'
 
-const VERSION = '1.31'
-const SCHEMAS = `https://developer.microsoft.com/en-us/json-schemas/teams/v${VERSION}`
+/** The version of Microsoft's description of such a file. */
+export const VERSION = '1.31'
+export const SCHEMAS = `https://developer.microsoft.com/en-us/json-schemas/teams/v${VERSION}`
 const SCOPES = ['personal', 'groupChat', 'team']
 /**
  * From then on Teams takes this permission, which a bot needs for files from March 2027 on. "If your manifest includes either permission" earlier,
  * "users can't install your app": https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/bots-filesv4 (read on 28 December 2026)
  */
 const FILES_FROM = new Date('2027-01-15')
-const FILES = { permissions: { resourceSpecific: [{ name: 'File.ReadWriteSelected.User', type: 'Application' }] } }
+const FILES = { name: 'File.ReadWriteSelected.User', type: 'Application' }
+export const rightsForFiles = (at: Date): readonly { name: string; type: string }[] => (at >= FILES_FROM ? [FILES] : [])
+/** Teams takes a file only when its version is higher than the one before. */
+export const versionAt = (at: Date): string => `1.${at.toISOString().slice(0, 10).replaceAll('-', '')}.${at.getUTCHours() * 60 + at.getUTCMinutes()}`
 
 export interface AppFile {
   appId: string
@@ -26,7 +30,6 @@ export interface AppFile {
   address: string
   /** People who are signed in to Teams need no link. */
   knowsPeople: boolean
-  /** Teams takes a file only when its version is higher than the one before. */
   at: Date
 }
 
@@ -44,9 +47,9 @@ const atMost = (text: string, most: number): string => {
 
 export function manifestOf({ appId, name, company, colour, address, knowsPeople, at }: AppFile): object {
   const { en } = TEXTS
-  const [day, minute] = [at.toISOString().slice(0, 10).replaceAll('-', ''), at.getUTCHours() * 60 + at.getUTCMinutes()]
+  const files = rightsForFiles(at)
   return {
-    $schema: `${SCHEMAS}/MicrosoftTeams.schema.json`, manifestVersion: VERSION, version: `1.${day}.${minute}`, id: appId.toLowerCase(),
+    $schema: `${SCHEMAS}/MicrosoftTeams.schema.json`, manifestVersion: VERSION, version: versionAt(at), id: appId.toLowerCase(),
     developer: { name: atMost(company, 32), websiteUrl: address, privacyUrl: address, termsOfUseUrl: address },
     name: { short: atMost(name, 30), full: atMost(name, 100) },
     description: { short: en.short, full: en.full(company) },
@@ -56,21 +59,25 @@ export function manifestOf({ appId, name, company, colour, address, knowsPeople,
     // whether the bot answers in a channel is a setting here, and needs no other file
     bots: [{ botId: appId.toLowerCase(), scopes: SCOPES, supportsFiles: true, isNotificationOnly: false, commandLists: [{ scopes: SCOPES, commands: [{ title: 'stop', description: en.stop }, { title: 'new conversation', description: en.anew }] }] }],
     validDomains: [new URL(address).host],
-    ...((knowsPeople || at >= FILES_FROM) && { webApplicationInfo: { id: appId.toLowerCase(), ...(knowsPeople && { resource: `api://botid-${appId.toLowerCase()}` }) } }),
-    ...(at >= FILES_FROM && { authorization: FILES }),
+    ...((knowsPeople || files.length > 0) && { webApplicationInfo: { id: appId.toLowerCase(), ...(knowsPeople && { resource: `api://botid-${appId.toLowerCase()}` }) } }),
+    ...(files.length > 0 && { authorization: { permissions: { resourceSpecific: files } } }),
   }
 }
 
 export function appFile(app: AppFile): Uint8Array {
   const { de } = TEXTS
   const texts = { $schema: `${SCHEMAS}/MicrosoftTeams.Localization.schema.json`, 'name.short': atMost(app.name, 30), 'name.full': atMost(app.name, 100), 'description.short': de.short, 'description.full': de.full(app.company), 'bots[0].commandLists[0].commands[0].description': de.stop, 'bots[0].commandLists[0].commands[1].title': 'neues Gespräch', 'bots[0].commandLists[0].commands[1].description': de.anew }
-  const written = (value: object) => new TextEncoder().encode(`${JSON.stringify(value, null, 2)}\n`)
+  return appZip({ 'manifest.json': manifestOf(app), 'de.json': texts }, app)
+}
+
+/** The ZIP file: the descriptions, and the two pictures that the first of them names, `color.png` and `outline.png`. */
+export function appZip(descriptions: Readonly<Record<string, object>>, { colour, at }: Pick<AppFile, 'colour' | 'at'>): Uint8Array {
   const ink = [255, 255, 255] as const
   return zipSync({
-    'manifest.json': written(manifestOf(app)), 'de.json': written(texts),
+    ...Object.fromEntries(Object.entries(descriptions).map(([name, value]) => [name, new TextEncoder().encode(`${JSON.stringify(value, null, 2)}\n`)])),
     // "a solid background and a symbol in its middle", and "white on a transparent background"
-    'color.png': picture(192, 0.5, ink, [1, 3, 5].map((i) => parseInt(app.colour.slice(i, i + 2), 16))), 'outline.png': picture(32, 0.88, ink, null),
-  }, { mtime: app.at })
+    'color.png': picture(192, 0.5, ink, [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16))), 'outline.png': picture(32, 0.88, ink, null),
+  }, { mtime: at })
 }
 
 // ── the pictures ─────────────────────────────────────────────────────────────

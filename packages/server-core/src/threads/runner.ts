@@ -133,6 +133,7 @@ import {
   type ThreadPrButton,
 } from '@nexgile/shared/threads/pull-requests'
 import { DESCRIPTION_ROOM } from '@nexgile/shared/threads/pr-template'
+import { withCodeCheck, type CodeCheck } from '@nexgile/shared/threads/code-check'
 import { insightsReason, isPersonsWords } from '@nexgile/shared/threads/pane'
 import { THREAD_MERGE_GRANT_MS, openPr, threadPrTargets, type ThreadPrTarget } from '@nexgile/shared/threads/pr-watch'
 import {
@@ -193,10 +194,12 @@ import { git, gitText, ThreadWorktrees, type UpdateFromBaseResult } from './work
 import type { ShownJobLog } from '@nexgile/shared/threads/failed-jobs'
 import type { ShownPrText } from '@nexgile/shared/threads/pr-template'
 import { CARD_IS_OLD, cardJobLog, failedChecksAnswer, failedLogs, type CardJob, type CardPr, type OwnRequest } from './failed-checks'
+import { keepCodeCheck } from './code-check'
 import { cardPrText, descriptionFor, putUnderTemplate } from './pr-template'
 import { defaultThreadGitHost, requestsByOf, type ThreadGitHost } from './git-host'
+import type { PrToCreate } from './github'
 import { ThreadReviewGit } from './review'
-import { heldBackBy, heldBackRefusal, heldBackText, threadFrom } from './rules'
+import { heldBackBy, heldBackRefusal, heldBackText, mayUseModel, threadFrom } from './rules'
 import { ThreadApps } from './apps'
 import { TryOuts, type TryOutBrowser } from './try-out'
 import { tryFilmsPath } from './work-item-events'
@@ -221,7 +224,7 @@ import {
 export type ThreadRunnerSessions = Pick<
   ISessionManager,
   'createSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity' | 'cancelProcessing' | 'isWaitingForPerson'
-> & Partial<Pick<ISessionManager, 'personsOf' | 'comesFrom' | 'alsoFrom' | 'pullRequestName' | 'deleteSession' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'warmAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal' | 'subtasksOf' | 'costWithSubtasks' | 'modelsUsedBy' | 'updateSessionModel' | 'tryOutInChild' | 'tryOutScreen' | 'goOnWith'>>
+> & Partial<Pick<ISessionManager, 'personsOf' | 'comesFrom' | 'alsoFrom' | 'pullRequestName' | 'deleteSession' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'warmAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal' | 'subtasksOf' | 'costWithSubtasks' | 'modelsUsedBy' | 'updateSessionModel' | 'tryOutInChild' | 'tryOutScreen' | 'goOnWith' | 'modelNotAllowedNow'>>
 
 /** THR-06: the project's checks of a finishing thread (Project settings > General). */
 /** ART-49: what an Ask to change adds to the person's message to a thread. */
@@ -712,6 +715,11 @@ export class ThreadRunner {
   private readonly costLimitSaid = new Set<string>()
   /** Why the coordinator (`stop_thread`) or a set of rules (CTL-6) stopped a thread, until its stop is recorded. */
   protected readonly stopReasons = new Map<string, string>()
+  /** CTL-6: the model of a thread that stops because a set of rules does not allow it, by thread. */
+  private readonly ruledOutModels = new Map<string, string>()
+  /** The threads whose model is allowed again, until they go on. Only a change of the rules (or the start) puts one here, so none is tried again and again. */
+  private readonly modelsBack = new Set<string>()
+  private readonly lookedForModels = new Set<string>()
   /** CTL-6: places that threads were given and whose records do not say so yet (`<projectId>/<threadId>`), and until when that is believed. */
   private readonly placesGiven = new Map<string, number>()
   /** CTL-6: the workstreams in which a thread waits because of a set of rules, and since when its oldest one is there. */
@@ -1446,8 +1454,8 @@ export class ThreadRunner {
   /** A thread's session tools: its report (THR-04) and its messages (THR-10). */
   private setCallbacks(sessionId: string, live: ThreadSession, thread: ThreadRecord): void {
     if (thread.outside?.tellsIncident && offerIncidentSkill()) invalidateSkillsCache()
-    // AUT-6: only the secrets, and the commands that read, which were named with its start. They stay when it ends.
-    if (thread.outside) setSessionLimits(sessionId, { secrets: thread.outside.secrets, readCommands: thread.outside.readCommands })
+    // AUT-6: only the secrets, and the commands that read, which were named with its start; one that looks into an alarm asks nobody. They stay when it ends.
+    if (thread.outside) setSessionLimits(sessionId, { secrets: thread.outside.secrets, readCommands: thread.outside.readCommands, asksNobody: thread.outside.tellsIncident })
     setThreadReportCallbacks(sessionId, {
       // A run of a scheduled task: its artifacts are made in a scheduled run as well as in this thread.
       place: { projectId: live.projectId, threadId: live.threadId, ...(thread.scheduled ? { scheduledTaskId: thread.scheduled.taskId } : {}) },
@@ -2326,8 +2334,10 @@ export class ThreadRunner {
   /** The threads that a set of rules held back, or stopped, before anything new starts: each goes on as soon as there is a place for it. */
   private async goOnAfterRules(workspaceId: string, project: LoadedProject): Promise<void> {
     const { workspaceRootPath: root, config } = project
+    // For a thread on a machine of its own the workspace looks
+    if (!this.host.only && !this.lookedForModels.has(config.id)) this.lookForModels(project)
     const read = () => readThreadsIndex(root, config.slug).threads
-    const waits = (th: ThreadRecord | undefined): th is ThreadRecord => !!th?.heldBack && !!th.sessionId && !th.running && !th.resolvedAt
+    const waits = (th: ThreadRecord | undefined): th is ThreadRecord => !!th?.sessionId && !th.running && !th.resolvedAt && (!!th.heldBack || this.modelsBack.has(th.id))
     const max = projectThreadsAtOnce(config, this.host.settings().maxAtOnce)
     for (const { id } of this.here(read()).filter(waits).sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
       const threads = read()
@@ -2335,8 +2345,21 @@ export class ThreadRunner {
       if (!waits(thread)) continue
       if (this.here(threads).filter(takesPlace).length + this.settingUpIn(config.id) >= max) return
       if (this.holdBack(workspaceId, project, thread)) continue
+      this.modelsBack.delete(id)
       this.host.log?.info(`[threads] ${config.slug}: thread ${id} goes on, a set of rules held it back`)
       await this.goOnFromRules(workspaceId, project, thread)
+    }
+  }
+
+  /** Which threads of the project stopped because a set of rules did not allow their model, and may use it now. */
+  private lookForModels({ workspaceRootPath: root, config }: LoadedProject): void {
+    this.lookedForModels.add(config.id)
+    for (const thread of readThreadsIndex(root, config.slug).threads) {
+      const { id, stopped, sessionId } = thread
+      const isBack = stopped?.reason === 'rules' && !!stopped.model && !thread.running && !thread.resolvedAt
+        && mayUseModel(this.comesFrom(thread), stopped.model) && !(sessionId && this.host.sessions.modelNotAllowedNow?.(sessionId))
+      if (isBack) this.modelsBack.add(id)
+      else this.modelsBack.delete(id)
     }
   }
 
@@ -2369,6 +2392,7 @@ export class ThreadRunner {
       this.host.log?.info(`[threads] ${project.config.slug}: thread ${thread.id} stops: ${heldBackText(held)}`)
       await this.stopForRules(workspaceId, project, thread, `${heldBackText(held)}. It goes on by itself once there is a place for it.`)
     }
+    for (const project of projects) this.lookForModels(project)
     await Promise.all(projects.map(({ config }) => this.schedule(workspaceId, config.id)))
   }
 
@@ -3686,7 +3710,7 @@ export class ThreadRunner {
       const pushed = await this.github.branchOnRemote(cwd, thread.branch)
       // RUN-19: a host that opens the requests itself does it once the branch is pushed, when the project opens one
       if (pushed && (await this.hostOpensRequest(project, thread, cwd))) {
-        const created = await this.github.prCreate(cwd, {
+        const created = await this.openRequest(workspaceId, project, thread, cwd, {
           head: thread.branch,
           ...(thread.base ? { base: prBaseBranch(thread.base) } : {}),
           title: thread.workItem && !thread.title.startsWith(`${thread.workItem.key}: `) ? `${thread.workItem.key}: ${thread.title}` : thread.title,
@@ -3733,6 +3757,59 @@ export class ThreadRunner {
     let timer: ReturnType<typeof setTimeout> | undefined
     await Promise.race([looked, new Promise(resolve => { timer = setTimeout(resolve, REQUEST_OPENED_WITHIN_MS) })]).catch(() => undefined)
     clearTimeout(timer)
+  }
+
+  /**
+   * Opens a pull request for a thread. SCN-7: its new lines are compared with public code first, where the host does that. What was found goes into the
+   * description; where it has to be written anew, or nobody could compare and the organisation wants that, nothing is opened, and the thread is told, once for each commit.
+   */
+  private async openRequest(workspaceId: string, project: LoadedProject, thread: ThreadRecord, cwd: string, options: PrToCreate): Promise<ThreadPr> {
+    // what the Git server has of the branch, as it is known here; without it nobody can compare, and the description says so
+    const commit = this.github.codeCheck ? await this.branchHead(cwd, options.head) : ''
+    const checked = await this.github.codeCheck?.(cwd, { branch: options.head, ...(options.base ? { base: options.base } : {}), head: commit })
+    if (!checked) return this.github.prCreate(cwd, options)
+    if (checked.refusal) {
+      // what nobody could compare now is asked again at the next look; the thread has nothing to do about it
+      if (!checked.isOpen && !this.recordOf(project, thread.id)?.codeTold?.includes(commit) && this.tellFromApp(workspaceId, project.config.id, thread.id, checked.refusal)) {
+        this.patch(project, thread.id, th => { th.codeTold = [...(th.codeTold ?? []), commit].slice(-10) })
+      }
+      throw new Error(checked.refusal)
+    }
+    const host = requestHostOf((await gitText(cwd, ['remote', 'get-url', 'origin']).catch(() => '')).trim()) ?? 'github'
+    return this.github.prCreate(cwd, { ...options, body: withCodeCheck(options.body, checked.section, DESCRIPTION_ROOM[host]) })
+  }
+
+  private async branchHead(cwd: string, branch: string): Promise<string> {
+    for (const ref of [`refs/heads/${branch}`, `refs/remotes/origin/${branch}`]) {
+      const found = await gitText(cwd, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]).catch(() => '')
+      if (found.trim()) return found.trim()
+    }
+    return ''
+  }
+
+  /** What the app itself has to say about a thread's pull request. False when the thread is not there for it any more. */
+  tellFromApp(workspaceId: string, projectId: string, threadId: string, text: string): boolean {
+    try {
+      this.wakeWithNote(workspaceId, projectId, threadId, text, FROM_THE_APP)
+      return true
+    } catch (error) {
+      this.host.log?.info(`[threads] thread ${threadId} was not told about its pull request: ${error instanceof Error ? error.message : String(error)}`)
+      return false
+    }
+  }
+
+  /** SCN-7: the new lines of a pull request that is open, for the PR watcher at each new commit; undefined where nobody looks. */
+  followCode(workspaceId: string, projectId: string, threadId: string, target: ThreadPrTarget, at: { base?: string; head: string }): Promise<CodeCheck | undefined> {
+    const project = this.resolve(workspaceId, projectId)
+    return this.afterLookups(project, threadId, async () => {
+      const thread = this.threadOf(project, threadId)
+      const cwd = this.targetPlace(project, thread, target)
+      const branch = target.folder ? thread.repos?.find(r => r.folder === target.folder)?.branch : thread.branch
+      if (!cwd || !branch) return undefined
+      const checked = await this.github.codeCheck?.(cwd, { branch, ...at, pr: { number: target.pr.number, url: target.pr.url } })
+      if (checked && (!checked.isOpen || checked.section)) await keepCodeCheck(this.github, cwd, target.pr, checked.section)
+      return checked
+    })
   }
 
   /** PRQ-11: what a pull request that the app opens says: the team's template filled in, else the thread's own words. */
@@ -3838,7 +3915,7 @@ export class ThreadRunner {
     if (action === 'create_pr') {
       const cwd = this.prPlace(project, thread)
       if (!cwd) throw new Error('This thread has no folder to open a pull request from.')
-      const created = await this.github.prCreate(cwd, {
+      const created = await this.openRequest(workspaceId, project, thread, cwd, {
         head: thread.branch!,
         ...(thread.base ? { base: prBaseBranch(thread.base) } : {}),
         title: thread.title,
@@ -3900,7 +3977,7 @@ export class ThreadRunner {
       if (repo.pr) continue
       const cwd = !repo.removedAt && existsSync(repo.worktree) ? repo.worktree : repo.folder
       if (!(await this.github.branchOnRemote(cwd, repo.branch).catch(() => false))) continue
-      const created = await this.github.prCreate(cwd, { head: repo.branch, base: prBaseBranch(repo.base), title: thread.title, body: await this.prDescription(project, thread, cwd, { head: repo.branch, base: repo.base }), ...(personId ? { by: { personId } } : {}) })
+      const created = await this.openRequest(workspaceId, project, thread, cwd, { head: repo.branch, base: prBaseBranch(repo.base), title: thread.title, body: await this.prDescription(project, thread, cwd, { head: repo.branch, base: repo.base }), ...(personId ? { by: { personId } } : {}) })
       this.patch(project, threadId, th => {
         th.repos = th.repos?.map(r => r.worktree === repo.worktree ? { ...r, pr: created, pushed: true } : r)
       })
@@ -4527,6 +4604,13 @@ export class ThreadRunner {
     if (live.checking) return
     // CWK-4: nobody waits any more for what this turn wanted tried out
     this.tryOuts.cancel(thread.id)
+    // CTL-6: a set of rules does not allow its model now: it stops with the reason, and goes on by itself once it is allowed again.
+    const ruledOut = evt.reason !== 'complete' && !live.stopping && !live.report && !thread.resolvedAt ? this.host.sessions.modelNotAllowedNow?.(evt.sessionId) : undefined
+    if (ruledOut?.isBySet) {
+      live.stopping = 'rules'
+      this.stopReasons.set(thread.id, ruledOut.why)
+      this.ruledOutModels.set(thread.id, ruledOut.model)
+    }
     // THR-10: a thread with a budget: what it spent; at its budget (stopped there mid-turn too) without a report of its
     // own, it waits on the person's Approve or Deny instead of reporting. With a report it is done: nothing is asked.
     const spent = this.noteSpend(project, thread)
@@ -5397,6 +5481,8 @@ export class ThreadRunner {
     // `stop_thread`, or a set of rules (CTL-6): why it was stopped, on its record and in its report.
     const why = stopped === 'coordinator' || stopped === 'rules' ? this.stopReasons.get(threadId) : undefined
     this.stopReasons.delete(threadId)
+    const model = stopped === 'rules' ? this.ruledOutModels.get(threadId) : undefined
+    this.ruledOutModels.delete(threadId)
     const given: ThreadReport = why && written.outcome === 'stopped' ? { ...written, summary: `${stopped === 'rules' ? 'Stopped by a set of rules' : 'Stopped by the coordinator'}: ${why}` } : written
     // THR-14: its recordings come from its own reruns, never its words; its screenshots and the
     // recordings' videos are kept in the Library, so the card still shows them once its worktree goes.
@@ -5423,7 +5509,7 @@ export class ThreadRunner {
       th.lastReport = { at, report }
       // its lookup may be cut short: the PR watcher makes up for it
       th.prLookup = (th.branch && !th.pr) || th.repos?.some(r => !r.pr) ? 0 : undefined
-      th.stopped = stopped ? { reason: stopped, at, ...(why ? { why } : {}) } : undefined
+      th.stopped = stopped ? { reason: stopped, at, ...(why ? { why } : {}), ...(model ? { model } : {}) } : undefined
       // CTL-6: only what a set of rules stopped goes on by itself
       if (stopped !== 'rules') th.heldBack = undefined
       // THR-10: a report ends what it waited on.

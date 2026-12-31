@@ -299,6 +299,23 @@ describe('keys', () => {
     expect(asked.sort()).toEqual(['audit lock', 'ours sign', 'ours sign', 'theirs lock'])
   })
 
+  test('the record names everybody who can open it, and whose signature is in it', async () => {
+    const LOCK = 'do: encrypt, way: openpgp, key: theirs, more_keys: [audit], sign_with: ours'
+    const key = (name: string) => expect.stringMatching(new RegExp(`^${name}\\.[0-9a-f]{16}$`))
+    const whole = await play(`${LOCK}, value: "\${input.text}"`, { text: 'x' })
+    expect(whole.used).toMatchObject([{ does: 'encrypt', keys: [key('theirs'), key('audit')], signers: [key('ours')], count: 1 }])
+    const field = await play(`${LOCK}, value: "\${input.person}", fields: [iban]`, { person: { name: 'Jo', iban: IBAN } })
+    expect(field.used).toMatchObject([{ keys: [key('theirs'), key('audit')], signers: [key('ours')], count: 1 }])
+    // nothing was there to encrypt, so nobody has got anything
+    const nothing = await play(`${LOCK}, value: "\${input.people}", fields: [iban]`, { people: [] })
+    expect(nothing.used).toMatchObject([{ keys: [], count: 0 }])
+    expect(nothing.used[0]).not.toHaveProperty('signers')
+
+    const open = (more: string, text: Json) => play(`do: decrypt, way: openpgp, key: audit${more}, value: "\${input.text}"`, { text: text as string })
+    expect((await open(', signed_by: ours', whole.made.value!)).used).toMatchObject([{ does: 'decrypt', keys: [key('audit')], signers: [key('ours')], count: 1 }])
+    expect((await open('', whole.made.value!)).used[0]).not.toHaveProperty('signers')
+  })
+
   test('a key of another kind ends the step and says what is wrong, without the key', async () => {
     const { problem } = await play('do: encrypt, way: aes-256-gcm, key: partner, value: "${input.text}"', { text: 'x' }, { protectKeys: { read: (_area, name) => madeUpRing(name, 'openpgp') } })
     expect(problem).toMatchObject({ code: 'key_not_right', message: expect.stringContaining('"partner"') })

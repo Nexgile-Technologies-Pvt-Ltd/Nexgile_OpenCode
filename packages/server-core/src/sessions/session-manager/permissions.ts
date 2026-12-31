@@ -20,6 +20,7 @@ import { lastPersonMessageId } from './prompt-suggestions'
 import { sessionLog } from './runtime'
 import { MAX_ADMIN_REMEMBER_MINUTES } from './constants'
 import type { SessionManager } from '../SessionManager'
+import { closeTextAsks } from './message-rules'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
 
 export function getAdminRememberKey(this: SessionManager, sessionId: string, commandHash: string): string {
@@ -78,6 +79,7 @@ export function clearAdminRememberApprovalsForSession(this: SessionManager, sess
 }
 
 export function clearPendingPermissionRequestsForSession(this: SessionManager, sessionId: string): void {
+  closeTextAsks.call(this, sessionId)
   for (const [requestId, metadata] of this.pendingPermissionRequests.entries()) {
     if (metadata.sessionId === sessionId) {
       this.pendingPermissionRequests.delete(requestId)

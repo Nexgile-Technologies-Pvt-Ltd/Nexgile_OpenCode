@@ -183,6 +183,15 @@ export const AREA_PARTS = {
     tried: { with: 'made_up', on: '2026-12-29', how: { en: 'With made-up programs on one machine, also after the network was cut. No real finance system was called yet.', de: 'Mit nachgebauten Programmen auf einem Rechner, auch nach einem getrennten Netz. Ein echtes Finanzsystem wurde noch nicht gerufen.' } },
     guide: 'programs',
   },
+  public_agents: {
+    title: { en: 'Public agents', de: 'Öffentliche Agenten' },
+    does: { en: 'People without an account talk with an agent: on a page with a link, in a window on your website, or over A2A. An administrator opens each one, with a reason.', de: 'Menschen ohne Konto reden mit einem Agenten: auf einer Seite mit einem Link, in einem Fenster auf Ihrer Website oder über A2A. Jemand mit der Rolle „Verwaltung“ öffnet jeden einzeln, mit einem Grund.' },
+    under: ['chat'],
+    needs: [{ kind: 'mail', must: false, why: { en: 'for the code with which a visitor proves who they are', de: 'für den Code, mit dem Besucher zeigen, wer sie sind' } }],
+    leaves: { to: 'places', what: { en: 'What the agent answers is read by whoever writes to it. A code goes to the email address that stands in your own system.', de: 'Was der Agent antwortet, liest, wer ihm schreibt. Ein Code geht an die E-Mail-Adresse, die in Ihrem eigenen System steht.' } },
+    tried: { with: 'program', on: '2026-12-31', how: { en: 'With a made-up shop on another host, a scripted model and a made-up mail server. No real visitor has written yet.', de: 'Mit einem nachgebauten Shop auf einem anderen Host, einem Modell nach Drehbuch und einem nachgebauten Mailserver. Echte Besucher haben noch nicht geschrieben.' } },
+    guide: 'public-agents',
+  },
   quality: {
     title: { en: 'Quality', de: 'Qualität' },
     does: { en: 'Judges and people rate what agents did, and the marks are kept.', de: 'Gutachter und Menschen bewerten, was Agenten getan haben, und die Noten bleiben erhalten.' },

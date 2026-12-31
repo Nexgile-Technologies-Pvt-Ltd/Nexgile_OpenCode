@@ -112,6 +112,7 @@ import { isAmbiguousAnchor, resolveSourceAnchor, sourceAnchorsOf } from '@nexgil
 import { skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { isNoSourceNamed } from '@nexgile/spec-model/rule-certainty'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
+import { isWholePageAgain } from '@nexgile/spec-model/written-pieces'
 import { ApiError } from '../../http/errors.ts'
 import { depthOfCard } from '../../specs/agent-chat/page-depth.ts'
 import { isNextPiece, pageSoFar, pieceNote, sourcesOfPieces, takeFromEarlier, withNextPiece, type PageSoFar } from '../../specs/agent-chat/page-pieces.ts'
@@ -456,12 +457,12 @@ async function askedDocument(
     }
     const folder = given.folder ?? p.folder
     const parent = given.parent ?? p.parent ?? p.feature?.name
-    // what the first piece said of the page stays, and what this one says anew goes for it
+    // what the first piece said of the page stays, and what this one says anew goes for it; one that is all of the page again also says anew what it does
     input = {
       ...given,
       type: p.documentType,
       title: p.title,
-      summary: p.summary,
+      summary: isWholePageAgain(p.markdown, given.markdown) ? given.summary : p.summary,
       markdown: next.markdown,
       ...(p.name !== null && p.documentType !== 'note' ? { name: p.name } : {}),
       ...(folder ? { folder } : {}),
@@ -498,7 +499,7 @@ async function askedDocument(
     const template = await featureTemplateOf(tx, place.projectId)
     const fitted = fitToFeatureTemplate(input.markdown, template.markdown, { title, language: template.language })
     // WHL-7: what holds for a whole page stands in its criteria, so on each page of a run a heading Rules with nothing under it would only ask people to look
-    const page = place.turn.recovery?.area?.branch ? withoutUnusedSections(fitted) : fitted
+    const page = place.turn.recovery?.area ? withoutUnusedSections(fitted) : fitted
     const tooMany = agentChatDocumentSections(page.markdown).length
     if (tooMany > SPECS_MCP_LIMITS.proposalSections) {
       throw new McpToolFailure('invalid_input', `markdown: the document has ${tooMany} top-level sections with those of the project's template for a feature; at most ${SPECS_MCP_LIMITS.proposalSections}. Put sections of your own together, or under the template's headings.`)

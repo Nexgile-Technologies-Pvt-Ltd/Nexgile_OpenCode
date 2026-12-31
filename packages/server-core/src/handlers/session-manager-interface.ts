@@ -207,6 +207,8 @@ export interface ISessionManager {
   personsOf?(sessionId: string): readonly string[]
   /** What this session's work comes from now (`SessionWork.from`, and the people behind it), for the sets of rules that hold for it (CTL-6). */
   comesFrom?(sessionId: string): string[]
+  /** Why the session may not work with the model that it has now (CTL-6); null when it may, or when it is not here. */
+  modelNotAllowedNow?(sessionId: string): { model: string; why: string; isBySet: boolean } | null
   /** What the session does comes from there too, from now on. */
   alsoFrom?(sessionId: string, from: readonly string[]): void
   /** Whose name a new pull request has at its Git server, for its card (PRQ-6). Undefined: nothing to say of it. */
@@ -367,8 +369,8 @@ export interface ISessionManager {
    * or its next message says why it was stopped: the model is not told that the user cut its reply short.
    */
   cancelProcessing(sessionId: string, silent?: boolean, options?: { ownEnd?: boolean }): Promise<void>
-  /** Whether there is memory for one more turn beside those that work, which then counts as begun; true where no limit is known. */
-  bookTurn?(): boolean
+  /** Whether there is memory for one more turn beside those that work, which then counts as begun; true where no limit is known. `isJob`: and for a person's question beside it. */
+  bookTurn?(options?: { isJob?: boolean }): boolean
   /**
    * Stop an idle session's agent processes (the next message starts them again), so the folder
    * they work in can be removed: on Windows a folder a process works in cannot be deleted. False

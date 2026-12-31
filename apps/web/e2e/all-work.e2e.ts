@@ -7,18 +7,19 @@
  *   was put away, a reload, Back and two tabs. What changes is there a few seconds later.
  * - Answers: a choice, own words, yes and no; pressed twice, answered by somebody else, slow, refused, cut off and tried again, and a sign-in that ends
  *   while somebody types. Five answers with the keyboard alone.
- * - Who may only look, who is in another organisation, a guest, a personal space, the switch off.
+ * - Who may only look, who is in another organisation, a personal space, the switch off. Guests: `apps/platform-api/test/all-work.integration.ts`.
  * - An organisation that does not answer keeps the others where they are.
  * - Odd names, 300 and 1,000 entries, 390 and 360 pixels, 200 % zoom, dark, axe.
  */
 import type { Page } from '@playwright/test'
 import { setFlag } from './support/admin.ts'
 import { alone } from './support/alone.ts'
-import { ago, allAwake, asking, entry, takesAnswers, tellWork } from './support/all-work.ts'
+import { ago, allAwake, asking, entry, onlyOf, takesAnswers, tellWork } from './support/all-work.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
 import { deletedForGood, madeUpWorkspaces } from './support/made-up-workspaces.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
+import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { sideways } from './support/sideways.ts'
 
@@ -32,7 +33,10 @@ const shot = (page: Page, name: string) => page.screenshot({ path: test.info().o
 /** `Control` also stands for the key of a Mac here: the browser of the test says that it is Linux. */
 const NEXT = 'Control+j'
 
-test.beforeEach(async ({ org }) => { await setFlag('cloud.handoff', '--allow-org', org.slug) })
+test.beforeEach(async ({ page, org }) => {
+  await setFlag('cloud.handoff', '--allow-org', org.slug)
+  await onlyOf(page, org)
+})
 test.afterEach(async ({ org }) => { await setFlag('cloud.handoff', '--remove-allow-org', org.slug) })
 
 /** The example of the issue: two workspaces of the owner. */
@@ -56,7 +60,7 @@ async function shopAndTill(org: TestOrg, people: string[] = []) {
 test('what waits comes first, over all workspaces; filters, the search, a reload and Back; nothing opens a workspace', async ({ page, org }) => {
   test.slow()
   const { shop } = await shopAndTill(org)
-  await allAwake(page)
+  await allAwake(page, org)
   const opened: string[] = []
   page.on('request', request => { if (/\/workspaces\/[^/]+\/(start|rpc|connect)/.test(request.url())) opened.push(request.url()) })
   page.on('websocket', socket => { if (socket.url().includes('/rpc')) opened.push(socket.url()) })
@@ -118,7 +122,7 @@ test('answers from the list: a choice, own words, yes; pressed twice, and what c
   test.slow()
   const { shop, till } = await shopAndTill(org)
   await tellWork(org, till.id, [asking('c4', 'Which colour has the till?', 'Which colour should it have at night?')])
-  await allAwake(page)
+  await allAwake(page, org)
   const came = await takesAnswers(page, ['taken'], async ({ kind, id }, workspaceId) => {
     await tellWork(org, workspaceId, [entry(id, kind === 'thread' ? 'Export in the time zone of the shop' : id === 'c1' ? 'Rename the invoice fields' : 'Which colour has the till?', { kind, project: kind === 'thread' ? PROJECT : null, state: 'works', isInTurn: true, doing: 'Goes on with your answer' })])
   }, 400)
@@ -234,6 +238,7 @@ test('who may only look, who is in another organisation, and the switch off', as
   await madeUpWorkspaces(org, org.owner.userId, ['of the owner alone'])
   const context = await browser.newContext()
   const other = await context.newPage()
+  await onlyOf(other, org)
   await signInAs(other, 'viewer@acme.test', pathOf(org))
   // On no workspace, so there is nothing
   await expect(other.getByTestId('all-work-empty')).toBeVisible()
@@ -265,13 +270,53 @@ test('who may only look, who is in another organisation, and the switch off', as
   await expect(page.getByTestId('all-work')).toHaveCount(0)
 })
 
+test('a personal space: nothing yet, one, and the same repository in two workspaces', async ({ org, browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+  const own = await context.newPage()
+  await signInAs(own, 'member@acme.test')
+  const { org: space } = await platformClient(own.request).call('me.personalSpace.create', {})
+  const { user } = await platformClient(own.request).call('me.get', {})
+  await setFlag('cloud.handoff', '--allow-org', space.slug)
+  await onlyOf(own, space)
+  const made = await madeUpWorkspaces(space, user.id, ['at home', 'on the way'])
+  try {
+    await own.goto(pathOf(space))
+    await expect(own.getByTestId('all-work-empty')).toBeVisible()
+    await expect(own.getByTestId('all-work')).not.toContainText(/organisation|colleague|admin/i)
+    await shot(own, 'personal-empty')
+    await expectNoSeriousViolations(own)
+    const one = { repository: 'mia/shop', branch: 'feature/zone' }
+    await tellWork(space, made[0]!.id, [asking('a', 'Export in the zone of the shop', 'Which zone?', ['Here'], one)])
+    await expect(rows(own)).toHaveCount(1, { timeout: 15_000 })
+    await tellWork(space, made[1]!.id, [asking('a', 'Export in the zone of the shop', 'Which zone?', ['Here'], one)])
+    await expect(rows(own)).toHaveCount(2, { timeout: 15_000 })
+    // The workspace tells the two apart, and an answer goes to the one that is open
+    const answers = await takesAnswers(own)
+    await rows(own).filter({ hasText: 'on the way' }).click()
+    await expect(card(own)).toContainText('on the way')
+    await expect(card(own)).toContainText('feature/zone')
+    await shot(own, 'personal-two')
+    await card(own).getByTestId('all-work-choice').click()
+    await expect(card(own).getByTestId('all-work-answered')).toBeVisible()
+    expect(answers).toHaveLength(1)
+    await expect(own.getByTestId('all-work-chip-waits')).toHaveText(/1$/)
+    expect(await sideways(own)).toEqual([])
+    await expect(own.getByTestId('all-work')).not.toContainText(/organisation|colleague|admin/i)
+  } finally {
+    // The space of a person stays after the run
+    for (const workspace of made) await deletedForGood(workspace)
+    await setFlag('cloud.handoff', '--remove-allow-org', space.slug)
+    await context.close()
+  }
+})
+
 test('an organisation that does not answer, one that wants its own sign-in, and one that comes back', async ({ page, org, consoleGuard }) => {
   test.slow()
   consoleGuard.allow(/status of (500|403)/)
   const hex = org.slug.split('-').at(-1)!
-  const { platformClient } = await import('./support/platform.ts')
   const { org: made } = await platformClient(page.request).call('orgs.create', { body: { name: `Second ${hex}`, slug: `second-${hex}` } })
   const second = { ...made, owner: org.owner }
+  await onlyOf(page, second)
   try {
     await setFlag('cloud.handoff', '--allow-org', second.slug)
     const [here] = await madeUpWorkspaces(org, org.owner.userId, ['shop-demo'])

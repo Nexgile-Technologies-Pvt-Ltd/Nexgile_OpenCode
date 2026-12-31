@@ -97,6 +97,7 @@ export function MessageBubble({
         content={message.content}
         attachments={message.attachments}
         badges={message.badges}
+        underRules={message.underRules}
         isPending={message.isPending}
         isQueued={message.isQueued}
         onUrlClick={onOpenUrl}

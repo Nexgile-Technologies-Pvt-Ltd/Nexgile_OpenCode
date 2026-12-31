@@ -1,6 +1,6 @@
 /** What the rules of the organisation mean in this Runtime: with the servers that its settings name, and beside the rules of its areas. */
 import type { OrganizationRules, ReadRules } from '@nexgile/agent-spec/content-rules'
-import { allowsMemoryService, allowsModel, allowsOutsidePlace } from '@nexgile/agent-spec/content-rules'
+import { allowsCloudCheck, allowsMemoryService, allowsModel, allowsOutsidePlace } from '@nexgile/agent-spec/content-rules'
 import { type DataPlace, forbiddenOf, type MakerOfRules, nameOfMaker, PLACE_NAMES, whoGets } from '@nexgile/agent-spec/model-makers'
 import { type AreaCheck, type AreaChecks, isCloudKind, joinChecks, USUAL_PLACES } from '../company-checks/index.ts'
 import { type ContentPolicy, joinEqual, NOTHING_ASKED, parseContentPolicy } from '../content-checks/index.ts'
@@ -11,7 +11,7 @@ import type { ConnectionSettings } from '../models/index.ts'
 export interface NotHeld {
   what: string
   /** `not_known`: this program is too old for it. `no_server`: the settings name none with this id or of this kind. `no_places`: such a server gets no text that nobody chose for it. `no_judge`: the area has no model that looks for topics. `no_part`: the part that does it is off in the area. */
-  why: 'not_known' | 'no_server' | 'no_places' | 'no_judge' | 'no_part'
+  why: 'not_known' | 'no_server' | 'no_places' | 'not_allowed' | 'no_judge' | 'no_part'
   area?: string
 }
 
@@ -33,17 +33,26 @@ export interface HeldRules {
   memory: OrganizationRules['memory'] | null
   /** Where code and browsers of agents may run outside. Null: nothing is said, and each area decides. */
   outside: OrganizationRules['outside'] | null
+  /** Which services of clouds may check texts. Null: nothing is said, and each area decides. */
+  clouds: OrganizationRules['clouds'] | null
+  /** The ids of those in the settings of this Runtime that may not. */
+  cloudsNotAllowed: ReadonlySet<string>
   notHeld: NotHeld[]
 }
 
 /** Which servers of this Runtime the rules mean, and what of them does not hold here. */
-export function checksOfRules({ checks = {} }: OrganizationRules, servers: readonly ServerHere[]): { checks: AreaChecks; notHeld: NotHeld[] } {
+export function checksOfRules({ checks = {}, clouds }: OrganizationRules, servers: readonly ServerHere[]): { checks: AreaChecks; notHeld: NotHeld[] } {
   const notHeld: NotHeld[] = []
   let asked: AreaChecks = {}
   for (const [name, { places, away = 'stop', found }] of Object.entries(checks)) {
     const meant = servers.filter(({ id, kind }) => id === name || kind === name)
     if (meant.length === 0) notHeld.push({ what: `checks.${name}`, why: 'no_server' })
     for (const { id, kind } of meant) {
+      // the same rules ask for it and let no text go there: then none goes
+      if (isCloudKind(kind) && !allowsCloudCheck(clouds, { id, kind })) {
+        if (!notHeld.some(({ what }) => what === `checks.${name}`)) notHeld.push({ what: `checks.${name}`, why: 'not_allowed' })
+        continue
+      }
       // as in the settings file: nobody sends texts to the service of a cloud without saying which
       if (isCloudKind(kind) && !places) {
         if (!notHeld.some(({ what }) => what === `checks.${name}`)) notHeld.push({ what: `checks.${name}`, why: 'no_places' })
@@ -57,14 +66,22 @@ export function checksOfRules({ checks = {} }: OrganizationRules, servers: reado
 }
 
 export function holdRules(version: ReadRules, servers: readonly ServerHere[]): HeldRules {
-  const { content, models, memory, outside } = version.rules
+  const { content, models, memory, outside, clouds } = version.rules
   const { checks, notHeld } = checksOfRules(version.rules, servers)
-  return { version, content: content ? parseContentPolicy(content, NOTHING_ASKED) : null, checks, models: models ?? null, memory: memory ?? null, outside: outside ?? null, notHeld: [...version.notKnown.map((what): NotHeld => ({ what, why: 'not_known' })), ...notHeld] }
+  return { version, content: content ? parseContentPolicy(content, NOTHING_ASKED) : null, checks, models: models ?? null, memory: memory ?? null, outside: outside ?? null, clouds: clouds ?? null, cloudsNotAllowed: new Set(servers.flatMap(({ id, kind }) => (isCloudKind(kind) && !allowsCloudCheck(clouds, { id, kind }) ? [id] : []))), notHeld: [...version.notKnown.map((what): NotHeld => ({ what, why: 'not_known' })), ...notHeld] }
 }
 
 /** What holds in an area for its texts: the stricter of the two for each kind and place. */
 export const withRules = (held: HeldRules | null, area: ContentPolicy): ContentPolicy => (held?.content ? joinEqual(held.content, area) : area)
-export const withChecks = (held: HeldRules | null, area: AreaChecks): AreaChecks => (held && Object.keys(held.checks).length > 0 ? joinChecks(held.checks, area) : area)
+export function withChecks(held: HeldRules | null, area: AreaChecks): AreaChecks {
+  const joined = held && Object.keys(held.checks).length > 0 ? joinChecks(held.checks, area) : area
+  return held && Object.keys(joined).some((id) => held.cloudsNotAllowed.has(id)) ? Object.fromEntries(Object.entries(joined).filter(([id]) => !held.cloudsNotAllowed.has(id))) : joined
+}
+/** Why no text goes to this service of a cloud, for the person who wants to ask it. Null: the organisation allows it, or says nothing. */
+export const whyNotThisCloud = (held: HeldRules | null, id: string): string | null =>
+  !held?.cloudsNotAllowed.has(id) ? null
+    : held.clouds?.services.length === 0 ? 'The rules of the organization let no text go to the service of a cloud to be checked.'
+    : 'The rules of the organization name the services of clouds that may check texts, and this one is not among them.'
 
 /** Why no area may keep what agents remember in this memory service, for the person who chose it. Null: the organisation allows it, or says nothing. */
 export function whyNotThisMemory(memory: HeldRules['memory'], service: string): string | null {

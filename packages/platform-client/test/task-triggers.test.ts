@@ -36,7 +36,7 @@ describe('the catalogue', () => {
 
   test('everything of it that is not set on the task itself can be a trigger of a task', () => {
     const onTheTask: TriggerType[] = ['schedule', 'once', 'address', 'github_event']
-    expect([...TASK_TRIGGER_TYPES].sort()).toEqual(triggersOf('cowork').filter((type) => !onTheTask.includes(type)).sort())
+    expect<TriggerType[]>([...TASK_TRIGGER_TYPES].sort()).toEqual(triggersOf('cowork').filter((type) => !onTheTask.includes(type)).sort())
   })
 
   test('each stands in one group, names known systems and says what happened in a few words', () => {

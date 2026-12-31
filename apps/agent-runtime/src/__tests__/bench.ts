@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { loadApp } from '@nexgile/agent-connectors/catalogue'
 import type { BoxLimit, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
-import { HARMFUL } from '@nexgile/agent-runtime/company-checks'
+import { COMPARED_TEXTS, HARMFUL } from '@nexgile/agent-runtime/company-checks'
 import { designFile, GREEN, RED } from '@nexgile/agent-runtime/mail-designs/testing'
 import { newRulesKey, rulesFile } from '@nexgile/agent-runtime/organization-rules/testing'
 import { systemClock } from '@nexgile/agent-runtime/clock'
@@ -380,6 +380,7 @@ const clouds = startContentVendors()
 const CLOUDS_ENV = { CLOUD_KEY: MADE_UP_KEY, CLOUD_ID: MADE_UP_AWS.accessKeyId, CLOUD_SECRET: MADE_UP_AWS.secretAccessKey }
 const COMPANY_CHECKS = `checks:
   content-safety: { kind: azure-content-safety, name: Azure AI Content Safety, url: '${clouds.address}', access: { key: { env: CLOUD_KEY } }, seconds: 2 }
+  personal: { kind: azure-ai-language, name: Azure AI Language, url: '${clouds.address}', region: West Europe, access: { key: { env: CLOUD_KEY } }, categories: [Default, City, GPE], seconds: 2 }
   guardrail: { kind: bedrock-guardrail, name: Amazon Bedrock Guardrails, url: '${clouds.address}', region: ${KNOWN.region}, guardrail: ${KNOWN.guardrail}, version: 3, access: { accessKeyId: { env: CLOUD_ID }, secretAccessKey: { env: CLOUD_SECRET } }, seconds: 2 }
   rails: { kind: nemo-guardrails, name: 'Schienen für die ${'Donaudampfschifffahrt'.repeat(2)} مراجعة 🧾', url: '${clouds.address}/v1/checks', requireTls: false, config: ${KNOWN.config}, model: made-up, access: { key: { env: CLOUD_KEY } }, seconds: 2 }
   export-control: { kind: http, name: Export control, url: '${exportControl.url}', requireTls: false, secret: { env: CHECK_SECRET }, seconds: 2 }
@@ -3117,7 +3118,8 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   },
   /** How often somebody has tried one of them. */
   async cloudTests() {
-    return { times: clouds.seen.filter(({ texts }) => texts.includes(HARMFUL)).length }
+    const compared: readonly string[] = Object.values(COMPARED_TEXTS)
+    return { times: clouds.seen.filter(({ texts }) => texts.includes(HARMFUL)).length, compared: clouds.seen.filter(({ texts }) => texts.some((text) => compared.includes(text))).length }
   },
   /** A version of the Runtime that comes later has stored a setting that this one does not know. */
   async newerSetting({ area, by }) {

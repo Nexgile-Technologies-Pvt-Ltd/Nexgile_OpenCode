@@ -24,7 +24,7 @@ import { finishWith, shareConnection } from './support/chat-turns.ts'
 import { inDocumentMenu, runSelectionAction } from './support/document-actions.ts'
 import { expectPanelOpen, openPanel, showTab } from './support/side-panel.ts'
 import { closeGuests, letIn, sharedPath } from './support/specs-guests.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, isInDepth, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorContent, seedDocument, selectText, untilStored } from './support/spec-editor.ts'
 
 /** The four that every document has. "A value changed" comes and goes (`specs-value-changes.e2e.ts`). */
@@ -202,7 +202,9 @@ test.describe('the four tabs beside a document', () => {
     await expect(tab(page, 'history').locator('[data-tab-new]')).toBeVisible({ timeout: 20_000 })
     // two marks take their room from the space around the words, and not from the words
     expect(await wordsCut(page)).toEqual([])
-    for (const name of SIDE_TABS) expect((await tab(page, name).locator('.frame-tab-words').boundingBox())!.width, name).toBeGreaterThan(20)
+    // DPH-6: beside the tab of the cases, which comes first, the last two are pictures until they are open
+    const hasCases = (await tab(page, 'depth').count()) > 0
+    for (const name of SIDE_TABS.filter((each) => !hasCases || (each !== 'connections' && each !== 'history'))) expect((await tab(page, name).locator('.frame-tab-words').boundingBox())!.width, name).toBeGreaterThan(20)
     await showTab(page, 'history')
     await expect(section(page, 'history')).toContainText('Before the review')
     await expect(tab(page, 'history').locator('.frame-mark')).toHaveCount(0)
@@ -336,7 +338,10 @@ test.describe('the four tabs beside a document', () => {
     }
     await test.step('390 pixels, and the list of the models comes late: Ask stays under the finger', async () => {
       const late = gate()
-      await page.route('**/agent-models', async (route) => {
+      // TIM-2: the names of the models, or the words for them, which leave nothing to choose in a house with one model
+      const models = /\/(agent-models|model-words)(\?|$)/
+      const hasWords = await isInDepth(one.team)
+      await page.route(models, async (route) => {
         await late.promise
         await route.continue()
       })
@@ -346,11 +351,14 @@ test.describe('the four tabs beside a document', () => {
       await question(page).fill('How long do we keep a basket?')
       await expect(send).toBeEnabled()
       const before = await boxOf(send)
+      const came = page.waitForResponse((answer) => (hasWords ? /\/model-words(\?|$)/ : /\/agent-models(\?|$)/).test(answer.url()))
       late.open()
-      await expect(page.locator('select[data-chat-model]')).toBeVisible({ timeout: 20_000 })
+      await came
+      if (hasWords) await expect(page.locator('[data-chat-model-wait]')).toHaveCount(0)
+      else await expect(page.locator('select[data-chat-model]')).toBeVisible({ timeout: 20_000 })
       expect(await boxOf(send)).toEqual(before)
       await question(page).fill('')
-      await page.unroute('**/agent-models')
+      await page.unroute(models)
       await page.setViewportSize({ width: 320, height: 640 })
       await openShown(page, one.team, one.url(), ready(page))
       await showTab(page, 'agent')
@@ -756,9 +764,12 @@ test.describe('the four tabs beside a document', () => {
     await page.setViewportSize(NARROW)
     await openShown(page, team, one.url(), ready(page))
     const list = page.getByRole('tablist', { name: en('specs.frame.panel') })
-    await expect(list.getByRole('tab')).toHaveCount(4)
+    // DPH-6: the cases of its requirements have a tab before the four
+    const isDeep = await isInDepth(team)
+    const front = isDeep ? 'depth' : 'agent'
+    await expect(list.getByRole('tab')).toHaveCount(isDeep ? 5 : 4)
     await tab(page, 'agent').focus()
-    for (const [key, name] of [['ArrowRight', 'comments'], ['ArrowRight', 'connections'], ['ArrowRight', 'history'], ['ArrowRight', 'agent'], ['End', 'history'], ['Home', 'agent'], ['ArrowLeft', 'history'], ['ArrowLeft', 'connections']] as const) {
+    for (const [key, name] of [['ArrowRight', 'comments'], ['ArrowRight', 'connections'], ['ArrowRight', 'history'], ['ArrowRight', front], ['End', 'history'], ['Home', front], ['ArrowLeft', 'history'], ['ArrowLeft', 'connections']] as const) {
       await page.keyboard.press(key)
       await expect.poll(() => focused(page)).toBe(`tab ${name}`)
       await expect(tab(page, name)).toHaveAttribute('aria-selected', 'true')

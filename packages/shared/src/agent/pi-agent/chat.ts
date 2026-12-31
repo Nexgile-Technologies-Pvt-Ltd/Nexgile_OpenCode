@@ -5,6 +5,7 @@
  * `this: PiAgent` are the bodies of PiAgent methods; the class delegates to them.
  */
 
+import { join } from 'node:path'
 import type { AgentEvent } from '@nexgile/core/types'
 import type { FileAttachment } from '../../utils/files.ts'
 import type { ChatOptions } from '../backend/types.ts'
@@ -16,7 +17,8 @@ import { getSystemPrompt, PI_PROMPT_BACKEND_NAME } from '../../prompts/system.ts
 import { formatPreferencesForPrompt, getCoAuthorPreference } from '../../config/preferences.ts'
 import { mergeSessionScopedToolCallbacks } from '../session-scoped-tools.ts'
 import { getPermissionModeDiagnostics } from '../mode-manager.ts'
-import { getSessionPlansPath } from '../../sessions/storage.ts'
+import { getSessionPath, getSessionPlansPath } from '../../sessions/storage.ts'
+import { messageRulesOf } from '../../message-rules/index.ts'
 import { SMALL_CONTEXT_WINDOW } from '../../mcp-config/tool-settings.ts'
 import { chatContextWindow } from './subprocess.ts'
 import type { PiAgent } from '../pi-agent.ts'
@@ -260,6 +262,10 @@ export async function* chatImpl(
     // The session tools follow the session's state (a project assigned, the Coding profile's
     // source tools), which can change without a source change
     this.syncProxyTools();
+
+    // What the subprocess writes down for itself is looked at when it rests (CTL-13)
+    const chat = this.config.session?.id;
+    if (chat) messageRulesOf(chat)?.writesTo(chat, join(getSessionPath(this.config.workspace.rootPath ?? this.workingDirectory, chat), '.pi-sessions'));
 
     // Send prompt to subprocess
     const turnId = `turn-${++this.rpcIdCounter}`;

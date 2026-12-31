@@ -15,6 +15,8 @@ import { whoWords } from '../who'
 export interface BringPlace {
   into?: string | null
   bring?: string | null
+  /** With `bring`: the question whether it goes back is open. */
+  undo?: '1' | null
   /** The whole of what changes, in one of its three forms. */
   show?: Form | null
   file?: string | null

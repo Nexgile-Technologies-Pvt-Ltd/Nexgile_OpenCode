@@ -177,6 +177,8 @@ describe('addresses (SAG-03)', () => {
 
   test('built paths, which the desktop links to as well', () => {
     expect(skillsLibraryPath('acme-dev')).toBe('/o/acme-dev/specs/skills-library')
+    // from a project's Skills the library opens at the skills of projects, where what was published there stands (WLK-6)
+    expect(skillsLibraryPath('acme-dev', 'specs_agent')).toBe('/o/acme-dev/specs/skills-library?for=specs')
     expect(librarySkillPath('acme dev', SKILL)).toBe(`/o/acme%20dev/specs/skills-library/${SKILL}`)
     expect(projectOfPath('/o/acme-dev/specs/skills-library')).toBeNull()
     expect(bundleHref(ORG, SKILL, 3)).toBe(`/api/v1/orgs/${ORG}/skills/${SKILL}/versions/3/bundle`)

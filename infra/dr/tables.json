@@ -816,6 +816,9 @@
   "org_rule_sets": {
     "optional": true
   },
+  "settings_marks": {
+    "optional": true
+  },
   "workspace_rules_held": {
     "optional": true
   },
@@ -2483,6 +2486,12 @@
     "optional": true
   },
   "code_searches": {
+    "optional": true
+  },
+  "public_code_checks": {
+    "optional": true
+  },
+  "public_code_settings": {
     "optional": true
   },
   "security_finding_events": {

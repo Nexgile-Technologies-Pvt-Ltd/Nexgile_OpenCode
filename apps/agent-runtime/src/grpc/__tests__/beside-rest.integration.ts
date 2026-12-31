@@ -11,6 +11,7 @@ import type { Program } from '../../program.ts'
 import { addKey, addPerson, call, NOBODY, type TestCaller } from '../../__tests__/callers.ts'
 import { EventReader } from '../../__tests__/event-reader.ts'
 import { HELPER, helpdeskIn, HelpdeskWorld, type Says } from '../../__tests__/helpdesk.ts'
+import { ALL_ON } from '../../__tests__/all-parts.ts'
 import { askQuestion } from '../../__tests__/inbox-things.ts'
 import { activate } from '../../__tests__/orders.ts'
 import { WORKFLOWS } from '../../__tests__/programs-world.ts'
@@ -84,7 +85,7 @@ const alike = (value: unknown): unknown => {
   const seen = new Map<string, string>()
   const text = JSON.stringify(value, (_, one: unknown) => (typeof one === 'object' && one !== null && !Array.isArray(one) ? Object.fromEntries(Object.entries(one).sort(([a], [b]) => (a < b ? -1 : 1))) : one))
     .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, (id) => seen.get(id) ?? (seen.set(id, `id-${seen.size + 1}`), seen.get(id)!))
-    .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z/g, 'a time').replace(/\bB-\d+\b/g, 'an order').replace(/\bINV-[78]\b/g, 'an invoice').replace(/Left before this: \d+/g, 'Left before this: some').replace(/"ms":\d+/g, '"ms":0').replace(/"(digest|inputDigest|receipt)":"[^"]+"/g, '"$1":"a digest"')
+    .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z/g, 'a time').replace(/\bB-\d+\b/g, 'an order').replace(/\bINV-[78]\b/g, 'an invoice').replace(/Left before this: \d+/g, 'Left before this: some').replace(/"(ms|firstPieceMs|firstWordMs|sentMs)":[\d.]+/g, '"$1":0').replace(/"(digest|inputDigest|receipt)":"[^"]+"/g, '"$1":"a digest"')
   return empty(JSON.parse(text))
 }
 /** In a message of gRPC, a list without anything in it and no list are the same: https://protobuf.dev/programming-guides/field_presence/ */
@@ -253,6 +254,9 @@ describe('what a call answers is what its route answers, field by field', () => 
   test('every call is here', () => expect(Object.keys(BESIDE).sort()).toEqual(CALLS.map((one) => `${one.service}.${one.name}`).sort()))
   for (const [name, compare] of Object.entries(BESIDE)) test(name, async () => {
     const [over, there] = await compare()
+    // with "budgets" the route says that a run waits for none. In a message, that is the same as nothing said about it
+    if (name === 'Runs.Get' || name === 'Runs.Wait') expect(there).toMatchObject(ALL_ON ? { budget: null } : {})
+    if ((there as Json).budget === null) delete (there as Json).budget
     expect(alike(besidesTheProgram(over, ['Decisions.Answer', 'Decisions.Decide'].includes(name) ? 1 : 0))).toEqual(alike(there))
   })
 })

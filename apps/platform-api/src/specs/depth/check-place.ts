@@ -12,6 +12,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { ANSWER_LIMITS, COMMENT_LIMITS, FLAG_LIMITS, type CommentAnchor, type CommentOffer, type FindingKind, type ReviewWalkAnswer } from '@nexgile/platform-client'
 import type { SpecAnchor } from '@nexgile/spec-editor'
+import { wordsOf } from '@nexgile/spec-model'
 import { casedRequirementsOf, type CasedCriterion } from '@nexgile/spec-model/cased-requirements'
 import { furtherCriteria } from '@nexgile/spec-model/depth-edit'
 import { wordsIn } from '@nexgile/spec-model/depth-shown'
@@ -154,12 +155,16 @@ async function placeThreads(env: DepthCheckEnv, tx: OrgTx, p: Placing, rows: rea
       }))
       for (const q of about) q.threadId = threadId
     }
+    const isNew = (f: FindingCourse) => f.is === 'told' && !f.threadId
+    const before = out.some((r) => r.course.findings.some(isNew)) ? await toldBefore(tx, p.documentId) : []
     for (const r of out) {
       const { at: places } = p.of.get(r.title)!
       for (const [n, f] of r.course.findings.entries()) {
-        if (f.is !== 'told' || f.threadId) continue
+        if (!isNew(f)) continue
         const anchor = places.get(f.offer?.where ?? f.where) ?? places.get(f.where) ?? places.get(WHOLE) ?? places.get('')
-        if (anchor) f.threadId = await thread(anchor, f.why, { kind: FINDING_FLAGS[f.kind], says: saysOfFinding(f, r, p.check.sources), from: `depth:${r.id}:told:${n}`, line: anchor.quote.exact, offer: places.has(f.offer?.where ?? '') ? offerOf(f) : null, other: placeOf([f.other, f], p.check.sources) })
+        if (!anchor) continue
+        const said = { kind: FINDING_FLAGS[f.kind], says: saysOfFinding(f, r, p.check.sources), line: anchor.quote.exact, other: placeOf([f.other, f], p.check.sources) }
+        f.threadId = before.find((t) => isSameFinding(t, said))?.id ?? (await thread(anchor, f.why, { ...said, from: `depth:${r.id}:told:${n}`, offer: places.has(f.offer?.where ?? '') ? offerOf(f) : null }))
       }
     }
   } catch (err) {
@@ -177,11 +182,44 @@ async function sameQuestion(tx: OrgTx, documentId: string, question: string): Pr
   return row?.id ?? null
 }
 
+interface ToldFinding {
+  kind: FindingKind | null
+  /** The words that it stands at. */
+  line: string
+  says: string
+  other: StoredPlace | null
+}
+
+/** What earlier checks of this document told, also what somebody resolved. */
+const toldBefore = (tx: OrgTx, documentId: string): Promise<Array<ToldFinding & { id: string }>> => tx.named('specs.depth_check.told_already')<ToldFinding & { id: string }>`
+  select id, kind, coalesce(anchor->'quote'->>'exact', '') as line, coalesce(flag->>'says', '') as says, other from spec_comment_threads
+  where org_id = ${tx.orgId} and document_id = ${documentId} and raised_from like 'depth:%:told:%' order by created_at desc, id limit ${TOLD_MAX}`
+const TOLD_MAX = 500
+
+/**
+ * The next check quotes a sentence more, or one less, of the same place: that is the same finding while the line it stands at has the same words, and nobody is told it
+ * twice. Without words on the other side nobody can tell.
+ */
+function isSameFinding(a: ToldFinding, b: ToldFinding): boolean {
+  const [mine, theirs] = [saidWords(a.says), saidWords(b.says)]
+  if (!mine || !theirs || a.kind !== b.kind || mine.name !== theirs.name || fileOf(a.other) !== fileOf(b.other) || spaced(a.line) !== spaced(b.line)) return false
+  const [short, long] = [mine.words, theirs.words].sort((x, y) => x.length - y.length) as [string, string]
+  return short.trim() !== '' && long.includes(short)
+}
+const fileOf = (place: StoredPlace | null) => (place?.type === 'file' ? place.fileId : null)
+/** The words with a space around each, so that a piece of them begins and ends with a word. */
+const spaced = (text: string) => ` ${wordsOf(text).join(' ')} `
+
 const cutChars = (text: string, max: number) => Array.from(text).slice(0, max).join('')
 
 const CHAT_SAYS = 'It was asked for otherwise in the chat in which this page was written.'
 /** The words of a source, as a flag says them. */
 const quoted = (words: string, name: string) => `${name}: "${words.replace(/\s+/g, ' ').trim()}"`
+/** `quoted`, read back; null for what is no quote. */
+function saidWords(says: string): { name: string; words: string } | null {
+  const at = says.indexOf(': "')
+  return at < 1 ? null : { name: says.slice(0, at), words: spaced(says.slice(at + 3)) }
+}
 
 /** Why nobody but a person can answer it: what is known, or what each of the two agents says. */
 function saysOfQuestion(q: AskedQuestion, at: { where: string; words: string } | null, sources: readonly CheckedSource[]): string {

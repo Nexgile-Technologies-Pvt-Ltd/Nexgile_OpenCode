@@ -407,7 +407,8 @@ export function handleInterrupted(
     const byAuthor = new Map<string | null, string[]>()
     event.queuedMessages.forEach((text, i) => {
       const author = event.queuedMessageAuthors?.[i] ?? null
-      byAuthor.set(author, [...(byAuthor.get(author) ?? []), text])
+      const typed = session.messages.find(m => m.role === 'user' && m.typedHere !== undefined && m.content === text && (m.isQueued || takenBack.has(m.id)))?.typedHere
+      byAuthor.set(author, [...(byAuthor.get(author) ?? []), typed ?? text])
     })
     for (const [author, texts] of byAuthor) {
       // ...replying as the first of them that was a reply (the box holds one reply)
@@ -631,6 +632,8 @@ export function handleUserMessage(
   )
 
   let updatedMessages: Message[]
+  // CTL-13: no model got it. Whoever wrote it here has their words back in the box, to change them
+  const effects: Effect[] = []
 
   if (existingIndex >= 0) {
     const existingMessage = session.messages[existingIndex]
@@ -665,6 +668,7 @@ export function handleUserMessage(
     // state and dropping the queued chip mid-flight. The canonical backend
     // id is irrelevant to subsequent events: they all use
     // `event.optimisticMessageId` for routing (see the findIndex above).
+    if (message.underRules?.did === 'refused' && existingMessage.isPending) effects.push({ type: 'restore_input', text: existingMessage.content })
     const confirmed: Message = {
       ...existingMessage,
       ...(status === 'processing' || existingMessage.isPending ? { timestamp: message.timestamp } : {}),
@@ -672,6 +676,8 @@ export function handleUserMessage(
       ...(status === 'processing' ? { seenAt: Date.now() } : {}),
       // Keep the server's id next to the optimistic one: checkpoints (KR-107) are keyed by it.
       ...(existingMessage.id !== message.id ? { serverId: message.id } : {}),
+      // CTL-13: a rule of the organisation hid something in it. The chat has only what is left
+      ...(message.underRules ? { content: message.content, badges: message.badges, attachments: message.attachments, replyTo: message.replyTo, underRules: message.underRules, typedHere: existingMessage.typedHere ?? existingMessage.content } : {}),
       isPending: false,
       isQueued: status === 'queued',
     }
@@ -705,7 +711,7 @@ export function handleUserMessage(
       },
       streaming,
     },
-    effects: [],
+    effects,
   }
 }
 

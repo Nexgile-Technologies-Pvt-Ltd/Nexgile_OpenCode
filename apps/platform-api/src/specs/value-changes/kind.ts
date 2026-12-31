@@ -19,7 +19,7 @@ import { EARS_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import { inTurn, nearRule, type NearRule } from '@nexgile/spec-model/decided-rules'
 import { splitRuleRef } from '@nexgile/spec-model/feature-rules'
 import { buildRuleMeaningPrompt, parseRuleMeaningReply, RULE_MEANING_LIMITS, type RuleMeaningAnswer, type RuleMeaningInput, type RulePlaceText } from '@nexgile/spec-model/rule-meaning'
-import { likeness, stemsIn } from '@nexgile/spec-model/value-places'
+import { likeness, namesBoth, stemsIn } from '@nexgile/spec-model/value-places'
 import { buildValueMeaningPrompt, parseValueMeaningReply, VALUE_MEANING_LIMITS, type MeaningPlace } from '@nexgile/spec-model/value-meaning'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { CODE_READING_LIMITS, type CodeReadingSearchRequest, type CodeReadingSearchResult } from '@nexgile/shared/protocol'
@@ -34,7 +34,7 @@ import { projectRepositories } from '../design-docs/project-repositories.ts'
 import { projectWritingStandard } from '../templates.ts'
 import type { ValueChangesEnv } from './env.ts'
 import { codePlaces, codeQuery, finderOf, findNearPlaces } from './find.ts'
-import { changesOfJob, insertPlaces, isAsked, nowOf, placeRows, readChange, readPlaces, waitsForReading, writeChange, writePlaces, type ChangeRow, type FoundPlace, type PlaceRow } from './store.ts'
+import { changesOfJob, dropPlaces, insertPlaces, isAsked, isExample, nowOf, placeRows, readChange, readPlaces, waitsForReading, writeChange, writePlaces, type ChangeRow, type FoundPlace, type PlaceRow } from './store.ts'
 
 export const SAME_VALUE_KIND = 'same_value'
 /** Lines of code that are asked about: more of them say that the number is no limit. */
@@ -171,7 +171,7 @@ export function sameValueKind(envOf: () => ValueChangesEnv): AgentJobKind {
             was,
             now: next,
             origins: origins.slice(-3).map((o) => ({ name: [now.origins.get(o.documentId) ?? 'A page', o.ref].filter(Boolean).join(', '), was: o.was, now: o.now })),
-            places: [...context.places].map(([key, p]): MeaningPlace => ({ key, name: placeName(p), sentence: p.sentence, written: p.written, hint: p.fit === 'same' ? null : p.fit })),
+            places: [...context.places].map(([key, p]): MeaningPlace => ({ key, name: placeName(p), sentence: p.sentence, written: p.written, hint: isExample(p, change.facts) ? 'between' : p.fit === 'same' ? null : p.fit })),
             language: EARS_LANGUAGES[language].englishName,
           })
         },
@@ -201,9 +201,13 @@ export function sameValueKind(envOf: () => ValueChangesEnv): AgentJobKind {
           const meaning = answer.get(key)
           // somebody wrote another sentence there meanwhile, or said it already
           if (!p || !meaning || !isAsked(p) || p.sentence !== then.sentence) return []
-          return [{ ...p, means: meaning.same === null ? 'unsure' : meaning.same ? 'same' : 'other', why: meaning.why || null, judgedBy: 'agent' }]
+          const isUnsure = meaning.same === null || (meaning.same && change.facts.kind === 'value' && namesBoth(p.sentence, change.facts.was, change.facts.now))
+          return [{ ...p, means: isUnsure ? 'unsure' : meaning.same ? 'same' : 'other', why: meaning.why || null, judgedBy: 'agent' }]
         })
-        await writePlaces(tx, said, await nowOf(tx))
+        // an example that is as right as before never had the old value: nobody needs to read about it
+        const isNone = (p: PlaceRow) => p.means === 'other' && isExample(p, change.facts)
+        await writePlaces(tx, said.filter((p) => !isNone(p)), await nowOf(tx))
+        await dropPlaces(tx, said.filter(isNone).map((p) => p.id))
       })
       await saveReport(jobs, job, (r) => ({ ...r, counts: { places: asked.places.size, answered: answer.size } }))
       return { suggestionCount: 0, skippedCount: 0 }

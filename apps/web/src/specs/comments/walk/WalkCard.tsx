@@ -60,9 +60,6 @@ export interface WalkCardProps {
 
 type Chosen = number | 'own' | null
 
-/** Own words as they go into the text: behind a passage, a sentence begins with a space. The service does the same. */
-export const ownText = (text: string, change: 'insert' | 'replace'): string => (change === 'insert' && /^[\p{L}\p{N}("'„“«]/u.test(text.trim()) ? ` ${text.trim()}` : text.trim())
-
 const isField = (target: HTMLElement) => target.closest('textarea, select, input:not([type="radio"])') !== null
 
 export function WalkCard(props: WalkCardProps) {
@@ -90,7 +87,7 @@ export function WalkCard(props: WalkCardProps) {
   const choice = typeof chosen === 'number' ? (choices[chosen] ?? null) : null
   const own = chosen === 'own' ? draft.trim() : ''
   const canTake = choice !== null || own !== ''
-  const preview = choice ? (choice.change?.side === 'here' ? choice.change.offer : null) : own && canPlace ? { change: ownChange, text: ownText(own, ownChange) } : null
+  const preview = choice ? (choice.change?.side === 'here' ? choice.change.offer : null) : own && canPlace ? { change: ownChange, text: own } : null
   const anchor = question?.anchor ?? null
   useEffect(() => {
     onPreview({ anchor, change: preview && { change: preview.change, text: preview.text }, isOwn: own !== '' })

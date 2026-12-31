@@ -666,14 +666,16 @@ function sourceLine({ owner, version, changedAt, until }: { owner: string | null
 const notUsedFact = (notUsed: ReadonlyArray<{ title: string; why: LeftOut }>, words: Words): Fact | null => named(words, 'runs.fact.notUsed', notUsed.map(({ title, why }) => ({ name: title, value: words.t(`runs.leftOut.${why}`) })))
 
 /** What a step has encrypted, opened, signed or checked, and with which keys. Neither the text nor the key is there. */
-function protectSentence({ step, does, way, keys, count, file, valid, why }: EventOf<'protect.used'>, words: Words, name: Fact | null): Sentence {
+function protectSentence({ step, does, way, keys, signers = [], count, file, valid, why }: EventOf<'protect.used'>, words: Words, name: Fact | null): Sentence {
   const [key, isWrong] = does === 'check' ? [valid === false ? ('wrong' as const) : ('check' as const), valid === false] : [does, false]
   const text = file === null ? words.sentence(`runs.story.protect.${key}`, { step: words.step(step), count: count ?? 1 }) : words.sentence(`runs.story.protect.${key}.file`, { step: words.step(step) })
   return {
     text, tone: isWrong ? 'bad' : 'good',
-    facts: words.facts(name, words.fact('runs.fact.why', why === null ? null : words.t(`runs.protect.why.${why as WhyNoSignature}`)), words.fact('runs.fact.way', way), words.fact('runs.fact.keys', keys)),
+    facts: words.facts(name, words.fact('runs.fact.why', why === null ? null : words.t(`runs.protect.why.${why as WhyNoSignature}`)), words.fact('runs.fact.way', way), words.fact('runs.fact.keys', orNone(keys)), words.fact('runs.fact.signers', orNone(signers))),
   }
 }
+/** Without one there is no line: "Signed by: nothing" would say more than anybody knows. */
+const orNone = (keys: string[]): string[] | null => (keys.length === 0 ? null : keys)
 type WhyNoSignature = 'no_signature' | 'unknown_key' | 'changed' | 'key_ended' | 'key_taken_back' | 'ended' | 'weak'
 
 /** The documents behind the answer to a read, with owner and date, and those of which nothing is in it. */

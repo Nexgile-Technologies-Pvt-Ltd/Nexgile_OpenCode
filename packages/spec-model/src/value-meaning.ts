@@ -27,8 +27,11 @@ export interface MeaningPlace {
   sentence: string;
   /** What was found in it. */
   written: string;
-  /** The program is not sure that it is the value at all: a plain number, one just beside it, about the same time in other words. */
-  hint: 'bare' | 'near' | 'like' | null;
+  /**
+   * The program is not sure that it is the value at all: a plain number, one just beside it, about the same time in other words. `between`: it is not, but
+   * one between the old and the new one, such as an example that was above the limit and is below it now.
+   */
+  hint: 'bare' | 'near' | 'like' | 'between' | null;
 }
 export interface ValueMeaningInput {
   kind: 'value' | 'name' | 'rule';
@@ -56,7 +59,14 @@ const HINTS = {
   bare: 'a number without a unit',
   near: 'just beside the old value, as a test asks for the edge of a limit',
   like: 'about the same time in other words',
+  between: 'a value between the old and the new one',
 } as const;
+/** What is asked of the examples that somebody chose beside the limit. They do not have the old value, so the question is another one. */
+const BETWEEN = [
+  `A place with the note "${HINTS.between}" does not have the old value. It may be an example, a test or a row of a table whose value was on one side of the limit that changed and is on the other side now. Answer true for it only when that very limit decides what the sentence says, so that the sentence was right before and is wrong now: with a limit of 5,000 euros an invoice of 6,000 euros needs two approvals, and with one of 10,000 it needs one.`,
+  'For such a place answer false when the sentence is as right as before, when its value is a limit or a step of its own, when what changed is no limit at all, and when it is about something else: most of them are.',
+  'In `why` say of such a place what no longer fits, in the same few words: "6,000 euros need one approval now".',
+] as const;
 
 const TASK = {
   value: (was: string, now: string) => [
@@ -66,6 +76,7 @@ const TASK = {
       'It is the same limit also when the place joins it with another condition and says what else happens then: "an order from abroad of 5,000 euros or less is also seen by customs" divides the orders at that very limit, so it moves with it.',
       'A test that asks for the edge of the limit ("4,999.99 is accepted", "5,000.01 is refused") is the same: its value moves with the limit.',
       'It is another thing when only the number is the same: 5,000 rows in a file, 5,000 euros a month for hosting, a limit that these other people or this other step have for themselves, a date, an example that says nothing of the limit, a price, a size, a number of an address or an item.',
+      'When the place asks which of the two values it should be, or names the old and the new one as two answers ("at most 5,000 or 10,000 euros?"), answer `null`: with the new value in place of the old one it would say one thing twice.',
       'It is another thing when the place says what was true before, tells how it was decided ("until March the limit was 5,000 euros"), or repeats what a document says ("the list of 2024 has 5,000 euros").',
     ],
   ],
@@ -98,7 +109,7 @@ export function buildValueMeaningPrompt(input: ValueMeaningInput): string {
     '',
     '## How to decide',
     '',
-    ...rules.map((r) => `- ${r}`),
+    ...[...rules, ...(places.some((p) => p.hint === 'between') ? BETWEEN : [])].map((r) => `- ${r}`),
     '- Read the name of the page, the heading and the whole sentence, not only the number.',
     '- When the place does not say enough, answer `null` for `same`. A wrong yes changes a text that was right, so say yes only when the place itself shows it.',
     '- A wrong no hides a place that has to change. When the place may speak of the same thing in another word ("signs" where the change says "approves"), it is no other thing: answer `null` when you are not sure.',

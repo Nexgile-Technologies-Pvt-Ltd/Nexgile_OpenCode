@@ -73,8 +73,9 @@ export function Change(props: ChangeProps) {
   const isBusy = busy !== null
   const box = isInCard ? PLAIN : CARD
   const presses = may ? [
-    may.take && (change!.verdict === 'worse'
-      ? <SecondaryButton key="take" onClick={onTake} disabled={isBusy} data-take="worse">{t(busy === 'take' ? 'studio.improve.taking' : 'studio.improve.takeAnyway', { version: formatNumber(newestVersion + 1) })}</SecondaryButton>
+    // what helps nobody can be taken over, and is not what the page asks for
+    may.take && (change!.verdict === 'worse' || change!.verdict === 'same'
+      ? <SecondaryButton key="take" onClick={onTake} disabled={isBusy} data-take={change!.verdict}>{t(busy === 'take' ? 'studio.improve.taking' : 'studio.improve.takeAnyway', { version: formatNumber(newestVersion + 1) })}</SecondaryButton>
       : <PrimaryButton key="take" onClick={onTake} disabled={isBusy} data-take="">{t(busy === 'take' ? 'studio.improve.taking' : 'studio.improve.takeOver', { version: formatNumber(newestVersion + 1) })}</PrimaryButton>),
     may.change && canPropose && <SecondaryButton key="change" onClick={onChangeFirst} disabled={isBusy} data-change-first="">{t('studio.improve.changeFirst')}</SecondaryButton>,
     may.refuse && <SecondaryButton key="no" onClick={onRefuse} disabled={isBusy} data-say-no="">{t('studio.improve.no.press')}</SecondaryButton>,
@@ -99,6 +100,7 @@ export function Change(props: ChangeProps) {
         {change?.ended && change.ended !== 'all' && <NotAll name={change.ended}>{t(ENDS[change.ended], { usd: dollars(change.usd) })}</NotAll>}
         {look?.isOutdated && <NotAll name="outdated">{t('studio.improve.refused.outdated')}</NotAll>}
         {way?.edits && !isWorking && group.cases < FEW && <NotAll name="few">{t('studio.improve.change.few', { count: group.cases, number: formatNumber(group.cases) })}</NotAll>}
+        {way?.edits && !isWorking && !decision && change?.verdict === 'same' && <NotAll name="same">{t(VERDICTS.same)}</NotAll>}
         {way?.missing && (
           <div className="flex min-w-0 flex-col gap-1" data-missing={way.missing.kind}>
             <p>{t(MISSING[way.missing.kind])}</p>

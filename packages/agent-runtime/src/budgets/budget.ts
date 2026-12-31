@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { tellSchema } from '../alerts/rule.ts'
 import { isAmount } from '../ledger/amount.ts'
 import { dayOf, momentOf, type Window, windowOf } from '../ledger/window.ts'
-import type { BudgetAsked, BudgetSubjectKind, BudgetWhat } from '../store/index.ts'
+import { type BudgetAsked, type BudgetSubjectKind, type BudgetWhat, publicIdOf } from '../store/index.ts'
 
 export const BUDGET_FOR = ['area', 'package', 'other_packages', 'agent', 'person', 'access_key'] as const
 /** `unit`: a unit of the organisation in Studio, or the organisation itself (ORG-3). No setting has it: it comes over the connection with Studio. */
@@ -110,6 +110,8 @@ export const isShared = (budget: AnyBudget): budget is UnitLimit => 'shared' in 
 export const BUDGET_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
 /** What the names of the budgets that come from Studio begin with. No budget of the settings can have such a name. */
 export const OF_STUDIO = 'studio:'
+/** That of a day for the visitors of an agent for people without an account (#2177). An administrator says it where they open the agent, and it stands in no setting. */
+export const OF_PUBLIC = 'public:'
 
 export const whatOf = (budget: AnyBudget): BudgetWhat => BUDGET_WHAT.find((what) => budget[what] !== undefined)!
 export const limitOfBudget = (budget: AnyBudget): string => String(budget[whatOf(budget)])
@@ -165,7 +167,11 @@ export function subjectOf(budget: AnyBudget, budgets: Budgets, run: RunOfBudgets
     case 'person':
     case 'access_key': {
       const who = budget.for === 'person' ? run.personId : run.accessKey
-      if (!isForEach(budget)) return oneOf(budget) === who ? who : null
+      const isVisitors = who !== null && publicIdOf(who) !== null
+      // a case that a visitor gives to a person of the company costs nothing when no agent works in it, so it can begin at any time
+      if (!isForEach(budget)) return oneOf(budget) === who && !(isVisitors && run.agents.length === 0) ? who : null
+      // many people stand behind this one, and an administrator has said what they may use together
+      if (isVisitors) return null
       return who !== null && withTheirOwn(budgets, budget).includes(who) ? null : who
     }
   }

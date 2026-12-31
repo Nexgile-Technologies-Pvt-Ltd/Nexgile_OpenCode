@@ -378,13 +378,13 @@ export class OneService {
     const from = about.version
     const to = this.choice.version
     const engine = this.engineFor(from)
-    if (!(engine instanceof Postgres)) throw new Error(`${SIDE_SERVICE_NAMES[this.o.kind]} ${from} cannot become ${to}.`)
+    const next = (this.o.engine ?? makeEngine)(this.o.kind, this.optionsFor(to))
+    if (!next.takeFrom) throw new Error(`${SIDE_SERVICE_NAMES[this.o.kind]} ${from} cannot become ${to}.`)
     this.doing('starting')
     const at = performance.now()
     if (about.workspaceId !== this.o.workspaceId) await engine.setPasswords()
     await engine.stop()
     rmSync(this.folderOf(to), { recursive: true, force: true })
-    const next = new Postgres(this.optionsFor(to))
     try {
       this.say(`Nexgile: the data goes from version ${from} to ${to}.`)
       await next.takeFrom(engine, this.work.signal)

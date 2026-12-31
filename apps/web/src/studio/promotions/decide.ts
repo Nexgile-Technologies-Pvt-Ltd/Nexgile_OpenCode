@@ -153,6 +153,12 @@ export function valueWords(value: Json | undefined, say: Speaker, name = ''): st
   return Object.entries(value).map(([key, one]) => (isFields(one) && !('expr' in one) && Object.keys(one).length > 0 ? `${fieldName(key)}: ${valueWords(one, say, key).replaceAll('\n', '; ')}` : `${fieldName(key)}: ${valueWords(one, say, key)}`)).join('\n')
 }
 
+/** What a setting of the package says, for a list of them. */
+export const settingWords = (value: Json, { file, path }: Pick<StudioPromotionConflict, 'file' | 'path'>, { t, model, titles }: Around): string => {
+  const thing = thingOf(model, file)
+  return written(valueWords(value, { t, titles: thing?.part === 'actions' ? 'action' : titles(thing?.part === 'workflows' ? thing.id : undefined) }, path.at(-1)))
+}
+
 const isSame = (one: unknown, other: unknown): boolean => {
   if (one === other) return true
   if (Array.isArray(one) && Array.isArray(other)) return one.length === other.length && one.every((item, at) => isSame(item, other[at]))

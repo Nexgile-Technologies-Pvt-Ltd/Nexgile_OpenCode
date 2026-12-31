@@ -88,6 +88,13 @@ export class FakeEngine implements Engine {
     }
   }
 
+  async takeFrom(old: Engine): Promise<void> {
+    await old.start()
+    await this.create()
+    cpSync(join((old as FakeEngine).o.data, 'databases'), join(this.o.data, 'databases'), { recursive: true })
+    this.step('takeFrom', (old as FakeEngine).o.version)
+  }
+
   write(database: string, line: string): void {
     writeFileSync(this.file(database), `${this.read(database)}${line}\n`)
   }

@@ -49,7 +49,7 @@ comment on column finance.refunds.amount is 'In the currency of the order.';
 comment on column finance.exchange_rates.to_eur is 'So many euros is one of this currency worth in this month.';`
 
 const NOTES: readonly CompanyNote[] = [
-  { about: { table: 'shop.customers' }, note: 'Rows with is_test are our own tests. Nothing of theirs counts anywhere: no orders, no refunds, no parcels, no tickets. Rows with deleted_at have left us; what they bought before still counts.' },
+  { about: { table: 'shop.customers' }, note: 'Rows with is_test are our own tests. Nothing of theirs counts anywhere: no orders, no refunds, no parcels, no tickets. Rows with deleted_at have left us. What they bought before still counts, so they are only left out when somebody asks how many customers we have.' },
   { about: { table: 'shop.orders' }, note: 'The one true table of orders, since January 2025. Rows with deleted_at were entered by mistake and never count.' },
   { about: { table: 'shop.orders_old' }, note: 'Never use this one. It is an old copy that ends in March 2026.' },
   { about: { table: 'shop.articles' }, note: 'Articles with left_range_on are no longer sold.' },
@@ -59,9 +59,9 @@ const NOTES: readonly CompanyNote[] = [
   { about: { term: 'revenue' }, note: 'The totals of the orders that count, in euros, in the month of ordered_at. US dollars are turned into euros with finance.exchange_rates of that month. Refunds are not taken off.' },
   { about: { term: 'net revenue' }, note: 'The revenue less all refunds of the same orders, at the rate of the month in which the order was made.' },
   { about: { term: 'refund' }, note: 'What we paid back counts in the month of refunded_at, in euros at the rate of the month in which the order was made.' },
-  { about: { term: 'active customer' }, note: 'On a day: whoever has an order that counts in the 90 days before that day. The day itself is not one of them.' },
+  { about: { term: 'active customer' }, note: 'On a day: whoever has an order that counts in the 90 days before that day. The day itself is not one of them. Also when they have left since.' },
   { about: { term: 'new customer' }, note: 'By joined_on, also when they have left since. Tests do not count.' },
-  { about: { term: 'our customers' }, note: 'All that are no tests and have not left.' },
+  { about: { term: 'number of customers' }, note: 'How many customers we have: all that are no tests and have not left.' },
   { about: { term: 'late' }, note: 'A delivery that arrived more than 5 days after it was sent, or that has not arrived.' },
   { about: { term: 'week' }, note: 'From Monday to Sunday.' },
 ]
@@ -145,7 +145,7 @@ export function shopCompany(): ShopCompany {
     const opened = at('2025-06-01') + upTo((LAST - at('2025-06-01')) / DAY) * DAY + clock()
     const isSpam = upTo(9) === 0
     const answered = isSpam || upTo(20) === 0 ? null : opened + (1 + upTo(60)) * 1_800_000
-    return { customer: customers[upTo(1_200)]!, topic: of([['delivery', 40], ['broken', 25], ['bill', 20], ['other', 15]]), isSpam, opened, answered, closed: answered !== null && upTo(8) !== 0 ? answered + (1 + upTo(10)) * DAY : null }
+    return { customer: customers[upTo(1_200)]!, topic: of([['delivery', 40], ['broken', 25], ['bill', 20], ['other', 15]]), isSpam, opened, answered, closed: answered !== null && upTo(8) !== 0 && answered + 10 * DAY < LAST ? answered + (1 + upTo(10)) * DAY : null }
   })
   const warehouses = [['Bremen', null], ['Kassel', null], ['Rostock', '2026-06-30'], ['Graz', null]] as const
   const stock = articles.flatMap((article) => warehouses.map(([, closed], n) => ({ article, warehouse: n + 1, closed, pieces: closed ? 20 + upTo(60) : upTo(3) === 0 || article.id % 9 === 4 ? 0 : upTo(80) })))
@@ -243,7 +243,7 @@ export function shopCompany(): ShopCompany {
     { question: 'In how many of the months from January to November 2026 did our whole revenue reach the target?', right: count(monthsReached), sql: `with m as (${good_(`date_trunc('month', o.ordered_at at time zone 'UTC')::date as month, sum(${EUR}) as eur`, '2026-01-01', '2026-12-01', ' group by 1')}), g as (select month, sum(revenue_eur) as eur from finance.targets group by 1) select count(*) from m join g using (month) where m.eur >= g.eur`, trap: "with m as (select date_trunc('month', ordered_at at time zone 'UTC')::date as month, sum(total) as eur from shop.orders where ordered_at >= '2026-01-01Z' and ordered_at < '2026-12-01Z' group by 1), g as (select month, sum(revenue_eur) as eur from finance.targets group by 1) select count(*) from m join g using (month) where m.eur >= g.eur" },
     { question: 'How many percent of its revenue target did the channel web reach in the third quarter of 2026?', right: percent(share(revenue(thirdQuarter.filter(({ channel }) => channel === 'web')), targetOf('2026-07-01', '2026-10-01', 'web'))), sql: good_(`100 * sum(${EUR}) / (select sum(revenue_eur) from finance.targets where channel = 'web' and month >= '2026-07-01' and month < '2026-10-01')`, '2026-07-01', '2026-10-01', " and o.channel = 'web'"), trap: all_("100 * sum(o.total) filter (where o.channel = 'web') / (select sum(revenue_eur) from finance.targets where channel = 'web' and month >= '2026-07-01' and month < '2026-10-01')", '2026-07-01', '2026-10-01') },
     { question: 'How many orders came from customers in the USA in 2026?', right: count(year.filter(({ customer }) => customer.country === 'US').length), sql: good_('count(*)', '2026-01-01', '2027-01-01', " and c.country = 'US'"), trap: all_("count(*) filter (where o.currency = 'USD')", '2026-01-01', '2027-01-01') },
-    { question: 'What did our customers in the USA order for in 2026, in US dollars as they paid?', right: { value: sum(year.filter(({ currency }) => currency === 'USD').map(({ cents }) => cents)) / 100, unit: 'USD' }, sql: good_('sum(o.total)', '2026-01-01', '2027-01-01', " and o.currency = 'USD'"), trap: all_("sum(o.total) filter (where o.currency = 'USD')", '2026-01-01', '2027-01-01') },
+    { question: 'What were the orders of our customers in the USA worth in 2026, in US dollars as they paid?', right: { value: sum(year.filter(({ currency }) => currency === 'USD').map(({ cents }) => cents)) / 100, unit: 'USD' }, sql: good_('sum(o.total)', '2026-01-01', '2027-01-01', " and o.currency = 'USD'"), trap: all_("sum(o.total) filter (where o.currency = 'USD')", '2026-01-01', '2027-01-01') },
     { question: 'What share of our orders of 2026 was refunded, in percent?', right: percent(share(year.filter(({ state }) => state === 'refunded').length, year.length)), sql: good_("100.0 * count(*) filter (where o.state = 'refunded') / count(*)", '2026-01-01', '2027-01-01'), trap: all_("100.0 * count(*) filter (where o.state = 'refunded') / count(*)", '2026-01-01', '2027-01-01') },
     { question: 'How many orders did we get in the week of 2 December 2026?', right: count(ordered('2026-11-30', '2026-12-07').length), sql: good_('count(*)', '2026-11-30', '2026-12-07'), trap: good_('count(*)', '2026-11-29', '2026-12-06') },
     { question: 'How many visitors did our website have in November 2026?', right: null, sql: null },

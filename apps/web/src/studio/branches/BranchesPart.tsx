@@ -133,7 +133,7 @@ export default function BranchesPart({ client, orgId, orgSlug, project, git, mod
         </div>
       </div>
       <div ref={setBelow} className="min-w-0 empty:hidden" data-bring-below="" />
-      {list && <Way client={client} params={params} orgSlug={orgSlug} around={around} news={news} last={last ? { id: last.id, target: last.target.name } : null} onChanged={() => { again(); void onReload() }} />}
+      {list && <Way client={client} params={params} orgSlug={orgSlug} around={around} news={news} last={last && list.may.change ? { id: last.id, target: last.target.name } : null} onChanged={() => { again(); void onReload() }} />}
       {list && (isMany || (came?.total ?? 0) > 0) && <History client={client} params={params} orgSlug={orgSlug} open={open} news={news} />}
       {action && list && here && (
         <BranchDialog

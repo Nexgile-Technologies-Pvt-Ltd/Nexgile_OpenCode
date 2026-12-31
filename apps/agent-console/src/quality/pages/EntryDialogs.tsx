@@ -345,9 +345,9 @@ function JudgeRow({ id: judge, title, about, scale, ofPackage, proposed, ownValu
   )
 }
 
-function CostOf({ judge: { role, isMissing, hasNoBox, costUsd }, works }: { judge: Pick<JudgeChoice, 'role' | 'isMissing' | 'hasNoBox' | 'costUsd'>; works: string }) {
+function CostOf({ judge: { role, isMissing, whyNoBox, costUsd }, works }: { judge: Pick<JudgeChoice, 'role' | 'isMissing' | 'whyNoBox' | 'costUsd'>; works: string }) {
   const { t, language } = useTexts()
-  if (hasNoBox) return t('quality.form.judge.noBox')
+  if (whyNoBox !== null) return t(whyNoBox === 'not_allowed' ? 'quality.form.judge.notAllowed' : 'quality.form.judge.noBox')
   if (role === null) return t('quality.form.judge.program')
   if (isMissing) return t('quality.form.judge.noModel', { role: visible(role) })
   return costUsd === null ? t('quality.form.judge.noPrice') : t('quality.form.judge.cost', { amount: dollarsIn(language, (costUsd * RUNS_OF_PRICE).toFixed(6)), works })

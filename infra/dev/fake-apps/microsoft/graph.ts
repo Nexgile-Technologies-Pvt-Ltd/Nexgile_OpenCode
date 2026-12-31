@@ -74,6 +74,11 @@ export interface Route {
   on: string
   person: readonly string[] | null
   app: readonly string[] | null
+  /**
+   * Resource-specific consent: the app is let in without a right for the whole company, when an owner of this one team agreed to one of these.
+   * https://learn.microsoft.com/en-us/microsoftteams/platform/graph-api/rsc/resource-specific-consent
+   */
+  agreed?: { needs: readonly string[]; there(at: Record<string, string>): readonly string[] }
   /** What is needed on top when the mailbox is not the one of the person who is signed in. */
   shared?: readonly string[]
   /** Two areas share one address, and the body says for which of them it is. */
@@ -102,6 +107,7 @@ export interface GraphBase {
   address(path: string): string
 }
 
+const missingRole = (needs: readonly string[], has: readonly string[], agreed: readonly string[]) => new GraphError(403, 'Forbidden', `Missing role permissions on the request. API requires one of '${needs.join(', ')}'. Roles on the request '${has.join(', ')}'. Resource specific consent grants on the request '${agreed.join(', ')}'.`)
 const DENIED: Record<Area['speaks'], (needs: readonly string[], has: readonly string[]) => GraphError> = {
   outlook: () => new GraphError(403, 'ErrorAccessDenied', 'Access is denied. Check credentials and try again.'),
   files: () => new GraphError(403, 'accessDenied', 'Access denied'),
@@ -196,8 +202,12 @@ export function createGraph(around: Around, entra: Entra, files: FileHost, creat
           if (route.when && !route.when(new TextDecoder().decode(call.body))) continue
           const needs = person ? route.person : route.app
           if (needs === null) throw person ? DENIED[area.speaks]([], scopes) : new GraphError(403, 'Forbidden', 'This API is not supported with application permissions.')
+          // only the app of the bot is in a team: the other one of these services has no file for Teams
+          const agreed = person === null && route.agreed && token.grant.clientId === DEV_ENTRA.bot.clientId ? route.agreed.there(at) : null
+          const isAgreed = agreed !== null && route.agreed!.needs.some(p => agreed.includes(p))
+          if (agreed !== null && !isAgreed && !needs.some(p => scopes.includes(p))) throw missingRole([...route.agreed!.needs, ...needs], scopes, agreed)
           const foreign = person !== null && own !== undefined && own.person?.key !== person.key
-          if (!needs.some(p => scopes.includes(p)) && !(foreign && route.shared?.some(p => scopes.includes(p)))) throw DENIED[area.speaks](needs, scopes)
+          if (!isAgreed && !needs.some(p => scopes.includes(p)) && !(foreign && route.shared?.some(p => scopes.includes(p)))) throw DENIED[area.speaks](needs, scopes)
           if (foreign && route.shared && !(route.shared.some(p => scopes.includes(p)) && own.open.includes(person.key))) throw DENIED[area.speaks](route.shared, scopes)
           const type = mediaType(call.headers)
           const parsed = BODIES.includes(method) && call.body.byteLength > 0 && (type === '' || type.endsWith('json')) ? jsonOf(call.body) : undefined
