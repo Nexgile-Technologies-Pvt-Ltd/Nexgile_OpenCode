@@ -10,16 +10,19 @@
  *   just made when it is at most 15 s old.
  * - `prMerge`: merges at the head that was read, so a push after the read is never merged unread.
  * - `prJobs` and `prJobLog` (PRQ-8): the jobs of the checks of the newest commit, and why one of them failed.
+ * - `prTemplate` (PRQ-11): the team's template, a file of the repository. The default description that a Bitbucket repository has in its settings is
+ *   told by no address that Atlassian describes, so a team that wants it here has it as `.bitbucket/pull_request_template.md`.
  * - `requestsBy`: the host: the thread has no command line for it.
  *
  * Each error is an `Error` whose message the card shows ("Could not open a pull request from <branch>: …").
  */
-import type { CommandRunner, PrAddress, ThreadGitHost } from '@nexgile/server-core/github-host-hooks'
+import { repositoryTemplate, type CommandRunner, type PrAddress, type TemplateFor, type ThreadGitHost } from '@nexgile/server-core/github-host-hooks'
 import type { ChecksRollup, MergeState, PrState, ReviewDecision } from '@nexgile/shared/protocol'
 import type { LogReader } from '@nexgile/shared/threads/check-logs'
 import type { FailedTest, HostJob, JobLog, LogLines, RequestJobs } from '@nexgile/shared/threads/failed-jobs'
 import { checkFailed, summarizePr, type BaseFailures, type PrInlineComment, type PrView } from '@nexgile/shared/threads/pr-watch'
 import { HOST_WORDS, type RequestHost, type RequestsBy } from '@nexgile/shared/threads/pull-requests'
+import type { PrTemplate } from '@nexgile/shared/threads/pr-template'
 import { readJobLog } from '@nexgile/shared/threads/read-job-log'
 import type { ThreadMergeMethod, ThreadPr } from '@nexgile/shared/threads/types'
 import { HostRequestError, type HostStreamed } from './host-rest.ts'
@@ -245,6 +248,10 @@ export class ThreadPullRequests<R extends { fullName: string }, F> implements Th
   async prJobLog(_cwd: string, pr: PrAddress, job: HostJob, lines?: LogLines): Promise<JobLog> {
     const r = this.repositoryOfPr(pr)
     return readJobLog({ host: HOST_WORDS[this.host.name].name, log: open => this.host.log(r, job, open), failedTests: () => this.host.failedTests(r, job), lacks: error => this.host.lacks(error) }, job, lines)
+  }
+
+  prTemplate(cwd: string, change: TemplateFor): Promise<PrTemplate | undefined> {
+    return repositoryTemplate(this.o.run, cwd, this.host.name, change)
   }
 
   /** What fails on the base branch is not read (no call): none known. */

@@ -142,6 +142,7 @@
     "./threads/pane": "./src/threads/pane.ts",
     "./threads/project-commands": "./src/threads/project-commands.ts",
     "./threads/pull-requests": "./src/threads/pull-requests.ts",
+    "./threads/pr-template": "./src/threads/pr-template.ts",
     "./threads/pr-watch": "./src/threads/pr-watch.ts",
     "./threads/host-checks": "./src/threads/host-checks.ts",
     "./threads/check-logs": "./src/threads/check-logs.ts",

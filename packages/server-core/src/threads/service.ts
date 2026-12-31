@@ -479,6 +479,7 @@ export class ThreadsService {
           notifyThread: (workspaceId, projectId, threadId, text) => this.runner.notifyFromGitHub(workspaceId, projectId, threadId, text),
           resolveThread: (workspaceId, projectId, threadId) => this.runner.resolveThread(workspaceId, projectId, threadId, 'coordinator'),
           endMergeGrant: (thread) => this.runner.endMergeGrant(thread.sessionId),
+          followTemplate: (workspaceId, projectId, threadId, target, base) => this.runner.followTemplate(workspaceId, projectId, threadId, target, base),
           changed: (workspaceId, projectId) => this.changed(workspaceId, projectId),
           log: this.host.log,
         },

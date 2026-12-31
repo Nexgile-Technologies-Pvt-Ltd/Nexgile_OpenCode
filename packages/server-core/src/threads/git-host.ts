@@ -8,14 +8,18 @@
  * (`gitlab`, RPO-3.3: `azure_devops`, RPO-4: `bitbucket`): the thread then only pushes its branch, and the runner opens the request when the thread's turn ends (as the project's landing says) and
  * merges it on **Merge it**. RPO-17: `none` for a read-only copy of uploaded code, where the thread pushes nothing.
  */
+import type { PrTemplate } from '@nexgile/shared/threads/pr-template'
 import type { RequestsBy } from '@nexgile/shared/threads/pull-requests'
 import { ThreadGitHub } from './github'
+import type { TemplateFor } from './pr-template'
 
 export type ThreadGitHost = Pick<
   ThreadGitHub,
   'prForBranch' | 'prCreate' | 'branchOnRemote' | 'prBody' | 'prEditBody' | 'prView' | 'prInlineComments' | 'viewerLogin' | 'mergeMethod' | 'prMerge'
 > &
   Partial<Pick<ThreadGitHub, 'baseFailingChecks' | 'prJobs' | 'prJobLog'>> & {
+    /** PRQ-11: the team's template for pull requests, for the repository at `cwd`; undefined without one. Throws `TemplateProblem` for one that cannot be used. */
+    prTemplate?(cwd: string, change: TemplateFor): Promise<PrTemplate | undefined>
     /** Who opens and merges the requests of the repository at `cwd`: the thread with `gh` (`agent`, the default) or this host. */
     requestsBy?(cwd: string): Promise<RequestsBy>
   }
@@ -61,6 +65,7 @@ export function routedThreadGitHost(fallback: ThreadGitHost): ThreadGitHost {
       if (!host.prJobLog) throw new Error('This Git host cannot give the log of a job.')
       return host.prJobLog(cwd, pr, job, lines)
     },
+    prTemplate: async (cwd, change) => pick().prTemplate?.(cwd, change),
     requestsBy: cwd => requestsByOf(pick(), cwd),
   }
 }

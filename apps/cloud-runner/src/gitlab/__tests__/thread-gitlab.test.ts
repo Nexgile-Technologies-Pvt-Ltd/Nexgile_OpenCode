@@ -3,13 +3,13 @@
  * GitLab under a sub-path with a real bare repository: read, open, describe, view with its discussion, inline
  * comments from the read just made, who the token is, how the project merges, and merging at the head that was read.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { CommandRunner } from '@nexgile/server-core/github-host-hooks'
+import { runCommand, type CommandRunner } from '@nexgile/server-core/github-host-hooks'
 import { startFakeGitLab, type FakeGitLab } from '../../../../platform-api/test/fakes/fake-gitlab.ts'
 import { setLogWriters } from '../../log.ts'
 import { GitLabClient, type GitLabProjectRef } from '../client.ts'
@@ -142,6 +142,61 @@ describe('ThreadGitLab: finding and opening', () => {
     await expect(h.prBody(cwd, { number: 1, url: 'https://github.com/acme/api/pull/1', repo: 'acme/api' })).rejects.toThrow('is not a merge request the runner can read')
     await expect(h.prBody(cwd, { ...prOf(1), number: 0 })).rejects.toThrow('is not a merge request the runner can read')
     expect(gl.requests).toEqual([])
+  })
+})
+
+// PRQ-11 (#2325), in the order of https://docs.gitlab.com/user/project/description_templates/: the settings of the project, the
+// `Default` of the repository, the templates of the groups
+describe("ThreadGitLab: the team's template", () => {
+  const change = { title: 'Fix the price', head: 'feature/x' }
+  const checkout = () => {
+    const folder = mkdtempSync(join(work, 'templates-'))
+    spawnSync('git', ['clone', '-q', gl.repositoryPath(1), folder])
+    const run: CommandRunner = (command, args, options) => args.join(' ') === 'remote get-url origin'
+      ? Promise.resolve({ code: 0, stdout: `${gl.baseUrl}/${PROJECT}.git\n`, stderr: '' }) : runCommand(command, args, options)
+    const client = new GitLabClient(async () => apiToken, { sleep: async () => {} })
+    return { folder, h: new ThreadGitLab({ client, projectOf: url => gitLabProjectOf(url, entries), run, branchOnRemote: async () => true }) }
+  }
+  const project = () => gl.projects.get(1)!
+  const main = () => gl.seedRepository(1, { 'README.md': '# api\n' })
+  afterEach(() => {
+    delete project().mergeRequestsTemplate
+    delete project().groupTemplates
+    gl.clearFailures()
+  })
+  beforeEach(main)
+
+  test('none', async () => {
+    const { folder, h } = checkout()
+    expect(await h.prTemplate(folder, change)).toBeUndefined()
+  })
+
+  test('the settings before the repository, the repository before the groups', async () => {
+    project().groupTemplates = { Default: '## Of the group\n', Other: 'x' }
+    let { folder, h } = checkout()
+    expect(await h.prTemplate(folder, change)).toEqual({ text: '## Of the group\n', from: 'Default of the group' })
+    gl.commitFiles(1, 'main', { '.gitlab/merge_request_templates/Default.md': '## Ours\n' }, 'A template');
+    ({ folder, h } = checkout())
+    expect(await h.prTemplate(folder, change)).toEqual({ text: '## Ours\n', from: '.gitlab/merge_request_templates/Default.md' })
+    project().mergeRequestsTemplate = '## Of the settings\n';
+    ({ folder, h } = checkout())
+    expect(await h.prTemplate(folder, change)).toEqual({ text: '## Of the settings\n', from: 'the settings of the project' })
+    project().mergeRequestsTemplate = '  \n';
+    ({ folder, h } = checkout())
+    expect((await h.prTemplate(folder, change))?.text).toBe('## Ours\n')
+  })
+
+  test('of several of the groups the one for the change, whatever its name is', async () => {
+    project().groupTemplates = { 'Bug fix': '## Bug\n', Feature: '## Feature\n', 'Ä/ö': 'x' }
+    const { folder, h } = checkout()
+    expect(await h.prTemplate(folder, change)).toEqual({ text: '## Bug\n', from: 'Bug fix of the group', isChosen: true })
+  })
+
+  test('what GitLab does not answer is taken as not there: the request is opened all the same', async () => {
+    project().groupTemplates = { Default: '## Of the group\n' }
+    gl.failNext(50, 403, { path: /templates|projects\/[^/]+$/ })
+    const { folder, h } = checkout()
+    expect(await h.prTemplate(folder, change)).toBeUndefined()
   })
 })
 

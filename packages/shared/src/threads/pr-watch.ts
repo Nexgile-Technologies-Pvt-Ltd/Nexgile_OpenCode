@@ -538,6 +538,8 @@ export interface PrWatchEntry {
   repairs?: string[]
   /** It was read merged or closed, and that was said: it is not read again. */
   ended?: true
+  /** PRQ-11: its description was not held against the team's template yet, after so many tries that failed. */
+  templateTries?: number
 }
 
 /** Whether a PR is due: `minutes` after its last read, or every 10 once it has been quiet for an hour. */

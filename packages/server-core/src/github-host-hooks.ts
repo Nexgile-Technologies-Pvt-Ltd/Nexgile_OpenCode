@@ -16,5 +16,6 @@ export { setGitHubApiBase, graphqlEndpoint, type GitHubApiBase } from './service
 export { setGitHubViewerLogin } from './threads/github'
 export { setThreadGitHost, type ThreadGitHost } from './threads/git-host'
 export { ThreadGitHub, GitHubCliError, runCommand, type CommandRunner, type PrAddress, type PrToCreate, type PullRequestBy } from './threads/github'
+export { TemplateProblem, repositoryTemplate, type TemplateFor } from './threads/pr-template'
 export { setExtraRemoteHosts, type ExtraRemoteHost, type RepoCoordinates } from './services/pr-watch/remote-url'
 export { setMergeRequestWatchClient, type MergeRequestWatchClient, type WatchedPr } from './services/pr-watch/registry'

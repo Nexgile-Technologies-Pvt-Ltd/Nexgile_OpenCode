@@ -119,14 +119,15 @@ import {
   prBaseBranch,
   landingForReviewer,
   landingOfThread,
+  requestHostOf,
   THREAD_PR_INSTRUCTIONS,
-  threadPrBody,
+  THREAD_PR_SIGNATURE,
   threadPrButtons,
   threadPrInstruction,
   type ThreadPrButton,
 } from '@nexgile/shared/threads/pull-requests'
 import { insightsReason, isPersonsWords } from '@nexgile/shared/threads/pane'
-import { THREAD_MERGE_GRANT_MS, openPr, threadPrTargets } from '@nexgile/shared/threads/pr-watch'
+import { THREAD_MERGE_GRANT_MS, openPr, threadPrTargets, type ThreadPrTarget } from '@nexgile/shared/threads/pr-watch'
 import {
   approvedBudget,
   budgetReached,
@@ -181,6 +182,7 @@ import { setSubtaskModels, type SubtaskModels } from '../sessions/subtask-models
 import { git, gitText, ThreadWorktrees, type UpdateFromBaseResult } from './worktrees'
 import type { ShownJobLog } from '@nexgile/shared/threads/failed-jobs'
 import { cardJobLog, failedChecksAnswer, failedLogs, type CardJob, type OwnRequest } from './failed-checks'
+import { descriptionFor, putUnderTemplate } from './pr-template'
 import { defaultThreadGitHost, requestsByOf, type ThreadGitHost } from './git-host'
 import { ThreadReviewGit } from './review'
 import { ThreadApps } from './apps'
@@ -634,7 +636,7 @@ export class ThreadRunner {
   private readonly withSteps = new Map<string, { workspaceId: string; projectId: string }>()
   private readonly github: ThreadGitHost
   /** THR-15: a thread's PR lookups, one after another (`<projectId>/<threadId>`). */
-  private readonly prRefresh = new Map<string, Promise<ThreadRecord | undefined>>()
+  private readonly prRefresh = new Map<string, Promise<unknown>>()
   /** THR-13: the sets of linked PRs whose bodies already link each other (this run of the app). */
   private readonly linkedPrs = new Set<string>()
   /** THR-24: threads waiting to try a failed request again (`<projectId>/<threadId>`). */
@@ -3109,9 +3111,14 @@ export class ThreadRunner {
     } catch {
       return Promise.resolve(undefined)
     }
+    return this.afterLookups(project, threadId, () => this.lookUpPr(workspaceId, project, threadId))
+  }
+
+  /** One after another for one thread. */
+  private afterLookups<T>(project: LoadedProject, threadId: string, work: () => Promise<T>): Promise<T> {
     const key = `${project.config.id}/${threadId}`
     const previous = this.prRefresh.get(key) ?? Promise.resolve(undefined)
-    const next = previous.catch(() => undefined).then(() => this.lookUpPr(workspaceId, project, threadId))
+    const next = previous.catch(() => undefined).then(work)
     this.prRefresh.set(key, next)
     void next.catch(() => undefined).finally(() => { if (this.prRefresh.get(key) === next) this.prRefresh.delete(key) })
     return next
@@ -3207,7 +3214,7 @@ export class ThreadRunner {
           head: thread.branch,
           ...(thread.base ? { base: prBaseBranch(thread.base) } : {}),
           title: thread.workItem && !thread.title.startsWith(`${thread.workItem.key}: `) ? `${thread.workItem.key}: ${thread.title}` : thread.title,
-          body: threadPrBody(thread),
+          body: await this.prDescription(project, thread, cwd, { head: thread.branch, base: thread.base }),
           ...(thread.sessionId ? { by: { sessionId: thread.sessionId } } : {}),
         })
         this.host.log?.info(`[threads] ${config.slug}: opened ${requestName(created.url, created.number)} for thread ${threadId}`)
@@ -3243,6 +3250,33 @@ export class ThreadRunner {
     let timer: ReturnType<typeof setTimeout> | undefined
     await Promise.race([looked, new Promise(resolve => { timer = setTimeout(resolve, REQUEST_OPENED_WITHIN_MS) })]).catch(() => undefined)
     clearTimeout(timer)
+  }
+
+  /** PRQ-11: what a pull request that the app opens says: the team's template filled in, else the thread's own words. */
+  private prDescription(project: LoadedProject, thread: ThreadRecord, cwd: string, { head, base }: { head: string; base?: string }): Promise<string> {
+    return descriptionFor(this.github, cwd, thread, { head, title: thread.title, ...(base ? { base: prBaseBranch(base) } : {}) }, text => this.host.log?.warn(`[threads] ${project.config.slug}: ${text}`))
+  }
+
+  /**
+   * PRQ-11: puts the description of a pull request that the thread opened itself under the team's template, for the PR watcher. It takes its turn
+   * among the thread's lookups, whose links between several requests are in the same text.
+   */
+  followTemplate(workspaceId: string, projectIdOrSlug: string, threadId: string, target: ThreadPrTarget, base: string | undefined): Promise<void> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    // the requests of the other hosts are opened by the app
+    if (requestHostOf(target.pr.url)) return Promise.resolve()
+    return this.afterLookups(project, threadId, async () => {
+      const thread = this.threadOf(project, threadId)
+      const cwd = target.folder ? (target.worktree && existsSync(target.worktree) ? target.worktree : target.folder) : this.prPlace(project, thread)
+      const head = target.folder ? thread.repos?.find(r => r.folder === target.folder)?.branch : thread.branch
+      if (!cwd || !head) return
+      const changed = await putUnderTemplate(this.github, {
+        cwd, pr: target.pr, facts: thread,
+        change: { head, title: target.pr.title ?? thread.title, ...(base ? { base } : {}) },
+        isOurs: body => body.includes(THREAD_PR_SIGNATURE),
+      }, text => this.host.log?.warn(`[threads] ${project.config.slug}: ${text}`))
+      if (changed) this.host.log?.info(`[threads] ${project.config.slug}: the description of #${target.pr.number} follows the team's template now`)
+    })
   }
 
   /** Puts `found` on the thread's record; a PR new to the thread gets its card (`by`: the person's Create PR opened it). */
@@ -3317,7 +3351,7 @@ export class ThreadRunner {
         head: thread.branch!,
         ...(thread.base ? { base: prBaseBranch(thread.base) } : {}),
         title: thread.title,
-        body: threadPrBody(thread),
+        body: await this.prDescription(project, thread, cwd, { head: thread.branch!, base: thread.base }),
         ...(personId ? { by: { personId } } : {}),
       })
       this.adoptPr(workspaceId, project, threadId, created, 'person')
@@ -3375,7 +3409,7 @@ export class ThreadRunner {
       if (repo.pr) continue
       const cwd = !repo.removedAt && existsSync(repo.worktree) ? repo.worktree : repo.folder
       if (!(await this.github.branchOnRemote(cwd, repo.branch).catch(() => false))) continue
-      const created = await this.github.prCreate(cwd, { head: repo.branch, base: prBaseBranch(repo.base), title: thread.title, body: threadPrBody(thread), ...(personId ? { by: { personId } } : {}) })
+      const created = await this.github.prCreate(cwd, { head: repo.branch, base: prBaseBranch(repo.base), title: thread.title, body: await this.prDescription(project, thread, cwd, { head: repo.branch, base: repo.base }), ...(personId ? { by: { personId } } : {}) })
       this.patch(project, threadId, th => {
         th.repos = th.repos?.map(r => r.worktree === repo.worktree ? { ...r, pr: created, pushed: true } : r)
       })

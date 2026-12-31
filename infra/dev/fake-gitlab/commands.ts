@@ -202,6 +202,14 @@ export function gitLabControls(gitlab: () => FakeGitLab, dir: string): GitLabCon
         return { commit: gitlab().commitFiles(p.id, i.branch ?? p.defaultBranch ?? 'main', need(i.files, 'files'), i.message ?? 'A change', i.from) }
       },
     },
+    template: {
+      takes: '{ project, settings?: <text> | null, group?: { <name>: <text> } }: the description that the settings of a project give to a merge request, and the templates of its groups (those of the repository are files: commit)',
+      run(i) {
+        const p = projectOf(i.project)
+        if (i.settings !== undefined) p.mergeRequestsTemplate = i.settings ?? undefined
+        if (i.group !== undefined) p.groupTemplates = i.group ?? undefined
+      },
+    },
     merge_request: {
       takes: '{ project, source?, target?, title?, description?, draft?, author?, labels? } opens one; { project, iid, title?, description?, draft?, labels?, close?, reopen? } changes one; the answer lists them all',
       run(i) {
