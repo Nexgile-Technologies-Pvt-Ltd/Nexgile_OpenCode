@@ -148,10 +148,12 @@ describe('places for requests that read whole packages', () => {
       'studio.contentRules.timeReport': STUDIO_RULES_PERIOD_LIMITS.reportSeconds, 'studio.contentRules.timeFile': STUDIO_RULES_PERIOD_LIMITS.reportSeconds,
     }
     // these take their place themselves, for a transaction of their own after the one of the request
-    const inTheirOwn = ['studio.testReports.file']
-    expect(studio.filter(([, route]) => route.answerSeconds !== undefined).map(([id]) => id).sort()).toEqual([...READS_PACKAGES, ...inTheirOwn, ...Object.keys(waitsOutside)].sort())
+    const inTheirOwn = ['studio.testReports.file', 'studio.tests.saved']
+    // these read no package, but wait for the project while an answer to the same set saves a version of it (EVA-6)
+    const waitForTheProject = ['studio.tests.ask', 'studio.tests.decline', 'studio.tests.takeBack']
+    expect(studio.filter(([, route]) => route.answerSeconds !== undefined).map(([id]) => id).sort()).toEqual([...READS_PACKAGES, ...inTheirOwn, ...waitForTheProject, ...Object.keys(waitsOutside)].sort())
     for (const [id, seconds] of Object.entries(waitsOutside)) expect([id, (ROUTES as Record<string, AnyRouteDef>)[id]?.answerSeconds]).toEqual([id, seconds])
-    for (const id of [...READS_PACKAGES, ...inTheirOwn]) expect([id, (ROUTES as Record<string, AnyRouteDef>)[id]?.answerSeconds]).toEqual([id, STUDIO_PACKAGE_WORK.answerSeconds])
+    for (const id of [...READS_PACKAGES, ...inTheirOwn, ...waitForTheProject]) expect([id, (ROUTES as Record<string, AnyRouteDef>)[id]?.answerSeconds]).toEqual([id, STUDIO_PACKAGE_WORK.answerSeconds])
     // the rules of a package are read in a place too, before a text is checked with them
     for (const id of ['studio.contentRules.try', 'studio.contentRules.tryInRuntime'] as const) expect(waitsOutside[id]).toBeGreaterThanOrEqual(STUDIO_PACKAGE_WORK.answerSeconds)
     // what is left is for the save after the work; many proxies close a connection that says nothing for 60 seconds, that of Fly.io too
