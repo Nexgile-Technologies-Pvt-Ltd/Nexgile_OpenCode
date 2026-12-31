@@ -6,12 +6,14 @@
  * - A checking service of one's own (a server of this test) gets a signed text and decides; its secret is shown once.
  * - What somebody else changed meanwhile is told, and no answer, a slow one or a sign-in that ends keeps what was typed.
  * - By keyboard alone at 360 px, in light and dark, and with 1,000 entries in the record.
+ * - The chat without a workspace: what a rule hides is with no model and not in the browser, the person is asked and answers, and hears why something is refused.
  */
 import { createHmac } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { Page } from '@playwright/test'
 import type { MessageRuleWhat } from '@nexgile/platform-client'
+import { lastUserText } from '../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { pressUntilFocused } from './support/keys.ts'
@@ -458,4 +460,118 @@ test.describe('on a phone', () => {
     await team.people[VIEWER]!.page.goto(settings(team))
     await expect(card(team.people[VIEWER]!.page)).toHaveCount(0)
   })
+})
+
+/** What the browser keeps of the chats without a workspace. */
+const keptChats = (page: Page): Promise<string> => page.evaluate(() => new Promise((resolve, reject) => {
+  const open = indexedDB.open('nexgile-cowork', 1)
+  open.onerror = () => reject(open.error)
+  open.onsuccess = () => {
+    const all = open.result.transaction('threads').objectStore('threads').getAll()
+    all.onsuccess = () => resolve(JSON.stringify(all.result.map(({ turns }) => turns)))
+  }
+}))
+
+test('the chat without a workspace: a model and the browser get what the rules left, and the person is asked and hears why', async ({ page, browser, specsTeam, scriptedModel, consoleGuard }) => {
+  test.setTimeout(180_000)
+  consoleGuard.allow(/status of 503/)
+  const team = await specsTeam(browser, [])
+  await turnOn(team)
+  const client = clientOf(team)
+  const params = { orgId: team.orgId }
+  // it writes down everything that it gets, and says it once more
+  const model = await scriptedModel((body) => ({ content: `You said: ${lastUserText(body)}` }))
+  const sent = () => JSON.stringify(model.requests.map(({ body }) => body))
+  const name = `direct/${model.model}`
+  await client.call('ai.connections.create', { params, body: { slug: 'quick', name: 'Quick', presetId: 'deepseek', providerType: 'pi', models: [name], defaultModel: name, apiKey: 'made-up-key-0123456789', workspaceScope: 'all' } })
+  await client.call('messageRules.forAll', { params, body: { expectedVersion: 0, contact: 'Petra in room 4', exceptions: [], excerpts: false } })
+  await make(team, 'Addresses', { kind: 'personal', kinds: ['email'] })
+  await make(team, 'Names of projects', { kind: 'words', words: ['Project Heron'] }, 'ask')
+  await make(team, 'Keys', { kind: 'keys' }, 'refuse')
+
+  const chat = page.locator('[data-direct-chat]')
+  const input = chat.getByRole('textbox')
+  const [bubbles, answers, notes, ask] = [chat.locator('.home-chat-bubble'), chat.locator('[data-direct-answer]'), chat.getByTestId('message-under-rules'), chat.getByTestId('message-rule-card')]
+  const say = async (text: string) => {
+    await input.fill(text)
+    await input.press('Enter')
+  }
+  await gotoReady(page, `/o/${team.orgSlug}/agents/open`, () => expect(input).toBeVisible({ timeout: 30_000 }))
+
+  await say('Write to eva@acme.test and to tom@acme.test')
+  await expect(answers).toHaveText(['You said: Write to [hidden: email address] and to [hidden: email address 2]'])
+  await expect(bubbles).toHaveText(['Write to [hidden: email address] and to [hidden: email address 2]'])
+  await expect(bubbles.locator('[data-hidden="email"]')).toHaveCount(2)
+  await expect(notes).toHaveText(['Hidden from the model by the rule “Addresses”. Whom to ask: Petra in room 4'])
+  await expect(input).toHaveText('')
+  // the same person is the same sign in the next message, whatever stands around it
+  await say('Only tom@acme.test')
+  await expect(bubbles.last()).toHaveText('Only [hidden: email address 2]')
+  await expect(answers).toHaveCount(2)
+  await page.reload()
+  await expect(bubbles).toHaveCount(2, { timeout: 60_000 })
+  await expect(notes).toHaveCount(2)
+  for (const all of [sent(), await keptChats(page), await page.locator('body').innerText()]) expect(all).not.toMatch(/eva@|tom@/)
+
+  // a rule that asks: the words stay in their box until the person says what is to happen
+  const calls = model.requests.length
+  await say('Is Project Heron late?')
+  await expect(ask).toContainText('The rule “Names of projects” of this organisation asks before this goes to a model')
+  await expect(input).toHaveText('Is Project Heron late?')
+  await expect(answers).toHaveCount(2)
+  expect(model.requests).toHaveLength(calls)
+  await expectNoSeriousViolations(page)
+  await ask.getByTestId('message-rule-cancel').click()
+  await expect(ask).toHaveCount(0)
+  await expect(input).toBeFocused()
+  await expect(input).toHaveText('Is Project Heron late?')
+  await input.press('Enter')
+  await ask.getByTestId('message-rule-hide').click()
+  await expect(bubbles.last()).toHaveText('Is [hidden: own word] late?')
+  await expect(answers).toHaveCount(3)
+  expect(sent()).not.toContain('Heron')
+  await say('Is Project Heron late?')
+  await expect(ask).toBeFocused()
+  // another Enter sends nothing, Escape goes back to the words, and the first Tab is at the first answer
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Escape')
+  await expect(ask).toHaveCount(0)
+  await expect(input).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(ask).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(ask.getByTestId('message-rule-send')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(bubbles.last()).toHaveText('Is Project Heron late?')
+  await expect(notes.last()).toHaveText('The rule “Names of projects” asked first, and it went on as it is.')
+  await expect(answers).toHaveCount(4)
+  // for this chat that holds; another one asks again
+  await say('Project Heron, once more')
+  await expect(answers.last()).toHaveText('You said: Project Heron, once more')
+  await page.locator('[data-workspace-app]').getByText('New', { exact: true }).first().click()
+  await say('Project Heron in a new chat')
+  await expect(ask).toBeVisible()
+  await ask.getByTestId('message-rule-cancel').click()
+
+  // refused: the rule, whom to ask, and no button that would get the same answer again
+  const before = model.requests.length
+  await say(`The key is ghp_${'a1B2c3D4e5F6'.repeat(3)}`)
+  await expect(chat.getByRole('alert')).toHaveText('The rule “Keys” does not let this go to a model, so nothing was sent. Your message is still here. Whom to ask: Petra in room 4')
+  await expect(chat.getByRole('button', { name: en('common.retry') })).toHaveCount(0)
+  await expect(input).toContainText('The key is ghp_')
+  expect(model.requests).toHaveLength(before)
+
+  for (const [width, colorScheme] of [[360, 'light'], [1366, 'dark']] as const) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.emulateMedia({ colorScheme })
+    await say('Is Project Heron late?')
+    await expect(ask).toBeVisible()
+    await expect(ask.getByTestId('message-rule-send')).toBeInViewport({ ratio: 1 })
+    expect((await onPhone(page)).wide).toEqual([])
+    await expectNoSeriousViolations(page)
+    await ask.getByTestId('message-rule-cancel').click()
+  }
+  await showPage(page, team)
+  await expect(record(page).locator('[data-hits-total]')).toBeVisible()
+  await expect(record(page)).toContainText(words('place.quickChat'))
 })

@@ -9,7 +9,7 @@
 import type { ContentKind, ContentShape } from '../../contracts/index.ts'
 import type { MeaningFinder } from '../meaning/finder.ts'
 import { signsIn } from '../signs.ts'
-import { hasWords, subjectsOf, type AskAboutSubjects } from '../topics-asked.ts'
+import { hasWords, subjectsOf, type AskAboutSubjects, type AskedSubject } from '../topics-asked.ts'
 import { withoutFiles } from './files.ts'
 import { type LookAction, lookAt, type LookRule, type ReadyRules, readyRules, type SignsHere, stricter } from './look.ts'
 
@@ -53,6 +53,8 @@ export interface CheckedText {
   gaps: Array<{ gap: CheckGap; rule: string | null }>
   /** The keys of what only `ask` holds back: with `isLetThrough` true for them the text goes on as it is. */
   asked: string[]
+  /** What a rule asks about and somebody let through. */
+  passed: Found[]
   services: SaidByService[]
 }
 
@@ -132,7 +134,13 @@ export const WHY_LEFT_OUT = {
   subject: 'a text about a subject that does not go to models here',
   service: 'a text that a checking service did not let through',
   file: 'a file that does not go to models here',
+  unchecked: 'a text that nobody could check just now',
 } as const
+
+/** Which of these subjects a text is about, by their ids. It rejects when nobody can say. */
+export type AsksSubjects = (subjects: ReadonlyArray<AskedSubject & { id: string }>, text: string, signal?: AbortSignal) => Promise<readonly string[]>
+/** The same, from a model. */
+export const askingModel = (ask: AskAboutSubjects<{ text: string }>): AsksSubjects => async (subjects, text) => (await subjectsOf(ask, subjects, [text])).map(({ id }) => id)
 
 export interface CheckOptions {
   signs: SignsHere
@@ -142,7 +150,7 @@ export interface CheckOptions {
   /** What a command or a search printed: the parts of files that a rule names are left out of it. */
   isPrinted?: boolean
   /** Null: there is no model to ask. */
-  askSubjects: AskAboutSubjects<{ text: string }> | null
+  askSubjects: AsksSubjects | null
   askService: (rule: { id: string; what: Extract<RuleWhat, { kind: 'service' }> }, text: string, signal?: AbortSignal) => Promise<ServiceAnswer>
   isLetThrough?: (key: string) => boolean
   /** Signs of an excerpt for each thing that is found. 0, and without it: none. */
@@ -160,10 +168,12 @@ export async function checkText(given: string, ready: ReadyCheck, options: Check
   const { text, found: ofFiles } = options.isPrinted ? withoutFiles(given, ready) : { text: given, found: [] }
   const { signs, meanings, isGiven, askSubjects, askService, isLetThrough = () => false, excerpt = 0, signal } = options
   const looked = await lookAt(text, { rules: ready.look, signs, meanings, isLetThrough, signal })
+  const named = ({ rule, kind, then, count, keys }: (typeof looked.found)[number]): Found => ({ rule, name: ready.names.get(rule) ?? '', kind, did: then, count, keys })
   const out: CheckedText = {
     then: looked.then,
     text: looked.text,
-    found: looked.found.map(({ rule, kind, then, count, keys }) => ({ rule, name: ready.names.get(rule) ?? '', kind, did: then, count, keys })),
+    found: looked.found.map(named),
+    passed: looked.passed.map(named),
     gaps: looked.gaps.map((gap) => ({ gap, rule: null })),
     asked: looked.asked,
     services: [],
@@ -177,18 +187,22 @@ export async function checkText(given: string, ready: ReadyCheck, options: Check
   const subjects = ready.subjects.filter(({ what }) => isGiven || what.everywhere)
   if (subjects.length > 0 && out.then !== 'refuse' && hasWords([out.text])) {
     const wanted = subjects.map(({ id, name, what, then }) => ({ id, name, about: what.about, then }))
-    const about = askSubjects && (await subjectsOf(askSubjects, wanted, [out.text]).catch(() => null))
+    const said = askSubjects && (await askSubjects(wanted, out.text, signal).catch(() => null))
     signal?.throwIfAborted()
+    const about = said && wanted.filter(({ id }) => said.includes(id))
     if (!about) for (const { name } of wanted) out.gaps.push({ gap: 'subject', rule: name })
     const before = out.text
     for (const { id, name, then } of about ?? wanted.filter((one) => one.then !== 'note')) {
       const key = await textKey('subject', id, before)
       if (then === 'ask') {
-        if (isLetThrough(key)) continue
+        if (isLetThrough(key)) {
+          out.passed.push({ rule: id, name, kind: 'subject', did: then, count: 1, keys: [key] })
+          continue
+        }
         out.asked.push(key)
       }
       holds({ rule: id, name, kind: 'subject', did: then, count: 1, keys: [key], ...(!about && { unchecked: true as const }) })
-      if (then !== 'note') out.text = leftOut(WHY_LEFT_OUT.subject)
+      if (then !== 'note') out.text = leftOut(about ? WHY_LEFT_OUT.subject : WHY_LEFT_OUT.unchecked)
     }
   }
 
@@ -202,7 +216,7 @@ export async function checkText(given: string, ready: ReadyCheck, options: Check
       out.text = answer.text
       holds({ rule: id, name, kind: 'service', did: 'hide', count: 1, keys: [key] })
     } else if (answer.said === 'no' || (answer.said === 'away' && what.away === 'stop')) {
-      out.text = leftOut(WHY_LEFT_OUT.service)
+      out.text = leftOut(answer.said === 'no' ? WHY_LEFT_OUT.service : WHY_LEFT_OUT.unchecked)
       holds({ rule: id, name, kind: 'service', did: 'refuse', count: 1, keys: [key], ...(answer.said === 'away' && { unchecked: true as const }) })
     }
     if (answer.said === 'away') out.gaps.push({ gap: 'service', rule: name })

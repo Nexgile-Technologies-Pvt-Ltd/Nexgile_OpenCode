@@ -10,7 +10,7 @@ what happens then, and a name. The name is what people read when a rule stops th
 
 | What is looked for | How it is found |
 | --- | --- |
-| **Keys and passwords** | By their shape: keys of cloud providers and other services, tokens, private keys, passwords in settings and in addresses |
+| **Keys and passwords** | By their shape: keys of cloud providers and of some 40 other services, tokens, private keys. By the name before them: `DB_PASSWORD=`, `"clientSecret":`, `--password`, "the password is", and passwords in addresses |
 | **Personal data** | 20 kinds that you pick, such as names, dates of birth, bank accounts and tax numbers. A number with a check digit is found only when the digit is right |
 | **Own words** | Words that you list, one to a line. Capital letters and accents make no difference, and a word is found only as a whole |
 | **Own pattern** | A regular expression, for numbers of your own such as `K-[0-9]{6}` |
@@ -41,7 +41,7 @@ Before each call to a model, in every chat, thread and automation of a workspace
 - the results of commands and of sources
 - what the agent brings along itself: its instructions, its notes and what was said before
 
-The quick chat is checked too. The checks run in your workspace itself, so a text with something to hide does not travel for it. Only two kinds of rules ask
+The [quick chat](#in-the-quick-chat) is checked too, and so is [what Nexgile asks a model by itself](#what-nexgile-asks-a-model-by-itself). The checks run in your workspace itself, so a text with something to hide does not travel for it. Only two kinds of rules ask
 somebody else: a subject asks a model, and your own service is asked by Nexgile. Both get the text after everything that the other rules hide was taken out.
 
 **Nothing goes on that nobody could look at.** Where the rules of a workspace are not known yet, where a request cannot be read, and where the check itself
@@ -67,12 +67,49 @@ why, and the person can run it.
 - **A file that a rule names** is not opened for an agent, whichever tool or command asks for it, and also under another name that links to it. For such a file
   **Hide** and **Refuse** are the same. You can work with it yourself in the terminal.
 
+### In a workstream
+
+- **In the chat of a workstream** a rule asks before your message is sent. The words wait in the box, and a card has **Send it as it is**, **Send it hidden** and
+  **Cancel**. The same happens when you change a message that you sent.
+- **A thread that waits for its turn** stands in the list with signs already. When it starts, a rule that asks does so in the chat of the thread.
+- **A thread that comes from outside**, such as from an issue, from Slack or over the API, is looked at before it is made. When a rule refuses it, no thread
+  starts, and whoever asked for it gets a sentence that says why.
+- **A side question** and **a run at a set time** ask nobody: what a rule asks about stays hidden, and a run that a rule refuses is left out.
+- **What you set up** stays as you wrote it: instructions, a goal, the text of an automation. Only a model gets it with signs.
+
+### In the code editor
+
+[Suggestions while you type](code-completion.md) are asked for between two letters, so nobody is asked anything there. The model gets the code around the cursor
+with signs. In a file that a rule names there are no suggestions, unless the rule only writes down, and the line above the code says so.
+
+### In the quick chat
+
+The chat that needs no workspace is looked at on Nexgile's servers, before a model gets your message and before it costs anything.
+
+- Your message, with the documents in it, is looked at by every kind of rule, and what was said before in the chat once more. In the place of what a rule hides
+  stands its sign, also in the list of your chats. The same value has the same sign in the whole chat, and another one in another chat.
+- **A rule that asks** does so before anything is sent. Your words stay in the box. The card has **Send it as it is**, **Send it hidden** and **Cancel**. What you
+  send as it is may go on for the rest of this chat.
+- **A message that a rule refuses** stays in the box, with the rule and whom to ask above it.
+- The chat is kept in your browser alone, as before. What was hidden is not in it.
+
+### What Nexgile asks a model by itself
+
+The wikis of repositories, the explanation of a pull request and the answers to questions about one, and proposals for an environment are written by a model
+without a workspace. Each question to it is looked at first:
+
+- A file that a rule names is left out, but for a rule that only writes down. The model hears at most its name.
+- Nobody is asked there. What a rule hides, asks about or refuses has a sign in its place, and such a sign can stand in the text that the model writes.
+- A subject and your own service are not asked: they are for what people write, and for rules of a workspace that say so.
+
 ### What is not seen
 
 - **Pictures.** Nobody reads what stands in them. A file that a rule names is stopped by its name, a picture too.
 - What is written so that nobody would recognise it, such as a number in words, or a name in a code of your own.
+- A password that nothing says is one: "sign in as admin / …", or one made of words alone where it does not stand behind `PASSWORD=`. Own words find it.
 - What the model answers. It can only write what it got, or what it made up. When the answer goes back to a model with the next message, it is looked at.
 - Words that came to a model before the rule was made.
+- A recording that you dictate goes to the speech service as sound. Its text is looked at when you send it.
 
 ## For all rules
 
@@ -123,6 +160,8 @@ Answer with the status 200 and one of these:
 { "answer": "changed", "text": "Mail the invoice to our customer" }
 ```
 
+The same text is asked about once in ten minutes, however often it is looked at.
+
 Any other answer, another status, and no answer in time all count as no answer. The list shows how long your service takes on average, and how often it failed.
 
 **Check the signature**, so that nobody else can ask your service. The rule shows its secret once, when you make it. Each call has three headers of the
@@ -150,10 +189,23 @@ After **New secret** both secrets sign for a day, so that you can change it with
 - An agent writes down for itself what happened in a chat, in files beside the workspace. About a second after each turn the workspace looks at what is new in
   them, and takes out what a rule holds back.
 - Which value a sign stands for is known in the memory of that thread and nowhere else. What is kept in `message-rules.json` beside the workspace, so that each find
-  is written down once, are digests that only this workspace can make.
+  is written down once, are digests that only this workspace can make. A new line of the record stands there too until it is on its way, without what was found.
+- A subject and an own service are asked through the platform (`apps/cloud-runner/src/message-rules/asks.ts`,
+  `apps/platform-api/src/modules/message-rules/runner-routes.ts`), which has the model's key and the service's secret. That happens where a text comes in: a
+  message, an attachment and, for a rule that says so, a file or a result. The request to the model is then looked at for what a program finds.
 - The checks are the same as those of agents (`packages/agent-runtime/src/content-checks`), and so is their quality: `accuracy.test.ts` measures it.
+  `messages/__tests__/pieces.test.ts` measures 300 pieces of personal data and keys as they stand in messages, files and outputs, and 100 more texts with passwords.
 - A workspace that runs a version of before these rules cannot hold them. The page names it, and it holds them after its next start.
 - `runner_message_rules_seconds` says how long the look took, and `runner_key_proxy_requests_total` with the result `message_rules` how many requests it stopped.
+
+## How it works in the quick chat
+
+- `POST /api/v1/orgs/{orgId}/ai/cowork` looks first (`apps/platform-api/src/modules/message-rules/quick-chat.ts`). Where a rule had to do with the message, a line of
+  the answer says so: `kept` with the message as the chat is to keep it, `asks`, or `refused`.
+- The server keeps nothing of the chat. The first of these lines brings a key, and the browser sends it with each message. The letters of a sign are a digest of the
+  value with this key, so the same value gets the same sign again without anybody having to remember it.
+- What a person sends as it is, the browser names in its next messages by digests that only the server can make: of the chat, the organisation, the person and the
+  value. It gets such a digest together with the line in the record, so nothing goes on as it is without one. One of another chat or person counts for nothing.
 
 ## Over the API
 

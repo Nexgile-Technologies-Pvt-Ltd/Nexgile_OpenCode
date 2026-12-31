@@ -70,6 +70,9 @@ export function newTag(): string {
   return tag
 }
 
+/** Letters made of a digest: the same ones for the same digest. */
+export const tagFrom = (digest: Uint8Array): string => Array.from({ length: TAG_LENGTH }, (_, i) => LETTERS[(digest[2 * i]! * 256 + digest[2 * i + 1]!) % LETTERS.length]).join('')
+
 /** An address of the web, or what a form sends: `https://…`, `&name=…`. */
 const ADDRESS = new RegExp(String.raw`(?:https?://|[?&][\w.-]{1,40}=)(?:${SIGN.source}|[^\s<>"'\x60])*`, 'gi')
 

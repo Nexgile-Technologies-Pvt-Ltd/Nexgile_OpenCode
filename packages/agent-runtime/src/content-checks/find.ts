@@ -11,7 +11,7 @@
  * proportion to its length (`__tests__/speed.test.ts`).
  */
 
-import { findSecrets } from '@nexgile/agent-spec/secrets'
+import { findSecrets, findSecretsInSettings } from '@nexgile/agent-spec/secrets'
 import { type ContentKind, type ContentShape, PLACE_MEANINGS, SHAPES_BY_CHOICE } from '../contracts/index.ts'
 import { cardValid, IBAN_LENGTHS, ibanValid, socialSecurityNumberValid } from './check-digits.ts'
 import { keyOfDay } from './days/kept.ts'
@@ -245,10 +245,13 @@ const EMAIL_OTHERWISE = [
   String.raw`${LOCAL}(?: @ |@ )(?:${LABEL}\.){1,8}\p{LC}{2,24}${EMAIL_END}`,
   String.raw`"[^"\s@](?:[^"\n@]{0,62}[^"\s@])?"@(?:${LABEL}\.){1,8}\p{LC}{2,24}${EMAIL_END}`,
 ].map((pattern) => new RegExp(pattern, 'giu'))
+/** What each of them has in its middle. Hardly any text has it, and to look for that takes a tenth of the time. */
+const ONLY_WITH = [/[([{] ?(?:at|ät|@|arroba) ?[)\]}]/iu, / dot /i, /@ /, /"@/]
 
 /** Whoever writes an address so does not want a program to find it. A person finds it all the same. */
 function* findEmailsOtherwise(text: string, out: Found): Generator<void, void> {
-  for (const pattern of EMAIL_OTHERWISE) {
+  for (const [i, pattern] of EMAIL_OTHERWISE.entries()) {
+    if (!ONLY_WITH[i]!.test(text)) continue
     const rest = eachMatch(text, pattern, (m) => {
       if (!NOT_A_TLD.test(/\p{LC}+$/u.exec(m[0])![0])) out('email', m.index, m.index + m[0].length, m[0])
     })
@@ -381,20 +384,35 @@ export interface Asked extends ReadonlySet<ContentShape> {
   readonly onlyPersonInLinks?: boolean
   /** How strict the area is with a kind here, as a number. Without it: with all alike. */
   readonly strictWith?: (kind: ContentShape) => number
+  /** Passwords and keys without a shape too, by the name before them, as settings and commands have them. */
+  readonly secretsByName?: boolean
 }
-export const askedWith = (kinds: Iterable<ContentShape>, how: Pick<Asked, 'onlyPersonInLinks' | 'strictWith'>): Asked => Object.assign(new Set(kinds), how)
+export const askedWith = (kinds: Iterable<ContentShape>, how: Pick<Asked, 'onlyPersonInLinks' | 'strictWith' | 'secretsByName'>): Asked => Object.assign(new Set(kinds), how)
 const isByChoice = (kind: ContentShape): boolean => (SHAPES_BY_CHOICE as readonly ContentShape[]).includes(kind)
 /** What is found by its form in this file and in `find-more.ts`. */
 const NOTHING_MORE: Asked = new Set<ContentShape>()
 
 const WITH_DIGITS = [findCards, findIbans, findSocialSecurityNumbers, findPhonesWithCountry, findAmericanPhones, findChinesePhones, findNationalPhones, findPhonesBehindWords, findPhonesInLinks]
 
+/** Two that lie over each other are one, from the first character to the last, so that no part of either is left. */
+function joined(places: ReadonlyArray<readonly [number, number]>): Array<[number, number]> {
+  const out: Array<[number, number]> = []
+  for (const [start, end] of places.toSorted((a, b) => a[0] - b[0])) {
+    const last = out.at(-1)
+    if (last && start < last[1]) last[1] = Math.max(last[1], end)
+    else out.push([start, end])
+  }
+  return out
+}
+
 /** Every value of the first six kinds in a text that was read already, also those that lie over each other. In a long text it rests between two kinds. */
-export function* findFirst(read: string): Generator<void, Array<ContentHit & { kind: FirstShape }>> {
+export function* findFirst(read: string, secretsByName = false): Generator<void, Array<ContentHit & { kind: FirstShape }>> {
   const rests = isLong(read)
   const found: Array<ContentHit & { kind: FirstShape }> = []
   const add: Found = (kind, start, end, value) => found.push({ kind, start, end, value })
-  for (const [start, end] of yield* findSecrets(read)) add('secret', start, end, read.slice(start, end))
+  const secrets = yield* findSecrets(read)
+  if (secretsByName) secrets.push(...(yield* findSecretsInSettings(read)))
+  for (const [start, end] of joined(secrets)) add('secret', start, end, read.slice(start, end))
   if (rests) yield
   const emails = findEmails(read, add)
   if (emails) yield* emails
@@ -450,7 +468,7 @@ const inText = ({ startOf, endOf }: Pick<Reading, 'startOf' | 'endOf'>, hits: re
 
 function* findIn(read: string, asked: Asked): Generator<void, ContentHit[]> {
   const out: ContentHit[] = []
-  for (const hit of yield* findFirst(read)) {
+  for (const hit of yield* findFirst(read, asked.secretsByName && asked.has('secret'))) {
     const last = out.at(-1)
     if (!last || hit.start >= last.end) out.push(hit)
     else if (RANK[hit.kind] < RANK[last.kind as FirstShape]) out[out.length - 1] = hit

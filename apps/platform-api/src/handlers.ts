@@ -68,6 +68,7 @@ import { figmaHandlers } from './specs/frames/routes.ts'
 import { ownMachineHandlers } from './modules/own-machines/handlers.ts'
 import { ownRoleHandlers } from './modules/own-roles/handlers.ts'
 import { messageRuleHandlers } from './modules/message-rules/handlers.ts'
+import { messageRuleRunnerHandlers } from './modules/message-rules/runner-routes.ts'
 import { settingsApiHandlers } from './modules/settings-api/handlers.ts'
 import { ruleSetHandlers } from './modules/rule-sets/handlers.ts'
 import { relayHandlers } from './relay/routes.ts'
@@ -237,6 +238,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...ownRoleHandlers(deps),
     ...ruleSetHandlers(deps),
     ...messageRuleHandlers(deps),
+    ...messageRuleRunnerHandlers(deps),
     ...networkHandlers(deps),
     ...knowledgeRemovalHandlers(deps),
     ...knowledgeMailHandlers(deps),

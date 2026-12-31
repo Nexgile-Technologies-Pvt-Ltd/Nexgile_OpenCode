@@ -595,7 +595,7 @@ const [
   { isSourceUsable, loadWorkspaceSources },
   { bringGuest, createHome },
   { WorkspaceRules },
-  { createMessageRules },
+  { createAsks, createMessageRules },
   { setRulesOfSessions },
   { setAskAboutTexts, setMessageRules },
   { JwksCache },
@@ -707,13 +707,15 @@ if (rules) {
 // CTL-13: what is looked for in every text before a model gets it. Only the key proxy sees every request, so without it these rules do not hold, and the platform hears so
 const messageRules = rules ? createMessageRules({
   configDir: cfg.configDir,
-  rulesOf: sessionId => rules.messagesOf(sessionId === null ? null : browserSessions?.comesFrom(sessionId) ?? null),
+  rulesOf: (sessionId, work = []) => rules.messagesOf(sessionId === null || !browserSessions ? null : [...browserSessions.comesFrom(sessionId), ...work]),
   sessionOf: agent => {
     const chats = browserSessions?.sessions
     return chats?.has(agent) ? agent : sideSessionId(agent, chats?.keys() ?? []) ?? null
   },
+  typistOf: agent => typistOf(agent) ?? null,
   isBusy: sessionId => browserSessions?.sessions.get(sessionId)?.isProcessing ?? false,
   personOf: sessionId => askersOf(sessionId)[0] ?? null,
+  ...(platformApi && session && { asks: createAsks({ api: timeoutMs => createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 0, timeoutMs }), token: session.token }) }),
   emit: events => { enqueueRunnerEvents(events); eventsFlusher?.kick() },
   log: (fields, level) => logEvent('message_rules', fields, level),
 }) : null
@@ -1523,7 +1525,7 @@ const editorServices = createRunnerEditorServices({
   sweepEveryMs: Math.max(1_000, Math.round(PAUSED_SWEEP_MS * cfg.timeScale)),
 })
 // SHW-7: suggestions while somebody types. A value of the workspace's secrets that stands in a file never goes to a model
-const codeCompletion = createRunnerCodeCompletion({ configDir: cfg.configDir, workspaceRoot: cfg.workspaceRoot, lsp: editorServices.lsp, secrets: () => workspaceSecrets?.commandEnv() ?? {} })
+const codeCompletion = createRunnerCodeCompletion({ configDir: cfg.configDir, workspaceRoot: cfg.workspaceRoot, lsp: editorServices.lsp, secrets: () => workspaceSecrets?.commandEnv() ?? {}, rules: () => messageRules?.whileTyping() ?? null })
 // RUN-06's counters (packages/browser-host BrowserMetrics), copied into the registry before each export
 if (metrics) {
   const browserMetrics = browserHost.metrics

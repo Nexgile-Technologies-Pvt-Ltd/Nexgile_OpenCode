@@ -28,10 +28,13 @@ export function testModel() {
     mostUsd: USD * 2,
     usd: USD,
     isThere: true,
+    /** The files that a rule of the organisation keeps from models. */
+    leavesOut: (_path: string): boolean => false,
   }
   const wikiModel: WikiModel = {
     name: 'made-up',
     mostUsd: () => model.mostUsd,
+    leavesOut: (path) => model.leavesOut(path),
     async ask(question, { signal }): Promise<ModelAnswer> {
       const one = { ...question, kind: kindOf(question) }
       asked.push(one)

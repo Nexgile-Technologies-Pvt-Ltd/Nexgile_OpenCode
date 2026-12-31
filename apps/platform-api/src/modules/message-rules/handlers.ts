@@ -13,9 +13,10 @@ import { unpackEncrypted } from '../../notifications/email-data.ts'
 import { ruleActorOf } from '../rule-sets/handlers.ts'
 import { ruleSetsOn } from '../rule-sets/switch.ts'
 import { EXCERPT_LABEL } from './hits.ts'
-import { MessageChecks, type MessageServiceCall, rulesOfSet } from './check.ts'
+import { MessageChecks, type MessageServiceCall } from './check.ts'
 import { createRule, deleteRule, type MessageRulesEnv, newSecret, setForAll, updateRule } from './service.ts'
 import { listHits, listRules, notHeld, readForAll, ruleIsThere, setIsThere, setsByName } from './store.ts'
+import { rulesOfSet } from './there.ts'
 import { tryMessage } from './try.ts'
 
 type Routes = typeof MESSAGE_RULE_ROUTES

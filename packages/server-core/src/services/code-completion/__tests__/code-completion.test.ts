@@ -83,6 +83,20 @@ describe('what is sent', () => {
     expect(asked[0]!.prompt).not.toContain(key)
   })
 
+  test('the host says which files are hidden from whom, and how an answer may stand in the file', async () => {
+    const heard: unknown[] = []
+    const typing = service({
+      hidden: { isHidden: async (_, path, person) => (heard.push(['hidden', path.slice(root.length + 1), person]), path.endsWith('b.ts')) },
+      settle: async (text, around) => (heard.push(['settle', around]), text.replace('[sign]', 'items')),
+    })
+    respond = async () => ({ text: '<insert>sumOf([sign])</insert>', costUsd: 0 })
+    write('src/b.ts', 'export const secret = 1\n')
+    expect(await typing.suggest('tab', 'mia', question('src/total.ts', { before: 'a', after: 'z', open: [join(root, 'src/b.ts')] }))).toMatchObject({ text: 'sumOf(items)' })
+    expect(asked[0]!.prompt).not.toContain('secret')
+    expect(heard).toEqual([['hidden', 'src/total.ts', 'mia'], ['hidden', 'src/b.ts', 'mia'], ['settle', 'a\nz']])
+    expect(await typing.suggest('tab', 'mia', question('src/b.ts'))).toMatchObject({ text: '', trouble: 'hidden' })
+  })
+
   test('a hidden file goes nowhere, neither the one that is typed in nor one in another tab', async () => {
     write('.gitignore', 'local.ts\n')
     write('.nexgileignore', 'internal/\n')

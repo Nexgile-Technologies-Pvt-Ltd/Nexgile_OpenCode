@@ -6768,6 +6768,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.librarySkills.list': { exempt: "a runner's session token names its workspace and organisation; takes no id (skills-library.integration.ts: a runner of another workspace gets that workspace's list, never this one's)" },
   'runner.librarySkills.bundle': { exempt: "a runner's session token names its workspace and organisation; a name and version outside its own list are 404 (skills-library.integration.ts)" },
   'runner.specsAccess': { exempt: "a runner's session token names its workspace and organisation; the person it names counts only on that workspace's access list, and only with the projects they can open (cowork-specs.integration.ts: a person of another organisation gets the answer of a workspace without projects)" },
+  'runner.messageService': { exempt: "a runner's session token names its organisation; a rule and a person count only there (ask-for-runner.integration.ts: another organisation's rule is not asked, and its person is nobody)" },
+  'runner.messageSubjects': { exempt: 'as runner.messageService' },
   'runner.publicCode': { exempt: "a runner's session token names its workspace and organisation; a repository counts only while it is in that workspace (public-code-check.integration.ts: another organisation's gets 404 and leaves no row)" },
   'runner.publicCodeCheck': { exempt: 'as runner.publicCode' },
   'runner.publicCodeLines': { exempt: 'as runner.publicCode: a check that another workspace made is answered as one that is not there' },

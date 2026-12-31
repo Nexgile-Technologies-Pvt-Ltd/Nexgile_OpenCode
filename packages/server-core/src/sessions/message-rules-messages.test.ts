@@ -4,51 +4,24 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { StoredAttachment } from '@nexgile/core/types'
-import type { LookedAt, MessageRulesInForce, RuleThatHolds } from '@nexgile/shared/message-rules'
 import { setMessageRules } from '@nexgile/shared/message-rules'
 import { getSessionPath } from '@nexgile/shared/sessions'
 import * as backendFactory from '../../../shared/src/agent/backend/factory.ts'
+import { madeUpRules } from '../message-rules/made-up-rules.test-support'
 import { badgesIn } from './session-manager/message-rules'
 import { createManagedSession, SessionManager } from './SessionManager'
 
-/** BIRD is hidden, FISH is asked about, STONE is refused, PLANET is a subject that is held back whole, DOWN cannot be looked at. */
-const WORDS = { BIRD: { name: 'Birds', then: 'hide' }, FISH: { name: 'Fish', then: 'ask' }, STONE: { name: 'Stones', then: 'refuse' }, PLANET: { name: 'Planets', then: 'hide' } } as const satisfies Record<string, RuleThatHolds>
-const FILES = { pem: { name: 'No keys', then: 'refuse' }, vault: { name: 'No vaults', then: 'hide' }, plan: { name: 'Plans', then: 'ask' } } as const satisfies Record<string, RuleThatHolds>
-const ORDER = ['pass', 'note', 'hide', 'ask', 'refuse'] as const
-
 let root: string
-let through: Set<string>
-let given: { place: string; isGiven?: boolean; texts: readonly string[] }[]
+let given: ReturnType<typeof madeUpRules>['given']
+let through: ReturnType<typeof madeUpRules>['through']
 let sm: SessionManager
 let events: { type: string; [key: string]: unknown }[]
 
-const rules = {
-  contact: () => 'Kim',
-  hides: () => true,
-  look: async (_: string, texts: readonly string[], from: { place: string; isGiven?: boolean }): Promise<LookedAt[]> => {
-    given.push({ ...from, texts })
-    return texts.map((text) => {
-      if (text.includes('DOWN')) return { then: 'refuse', text: 'Nobody could look.', rules: [], asked: [], problem: 'Nobody could look.', isWhole: true }
-      const found = Object.entries(WORDS).filter(([word]) => text.includes(word) && !through.has(word))
-      if (text.includes('PLANET')) return { then: 'hide', text: '[subject]', rules: [WORDS.PLANET], asked: [], isWhole: true }
-      return {
-        then: ORDER[Math.max(0, ...found.map(([, { then }]) => ORDER.indexOf(then)))]!, rules: found.map(([, rule]) => rule), asked: found.filter(([, { then }]) => then === 'ask').map(([word]) => word),
-        text: found.reduce((all, [word]) => all.replaceAll(word, `[${word.toLowerCase()} 1]`), text),
-      }
-    })
-  },
-  letThrough: (_: string, __: string, asked: readonly string[]) => { for (const one of asked) through.add(one) },
-  file: async (_: string, path: string) => {
-    const kind = path.split('.').at(-1)!
-    return kind in FILES && !through.has(kind) ? { ...FILES[kind as keyof typeof FILES], asked: kind } : null
-  },
-  isDone: () => false, rests: () => {}, writesTo: () => {},
-} as unknown as MessageRulesInForce
-
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'message-rules-messages-'))
-  through = new Set(); given = []; events = []
-  setMessageRules((chat) => (chat === 'free' ? null : rules))
+  const made = madeUpRules()
+  given = made.given; through = made.through; events = []
+  setMessageRules((chat) => (chat === 'free' ? null : made.rules))
   sm = new SessionManager()
   sm.setEventSink((_channel, _target, event) => events.push(event as never))
   Object.assign(sm, { decisionFeatureActive: () => false, startPreTurnDecisions: async () => ({ thinkingOverride: null, suggestionHint: null }), generateTitleUnlessSmallTalk: async (_: unknown, message: string) => { events.push({ type: 'ai title', message }) } })
@@ -130,7 +103,7 @@ describe('a message', () => {
   })
 
   it('that is refused reaches no model, no title and no label: the chat says which rule, and whom to ask', async () => {
-    for (const [message, rule, says] of [['a BIRD and a STONE', ['Stones'], 'The rule “Stones” of this organisation does not let this go to a model, so nothing was sent. Whom to ask: Kim.'], ['it is DOWN', [], 'Nobody could look.']] as const) {
+    for (const [message, rule, says] of [['a BIRD and a STONE', ['Stones'], 'The rule “Stones” of this organisation does not let this go to a model, so nothing was sent. Whom to ask: Kim.'], ['it is DOWN', [], 'Nobody could look.'], ['a SILENT one', ['Our desk'], 'The rule “Our desk” of this organisation could not be checked, because whoever decides gave no answer. Nothing was sent. Try again in a minute. Whom to ask: Kim.']] as const) {
       events = []
       const { managed, turns } = chat()
       const ended: unknown[] = []
@@ -142,7 +115,7 @@ describe('a message', () => {
       expect(ended).toMatchObject([{ reason: 'error', refused: true, finalText: says }])
       expect(events.some(({ type }) => type === 'ai title')).toBe(false)
       expect(managed.titleDeferred).toBe(true)
-      expect(await kept()).not.toMatch(/BIRD|STONE|DOWN/)
+      expect(await kept()).not.toMatch(/BIRD|STONE|DOWN|SILENT/)
       // the next one goes
       await sm.admitMessage('chat', 'a cat')
       await until(() => turns.length)

@@ -1027,6 +1027,10 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     }).optional(),
     /** Who wrote it, where several people share the workspace: absent on the desktop. */
     author: z.object({ id: nonEmpty, name: nonEmpty }).optional().catch(undefined),
+    /** CTL-13: what the organisation's rules for messages did with it. */
+    underRules: z.object({ did: z.enum(['hid', 'asks', 'let_through', 'refused']), rules: z.array(z.string()), contact: z.string().optional() }).optional().catch(undefined),
+    /** What the person let through in it, as digests, for the coordinator's own chat. */
+    letThrough: z.array(nonEmpty).optional().catch(undefined),
   }),
   entry('coordinator_message', {
     text: z.string(),

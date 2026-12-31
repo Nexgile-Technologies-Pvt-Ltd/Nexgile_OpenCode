@@ -44,6 +44,8 @@ to four other open files (40 lines each). Nothing else of the project is read.
 - files outside of the project's folder, also through a link;
 - in what is sent, the values of the workspace's secrets, and everything that has the shape of a key of a known service: both become `***`.
 
+The [rules of the organisation for messages](message-rules.md#in-the-code-editor) hold here too: what they hide goes with signs, and a file that they name goes nowhere.
+
 There is no exception and no question here, other than for the agent. In such a file the line above the code says so. A comment in a file cannot give the model an
 order: files are marked as data, the model has no tools, and its answer is text that a person reads before it is in the file.
 

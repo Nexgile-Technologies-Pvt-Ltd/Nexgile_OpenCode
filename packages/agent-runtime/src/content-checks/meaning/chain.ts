@@ -53,16 +53,26 @@ export class Chain<Meaning extends string> {
   }
 
   /** For each word, how likely each label is, with all the others around it. */
-  chancesOf({ rows: features, ends }: Features, { rows, scale, steps }: ChainWeights): Float64Array {
-    const { count: COUNT, begins } = this
-    const n = ends.length
-    const own = new Float64Array(n * COUNT)
-    for (let i = 0, at = 0; i < n; i++) {
+  chancesOf({ rows: features, ends }: Features, weights: ChainWeights): Float64Array {
+    const { count: COUNT } = this
+    const { rows } = weights
+    const own = new Float64Array(ends.length * COUNT)
+    for (let i = 0, at = 0; i < ends.length; i++) {
       const place = i * COUNT
       for (const end = ends[i]!; at < end; at++) {
         const row = features[at]! * COUNT
         for (let label = 0; label < COUNT; label++) own[place + label]! += rows[row + label]!
       }
+    }
+    return this.chancesOfSums(own, weights)
+  }
+
+  /** The same from the sums of the rows of each word. It works in the place of `own`. */
+  chancesOfSums(own: Float64Array, { scale, steps }: ChainWeights): Float64Array {
+    const { count: COUNT, begins } = this
+    const n = own.length / COUNT
+    for (let i = 0; i < n; i++) {
+      const place = i * COUNT
       let most = Number.NEGATIVE_INFINITY
       for (let label = 0; label < COUNT; label++) most = Math.max(most, own[place + label]!)
       for (let label = 0; label < COUNT; label++) own[place + label] = Math.exp((own[place + label]! - most) * scale)

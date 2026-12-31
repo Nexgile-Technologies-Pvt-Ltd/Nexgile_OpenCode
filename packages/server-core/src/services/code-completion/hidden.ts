@@ -22,8 +22,8 @@ const real = (path: string): string | null => {
 }
 
 export interface HiddenFiles {
-  /** Whether a model may not see this file of the folder. A file outside of it, or one that cannot be judged, is hidden too. */
-  isHidden(root: string, path: string): Promise<boolean>
+  /** Whether a model may not see this file of the folder. A file outside of it, or one that cannot be judged, is hidden too. `person`: who types; null: nobody the host knows. */
+  isHidden(root: string, path: string, person: string | null): Promise<boolean>
 }
 
 export function createHiddenFiles(now: () => number = Date.now): HiddenFiles {

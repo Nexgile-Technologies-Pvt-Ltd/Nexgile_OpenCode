@@ -222,7 +222,7 @@ export type TriedMessage = z.infer<typeof TriedMessage>
 // ── the record ──────────────────────────────────────────────────────────────
 
 /** Where a text stood that a rule found something in. `quick_chat`: the chat that needs no workspace. `other`: what the agent brings along itself, such as its notes. */
-export const MESSAGE_PLACES = ['message', 'attachment', 'file', 'command', 'source', 'quick_chat', 'other'] as const
+export const MESSAGE_PLACES = ['message', 'attachment', 'file', 'command', 'source', 'quick_chat', 'platform', 'other'] as const
 export type MessagePlace = (typeof MESSAGE_PLACES)[number]
 /** What came of it. `let_through`: the person was asked and said that it goes on as it is; `hidden_asked`: they said no, or nobody was there. */
 export const MESSAGE_OUTCOMES = ['noted', 'hidden', 'let_through', 'hidden_asked', 'refused'] as const

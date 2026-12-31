@@ -1,16 +1,18 @@
 import type { OrgTx } from '@nexgile/db'
-import type { AiModelDetails, BudgetEnd, CoworkModels, SpendWork } from '@nexgile/platform-client'
+import type { AiModelDetails, BudgetEnd, CoworkModels, CoworkRulesKnown, SpendWork } from '@nexgile/platform-client'
 import { filterAllowedModels } from '@nexgile/shared/managed-settings/match'
 import type { AppDeps } from '../../http/deps.ts'
 import type { StreamOutput } from '../../http/bind-routes.ts'
 import { unpackEncrypted } from '../../notifications/email-data.ts'
 import { bytes } from '../keys/crypto.ts'
+import { ABOUT_SIGNS, lookAtChat } from '../message-rules/quick-chat.ts'
 import { type AskedFor, modelsAllowedFor } from '../rule-sets/hold.ts'
 import { personalWorkspaceId } from '../runners/store.ts'
 import { NOTHING_USED, askModel, chatModelsOf, ChatProblem, costOfQuestion, offeredModels, pricedModel, type ChatModel, type ChatQuestion, type ChatReply } from './cowork-models.ts'
+import { scriptedModel } from './made-up-model.ts'
 import { AI_KEY_LABEL, readAiPolicy } from './service.ts'
 
-type Prompt = ChatQuestion & { modelId?: string }
+type Prompt = ChatQuestion & { modelId?: string; rules?: CoworkRulesKnown }
 export interface Connection {
   id: string; preset_id: string; provider_type: string; base_url: string | null
   models: string[]; default_model: string | null; key_ciphertext: Uint8Array
@@ -176,12 +178,20 @@ export async function coworkResponse(deps: AppDeps, orgId: string, userId: strin
       const emit = (event: object) => write(JSON.stringify(event))
       const pulse = setInterval(() => write(''), PULSE_MS)
       try {
-        const held = await holdMoney(deps, { orgId, userId }, { ...costOfQuestion(asked, input), priced }, stop)
+        // CTL-13: before anything costs, and before a model or the browser's history gets it
+        const looked = await lookAtChat(deps, { orgId, userId }, { turns: input.turns, message: input.message }, input.rules, stop)
+        if (looked.line) emit(looked.line)
+        if (!looked.question) return
+        const { question } = looked
+        const held = await holdMoney(deps, { orgId, userId }, { ...costOfQuestion(asked, question), priced }, stop)
         if (held === 'busy') return emit({ error: stop.aborted ? 'timeout' : 'limited' })
         if ('end' in held) return emit({ error: 'budget', end: held.end })
         purseId = held.purseId
         emit({ model })
-        const { usage, scope, cut } = await askModel(asked, input, { instructions, apiKey, signal: stop, onText: text => emit({ text }) })
+        const scripted = scriptedModel(deps.config.directModelFakeUrl, asked)
+        const { usage, scope, cut } = await askModel(scripted?.asked ?? asked, question, {
+          instructions: looked.hasSigns ? `${instructions} ${ABOUT_SIGNS}` : instructions, apiKey, signal: stop, onText: text => emit({ text }), ...(scripted && { fetch: scripted.fetch }),
+        })
         emit({ done: true, scope, ...(cut && { cut }) })
         await record(usage)
       } catch (cause) {

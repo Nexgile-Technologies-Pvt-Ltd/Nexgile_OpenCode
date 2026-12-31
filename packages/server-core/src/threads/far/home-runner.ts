@@ -16,7 +16,9 @@ import {
   onOwnMachine, projectThreadSettings, readThreadsIndex, threadWorksOn, waitsForMachine,
   type ThreadMachineRecord, type ThreadRecord,
 } from '@nexgile/shared/threads'
-import { heldBackRefusal } from '../rules'
+import { workstreamChat } from '@nexgile/shared/message-rules'
+import { lookAtWords } from '../../message-rules/words'
+import { heldBackRefusal, threadFrom } from '../rules'
 import { fallbackReport, takeOutside, ThreadRunner, ThreadTakesNoWords, type MessageBetweenThreads, type PersonMessageExtra, type ThreadEventType, type ThreadRunnerHost } from '../runner'
 import type { FarChats } from './chats'
 import type { FarSend, FarSender } from '../../sessions/session-manager/far-sessions'
@@ -348,10 +350,12 @@ export class HomeThreadRunner extends ThreadRunner {
     if (!at) return super.sendFromPerson(workspaceId, projectIdOrSlug, threadId, text, extra)
     const { project, thread } = at
     if (thread.movedToFolderAt) throw new ThreadTakesNoWords('moved', 'This thread moved back to your folder as a chat. Write to it there.')
-    const { chat, ...kept } = extra ?? {}
-    const { outside } = kept
+    const { chat, ...rest } = extra ?? {}
+    const { outside } = rest
     if (!(outside ? outsideMessageText(text) : text.trim())) throw new Error('A message needs words.')
     this.assertTakesWords(project)
+    // CTL-13: they wait in a file until the other machine takes them, where its chat looks at them once more
+    const { texts: kept } = chat ? { texts: [text] } : await lookAtWords([text], { chat: thread.sessionId ?? workstreamChat(project.config.id), work: [...threadFrom(thread), ...(rest.author ? [`person:${rest.author.id}`] : [])] })
     const isAtBudget = !thread.running && !!thread.budget && budgetReached(thread.budget)
     const noPlace = thread.running ? undefined : this.heldByRules(project, thread)
     if (noPlace && !outside) throw new Error(heldBackRefusal(noPlace))
@@ -363,8 +367,8 @@ export class HomeThreadRunner extends ThreadRunner {
       th.resolvedBy = undefined
       if (outside) takeOutside(th, outside.id)
     })
-    if (chat) await chat.deliver(text, { ...chat.options, ...kept })
-    else this.note(workspaceId, project, threadId, { do: 'person', text, ...(Object.keys(kept).length ? { extra: kept } : {}) })
+    if (chat) await chat.deliver(text, { ...chat.options, ...rest })
+    else this.note(workspaceId, project, threadId, { do: 'person', text: kept[0]!, ...(Object.keys(rest).length ? { extra: rest } : {}) })
     this.host.changed(workspaceId, project.config.id)
     return noPlace ? 'added' : thread.running ? 'steered' : isAtBudget ? 'budget' : 'resumed'
   }

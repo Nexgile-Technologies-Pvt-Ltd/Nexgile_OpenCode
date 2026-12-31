@@ -20,6 +20,7 @@ import { issueStartsThread, parseIssues, type GitHubIssue } from '@nexgile/share
 import type { IssueThreadsSetting } from '@nexgile/shared/threads/project-settings'
 import { PR_WATCH_TICK_MS } from '@nexgile/shared/threads/pr-watch'
 import { atomicWriteFileSync } from '@nexgile/shared/utils'
+import { isRuledOut } from '../message-rules/words'
 import { runCommand, type CommandRunner } from './github'
 import { ghApi, type GitHubEventWatcherTimers } from './github-event-watcher'
 
@@ -60,7 +61,7 @@ export interface IssueWatcherHost {
   /** Whether the project runs threads now (Threads on, not paused or archived). */
   active(project: LoadedProject): boolean
   /** Starts the issue's thread; throws why it cannot. */
-  start(workspaceId: string, project: LoadedProject, issue: GitHubIssue): void
+  start(workspaceId: string, project: LoadedProject, issue: GitHubIssue): Promise<void> | void
   /** The problem changed: the settings page shows it. */
   changed(workspaceId: string, projectId: string): void
   log?: { info(message: string): void; warn(message: string): void }
@@ -163,9 +164,14 @@ export class IssueWatcher {
         file.handled = [...handledBefore, issue.number].slice(-HANDLED_MAX)
         this.writeFile(project, file)
         try {
-          this.host.start(workspaceId, project, issue)
+          await this.host.start(workspaceId, project, issue)
           this.host.log?.info(`[threads] ${project.config.slug}: issue #${issue.number} started a thread`)
         } catch (error) {
+          // CTL-13: a rule for messages refuses its text, and will do so again: the next one may start
+          if (isRuledOut(error)) {
+            this.host.log?.warn(`[threads] ${project.config.slug}: issue #${issue.number} starts no thread: ${errorText(error)}`)
+            continue
+          }
           file.handled = handledBefore
           throw error
         }

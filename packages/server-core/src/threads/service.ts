@@ -148,6 +148,8 @@ import { runRoundNote } from '@nexgile/shared/threads/run-steps-prompt'
 import { WorkItemThreadEvents, type WorkItemEventTimers, type WorkItemThreadChanged, type WorkItemThreadStepsChanged, type WorkItemThreadTried } from './work-item-events'
 import { TaskRunEvents, type TaskRunChanged } from './task-run-events'
 import { OutsideThreads, type StartRefusal } from './outside'
+import { hasMessageRules, workstreamChat } from '@nexgile/shared/message-rules'
+import { isRuledOut, type KeptWords, lookAtWords } from '../message-rules/words'
 import { fromField, heldBackRefusal, threadFrom, threadsADay } from './rules'
 import { OutsideThreadEvents, type OutsideThreadChanged } from './outside-events'
 import { projectOfFolder, realFolder } from './checkout-project'
@@ -561,8 +563,8 @@ export class ThreadsService {
         // A folder that is not trusted runs no thread, and nothing is read in it
         folder: (project) => (this.folderRefusal(project) ? undefined : this.githubFolder(project)),
         active: (project) => this.runsThreads(project),
-        start: (workspaceId, project, issue) => {
-          this.coordinator.startIssueThread(workspaceId, project, { title: issueThreadTitle(issue), task: issueThreadTask(issue) })
+        start: async (workspaceId, project, issue) => {
+          await this.coordinator.startIssueThread(workspaceId, project, { title: issueThreadTitle(issue), task: issueThreadTask(issue) })
         },
         changed: (workspaceId, projectId) => this.changed(workspaceId, projectId),
         log: this.host.log,
@@ -831,8 +833,9 @@ export class ThreadsService {
    * THR-09: a `/btw` side question about the project, answered from the project as the coordinator
    * sees it now. It changes nothing and reaches neither the coordinator nor a thread.
    */
-  askSideQuestion(workspaceId: string, projectIdOrSlug: string, question: string, exchangeId: string): Promise<BtwExchange> {
+  async askSideQuestion(workspaceId: string, projectIdOrSlug: string, asked: string, exchangeId: string, by?: string): Promise<BtwExchange> {
     const project = this.project(workspaceId, projectIdOrSlug)
+    const question = await this.keepable(workspaceId, projectIdOrSlug, asked, by)
     const { workspaceRootPath: root, config } = project
     const folder = config.workingDirectory?.trim() ? expandPath(config.workingDirectory.trim()) : null
     const settings = this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS
@@ -856,10 +859,26 @@ export class ThreadsService {
     return this.sideQuestions.answer(root, config.slug, snapshot, question, exchangeId)
   }
 
+  /** CTL-13: words of a person as the workstream may keep them: what a rule for messages hides, or asks about, has a sign in its place. Throws where one refuses. */
+  async keepable(workspaceId: string, projectIdOrSlug: string, text: string, by?: string): Promise<string> {
+    return (await this.looked(workspaceId, projectIdOrSlug, text, by)).texts[0]!
+  }
+  private async looked(workspaceId: string, projectIdOrSlug: string, text: string, by?: string): Promise<KeptWords> {
+    // On a computer of one's own nobody makes rules, so the project need not be read
+    if (!hasMessageRules()) return { texts: [text] }
+    return lookAtWords([text], { chat: workstreamChat(this.project(workspaceId, projectIdOrSlug).config.id), ...(by && { work: [`person:${by}`] }) })
+  }
+
   /** THR-09: the project's earlier side questions (the last 20, at most 30 days old). */
   getSideQuestions(workspaceId: string, projectIdOrSlug: string): BtwExchange[] {
     const { workspaceRootPath: root, config } = this.project(workspaceId, projectIdOrSlug)
     return this.sideQuestions.history(root, config.slug)
+  }
+
+  /** Words of a person that the app sends to the workstream's chat for them, after the rules for messages looked at them (CTL-13). */
+  async tellCoordinator(workspaceId: string, projectIdOrSlug: string, text: string, author?: MessageAuthor): Promise<void> {
+    const { texts, underRules } = await this.looked(workspaceId, projectIdOrSlug, text, author?.id)
+    this.coordinator.postMessage(workspaceId, projectIdOrSlug, texts[0]!, [], undefined, author, { underRules })
   }
 
   /** THR-09: **Stop** a side answer still running. */
@@ -1660,12 +1679,12 @@ export class ThreadsService {
    * THR-07: **Remember this**: What went wrong?'s fact goes to the project chat as the person's
    * message, once; `rememberedAt` keeps the button from coming back (a new What went wrong? is new).
    */
-  rememberInsights(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string, author?: MessageAuthor): ThreadRecord {
+  async rememberInsights(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string, author?: MessageAuthor): Promise<ThreadRecord> {
     const { project, thread } = this.thread(workspaceId, projectIdOrSlug, threadId)
     const { workspaceRootPath: root, config } = project
     if (!thread.insights?.memory) throw new Error('What went wrong? found nothing to remember.')
     if (thread.insights.rememberedAt) throw new Error('This was sent to the workstream chat already.')
-    this.coordinator.postMessage(workspaceId, config.id, text, [], undefined, author)
+    await this.tellCoordinator(workspaceId, config.id, text, author)
     let changed: ThreadRecord | undefined
     updateThreads(root, config.slug, threads => {
       const th = threads.find(t => t.id === threadId)
@@ -1947,7 +1966,7 @@ export class ThreadsService {
         } : {}),
       }
       started = task
-        ? this.coordinator.startWorkItemThread(workspaceId, project, {
+        ? await this.coordinator.startWorkItemThread(workspaceId, project, {
           title: cloudTaskThreadTitle(task.prompt),
           task: cloudTaskThreadTask({ ...task, noPullRequest, readOnly }),
           doneWhen: [],
@@ -1955,7 +1974,7 @@ export class ThreadsService {
           requestedBy: text(task.requestedBy),
           ...common,
         })
-        : this.coordinator.startWorkItemThread(workspaceId, project, {
+        : await this.coordinator.startWorkItemThread(workspaceId, project, {
           title: workItemThreadTitle(workItem!.key, input!.title),
           task: workItemThreadTask({ ...input!, item: workItem!, noPullRequest, readOnly }),
           doneWhen: readOnly ? workItemReadOnlyDoneWhen(workItem!.key, acceptance) : workItemDoneWhen(acceptance),
@@ -1968,6 +1987,7 @@ export class ThreadsService {
       if (steps) dropRunFiles(root, config.slug, runId)
       // The Daily cap was reached meanwhile, or RUN-09's full volume
       if (error instanceof ThreadStartRefusal) return refuse(error.code, error.message)
+      if (isRuledOut(error)) return refuse('message_rules', error.message)
       throw error
     }
     this.host.log?.info(`[threads] ${config.slug}: run ${runId}${workItem ? ` of ${workItem.key}` : ' (a cloud task)'} started thread ${started.threadId}`)

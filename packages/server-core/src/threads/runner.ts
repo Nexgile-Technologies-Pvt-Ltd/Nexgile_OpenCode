@@ -199,6 +199,9 @@ import { cardPrText, descriptionFor, putUnderTemplate } from './pr-template'
 import { defaultThreadGitHost, requestsByOf, type ThreadGitHost } from './git-host'
 import type { PrToCreate } from './github'
 import { ThreadReviewGit } from './review'
+import { workstreamChat } from '@nexgile/shared/message-rules'
+import { lookAtWords } from '../message-rules/words'
+import { addToGivenWords, takeGivenWords } from './given-words'
 import { heldBackBy, heldBackRefusal, heldBackText, mayUseModel, threadFrom } from './rules'
 import { ThreadApps } from './apps'
 import { TryOuts, type TryOutBrowser } from './try-out'
@@ -2841,10 +2844,11 @@ export class ThreadRunner {
     // the branch its work lands from: its worktree's, or the first one of a repository without a commit
     const own = place.kind === 'worktree' ? place : place.first
     const requests = own ? await requestsByOf(this.github, place.dir) : 'agent'
-    const firstMessage = (taskFile?: string): string => [buildThreadFirstMessage({
+    const given = goal ? { task: buildGoalDirective(goal), shown: thread.outside?.text } : takeGivenWords(thread)
+    const firstMessage = (taskFile?: string, task = given.task): string => [buildThreadFirstMessage({
       projectName: config.name,
       title: thread.title,
-      task: goal ? buildGoalDirective(goal) : thread.task,
+      task,
       personMessage: personMessage?.kind === 'user_message' ? personMessageText(personMessage, 'thread') : passedOn,
       ...(askedIn ? { personMessageIn: askedIn.title } : {}),
       instructions: config.details,
@@ -2863,14 +2867,14 @@ export class ThreadRunner {
       ...(thread.budget ? { budgetUsd: thread.budget.usd } : {}),
       ...(taskFile ? { taskFile } : {}),
     }), ...(started.runSteps ? [runStepsSection({ opensPullRequest: !!own && !thread.noPullRequest, checks: started.runSteps.steps.some(row => row.step === 'check'), triesOut: this.triesOut(started), files: thread.worktree ?? started.worktree ? placedRunFiles((started.worktree ?? thread.worktree)!) : [] })] : []), ...(place.kind === 'worktree' && started.repos?.length ? [threadReposText(started.repos.map(r => ({ ...r, worktree: r.workDir ?? r.worktree })))] : []), ...(appSection ? [appSection] : []), ...inboxText(thread.inbox, titles)].join('\n\n')
-    const message = thread.task.length < THREAD_TASK_FILE_MIN ? firstMessage() : this.keptAsFile(sessionFolderOf(root, sessionId), firstMessage)
+    const message = thread.task.length < THREAD_TASK_FILE_MIN ? firstMessage() : this.keptAsFile(sessionFolderOf(root, sessionId), firstMessage, goal ? given.task : thread.task)
     await this.markTurnStart(workspaceId, project, thread.id)
     await warm
     // The brief is for the thread's model only: hidden, so its chat starts with the thread's own work.
     // The first thread started for a message in the project chat shows that message in its place.
     // One from outside shows what came from there (DOR-1).
     const { outside } = thread
-    const shownAs = outside ? outside.text : personMessage?.kind === 'user_message' && firstThreadFor(all, thread) ? personMessage.text.trim() : (passedOn ?? '')
+    const shownAs = outside ? given.shown ?? outside.text : personMessage?.kind === 'user_message' && firstThreadFor(all, thread) ? personMessage.text.trim() : (passedOn ?? '')
     const shownAuthor = outside ? outside.person : personMessage?.kind === 'user_message' ? personMessage.author : undefined
     // Stop was pressed while its folder and its first message were made ready: nothing is sent.
     if (this.bySession.get(sessionId)?.stopping) {
@@ -2891,12 +2895,13 @@ export class ThreadRunner {
    * the thread has its task word for word after its chat was shortened (#1730). When the file cannot be written, the
    * message is sent without it.
    */
-  private keptAsFile(sessionFolder: string, firstMessage: (taskFile?: string) => string): string {
+  private keptAsFile(sessionFolder: string, firstMessage: (taskFile?: string, task?: string) => string, kept: string): string {
     const file = join(sessionFolder, LONG_RESPONSES_DIR, 'task.md')
     const message = firstMessage(file)
     try {
       mkdirSync(dirname(file), { recursive: true })
-      writeFileSync(file, message)
+      // CTL-13: what a person is still asked about is not in the file
+      writeFileSync(file, firstMessage(file, kept))
       return message
     } catch (error) {
       this.host.log?.info(`[threads] the task was not written to ${file}: ${error instanceof Error ? error.message : String(error)}`)
@@ -3059,7 +3064,13 @@ export class ThreadRunner {
     if (!words) throw new Error('A message needs words.')
     // What waits for the thread's next turn says itself where it came from: the note beside a message goes with that message only
     const origin = outside && { ...outside, person: extra?.author ?? { id: '', name: '' } }
-    const held = origin ? outsideHeldWords(origin, words) : words
+    // CTL-13: whatever keeps them here has signs in the place of what a rule for messages hides. A chat gets them as they are: it looks for itself, and asks.
+    const { texts: [kept = ''], isAsked } = await lookAtWords([words], {
+      chat: thread.sessionId ?? workstreamChat(config.id),
+      work: [...threadFrom(thread), ...(extra?.author ? [`person:${extra.author.id}`] : [])],
+      ...(thread.sessionId ? { isNoted: false as const } : {}),
+    })
+    const held = origin ? outsideHeldWords(origin, kept) : kept
     // THR-24: a paused project starts nothing, also not by the person's own words: they go back into the box, as in the
     // project chat. One that has not started takes them: they wait in its task.
     if (thread.sessionId) this.assertTakesWords(project)
@@ -3071,13 +3082,15 @@ export class ThreadRunner {
     if (thread.sessionId) await this.compacting.get(thread.sessionId)?.catch(() => undefined)
     const at = new Date().toISOString()
     // Its record keeps what the person wrote: the coordinator's table shows it, Verify threads weighs it.
-    const said = keepPersonSaid(thread.personSaid, words, at, { outside: !!outside })
+    const said = keepPersonSaid(thread.personSaid, kept, at, { outside: !!outside })
     if (!thread.sessionId) {
       updateThreads(root, config.slug, threads => {
         const th = threads.find(t => t.id === threadId)
         if (!th) return
-        if (origin) th.task = `${th.task.trimEnd()}\n\n${outsideAddedToTask(origin, words)}`
-        else th.task = `${th.task.trimEnd()}\n\nThe person added${extra?.replyTo ? ` (replying to: "${replyPreviewText(extra.replyTo.text, 300)}")` : ''}:\n${words}`
+        const added = (text: string) => origin ? `\n\n${outsideAddedToTask(origin, text)}` : `\n\nThe person added${extra?.replyTo ? ` (replying to: "${replyPreviewText(extra.replyTo.text, 300)}")` : ''}:\n${text}`
+        const task = th.task.trimEnd() + added(kept)
+        addToGivenWords(th, task, added(words), isAsked ?? false)
+        th.task = task
         th.personSaid = said
         if (outside) takeOutside(th, outside.id)
         // Stopped before it started: their words put it back in the queue, as the coordinator's do
@@ -3111,7 +3124,7 @@ export class ThreadRunner {
     // as a chat does (sets the goal, shows /goal). A running turn gets the words mid-way, where a typed
     // /goal is not read: the goal is set here and the thread is told what it is and how it is checked.
     if (working) {
-      const goal = this.applyGoal(sessionId, words, config.slug, threadId)
+      const goal = this.applyGoal(sessionId, kept, config.slug, threadId)
       if (goal) words = buildGoalDirective(goal)
     }
     // THR-10: at its budget, resuming it asks the person again; the words wait for Approve. On the page of its chat they

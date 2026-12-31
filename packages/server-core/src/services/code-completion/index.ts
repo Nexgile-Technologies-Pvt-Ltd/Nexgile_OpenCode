@@ -39,6 +39,8 @@ export interface CodeCompletionOptions {
   names?: (root: string, path: string, place: { line: number; column: number }, limits: { most: number; limitMs: number }) => Promise<string[]>
   /** What a text may not hold when it leaves (the values of the workspace's secrets). */
   clean?: (text: string) => string
+  /** What the model wrote as it may stand between the text around the cursor. */
+  settle?: (text: string, around: string) => Promise<string>
   log?: (fields: Record<string, unknown>) => void
   now?: () => number
   /** A model that needs longer is too slow for somebody who types. */
@@ -101,14 +103,14 @@ export function createCodeCompletion(options: CodeCompletionOptions): CodeComple
   }
   const nameFor = (person: string | null) => person ?? 'me'
 
-  const context = async (root: string, request: CodeCompletionRequest, signal: AbortSignal) => {
+  const context = async (root: string, person: string | null, request: CodeCompletionRequest, signal: AbortSignal) => {
     const nameIn = (path: string) => relative(root, path).split(sep).join('/')
     const outlines = async () => {
       const open: { file: string; text: string }[] = []
       for (const path of request.open.filter(one => one !== request.path)) {
         if (open.length >= LIMITS.openFiles || signal.aborted) break
         const itsRoot = await options.rootOf(path)
-        if (await hidden.isHidden(itsRoot, path)) continue
+        if (await hidden.isHidden(itsRoot, path, person)) continue
         const text = await beginOf(path)
         const outline = text === null ? '' : outlineOf(text)
         if (outline) open.push({ file: itsRoot === root ? nameIn(path) : path.slice(path.lastIndexOf(sep) + 1), text: outline })
@@ -145,9 +147,9 @@ export function createCodeCompletion(options: CodeCompletionOptions): CodeComple
         if (!model) return answer('', 'noModel')
         if (day.isOver(who, current.dayUsd)) return answer('', 'dayLimit')
         const root = await options.rootOf(request.path)
-        if (await hidden.isHidden(root, request.path)) return answer('', 'hidden')
+        if (await hidden.isHidden(root, request.path, person)) return answer('', 'hidden')
         if (now() < restsUntil) return answer('', lastTrouble)
-        const said = await context(root, request, mine.signal)
+        const said = await context(root, person, request, mine.signal)
         if (mine.signal.aborted) return answer('')
         const prompt = withoutKeys(completionPrompt(said))
         const from = now()
@@ -163,7 +165,7 @@ export function createCodeCompletion(options: CodeCompletionOptions): CodeComple
           })
           failures = 0
           day.add(who, costUsd)
-          const fits = fitCompletion(text, said)
+          const fits = fitCompletion(options.settle ? await options.settle(text, `${said.before}\n${said.after}`) : text, said)
           options.log?.({ result: fits ? 'suggested' : 'nothing', ms: now() - from, language: request.languageId, letters: fits.length })
           return answer(fits)
         } catch (error) {
