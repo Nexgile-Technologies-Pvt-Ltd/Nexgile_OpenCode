@@ -186,15 +186,17 @@ function headersIn({ data }: Run): JsonObject[] {
 /** n8n shows what a run has seen to those who may see it, and leaves out what is too long. */
 const isHidden = (one: Run): boolean => headersIn(one).length === 0
 
+/** Old programs number their runs, and newer ones may say a text. */
+const hasNumber = ({ id }: { id?: Json }): boolean => typeof id === 'number' || isText(id)
 const runBy = async (asks: Asks, id: string, isWhole = false): Promise<Run> => {
   const value = await got(asks, '/executions/{id}', { values: { id }, query: { includeData: 'true', ...(isWhole && { ignoreDataSizeLimit: 'true' }) } })
-  if (!isObject(value) || value.id === undefined) throw half()
+  if (!isObject(value) || !hasNumber(value)) throw half()
   return value as unknown as Run
 }
 /** The newest runs of a workflow, without what they have done. */
 async function newestOf(asks: Asks, workflow: string, limit: number, query: Record<string, string> = {}): Promise<Run[]> {
   const page = await got(asks, '/executions', { query: { workflowId: workflow, limit, ...query } })
-  if (!isObject(page) || !Array.isArray(page.data)) throw half()
+  if (!isObject(page) || !Array.isArray(page.data) || !page.data.every((one) => isObject(one) && hasNumber(one))) throw half()
   return page.data as unknown as Run[]
 }
 
@@ -222,6 +224,7 @@ async function runOf(asks: Asks, { workflow, mark, after }: Began): Promise<{ on
 const stateOf = ({ status, finished, stoppedAt }: Run): string => (status === undefined ? (finished ? 'done' : stoppedAt ? 'failed' : 'at_work') : (STATES[status] ?? 'not_known'))
 const linkOf = (parts: Pick<FunctionParts, 'settings'>, workflow: string, run: string | number): string => `${siteOf(parts)}/workflow/${workflow}/executions/${run}`
 function runFrom(parts: Pick<FunctionParts, 'settings'>, one: Run): JsonObject {
+  if (!hasNumber(one)) throw half()
   const workflow = String(one.workflowId ?? '')
   const state = stateOf(one)
   const isOver = !GOES_ON.has(state)
@@ -254,7 +257,8 @@ function endOf({ data }: Run, note: (words: string) => void): JsonObject {
   if (items.length === 0) return {}
   const files = items.reduce((all, { binary }) => all + (isObject(binary) ? Object.keys(binary).length : 0), 0)
   if (files > 0) note(`The run has made ${files === 1 ? 'a file' : `${files} files`} too. n8n gives no files of a run to anybody but people.`)
-  const found = items.map(({ json }) => withoutSignIn(json))
+  const found = items.flatMap(({ json }) => (isObject(json) ? [withoutSignIn(json)] : []))
+  if (found.length === 0) return {}
   const text = JSON.stringify(found.length === 1 ? found[0] : found)
   if (text.length > LONGEST_RESULT) note(`The result has ${text.length} signs, and only the first ${LONGEST_RESULT} stand here.`)
   const [first] = found

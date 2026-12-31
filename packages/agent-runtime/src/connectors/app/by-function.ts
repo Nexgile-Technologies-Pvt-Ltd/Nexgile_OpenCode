@@ -44,6 +44,8 @@ export interface FunctionCall extends Omit<PrepareParts, 'ask'> {
   call: Pick<ToolCall, 'files' | 'memory'>
   ask: AskSystem
   signal: AbortSignal
+  /** How a function waits between two looks. A test waits shorter. */
+  pause?: typeof paused
 }
 
 /** The file of the case behind a number in the input. */
@@ -61,7 +63,7 @@ const MOST_BEFORE = 2_000_000
 /** A mistake in a function of the catalogue. */
 export class WrongFunction extends Error {}
 
-export async function byFunction({ kind, what, named, action, limit, call: { files, memory }, ask, signal, ...parts }: FunctionCall): Promise<Omit<Answered, 'status' | 'file'> & { files: CameAlong[] }> {
+export async function byFunction({ kind, what, named, action, limit, call: { files, memory }, ask, signal, pause = paused, ...parts }: FunctionCall): Promise<Omit<Answered, 'status' | 'file'> & { files: CameAlong[] }> {
   let last: Answered | null = null
   let isChanged = false
   /** Whether something was changed before the last request. */
@@ -123,7 +125,7 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
         return written
       },
       // when the time of the call ends meanwhile, a change is on its way whose end nobody has seen
-      wait: (ms) => paused(ms, signal).catch((error: unknown) => { throw isChanged ? new NotYet('The time of the call was over before the system had done it.') : error }),
+      wait: (ms) => pause(ms, signal).catch((error: unknown) => { throw isChanged ? new NotYet('The time of the call was over before the system had done it.') : error }),
     })
     const { at = new Date(), headers = new Headers(), notes = [] } = (last ?? {}) as Partial<Answered>
     return { value, at, headers, notes, files: came }
