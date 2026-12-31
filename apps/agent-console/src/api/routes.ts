@@ -22684,7 +22684,7 @@ export interface ApiRoutes {
           }>
         }>
         safeAgain: "from_start" | "from_failed_step" | null
-        whyNot: "only_by_events" | "needs_person" | null
+        whyNot: "only_by_events" | "needs_person" | "needs_file" | null
       }>
       calendars: Array<{
         id: string

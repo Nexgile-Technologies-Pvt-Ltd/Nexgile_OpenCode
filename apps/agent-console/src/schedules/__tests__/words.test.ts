@@ -71,7 +71,7 @@ test('its name is its title, or that of its workflow, and never something that n
 })
 
 test('the page has words of its own for what the Runtime says about a field', () => {
-  expect(['is missing', 'The field "letterId" is missing.', 'No day has this time.', 'Every day with this time is left out, so nothing would ever start.', 'No active release of this area has this workflow.', 'something new'].map(messageKey)).toEqual(['starts.field.missing', 'starts.field.missing', 'schedules.wrong.never', 'schedules.wrong.allOut', 'schedules.wrong.gone', null])
+  expect(['is missing', 'The field "letterId" is missing.', 'No day has this time.', 'Every day with this time is left out, so nothing would ever start.', 'No active release of this area has this workflow.', 'This workflow has to begin with a file, and the clock has none to give.', 'something new'].map(messageKey)).toEqual(['starts.field.missing', 'starts.field.missing', 'schedules.wrong.never', 'schedules.wrong.allOut', 'schedules.wrong.gone', 'schedules.form.whyNot.needs_file', null])
 })
 
 test('the address says what is open and what somebody looks for, and nothing that nobody knows', () => {

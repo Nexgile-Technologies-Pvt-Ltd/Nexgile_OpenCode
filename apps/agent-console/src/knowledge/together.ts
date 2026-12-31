@@ -4,7 +4,8 @@ import type { TextKey, Texts } from '../i18n/index.ts'
 import type { PillTone } from '../ui/Pill.tsx'
 import { visible } from '../ui/outside.ts'
 import type { AsOne } from './address.ts'
-import { scoreText, wordIn } from './testing.ts'
+import { scoreText } from './score.ts'
+import { wordIn } from './testing.ts'
 
 type T = Pick<Texts, 't' | 'language'>
 export type Groups = Answer<'knowledge_groups.list'>

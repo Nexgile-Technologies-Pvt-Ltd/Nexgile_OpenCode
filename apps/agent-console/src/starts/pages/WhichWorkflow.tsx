@@ -10,7 +10,7 @@ interface Workflow {
   workflow: string
   title: string
   description: string | null
-  whyNot: 'needs_person' | 'only_by_events' | null
+  whyNot: 'needs_file' | 'needs_person' | 'only_by_events' | null
 }
 interface WhichWorkflowProps {
   workflows: readonly Workflow[]

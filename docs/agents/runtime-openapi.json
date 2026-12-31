@@ -189033,7 +189033,8 @@
                                 "type": "string",
                                 "enum": [
                                   "only_by_events",
-                                  "needs_person"
+                                  "needs_person",
+                                  "needs_file"
                                 ]
                               },
                               {
