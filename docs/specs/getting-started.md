@@ -478,8 +478,9 @@ decides, and it never approves a phase or accepts a suggestion for you.
 ### One question at a time
 
 With `specs.full_depth` the agent asks one question, waits for your answer, and builds the next question on it (EAS-2). It reads first what you gave
-the project, and asks only what is not written there. So a project with a full brief gets one or two questions, and an empty one six to ten. The
-same holds wherever the agent asks in its chat: for a new change, for requirements, for a design.
+the project, and asks only what is not written there. A long file that it did not read to its end, and files that it did not open, are searched
+before the first question: what page 150 of a handbook says is not asked. So a project with a full brief gets one or two questions, and an
+empty one six to ten. The same holds wherever the agent asks in its chat: for a new change, for requirements, for a design.
 
 One question of a project whose brief and whose meeting do not agree:
 

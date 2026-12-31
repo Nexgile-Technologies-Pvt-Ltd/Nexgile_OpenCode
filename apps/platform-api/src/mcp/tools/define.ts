@@ -37,6 +37,7 @@ import { SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
 import { newCallScope, type McpCallScope, type ToolCallRecorder } from '../audit.ts'
 import { toolError, toolErrorOf } from '../errors.ts'
 import { withRealLineBreaks } from '../line-breaks.ts'
+import { withQuestionsInPlace } from '../questions-in-place.ts'
 import { withRequestId } from '../idempotency.ts'
 import { keptByLabel, noteGiven, saidPrivate } from '../kept-files.ts'
 import type { McpStore } from '../store.ts'
@@ -339,7 +340,8 @@ export async function runTool(
     return finish('forbidden', toolError('forbidden', refusal))
   }
   // #1112: a line break that the model wrote as two signs is read as one, before a person is shown the text or it is written
-  const given = withWholeCharacters(args ?? {})
+  const whole = withWholeCharacters(args ?? {})
+  const given = name === 'ask_questions' ? withQuestionsInPlace(whole) : whole
   const parsed = def.input.safeParse(def.access === 'write' ? withRealLineBreaks(given) : given)
   if (!parsed.success) {
     const issues = issuesOf(parsed.error)
