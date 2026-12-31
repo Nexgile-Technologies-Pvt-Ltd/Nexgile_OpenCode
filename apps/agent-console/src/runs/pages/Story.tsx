@@ -5,6 +5,6 @@ import { OpenPage } from '../../shell/OpenPage.tsx'
 import type { StoryView } from './StoryView.tsx'
 
 type StoryProps = ComponentProps<typeof StoryView>
-const STORY = { path: 'runs/story', load: async () => (await withLateTexts(import('./StoryView.tsx'), 'inbox.problem', 'inside', 'runs.code', 'runs.content', 'runs.depth', 'runs.fact', 'runs.fit', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.story', 'runs.value', 'runs.values', 'severity')).StoryView }
+const STORY = { path: 'runs/story', load: async () => (await withLateTexts(import('./StoryView.tsx'), 'inbox.problem', 'inside', 'outside', 'runs.code', 'runs.content', 'runs.depth', 'runs.fact', 'runs.fit', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.story', 'runs.value', 'runs.values', 'severity')).StoryView }
 
 export const Story = (props: StoryProps) => <OpenPage<StoryProps> page={STORY} {...props} />
