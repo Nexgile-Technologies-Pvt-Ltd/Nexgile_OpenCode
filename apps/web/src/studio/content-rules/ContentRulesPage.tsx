@@ -37,7 +37,7 @@ import { OwnRules, Readable, Topics } from './Lists'
 import { JudgedCard } from './JudgedCard'
 import { JudgedPage } from './JudgedPage'
 import { LawsPage } from './LawsPage'
-import { Memory } from './Memory'
+import { Memory, RunsOutside } from './Listed'
 import { Models } from './Models'
 import { Others } from './Others'
 import type { CardProps } from './parts'
@@ -78,6 +78,7 @@ const Rules = ({ slug, ...props }: CardProps & { slug: string | null }) => (
       <Readable {...props} />
       <Sources {...props} />
       <Memory {...props} />
+      <RunsOutside {...props} />
     </div>
     <Others {...props} />
   </div>

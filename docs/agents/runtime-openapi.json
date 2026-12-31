@@ -10344,7 +10344,8 @@
                                     "start",
                                     "check",
                                     "report",
-                                    "page_service"
+                                    "page_service",
+                                    "outside_place"
                                   ]
                                 },
                                 "title": {
@@ -11700,7 +11701,8 @@
                               "start",
                               "check",
                               "report",
-                              "page_service"
+                              "page_service",
+                              "outside_place"
                             ]
                           },
                           "title": {
@@ -79844,6 +79846,41 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "outside": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "places": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "title": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "title"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "places"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -79857,7 +79894,8 @@
                             "takenAt",
                             "through",
                             "models",
-                            "memory"
+                            "memory",
+                            "outside"
                           ],
                           "additionalProperties": false
                         },
@@ -80295,6 +80333,41 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "outside": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "places": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "title": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "title"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "places"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -80308,7 +80381,8 @@
                             "takenAt",
                             "through",
                             "models",
-                            "memory"
+                            "memory",
+                            "outside"
                           ],
                           "additionalProperties": false
                         },
@@ -80786,6 +80860,41 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "outside": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "places": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "title": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "title"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "places"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -80799,7 +80908,8 @@
                             "takenAt",
                             "through",
                             "models",
-                            "memory"
+                            "memory",
+                            "outside"
                           ],
                           "additionalProperties": false
                         },
@@ -159761,7 +159871,8 @@
                                   "type": "string",
                                   "enum": [
                                     "gvisor",
-                                    "container"
+                                    "container",
+                                    "e2b"
                                   ]
                                 },
                                 {
@@ -160112,7 +160223,8 @@
                                   "type": "string",
                                   "enum": [
                                     "gvisor",
-                                    "container"
+                                    "container",
+                                    "e2b"
                                   ]
                                 },
                                 {
@@ -199239,6 +199351,712 @@
           "*"
         ],
         "x-feature": "files"
+      }
+    },
+    "/api/v1/areas/{area}/outside-places": {
+      "get": {
+        "operationId": "outside_places.get",
+        "summary": "Where the code and the browsers of the area run now: how the own boxes are, which places outside could take over with an account of the company, which ones do and why, and what leaves the network with them.",
+        "description": "Needs the role builder or operator or auditor or administrator in the area. Only where the area has the part \"sealed_box\" or \"computers\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "is": {
+                              "type": "string",
+                              "enum": [
+                                "works",
+                                "off",
+                                "silent",
+                                "none"
+                              ]
+                            },
+                            "why": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "atWork": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "most": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "is",
+                            "why",
+                            "atWork",
+                            "most"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "browsers": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "is": {
+                              "type": "string",
+                              "enum": [
+                                "works",
+                                "off",
+                                "silent",
+                                "none"
+                              ]
+                            },
+                            "why": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "atWork": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "most": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "is",
+                            "why",
+                            "atWork",
+                            "most"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "places": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "enum": [
+                              "e2b",
+                              "browserbase"
+                            ]
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "runs": {
+                            "type": "string",
+                            "enum": [
+                              "code",
+                              "browsers"
+                            ]
+                          },
+                          "leaves": {
+                            "type": "string",
+                            "enum": [
+                              "code_and_files",
+                              "pages_and_pictures"
+                            ]
+                          },
+                          "address": {
+                            "type": "string"
+                          },
+                          "keyAt": {
+                            "type": "string"
+                          },
+                          "pricesAt": {
+                            "type": "string"
+                          },
+                          "regions": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "forbiddenBy": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "organization",
+                                  "settings_file"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "whyNot": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "now": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "address": {
+                                    "type": "string"
+                                  },
+                                  "key": {
+                                    "type": "object",
+                                    "properties": {
+                                      "in": {
+                                        "type": "string",
+                                        "enum": [
+                                          "named",
+                                          "vault",
+                                          "aws",
+                                          "azure",
+                                          "google"
+                                        ]
+                                      },
+                                      "at": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "in",
+                                      "at"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "uses": {
+                                    "type": "string",
+                                    "enum": [
+                                      "first",
+                                      "steps_in"
+                                    ]
+                                  },
+                                  "atOnce": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "template": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "project": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "region": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "by": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "name"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  "reason": {
+                                    "type": "string"
+                                  },
+                                  "open": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "state": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "works": {
+                                            "type": "boolean"
+                                          },
+                                          "why": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "triedAt": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "works",
+                                          "why",
+                                          "triedAt"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "address",
+                                  "key",
+                                  "uses",
+                                  "atOnce",
+                                  "template",
+                                  "project",
+                                  "region",
+                                  "by",
+                                  "at",
+                                  "reason",
+                                  "open",
+                                  "state"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "change": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "waits": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "by": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "name"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  }
+                                },
+                                "required": [
+                                  "by",
+                                  "at"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "runs",
+                          "leaves",
+                          "address",
+                          "keyAt",
+                          "pricesAt",
+                          "regions",
+                          "forbiddenBy",
+                          "whyNot",
+                          "now",
+                          "change",
+                          "waits"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "canChange": {
+                      "type": "boolean"
+                    },
+                    "timeZone": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "browsers",
+                    "places",
+                    "canChange",
+                    "timeZone"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "builder",
+          "operator",
+          "auditor",
+          "administrator"
+        ],
+        "x-feature": [
+          "sealed_box",
+          "computers"
+        ]
+      }
+    },
+    "/api/v1/areas/{area}/outside-places/{place}/try": {
+      "post": {
+        "operationId": "outside_places.try",
+        "summary": "Begins one machine in the account of the company, has a program of the Runtime try from the inside what no program of an agent may do there, and ends it again. Nothing of the area goes there. It costs what a machine costs for some seconds.",
+        "description": "Needs the role administrator in the area. Not with an access key. Only where the area has the part \"sealed_box\" or \"computers\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "settings": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "works": {
+                      "type": "boolean"
+                    },
+                    "why": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "trials": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "about": {
+                            "type": "string",
+                            "enum": [
+                              "network",
+                              "files",
+                              "secrets",
+                              "rights"
+                            ]
+                          },
+                          "what": {
+                            "type": "string"
+                          },
+                          "refused": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "about",
+                          "what",
+                          "refused"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "ms": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "works",
+                    "why",
+                    "trials",
+                    "ms"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "administrator"
+        ],
+        "x-feature": [
+          "sealed_box",
+          "computers"
+        ]
       }
     },
     "/api/v1/areas/{area}/page-reading": {

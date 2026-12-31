@@ -78,5 +78,6 @@ if (import.meta.main) {
   const image = given('--image')
   const places = startFakePlaces({ port: Number(given('--port') ?? process.env[PORT_VARIABLE] ?? FAKE_PLACES_PORT), ...(image && { run: inContainers(image) }) })
   console.log(`The made-up places answer at ${places.url}: ${places.e2bUrl}`)
-  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => void places.close().then(() => process.exit(0)))
+  const signals = process as unknown as { on(event: 'SIGINT' | 'SIGTERM', listener: () => void): void }
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) signals.on(signal, () => void places.close().then(() => process.exit(0)))
 }

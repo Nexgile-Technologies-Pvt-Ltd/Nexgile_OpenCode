@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { allowsMemoryService, allowsModel, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ContentSchema, type OrganizationRules, OrganizationRulesSchema, readKnownRules, whyNoPattern } from '../index.ts'
+import { allowsMemoryService, allowsModel, allowsOutsidePlace, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ContentSchema, type OrganizationRules, OrganizationRulesSchema, readKnownRules, whyNoPattern } from '../index.ts'
 
 const problems = (rules: unknown): string[] => {
   const read = OrganizationRulesSchema.safeParse(rules)
@@ -88,6 +88,24 @@ describe('where what agents remember may be kept', () => {
     // a newer program may name what this one cannot read; what is left stays a list, and an empty one still says "nowhere"
     expect(readKnownRules({ memory: { services: ['mem0', { id: 'new' }] } })).toEqual({ rules: { memory: { services: ['mem0'] } }, notKnown: ['memory.services[1]'] })
     expect(readKnownRules({ memory: { services: [{ id: 'new' }], more: true } })).toEqual({ rules: { memory: { services: [] } }, notKnown: ['memory.services[0]', 'memory.more'] })
+  })
+})
+
+describe('where code and browsers may run outside', () => {
+  test.each<[OrganizationRules['outside'] | null, string, boolean]>([
+    [undefined, 'e2b', true],
+    [null, 'e2b', true],
+    [{ places: [] }, 'e2b', false],
+    [{ places: ['browserbase'] }, 'browserbase', true],
+    [{ places: ['browserbase'] }, 'e2b', false],
+  ])('%j and %s: %p', (outside, place, may) => expect(allowsOutsidePlace(outside, place)).toBe(may))
+
+  test('a place that a program does not know allows nothing else, and one that is named twice or is no id is refused', () => {
+    expect(readKnownRules({ outside: { places: ['e2b', { id: 'new' }] } })).toEqual({ rules: { outside: { places: ['e2b'] } }, notKnown: ['outside.places[1]'] })
+    expect(OrganizationRulesSchema.safeParse({ outside: { places: ['new-one'] } }).success).toBe(true)
+    expect(OrganizationRulesSchema.safeParse({ outside: { places: ['e2b', 'e2b'] } }).error?.issues[0]?.message).toBe('names a place twice')
+    expect(OrganizationRulesSchema.safeParse({ outside: { places: ['E2B!'] } }).error?.issues[0]?.message).toContain('is not the id of a place outside')
+    expect(OrganizationRulesSchema.safeParse({ outside: {} }).success).toBe(false)
   })
 })
 

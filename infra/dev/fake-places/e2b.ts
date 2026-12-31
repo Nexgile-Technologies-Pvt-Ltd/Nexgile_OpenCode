@@ -64,6 +64,9 @@ function enveloped(message: object, flags = 0): Uint8Array {
   return new Uint8Array(Buffer.concat([head, text]))
 }
 
+/** The types of Node's own fetch and those of Bun do not agree on what a copy is. */
+const copyOf = (answer: Response): Response => answer.clone() as unknown as Response
+
 export class FakeE2b {
   readonly machines = new Map<string, E2bMachine>()
   /** Every request, never with a key: whoever looks for something that must not leave looks here. */
@@ -131,10 +134,10 @@ export class FakeE2b {
     if (!/^[a-z0-9-]{1,255}$/.test(idempotency)) return refuse(400, 'Invalid Idempotency-Key')
     const name = `${account.key} ${idempotency}`
     const known = this.asked.get(name)
-    if (known) return known.body === body ? (await known.answer).clone() : refuse(409, 'Idempotency-Key was already used with a different request', { error_code: 'idempotency_request_mismatch' })
+    if (known) return known.body === body ? copyOf(await known.answer) : refuse(409, 'Idempotency-Key was already used with a different request', { error_code: 'idempotency_request_mismatch' })
     const answer = this.makeOne(account, body)
     this.asked.set(name, { body, answer })
-    return (await answer).clone()
+    return copyOf(await answer)
   }
 
   private async makeOne(account: E2bAccount, body: string): Promise<Response> {

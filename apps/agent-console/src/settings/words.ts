@@ -1,5 +1,6 @@
 /** How the pages name a setting of an area, and how they write its value. A setting that a page can change has a line here (docs/agents/area-settings.md). */
 import type { Answer } from '../api/client.ts'
+import { placeTitle } from '../boxes/places.ts'
 import { pageServiceTitle } from '../files/page-services.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { sizeOf } from '../ui/size.ts'
@@ -30,6 +31,7 @@ const NAMES: Readonly<Record<string, TextKey>> = {
   modelFacts: 'setting.modelFacts',
   models: 'setting.models',
   observationDays: 'setting.observationDays',
+  outsidePlaces: 'setting.outsidePlaces',
   pageOwners: 'setting.pageOwners',
   pageReading: 'setting.pageReading',
   pageServices: 'setting.pageServices',
@@ -55,7 +57,9 @@ const isNamed = (name: string): boolean => Object.hasOwn(NAMES, name.split('.')[
 /** `Model “main”`. One of a newer Runtime stands there as the settings file writes it. */
 export function settingName({ t }: Pick<Texts, 't'>, name: string): string {
   const [id, ...key] = name.split('.')
-  return isNamed(name) ? t(NAMES[id!]!, { key: visible(id === 'pageServices' ? pageServiceTitle(key.join('.')) : key.join('.')) }) : visible(name)
+  if (!isNamed(name)) return visible(name)
+  const titled = { pageServices: pageServiceTitle, outsidePlaces: placeTitle }[id!] ?? ((one: string) => one)
+  return t(NAMES[id!]!, { key: visible(titled(key.join('.'))) })
 }
 
 /** For a sentence that has quotation marks around the name: `Change “Model ‘main’”`. */
@@ -97,6 +101,11 @@ export function shortValue(texts: Texts, name: string, value: unknown): string |
   if (name.startsWith('memoryServices.')) {
     const { address } = value as { address?: unknown }
     if (typeof address === 'string') return visible(address)
+  }
+  if (name.startsWith('outsidePlaces.')) {
+    const { address, template, project, region } = value as Partial<Record<string, unknown>>
+    const said = [address, template ?? project, region].filter((part) => typeof part === 'string')
+    if (said.length > 0) return said.map((part) => visible(part as string)).join(', ')
   }
   if (name.startsWith('pageServices.')) {
     const { address, place } = value as { address?: unknown; place?: Record<string, unknown> }

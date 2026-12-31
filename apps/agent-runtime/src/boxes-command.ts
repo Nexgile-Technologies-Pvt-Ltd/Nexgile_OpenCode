@@ -115,7 +115,7 @@ export function startBoxes(settings: BoxesSettings, env: Record<string, string |
 }
 
 const LIMITS: Record<BoxLimit, string> = { time: 'took too long', memory: 'needed too much memory', processes: 'started too many processes', disk: 'wrote too much', output: 'printed too much', files: 'wrote too many files' }
-const WAYS = { gvisor: 'gVisor, a kernel of its own', container: 'a container without rights. Code that an agent has written does not run in it' }
+const WAYS = { gvisor: 'gVisor, a kernel of its own', container: 'a container without rights. Code that an agent has written does not run in it', e2b: 'a machine of its own at E2B' }
 
 function sayState({ way, why, atWork, most, waiting, startMs, trials, triedAt }: BoxState): string[] {
   const open = trials.filter(({ refused }) => !refused)

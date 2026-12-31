@@ -50,6 +50,7 @@ interface Kept {
 const LIMITS_HOLD_MS = 60_000
 const AGAIN_MS = 60_000
 const WAIT_MS = 60_000
+const STOP_LOOK_MS = 100
 /** Until a trial that a person watches is over. */
 const TRIAL_MS = 120_000
 
@@ -77,7 +78,10 @@ export class OutsidePlaces {
     this.sessions.start()
   }
 
-  async stop(): Promise<void> {
+  /** Programs that run over there may come to their end until `deadline`. What is broken off then, its run begins again. */
+  async stop(deadline?: Date): Promise<void> {
+    const isAtWork = (): boolean => [...this.kept.values()].some(({ keeper }) => keeper.state.atWork > 0)
+    while (deadline && isAtWork() && this.options.clock.now() < deadline) await Bun.sleep(STOP_LOOK_MS)
     this.isOver = true
     await Promise.all([...[...this.kept.values()].map(({ keeper }) => keeper.stop()), ...this.leaving])
     await this.sessions.stop()
