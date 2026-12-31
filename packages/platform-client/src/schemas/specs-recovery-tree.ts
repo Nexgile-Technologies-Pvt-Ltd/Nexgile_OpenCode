@@ -20,7 +20,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
-import { TRACKER_CONNECTION_KINDS } from './knowledge-connections.ts'
+import { TRACKER_CONNECTION_KINDS } from './limits-and-names.ts'
 import { ModelWordChoice } from './model-words.ts'
 import { FEATURE_TREE_MAX_DEPTH } from './specs-features.ts'
 import { AGENT_NOT_READY_REASONS } from './specs-agent-jobs.ts'

@@ -22,8 +22,9 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
-import { KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_STATES, SYSTEM_SIGN_IN_STATES } from './knowledge-connections.ts'
+import { KNOWLEDGE_CONNECTION_LIMITS } from './knowledge-connections.ts'
 import { MEETING_CONNECTION_KINDS } from './knowledge-file-meeting.ts'
+import { KNOWLEDGE_CONNECTION_STATES, SYSTEM_SIGN_IN_STATES } from './limits-and-names.ts'
 import { SystemSignInResult } from './specs-systems.ts'
 
 export const ARRIVING_MEETING_LIMITS = {

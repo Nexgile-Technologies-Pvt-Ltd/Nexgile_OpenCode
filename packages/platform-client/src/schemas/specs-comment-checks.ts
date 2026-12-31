@@ -14,7 +14,8 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id } from './common.ts'
-import { COMMENT_LIMITS, SpecCommentThread } from './specs-comments.ts'
+import { COMMENT_LIMITS } from './limits-and-names.ts'
+import { SpecCommentThread } from './specs-comments.ts'
 
 /**
  * Why a comment has no answer of the agent although its job ended well: it wrote none that can be used (`no_answer`), or none for this one of

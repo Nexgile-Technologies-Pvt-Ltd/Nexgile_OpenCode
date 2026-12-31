@@ -38,11 +38,11 @@ import { MODEL_WORDS, ModelNameSaid, ModelWordChoice, RUN_MODEL_ROLES } from './
 import { PROJECT_REPOSITORIES_MAX } from './specs.ts'
 import { WorkItemRef } from './specs-work-items.ts'
 import { WORKSPACE_STATES } from './workspaces.ts'
+import { CLOUD_RUN_STATUSES, CLOUD_RUN_ACTIVE_STATUSES } from './limits-and-names.ts'
 
-/** A run's status: the first four are active (one per item at a time), the others final. */
-export const CLOUD_RUN_STATUSES = ['queued', 'starting', 'running', 'needs_you', 'finished', 'failed', 'stopped', 'refused'] as const
+export { CLOUD_RUN_STATUSES, CLOUD_RUN_ACTIVE_STATUSES } from './limits-and-names.ts'
+
 export type CloudRunStatus = (typeof CLOUD_RUN_STATUSES)[number]
-export const CLOUD_RUN_ACTIVE_STATUSES = ['queued', 'starting', 'running', 'needs_you'] as const satisfies readonly CloudRunStatus[]
 export const CLOUD_RUN_FINAL_STATUSES = ['finished', 'failed', 'stopped', 'refused'] as const satisfies readonly CloudRunStatus[]
 
 export function isActiveCloudRunStatus(status: string): boolean {

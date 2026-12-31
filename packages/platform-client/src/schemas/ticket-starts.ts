@@ -16,7 +16,8 @@ import { z } from 'zod'
 import { AUTOMATION_LABEL_STARTER_ROLES, AutomationStartedBy } from '../automations.ts'
 import { defineRoute } from '../define.ts'
 import { Id, PageQuery } from './common.ts'
-import { KNOWLEDGE_CONNECTION_PROBLEMS, TRACKER_CONNECTION_KINDS } from './knowledge-connections.ts'
+import { KNOWLEDGE_CONNECTION_PROBLEMS } from './knowledge-connections.ts'
+import { TRACKER_CONNECTION_KINDS } from './limits-and-names.ts'
 import { TRACKER_PROBLEMS } from './specs-trackers.ts'
 
 export const TICKET_START_LIMITS = {

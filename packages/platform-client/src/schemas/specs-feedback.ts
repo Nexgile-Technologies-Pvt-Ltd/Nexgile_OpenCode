@@ -79,6 +79,9 @@ import { THEME_CASE_STATES, ThemeCaseDetail } from './specs-theme-cases.ts'
 import { ThemeAnswered, ThemeCover, ThemeNext } from './specs-theme-answers.ts'
 import { MarkThemeLiveBody, TellThemeLiveBody, ThemeLiveState } from './specs-theme-live.ts'
 import { THEME_VERDICTS, ThemeVerdictState } from './specs-theme-verdicts.ts'
+import { THEME_STATUSES } from './limits-and-names.ts'
+
+export { THEME_STATUSES } from './limits-and-names.ts'
 
 /** `application`: a customer's own application, with a sender's key (BTN-1). `alarm`: a monitoring tool, through the project's address for alarms (BTN-4). `email`: a member forwarded it to the project's address for feedback (BTN-3). */
 export const FEEDBACK_SOURCES = ['web_form', 'api', 'mcp', 'member', 'application', 'alarm', 'email'] as const
@@ -88,7 +91,6 @@ export const FEEDBACK_KINDS = ['problem', 'wish', 'praise'] as const
 export type FeedbackKind = (typeof FEEDBACK_KINDS)[number]
 export const FEEDBACK_STATUSES = ['new', 'triaged', 'planned', 'done', 'declined', 'duplicate'] as const
 export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number]
-export const THEME_STATUSES = ['open', 'planned', 'shipped', 'archived'] as const
 export type ThemeStatus = (typeof THEME_STATUSES)[number]
 /** FB-2: what kind of ask a theme is (null until someone sets it). */
 export const THEME_TYPES = ['bug', 'feature_request', 'enhancement', 'other'] as const

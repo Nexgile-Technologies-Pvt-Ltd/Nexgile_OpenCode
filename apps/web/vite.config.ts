@@ -26,6 +26,8 @@ import { webSecurity } from './build/csp-plugin'
 import { webFeedbackButton } from './build/feedback-button'
 import { webFontNotices } from './build/font-notices'
 import { devRunnerProxyEntry, sharedFlyProxyEntry, viteProxyEntries } from './build/dev-proxy'
+import { webRouteParts } from './build/route-parts'
+import { SHELL_SCHEMAS_GROUP } from './build/schema-chunk'
 import { webThirdPartyLicenses } from './vite-plugins/third-party-licenses'
 import { webGuides } from './build/guides'
 import { webServiceWorker } from './build/service-worker'
@@ -44,6 +46,8 @@ export default defineConfig(({ command }): UserConfig => ({
   plugins: [
     // First: it takes en.json from Vite's JSON plugin
     webLocaleSplit(),
+    // PRF: a page of Specs loads the schemas of the routes it calls, not of all
+    webRouteParts(),
     watchPackages(ROOT),
     keepDiffStyles(),
     react({
@@ -108,7 +112,7 @@ export default defineConfig(({ command }): UserConfig => ({
     target: 'es2022',
     chunkSizeWarningLimit: 100_000,
     rollupOptions: {
-      output: { codeSplitting: { groups: [namedChunks(id => localeSplitChunk(id) ?? locale(id) ?? noEvalChunk(id)), ...ICON_GROUPS] } },
+      output: { codeSplitting: { groups: [namedChunks(id => localeSplitChunk(id) ?? locale(id) ?? noEvalChunk(id)), SHELL_SCHEMAS_GROUP, ...ICON_GROUPS] } },
       onwarn(warning, warn) {
         if (warning.code === 'MODULE_LEVEL_DIRECTIVE') return
         warn(warning)

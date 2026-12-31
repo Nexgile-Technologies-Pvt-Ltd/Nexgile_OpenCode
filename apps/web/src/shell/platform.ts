@@ -128,7 +128,12 @@ export interface WebPlatformClientOptions {
 const studioRoutes = async () => (await import('@nexgile/platform-client/studio-routes')).STUDIO_AREA_ROUTES
 const notificationRoutes = async () => (await import('@nexgile/platform-client/schemas/notifications')).NOTIFICATION_ROUTES
 const guestRoutes = async () => (await import('@nexgile/platform-client/schemas/guests')).GUEST_ROUTES
-const ROUTES_OF = { 'guest.': guestRoutes, 'studio.': studioRoutes, 'studioLink.': studioRoutes, 'me.notification': notificationRoutes }
+const ROUTES_OF: Record<string, () => Promise<Partial<Routes>>> = { 'guest.': guestRoutes, 'studio.': studioRoutes, 'studioLink.': studioRoutes, 'me.notification': notificationRoutes }
+
+/** An area says where its routes are as its code comes (`specs/route-parts.ts`); until then a call of one loads the whole table. */
+export function addRouteParts(parts: Readonly<Record<string, () => Promise<Partial<Routes>>>>): void {
+  Object.assign(ROUTES_OF, parts)
+}
 
 /** The web app's client: cookie mode, `X-Nexgile-Client: web`, the 401 handling above. */
 export function createWebPlatformClient(options: WebPlatformClientOptions): PlatformClient {
@@ -139,7 +144,7 @@ export function createWebPlatformClient(options: WebPlatformClientOptions): Plat
   let reauth: string | null = null
   return createClient<Routes>({
     routes: SHELL_API_ROUTES,
-    moreRoutes: options.moreRoutes ?? (async () => (await import('@nexgile/platform-client/routes')).ROUTES),
+    moreRoutes: options.moreRoutes ?? (async () => (await import('./all-routes')).allRoutes()),
     ...(!options.moreRoutes && { routesOf: ROUTES_OF }),
     baseUrl: '',
     auth: { type: 'cookie' },

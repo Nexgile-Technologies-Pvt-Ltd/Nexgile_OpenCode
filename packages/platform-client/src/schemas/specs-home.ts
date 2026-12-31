@@ -70,7 +70,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, NAME_CURSOR_CHARS, Timestamp } from './common.ts'
 import { AgentsAtWork, AgentsAtWorkQuery } from './specs-agents-at-work.ts'
-import { RecoveryWriting } from './specs-recovery-work.ts'
+import { SPECS_MENU_ROUTES } from './specs-menu.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 import { SpecPhaseSchema } from './specs-approvals.ts'
 import { WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES } from './specs-work-items.ts'
@@ -84,6 +84,8 @@ import { ProjectDepth } from './specs-page-depth.ts'
 import { SourceCounts } from './specs-sources.ts'
 import { PROJECT_STAGE_LISTS, UNTAKEN_ITEM_STATUSES, type PageAlertKind, type ProjectStageList } from './names-in-addresses.ts'
 import { TimeZone } from './workspaces.ts'
+
+export * from './specs-menu.ts'
 
 export const PROJECT_HOME_LIMITS = {
   /** Entries of each needs-attention list (the count says how many there are). */
@@ -660,66 +662,6 @@ export const ProjectHome = z.strictObject({
 export type ProjectHome = z.infer<typeof ProjectHome>
 export type ProjectHomeKind = keyof ProjectHome['needsAttention']
 
-/** SHL-1: what waits for the person behind three places of the side menu. */
-export const ProjectMenuCounts = z.strictObject({
-  /** Open comment threads that wait for them (as `needsAttention.comments` has them) in the specs, the features and the product documents. */
-  requirements: z.number().int().min(0),
-  /** Work items that are theirs and in progress. */
-  work: z.number().int().min(0),
-  /** Feedback with the status New; null for somebody with a part of the project, and for a guest, who have none. */
-  feedback: z.number().int().min(0).nullable(),
-  /** WHL-4: a long run writes the specification of the project now. */
-  writing: RecoveryWriting.optional(),
-})
-export type ProjectMenuCounts = z.infer<typeof ProjectMenuCounts>
-
-/**
- * HLP-1: the six steps from an empty project to its first change that is built, in the order they show. Each is read from the
- * project as it is now, so one that is undone is open again:
- * - `documents`: a knowledge file, a note or a recording is in (being read, or read), also one that a connected source shares;
- * - `code`: a repository is connected, or code was uploaded;
- * - `requirement`: a spec's requirements (or bug report) are written, or approved;
- * - `design`: the design of a spec is approved, or somebody wrote one;
- * - `work_items`: there is a work item that is not canceled;
- * - `build`: Cowork finished a work item, or one of them has a pull request.
- */
-export const PROJECT_FIRST_STEPS = ['documents', 'code', 'requirement', 'design', 'work_items', 'build'] as const
-export type ProjectFirstStep = (typeof PROJECT_FIRST_STEPS)[number]
-
-/** The names of the people who may connect code that somebody without that right reads. */
-export const FIRST_STEPS_CONNECTORS = 3
-
-const FirstStepsSpec = z.strictObject({
-  slug: z.string().max(200),
-  title: z.string().max(200),
-  /** DPH-7: it is the page of a feature, and `slug` its name. */
-  isFeature: z.literal(true).optional(),
-})
-export const ProjectFirstSteps = z.strictObject({
-  /** The six in their order; none for somebody who may not write in the whole project, and could do none of them. */
-  steps: z.array(z.strictObject({ step: z.enum(PROJECT_FIRST_STEPS), done: z.boolean() })).max(PROJECT_FIRST_STEPS.length),
-  /** The files behind `documents`. */
-  files: z.number().int().min(0),
-  /**
-   * Where the person goes on: the spec whose requirements somebody began, the one whose requirements are written and that has no
-   * design yet, the one with a design and without work items, and the key of the work item that can be built. The newest of each;
-   * null when there is none.
-   */
-  next: z.strictObject({
-    /** `begins`: the document that comes first; a bug fix begins with its report. */
-    requirement: FirstStepsSpec.extend({ begins: z.enum(['requirements', 'bugfix']) }).nullable(),
-    design: FirstStepsSpec.nullable(),
-    /** `hasTasks`: its plan has tasks, which become the work items with one press. */
-    workItems: FirstStepsSpec.extend({ hasTasks: z.boolean() }).nullable(),
-    build: z.string().max(40).nullable(),
-  }),
-  /** Who may connect code; empty when the person may do it. */
-  connectors: z.array(z.string().max(200)).max(FIRST_STEPS_CONNECTORS),
-  /** QAL: the project had finished work before the person got a role on it, so its first change is not theirs to build. */
-  cameLater: z.literal(true).optional(),
-})
-export type ProjectFirstSteps = z.infer<typeof ProjectFirstSteps>
-
 /** Ids with commas between them; none when it is left out. */
 const OpenedIds = z
   .string()
@@ -860,26 +802,8 @@ export const SPECS_HOME_ROUTES = {
     auth: 'session',
     scope: 'org',
   }),
-  /** SHL-1: the numbers in the side menu. */
-  'specs.projects.menuCounts': defineRoute({
-    id: 'specs.projects.menuCounts',
-    method: 'GET',
-    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/menu-counts',
-    params: z.strictObject({ orgId: Id, projectId: Id }),
-    response: ProjectMenuCounts,
-    auth: 'session',
-    scope: 'org',
-  }),
-  /** HLP-1: the six steps to the first change that is built. */
-  'specs.projects.firstSteps': defineRoute({
-    id: 'specs.projects.firstSteps',
-    method: 'GET',
-    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/first-steps',
-    params: z.strictObject({ orgId: Id, projectId: Id }),
-    response: ProjectFirstSteps,
-    auth: 'session',
-    scope: 'org',
-  }),
+  'specs.projects.menuCounts': SPECS_MENU_ROUTES['specs.projects.menuCounts'],
+  'specs.projects.firstSteps': SPECS_MENU_ROUTES['specs.projects.firstSteps'],
   'specs.projects.areaStep': defineRoute({
     id: 'specs.projects.areaStep',
     method: 'PUT',
