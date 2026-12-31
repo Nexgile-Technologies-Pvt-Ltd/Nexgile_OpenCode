@@ -94,6 +94,8 @@ export type RunnerLogEvent =
   | 'git.commits'
   | 'git.person_account'
   | 'git.person_choice'
+  | 'git.signing_choice'
+  | 'git.sign'
   | 'git.person_folder'
   | 'git.person_pull'
   | 'gitlab.request'

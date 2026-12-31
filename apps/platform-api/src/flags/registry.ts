@@ -410,6 +410,19 @@ export const FLAGS = [
     enforcedIn: 'modules/git/person/service.ts (PersonGit.choiceOf, which every use asks) and modules/git/identity-handlers.ts (the choice, 403 feature_disabled), per organisation',
   },
   {
+    key: 'cloud.signed_commits',
+    description:
+      "Signed commits (PRQ-7, docs/cloud/signed-commits.md): while on for an organisation, its Owners and Admins make an SSH signing key under Settings, Git, or bring one, and every commit that agents and people make in its workspaces is signed with it, so that the Git server calls it verified; a person whose name stands on commits can add a key of their own. Off by default, because it changes who stands as the committer of every commit: it is turned on for one organisation at a time. Off: 403 feature_disabled for the page's routes, no commit is signed, and commits are made as before from the next turn; the keys stay, encrypted, until an Owner or Admin takes them away.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    needsAi: true,
+    gates: { routes: ['git.signing.get', 'git.signing.add', 'git.signing.update', 'git.signing.remove', 'git.signing.check'] },
+    enforcedIn: 'modules/git/signing/service.ts (CommitSigning.isOn, which the signatures, the keys of people and the jobs ask), per organisation; the runner reads it in person-git/signing.ts',
+  },
+  {
     key: 'cloud.private_network',
     description:
       "Systems inside customers' networks for the programs in their workspaces (MCH-12): while on for an organisation, a relay of theirs says which package servers, APIs and databases its file offers, an Owner or Admin opens each one for workspaces or repositories under Settings, Network access, and the commands there reach it by its ordinary name. Off by default, because it lets commands into a customer's network: it is turned on for one organisation at a time, and needs specs.knowledge_relay and specs.knowledge_connections. Off: 403 feature_disabled for the page and for a relay's list, a workspace hears of no system, and a connection that is open is ended within 20 seconds with a sentence that says why. What was opened for whom stays.",

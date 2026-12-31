@@ -217,6 +217,8 @@ Every member sees the Git accounts the organisation's workspaces use, with their
   account under **Account**, **Git accounts**. At a server that is not GitHub, people can do that once an Owner or Admin entered an application under **Sign-in at your
   other Git servers**. **The last commits of your agents** below it shows the name that each one got, and why our bot's stands there.
   [What is kept of a person, and how it ends](../security/person-git-tokens.md).
+- **Signed commits** (where it is turned on): a key with which every commit of your agents is signed, so that your Git server shows it as verified. Every member sees its public
+  half; Owners and Admins make, check and change it. [How to turn it on](signed-commits.md).
 
 ## Secrets
 

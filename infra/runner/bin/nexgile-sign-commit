@@ -1,0 +1,67 @@
+#!/usr/bin/env -S bun --no-env-file --config=/dev/null
+// PRQ-7: called as `ssh-keygen -Y sign -n git -f <key> [-U] <file>` by Git (`git-sign-nexgile`), which wants the signature of <file> in
+// <file>.sig, or the reason on stderr and a status that is not 0. Git makes no commit then.
+//
+// The key file holds what the runner wrote as `user.signingKey`: the public half, and in its comment the repository and the runner's
+// socket (`nexgile:<repository>:<socket>`). The runner asks the platform for the signature; no private key is in a workspace. A key without that
+// comment is somebody's own, and ssh-keygen signs with it as ever.
+//
+// Bun starts with `--no-env-file --config=/dev/null`, since this runs in a checkout whose files an agent can write (RUN-21).
+import { readFileSync, writeFileSync } from 'node:fs'
+
+/** The runner waits a minute for the platform, and says then what is wrong. */
+const TIMEOUT_MS = 80_000
+const AWAY = 'Commits are signed here, and the program that does it does not answer, so this one was not made. Commit again in a while, and do not leave the signature out.'
+
+function fail(message: string): never {
+  process.stderr.write(`${message}\n`)
+  process.exit(1)
+}
+
+const args = process.argv.slice(2)
+const key = args[args.indexOf('-f') + 1] ?? ''
+const file = args.at(-1) ?? ''
+const [, repository, socketPath] = / nexgile:([0-9a-f-]{36}):(\/.+)$/.exec(readFileSync(key, 'utf8').trim()) ?? []
+if (repository === undefined || socketPath === undefined) {
+  const own = Bun.spawnSync(['ssh-keygen', ...args], { stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' })
+  process.exit(own.exitCode ?? 1)
+}
+const request = Buffer.from(`${JSON.stringify({ repository, commit: readFileSync(file).toString('base64') })}\n`)
+
+type Answer = { signature?: unknown; error?: unknown; message?: unknown }
+const ask = () => new Promise<Answer>((resolve) => {
+  const chunks: Buffer[] = []
+  let sent = 0
+  let isOpen = false
+  const timer = setTimeout(() => resolve({ error: 'timeout' }), TIMEOUT_MS)
+  const finish = (value: Answer) => { clearTimeout(timer); resolve(value) }
+  // A long message does not fit into the socket at once. The client keeps its side open until the answer (see line-socket.ts)
+  const send = (socket: { write(data: Uint8Array): number }) => { if (sent < request.length) sent += Math.max(0, socket.write(request.subarray(sent))) }
+  const answered = () => {
+    if (chunks.length === 0) return finish({ error: isOpen ? 'closed' : 'no_socket' })
+    try { finish(JSON.parse(Buffer.concat(chunks).toString('utf8'))) } catch { finish({ error: 'bad_answer' }) }
+  }
+  Bun.connect({
+    unix: socketPath,
+    socket: {
+      open(socket) { isOpen = true; send(socket) },
+      drain: send,
+      data(_socket, chunk) { chunks.push(Buffer.from(chunk)) },
+      end: answered,
+      close: answered,
+      error: () => finish({ error: isOpen ? 'closed' : 'no_socket' }),
+      connectError: () => finish({ error: 'no_socket' }),
+    },
+  }).catch(() => finish({ error: 'no_socket' }))
+})
+
+let answer = await ask()
+// The folder of a session is made again when its turn begins, and its socket with it
+for (const pause of [100, 400, 1_500]) {
+  if (answer.error !== 'closed' && answer.error !== 'no_socket') break
+  await Bun.sleep(pause)
+  answer = await ask()
+}
+if (typeof answer.signature !== 'string') fail(typeof answer.message === 'string' ? answer.message : AWAY)
+writeFileSync(`${file}.sig`, answer.signature)
+process.exit(0)

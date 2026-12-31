@@ -472,7 +472,7 @@ export async function objectsPart(ctx: ExportPartContext): Promise<void> {
 // A person's parts
 
 async function profilePart(ctx: ExportPartContext): Promise<void> {
-  const { user, identities, gitIdentities, gitAccounts, outsideAccounts, gitCommits, sessions } = await ctx.db.withUser(
+  const { user, identities, gitIdentities, gitAccounts, signingKeys, outsideAccounts, gitCommits, sessions } = await ctx.db.withUser(
     ctx.userId,
     async (tx: Tx) => ({
       user: (
@@ -487,12 +487,15 @@ async function profilePart(ctx: ExportPartContext): Promise<void> {
       // PRQ-6: their accounts for commits in their name, without the access that is kept of some
       gitAccounts: await tx.named('privacy.export_git_accounts')<{ org_id: string; provider: string; base_url: string; host_user_id: string; login: string; display_name: string; commit_email: string; state: string; linked_at: Date; updated_at: Date }>`
         select org_id, provider, base_url, host_user_id, login, display_name, commit_email, state, linked_at, updated_at from person_git_accounts where user_id = ${ctx.userId} order by org_id, base_url`,
+      // PRQ-7: their own keys for signing what is in their name, without the private half
+      signingKeys: await tx.named('privacy.export_signing_keys')<{ id: string; org_id: string; public_key: string; fingerprint: string; origin: string; signs_from: Date; ends_at: Date | null; checks: Record<string, unknown>; created_at: Date; updated_at: Date }>`
+        select id, org_id, public_key, fingerprint, origin, signs_from, ends_at, checks, created_at, updated_at from commit_signing_keys where user_id = ${ctx.userId} order by org_id, created_at, id`,
       // NXT-1: their own accounts in the systems that their organisations connected, without the token
       outsideAccounts: await tx.named('privacy.export_outside_accounts')<{ org_id: string; connection_id: string; account_id: string; account_name: string; expires_at: Date | null; ended_at: Date | null; added_at: Date }>`
         select org_id, connection_id, account_id, account_name, expires_at, ended_at, added_at from outside_action_accounts where user_id = ${ctx.userId} order by org_id, connection_id`,
       // PRQ-6: the last commits that agents made with their name on it
-      gitCommits: await tx.named('privacy.export_git_commits')<{ id: string; org_id: string; workspace_id: string; repository_id: string; sha: string; session_id: string; title: string | null; named_as: string; user_id: string; why: string | null; committed_at: Date; created_at: Date }>`
-        select id, org_id, workspace_id, repository_id, sha, session_id, title, named_as, user_id, why, committed_at, created_at from agent_commits where user_id = ${ctx.userId} order by committed_at, id`,
+      gitCommits: await tx.named('privacy.export_git_commits')<{ id: string; org_id: string; workspace_id: string; repository_id: string; sha: string; session_id: string; title: string | null; named_as: string; user_id: string; why: string | null; signature: string | null; signature_doubt: string | null; committed_at: Date; created_at: Date }>`
+        select id, org_id, workspace_id, repository_id, sha, session_id, title, named_as, user_id, why, signature, signature_doubt, committed_at, created_at from agent_commits where user_id = ${ctx.userId} order by committed_at, id`,
       sessions: await tx.named('privacy.export_sign_in_sessions')<{
         id: string
         created_at: Date
@@ -564,6 +567,16 @@ async function profilePart(ctx: ExportPartContext): Promise<void> {
     )
     ctx.count('gitAccounts', gitAccounts.length)
   }
+  if (signingKeys.length > 0) {
+    ctx.archive.addJson(
+      'git-signing-keys.json',
+      signingKeys.map((k) => ({
+        id: k.id, orgId: k.org_id, publicKey: k.public_key, fingerprint: k.fingerprint, origin: k.origin, signsFrom: iso(k.signs_from), ...(k.ends_at === null ? {} : { endsAt: iso(k.ends_at) }), checks: k.checks,
+        createdAt: iso(k.created_at), updatedAt: iso(k.updated_at),
+      })),
+    )
+    ctx.count('signingKeys', signingKeys.length)
+  }
   if (outsideAccounts.length > 0) {
     ctx.archive.addJson(
       'outside-accounts.json',
@@ -578,7 +591,7 @@ async function profilePart(ctx: ExportPartContext): Promise<void> {
     ctx.archive.addJson(
       'git-commits.json',
       gitCommits.map((c) => ({
-        id: c.id, orgId: c.org_id, workspaceId: c.workspace_id, repositoryId: c.repository_id, commit: c.sha, sessionId: c.session_id, title: c.title, namedAs: c.named_as, why: c.why, committedAt: iso(c.committed_at), createdAt: iso(c.created_at),
+        id: c.id, orgId: c.org_id, workspaceId: c.workspace_id, repositoryId: c.repository_id, commit: c.sha, sessionId: c.session_id, title: c.title, namedAs: c.named_as, why: c.why, ...(c.signature === null ? {} : { signature: c.signature, signatureDoubt: c.signature_doubt }), committedAt: iso(c.committed_at), createdAt: iso(c.created_at),
       })),
     )
     ctx.count('gitCommits', gitCommits.length)

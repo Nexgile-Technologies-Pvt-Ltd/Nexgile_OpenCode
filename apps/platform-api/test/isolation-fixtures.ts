@@ -13,6 +13,7 @@
  * - or `exempt: '<reason>'` when the route holds no organisation data (public routes, the caller's own session).
  * `setup` runs before every call, so each call has fresh data (an open invitation to revoke, a new slug to create).
  */
+import { fingerprintOf, makeSshKey } from '@nexgile/shared/git/ssh-signature'
 import type { OrgTx } from '@nexgile/db'
 import { createHash, randomBytes } from 'node:crypto'
 import { currentLegalVersion, DEFAULT_APPROVAL_POLICY, PERSONAL_DATA_KINDS, type RouteId } from '@nexgile/platform-client'
@@ -582,6 +583,15 @@ async function aGitSignIn(ctx: TwoOrgContext): Promise<string> {
     insert into git_person_apps (org_id, id, provider, base_url, client_id, client_secret_encrypted, created_at, updated_at)
     values (${A(ctx)}, ${id}, 'gitlab', ${`https://gitlab-${++n}.test`}, ${`iso-a-app-${n}`}, ${Buffer.from('not one')}, now(), now())`
   return id
+}
+
+/** PRQ-7: the key that signs A's commits (`isOwn`: the own key of A's owner); its id and its account. */
+async function aSigningKey(ctx: TwoOrgContext, isOwn = false): Promise<{ id: string; publicKey: string; email: string }> {
+  const [id, publicKey, email] = [Bun.randomUUIDv7(), makeSshKey().publicKey, `iso-a-signer-${++n}@acme.test`]
+  await ctx.world.t.admin`
+    insert into commit_signing_keys (org_id, id, user_id, public_key, fingerprint, origin, signer_name, signer_email, private_key_encrypted, signs_from, created_at, updated_at)
+    values (${A(ctx)}, ${id}, ${isOwn ? ctx.members.A.owner.userId : null}, ${publicKey}, ${fingerprintOf(publicKey)}, 'made', ${isOwn ? null : 'A secret signer'}, ${isOwn ? null : email}, ${Buffer.from('not one')}, now(), now(), now())`
+  return { id, publicKey, email }
 }
 
 /** An open install attempt of A's admin; returns its state (only its hash is stored). */
@@ -6526,6 +6536,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.personGitPush': { exempt: "a runner's session token names its workspace and organisation; a person who is not in that workspace, or a repository that is not, is 404 (person-git-push.integration.ts)" },
   'runner.personGitRead': { exempt: "a runner's session token names its workspace and organisation; a repository that is not in that workspace is 404 (person-git-servers.integration.ts)" },
   'runner.personGitPull': { exempt: "a runner's session token names its workspace and organisation; a person who is not in that workspace, or a repository that is not, is 404 (person-git-push.integration.ts)" },
+  'runner.commitSigning': { exempt: "a runner's session token names its workspace and organisation; the person it names counts only while they are in that workspace, and only public halves are given (commit-signing.integration.ts)" },
+  'runner.commitSigningSign': { exempt: "a runner's session token names its workspace and organisation; a repository that is not in that workspace is 404, and only the organisation's own key or the person's signs (commit-signing.integration.ts)" },
   'runner.spend': { exempt: "a runner's session token names its workspace and organisation; a purse of another workspace is 404, and one of another organisation is another purse (budgets.integration.ts)" },
   'runner.repositoryWiki': { exempt: "a runner's session token names its workspace and organisation; only the wikis of that workspace's own repositories are given, and the person it names must be able to open them where the organisation wants that (wiki/__tests__/agents.integration.ts)" },
   'runner.data': { exempt: "a runner's session token names its workspace and organisation, and the person it names must be in that workspace and may ask databases; only what is open for that person is given (data-connections/__tests__/runner.integration.ts)" },
@@ -6878,6 +6890,46 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
         insert into agent_commits (org_id, id, workspace_id, repository_id, sha, session_id, title, named_as, user_id, committed_at, created_at)
         values (${A(ctx)}, ${id}, ${ws.id}, ${ws.repoId}, ${sha}, 'a-chat', ${title}, 'person', ${ctx.members.A.owner.userId}, now(), now())`
       return { input: { params: { orgId: A(ctx) } }, ids: [id, sha, title, ws.name] }
+    },
+  },
+  'git.signing.get': {
+    setup: async (ctx) => {
+      const key = await aSigningKey(ctx)
+      return { input: { params: { orgId: A(ctx) } }, ids: [key.id, key.publicKey, key.email] }
+    },
+  },
+  'git.signing.add': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { replaces: null, account: { name: 'Signer', email: 'signer@globex.test' } } }, ids: [(await aSigningKey(ctx)).id] }) },
+  'git.signing.update': {
+    setup: async (ctx) => {
+      const { id: keyId } = await aSigningKey(ctx)
+      const body = { account: { name: 'Signer', email: 'signer@globex.test' } }
+      return { input: { params: { orgId: A(ctx), keyId }, body }, ids: [keyId], mixed: { params: { orgId: B(ctx), keyId }, body } }
+    },
+  },
+  'git.signing.remove': {
+    setup: async (ctx) => {
+      const { id: keyId } = await aSigningKey(ctx)
+      return { input: { params: { orgId: A(ctx), keyId } }, ids: [keyId], mixed: { params: { orgId: B(ctx), keyId } } }
+    },
+  },
+  'git.signing.check': {
+    setup: async (ctx) => {
+      const [{ id: keyId }, { repoId: repositoryId }] = [await aSigningKey(ctx), await aWorkspace(ctx)]
+      return { input: { params: { orgId: A(ctx) }, body: { keyId, repositoryId } }, ids: [keyId, repositoryId], mixed: { params: { orgId: B(ctx) }, body: { keyId, repositoryId } } }
+    },
+  },
+  // B's person never finds A's keys, whichever organisation they name
+  'me.gitSigning.add': { setup: async (ctx) => ({ input: { body: { orgId: A(ctx), replaces: null } }, ids: [(await aSigningKey(ctx, true)).id], expect: 404 }) },
+  'me.gitSigning.update': {
+    setup: async (ctx) => {
+      const { id: keyId } = await aSigningKey(ctx, true)
+      return { input: { params: { orgId: A(ctx), keyId }, body: { signsNow: true } }, ids: [keyId], expect: 404, mixed: { params: { orgId: B(ctx), keyId }, body: { signsNow: true } } }
+    },
+  },
+  'me.gitSigning.remove': {
+    setup: async (ctx) => {
+      const { id: keyId } = await aSigningKey(ctx, true)
+      return { input: { params: { orgId: A(ctx), keyId } }, ids: [keyId], expect: 404, mixed: { params: { orgId: B(ctx), keyId } } }
     },
   },
   'git.signIns.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [await aGitSignIn(ctx)] }) },

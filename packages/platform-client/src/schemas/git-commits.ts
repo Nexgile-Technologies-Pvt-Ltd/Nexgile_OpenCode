@@ -1,6 +1,6 @@
 /**
  * PRQ-6: the last commits that the agents of an organisation made and pushed, with whose name stands on each, for Settings, Git
- * (docs/security/person-git-tokens.md). Kept while the organisation chose names of people: 90 days, the newest 1,000.
+ * (docs/security/person-git-tokens.md). Kept while the organisation chose names of people or signs its commits (PRQ-7): 90 days, the newest 1,000.
  *
  * GET /api/v1/orgs/:orgId/git/commits   git.commits.list   git.installation.manage (owners, admins)
  *
@@ -10,6 +10,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { COMMIT_SIGNATURES, SIGNATURE_DOUBTS } from './git-signing.ts'
 
 /** Whose name: the person's, our bot's, or our bot's with the person beside it. */
 export const COMMIT_NAMES = ['person', 'bot', 'bot_with_person'] as const
@@ -35,6 +36,10 @@ export const AgentCommit = z.strictObject({
   why: z.enum(COMMIT_BOT_REASONS).nullable(),
   /** Whose name it is, or who stands beside our bot; null: nobody, or their account here is gone. */
   person: z.strictObject({ id: Id, name: z.string().max(500) }).nullable(),
+  /** Whether it is signed, and what the Git server says of that (PRQ-7); null: it is not. Left out while signing is switched off. */
+  signature: z.enum(COMMIT_SIGNATURES).nullable().optional(),
+  /** With `unverified`: why. */
+  doubt: z.enum(SIGNATURE_DOUBTS).nullable().optional(),
   workspace: z.strictObject({ id: Id, name: z.string().max(500) }),
   /** The chat it was made in; null for whoever may not open the workspace. `title` null: it has none. */
   chat: z.strictObject({ sessionId: z.string().max(200), title: z.string().max(200).nullable() }).nullable(),

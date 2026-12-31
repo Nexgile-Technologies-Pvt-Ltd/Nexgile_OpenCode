@@ -48,6 +48,7 @@ import { registerKeyJobs } from './modules/keys/jobs.ts'
 import { registerGitJobs, registerGitOrgHooks } from './modules/git/jobs.ts'
 import { registerCommitsSink } from './modules/git/person/commits.ts'
 import { registerPersonGitHooks, registerPersonGitJobs } from './modules/git/person/jobs.ts'
+import { registerCommitSigningJobs } from './modules/git/signing/jobs.ts'
 import { registerPersonSourceHooks } from './modules/person-sources/hooks.ts'
 import { registerSourceSignInsExportPart } from './modules/person-sources/privacy.ts'
 import { registerAddressListJobs } from './modules/address-lists/jobs.ts'
@@ -1054,6 +1055,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerKeyJobs(registry, deps.keys, metrics)
     registerGitJobs(registry, deps.git)
     registerPersonGitJobs(registry, deps)
+    registerCommitSigningJobs(registry, deps)
     registerTokenJobs(registry, () => deps.gitTokens)
     registerTokenValidateJobs(registry, () => deps.gitTokens, deps.metrics.registry)
     const gitlabPushes = (orgId: string) => deps.flags.isEnabled('specs.gitlab_pushes', { orgId })

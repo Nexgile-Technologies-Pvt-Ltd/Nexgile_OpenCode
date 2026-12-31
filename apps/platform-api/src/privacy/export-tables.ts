@@ -442,10 +442,18 @@ export const TABLE_FILES: Record<string, TableFile> = {
       order by id limit ${limit}`,
   },
   agent_commits: {
-    columns: ['id', 'org_id', 'workspace_id', 'repository_id', 'sha', 'session_id', 'title', 'named_as', 'user_id', 'why', 'committed_at', 'created_at'],
+    columns: ['id', 'org_id', 'workspace_id', 'repository_id', 'sha', 'session_id', 'title', 'named_as', 'user_id', 'why', 'signature', 'signature_doubt', 'committed_at', 'created_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_agent_commits')<Row>`
-      select id, org_id, workspace_id, repository_id, sha, session_id, title, named_as, user_id, why, committed_at, created_at
+      select id, org_id, workspace_id, repository_id, sha, session_id, title, named_as, user_id, why, signature, signature_doubt, committed_at, created_at
       from agent_commits where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  commit_signing_keys: {
+    // never the private half
+    columns: ['id', 'org_id', 'user_id', 'public_key', 'fingerprint', 'origin', 'signer_name', 'signer_email', 'signs_from', 'ends_at', 'checks', 'created_by', 'created_at', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_commit_signing_keys')<Row>`
+      select id, org_id, user_id, public_key, fingerprint, origin, signer_name, signer_email, signs_from, ends_at, checks, created_by, created_at, updated_at
+      from commit_signing_keys where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
   runner_events: {
@@ -814,10 +822,12 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     user_git_identities: ['user_id', 'provider', 'host_user_id', 'login', 'display_name', 'commit_email', 'linked_at', 'updated_at'],
     // git-accounts.json (PRQ-6), only when they linked one for commits in their name
     person_git_accounts: ['org_id', 'user_id', 'provider', 'base_url', 'host_user_id', 'login', 'display_name', 'commit_email', 'state', 'linked_at', 'updated_at'],
+    // git-signing-keys.json (PRQ-7), only when they have a key of their own for commits in their name; never the private half
+    commit_signing_keys: ['id', 'org_id', 'user_id', 'public_key', 'fingerprint', 'origin', 'signs_from', 'ends_at', 'checks', 'created_at', 'updated_at'],
     // outside-accounts.json (NXT-1), only when they gave a token of their own for a connected system
     outside_action_accounts: ['org_id', 'user_id', 'connection_id', 'account_id', 'account_name', 'expires_at', 'ended_at', 'added_at'],
     // git-commits.json (PRQ-6), only when their name stands on one that is still listed
-    agent_commits: ['id', 'org_id', 'workspace_id', 'repository_id', 'sha', 'session_id', 'title', 'named_as', 'user_id', 'why', 'committed_at', 'created_at'],
+    agent_commits: ['id', 'org_id', 'workspace_id', 'repository_id', 'sha', 'session_id', 'title', 'named_as', 'user_id', 'why', 'signature', 'signature_doubt', 'committed_at', 'created_at'],
     user_sessions: [
       'id',
       'user_id',

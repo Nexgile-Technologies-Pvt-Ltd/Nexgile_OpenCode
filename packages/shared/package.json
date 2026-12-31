@@ -119,6 +119,8 @@
     "./sandbox/graphics": "./src/sandbox/graphics.ts",
     "./sandbox/settings": "./src/sandbox/settings.ts",
     "./git/person-git": "./src/git/person-git.ts",
+    "./git/commit-text": "./src/git/commit-text.ts",
+    "./git/ssh-signature": "./src/git/ssh-signature.ts",
     "./sandbox/command-env": "./src/sandbox/command-env.ts",
     "./sandbox/systems": "./src/sandbox/systems.ts",
     "./sandbox/system-tree": "./src/sandbox/system-tree.ts",

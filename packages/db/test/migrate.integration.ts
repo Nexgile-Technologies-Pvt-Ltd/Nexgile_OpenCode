@@ -108,6 +108,7 @@ describe('bun run db:migrate', () => {
       'code_sort_pieces',
       'code_sort_repositories',
       'code_sorts',
+      'commit_signing_keys',
       'config_table_rows',
       'config_table_versions',
       'config_tables',

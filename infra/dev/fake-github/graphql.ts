@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { buildSchema, graphql, type GraphQLError, type GraphQLSchema } from 'graphql'
 import type { FixtureRepository } from './fixtures.ts'
-import { mergeIntoBase } from './git-data.ts'
+import { mergeIntoBase, unverifiedFor } from './git-data.ts'
 import { pullCounts, type Bases } from './rest.ts'
 import { isOutdated, lineNow, threadsOf } from './reviews.ts'
 import { git } from './repos.ts'
@@ -299,6 +299,7 @@ export async function handleGraphql(
     mergePullRequest: ({ input }: { input: Args }) => {
       const p = mustPull(input.pullRequestId)
       mustWrite(p)
+      if (unverifiedFor(state, p.repo, p.base, state.headSha(p)).length > 0) throw new FakeGitHubError(405, 'Repository rule violations found\n\nCommits must have verified signatures.\n\n')
       state.mergePull(p, { expectedHeadOid: input.expectedHeadOid as string | undefined, method: input.mergeMethod as string | undefined })
       // As on GitHub, the base holds the merged files afterwards (with a merge commit, whatever the method)
       p.mergeCommitSha = mergeIntoBase(state, p.repo, { ...p, headSha: p.frozenHeadSha! }) ?? p.mergeCommitSha

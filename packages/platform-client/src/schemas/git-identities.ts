@@ -28,6 +28,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Slug, Timestamp } from './common.ts'
 import { PULL_REQUEST_HOSTS } from './git.ts'
+import { SigningCheck, SigningKeys } from './git-signing.ts'
 
 export const GIT_IDENTITY_PROVIDERS = ['github'] as const
 export type GitIdentityProvider = (typeof GIT_IDENTITY_PROVIDERS)[number]
@@ -82,6 +83,10 @@ export const PersonGitPlace = z.strictObject({
   accountId: Id.nullable(),
   state: z.enum(PERSON_GIT_STATES).nullable(),
   linkedAt: Timestamp.nullable(),
+  /** What the server said of the newest commit with the person's own signature (PRQ-7); left out where they can have no key of their own. */
+  signature: SigningCheck.nullable().optional(),
+  /** Where they enter their key there; null: the server does not check signatures. */
+  keyPage: z.url().max(2048).nullable().optional(),
 })
 export type PersonGitPlace = z.infer<typeof PersonGitPlace>
 
@@ -94,6 +99,8 @@ export const PersonGitOrganisation = z.strictObject({
   identity: z.enum(COMMIT_IDENTITIES),
   required: z.boolean(),
   places: z.array(PersonGitPlace).max(100),
+  /** The person's own keys for signing what is in their name (PRQ-7); left out where commits are not in their name, or while signing is switched off. */
+  signing: SigningKeys.optional(),
 })
 export type PersonGitOrganisation = z.infer<typeof PersonGitOrganisation>
 

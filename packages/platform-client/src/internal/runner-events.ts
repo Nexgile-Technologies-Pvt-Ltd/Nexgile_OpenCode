@@ -323,12 +323,13 @@ export const SESSION_COMMITTED_MAX = 50
  * PRQ-6: commits that were made in a chat (`sessionId`, `title` of the event) and are at the Git server now, of one repository and in one
  * name. The event's `userId` is the person whose name it is, or who stands beside our bot. `why`: why it is our bot's
  * (`COMMIT_BOT_REASONS`; one that the platform does not know yet is left out). Sent again after a restart: a commit is kept once.
+ * `signed` (PRQ-7): it carries a signature; said only to a platform that has signed commits.
  */
 export const SessionCommittedData = z.strictObject({
   repositoryId: z.uuid(),
   as: z.enum(COMMIT_NAMES),
   why: Code.optional(),
-  commits: z.array(z.strictObject({ sha: CommitSha, at: iso })).min(1).max(SESSION_COMMITTED_MAX),
+  commits: z.array(z.strictObject({ sha: CommitSha, at: iso, signed: z.literal(true).optional() })).min(1).max(SESSION_COMMITTED_MAX),
 })
 /**
  * AUT-1: how the run stands that something from outside started, at most one event every 2 seconds for each thread. `startId` is the

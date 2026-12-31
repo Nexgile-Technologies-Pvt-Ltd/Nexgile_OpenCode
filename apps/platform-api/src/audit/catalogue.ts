@@ -103,6 +103,9 @@ import {
   GIT_INSTALL_ERRORS,
   PULL_REQUEST_DECISIONS,
   PULL_REQUEST_HOSTS,
+  SIGNATURE_DOUBTS,
+  SIGNING_CHECK_RESULTS,
+  SIGNING_KEY_KINDS,
   PULL_REQUEST_MERGE_WAYS,
   PULL_REQUEST_SEND_PROBLEMS,
   GIT_PROVIDERS, GIT_SIGN_INS,
@@ -287,7 +290,7 @@ import {
   USAGE_LIST_KINDS,
   ADDRESS_LIST_MODES, CALLER_GROUPS,
 } from '@nexgile/platform-client'
-import { RUNNER_AUTH_REFUSALS } from '@nexgile/platform-client/internal'
+import { RUNNER_AUTH_REFUSALS, SIGN_REFUSALS } from '@nexgile/platform-client/internal'
 import { z } from 'zod'
 import type { ActivityVerb } from './activity.ts'
 
@@ -679,6 +682,9 @@ const GitExternalId = z.string().max(64).regex(/^[0-9A-Za-z_@-]{1,64}$/)
 /** A Git host as connections store it: `hostname` or `hostname:port` (`unknown` before the URL could be read). */
 /** A Git host as `url-normalise.ts` writes it: a name or a bracketed IPv6 address, and a port other than 443. */
 const GitHost = z.string().max(253).regex(/^([a-z0-9.-]+|\[[0-9a-f:.]+\])(:\d{1,5})?$/)
+/** Of a public SSH key, as `ssh-keygen -l` shows it. */
+const KeyFingerprint = z.string().regex(/^SHA256:[A-Za-z0-9+/]{43}$/)
+const SigningOwner = z.enum(['organisation', 'person'])
 /** The id of a scheduled task in its workspace (AUT-1). */
 const CoworkTaskId = z.string().min(1).max(100)
 const GitDeliveryId = z.string().max(100).regex(/^[0-9A-Za-z_.:-]{1,100}$/)
@@ -1349,6 +1355,37 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ provider: z.enum(GIT_SIGN_IN_PROVIDERS), host: GitHost, reason: z.enum(['person', 'detached']), accounts_unlinked: Count }),
     description: 'People cannot sign in at a Git server any more: an owner or admin took its application away, or detached the last connection to it. The accounts that people linked there are unlinked (PRQ-6).',
     sample: { provider: 'gitlab', host: 'gitlab.com', reason: 'person', accounts_unlinked: 3 },
+  },
+  // PRQ-7: the keys that sign commits (the public half's fingerprint, never a key)
+  'git.signing_key_added': {
+    targetType: 'commit_signing_key',
+    details: z.strictObject({ owner: SigningOwner, origin: z.enum(['made', 'brought']), kind: z.enum(SIGNING_KEY_KINDS), fingerprint: KeyFingerprint, replaces: Uuid.nullable(), signs_from: z.iso.datetime() }),
+    description: 'A key that signs commits was made here or brought: the organisation\'s, by an owner or admin, or a person\'s own. With replaces it takes the place of another at signs_from (PRQ-7).',
+    sample: { owner: 'organisation', origin: 'made', kind: 'ssh-ed25519', fingerprint: 'SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU', replaces: null, signs_from: '2027-01-04T09:00:00.000Z' },
+  },
+  'git.signing_key_changed': {
+    targetType: 'commit_signing_key',
+    details: z.strictObject({ owner: SigningOwner, change: z.enum(['account', 'signs_now']), fingerprint: KeyFingerprint }),
+    description: 'Another account at the Git servers holds the key that signs commits now, or the new key took the place of the old one before its day (PRQ-7).',
+    sample: { owner: 'organisation', change: 'account', fingerprint: 'SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU' },
+  },
+  'git.signing_key_removed': {
+    targetType: 'commit_signing_key',
+    details: z.strictObject({ owner: SigningOwner, change: z.enum(['removed', 'change_cancelled']), fingerprint: KeyFingerprint }),
+    description: 'A key signs no commits any more, or a new one was taken away before it did, and the old one goes on (PRQ-7).',
+    sample: { owner: 'organisation', change: 'removed', fingerprint: 'SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU' },
+  },
+  'git.signing_checked': {
+    targetType: 'commit_signing_key',
+    details: z.strictObject({ provider: GitProvider, repository_id: Uuid, result: z.enum(SIGNING_CHECK_RESULTS), doubt: z.enum(SIGNATURE_DOUBTS).nullable() }),
+    description: 'An owner or admin had an empty signed commit pushed to a branch of its own, which was deleted again, to ask the Git server whether it is verified there (PRQ-7).',
+    sample: { provider: 'github', repository_id: '01a2273d-97a2-7000-9e62-918f72541c84', result: 'verified', doubt: null },
+  },
+  'git.commit_signature_refused': {
+    targetType: 'workspace',
+    details: z.strictObject({ reason: z.enum(SIGN_REFUSALS) }),
+    description: 'A workspace asked for a signature that it does not get: for a text that is no commit, for a repository of another workspace, or for a committer who is not the account of the key. Told once in ten minutes for each workspace and reason (PRQ-7).',
+    sample: { reason: 'not_a_commit' },
   },
   // PRQ-1: the automatic review of pull requests. Never what was found, nor the text of the pull request.
   'review.repository_changed': {

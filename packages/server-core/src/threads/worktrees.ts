@@ -283,6 +283,13 @@ export function chatHooks(hooksBase = join(CONFIG_DIR, 'thread-hooks')): string 
   return dir
 }
 
+type OwnGitEnv = (env: Readonly<Record<string, string | undefined>>) => Promise<Record<string, string>>
+let ownGitEnv: OwnGitEnv = async () => ({})
+/** What the merges that threads need get besides their environment: in the cloud they are signed (PRQ-7, `PersonGitHost.ownEnv`). */
+export function setOwnGitEnv(own: OwnGitEnv): void {
+  ownGitEnv = own
+}
+
 /** What stands beside a worktree that is being made: its new branch, and the commit that this began at. */
 interface MakingNote {
   branch: string
@@ -413,8 +420,9 @@ export class ThreadWorktrees {
     const added = await git(repoRoot, [...this.noHooks(), 'worktree', 'add', '--no-track', '-b', branch, worktree, startPoint], { timeoutMs: ADD_TIMEOUT_MS })
     if (!added.ok) throw new Error(gitReason(added.stderr) || 'git worktree add failed')
     if (after.length > 1) {
+      const env = await ownGitEnv(process.env)
       for (const name of after) {
-        const merged = await git(worktree, [...this.noHooks(), 'merge', '--no-edit', '--no-ff', '-m', `Merge ${name}, which this thread waited for`, `refs/heads/${name}`], { timeoutMs: ADD_TIMEOUT_MS })
+        const merged = await git(worktree, [...this.noHooks(), 'merge', '--no-edit', '--no-ff', '-m', `Merge ${name}, which this thread waited for`, `refs/heads/${name}`], { env, timeoutMs: ADD_TIMEOUT_MS })
         if (merged.ok) continue
         const conflicted = (await git(worktree, ['diff', '--name-only', '--diff-filter=U'])).stdout.split('\n').map(f => f.trim()).filter(Boolean)
         await git(worktree, ['merge', '--abort'])
@@ -888,7 +896,7 @@ export class ThreadWorktrees {
     const contained = await git(worktree, ['merge-base', '--is-ancestor', base, 'HEAD'])
     if (contained.ok) return { outcome: 'up_to_date' }
     const before = (await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim()
-    const merged = await git(worktree, ['merge', '--no-edit', '--no-ff', base], { env, timeoutMs: ADD_TIMEOUT_MS })
+    const merged = await git(worktree, ['merge', '--no-edit', '--no-ff', base], { env: { ...env, ...await ownGitEnv({ ...process.env, ...env }) }, timeoutMs: ADD_TIMEOUT_MS })
     if (merged.ok) {
       await fillWorktreeSubmodules(worktree, before)
       return { outcome: 'merged' }

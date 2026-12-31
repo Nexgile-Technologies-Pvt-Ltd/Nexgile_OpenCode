@@ -10,31 +10,38 @@
  *   server makes none that is limited so, one for fetching through the platform. Where the bot does it (nobody known asked, or the
  *   person has no account and need not have one) it is as before.
  * - `github.sock`, the API of GitHub for `gh`.
+ * - `signing.sock`, which gets the signature of a commit (PRQ-7).
  * - `gitconfig`, `command` and `names`, the settings of Git.
  *
  * A session acts for the person of its turn while the turn runs, and `GRACE_MS` longer for what the turn started. The shell of a
  * session is of the person who opened it, until somebody else types into it. Commands of no session do nothing in a person's name.
+ *
+ * PRQ-7: where the organisation signs commits, there are these folders too, whoever's name stands on a commit, with what signs it in the
+ * settings (docs/cloud/signed-commits.md). What the runner commits by itself gets the settings of a folder of its own, `ownEnv`.
  *
  * `turnBegins` tells the session manager what holds, `onAsk` that something waits for an account. It then asks the platform again
  * every `LOOK_MS`, for as long as somebody may be about to link it, and says so once it is there.
  */
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { RunnerPersonGit, RunnerPersonGitServer, RunnerPersonPull } from '@nexgile/platform-client/internal'
+import type { RunnerCommitSigning, RunnerPersonGit, RunnerPersonGitServer, RunnerPersonPull } from '@nexgile/platform-client/internal'
 import type { PullRequestBy } from '@nexgile/server-core/github-host-hooks'
 import { isAccountNeed, type AccountAsk, type ActingAt, type GitTurnPerson, type PersonGitHost, type PersonGitSession, type PullRequestName } from '@nexgile/shared/git/person-git'
-import { OTHER_COMMANDS, SESSION_GIT_FILES, sessionGitEnv, sessionGitName, shellOf } from '@nexgile/shared/sandbox'
+import { gitSettingsEnv, OTHER_COMMANDS, SESSION_GIT_FILES, sessionGitEnv, sessionGitName, shellOf } from '@nexgile/shared/sandbox'
 import type { GitHubHost } from '../github/host.ts'
+import type { LineSocket } from '../github/line-socket.ts'
 import { startCredentialSocket, type CredentialAnswer, type CredentialSocket, type CredentialSocketOptions } from '../github/credential-socket.ts'
 import { tokenForRepository, type GitHubTokenBroker } from '../github/token-broker.ts'
 import type { RunnerEventEntry } from '../events-outbox.ts'
 import { logEvent } from '../log.ts'
 import { addressAsked, addressesOf, nameOf, remotesOf, repositoryAt, repositoryOfOurs, serverAt, webOf } from './addresses.ts'
-import { commandFile, globalFile, namesFiles, type ServerNames } from './config.ts'
+import { commandFile, globalFile, namesFiles, signingFiles, type ServerNames, type SignedNames } from './config.ts'
 import { PersonGitRefusal, PLATFORM_AWAY, type PersonGitConnection } from './connection.ts'
 import { decide, refusalWords, shown, type Acting } from './decide.ts'
 import { createCommitBook, type HeldName } from './commits.ts'
 import { branchOf, startGitHubApiSocket, type GitHubApiSocket, type PullToOpen } from './github-api.ts'
+import { NO_SIGNING, SigningRefusal, type SigningConnection } from './signing.ts'
+import { startSigningSocket } from './signing-socket.ts'
 
 /** What a turn started may still push this long after it. */
 export const GRACE_MS = 2 * 60_000
@@ -57,7 +64,9 @@ export interface PersonGitOptions {
   connection: PersonGitConnection
   /** Whether the platform has it on for this workspace, or has not said yet. */
   isOn: () => boolean
-  /** The first folder is made: from now on no command may have the socket that all shared, also one that runs already. */
+  /** PRQ-7: whose key signs, and `git-sign-nexgile` as Git's settings name it. */
+  signing: { connection: SigningConnection; isOn: () => boolean; program: string }
+  /** Something is done in the name of people: from now on no command may have the socket that all shared, also one that runs already. */
   onFirst: () => Promise<void>
   /** Where the sessions' folders go: beside the runner's credential socket, which every sandbox hides. */
   root: string
@@ -99,6 +108,8 @@ export interface PersonGitSessions extends PersonGitHost {
 
 type Who = GitTurnPerson | 'idle'
 
+/** For Git that the runner runs by itself (`ownEnv`). */
+const OWN = 'the runner itself'
 /** For Git that the app runs because a person pressed a button. */
 const handsOf = (personId: string): string => `hands of ${personId}`
 
@@ -108,8 +119,9 @@ interface Place {
   folder: string
   who: () => Who
   hasHooks: boolean
-  credentials: CredentialSocket
-  gitHub: GitHubApiSocket
+  sockets: Array<Pick<CredentialSocket | GitHubApiSocket | LineSocket, 'close'>>
+  /** What its files have now. */
+  written: Map<string, string>
   usedAt: number
 }
 
@@ -127,7 +139,7 @@ const OPENED_KEPT = 500
 const nameOfPull = (at: Extract<ActingAt, { as: 'bot' }>): PullRequestName | null => (at.why || at.beside ? { as: 'bot', ...(at.why && { why: at.why }), ...(at.beside && { beside: at.beside }) } : null)
 
 export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
-  const { connection, brokers, host } = options
+  const { connection, brokers, host, signing } = options
   const now = options.now ?? Date.now
   const places = new Map<string, Promise<Place>>()
   const turns = new Map<string, Turn>()
@@ -153,15 +165,19 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
   /** What the organisation chose, as last heard. */
   let choice: Pick<RunnerPersonGit, 'identity' | 'required'> = { identity: 'bot', required: false }
   let servers: readonly RunnerPersonGitServer[] = []
+  /** Whose key signs, as last heard, and whether anybody has had one: a platform that says so takes the word `signed` with a commit. */
+  let signs: RunnerCommitSigning = NO_SIGNING
+  let hasSigned = false
   const commits = createCommitBook({
     configDir: options.configDir,
     emit: options.emit,
     now,
     graceMs: GRACE_MS,
     repositoryAt(address) {
-      const at = repositoryAt(servers, address, host)
+      const at = isActive() ? repositoryAt(servers, address, host) : repositoryAt(signs.servers, address, host)
       return at && { id: at.repository.id, server: nameOf(at.server) }
     },
+    saysSigned: () => hasSigned,
   })
 
   /** What still happens there. */
@@ -176,7 +192,19 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     }
     return answer
   }
+  /** Null: nobody signs here. */
+  const signingFor = async (who: Who): Promise<RunnerCommitSigning | null> => {
+    const answer = signing.isOn() ? await signing.connection.of(signerId(who)) : null
+    signs = answer ?? NO_SIGNING
+    hasSigned = signs !== NO_SIGNING && (hasSigned || signs.organisation !== null || signs.person !== null)
+    return answer
+  }
   const isActive = (): boolean => options.isOn() && choice.identity !== 'bot'
+  /** The organisation has a key: then whatever is committed here is signed. */
+  const isSigning = (): boolean => signing.isOn() && signs.organisation !== null
+  const hasFolders = (): boolean => isActive() || isSigning()
+  /** Only what is in a person's name can have their own key. */
+  const signerId = (who: Who): string | null => (isActive() && choice.identity === 'person' ? personIdOf(who) : null)
 
   function whoOf(sessionId: string): Who {
     const turn = turns.get(sessionId)
@@ -196,15 +224,27 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
 
   // ── the files ──────────────────────────────────────────────────────────────
 
-  function write(place: Pick<Place, 'folder'>, files: ReadonlyMap<string, string>): void {
+  function write(place: Pick<Place, 'folder' | 'written'>, files: ReadonlyMap<string, string>): void {
     for (const [name, text] of files) {
+      if (place.written.get(name) === text) continue
+      place.written.set(name, text)
       const file = join(place.folder, name)
       writeFileSync(`${file}.new`, text, { mode: 0o600 })
       renameSync(`${file}.new`, file)
     }
   }
 
-  function writeNames(place: Pick<Place, 'id' | 'folder' | 'hasHooks'>, answer: RunnerPersonGit | null, who: Who): ActingAt[] {
+  /** The files that sign, and the lines that lead to them. */
+  function signedIn(folder: string, answer: RunnerCommitSigning | null): ReturnType<typeof signingFiles> {
+    const { organisation, person, servers, signers } = answer ?? NO_SIGNING
+    const names = servers.flatMap((server): SignedNames[] => {
+      const by = person && server.person ? { committer: server.person, publicKey: person.publicKey } : organisation && { committer: organisation, publicKey: organisation.publicKey }
+      return by ? server.repositories.map((one) => ({ repositoryId: one.id, addresses: addressesOf(server, one, host), ...by })) : []
+    })
+    return signingFiles(names, signers, { folder, program: signing.program, socket: join(folder, SESSION_GIT_FILES.signing) })
+  }
+
+  function writeNames(place: Pick<Place, 'id' | 'folder' | 'hasHooks' | 'written'>, answer: RunnerPersonGit | null, signed: RunnerCommitSigning | null, who: Who): ActingAt[] {
     const at: ActingAt[] = []
     const held: HeldName[] = []
     const names = (answer?.servers ?? []).map((server): ServerNames => {
@@ -222,7 +262,10 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
         readsHere: server.readsHere === true,
       }
     })
-    write(place, namesFiles(names, answer?.pushBase ?? '', options.helper, place.folder))
+    const { files, lines } = signedIn(place.folder, signed)
+    // before the file that leads there
+    write(place, files)
+    write(place, namesFiles(names, answer?.pushBase ?? '', options.helper, place.folder, lines))
     const asksHooks = !place.hasHooks && names.some((n) => n.beside || n.noCommit)
     write(place, new Map([['command', commandFile(place.folder, asksHooks ? options.hooksDir() : null)]]))
     commits.names(place.id, held)
@@ -234,7 +277,7 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     const place = await places.get(id)
     if (!place) return []
     const who = place.who()
-    const at = writeNames(place, await answerFor(who), who)
+    const at = writeNames(place, await answerFor(who), await signingFor(who), who)
     const turn = turns.get(id)
     if (turn && who !== 'idle') turn.at = at
     return at
@@ -249,10 +292,10 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
         used(id)
         const worker = who()
         const answer = await answerFor(worker)
-        if (!answer) return null
         const address = addressAsked(protocol, gitHost, path ?? '')
-        const ours = repositoryOfOurs(answer.pushBase, address)
-        if (ours?.for !== 'read' && isActive()) commits.pushed()
+        const ours = repositoryOfOurs(answer?.pushBase ?? '', address)
+        if (ours?.for !== 'read' && hasFolders()) commits.pushed()
+        if (!answer) return null
         if (ours?.for === 'read') {
           // whoever works: a fetch that began before our bot's turn ends well
           return connection.read(ours.id).then((access) => ({ username: access.username, password: access.token }), (error) => refused(error instanceof PersonGitRefusal ? error.message : PLATFORM_AWAY))
@@ -452,6 +495,42 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     }
   }
 
+  // ── signatures ─────────────────────────────────────────────────────────────
+
+  const signingSocketOf = (folder: string, who: () => Who, again: () => Promise<unknown>): Promise<LineSocket> => startSigningSocket({
+    path: join(folder, SESSION_GIT_FILES.signing),
+    async sign({ repository, commit }) {
+      const userId = signerId(who())
+      try {
+        return await signing.connection.sign({ userId, repositoryId: repository, commit })
+      } catch (error) {
+        // the key is another one, or it is gone: with the settings of now the next try goes well
+        if (error instanceof SigningRefusal && (error.reason === 'committer' || error.reason === 'no_key')) {
+          signing.connection.forget(userId)
+          await again().catch(() => undefined)
+        }
+        throw error
+      }
+    },
+  })
+
+  let own: Promise<Pick<Place, 'folder' | 'written' | 'sockets'>> | undefined
+  /** The folder of `ownEnv`: no name, no way to a Git server, only what signs. It is made with the first key. */
+  async function refreshOwn(): Promise<void> {
+    if (!own && !isSigning()) return
+    own ??= (async () => {
+      const folder = join(options.root, sessionGitName(OWN))
+      mkdirSync(folder, { recursive: true, mode: 0o700 })
+      return { folder, written: new Map(), sockets: [await signingSocketOf(folder, () => ({ kind: 'nobody' }), refreshOwn)] }
+    })()
+    own.catch(() => (own = undefined))
+    const place = await own
+    const { files, lines } = signedIn(place.folder, await signingFor({ kind: 'nobody' }))
+    write(place, files)
+    write(place, namesFiles([], '', options.helper, place.folder, lines))
+    write(place, new Map([[SESSION_GIT_FILES.command, commandFile(place.folder, null)]]))
+  }
+
   // ── the folders ────────────────────────────────────────────────────────────
 
   async function make(id: string, who: () => Who, hasHooks: boolean): Promise<Place> {
@@ -462,11 +541,13 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     writeFileSync(join(gh, 'config.yml'), `version: "1"\nhttp_unix_socket: ${join(folder, SESSION_GIT_FILES.gitHub)}\n`, { mode: 0o600 })
     writeFileSync(join(folder, SESSION_GIT_FILES.global), globalFile(options.homeDir, folder), { mode: 0o600 })
     const start = who()
-    writeNames({ id, folder, hasHooks }, await answerFor(start), start)
+    const written = new Map<string, string>()
+    writeNames({ id, folder, hasHooks, written }, await answerFor(start), await signingFor(start), start)
     const gitHub = gitHubApiOf(id, folder, who)
+    const signatures = await signingSocketOf(folder, who, () => refresh(id))
     // last: a sandbox takes the folder once this is in it
     const credentials = await startCredentialSocket({ path: join(folder, SESSION_GIT_FILES.credentials), broker: brokers.full, host, allowHttp: options.allowHttp, ...(options.hostTokens ? { hostTokens: options.hostTokens } : {}), person: credentialsOf(id, who) })
-    return { id, folder, who, hasHooks, credentials, gitHub, usedAt: now() }
+    return { id, folder, who, hasHooks, sockets: [gitHub, signatures, credentials], written, usedAt: now() }
   }
 
   async function ensure(id: string, who: () => Who, hasHooks: boolean): Promise<Place> {
@@ -487,8 +568,7 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     places.delete(id)
     const made = await place?.catch(() => null)
     if (!made) return
-    made.gitHub.close()
-    await made.credentials.close()
+    await Promise.all(made.sockets.map((socket) => socket.close()))
     // a folder of the same name may have been made meanwhile
     if (!places.has(id)) rmSync(made.folder, { recursive: true, force: true })
   }
@@ -504,19 +584,25 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
   const others = (): Who => (choice.required ? 'idle' : { kind: 'nobody' })
 
   let held = ''
+  let isRenewed = false
   /** Asks what holds now; what was chosen since the last time holds in every folder. */
   async function follow(who: Who): Promise<void> {
     await answerFor(who)
-    const holds = JSON.stringify([isActive(), choice])
+    await signingFor(who)
+    const holds = JSON.stringify([isActive(), choice, isSigning(), signs.organisation])
     const isNew = holds !== held
     held = holds
-    if (isActive() && !places.has(OTHER_COMMANDS)) {
+    if (hasFolders() && !places.has(OTHER_COMMANDS)) {
       await ensure(OTHER_COMMANDS, others, true)
-      await options.onFirst()
       // what was committed before the runner started anew
       void commits.look()
     } else if (isNew) await Promise.all([...places.keys()].map(refresh))
-    if (isNew && !isActive()) commits.clear()
+    if (isActive() && !isRenewed) {
+      isRenewed = true
+      await options.onFirst()
+    }
+    await refreshOwn()
+    if (isNew && !hasFolders()) commits.clear()
   }
 
   // what an earlier run of the runner left
@@ -529,11 +615,12 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
       turns.set(session.id, { person: session.person, place: session.place, endedAt: null, at: [] })
       try {
         await follow(session.person())
-        if (!isActive()) return []
+        if (!hasFolders()) return []
         commits.turnBegins(session.id, session.place())
         const place = await ensure(session.id, () => whoOf(session.id), session.hasHooks)
         place.hasHooks = session.hasHooks
-        return await refresh(session.id)
+        const at = await refresh(session.id)
+        return isActive() ? at : []
       } catch (error) {
         logEvent('git.person_folder', { result: 'error', reason: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'error')
         return []
@@ -547,7 +634,7 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
       if (!turn) return
       turn.endedAt = now()
       pushesEnd(sessionId, true)
-      if (isActive()) commits.turnEnded(sessionId, turn.place())
+      if (hasFolders()) commits.turnEnded(sessionId, turn.place())
     },
     forget(sessionId) {
       turns.delete(sessionId)
@@ -568,7 +655,7 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     async shellOpened(sessionId, personId) {
       shells.set(sessionId, personId ? { kind: 'person', id: personId } : { kind: 'nobody' })
       await follow(shells.get(sessionId)!).catch(() => undefined)
-      if (!isActive()) return
+      if (!hasFolders()) return
       const id = shellOf(sessionId)
       await ensure(id, () => shells.get(sessionId) ?? 'idle', false)
       await refresh(id)
@@ -595,10 +682,15 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
       const who: GitTurnPerson = { kind: 'person', id: personId }
       const id = handsOf(personId)
       await follow(who).catch(() => undefined)
-      if (!isActive()) return {}
+      if (!hasFolders()) return {}
       await ensure(id, () => who, false)
       await refresh(id)
       return sessionGitEnv(join(options.root, sessionGitName(id)), process.env)
+    },
+    async ownEnv(env) {
+      await follow({ kind: 'nobody' }).catch(() => undefined)
+      const place = isSigning() ? await own?.catch(() => undefined) : undefined
+      return place ? gitSettingsEnv(place.folder, env) : {}
     },
     stop() {
       clearInterval(looking)
@@ -606,6 +698,7 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
       pushes.clear()
       commits.stop()
       for (const id of [...places.keys()]) void drop(id)
+      void own?.then(({ sockets }) => sockets.map((socket) => socket.close()), () => undefined)
     },
   }
 }
