@@ -636,6 +636,16 @@
   & li > :is(a, span) { padding-inline: .5rem; font-size: var(--fs-label-sm); }
 }
 
+/* In a low window, such as one of a laptop at 200 %, the line is thin: a change and its buttons need the height, or the review bar would lie
+   over them (review-dock.css has the same limit). A finger keeps its 44 pixels. */
+@media (max-height: 30rem) {
+  .document-frame .frame-phases {
+    & > .frame-phases-wait { height: 1.75rem; }
+    & [data-phase-line] ol { padding-block: .125rem; }
+    & [data-phase-line] li > :is(a, span) { min-height: 1.5rem; }
+  }
+}
+
 .frame-scroll {
   position: relative;
   min-width: 0;
