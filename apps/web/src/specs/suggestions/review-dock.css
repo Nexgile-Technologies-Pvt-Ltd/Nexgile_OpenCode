@@ -193,7 +193,7 @@
   .review-dock-documents { flex: 1; justify-content: space-between; }
 
   /* Once all is decided and nothing comes after it, the button that closes the bar stands beside the words, and takes no row of its own */
-  .review-dock[data-dock-done] .review-dock-row:has(> .review-dock-end > [data-dock-close]:only-child) {
+  .review-dock[data-dock-done] .review-dock-row:has(> .review-dock-end > button[data-dock-close]:only-child) {
     flex-wrap: nowrap;
     align-items: flex-start;
     & > .review-dock-all { flex: 1; }
