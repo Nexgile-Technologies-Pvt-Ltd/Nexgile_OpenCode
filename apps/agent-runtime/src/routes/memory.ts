@@ -169,7 +169,7 @@ export const memoryRoutes = [
       const names = await namesIn(runtime, area, page.flatMap(({ person }) => person ?? []))
       return {
         entries: page.map((entry) => listedOf(entry, names)), next: last && entries.length > limit ? entryCursor(last.at, { memory: last.id, number: last.number }) : null,
-        sources, kinds: runtime.programMemories.kindsOf(area).entries, agents, timeZone: zoneOf(runtime, area),
+        sources, kinds: runtime.memory.kindsFor(area, viewerOf(caller, area)), agents, timeZone: zoneOf(runtime, area),
       }
     },
   }),

@@ -12,7 +12,9 @@ import { visible } from '../../ui/outside.ts'
 import { Pill } from '../../ui/Pill.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
+import type { Weight } from '../weight.ts'
 import { fromProgram, kindText } from '../words.ts'
+import { SetKind, type SetKindProps, WeightLines } from './Weight.tsx'
 
 const MOST_TEXT = 2000
 
@@ -65,6 +67,8 @@ export interface EntryCardProps {
   until: string
   /** It has to stay for a legal case. */
   isHeld: boolean
+  /** How much it counts today. Null: the area does not weigh its entries. */
+  weight?: Weight | null
   /** Whose memory it is, where a page shows entries of several. */
   children?: ReactNode
   /** Null: whoever looks at it may only read. */
@@ -73,6 +77,8 @@ export interface EntryCardProps {
     reasonLabel: string | null
     correct(body: { version: number; text: string }, reason: string): Promise<unknown>
     delete(body: { version: number }, reason: string): Promise<unknown>
+    /** What it is and how much it counts. Null: the page does not change that. */
+    set?: Pick<SetKindProps, 'kinds' | 'send'> | null
   } | null
   /** When the page heard last. */
   at: number | null
@@ -82,7 +88,7 @@ export interface EntryCardProps {
   onDeleted(): void
 }
 
-export function EntryCard({ area, timeZone, number, versions, until, isHeld, children, change, at, refresh, onLost = () => undefined, onDeleted }: EntryCardProps) {
+export function EntryCard({ area, timeZone, number, versions, until, isHeld, weight = null, children, change, at, refresh, onLost = () => undefined, onDeleted }: EntryCardProps) {
   const { t, language } = useTexts()
   const id = useId()
   const [now, ...before] = versions as [OneText, ...OneText[]]
@@ -100,6 +106,7 @@ export function EntryCard({ area, timeZone, number, versions, until, isHeld, chi
       </div>
       {children}
       <OneVersion area={area} timeZone={timeZone} version={now} isNow />
+      {weight !== null && !isOver && <WeightLines weight={weight} isSaid={now.by === null && (now.program ?? null) !== null} timeZone={timeZone} />}
       {(!isHeld || isOver) && <p className="mt-1 text-label text-secondary">{t(isOver ? 'memories.held.over' : 'memory.until', { at: momentIn(language, Date.parse(until), timeZone) })}</p>}
       {before.length > 0 && (
         <details className="mt-2">
@@ -116,6 +123,7 @@ export function EntryCard({ area, timeZone, number, versions, until, isHeld, chi
       {change && !isOver && (
         <div className="mt-3 flex flex-wrap gap-3">
           <Correct number={number} now={now} reasonLabel={change.reasonLabel} send={change.correct} at={at} refresh={refresh} />
+          {change.set && <SetKind entry={`${number}.${now.version}`} version={now.version} now={{ kind: now.kind ?? null, importance: weight?.set.importance ?? null, fades: weight?.set.fades ?? null }} {...change.set} at={at} refresh={refresh} />}
           {!isHeld && (
             <ReasonDialog
               label={t('memory.delete')}

@@ -5,35 +5,40 @@
  * somebody has changed in such a service, and not here.
  * `memory/values` and `memory/values/<id>`: what workflows keep from one run for the next one (docs/agents/kept-values.md).
  */
-import { KeptList } from '../kept/pages/KeptList.tsx'
-import { KeptPage } from '../kept/pages/KeptPage.tsx'
+import { withLateTexts } from '../i18n/index.ts'
 import { MemoryTabs } from '../kept/pages/MemoryTabs.tsx'
 import { MemoryList } from '../memory/pages/MemoryList.tsx'
-import { MemoryPage } from '../memory/pages/MemoryPage.tsx'
-import { MyMemory } from '../memory/pages/MyMemory.tsx'
+import type { MyMemoryProps } from '../memory/pages/MyMemory.tsx'
 import { ProgramCards } from '../memory/pages/ProgramCards.tsx'
-import { ServiceDifferences } from '../memory/pages/ServiceDifferences.tsx'
-import { UnusedPage } from '../memory/pages/UnusedPage.tsx'
-import { WaitingPage } from '../memory/pages/WaitingPage.tsx'
 import { WhereKept } from '../memory/pages/WhereKept.tsx'
-import { WherePage } from '../memory/pages/WherePage.tsx'
+import { OpenPage } from '../shell/OpenPage.tsx'
 import { areaPath } from '../state/address.ts'
 import { type AreaOfMe, type ConsolePageProps, isHere, maySee } from './index.ts'
+
+// what stands behind the list comes when somebody opens it: a start with this page has to stay small
+const MINE = { path: 'memory/mine', load: async () => (await withLateTexts(import('../memory/pages/MyMemory.tsx'), 'documents', 'inbox.problem', 'memories', 'memories.owners', 'memory')).MyMemory }
+const WAITING = { path: 'memory/waiting', load: async () => (await withLateTexts(import('../memory/pages/WaitingPage.tsx'), 'documents', 'inbox.problem', 'keeps', 'memories', 'memories.owners', 'memory')).WaitingPage }
+const UNUSED = { path: 'memory/unused', load: async () => (await withLateTexts(import('../memory/pages/UnusedPage.tsx'), 'documents', 'inbox.problem', 'memories', 'memories.owners', 'memory')).UnusedPage }
+const ONE = { path: 'memory/one', load: async () => (await withLateTexts(import('../memory/pages/MemoryPage.tsx'), 'documents', 'inbox.problem', 'memories', 'memories.owners', 'memory')).MemoryPage }
+const WHERE = { path: 'memory/where', load: async () => (await withLateTexts(import('../memory/pages/WherePage.tsx'), 'changes', 'documents', 'inbox.problem', 'memories', 'memories.owners', 'memory', 'memoryService', 'setting')).WherePage }
+const DIFFERENCES = { path: 'memory/service', load: async () => (await withLateTexts(import('../memory/pages/ServiceDifferences.tsx'), 'changes', 'documents', 'inbox.problem', 'memories', 'memories.owners', 'memory', 'memoryService')).ServiceDifferences }
+const KEPT = { path: 'memory/values', load: async () => (await withLateTexts(import('../kept/pages/KeptList.tsx'), 'keeps', 'memories', 'memory')).KeptList }
+const ONE_KEPT = { path: 'memory/value', load: async () => (await withLateTexts(import('../kept/pages/KeptPage.tsx'), 'documents', 'inbox.problem', 'keeps', 'memory', 'sending', 'starts.form')).KeptPage }
 
 export function Memory({ area, me, rest: [id, kept] }: ConsolePageProps) {
   const hasParts = isHere({ feature: 'memory' }, area)
   const isLooking = maySee({ needs: 'memory.list' }, area.roles)
   // an administrator connects the service, and needs no right to read what agents remember
   const isConnecting = hasParts && maySee({ needs: 'memory.service' }, area.roles)
-  if (id === 'where' && isConnecting) return <WherePage area={area} />
+  if (id === 'where' && isConnecting) return <OpenPage<{ area: AreaOfMe }> page={WHERE} area={area} />
   // whoever does not look after the area has here what is about themselves
-  if (hasParts && (id === 'me' || !isLooking)) return <MyMemory area={area} me={me} path={areaPath(area.id, 'memory', 'me')}>{isLooking ? <MemoryTabs area={area} shown="me" /> : isConnecting && <ForSettingUp area={area} />}</MyMemory>
+  if (hasParts && (id === 'me' || !isLooking)) return <OpenPage<MyMemoryProps> page={MINE} area={area} me={me} path={areaPath(area.id, 'memory', 'me')}>{isLooking ? <MemoryTabs area={area} shown="me" /> : isConnecting && <ForSettingUp area={area} />}</OpenPage>
   if (id === undefined) return <MemoryList area={area} me={me} />
-  if (hasParts && id === 'waiting') return <WaitingPage area={area} />
-  if (hasParts && id === 'unused') return <UnusedPage area={area} />
-  if (hasParts && id === 'service') return <ServiceDifferences area={area} />
-  if (id !== 'values' || !hasParts) return <MemoryPage key={id} area={area} id={id} />
-  return kept === undefined ? <KeptList area={area} /> : <KeptPage key={kept} area={area} id={kept} />
+  if (hasParts && id === 'waiting') return <OpenPage<{ area: AreaOfMe }> page={WAITING} area={area} />
+  if (hasParts && id === 'unused') return <OpenPage<{ area: AreaOfMe }> page={UNUSED} area={area} />
+  if (hasParts && id === 'service') return <OpenPage<{ area: AreaOfMe }> page={DIFFERENCES} area={area} />
+  if (id !== 'values' || !hasParts) return <OpenPage<{ area: AreaOfMe; id: string }> key={id} page={ONE} area={area} id={id} />
+  return kept === undefined ? <OpenPage<{ area: AreaOfMe }> page={KEPT} area={area} /> : <OpenPage<{ area: AreaOfMe; id: string }> key={kept} page={ONE_KEPT} area={area} id={kept} />
 }
 
 /** What an administrator has to do with the memory: where it is kept, and which programs write into it. */

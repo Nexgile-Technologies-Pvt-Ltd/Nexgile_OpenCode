@@ -599,7 +599,7 @@ async function drawer(bench: Bench, context: BrowserContext) {
 }
 
 /** What an agent remembers about a customer of its own: two entries, open on the page. */
-async function memory(bench: Bench, context: BrowserContext, area: 'finance' | 'annals' = 'finance') {
+async function memory(bench: Bench, context: BrowserContext, area: 'finance' | 'annals' | 'cabinet-pressed' = 'finance') {
   const { id } = await bench.tell('remembered', { area, value: unique('C'), texts: ['Wants letters on paper.', 'Pays late.'] })
   const opened = await at(bench, context, area, `memory/${id}`, ['operator'])
   const first = (): Locator => main(opened.page).getByRole('listitem').filter({ hasText: /Entry 1\.\d/ })
@@ -3411,6 +3411,21 @@ export const BUTTONS: Record<string, PressedButton> = {
       const written = (): Locator => dialog(page).getByLabel('What the agent remembers')
       await written().fill('Wants mail.')
       return { page, ...form, written, words: 'Wants mail.', shows: async () => { await expect(dialog(page)).toHaveCount(0); await expect(first()).toContainText('Wants mail.') }, count: async () => (await entries())![0].versions.length - 1 }
+    },
+  },
+  'the kind and the weight of an entry of a memory': {
+    route: 'memory.set_entry',
+    hears: /^The kind and the weight are saved\./,
+    async open(bench, context) {
+      const { page, first, entries } = await memory(bench, context, 'cabinet-pressed')
+      await first().getByRole('button', { name: 'Kind and weight' }).click()
+      await page.waitForTimeout(750)
+      const written = (): Locator => dialog(page).getByRole('combobox', { name: 'Kind', exact: true })
+      await written().selectOption('Preference')
+      return {
+        page, button: () => dialog(page).getByRole('button', { name: 'Save' }), written, words: 'preference',
+        shows: async () => { await expect(dialog(page)).toHaveCount(0); await expect(first()).toContainText('Preference') }, count: async () => Number((await entries())!.find(({ number }) => number === 1).kindBy === 'person'),
+      }
     },
   },
   'an entry of a memory that is deleted': {

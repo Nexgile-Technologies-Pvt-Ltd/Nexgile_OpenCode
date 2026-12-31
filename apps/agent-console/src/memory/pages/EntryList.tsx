@@ -17,6 +17,7 @@ import { fromAsked, growthOf, nameOfWord, wordOfAgent, wordOfSource } from '../f
 import { GrowthCard, MineCard } from './AroundMemory.tsx'
 import { Entries } from './Entries.tsx'
 import { FoundEntries } from './FoundEntries.tsx'
+import { KindChips } from './KindChips.tsx'
 import { ProgramCards } from './ProgramCards.tsx'
 import { WaitingCard } from './WaitingPage.tsx'
 import { WhereKept } from './WhereKept.tsx'
@@ -33,16 +34,18 @@ export function EntryList({ area: ofPerson, me }: { area: AreaOfMe; me: { name: 
   const asked = address.query()
   const [search, after] = [asked.get('search')?.trim() ?? '', asked.get('after') ?? '']
   const { from, which } = fromAsked(asked)
+  const kind = asked.get('kind')?.trim().slice(0, 60) ?? ''
   const isFinding = search !== ''
-  const known = useAnswer<'memory.entries' | 'memory.find'>(isFinding ? 'memory.find' : 'memory.entries', { params: { area }, query: isFinding ? { search, ...which } : { ...which, ...(after && { after }), limit: PAGE } })
+  const known = useAnswer<'memory.entries' | 'memory.find'>(isFinding ? 'memory.find' : 'memory.entries', { params: { area }, query: { ...which, ...(kind && { kind }), ...(isFinding ? { search } : { ...(after && { after }), limit: PAGE }) } })
   const { data } = known
   const found = data && 'without' in data ? data : null
   const listed = data && 'next' in data ? data : null
-  const go = (query: Record<string, string>): void => {
-    const text = new URLSearchParams(Object.entries(query).filter(([, value]) => value !== '')).toString()
-    address.go(areaPath(area, 'memory') + (text && `?${text}`))
+  const pathOf = (query: Record<string, string>): string => {
+    const text = new URLSearchParams(Object.entries({ search, from, kind, ...query }).filter(([, value]) => value !== '')).toString()
+    return areaPath(area, 'memory') + (text && `?${text}`)
   }
-  const nothing = nothingOn(t, after, t(isFinding || from ? 'memories.list.nothing' : 'memories.list.empty'))
+  const go = (query: Record<string, string>): void => address.go(pathOf(query))
+  const nothing = nothingOn(t, after, t(isFinding || from || kind ? 'memories.list.nothing' : 'memories.list.empty'))
   const shown = found ? { count: found.entries.length + found.about.length, hasMore: found.more, nothing } : listed && { count: listed.entries.length, hasMore: listed.next !== null, nothing }
   return (
     <>
@@ -72,6 +75,7 @@ export function EntryList({ area: ofPerson, me }: { area: AreaOfMe; me: { name: 
           </select>
         </ListField>
       </ListForm>
+      <KindChips area={area} which={which} chosen={kind} isFinding={isFinding} pathOf={(one) => pathOf({ kind: one })} />
       <KnownPart known={known}>
         {shown?.count === 0 && <Notice>{nothing}</Notice>}
         {found && <FoundEntries area={area} search={search} found={found} />}
@@ -84,8 +88,8 @@ export function EntryList({ area: ofPerson, me }: { area: AreaOfMe; me: { name: 
         {listed && (
           <ListPages
             label={t('memories.list.pages')}
-            back={after ? { text: t('memory.newest'), go: () => go({ search, from }) } : null}
-            on={listed.next === null ? null : { text: t('agents.list.more'), go: () => go({ search, from, after: listed.next! }) }}
+            back={after ? { text: t('memory.newest'), go: () => go({}) } : null}
+            on={listed.next === null ? null : { text: t('agents.list.more'), go: () => go({ after: listed.next! }) }}
           />
         )}
       </KnownPart>
