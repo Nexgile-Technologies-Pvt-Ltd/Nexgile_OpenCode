@@ -101,8 +101,8 @@ leave the relay.
 An Owner or Admin opens **Settings**, **Network access**. Each system stands there under **Systems in your network**, closed. **Open** asks for whom.
 Commands in those workspaces reach it within seconds.
 
-A database can also be asked by chats, without any workspace that reaches it: whoever connects databases chooses it under **Settings**, **Databases**
-([a database inside your network](data-connections.md#a-database-inside-your-network)). It is open for that one connection then, and **Network access** shows its name.
+A database can also be asked by chats, without any workspace that reaches it: whoever connects databases chooses it under **Settings**, **Databases**.
+It is open for that one connection then, and **Network access** shows its name.
 
 ## In a workspace: for the people who write programs
 
