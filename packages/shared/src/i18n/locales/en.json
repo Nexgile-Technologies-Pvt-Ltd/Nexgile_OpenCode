@@ -66512,6 +66512,8 @@
   "web.signIn.email.sendFailed": "We couldn't send the email. Try again in a moment.",
   "web.signIn.email.sending": "Sending…",
   "web.signIn.ended": "Your sign-in has ended. Sign in again, and you are back on the page where you were.",
+  "web.signIn.endedFiles": "Files of yours are not sent yet. Leave this tab open and sign in in another one: they go on here by themselves.",
+  "web.signIn.endedFilesOpen": "Sign in in a new tab",
   "web.signIn.endedKept": "Your sign-in has ended. Sign in again, and you are back on the page where you were. What you typed there is kept for you.",
   "web.signIn.error.account_exists": "This email already has an account here, made with another way to sign in. Sign in the way you did the first time.",
   "web.signIn.error.account_suspended": "Your account is suspended, so you can't sign in. Contact Nexgile support to find out why and what to do next.",
