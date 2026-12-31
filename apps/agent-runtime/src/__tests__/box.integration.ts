@@ -29,7 +29,7 @@ afterAll(async () => {
 
 /** One Runtime after the other: a process has one engine. */
 async function withProgram(address: string | null, { isHere = true, key = KEY }: { isHere?: boolean; key?: string }, work: (program: Program) => Promise<void>): Promise<void> {
-  const settings = t.settings(isHere ? withFeatures('sealed_box') : undefined)
+  const settings = t.settings(isHere ? withFeatures('sealed_box') : undefined, isHere ? undefined : ['sealed_box'])
   const program = await t.start({}, { ...settings, boxes: address === null ? null : { address, key } })
   await work(program).finally(() => program.stop())
 }

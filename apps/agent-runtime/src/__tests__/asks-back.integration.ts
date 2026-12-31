@@ -62,7 +62,7 @@ beforeAll(async () => {
     .replace('https://sign-in.example.com', `${issuer.url.origin}/issuer`)
     .replace('https://studio.example.com', 'http://127.0.0.1:1')}network: { noProxy: [127.0.0.1] }\n`
   t = await createInstallation((text) => (settings = withFeatures('mcp')(own(text))))
-  without = await createInstallation(own)
+  without = await createInstallation(own, undefined, { off: ['mcp'] })
 }, 60_000)
 afterAll(async () => {
   killAll()

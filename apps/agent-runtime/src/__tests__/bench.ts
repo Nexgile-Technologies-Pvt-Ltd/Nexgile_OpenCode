@@ -81,6 +81,7 @@ import { addEvents, recordedRun, scopeOf } from './recorded-run.ts'
 import { createInstallation, RELEASE_KEY } from './test-program.ts'
 import { until } from './test-runs.ts'
 import { MAY_ASK, SALES_KEY, salesLine } from './salesforce-office.ts'
+import { AREA_FEATURES } from '../features.ts'
 import { VISIT_KEYS, visitLines } from '../package-tests/__tests__/visit-connections.ts'
 import { TICKET, ticketFiles } from './ticket-desk.ts'
 import { LEDGERLY_ENV, newInvoice, refundsIn, refundsOf, withLedgerly, type Refunds } from './undo-things.ts'
@@ -311,9 +312,13 @@ const TURNED_AREAS = ['switchyard', 'signalbox', 'turntable', 'roundhouse', 'sid
 const BEGINS_WITH_PARTS = 'seedling'
 const FOR_ALL_PARTS = 'testbed'
 TURNED_AREAS.push(BEGINS_WITH_PARTS, FOR_ALL_PARTS)
+/** Every part is on in it, also when the rest of the tests has them as each test says (RDY-2). */
+const EVERY_PART = 'panorama'
+TURNED_AREAS.push(EVERY_PART)
 /** It has no model, and the settings file names one part and keeps another one from the page. */
 const NO_MODEL = 'siding'
 for (const id of TURNED_AREAS) BUDGET_AREAS[id] = { parts: [] }
+BUDGET_AREAS[EVERY_PART] = { parts: [...AREA_FEATURES] }
 BUDGET_AREAS.junction = { parts: [], settings: '    twoPeople: [parts]\n' }
 BUDGET_AREAS.interlock = { parts: [], settings: '    twoPeople: [parts]\n' }
 // and those with the numbers above the runs (SEE-3): the normal way, a choice of cards, what goes wrong, few runs, and a page of an agent. The buttons are pressed in `odometer`, and the thousand runs stand in `hygrometer`
