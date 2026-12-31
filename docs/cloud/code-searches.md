@@ -82,7 +82,14 @@ Before a search begins, the page says what it will probably cost. For that the s
 in a small repository): how many hold a way in or a dangerous place decides how many parts there will be. The price is the one of the AI model in the settings; what earlier searches of
 the same repository cost corrects the number. Once the search runs, its first step counts what is really there, and the page shows the new number.
 
-COST_TABLE
+Measured on 31 December 2026 with a small and cheap model (0.30 US dollars for a million tokens in, 1.20 out):
+
+| What was searched | Code | Cost |
+|---|---|---|
+| Six made-up programs in six languages (`scripts/security-eval/programs`) | 9 to 17 files, 350 to 540 lines each | 0.06 to 0.14 US dollars each |
+| Code of our own that is used every day | 26 files, 6,700 lines | 0.87 US dollars, 25 minutes |
+
+A large model costs ten to twenty times as much. `bun scripts/security-eval/run.ts` measures it again, with how many of the 50 weak places are found and how many of the 50 harmless ones are reported.
 
 ## What the agents can reach
 
