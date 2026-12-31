@@ -21,8 +21,10 @@ export const FEW_REASONS = 3
 const MANY_SHORT = 3
 /** Requirements and rules that one answer names. */
 const NAMED = 12
-/** A text that begins with a heading below the sections of a page. */
-const IS_REQUIREMENT_HEADING = /^\s*#{3,6}[ \t]/
+/** The heading of a requirement in a feature's page, in a text that has none of the page's sections above it. */
+const REQUIREMENT_HEADING = /^ {0,3}###[ \t]/m
+const SECTION_HEADING = /^ {0,3}##?[ \t]/m
+const ITEM_OF_A_LIST = /^\s*\d{1,6}[.)][ \t]/m
 /** The part of the longest text of a call that a page may have to be handed in again whole, with what is missing. */
 const ROOM_TO_GROW = 0.6
 /** Vague words of these kinds are named: the agent takes them over from a brief. The other kinds ("an order with several invoices") are mostly right. */
@@ -126,12 +128,24 @@ export async function depthOfCard(tx: OrgTx, projectId: string, page: { markdown
 
 const namesOf = (cases: readonly AskedCase[]) => cases.map((c) => c.name)
 
-/** {@link shallowNote} for requirements that were suggested in a page that exists: only those that have criteria, since such a page keeps its form. */
-export async function depthOfSuggested(tx: OrgTx, projectId: string, text: string, kind: string): Promise<string> {
-  if (!hasCases(kind)) return ''
-  const { cases, language } = await casesFor(tx, projectId)
+/**
+ * The requirements that a suggestion brings into a page, as a page of their own; null when it brings none. One that takes the place of a text with
+ * criteria (`replaced`) has the length that the change asks for. In front of the first one may stand further criteria of the one before.
+ */
+export function suggestedPage(text: string, kind: string, replaced: string | null): string | null {
+  if (!hasCases(kind) || (replaced !== null && ITEM_OF_A_LIST.test(replaced))) return null
   // requirements that go into a feature's page come without the heading of the section that they go under
-  const page = kind === 'feature' && IS_REQUIREMENT_HEADING.test(text) ? `## Requirements\n\n${text.trimStart()}` : text
+  const at = kind === 'feature' ? text.search(REQUIREMENT_HEADING) : -1
+  const page = at === -1 || SECTION_HEADING.test(text.slice(0, at)) ? text : `## Requirements\n\n${text.slice(at)}`
+  // a heading alone, in the place of a heading, is a new name
+  return replaced === null || casedRequirementsOf(page, kind).some((r) => r.criteria.length > 0) ? page : null
+}
+
+/** {@link shallowNote} for requirements that were suggested in a page that exists: only those that have criteria, since such a page keeps its form. */
+export async function depthOfSuggested(tx: OrgTx, projectId: string, text: string, kind: string, replaced: string | null): Promise<string> {
+  const page = suggestedPage(text, kind, replaced)
+  if (page === null) return ''
+  const { cases, language } = await casesFor(tx, projectId)
   const { few, vague } = shallowOf(page, kind, null, null, language)
   return shallowNote({ few, open: [], excused: [], unsaid: [], lines: [], vague }, namesOf(cases), 'page')
 }

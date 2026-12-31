@@ -1882,7 +1882,7 @@ begins with, `path`, `lineFrom`, `lineTo`, `quote`, the lines as they are in the
 source does (`details.evidence`: `index`, `problem`, and `places`, the lines where the words stand). DBR-7: lines of a test are
 evidence too; those of a test that is switched off are refused (`test_off`, `places` says the line that does it). A text for a
 feature may begin a line only with the id of that rule or with one that was never given, and keeps the id of a rule that
-stays: else it is `invalid_input`, and the message names the next free id or the one left out. DPH-4: in full depth the id that the template of this page shows as its example is free, an id that waits
+stays: else it is `invalid_input`, and the message names the next free id or the one left out. DPH-4: in full depth the id that the template of this page shows as its example is free (also when later ones were given first), an id that waits
 in another suggestion of the caller is refused with that suggestion's id, for `insteadOf`, and a requirement may be written while the heading of its section still waits in an earlier
 suggestion: a page is written in parts. The answer counts the evidence that is not checked yet and the rules that have
 none (`specs.rule_evidence` turns both off). RUL-2: `states` (up to 200, for a feature, not with `delete`) says which rules
@@ -3116,7 +3116,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   switch `specs.full_depth`. So that all tools of the chat still fit in their room, some thirty descriptions say the same in fewer words, and
   `tools/list` leaves out the largest length of a text from 40,000 characters on, and in a turn's list also of a name that is copied from an answer.
 - **2026-12 (DPH-4, #2239):** with the switch `specs.full_depth`, `propose_document` names in its text the requirements of the page that have fewer
-  than eight criteria, and `suggest_spec_change` a requirement that it adds with fewer: with the names of the project's cases to take them through,
+  than eight criteria, and `suggest_spec_change` each requirement that it adds with fewer, also behind further criteria of the one before
+  and in the place of the template's example: with the names of the project's cases to take them through,
   and how to hand them in again. It is no refusal, and a requirement is named once. A rule of one line beside such requirements is named too. A
   page whose rules are one line each keeps its form, and nothing is said of it (`specs/agent-chat/page-depth.ts`).
 - **2026-12 (DPH-4, #2239):** `propose_document` takes `cases`: of each requirement in its text, by title, every case of the project with the number

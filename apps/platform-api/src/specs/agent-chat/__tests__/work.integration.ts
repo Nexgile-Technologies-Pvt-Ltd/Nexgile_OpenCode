@@ -1020,6 +1020,24 @@ describe('requirements that say too little (DPH-4)', () => {
     expect((await emptyPage('sort-invoices-by-date', 'Sort invoices by date')).markdown).not.toContain(`### ${id}: `)
   })
 
+  test('beside an open page: new requirements behind further criteria of the first one are looked at as well, and one that stands in the place of the example', async () => {
+    const page = await emptyPage('print-invoices', 'Print invoices')
+    const id = /REQ-[A-Z0-9]+-001/.exec(page.markdown)![0]
+    const next = (n: number) => id.replace(/1$/, String(n))
+    const a = await asked(P.editor, async (t) => {
+      const change = (args: Record<string, unknown>) => t.call('suggest_spec_change', { document: page.id, note: 'The page', ...args })
+      const two = await change({ kind: 'insert', quote: { exact: '#### Acceptance Criteria' }, text: `\n2. WHEN a page is full THEN THE product SHALL begin another.\n\n${block(next(2), 'Print', 4)}\n\n${block(next(3), 'Send', 9)}` })
+      expect(two.isError, two.text).toBe(false)
+      expect(two.text).toContain(`${NOT_DEEP} "Print" has 4 criteria; 8 to 15 are usual.`)
+      expect(two.text).not.toContain('"Send" has')
+      const example = await change({ kind: 'replace', quote: { exact: /^### .*$/m.exec(page.markdown)![0] }, text: block(id, 'Choose', 3) })
+      expect(example.isError, example.text).toBe(false)
+      expect(example.text).toContain(`${NOT_DEEP} "Choose" has 3 criteria;`)
+      t.done('The page waits for you.')
+    }, 'Write the page for printing invoices')
+    await ended(P.editor, a)
+  })
+
   test('a page without any heading is written in parts, though nobody has accepted the first yet; what is taken back and then refused is said to be gone', async () => {
     const page = await emptyPage('match-by-hand', 'Match by hand')
     // as a page that a card made: its title alone

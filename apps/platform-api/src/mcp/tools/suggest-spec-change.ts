@@ -195,8 +195,8 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
     turn && input.text !== undefined && kind !== 'knowledge' && isDeep
       ? await inOrg(deps, ctx, found.org, 'suggest_spec_change', async (tx) => ({
           written: await notePiece(tx, turn, { page: { documentId: found.hit.id }, title: pageTitle, kind, text: await withItsHeading(tx, found.hit.id, input.quote?.exact, input.text!), whole: false, outline: input.outline }),
-          // DPH-4: a requirement that is new; one that is replaced has the length that the change asks for
-          shallow: input.kind === 'insert' ? await depthOfSuggested(tx, found.hit.projectId, input.text!, kind) : '',
+          // DPH-4: what the requirements that it brings do not say yet
+          shallow: await depthOfSuggested(tx, found.hit.projectId, input.text!, kind, input.kind === 'insert' ? null : (input.quote?.exact ?? '')),
         }))
       : { written: null, shallow: '' }
   const left = (written ? leftNote(titlesLeft(written)) : '') + shallow + (page && input.text ? await linesNote(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId }, input.text) : '')

@@ -37,6 +37,9 @@ import { createWrittenSuggestion, suggestionJson, suggestionsEnv, type Suggestio
 /** The heading that a template shows as an example, `### REQ-BIL-001: <requirement title>`: no rule has its number yet. */
 const EXAMPLE_HEADING = '(?:^|\n)#{1,6}[ \t]+REQ-[A-Z0-9-]+[ \t]*:[ \t]*\\\\?<[^<>\n]{1,100}>[ \t]*(?=\n|$)'
 
+/** The numbers of the examples in a document's own template: still to give, to a rule of this document. */
+export const exampleIdsOf = (markdown: string): string[] => (markdown.toUpperCase().match(new RegExp(EXAMPLE_HEADING, 'g')) ?? []).map((heading) => /REQ-[A-Z0-9-]+/.exec(heading)![0])
+
 /**
  * The highest number of a prefix that a document of the project or a rule that was there once has. `documentId`: the number of the example in this
  * document's own template is still to give, to a rule of this document. In another one it waits for a rule of that one.
