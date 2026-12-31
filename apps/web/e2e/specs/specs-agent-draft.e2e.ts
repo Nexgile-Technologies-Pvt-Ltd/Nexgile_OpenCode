@@ -57,7 +57,7 @@ import { shareModels } from '../support/workspace.ts'
 import { en } from '../support/session-checks.ts'
 import { chooseMode, expectDocumentAction, expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
-import { clientOf, createSpec, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createSpec, expect, test, testBefore, type SpecsTeam } from './support/specs-fixtures.ts'
 import { expectPanelOpen, openPanel, showTab } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -471,7 +471,9 @@ test.describe('agent drafting with runner containers', () => {
     const warmStartMs = Date.now() - releasedAt
     await expect(panel(editor).locator('[data-agent-elapsed]')).toBeVisible()
     await expectNoSeriousViolations(editor)
-    expect(await expectTabOrder(editor, panel(editor))).toEqual([en('specs.agent.panel.cancel')])
+    // where Specs is in full depth, what the agent is doing stands under Details beside it
+    const presses = async () => (await expectTabOrder(editor, panel(editor))).filter((name) => name !== en('specs.agent.chat.details.label'))
+    expect(await presses()).toEqual([en('specs.agent.panel.cancel')])
 
     // the answer: Done with its count, on both pages as suggestions
     running.open()
@@ -494,15 +496,23 @@ test.describe('agent drafting with runner containers', () => {
       expect(r.sourceRef).toMatchObject({ agentRunId: job!.id, model: job!.model })
     }
     // the run's header names who asked and the model; the Suggestions tab badges each one the same way
-    await expect(panel(editor).locator('[data-agent-run-header]')).toHaveText(en('specs.agent.panel.runHeader', { name: job!.requestedByName!, model: job!.model! }))
-    await expect(panel(editor).locator('[data-agent-model]')).toContainText(job!.model!)
+    // (where Specs is in full depth the model stands under Details, for who wants to know it)
+    const details = panel(editor).locator('[data-model-details]')
+    if (await details.count() > 0) {
+      await expect(panel(editor).locator('[data-agent-run-header]')).toHaveText(en('specs.agent.panel.runHeaderNoModel', { name: job!.requestedByName! }))
+      await details.locator('button').click()
+      await expect(details.locator('[data-model-details-said]')).toContainText(job!.model!)
+    } else {
+      await expect(panel(editor).locator('[data-agent-run-header]')).toHaveText(en('specs.agent.panel.runHeader', { name: job!.requestedByName!, model: job!.model! }))
+      await expect(panel(editor).locator('[data-agent-model]')).toContainText(job!.model!)
+    }
     await expect(panel(editor).locator('[data-agent-cost]')).toBeVisible()
     await expectNoSeriousViolations(editor)
-    expect(await expectTabOrder(editor, panel(editor))).toEqual([en('specs.agent.panel.acceptRun'), en('specs.agent.panel.rejectRun')])
+    expect(await presses()).toEqual([en('specs.agent.panel.acceptRun'), en('specs.agent.panel.rejectRun')])
     await openPanel(owner, 'suggestions')
     const ownerItems = owner.locator('[data-suggestion-source="agent"]')
     await expect(ownerItems).toHaveCount(job!.suggestionCount, { timeout: 10_000 })
-    await expect(ownerItems.first().locator('[data-source-badge="agent"]')).toHaveText(`${en('specs.suggestions.badge.agent')}${job!.model}`)
+    await expect(ownerItems.first().locator('[data-source-badge="agent"]')).toHaveText(new RegExp(`^${en('specs.suggestions.badge.agent')}(${job!.model})?$`))
     await expect(ownerItems.first().locator('[data-suggestion-author]')).toHaveText(job!.requestedByName!)
     await editor.screenshot({ path: test.info().outputPath('agent-run-done.png') })
 
@@ -530,7 +540,7 @@ test.describe('agent drafting with runner containers', () => {
     expect(refined.map(r => ({ kind: r.kind, before: r.beforeText }))).toEqual([{ kind: 'insert', before: '' }])
     expect(refined[0]!.afterText).toContain('WHEN an expired session sends a request')
     expect(refined[0]!.afterText).not.toContain('idle for 15 minutes')
-    expect(asked.find(a => a.kind === 'refine')?.instruction, 'the instruction reached the prompt').toBe(true)
+    expect(asked.some(a => a.kind === 'refine' && a.instruction), 'the instruction reached the prompt').toBe(true)
     expect(askedAgain, 'an answer without the document is asked for once more').toBe(1)
     await expect.poll(async () => (await inserted(owner).allTextContents()).join(''), { timeout: 10_000 }).toContain('WHEN an expired session sends a request')
     // the markup in the answer created no element and ran nothing, on either page (C17)
@@ -768,7 +778,7 @@ test.describe('agent drafting with runner containers', () => {
     console.log(`[grn-6.1] draft with 2 sources: ${run.calls.length} tool calls, ${draft!.suggestionCount} suggestions, notes ${drafted.map(r => JSON.stringify(r.note)).join(', ')}`)
   })
 
-  test('GRN-6.2: Draft from its box with two files picked by keyboard; each guess of the answer is a comment by the agent on its passage, and the status line counts suggestions and guesses', async ({ browser, specsTeam, scriptedModel }) => {
+  testBefore('GRN-6.2: Draft from its box with two files picked by keyboard; each guess of the answer is a comment by the agent on its passage, and the status line counts suggestions and guesses', async ({ browser, specsTeam, scriptedModel }) => {
     test.setTimeout(480_000)
     const run: SourcesRun = { prompt: '', picked: [], calls: [], results: [] }
     // two guesses on words of the answer, and one on words that are nowhere in it (left out)

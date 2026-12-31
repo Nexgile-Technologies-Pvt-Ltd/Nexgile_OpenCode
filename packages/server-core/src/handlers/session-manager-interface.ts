@@ -30,6 +30,7 @@ import type {
   ProjectMoveResult,
   SessionProjectState,
 } from '@nexgile/shared/protocol'
+import type { ChatNow } from '../sessions/session-manager/all-work'
 import type { SessionBundle, DispatchMode } from '@nexgile/shared/sessions'
 import type { OpenedFor, PersonGitHost, PullRequestName } from '@nexgile/shared/git/person-git'
 import type { OwnSignInsHost } from '@nexgile/shared/sources/own-sign-ins'
@@ -184,6 +185,9 @@ export interface ISessionManager {
   // ---------------------------------------------------------------------------
 
   getSessions(workspaceId?: string): Session[]
+  /** CLI-8: every chat of a workspace as the list of all work reads it, and a call whenever something of a chat may have changed. */
+  chatsNow?(workspaceId: string): ChatNow[]
+  onChatEvent?(listener: () => void): () => void
   getSession(sessionId: string): Promise<Session | null>
   /** What kind of work a session does, and who asked for it when no person of the chat did (CTL-1). */
   setWork?(sessionId: string, work: SessionWork): void
@@ -203,6 +207,8 @@ export interface ISessionManager {
   personsOf?(sessionId: string): readonly string[]
   /** What this session's work comes from now (`SessionWork.from`, and the people behind it), for the sets of rules that hold for it (CTL-6). */
   comesFrom?(sessionId: string): string[]
+  /** Why the session may not work with the model that it has now (CTL-6); null when it may, or when it is not here. */
+  modelNotAllowedNow?(sessionId: string): { model: string; why: string; isBySet: boolean } | null
   /** What the session does comes from there too, from now on. */
   alsoFrom?(sessionId: string, from: readonly string[]): void
   /** Whose name a new pull request has at its Git server, for its card (PRQ-6). Undefined: nothing to say of it. */
@@ -593,6 +599,8 @@ export interface ISessionManager {
   getSessionPath(sessionId: string): string | null
   refreshTitle(sessionId: string): Promise<{ success: boolean; title?: string; error?: string }>
   refreshBadge(): void
+  /** CLI-8: the icon shows how many chats and threads wait for the person, everywhere; null: how many chats have something new, as before. */
+  countOnIcon?(waiting: number | null): void
   getUnreadSummary(): UnreadSummary
 
   // ---------------------------------------------------------------------------

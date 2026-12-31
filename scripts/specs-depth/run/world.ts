@@ -83,10 +83,15 @@ const SAID_ONCE_IN_MS = 10 * 60_000
 /** The ends of an answer that a provider may be the reason of: what it said stands on the AI settings. */
 export const maybeOfProvider = (code: string | null | undefined): boolean => code === 'turn_failed' || code === 'model_away'
 
+/** The run's own limit refused a request. The application takes that for a bill that the provider wants to have paid first. */
+export const RUN_BUDGET = 'run_budget'
+
 /** What an owner reads in the AI settings about a provider that did not do what it should since `begun`: `billing_error` and its sentence. */
-export async function modelProblem(w: Pick<World, 'api' | 'orgId'>, begun: number): Promise<{ code: string; what: string } | null> {
+export async function modelProblem(w: Pick<World, 'api' | 'orgId' | 'money'>, begun: number): Promise<{ code: string; what: string } | null> {
   const { items } = await w.api.call('ai.connections.list', { params: { orgId: w.orgId } })
   const last = items.map((c) => c.lastError).find((e) => e && Date.parse(e.at) >= begun - SAID_ONCE_IN_MS)
+  const over = last?.code === 'billing_error' ? w.money.over() : null
+  if (over) return { code: RUN_BUDGET, what: over }
   return last ? { code: last.code, what: wordsOf(LAST_ERROR_KEYS[last.code]) } : null
 }
 

@@ -12,7 +12,7 @@
 import { BadInput } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { eachOnce, folded } from '../choices.ts'
-import { isText, NOTHING_BEGUN } from '../common.ts'
+import { isText, NOTHING_BEGUN, textOrNull } from '../common.ts'
 import type { AppFunction, Choice, FunctionParts } from '../index.ts'
 import type { AppShows } from '../shown.ts'
 import { eachPage, get, type Held, type Issue, issueIn, isWithin, type Many, named, opened, personIn, placed, projectOf, send, sendAllowed, type Way, wordOf } from './shared.ts'
@@ -49,7 +49,7 @@ const linkIssues: AppFunction = async (parts) => {
   for (const { fields } of [first, other]) placed(parts, fields)
   if (first.key === other.key) throw new BadInput('An issue cannot be linked with itself.')
   await turn(`links/${[first.key, other.key].sort().join('/')}`)
-  const answer = (one: Link, isNew: boolean): JsonObject => ({ link: String(one.id), issue: first.key, relation: relation.isTurned ? relation.type.inward : relation.type.outward, other: other.key, isNew })
+  const answer = (one: Link, isNew: boolean): JsonObject => ({ link: textOrNull(one.id), issue: first.key, relation: relation.isTurned ? relation.type.inward : relation.type.outward, other: other.key, isNew })
   const there = linkBetween(await withLinks(parts, first.key), relation, other.key)
   if (there) return answer(there, known !== null)
   if (known === null) await writeDown({ isNew: true })
@@ -66,7 +66,7 @@ const linkedIssues: AppFunction = async (parts) => {
   const relation = relationIn(await linkTypes(parts), String(input.relation))
   const [first, other] = [await withLinks(parts, issueIn(input)), await withLinks(parts, issueIn(input, 'other'))]
   const there = linkBetween(first, relation, other.key)
-  return there ? { found: [{ link: String(there.id), issue: first.key, relation: relation.isTurned ? relation.type.inward : relation.type.outward, other: other.key, isNew: true }] } : NOTHING_BEGUN
+  return there ? { found: [{ link: textOrNull(there.id), issue: first.key, relation: relation.isTurned ? relation.type.inward : relation.type.outward, other: other.key, isNew: true }] } : NOTHING_BEGUN
 }
 const PAGE = 'page-'
 interface Outside { id: number; globalId?: string; application?: JsonObject; relationship?: string; object: JsonObject & { url: string; title: string; summary?: string } }
@@ -78,7 +78,7 @@ const readLinks: AppFunction = async (parts) => {
   return {
     links: linksIn(issue).flatMap((one) => {
       const side = sideOf(one)
-      return side && isWithin(parts, projectOf(side.other.key)) ? [{ link: String(one.id), relation: side.relation, issue: side.other.key, title: side.other.fields.summary ?? '', state: wordOf(side.other.fields.status) }] : []
+      return side && isWithin(parts, projectOf(side.other.key)) ? [{ link: textOrNull(one.id), relation: side.relation, issue: side.other.key, title: side.other.fields.summary ?? '', state: wordOf(side.other.fields.status) }] : []
     }),
     pages: (await pagesOf(parts, issue.key)).map(({ id, relationship, object }) => ({ link: `${PAGE}${id}`, relation: relationship ?? null, title: object.title, url: object.url, about: isText(object.summary) ? object.summary : null })),
   }

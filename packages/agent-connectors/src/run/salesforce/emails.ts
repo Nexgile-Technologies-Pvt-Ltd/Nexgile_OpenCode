@@ -9,7 +9,7 @@
  */
 import { BadInput, NotAllowed, NotDone, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { CLOCKS_MS, isText, squeezed, stillComing } from '../common.ts'
+import { CLOCKS_MS, isText, squeezed, stillComing, textOrNull } from '../common.ts'
 import { writtenFields } from '../fields.ts'
 import { base64Of, wholeOf } from '../files.ts'
 import type { AppFunction, FunctionParts, Prepare, PrepareParts } from '../index.ts'
@@ -68,7 +68,7 @@ export async function recordNamed(parts: Pick<PrepareParts, 'ask' | 'fields'>, v
     await parts.ask({ method: 'GET', path: '/sobjects/{kind}/{id}', query: { fields: 'Id' } }, { kind, id })
     throw new TypeError('a record that is there and cannot be found')
   }
-  return { id: String(row.Id), kind, name: isText(row[column]) ? row[column] : String(row.Id) }
+  return { id: textOrNull(row.Id), kind, name: isText(row[column]) ? row[column] : String(row.Id) }
 }
 
 /** Who gets one, and who does not. An address stands behind two records at times, and nobody wants the same mail twice. */

@@ -12,7 +12,7 @@ import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { quoted } from '../atlassian.ts'
 import { folded, meant, nameOrNumber } from '../choices.ts'
 import { dateOf, dayAt } from '../clock.ts'
-import { isText, NOTHING_BEGUN } from '../common.ts'
+import { isText, NOTHING_BEGUN, textOrNull } from '../common.ts'
 import type { AppFunction, Choice, FunctionParts } from '../index.ts'
 import { type AppShows, beforeItGoes } from '../shown.ts'
 import { eachPage, get, getWith, type Held, inLines, type Issue, isWithin, keptTo, type Many, myself, named, personIn, projectIn, searched, send, sendAllowed, stageOf, type Way, within, wordOf } from './shared.ts'
@@ -89,13 +89,13 @@ const listComponents = (way: Way): AppFunction => async (parts) => {
 
 export interface Version { id: string; self: string; name: string; description?: string; archived: boolean; released: boolean; startDate?: string; releaseDate?: string; overdue?: boolean }
 const stateOf = ({ archived, released }: Version): string => (archived ? 'archived' : released ? 'released' : 'open')
-export const versionShown = (one: Version): JsonObject => ({ version: String(one.id), name: one.name, about: aboutOf(one), state: stateOf(one), startsOn: one.startDate ?? null, releasesOn: one.releaseDate ?? null, isLate: one.overdue === true })
+export const versionShown = (one: Version): JsonObject => ({ version: textOrNull(one.id), name: one.name, about: aboutOf(one), state: stateOf(one), startsOn: one.startDate ?? null, releasesOn: one.releaseDate ?? null, isLate: one.overdue === true })
 export const versionsOf = (parts: Held, project: string): Promise<Version[]> => eachPage(parts, '/project/{project}/version', { project: within(parts, project) }, { orderBy: 'sequence' })
 /** One of a project, by its name or by its number. */
 async function versionIn(parts: Held & Pick<FunctionParts, 'input'>, field = 'version'): Promise<{ project: string; all: Version[]; version: Version }> {
   const project = projectIn(parts.input)
   const all = await versionsOf(parts, project)
-  return { project, all, version: meant(all.map((one) => ({ ...one, id: String(one.id) })), String(parts.input[field]), `versions of "${project}"`, 'Jira') }
+  return { project, all, version: meant(all.map((one) => ({ ...one, id: textOrNull(one.id) })), String(parts.input[field]), `versions of "${project}"`, 'Jira') }
 }
 const listVersions: AppFunction = async (parts) => {
   const { words, state } = parts.input
@@ -159,7 +159,7 @@ async function openIn(way: Way, parts: Held, project: string, { id }: Version): 
 }
 function nextOne(all: readonly Version[], version: Version, value: Json | undefined): Version | null {
   if (!isText(value)) return null
-  const next = meant(all.map((one) => ({ ...one, id: String(one.id) })), value, 'versions', 'Jira')
+  const next = meant(all.map((one) => ({ ...one, id: textOrNull(one.id) })), value, 'versions', 'Jira')
   if (next.id === String(version.id)) throw new BadInput('What is open cannot go into the version that is released.')
   if (next.released || next.archived) throw new BadInput(`The version "${next.name}" is ${stateOf(next)}. Take one that is still open.`)
   return next
@@ -178,15 +178,15 @@ const releaseVersion = (way: Way): AppFunction => async (parts) => {
   if (known === null) mustBeOpen(version)
   const open = known !== null && Array.isArray(known.open) ? (known.open as JsonObject[]) : (await openIn(way, parts, project, version)).map(({ key, fields }) => ({ issue: key, title: fields.summary ?? '', state: wordOf(fields.status) ?? '' }))
   const day = isText(known?.day) ? known.day : isText(input.day) ? input.day : dateOf(dayAt(now().getTime(), (await myself(way, parts)).zone))
-  if (known === null) await writeDown({ version: String(version.id), next: next?.name ?? null, open, day }, 'before')
+  if (known === null) await writeDown({ version: textOrNull(version.id), next: next?.name ?? null, open, day }, 'before')
   const made = await putVersion(parts, version, { released: true, releaseDate: day, ...(next && { moveUnfixedIssuesTo: next.self }) })
-  return { project, version: String(version.id), name: made.name, releasedOn: day, open, movedTo: next?.name ?? null }
+  return { project, version: textOrNull(version.id), name: made.name, releasedOn: day, open, movedTo: next?.name ?? null }
 }
 const releasedNow: AppFunction = async (parts) => {
   const { input, known } = parts
   if (!isText(known?.version)) return NOTHING_BEGUN
   const { project, version } = await versionIn({ ...parts, input: { ...input, version: known.version } })
-  return version.released ? { found: [{ project, version: String(version.id), name: version.name, releasedOn: known.day!, open: known.open!, movedTo: known.next! }] } : NOTHING_BEGUN
+  return version.released ? { found: [{ project, version: textOrNull(version.id), name: version.name, releasedOn: known.day!, open: known.open!, movedTo: known.next! }] } : NOTHING_BEGUN
 }
 /** What a person sees before a version is out: what is still open in it, and where that goes. */
 const versionWithOpen = (way: Way) => beforeItGoes(async (parts) => {
@@ -198,15 +198,15 @@ const versionWithOpen = (way: Way) => beforeItGoes(async (parts) => {
 const reopenVersion: AppFunction = async (parts) => {
   const { project, version } = await versionIn(parts)
   if (version.archived) throw new BadInput(`The version "${version.name}" is put away. Bring it back first.`)
-  if (parts.known === null) await parts.writeDown({ version: String(version.id) })
+  if (parts.known === null) await parts.writeDown({ version: textOrNull(version.id) })
   await putVersion(parts, version, { released: false })
-  return { version: String(version.id), name: version.name, project }
+  return { version: textOrNull(version.id), name: version.name, project }
 }
 const openAgain: AppFunction = async (parts) => {
   const { input, known } = parts
   if (!isText(known?.version)) return NOTHING_BEGUN
   const { project, version } = await versionIn({ ...parts, input: { ...input, version: known.version } })
-  return version.released ? NOTHING_BEGUN : { found: [{ version: String(version.id), name: version.name, project }] }
+  return version.released ? NOTHING_BEGUN : { found: [{ version: textOrNull(version.id), name: version.name, project }] }
 }
 
 /** Jira says the day of a release and not the moment, so each look keeps which versions were out. */
@@ -315,7 +315,7 @@ const changedProject = (way: Way): AppFunction => async (parts) => {
 }
 
 export const PROJECT_CHOICES = (way: Way) => ({
-  version: async (parts: Held & { within: Readonly<Record<string, string>> }): Promise<Choice[]> => nameOrNumber((await versionsOf(parts, parts.within.project!)).filter(({ archived }) => !archived).map((one) => ({ id: String(one.id), name: one.name, about: stateOf(one) }))),
+  version: async (parts: Held & { within: Readonly<Record<string, string>> }): Promise<Choice[]> => nameOrNumber((await versionsOf(parts, parts.within.project!)).filter(({ archived }) => !archived).map((one) => ({ id: textOrNull(one.id), name: one.name, about: stateOf(one) }))),
   'project-kind': async (parts: Held): Promise<Choice[]> => (await kindsOfProject(way, parts)).map(({ kind, title }) => ({ value: kind, title })),
 })
 export const PROJECTS: Many = (way) => ({

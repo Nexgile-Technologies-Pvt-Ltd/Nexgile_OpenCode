@@ -39,10 +39,18 @@ import type { SessionManager } from '../SessionManager'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
 import { isAutoModel } from '@nexgile/shared/agent/model-router'
 import { answersWithFileText, sessionSecretMask } from '@nexgile/shared/agent/secret-output'
+import { keptUnderRules, messageRulesOf } from '@nexgile/shared/message-rules'
 import { artifactRefFromDelete, artifactRefFromToolResult, referenceArtifactCardVersion } from '../../artifacts/tool-callbacks'
 
-export async function processEvent(this: SessionManager, managed: ManagedSession, event: AgentEvent): Promise<void> {
+export async function processEvent(this: SessionManager, managed: ManagedSession, given: AgentEvent): Promise<void> {
   const sessionId = managed.id
+  let event = given
+  // CTL-13: before anything keeps it or hears of it
+  if (event.type === 'tool_result' && event.result && messageRulesOf(sessionId)) {
+    const { toolUseId } = event
+    const input = managed.messages.find(m => m.toolUseId === toolUseId)?.toolInput
+    event = { ...event, result: await keptUnderRules(sessionId, { tool: event.toolName ?? '', id: toolUseId, ...(input && { input }) }, event.result) }
+  }
   const workspaceId = managed.workspace.id
   this.notifySessionActivity(sessionId, event)
   // OpenTelemetry export of agent activity (#80): a no-op unless export is turned on

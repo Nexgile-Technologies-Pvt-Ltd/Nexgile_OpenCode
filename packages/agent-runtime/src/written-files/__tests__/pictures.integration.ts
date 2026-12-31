@@ -9,7 +9,7 @@ import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { analystPackage, ARCHIVE } from '../../calculations/__tests__/analyst.ts'
 import { CalculatingWorld, code, over } from '../../calculations/__tests__/world.ts'
 import { createContentChecks, DEFAULT_CONTENT_POLICY, processMeaningFinder, storedHiddenValues } from '../../content-checks/index.ts'
-import { FileParts, MOST_OF_A_FILE, scannerAt } from '../../files/index.ts'
+import { FileParts, MOST_OF_A_MADE_FILE, scannerAt } from '../../files/index.ts'
 import { quickClock } from '../../models/__tests__/setup.ts'
 import { readModelSettings } from '../../models/index.ts'
 import { createPictureModels, isMarked, type MarkedPicture, markPicture, type PictureModels } from '../../pictures/index.ts'
@@ -220,7 +220,7 @@ describe('the pictures of one call', () => {
     const call = await newCall()
     const of = { name: 'Way', pictures: [picture('a')], wanted: 1, by }
     expect(await service({ isOn: () => false }).keepPictures(call, of)).toMatchObject({ kind: 'refused', code: 'files_not_here' })
-    expect(await service().keepPictures(call, { ...of, pictures: [{ ...picture('a'), bytes: new Uint8Array(MOST_OF_A_FILE + 1) }] })).toMatchObject({ kind: 'refused', message: expect.stringContaining('50 MB') })
+    expect(await service().keepPictures(call, { ...of, pictures: [{ ...picture('a'), bytes: new Uint8Array(MOST_OF_A_MADE_FILE + 1) }] })).toMatchObject({ kind: 'refused', message: expect.stringContaining('50 MB') })
     c.w.outside.scanner = scannerAt('clamd', 'tcp://127.0.0.1:1')
     await expect(service().keepPictures(call, of)).rejects.toThrow()
     delete c.w.outside.scanner

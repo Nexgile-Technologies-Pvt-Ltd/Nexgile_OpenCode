@@ -22,9 +22,11 @@ export const PLACES = ['input', 'from_outside', 'to_model', 'to_system'] as cons
 export const AWAYS = ['stop', 'ask', 'go_on'] as const satisfies readonly Away[]
 export const FOUNDS = ['refuse', 'ask', 'note'] as const satisfies readonly Found[]
 /** The services of clouds, in the order in which the page names them. */
-export const CLOUDS = ['azure-content-safety', 'bedrock-guardrail', 'model-armor', 'nemo-guardrails'] as const satisfies ReadonlyArray<CompanyCheck['kind']>
+export const CLOUDS = ['azure-content-safety', 'azure-ai-language', 'bedrock-guardrail', 'model-armor', 'nemo-guardrails'] as const satisfies ReadonlyArray<CompanyCheck['kind']>
 export type Cloud = (typeof CLOUDS)[number]
 export const isCloud = (server: Pick<CompanyCheck, 'kind'>): server is { kind: Cloud } => (CLOUDS as ReadonlyArray<CompanyCheck['kind']>).includes(server.kind)
+/** It finds personal data and nothing else. So the area says what follows with its rules for each kind, and not here. */
+export const findsPeopleOnly = ({ kind }: Pick<CompanyCheck, 'kind'>): boolean => kind === 'azure-ai-language'
 
 /** What a server is asked about when somebody switches it on. A model reads the same text many times, so that place has to be chosen. */
 const atFirst = (server: CompanyCheck): OneCheck => ({ places: isCloud(server) ? ['input', 'from_outside', 'to_system'] : ['to_system'], away: 'stop', found: 'ask' })

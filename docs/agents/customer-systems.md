@@ -52,7 +52,7 @@ crm:
   secret: { env: CRM_SECRET }
 ```
 
-**First, a property for the mark.** HubSpot has no place where a program can write the number of its attempt. So an administrator of HubSpot makes one property, once for each kind of record that the agents make: contacts, companies, deals, tickets. Until it is there, an action that makes a record is refused before anything leaves, and says this. Everything else works without it.
+**First, a property for the mark.** HubSpot has no place where a program can write the number of its attempt. So an administrator of HubSpot makes one property, once for each kind of record that the agents make: contacts, companies, deals, tickets, products, line items, quotes, and the kinds of the company itself. Until it is there, an action that makes a record is refused before anything leaves, and says this. Everything else works without it.
 
 1. In HubSpot, open "Settings", "Properties", and choose the kind of record.
 2. Make a property with the type "Single-line text". Its internal name has to be `nexgile_attempt`.
@@ -69,7 +69,19 @@ Nobody has to look at this property, and nobody has to fill it in. Take it off t
 | `{ area: { client_id } }` | The client secret of an app with OAuth | The app, after one administrator has agreed |
 | `{ person: { client_id } }` | The client secret of an app with OAuth | Each person, with the rights that they have in HubSpot, when the app has `isUserLevel: true` in the `config` of its `app-hsmeta.json`. **Without this line everybody who agrees can see and change what the app may in the whole account.** An app that is there already cannot be changed to it: make a new one |
 
-**Its rights** are the scopes `crm.objects.<contacts, companies, deals, tickets>.read` and `.write`, `crm.objects.owners.read` for the list of colleagues, and `conversations.read` and `conversations.write` for the conversation of a ticket. Notes need the scopes of contacts too. Choose those that the chosen actions need: the page of the connection lists them.
+**Its rights** are the scopes `crm.objects.<contacts, companies, deals, tickets>.read` and `.write`, `crm.objects.owners.read` for the list of colleagues, and `conversations.read` and `conversations.write` for the conversation of a ticket. Notes need the scopes of contacts too. Choose those that the chosen actions need: the page of the connection lists them. Some scopes exist only in a larger plan, such as the one for the kinds of records that a company makes itself (Enterprise). An app with OAuth asks for these beside the others, so an account without the plan can connect too, and the page says which right is missing where. In `app-hsmeta.json` they belong under `optionalScopes`, and all others under `requiredScopes`.
+
+**What it can do**
+
+| Part | What is in it | What it needs in HubSpot |
+| --- | --- | --- |
+| Contacts and companies, deals, tickets | Find, read, make, change, notes, the conversation of a ticket | |
+| Products and quotes | The product library, the lines of a deal or a quote, tax rates, a whole quote from a deal, its link for the customer | Quotes with approval and signature: Revenue Hub |
+| Campaigns and emails | Campaigns with their numbers, marketing emails with a second version for a test, the numbers of an email, sending and stopping it | Marketing Hub. That a program sends one: Marketing Hub Enterprise |
+| Many at once | Read, make, change or archive up to 1,000 records in one step | |
+| Any kind of object | Find, read, make, change, archive and join records of every kind, also of those that the company has made | Own kinds: Enterprise |
+| Around a person | Calls, meetings, emails and tasks, lists, answers of surveys, forgetting a person, forms | |
+| Fields and pipelines | The fields of a kind, and the stages of a pipeline | |
 
 **What to know**
 
@@ -82,6 +94,29 @@ Nobody has to look at this property, and nobody has to fill it in. Take it off t
 - **Starts** ask the search every five minutes. For events at once, add webhooks for `ticket.creation`, `ticket.propertyChange` and the same of deals and contacts to the app with OAuth, with the address that the Console shows. HubSpot signs them with the client secret, so the connection needs no other one. A connection with `key` does not know this secret, so its starts only ask.
 - HubSpot takes 100 calls in ten seconds, five searches in a second, and a number of calls each day that depends on the plan. All programs of the account share the last one.
 - A deleted record can be brought back for 90 days, on the page of its kind under "Actions", "Restore records".
+
+**Quotes**
+
+- "Make a quote for a deal" takes the lines, the contacts and the company of the deal, or those that the step names. It is a draft that only colleagues see. When HubSpot refuses one of the lines, the quote is taken away again, so no half of a quote stays there.
+- HubSpot counts the sums. Each amount in an answer is a text with the decimals of its currency, so nothing is rounded a second time: a line has its price, its discount, its net amount, its tax and its total. A tax rate is named by its number from "List the tax rates". One that is not used any more is refused before anything leaves.
+- Before "Share a quote with the customer", a person sees every line, the sums and who gets the link, and says yes to exactly this. When somebody has changed the quote since, a person is asked again. Where the account wants a colleague to approve quotes, HubSpot asks that colleague, and the answer says that the link is not there yet.
+- A shared quote does not change. "Take a quote back" makes it a draft, and then its link opens nothing. What a customer has accepted or signed stays.
+
+**Many records at once**
+
+- Each record of the list comes back with what became of it: done, refused with the field that is wrong, not there, or not sent. One wrong record does not hold up the others. Each step sends 100 records in one request, so 1,000 records take ten, and some more when HubSpot refuses a part without naming which record it was.
+- The same list once more, in the same run or after an answer was lost, sends only those that are left. A record is made or changed once.
+- When HubSpot takes no more calls for the moment, the step waits a few seconds. When the calls of the day are used up, it stops, says how far it came, and the rest goes on with the next try.
+- What each record had before is not in the answer. "Read many" with a time in `asOf` gives the values of that time, and a second step writes them back. Records that were made are archived again, and archiving many always waits for the yes of a person.
+
+**A marketing email**
+
+- It goes to exactly the people that a person has seen before the yes, or to nobody. For that, the step puts them into a list of its own, whose name begins with "Nexgile", and sends the email to this list. Whoever has said no to this kind of email, cannot be reached, or has not agreed where the account asks for it, is left out, and the person who says yes sees how many and why. When one of them says no between the yes and the sending, nothing goes out, and a person is asked again.
+- An email that was sent cannot be called back. One that is planned for later can be stopped.
+
+**Forgetting a person** deletes the contact for good, with everything that HubSpot keeps about them (the call for it is the one for the GDPR). Nobody can bring it back, not even HubSpot. So a second person always says yes, and no setting of the connection changes that. The administrator of the area first has to allow this action by its name.
+
+**Starts for everything else.** "A record was made" and "A record was changed" work for each kind, with conditions. "Two records were joined" compares the joins of the 5,000 records that were changed last, because HubSpot does not say when a join was made: with a webhook for `<kind>.associationChange` it is told at once. "A form was sent in" gives what was filled in.
 
 ## Freshdesk
 

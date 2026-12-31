@@ -105,13 +105,13 @@ function TicketsRow({ tickets: s, named, started }: { tickets: RecoverySourceTic
 }
 
 /** The files that were not read, each with the reason. */
-function NotRead({ files, at, run }: { files: readonly RecoverySourceFile[]; at: SourcePlace; run: Pick<RecoveryRun, 'startedBy' | 'createdBy'> }) {
+function NotRead({ files, at, run }: { files: readonly RecoverySourceFile[]; at: SourcePlace; run: Pick<RecoveryRun, 'startedBy' | 'createdBy' | 'startedAt'> }) {
   const { t } = useTranslation()
   const person = usePersonName()
   if (files.length === 0) return null
   return (
     <details className="min-w-0 text-label-sm" data-sources-not-read={files.length}>
-      <summary className="cursor-pointer py-2 font-medium">{t('specs.recovery.sources.notRead', { count: files.length, files: formatNumber(files.length) })}</summary>
+      <summary className="cursor-pointer py-2 font-medium">{t(run.startedAt === null ? 'specs.recovery.sources.willNotRead' : 'specs.recovery.sources.notRead', { count: files.length, files: formatNumber(files.length) })}</summary>
       <ul className="flex min-w-0 flex-col gap-1.5 pb-1">
         {files.map((f) => (
           <li key={f.id} className="min-w-0 wrap-anywhere" data-source-file={f.id} data-source-why={f.why}>

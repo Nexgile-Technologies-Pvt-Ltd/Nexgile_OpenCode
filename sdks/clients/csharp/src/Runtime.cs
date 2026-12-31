@@ -54,6 +54,22 @@ public sealed class NexgileRuntime
 /// <summary>A file that was handed in. It stands in the input of a start as it is.</summary>
 public sealed record SentFile(string Id, Shapes.FileInfo Info);
 
+/// <summary>How far a file is that is being handed in: so many bytes the Runtime has, of <paramref name="Size"/>. With the number <paramref name="File"/> a program goes on that has ended meanwhile.</summary>
+public sealed record FileOnItsWay(string File, long Sent, long Size);
+
+/// <summary>How a file is handed in, when its bytes and its name do not say it all.</summary>
+public sealed class SendingFile
+{
+    /// <summary>Ten minutes when nothing is said.</summary>
+    public TimeSpan? Limit { get; init; }
+
+    /// <summary>Told as soon as the Runtime knows the file, and after each piece: for a bar that shows how far it is.</summary>
+    public IProgress<FileOnItsWay>? Progress { get; init; }
+
+    /// <summary>The number of a file that an earlier program has begun to hand in: it goes on behind what is there. After a day the Runtime has deleted it.</summary>
+    public string? GoesOnWith { get; init; }
+}
+
 /// <summary>One area of a Runtime, for whoever holds a key of it.</summary>
 public sealed partial class Area
 {
@@ -192,22 +208,39 @@ public sealed partial class Area
 
     // ── files ──
 
-    public async Task<SentFile> SendFileAsync(string path, CancellationToken cancellationToken = default)
+    public Task<SentFile> SendFileAsync(string path, CancellationToken cancellationToken = default) => SendFileAsync(path, new SendingFile(), cancellationToken);
+
+    /// <summary>As <see cref="SendFileAsync(string, CancellationToken)"/>, with a bar, or from where an earlier program has stopped.</summary>
+    public async Task<SentFile> SendFileAsync(string path, SendingFile how, CancellationToken cancellationToken = default)
     {
         var file = File.OpenRead(path);
         await using var _ = file.ConfigureAwait(false);
-        return await SendFileAsync(file, Path.GetFileName(path), null, cancellationToken).ConfigureAwait(false);
+        return await SendFileAsync(file, Path.GetFileName(path), how, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Hands in a file in pieces, goes on after a break, and waits until somebody has looked into it, ten minutes at most. <see cref="FileRefusedException"/> when nobody gets it.</summary>
-    public async Task<SentFile> SendFileAsync(Stream source, string name, TimeSpan? limit = null, CancellationToken cancellationToken = default)
+    public Task<SentFile> SendFileAsync(Stream source, string name, TimeSpan? limit = null, CancellationToken cancellationToken = default) => SendFileAsync(source, name, new SendingFile { Limit = limit }, cancellationToken);
+
+    /// <summary>As <see cref="SendFileAsync(Stream, string, TimeSpan?, CancellationToken)"/>, with a bar, or from where an earlier program has stopped.</summary>
+    public async Task<SentFile> SendFileAsync(Stream source, string name, SendingFile how, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
-        var time = new Time(limit ?? TimeSpan.FromMinutes(10), cancellationToken);
+        ArgumentNullException.ThrowIfNull(how);
+        var time = new Time(how.Limit ?? TimeSpan.FromMinutes(10), cancellationToken);
         var (begins, size) = (source.Position, source.Length - source.Position);
-        var digest = Hex(await SHA256.HashDataAsync(source, cancellationToken).ConfigureAwait(false));
-        var info = await AskAsync<Shapes.FileInfo>("files.begin", new() { ["name"] = name, ["size"] = size, ["digest"] = digest }, time, Array.Empty<byte>(), new Dictionary<string, string> { ["Idempotency-Key"] = Guid.NewGuid().ToString() }).ConfigureAwait(false);
+        Shapes.FileInfo info;
+        if (how.GoesOnWith is null)
+        {
+            var digest = Hex(await SHA256.HashDataAsync(source, cancellationToken).ConfigureAwait(false));
+            info = await AskAsync<Shapes.FileInfo>("files.begin", new() { ["name"] = name, ["size"] = size, ["digest"] = digest }, time, Array.Empty<byte>(), new Dictionary<string, string> { ["Idempotency-Key"] = Guid.NewGuid().ToString() }).ConfigureAwait(false);
+        }
+        else
+        {
+            info = await AskAsync<Shapes.FileInfo>("files.get", new() { ["file"] = how.GoesOnWith }, time).ConfigureAwait(false);
+            if (info.Size != size) throw new ArgumentException($"The file {how.GoesOnWith} has {info.Size} bytes, and this one {size}: it is another one.", nameof(source));
+        }
         var file = info.Id;
+        how.Progress?.Report(new FileOnItsWay(file, info.Received, size));
         while (info.State == "coming" && info.Received < size)
         {
             source.Position = begins + info.Received;
@@ -222,6 +255,7 @@ public sealed partial class Area
                 // more of it is there than we have heard
                 info = await AskAsync<Shapes.FileInfo>("files.get", new() { ["file"] = file }, time).ConfigureAwait(false);
             }
+            how.Progress?.Report(new FileOnItsWay(file, info.Received, size));
         }
         while (info.State is "coming" or "waiting")
         {

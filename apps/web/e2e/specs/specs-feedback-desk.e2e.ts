@@ -659,7 +659,7 @@ test('FDB-2: a project without a message says how feedback arrives; the list of 
   await expect(editor.getByText(en('specs.help.empty.feedback.sentence'))).toBeVisible()
   await expect(editor.getByRole('main').getByRole('link', { name: en('specs.help.empty.feedback.connect') })).toHaveAttribute('href', `${specsPaths.project(team.orgSlug, d.key)}/feedback/connect`)
   await expectNoSeriousViolations(editor)
-  await openShown(viewer, team, deskPath(team, d.key), viewer.getByText(en('specs.help.empty.who')))
+  await openShown(viewer, team, deskPath(team, d.key), viewer.getByText(en('specs.help.empty.feedback.whoConnects')))
   await expect(viewer.getByRole('link', { name: en('specs.help.empty.feedback.connect') })).toHaveCount(0)
   await expectNoSeriousViolations(viewer)
 

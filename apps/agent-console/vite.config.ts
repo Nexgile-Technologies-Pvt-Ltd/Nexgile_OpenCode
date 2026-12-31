@@ -8,6 +8,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { lateTexts } from './scripts/late-texts.ts'
 import { sizeBudget } from './scripts/size-budget.ts'
+import { windowOfVisitors } from './scripts/window-script.ts'
 import { DEV_PORT, OF_THE_RUNTIME } from './src/port.ts'
 
 /** The Runtime of `bun run agents:dev`. */
@@ -17,7 +18,7 @@ export default defineConfig({
   root: resolve(import.meta.dirname, 'src'),
   // Relative to the <base> of the document, into which the Runtime writes the path of its settings
   base: './',
-  plugins: [lateTexts(), react(), tailwindcss(), sizeBudget()],
+  plugins: [lateTexts(), react(), tailwindcss(), sizeBudget(), windowOfVisitors()],
   cacheDir: resolve(import.meta.dirname, 'node_modules/.vite'),
   build: {
     outDir: resolve(import.meta.dirname, 'dist'),
@@ -27,6 +28,10 @@ export default defineConfig({
     assetsInlineLimit: 0,
     // Without it, WebKit keeps a file that did not come because the Runtime was away as "failed", also after the page is loaded again
     modulePreload: false,
+    rolldownOptions: {
+      // the Console, and the page on which people without an account talk
+      input: { index: resolve(import.meta.dirname, 'src/index.html'), talk: resolve(import.meta.dirname, 'src/talk.html') },
+    },
   },
   server: {
     host: '127.0.0.1',

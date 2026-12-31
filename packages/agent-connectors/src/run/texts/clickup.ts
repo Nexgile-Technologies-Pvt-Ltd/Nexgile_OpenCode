@@ -7,6 +7,7 @@ import { inlineOf, joined, type Look } from '@nexgile/agent-spec/text-tree'
 import { BadInput } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { type Block, inBold, type Inline, type ListItem } from './there.ts'
+import { textOrNull } from '../common.ts'
 
 /** `end`: how the line looks. */
 interface Line { inside: Inline[]; end: JsonObject }
@@ -128,7 +129,7 @@ function lookIn(looks: JsonObject): Look {
 /** Somebody named, a sign, a task, a file. Whatever is not known here says its words. */
 function otherIn(piece: JsonObject): Inline[] {
   const user = recordIn(piece.user)
-  if (piece.type === 'tag' && user.id !== undefined) return [{ kind: 'mention', id: String(user.id), name: textIn(user.username) || textIn(piece.text).replace(/^@/, '') || String(user.id) }]
+  if (piece.type === 'tag' && user.id !== undefined) return [{ kind: 'mention', id: textOrNull(user.id), name: textIn(user.username) || textIn(piece.text).replace(/^@/, '') || String(user.id) }]
   if (piece.type === 'emoticon') {
     const code = textIn(recordIn(piece.emoticon).code)
     return /^[0-9a-f]{2,6}(?:-[0-9a-f]{2,6})*$/i.test(code) ? [{ kind: 'text', text: signs(code) }] : [{ kind: 'text', text: textIn(piece.text) }]

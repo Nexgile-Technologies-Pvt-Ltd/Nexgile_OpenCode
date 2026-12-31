@@ -7,6 +7,7 @@
  * This enables writing tool handlers once and running them in both environments.
  */
 
+import type { ReportIncidentToolInput } from './incident-report.ts';
 import type {
   AuthRequest,
   ToolResult,
@@ -1472,6 +1473,8 @@ export interface ThreadReportToolCallbacks {
   progress?(input: DoneWhenProgressToolInput): Promise<{ message: string }>;
   /** CWK-2: `report_step`: a step of the thread's cloud run is over. Absent: its run has no steps. */
   step?(input: ReportStepToolInput): Promise<{ message: string }>;
+  /** AUT-6: `report_incident`: what the thread found out about its alarm. Absent: it looks into none. */
+  incident?(input: ReportIncidentToolInput): Promise<{ message: string }>;
   /** CWK-4: `try_it_out`: another agent tries the thread's change out in the running application. Absent: nothing can be tried here. */
   tryOut?(input: TryItOutToolInput): Promise<{ message: string }>;
   /** PRQ-8: `failed_checks`: why the checks of one of the thread's pull requests failed. Absent: its Git host cannot say. */

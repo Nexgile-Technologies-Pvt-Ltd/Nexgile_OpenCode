@@ -57,7 +57,7 @@ function Version({ rules: { version } }: { rules: Rules }) {
   const texts = useTexts()
   const { t, language } = texts
   if (version === null) return <p>{t('rules.none')}</p>
-  const { number, organization, approvedAt, approvedBy, writtenBy, reason, takenAt, through, models, memory, outside } = version
+  const { number, organization, approvedAt, approvedBy, writtenBy, reason, takenAt, through, models, memory, outside, clouds } = version
   return (
     <div className="space-y-1">
       <p className="flex items-baseline gap-2 font-medium">
@@ -77,6 +77,7 @@ function Version({ rules: { version } }: { rules: Rules }) {
       )}
       {outside && <p className="text-label break-words">{outside.places.length === 0 ? t('rules.outside.nowhere') : t('rules.outside.only', { names: listOf(texts, outside.places.map(({ title }) => visible(title))) })}</p>}
       {memory && <p className="text-label break-words">{memory.services.length === 0 ? t('rules.memory.nowhere') : t('rules.memory.only', { names: listOf(texts, memory.services.map(({ title }) => visible(title))) })}</p>}
+      {clouds && <p className="text-label break-words">{clouds.services.length === 0 ? t('rules.clouds.nowhere') : t('rules.clouds.only', { names: listOf(texts, clouds.services.map(({ title }) => visible(title))) })}</p>}
     </div>
   )
 }

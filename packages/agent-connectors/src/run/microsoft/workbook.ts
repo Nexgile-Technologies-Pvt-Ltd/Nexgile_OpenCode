@@ -14,7 +14,7 @@ import type { AppRequest } from '../../schema/index.ts'
 import { type Asks, each, jsonIn, sent } from '../asking.ts'
 import { columnName, columnNumber, FIRST_DAY, givenIn, numberOf, type ShownAs } from '../cells.ts'
 import { dateOf, dayAt, dayOf, minuteAt, momentAt, written } from '../clock.ts'
-import { isText } from '../common.ts'
+import { isText, textOrNull } from '../common.ts'
 import type { AskedAnswer, AskHow, FunctionParts } from '../index.ts'
 import type { ShowParts } from '../shown.ts'
 import { listed } from './common.ts'
@@ -439,7 +439,7 @@ export function heldFrom(cell: JsonObject, where: string, zone: string, formulas
   const { value } = givenIn({ [kind]: cell[kind]! }, where, zone, MOST_SIGNS)
   if (kind === 'date' || kind === 'moment') {
     if (Number(value) <= LEAP) throw new BadInput(`${where} is before March 1900, and Excel counts no days before that. Write it as "text".`)
-    if (kind === 'date') return { kind, text: String(cell.date) }
+    if (kind === 'date') return { kind, text: textOrNull(cell.date) }
     const at = Date.parse(String(cell.moment))
     return { kind, text: `${dateOf(dayAt(at, zone))}T${clockText(minuteAt(at, zone) / 1_440)}` }
   }

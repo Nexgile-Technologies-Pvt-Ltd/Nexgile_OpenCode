@@ -653,6 +653,19 @@ async function secretOf(bench: Bench, context: BrowserContext, { value = 'made-u
   return { ...opened, title, name, shop, key: ledgerly.key as string, one, did, card, history: card('History of') }
 }
 
+/** The page of a secret that is a key for steps, `old`: with one of before (`secrets.key`). */
+async function keyOf(bench: Bench, context: BrowserContext, { hasKey = true, old = null }: { hasKey?: boolean; old?: string | null } = {}) {
+  const title = unique('Key')
+  const name = title.toLowerCase().replaceAll(' ', '-')
+  const opened = await at(bench, context, 'locksmith', `secrets/${name}`, ['administrator'], {
+    first: async (send) => {
+      await send('POST', 'secrets', { title, place: 'stored', purposes: ['lock'], ...(hasKey && { newKey: { kind: 'secret' } }), reason: 'For a test.' })
+      if (old !== null) await send('POST', `secrets/${name}/old-keys`, { value: old })
+    },
+  })
+  return { ...opened, card: main(opened.page).getByRole('region', { name: `The key “${title}”` }), count: async (): Promise<any> => opened.get(`secrets/${name}/key`) }
+}
+
 /**
  * The page of an area whose memory is in the database alone, or with `isThere` at the made-up memory service of another company. `isChanged`: somebody has
  * taken an entry away there. `isLeft`: the service does not answer while it is to delete everything.
@@ -4684,6 +4697,20 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, written, words: 'We pay for it already', button: () => dialog(page).getByRole('button', { name: 'Save' }), shows: says(page, 'Saved. It holds within five seconds.'), count: change }
     },
   },
+  'what a service of the cloud finds beside the Runtime': {
+    route: 'checks.compare',
+    hears: /^Both together found \d+ values\.$/,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page } = await at(bench, context, AREA, 'overview', ['administrator'])
+      const times = async (): Promise<number> => (await bench.tell('cloudTests', {})).compared
+      const before = await times()
+      const card = main(page).getByRole('region', { name: 'Check of your cloud' })
+      await card.getByText('Where they are asked, and a test').click()
+      await settled(page)
+      return { page, button: () => card.getByRole('button', { name: 'Compare “Azure AI Language” with the check of the Runtime' }), shows: says(page, 'Both together found'), count: async () => Number((await times()) > before) }
+    },
+  },
   'a test of a service of the cloud': {
     route: 'checks.test',
     hears: /^It answered in \d+ ms\./,
@@ -5497,6 +5524,19 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, ...form, shows: () => expect(card).toContainText('Saved. A shorter time counts one week from now.'), count: async () => ((await saved()) > before ? 1 : 0) }
     },
   },
+  'how large files can be': {
+    route: 'settings.set',
+    hears: /^Saved\. It holds for every file that comes from now on\.$/,
+    async open(bench, context) {
+      const { page, get } = await at(bench, context, 'sideboard', 'files', ['administrator'])
+      const saved = async (): Promise<number> => (await get('settings')).settings.find(({ name }: { name: string }) => name === 'fileSizes').change?.number ?? 0
+      const [card, before] = [main(page).getByRole('region', { name: 'How much this area takes' }), await saved()]
+      const choice = card.getByRole('combobox', { name: 'One file' })
+      await choice.selectOption((await choice.inputValue()) === '100' ? '75' : '100')
+      const form = await inDialog(page, card.getByRole('button', { name: 'Save' }), 'Why? It stands in the record.', 'Save')
+      return { page, ...form, shows: () => expect(card).toContainText('Saved. It holds for every file that comes from now on.'), count: async () => ((await saved()) > before ? 1 : 0) }
+    },
+  },
   'a new secret of the area': {
     route: 'secrets.make',
     hears: /^The secret is there\.$/,
@@ -5579,6 +5619,39 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, card, did } = await secretOf(bench, context, { isRenewed: true })
       await settled(page)
       return { page, button: () => card('Renew').getByRole('button', { name: 'End the old one now' }), shows: () => expect(card('Renew')).not.toContainText('The old value goes on until'), count: () => did('old_ended') }
+    },
+  },
+  'the first key for steps that encrypt': {
+    route: 'secrets.make_key',
+    hears: /^The key is there\. Steps use it from now on\.$/,
+    async open(bench, context) {
+      const { page, card, count } = await keyOf(bench, context, { hasKey: false })
+      await settled(page)
+      await card.getByRole('button', { name: 'Make or give the key' }).click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Make the key' }), shows: () => expect(card).not.toContainText('There is no key yet'), count: async () => ((await count()).key === null ? 0 : 1) }
+    },
+  },
+  'a key of before that still opens': {
+    route: 'secrets.add_old_key',
+    hears: /^Steps open with this key too now\.$/,
+    async open(bench, context) {
+      const { page, card, count } = await keyOf(bench, context)
+      await settled(page)
+      await card.getByRole('button', { name: 'Add a key of before' }).click()
+      const [written, words] = [(): Locator => dialog(page).getByLabel('The key'), Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64')]
+      await written().fill(words)
+      return { page, written, words, button: () => dialog(page).getByRole('button', { name: 'Keep the key' }), shows: () => expect(card.getByRole('table', { name: 'Keys of before' }).getByRole('row')).toHaveCount(2), count: async () => (await count()).old.length }
+    },
+  },
+  'a key of before that is deleted': {
+    route: 'secrets.delete_old_key',
+    hears: /^The key is deleted\.$/,
+    async open(bench, context) {
+      const { page, card, count } = await keyOf(bench, context, { old: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64') })
+      const [{ id }] = (await count()).old
+      await settled(page)
+      await card.getByRole('button', { name: `Delete: ${id}` }).click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Delete' }), shows: () => expect(card.getByRole('table', { name: 'Keys of before' })).toHaveCount(0), count: async () => 1 - (await count()).old.length }
     },
   },
   'a connection that signs in with a secret of the area': {

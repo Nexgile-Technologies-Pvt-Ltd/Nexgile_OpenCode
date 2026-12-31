@@ -2,7 +2,7 @@
 
 import type { Askable } from '@nexgile/agent-spec/asked'
 import type { RunPerson } from '@nexgile/agent-spec/expr'
-import type { DocumentUse, GitAction, ObjectData, Workbench } from '@nexgile/agent-spec/schema'
+import type { DocumentUse, GitAction, Lists, ObjectData, Workbench } from '@nexgile/agent-spec/schema'
 import type { SheetKind } from '@nexgile/agent-spec/sheets'
 import type {
   ActionGateway,
@@ -201,6 +201,8 @@ export interface AgentStepRequest extends AskedAsHelper {
     writes?: StepWrites
     /** What it may put beside a chat. */
     sheets?: readonly SheetKind[]
+    /** `PromptParts.isPublic` */
+    isPublic?: { proof: boolean; handsOver: boolean }
     /** Every sentence of its answer needs a source. Left out: nobody looks. */
     sources?: StepSources
     /** The agents that it may ask, and how many of them work side by side. */
@@ -208,6 +210,8 @@ export interface AgentStepRequest extends AskedAsHelper {
     /** The names of tools as the instructions write them, where the model knows them by another one. */
     writtenNames: readonly WrittenName[]
     outputSchema: JsonObject
+    /** How lists stand in what its model reads and writes (STP-4). Left out: as JSON. */
+    lists?: Lists
     /** The same as the package writes it: it also knows amounts, which a JSON Schema cannot compare. */
     output?: ObjectData
     maxOutputTokens: number

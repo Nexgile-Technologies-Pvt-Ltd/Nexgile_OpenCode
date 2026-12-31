@@ -37,13 +37,12 @@ import { pointProblem, type PointProblem } from '../open-points/model'
 import { PointProblemNotice } from '../open-points/parts'
 import { differencePath, openPointPath, projectPath, testBugPath, testCasePath, workItemPath } from '../paths'
 import { useProjectPeople } from '../project-people'
-import { specsProblem } from '../specs-errors'
 import { askAboutDifference } from './ask-agent'
 import { askedTooWords, firstWords, givenWords, isGiven, nextWords } from './asked'
 import { Changes } from './Changes'
 import { againWords, coworkOf, followsOf, problemKey, sidesToAsk, type Sentence } from './follows'
 import { answersOf, opinionSide, rightOf, sideName, type AnswerView, type Words } from './model'
-import { PersonForm, PRESS, Spinner, WORDS_MAX } from './PersonForm'
+import { PersonForm, personProblem, PRESS, Spinner, WORDS_MAX } from './PersonForm'
 import { bodyOfStays, faultsOfStays, NOT_SAID, StaysFields, type MustStay } from './MustStay'
 import { SIDE_ICONS, SideCards } from './SideCards'
 import { sayName, sideValue } from './side-words'
@@ -103,7 +102,7 @@ export function DifferenceView(props: DifferenceViewProps) {
         const reason = reasonOf(error)
         const lost = reason === 'decided' || reason === 'changed' || reason === 'gone' ? reason : null
         // MAP-5: what the same code is known for already may say the opposite
-        const problem = codeOf(error) === 'open_point_exists' ? pointProblem(error) : specsProblem(error)
+        const problem = codeOf(error) === 'open_point_exists' ? pointProblem(error) : personProblem(error)
         // read first, so that the words stand beside what they are about
         if (lost || problem.gone || problem.notAllowed) await reload()
         if (!('silent' in problem) || !problem.silent) setNotice(lost ? { key: `specs.differences.lost.${lost}` } : problem)

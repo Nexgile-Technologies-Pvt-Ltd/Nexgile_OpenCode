@@ -34,7 +34,7 @@ const box = (page: Page) => chat(page).locator('[data-chat-question]')
 const answer = (page: Page) => chat(page).locator('[data-chat-message="agent"]').last()
 const card = (page: Page) => answer(page).locator('[data-answer-todo]')
 const lines = (page: Page) => card(page).locator('[data-todo-line]')
-const sum = (page: Page) => answer(page).locator('[data-answer-fold] [data-answer-sum]')
+const sum = (page: Page) => answer(page).locator('[data-answer-fold]:not([data-answer-fold="model"]) [data-answer-sum]')
 const fold = (page: Page, part: 'steps' | 'answer') => answer(page).locator(`[data-answer-fold="${part}"]`)
 
 const LINES = ['Read the requirements', 'Find what the meeting changed', 'Update Dark mode toggle', 'Update the design', 'Check the tasks', 'Say what is still open']

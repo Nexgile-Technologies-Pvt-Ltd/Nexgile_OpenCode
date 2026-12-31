@@ -30,6 +30,7 @@ import { browserDockSessionsAtom, browserDockTabsAtom, toggleBrowserDockAtom } f
 import { sourceControlDockSessionsAtom, toggleSourceControlDockAtom } from '@/atoms/source-control-dock'
 import { terminalDockSessionsAtom, toggleTerminalDockAtom } from '@/atoms/terminal-dock'
 import { useChannelAvailable } from '@/hooks/useChannelAvailable'
+import { useAllowedModels } from '@/hooks/useManagedSettings'
 import { PanelHeader } from '@/components/app-shell/PanelHeader'
 import { openQuickOpen } from '@/components/app-shell/quick-open-files'
 import { ChatHeader } from '@/components/app-shell/chat-header/ChatHeader'
@@ -719,6 +720,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     [session?.llmConnection, llmConnections]
   )
 
+  const allowedModels = useAllowedModels()
   // Effective model for this session (session-specific or global fallback)
   const effectiveModel = React.useMemo(() => {
     if (session?.model) return session.model
@@ -731,8 +733,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     )
     const connection = connectionSlug ? llmConnections.find(c => c.slug === connectionSlug) : null
 
-    return connection?.defaultModel ?? ''
-  }, [session?.id, session?.model, session?.llmConnection, workspaceDefaultLlmConnection, llmConnections, connectionUnavailable])
+    return allowedModels.unchosen(connection)
+  }, [session?.id, session?.model, session?.llmConnection, workspaceDefaultLlmConnection, llmConnections, connectionUnavailable, allowedModels])
 
   // Working directory for this session
   const workingDirectory = session?.workingDirectory

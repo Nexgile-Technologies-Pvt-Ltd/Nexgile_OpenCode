@@ -19,5 +19,5 @@ export { caseRunsOf, isGood, runTests, type RunTestsOptions, type TestReport } f
 export { testRelease, type ReleaseBench, type ReleaseRun, type TestReleaseOptions } from './test-release.ts'
 export { shownIn } from './talks.ts'
 export {
-  CHECKS, type ActionChanges, type AskedForm, type AttemptFact, type Bench, type CheckKind, type Evidence, type Failure, type FaultOrder, type GivenFiles, type Judge, type Look, type OpenAsk, type OpenWait, type Rated, type Room, type RunFacts, type SaidInTalk, type SentInTalk, type TestResult, type TestSystem, type ToRate,
+  CHECKS, type ActionChanges, type AskedForm, type AttemptFact, type Bench, type CheckKind, type Evidence, type Failure, type FaultOrder, type GivenFile, type GivenFiles, type Judge, type Look, type OpenAsk, type OpenWait, type Rated, type Room, type RunFacts, type SaidInTalk, type SentInTalk, type TestResult, type TestSystem, type ToRate,
 } from './types.ts'

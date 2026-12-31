@@ -12,7 +12,7 @@ import { markdownOf, treeOf } from '@nexgile/agent-spec/text-tree'
 import { BadInput, ChangedThere } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { type ChoicesOf, eachOnce, mayBeWithin, MOST_CHOICES } from './choices.ts'
-import { isText } from './common.ts'
+import { isText, textOrNull } from './common.ts'
 import type { AppFunction, FunctionParts } from './index.ts'
 import { decoded, outsideOfCode, withMentions } from './mentions.ts'
 
@@ -170,7 +170,7 @@ async function lookUp(parts: Asks, { team, state, labels = [], project, cycle, p
     const byName = everybody.filter((one) => isLike(one.name, name))
     const one = everybody.find(({ id, displayName, email }) => [id, displayName, email].some((value) => isLike(value, name))) ?? (byName.length === 1 ? byName[0] : undefined)
     if (!one) throw new BadInput(byName.length > 1 ? `More than one person is called "${person}". Name one of ${named(byName.map(({ displayName }) => String(displayName)))}.` : `There is nobody called "${person}". The action that finds people shows their names.`)
-    return [name, { id: String(one.id), person: String(one.displayName), name: String(one.name), url: String(one.url) }] as const
+    return [name, { id: textOrNull(one.id), person: textOrNull(one.displayName), name: textOrNull(one.name), url: textOrNull(one.url) }] as const
   }))
   return { team: thisTeam, states: nodesIn(answer.workflowStates), labels: chosen, projects, cycles, people: found }
 }
@@ -349,7 +349,7 @@ export const CHOICES: ChoicesOf = {
     const labels = all.filter(({ isGroup }) => isGroup !== true)
     // two groups can have a label with the same name
     const isTwice = (name: Json | undefined) => labels.filter((one) => isLike(one.name, String(name))).length > 1
-    return eachOnce(labels.map(({ name, parent }) => ({ name: isObject(parent) && isTwice(name) ? `${String(parent.name)}/${String(name)}` : String(name), ...(isObject(parent) && { about: String(parent.name) }) })))
+    return eachOnce(labels.map(({ name, parent }) => ({ name: isObject(parent) && isTwice(name) ? `${String(parent.name)}/${String(name)}` : String(name), ...(isObject(parent) && { about: textOrNull(parent.name) }) })))
   },
   async project(parts) {
     const { team } = teamOf(parts)

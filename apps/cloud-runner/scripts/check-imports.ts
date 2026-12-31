@@ -59,7 +59,8 @@ export const OPTIONAL_IMPORTS: Readonly<Record<string, string>> = {
  * What the runner loads, from the repository root: its entry and the network interceptor its sessions preload
  * (runtime-resolver.ts), and for `resolve` also the Pi agent server's bundle (packages/pi-agent-server/dist,
  * built by its build.ts with its dependencies inside, so only its own few external imports have to resolve; its source
- * needs no production install, so `declared` leaves it out).
+ * needs no production install, so `declared` leaves it out). The threads and processes that look at messages (CTL-13) are started by the address of their file,
+ * so no import leads to them; the packages of the Runtime that they load are links in the image and no dependencies (infra/Dockerfile.runner says why).
  */
 export function runnerEntries(rootDir: string, mode: CheckMode): string[] {
   const entries = [
@@ -68,9 +69,11 @@ export function runnerEntries(rootDir: string, mode: CheckMode): string[] {
     join(rootDir, 'apps/cloud-runner/src/egress-gateway.ts'),
     join(rootDir, 'packages/shared/src/unified-network-interceptor.ts'),
   ]
-  if (mode === 'resolve') entries.push(join(rootDir, 'packages/pi-agent-server/dist/index.js'))
+  if (mode === 'resolve') entries.push(join(rootDir, 'packages/pi-agent-server/dist/index.js'), ...MESSAGE_CHECKS.map(file => join(rootDir, file)))
   return entries
 }
+
+const MESSAGE_CHECKS = ['apps/cloud-runner/src/message-rules/worker.ts', 'packages/agent-runtime/src/content-checks/meaning/worker.ts']
 
 const BUILTINS = new Set(builtinModules)
 const LOADERS: Record<string, 'ts' | 'tsx' | 'js' | 'jsx'> = {

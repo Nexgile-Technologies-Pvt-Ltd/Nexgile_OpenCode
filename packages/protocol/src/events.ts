@@ -14,6 +14,7 @@ import type { LoadedSkill } from '@nexgile/shared/skills/types'
 import type { SkillScanProgressEvent } from '@nexgile/shared/skills/skill-scan'
 import type { ScreenState } from './screen'
 import type { WorkspaceMachineState } from './containers'
+import type { SideServicesState } from './side-services'
 import type { SpecSyncFilesResult, SpecTaskStoppedEvent } from '@nexgile/spec-model/types'
 import type { SpecAgentJobResult } from '@nexgile/spec-model/agent-jobs'
 import type { SpecAgentChatEvent } from '@nexgile/shared/specs/agent-chat-runner'
@@ -97,6 +98,8 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.cloudSpecs.CHANGED]: [workspaceId: string | null]
   /** CLI-5: a chat of this computer that goes to the cloud came further, stopped or is there */
   [RPC_CHANNELS.chatToCloud.CHANGED]: [overview: import('@nexgile/shared/chat-moves/to-cloud').MoveOverview]
+  /** CLI-8: what the list of all work has, or how many wait in it, is other than before */
+  [RPC_CHANNELS.allWork.CHANGED]: [change: import('@nexgile/shared/all-work/change').WorkChange]
   [RPC_CHANNELS.chatToComputer.CHANGED]: [overview: import('@nexgile/shared/chat-moves/to-computer').ToComputerOverview]
   /** CWK-1: what the chats know of Specs changed, for somebody or for all */
   [RPC_CHANNELS.coworkSpecs.CHANGED]: []
@@ -164,6 +167,7 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.screen.FRAME]: [frame: BrowserPanelFrame]
   // Docker and the system packages of the cloud workspace (MCH-5)
   [RPC_CHANNELS.containers.STATE_CHANGED]: [state: WorkspaceMachineState]
+  [RPC_CHANNELS.sideServices.STATE_CHANGED]: [state: SideServicesState]
 
   // Integrated terminal output (global; renderers filter by terminal id: the session id for its shell)
   [RPC_CHANNELS.terminal.DATA]: [terminalId: string, data: string]

@@ -32,6 +32,12 @@ function sameValue(body: Body) {
   const asked = [...prompt.matchAll(/<untrusted_place place="(P\d+)"[^>]*>([\s\S]*?)<\/untrusted_place>/g)]
   return fenced('same-value', { places: asked.map(([, place, sentence]) => (/rows|suppliers/.test(sentence!) ? { place, same: false, why: 'it counts something else' } : { place, same: true, why: 'the same limit' })) })
 }
+/** The check of the written pages: each rule says what the code does. A check that gets no answer is made again only after two minutes. */
+function rulesAgree(body: Body) {
+  const prompt = promptOf(body, '# Specs agent job: does each rule say what the code does?')
+  if (prompt === null) return undefined
+  return fenced('rule-verdicts', { rules: [...prompt.matchAll(/<untrusted_rule rule="(R\d+)"/g)].map(([, rule]) => ({ rule, code_says: 'It does so.', verdict: 'agrees', why: '', needs: null })) })
+}
 /** Every place it was given that says ten years says seven. */
 function sevenYears(body: Body) {
   const prompt = promptOf(body, '# Specs agent job:')
@@ -185,7 +191,7 @@ test('a second run after twenty commits writes what is new, and leaves alone wha
   const model = await scriptedModel((raw) => {
     const body = raw as Body
     if (JSON.stringify(body.messages ?? []).includes('This answer completes the map of the system')) return { content: 'Looked.\n\n```json\n{ "parts": [] }\n```' }
-    return branch(body) ?? pageTurn(body, project.key) ?? reader(body)
+    return branch(body) ?? pageTurn(body, project.key) ?? rulesAgree(body) ?? reader(body)
   }, { reply: 'ok' })
   const team = await specsTeam(browser, [])
   team.owner.consoleGuard.allow('net::ERR_NETWORK_CHANGED')

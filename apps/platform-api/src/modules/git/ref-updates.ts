@@ -60,6 +60,8 @@ export interface AskingComment {
   thread?: number
   /** Its first line, a command to us. */
   asks: string
+  /** The event tells of a change of the comment (GitLab and Azure DevOps have one event for both). */
+  edited?: true
 }
 
 /** The first line of a comment when it is a command to us (`/nexgile …`). Nothing else that people write in comments is kept. */

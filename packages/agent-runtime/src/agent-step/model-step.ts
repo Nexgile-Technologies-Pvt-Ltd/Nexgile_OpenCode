@@ -3,17 +3,18 @@
  * step as the call, right before it. What is saved is the answer with its cost, so a restart never pays for it again.
  */
 
-import { type DurableContext, type Json, type ModelAnswer, type ModelClient, type ModelName, type ModelRequest, type ModelWatch, RunCanceled, type RunScope, type StopQuestion, type Stops } from '../contracts/index.ts'
+import { type Decimal, type DurableContext, type Json, type ModelAnswer, type ModelClient, type ModelName, type ModelRequest, type ModelWatch, RunCanceled, type RunScope, type StopQuestion, type Stops } from '../contracts/index.ts'
 import { LONGEST_TIMER_MS } from '../engine/settings.ts'
 import { untilContinued } from '../stops/index.ts'
 import { type Budgets, type CallUse, type SharedBudget, unweighable } from './budget.ts'
 import type { ContentNote } from '../content-checks/note.ts'
 import { type CallRecord, wasSent } from './call-record.ts'
-import type { CheckedRequest } from './content-step.ts'
+import type { CheckedRequest, OpenedForModel } from './content-step.ts'
 import { asMoney, type HighestUse, type LimitHit, limitForModelCall, moneyToBillionths, outOfTime, type StepLimits, type StepUse } from './limits.ts'
 import type { AnswerEnd } from './pi-messages.ts'
 import { allPictures, type ShownFile, withPictures } from './pictures.ts'
 import { type CallRoom, roomSignal } from './room.ts'
+import type { SentList } from './short-lists.ts'
 import { modelOptions, RECORD_OPTIONS } from './steps.ts'
 
 /**
@@ -68,7 +69,7 @@ type SavedCall = {
   | { kind: 'not_wanted' }
   /** The rules of the area hold the request back. */
   | { kind: 'held'; note: ContentNote }
-  | { kind: 'called'; answer: ModelAnswer; note: ContentNote; /** A budget of the area counts it as on its way. */ isCounted?: true; /** Somebody has read a part of it. */ isShown?: true; /** Of which files the model could see pages as pictures. */ shown?: ShownFile[] }
+  | { kind: 'called'; answer: ModelAnswer; note: ContentNote; /** A budget of the area counts it as on its way. */ isCounted?: true; /** Somebody has read a part of it. */ isShown?: true; /** Of which files the model could see pages as pictures. */ shown?: ShownFile[]; lists?: { all: SentList[]; savedUsd: Decimal | null } }
 )
 
 export type Watch = ModelWatch & {
@@ -97,8 +98,8 @@ export interface ModelStepInput {
   request: ModelRequest
   /** The request as the model may get it, by the rules of the area. Only this one leaves the step. */
   check: (request: ModelRequest, signal: AbortSignal) => Promise<CheckedRequest>
-  /** The answer as it may be written down (`cleanAnswer`). */
-  clean: (answer: ModelAnswer, signal: AbortSignal) => Promise<ModelAnswer>
+  /** The answer as it may be written down (`cleanAnswer`). `opened`: what the model could read of the values that a step has opened. */
+  clean: (answer: ModelAnswer, signal: AbortSignal, opened?: OpenedForModel) => Promise<ModelAnswer>
   /** Asks a person who may let it go on. */
   ask: (key: string, note: ContentNote) => Promise<boolean>
   limits: StepLimits
@@ -134,6 +135,8 @@ export interface ModelStepInput {
 /** `over`: is told when the call stands in the record. The step does not wait for what comes of it. */
 export interface Reported {
   shown?: readonly ShownFile[]
+  /** The lists that the model has read in this call, and what their short form has saved. */
+  lists?: { all: readonly SentList[]; savedUsd: Decimal | null }
   over?(): void
 }
 
@@ -209,8 +212,8 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
     }
     const { answer } = saved
     hasWaited = false
-    const { isCounted, shown } = saved
-    await report(key, answer, saved.note, { ...(shown && { shown }), ...(isCounted && { over }) })
+    const { isCounted, shown, lists } = saved
+    await report(key, answer, saved.note, { ...(shown && { shown }), ...(lists && { lists }), ...(isCounted && { over }) })
     if (answer.kind === 'answer') return answer.ended === 'enough' ? { kind: 'not_wanted' } : { kind: 'answered', answer: { ...answer, ended: answer.ended } }
     if (answer.code === 'stopped' && !input.goesElsewhere) {
       // The next question names the model and finds the stop. When it finds none, the client could not ask, and may ask again after a while
@@ -273,11 +276,13 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
         if (stop) return { kind: 'stopped', stopId: stop.stopId, ms: 0, lost, taken }
       }
       const checked = await input.check(input.request, stepSignal)
-      const { note, pictureTokens = 0 } = checked
+      const { note, pictureTokens = 0, open } = checked
+      /** What leaves. Whatever is written down of the call is `request`. */
+      const asSent = (one: ModelRequest) => (open ? open.read(one) : one)
       if (note.verdict !== 'pass') return { kind: 'held', note: note as unknown as Json, ms: 0, lost, taken }
       let { request } = checked
       const weigh = async () => {
-        const { ofOne, ofTwo } = await mostOf(request, pictureTokens)
+        const { ofOne, ofTwo } = await mostOf(asSent(request), pictureTokens)
         // no money for two is no reason to stop: then the model that is asked keeps its time
         const highest = ofTwo !== null && limitForModelCall(withLost(use, lost), limits, ofTwo) === null ? ofTwo : ofOne
         return { ofOne, ofTwo, highest, hit: limitForModelCall(withLost(use, lost), limits, highest) }
@@ -346,14 +351,14 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
       /** What came of it. Null: whoever makes the call only broke it off. */
       let answer: ModelAnswer | null = null
       try {
-        const call = () => models.call({ ...request, tellsWhenCut: true, ...(waiting.for === 'vendor' && { awaySince: waiting.since }), ...(weight.ofTwo !== null && highest !== weight.ofTwo && { onePaid: true as const }) }, AbortSignal.any([stepSignal, timer.signal]), watch)
+        const call = () => models.call({ ...asSent(request), tellsWhenCut: true, ...(waiting.for === 'vendor' && { awaySince: waiting.since }), ...(weight.ofTwo !== null && highest !== weight.ofTwo && { onePaid: true as const }) }, AbortSignal.any([stepSignal, timer.signal]), watch)
         answer = await (watch?.during?.(call) ?? call())
         if (!stepSignal.aborted && !(answer.kind === 'failed' && answer.code === 'canceled')) {
           answered = answer
           await watch?.ends(answer)
           if (taken.length > 0) Object.assign(taken.at(-1)!, useOf(answer))
           // the first thing that is written down of it
-          const kept = { answer: await input.clean(answer, stepSignal), note, ...(answer.hadPictures && { shown: checked.shown }) } as unknown as { [key: string]: Json }
+          const kept = { answer: await input.clean(answer, stepSignal, open), note, ...(answer.hadPictures && { shown: checked.shown }), ...(answer.kind === 'answer' && checked.lists && { lists: { all: checked.lists, savedUsd: answer.shorterUsd ?? null } }) } as unknown as { [key: string]: Json }
           return { kind: 'called', ...kept, ms: since(started), lost, taken, ...(watch?.hasShown() && { isShown: true }), ...(isCounted && { isCounted: true }) }
         }
       } catch (error) {

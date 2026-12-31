@@ -17,7 +17,7 @@ import { HttpError } from '../http/errors.ts'
 import { Time } from '../http/fields.ts'
 import { rolesOf } from '../runs/may-see.ts'
 import type { Runtime } from '../runtime.ts'
-import { askedAboutFile, type Found } from './given-file.ts'
+import { askedAboutFile, fileIsShut, type Found, isShut } from './given-file.ts'
 import { FoundOnPage, foundOnPage, foundSummary, FoundSummary } from './page-found.ts'
 import { isPrinted, PageState, stateOf } from './recognised.ts'
 
@@ -88,7 +88,7 @@ async function drawnFrom(runtime: Runtime, area: string, found: Found, signal: A
     return bytes === null ? { ok: false, why: 'lost' } : { ok: true, bytes }
   }
   const [made] = await runtime.store.inArea(area, (tx) => listPrintsOf(tx, file.id), 'files.printed')
-  const bytes = made?.told === null ? await bytesOf(runtime, area, { kind: 'start', file: made }) : null
+  const bytes = made?.told === null ? await bytesOf(runtime, area, { ...found, kind: 'start', file: made }) : null
   if (bytes !== null) return { ok: true, bytes }
   const { printed } = runtime.files
   try {
@@ -205,12 +205,15 @@ const refuseNotReady = (): never => {
 export const fileLost = (): HttpError => new HttpError('not_found', 'This file is not there any more as it was given.', { reason: 'file_lost' })
 
 /** The file for a process that asks for the places that it needs. Whoever finds out then that the bytes are gone rejects with `FileLost`, which a person hears as `fileLost`. */
-export async function openedOf({ store, files }: Runtime, area: string, { kind, file }: Found): Promise<GivenBytes | null> {
-  if (kind === 'answer') return loadFile(store.objects, area, file)
-  return file.state === 'ready' ? files.opened(area, file) : refuseNotReady()
+export async function openedOf({ store, files }: Runtime, area: string, found: Found): Promise<GivenBytes | null> {
+  if (isShut(found)) throw fileIsShut()
+  if (found.kind === 'answer') return loadFile(store.objects, area, found.file)
+  return found.file.state === 'ready' ? files.opened(area, found.file) : refuseNotReady()
 }
 /** All of it at once. Null: they are lost. */
-export async function bytesOf({ store, files }: Runtime, area: string, { kind, file }: Found): Promise<Uint8Array | null> {
+export async function bytesOf({ store, files }: Runtime, area: string, found: Found): Promise<Uint8Array | null> {
+  const { kind, file } = found
+  if (isShut(found)) throw fileIsShut()
   if (kind === 'answer') return loadFile(store.objects, area, file)
   if (file.state !== 'ready') return refuseNotReady()
   try {

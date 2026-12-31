@@ -15,6 +15,8 @@ import type { RunnerPrincipal } from '../src/http/context.ts'
 import { ApiError } from '../src/http/errors.ts'
 import { JobRegistry, type JobContext } from '../src/jobs/registry.ts'
 import { watching } from '../src/modules/git/person/proxy.ts'
+import { mayConnectionPush, mayPersonPush } from '../src/modules/git/person/may-push.ts'
+import { commandRepository } from '../src/cowork/commands/store.ts'
 import { PERSON_ACCOUNTS_SWEEP_JOB, registerPersonGitHooks, registerPersonGitJobs } from '../src/modules/git/person/jobs.ts'
 import { PERSON_COMMITS_FLAG, type PersonGit } from '../src/modules/git/person/service.ts'
 import type { RunnerControl } from '../src/modules/runners/control.ts'
@@ -438,6 +440,22 @@ describe.each(SERVER_NAMES.map((name) => [name] as const))('%s', (name) => {
     const pull = await ask(rita, '/pull', { userId: rita.userId, repositoryId: connected[name].repositoryId, title: 'Mine', body: '', head: 'work/read-only', base: at.guarded[0] })
     expect(refusalOf(pull)).toEqual([409, 'host_refused'])
     expect(await statusAt(rita, at)).toMatchObject({ needs: null, person: at.rita })
+  })
+
+  test('whether somebody may push is asked with their own access, and changes nothing there (DOR-9)', async () => {
+    const at = it()
+    await register(at)
+    for (const [who, login] of [[olivia, at.olivia.login], [rita, at.rita.login]] as const) await link(who, at, login)
+    const repository = (await w.t.db.withOrg(org.id, (tx) => commandRepository(tx, connected[name].repositoryId, 'https://github.test')))!
+    const asked = (who: Person) => mayPersonPush(app.deps, { orgId: org.id, userId: who.userId }, repository)
+    const before = git(['for-each-ref'], { cwd: at.gitDir() }).stdout
+    expect([await asked(olivia), await asked(rita), await asked(victor)]).toEqual([true, false, { needs: 'not_linked' }])
+    expect(await mayConnectionPush(app.deps, org.id, repository)).toBe(true)
+    // the server ended the access of a person in the meantime: they are asked to link again
+    at.oauth.endAll(at.olivia.login)
+    expect(await asked(olivia)).toEqual({ needs: 'ended' })
+    expect(await mayConnectionPush(app.deps, org.id, { ...repository, isRelayed: true })).toBeNull()
+    expect(git(['for-each-ref'], { cwd: at.gitDir() }).stdout).toBe(before)
   })
 
   test('a pull request is theirs there; a second one is refused in the words of the server', async () => {

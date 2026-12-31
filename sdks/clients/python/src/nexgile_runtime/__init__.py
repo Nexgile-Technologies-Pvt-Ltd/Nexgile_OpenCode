@@ -6,7 +6,7 @@ from .aio import AsyncAgent, AsyncArea, AsyncGuard, AsyncMemory, AsyncPieces, As
 from .errors import FileRefused, NexgileError, NotReached, Refused, RunFailed, Stopped, TookTooLong, WrongSignature
 from .guard import Guard
 from .memory import Memory
-from .runtime import Area, Event, File, Result, Run, Runtime
+from .runtime import Area, Event, File, FileOnItsWay, Result, Run, Runtime
 from .webhooks import check_webhook
 
 __all__ = [
@@ -23,6 +23,7 @@ __all__ = [
     "AsyncTask",
     "Event",
     "File",
+    "FileOnItsWay",
     "FileRefused",
     "Guard",
     "Memory",

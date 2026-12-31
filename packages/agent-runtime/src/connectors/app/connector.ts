@@ -34,7 +34,7 @@ import { outputSchemaOf } from '../output.ts'
 import { asRefusal, entriesIn, entryIn, meantBy, outputFrom, personalIn, type Reading, refusedBehind, type Run, versionIn } from './answer.ts'
 import { bodyOf, type FilesOfCall } from './body.ts'
 import { boundProblem } from './bounds.ts'
-import { answerFor, type Answered, appFileOf, beforeChange, byFunction, NoRightHelps, refusedBefore, saidByQuestion, WrongFunction } from './by-function.ts'
+import { answerFor, type Answered, appFileOf, beforeChange, byFunction, NoRightHelps, otherAnswer, refusedBefore, saidByQuestion, WrongFunction } from './by-function.ts'
 import { LEAST_OWN_BYTES, MARK_OF_SECRET } from './events.ts'
 import { CompanyFields } from './fields.ts'
 import { choiceProblem, entryFor, isWanted, startOf } from './happened.ts'
@@ -406,7 +406,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     } catch (error) {
       if (error instanceof BadInput) throw badOf(kind)(error.message)
       if (error instanceof ChangedThere || error instanceof NotAllowed) throw refusedBefore(error)
-      const failure = error instanceof TypeError ? new CallFailure('unusable', 'bad_answer', `The answer of ${system.name} is not what "${name}" of the catalogue expects.`) : saidByQuestion(error)
+      const failure = otherAnswer(error, `The answer of ${system.name} is not what "${name}" of the catalogue expects.`) ?? saidByQuestion(error)
       throw kind === 'write' ? beforeChange(failure) : failure
     }
   }
@@ -423,7 +423,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     } catch (error) {
       if (error instanceof BadInput) throw badOf(kind)(error.message)
       if (error instanceof ChangedThere || error instanceof NotAllowed) throw refusedBefore(error)
-      throw error instanceof TypeError ? new CallFailure('unusable', 'bad_answer', `The answer of ${system.name} is not what "${name}" of the catalogue expects.`) : saidByQuestion(error)
+      throw otherAnswer(error, `The answer of ${system.name} is not what "${name}" of the catalogue expects.`) ?? saidByQuestion(error)
     }
   }
 
@@ -444,7 +444,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       there = new Set(seen ?? (await company.of(app, call, kind, { ask: readsOnly(system, { input: {}, run: {} }), settings: system.settings.fields }, missing)).fields.map(({ name }) => name))
     } catch (error) {
       // the answer is there, and counts without this
-      if (!(error instanceof CallFailure || error instanceof BadInput || error instanceof TypeError)) throw error
+      if (!(error instanceof CallFailure || error instanceof BadInput || otherAnswer(error, ''))) throw error
       return { entries, notes: [`${leftOut(missing)}, and nobody can say now whether ${missing.length === 1 ? 'it is' : 'they are'} empty: ${app.name} did not tell which fields there are.`] }
     }
     const [empty, away] = [missing.filter((name) => there.has(name)), missing.filter((name) => !there.has(name))]
@@ -731,8 +731,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
           if (error instanceof NotAllowed) throw refusedBefore(error)
           if (error instanceof BadInput) throw new CallFailure('refused', 'not_found', error.message)
           if (error instanceof NotDone) throw new CallFailure('refused', 'server_refused', error.message)
-          if (error instanceof TypeError) throw new CallFailure('unusable', 'bad_answer', `The answer of ${system.name} is not what the catalogue expects.`)
-          throw error
+          throw otherAnswer(error, `The answer of ${system.name} is not what the catalogue expects.`) ?? error
         }
         return { kind: 'done', output: null, at: now().toISOString(), version: null, more: false, notes: [] }
       })

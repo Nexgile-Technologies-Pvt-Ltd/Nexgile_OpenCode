@@ -57,7 +57,7 @@ import { TestWorkspaces } from './test-workspace-grants.ts'
 export const BASE = 'http://localhost:8080'
 const CLIENT_SECRET = 'orgs-integration-secret'
 /** Off by default until they are finished: a test world has them, because the tests are of what stands behind them. */
-const OPEN = FLAGS.map((flag) => (flag.key.startsWith('studio.') || flag.key === 'cloud.findings' || flag.key === 'cloud.weakness_search' ? { ...flag, defaultOn: true } : flag))
+const OPEN = FLAGS.map((flag) => (flag.key.startsWith('studio.') || flag.key === 'cloud.findings' || flag.key === 'cloud.weakness_search' || flag.key === 'cloud.public_code_check' ? { ...flag, defaultOn: true } : flag))
 
 export interface Answer {
   status: number
@@ -199,6 +199,8 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig>; /**
         flags: new FlagService({ env: 'test', source: dbFlagSource(t.db), logger: auditLog.logger, now: () => clock.now, definitions: OPEN.map((flag) => (options.closed?.includes(flag.key) ? { ...flag, defaultOn: false } : flag)) }),
         // CNX-12: no test asks a host of the internet
         serviceFiles: serviceFilesNetwork(),
+        // AUT-6: nor does the message about an incident leave the test
+        incidentWebhooks: { resolve: async () => Promise.reject(new Error('ENOTFOUND')), fetch: async () => Promise.reject(new Error('no network in a test')) },
         // audit_events rows, as main.ts writes them
         audit: auditSinkHook(createAuditSink({ db: t.db, env: 'test' }), auditLog.logger),
         // SGN-2: guests as the service lets them in, by the switch and with the audit row of what they read

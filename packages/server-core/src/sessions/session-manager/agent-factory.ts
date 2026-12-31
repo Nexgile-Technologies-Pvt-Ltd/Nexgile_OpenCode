@@ -128,11 +128,11 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
   await this.releaseIdleAgents({ roomMb: ROOM_FOR_TURN_MB, keep: managed.id })
 
   const workspaceConfig = loadWorkspaceConfig(managed.workspace.rootPath)
-  const backendContext = resolveBackendContext({
+  const backendContext = forChat(managed.id, () => resolveBackendContext({
     sessionConnectionSlug: managed.llmConnection,
     workspaceDefaultConnectionSlug: workspaceConfig?.defaults?.defaultLlmConnection,
     managedModel: managed.model,
-  })
+  }))
   const connection = backendContext.connection
   const sigInput = {
     connection,
@@ -889,6 +889,15 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
           emulation: (action) => bpm.browserEmulationAsync(sid, browserSession, action),
           redactSecrets: (text) => bpm.redactBrowserSecretsAsync(sid, text),
           pageTool: (request) => bpm.browserPageToolAsync(sid, browserSession, request),
+          ...(bpm.checkPageEdits && {
+            pageEdits: {
+              onPage: async () => {
+                const own = (await listWindows()).find(one => (one.boundSessionId ?? one.ownerSessionId) === sid && (one.browserSession || DEFAULT_BROWSER_SESSION) === browserSession)
+                return own ? bpm.pageEditsOnPage?.(own.id) ?? 0 : 0
+              },
+              check: async () => bpm.checkPageEdits!(await resolveSessionBrowserInstance('browser_check_edits')),
+            },
+          }),
         }
       }
       sessionLog.info('[browser-pane] BPF registering browserPaneFns', { sessionId: sid })

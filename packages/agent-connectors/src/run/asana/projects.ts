@@ -7,7 +7,7 @@
  */
 import { BadInput, NotDone, NotReady, NotYet } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
-import { attemptAt, CLOCKS_MS, isText, NOTHING_BEGUN, stillComing } from '../common.ts'
+import { attemptAt, CLOCKS_MS, isText, NOTHING_BEGUN, stillComing, textOrNull } from '../common.ts'
 import { dateOf, dayAt, dayOf, minuteAt, momentAt, zoneIn } from '../clock.ts'
 import { freeFrom, offFree } from '../days.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
@@ -447,7 +447,7 @@ const moveToSection = (isLook: boolean): AppFunction => async (parts): Promise<J
 
 const UPDATE = 'title,html_text,status_type,created_at,created_by.name,parent.name'
 const stateFrom = (update: JsonObject): JsonObject => ({
-  update: gidOf(update)!, state: String(update.status_type), title: update.title ?? '', text: OF_COMMENT.read(update.html_text).trim() || null, by: gidOf(update.created_by), byName: nameIn(update.created_by), at: update.created_at!,
+  update: gidOf(update)!, state: textOrNull(update.status_type), title: update.title ?? '', text: OF_COMMENT.read(update.html_text).trim() || null, by: gidOf(update.created_by), byName: nameIn(update.created_by), at: update.created_at!,
 })
 const updatesOf = (parts: Asks, project: string, since: string | null, most = Number.POSITIVE_INFINITY): Promise<JsonObject[]> => pagesOf(parts, { path: '/status_updates' }, { parent: project, created_since: since, opt_fields: UPDATE }, { most })
 const newestUpdates = (parts: Pick<FunctionParts, 'ask' | 'settings' | 'run'>, project: string): Promise<JsonObject[]> => updatesOf(parts, project, new Date(Date.parse(attemptAt(parts.run)) - CLOCKS_MS).toISOString())
@@ -563,7 +563,7 @@ const rightsAfter = (isJoining: boolean) => async (parts: ShowParts): Promise<Sh
   const ours = (each: JsonObject | undefined): string | null => (each === undefined ? null : (OUR_LEVEL[String(each.access_level)] ?? String(each.access_level)))
   const others = members.filter((each) => !all.some(({ person }) => person === gidOf(each.member)))
   return {
-    parts: [{ title: nameIn(found) ?? '' }], people: all.length, facts: [{ kind: 'belongs_to', value: String(found.permalink_url) }],
+    parts: [{ title: nameIn(found) ?? '' }], people: all.length, facts: [{ kind: 'belongs_to', value: textOrNull(found.permalink_url) }],
     rights: [
       ...all.map(({ name, there }) => ({ who: name, before: ours(there), after: isJoining ? (there !== undefined && !isText(input.may) ? ours(there) : level) : null })),
       ...others.map((each) => ({ who: nameIn(each.member) ?? '', ...(partOf(each.member, 'resource_type') === 'team' && { about: 'team' }), before: ours(each), after: ours(each) })),

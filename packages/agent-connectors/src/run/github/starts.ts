@@ -1,5 +1,5 @@
 import type { Json, JsonObject } from '../../json.ts'
-import { isText } from '../common.ts'
+import { isText, textOrNull } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { type Asks, commentFrom, graph, isBetween, isOthers, isPull, isSamePerson, list, loginOf, madeSince, MOST_PAGES, nodesIn, PAGE, pagesOf, REPO_PATH, repoIn, repoOf, wordOf } from './common.ts'
 import { FIELD_PARTS, issueFrom, pullFrom } from './issues.ts'
@@ -105,7 +105,7 @@ const newPushes: AppFunction = async ({ input, run, ask }) => {
     pushes: all.filter((one) => PUSHES[String(one.activity_type)] !== undefined && isBetween(one.timestamp, run) && isWanted(loginOf(one.actor))).map((one) => {
       const [name, kind] = [String(one.ref).replace(/^refs\/heads\//, ''), PUSHES[String(one.activity_type)]!]
       return {
-        repo: `${repo.owner}/${repo.name}`, branch: name, isMain: name === place.main, kind, push: String(one.id), before: kind === 'made' ? null : one.before!, commit: one.after!, by: loginOf(one.actor), at: one.timestamp!,
+        repo: `${repo.owner}/${repo.name}`, branch: name, isMain: name === place.main, kind, push: textOrNull(one.id), before: kind === 'made' ? null : one.before!, commit: one.after!, by: loginOf(one.actor), at: one.timestamp!,
         link: kind === 'made' ? branchLink({ link, ...place, repo }, name) : `${link}/compare/${String(one.before)}...${String(one.after)}`,
       }
     }),
@@ -179,9 +179,9 @@ const changedIssues: AppFunction = async (parts) => {
   const isWanted = await isOthers(parts, input)
   const { all, more } = await histories(parts, parts, Object.fromEntries(Object.entries(HISTORY).map(([name, { ask }]) => [name, ask])), 'userContentEdits(first: 100) { nodes { id editedAt editor { login } } }')
   const lines = (one: JsonObject): Line[] => [
-    ...nodesIn(one.timelineItems).map((line) => ({ change: String(line.id), at: String(line.createdAt), by: loginOf(line.actor), changes: [HISTORY[String(line.__typename)]!.says(line)] })),
+    ...nodesIn(one.timelineItems).map((line) => ({ change: textOrNull(line.id), at: textOrNull(line.createdAt), by: loginOf(line.actor), changes: [HISTORY[String(line.__typename)]!.says(line)] })),
     // the first one is the text with which it was made
-    ...nodesIn(one.userContentEdits).filter(({ editedAt }) => Date.parse(String(editedAt)) > Date.parse(String(one.createdAt))).map((edit) => ({ change: String(edit.id), at: String(edit.editedAt), by: loginOf(edit.editor), changes: [{ field: 'text', from: null, to: null }] })),
+    ...nodesIn(one.userContentEdits).filter(({ editedAt }) => Date.parse(String(editedAt)) > Date.parse(String(one.createdAt))).map((edit) => ({ change: textOrNull(edit.id), at: textOrNull(edit.editedAt), by: loginOf(edit.editor), changes: [{ field: 'text', from: null, to: null }] })),
   ]
   return { changes: all.flatMap((one) => together(lines(one).filter(({ at, by }) => isBetween(at, run) && isWanted(by))).map((change) => ({ ...headOf(one), ...change }))) as unknown as Json[], more }
 }

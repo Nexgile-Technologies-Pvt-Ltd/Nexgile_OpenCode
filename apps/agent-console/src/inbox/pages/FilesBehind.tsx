@@ -35,12 +35,12 @@ function FileBehind({ area, file, agents, action }: { area: string; file: Approv
   // what is done with a file that was written is why somebody looks: it is there at once
   const [isOpen, setOpen] = useState(isWritten && action !== undefined && isIn(action.input, file.id))
   const read = recognisedText(texts, file)
-  if (file.values === 'other_person')
+  if (file.values !== 'shown')
     return (
       <>
         <bdi className="block break-words">{visible(file.name)}</bdi>
         <p className="text-label break-words text-secondary">{aboutFile(texts, file, agents)}</p>
-        <p className="text-label">{texts.t('inbox.data.fileOfOther')}</p>
+        <p className="text-label">{texts.t(file.values === 'opened' ? 'files.shut' : 'inbox.data.fileOfOther')}</p>
       </>
     )
   return (

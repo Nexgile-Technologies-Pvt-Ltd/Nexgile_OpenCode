@@ -46,6 +46,7 @@ const sentencesOf = (id: NumberId, amounts: NonNullable<Required<Amounts>[Number
       line: 10 + i,
       id: id === 'mistakesFound' ? String(r * 100 + i + 1) : `${r + 1}.${i + 1}`,
       ...(i < n ? { why: 'a criterion answers it', restsOn: { where: 'handbook/09-paying.md', words: `Pay by invoice within 14 days <b>${i}</b>` } } : { why: 'nothing says it' }),
+      ...(id === 'mistakesFound' ? { planted: { sources: [{ where: 'handbook.md, line 9', words: 'The reminder comes <b>after three</b> days' }], on: 'Reminders and deputies', ...(i < n ? {} : { pages: ['Approval reminders', 'Refunds'] }) } } : {}),
     }))
   })
 

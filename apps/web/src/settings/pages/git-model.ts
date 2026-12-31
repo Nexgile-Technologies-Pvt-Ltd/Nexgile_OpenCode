@@ -216,6 +216,15 @@ export function reviewFunction(provider: string, connection: Pick<GitConnection,
   return isTold ? { key, state: 'works' } : { key, state: 'later', needs: 'web.settings.git.review.worksLater' }
 }
 
+/** DOR-9: commands in comments with this connection. They need what the comments of the review need, and the webhook: nobody looks for a command by itself. */
+export function commandFunction(provider: string, connection: Parameters<typeof reviewFunction>[1]): ConnectionFunction {
+  const key = provider === 'gitlab' ? 'web.settings.git.commands.functionMergeRequests' : 'web.settings.git.commands.function'
+  const { state, scope, needs } = reviewFunction(provider, connection)
+  if (state === 'token' || state === 'scope') return { key, state, ...(scope ? { scope } : {}), ...(needs ? { needs } : {}) }
+  if (!(connection.relay ? connection.relay.webhooks === true : connection.webhook)) return { key, state: 'webhook' }
+  return provider === 'azure_devops' ? { key, state: 'works', needs: 'web.settings.git.review.worksAzure' } : { key, state: 'works' }
+}
+
 /**
  * Whether the right to push is the person's, and their personal token needs a scope besides, which Azure DevOps tells nobody:
  * the first push would say it.

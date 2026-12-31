@@ -162,10 +162,13 @@ export function threadLine(t: ShownThread, shows: Shows, now: Date): string {
   return [where, what, `${time}${shows.cost ? `, ${usd(t.spentUsd)}` : ''}.`].filter(Boolean).join(' ')
 }
 
-function stateMessage({ thread: t, conversationId, isOver }: Contents['state'], shows: Shows, now: Date): Message {
+/** Of a place in which the chat program gives the bot only what names it. */
+const ONLY_NAMED = 'Here I read only messages that name me, so name me when you write below.'
+
+function stateMessage({ thread: t, conversationId, isOver }: Contents['state'], shows: Shows, now: Date, onlyNamed = false): Message {
   // the first moments have no time worth reading, so that the first message is there at once and does not change for it
   return {
-    text: lines(`**${said(t.title)}** · ${isOver && t.state === 'needs_you' ? WORD.working : stateWord(t)}`, threadLine(t, shows, now)),
+    text: lines(`**${said(t.title)}** · ${isOver && t.state === 'needs_you' ? WORD.working : stateWord(t)}`, threadLine(t, shows, now), onlyNamed && ONLY_NAMED),
     agent: SPEAKER,
     buttons: [openIn(t.link), ...(isOver || t.state === 'finished' || t.state === 'failed' || t.state === 'stopped' ? [] : [{ label: 'Stop', choice: `stop:${conversationId}` }])],
   }
@@ -271,12 +274,12 @@ function endMessage({ thread: t, files, report }: Contents['end'], shows: Shows,
 export const REPOSITORIES_SHOWN = 10
 
 /** `id`: that of the row, which its buttons name. */
-export function messageOf({ kind, content }: AnyContent, o: { id: string; shows: Shows; now: Date }): Message {
+export function messageOf({ kind, content }: AnyContent, o: { id: string; shows: Shows; now: Date; onlyNamed?: boolean }): Message {
   switch (kind) {
     case 'say':
       return { text: content.text, ...(content.buttons ? { buttons: content.buttons } : {}) }
     case 'state':
-      return stateMessage(content, o.shows, o.now)
+      return stateMessage(content, o.shows, o.now, o.onlyNamed)
     case 'ask':
       return askMessage(content, o.id, o.shows)
     case 'app':
@@ -355,9 +358,9 @@ export const WORDS = {
   limits: 'I cannot start now: a limit of the organisation is reached. Ask me again later.',
   too_many_waiting: 'Too many messages wait for this thread already. Write this one again when it has answered.',
   too_long: 'This is too long for me. Write it shorter, or start the work in the app.',
-  help: (room: boolean) =>
+  help: (room: boolean, onlyNamed = false) =>
     [
-      `Give me a task${room ? ' by naming me' : ''}, such as "Repair the total of orders with a voucher". Everything that you write here after it goes to the same thread. I understand too:`,
+      `Give me a task${room ? ' by naming me' : ''}, such as "Repair the total of orders with a voucher". ${onlyNamed ? 'What you write below it with my name in it' : 'Everything that you write here after it'} goes to the same thread. I understand too:`,
       '• status: how the thread stands',
       '• stop: ends its work',
       '• repo owner/name: the repository for new work in this conversation',
@@ -374,6 +377,9 @@ export const FILES_LEFT = 'I could not take every file: at most 5, each at most 
 // ── what the thread is told ──────────────────────────────────────────────────────────
 
 export const CONTEXT_TITLE = 'What was written before in this conversation of the chat'
+/** Some chat programs show which message somebody answers, in place of a thread. */
+export const ANSWERS_NOTE = (by: string): string => `This answers a message of ${by}:`
+export const quoted = (text: string): string => text.split('\n').map((line) => `> ${line}`).join('\n')
 export const LATE_NOTE = 'This was written before some of what you were told already.'
 
 // ── commands ──────────────────────────────────────────────────────────

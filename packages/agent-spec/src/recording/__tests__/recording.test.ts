@@ -29,6 +29,8 @@ describe('what a run has for itself alone', () => {
     expect([lettersIn('a [key 3 bcdfg] b'), lettersIn('[key 3] b'), lettersIn('')]).toEqual(['bcdfg', null, null])
     // twice in a row: the pattern keeps no place in the text
     expect(lettersIn('[card 1 kfzqt]')).toBe('kfzqt')
+    // the longest word of all kinds
+    expect(lettersIn('[organisation 1 kfzqt]')).toBe('kfzqt')
   })
 })
 

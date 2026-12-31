@@ -219,7 +219,6 @@ export function pageHandlers(env: DataEnv, { now, viewer, person, inOrg, connect
     'data.places': {
       ...read,
       handle: (ctx, { params }) => inOrg(ctx, params.orgId, 'places', async (tx) => {
-        await pageRow(ctx, tx, params.pageId)
         const email = channelEnabled('data.answer', 'email', tx.orgId, await preferencesFor(tx, [person(ctx)], 'data.answer'))
         if (!env.chatsOn(params.orgId)) return { email, chats: [], rooms: [], canLink: false }
         const { chats, canLink } = await pages.chatsOf(tx, person(ctx))

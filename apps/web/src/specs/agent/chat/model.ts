@@ -117,6 +117,8 @@ const PLAN_CONFLICT_KEYS = {
   phase_order: 'specs.agent.chat.errors.planOrder',
   phase_gone: 'specs.agent.chat.errors.planPhaseGone',
   duplicate_canceled: 'specs.agent.chat.errors.planKeptCanceled',
+  item_canceled: 'specs.agent.chat.errors.planItemCanceled',
+  done_when_full: 'specs.agent.chat.errors.planDoneWhenFull',
 } as const
 
 /**
@@ -151,7 +153,7 @@ export function applyProblem(error: unknown): AgentProblem {
     if (reason === 'not_kept' || reason === 'not_applied') return { key: 'specs.agent.chat.errors.notKept' }
     if (reason === 'spec_gone') return { key: 'specs.agent.chat.errors.applyGone' }
     if (reason === 'has_children' && item) return { key: 'specs.agent.chat.errors.itemHasChildren', values: { key: item } }
-    if (reason === 'phase_order' || reason === 'phase_gone' || reason === 'duplicate_canceled') return { key: PLAN_CONFLICT_KEYS[reason], ...(item ? { values: { key: item } } : {}) }
+    if (reason && reason in PLAN_CONFLICT_KEYS) return { key: PLAN_CONFLICT_KEYS[reason as keyof typeof PLAN_CONFLICT_KEYS], ...(item ? { values: { key: item } } : {}) }
   }
   // test cases: a criterion, a rule or a line of the item that they check is gone since
   const rule = detailString(error, 'rule')

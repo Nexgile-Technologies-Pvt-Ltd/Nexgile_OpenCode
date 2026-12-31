@@ -189,6 +189,7 @@ import {
   isHooksNavigation,
   isWorkflowsNavigation,
   isWorkItemsNavigation,
+  isAllWorkNavigation,
   type NavigationState,
 } from "@/contexts/NavigationContext"
 import { settingsRedirect } from "@/contexts/navigation-history"
@@ -223,6 +224,7 @@ import { PanelHeader } from "./PanelHeader"
 import { FabNewChat } from "./FabNewChat"
 import { SendToWorkspaceDialog } from "./SendToWorkspaceDialog"
 import { useWatchChatsToCloud } from "@/hooks/useChatsToCloud"
+import { useAllWork, useWatchAllWork } from "@/hooks/useAllWork"
 import { CreateProjectDialog } from "../projects/CreateProjectDialog"
 import { MoveToThreadDialog } from "../projects/threads/MoveToThreadDialog"
 import { ChatToProjectDialog, type ChatToProjectRequest } from "../projects/threads/ChatToProjectDialog"
@@ -499,13 +501,15 @@ function AppShellContent({
   const isWorkflowsView = isWorkflowsNavigation(navState)
   // Work items too (HND-03): the list and the item's page share the content area.
   const isWorkItemsView = isWorkItemsNavigation(navState)
+  // All work too (CLI-8): the list and what is selected in it share the content area.
+  const isAllWorkView = isAllWorkNavigation(navState)
 
   // Desktop history lives in the sidebar: the default sessions view (all sessions) has no list
   // navigator, so a session fills the content area. Filtered views (status, label, pinned,
   // archived) keep the list. Projects render as a full-width grid / project page.
   const isHistoryView = isSessionsNavigation(navState) && navState.viewMode !== "board" && sessionFilter?.kind === "allSessions" && !allSessionsListOpen
   const isProjectsView = isProjectsNavigation(navState)
-  const isNavigatorCollapsed = isBoardView || isPagesView || isArtifactsView || isWorkflowsView || isWorkItemsView || isHistoryView || isProjectsView
+  const isNavigatorCollapsed = isBoardView || isPagesView || isArtifactsView || isWorkflowsView || isWorkItemsView || isAllWorkView || isHistoryView || isProjectsView
   // The pages of the sidebar's Customize menu: their list header has a × back to the chats
   const isCustomizeView = isSourcesNavigation(navState) || isSkillsNavigation(navState) || isSpecsNavigation(navState) || isAutomationsNavigation(navState) || isHooksNavigation(navState) || isSteeringNavigation(navState)
   // The title row's browser actions (globe, open browser windows) appear in session views only;
@@ -883,6 +887,12 @@ function AppShellContent({
 
   // Chats of this computer that go on in the cloud (CLI-5)
   useWatchChatsToCloud()
+
+  // Every chat and thread, here and in the cloud (CLI-8)
+  useWatchAllWork()
+  const allWork = useAllWork()
+  useAction('work.open', () => allWork?.open(), { enabled: () => allWork !== null })
+  useAction('work.next', () => allWork?.open(true), { enabled: () => allWork !== null })
 
   // Send to Workspace dialog state (driven by sendToWorkspaceAtom set from SessionMenu/BatchSessionMenu)
   const sendToWorkspaceIds = useAtomValue(sendToWorkspaceAtom)
@@ -2460,6 +2470,7 @@ function AppShellContent({
       { id: 'nav:search', type: 'nav', action: () => setSearchPaletteOpen(true) },
       { id: 'nav:projects', type: 'nav', action: handleProjectsClick },
       { id: 'nav:artifacts', type: 'nav', action: handleArtifactsClick },
+      ...(allWork ? [{ id: 'nav:all-work', type: 'nav' as const, action: () => allWork.open() }] : []),
       ...(showWorkItems ? [{ id: 'nav:work-items', type: 'nav' as const, action: handleWorkItemsClick }] : []),
       { id: 'nav:customize', type: 'nav', action: clickItem('nav:customize') },
       { id: 'nav:more', type: 'nav', action: clickItem('nav:more') },
@@ -2483,7 +2494,7 @@ function AppShellContent({
     }
     result.push({ id: 'nav:settings', type: 'nav', action: () => handleSettingsClick() })
     return result
-  }, [handleNewChat, handleProjectsClick, handleArtifactsClick, showWorkItems, handleWorkItemsClick, sidebarHistoryLayout, isExpanded, handleSettingsClick, isSidebarVisible])
+  }, [handleNewChat, handleProjectsClick, handleArtifactsClick, allWork, showWorkItems, handleWorkItemsClick, sidebarHistoryLayout, isExpanded, handleSettingsClick, isSidebarVisible])
 
   // Toggle folder expanded state
   const handleToggleFolder = React.useCallback((path: string) => {
@@ -2672,6 +2683,7 @@ function AppShellContent({
 
   // === Sidebar (desktop): primary navigation rows, session history, footer ===
   const searchHotkey = useActionLabel('app.search').hotkey
+  const nextWorkHotkey = useActionLabel('work.next').hotkey
   // "New" is highlighted while a fresh (message-less) session is the one showing
   const selectedSessionMeta = effectiveSessionId ? sessionMetaMap.get(effectiveSessionId) : undefined
   const isNewSessionShowing = isSessionsNavigation(navState) && !!selectedSessionMeta && (selectedSessionMeta.messageCount ?? 0) === 0
@@ -2703,6 +2715,16 @@ function AppShellContent({
       hotkey: searchHotkey,
       onClick: () => setSearchPaletteOpen(true),
     },
+    ...(allWork ? [{
+      id: 'nav:all-work',
+      title: t("allWork.title"),
+      icon: <Inbox />,
+      count: allWork.waiting,
+      countLabel: t("allWork.waiting", { count: allWork.waiting }),
+      hotkey: nextWorkHotkey,
+      active: isAllWorkView,
+      onClick: () => allWork.open(),
+    }] : []),
     {
       id: 'nav:projects',
       title: t("sidebar.projects"),

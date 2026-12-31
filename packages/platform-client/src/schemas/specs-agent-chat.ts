@@ -530,7 +530,8 @@ export type AgentChatTargetType = (typeof AGENT_CHAT_TARGET_TYPES)[number]
  * agent proposed, and the version it had then: applying it once the item changed answers 409 `version_conflict`). It
  * either moves the item to another phase (`phase`; null: no phase) or cancels it (`cancel`), never both; a cancel with
  * `duplicateOf` merges the item into that one (it is canceled as its duplicate, and each item's discussion names the
- * other). `reason` is the agent's one sentence on why.
+ * other). Or it adds lines to the item's Done when (`addDoneWhen`, WLK-6): what stands there stays. `reason` is the agent's
+ * one sentence on why.
  */
 export const AgentChatItemChange = z.strictObject({
   item: z.strictObject({ id: Id, key: z.string().regex(WORK_ITEM_KEY_PATTERN), title: z.string().max(WORK_ITEM_LIMITS.titleChars * 2) }),
@@ -538,6 +539,7 @@ export const AgentChatItemChange = z.strictObject({
   phase: z.strictObject({ id: Id, name: z.string().max(100) }).nullable().optional(),
   cancel: z.literal(true).optional(),
   duplicateOf: z.strictObject({ id: Id, key: z.string().regex(WORK_ITEM_KEY_PATTERN), title: z.string().max(WORK_ITEM_LIMITS.titleChars * 2) }).optional(),
+  addDoneWhen: z.array(z.string().min(1).max(AGENT_CHAT_LIMITS.workItemAcceptanceLineChars)).min(1).max(AGENT_CHAT_LIMITS.workItemAcceptanceLines).optional(),
   reason: z.string().max(AGENT_CHAT_LIMITS.itemChangeReasonChars * 2),
 })
 export type AgentChatItemChange = z.infer<typeof AgentChatItemChange>

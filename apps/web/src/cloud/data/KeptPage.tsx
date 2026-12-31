@@ -1,0 +1,298 @@
+/**
+ * An answer that somebody kept as a page (WIS-5, docs/cloud/data-questions.md). It asks its database when it is opened, with the rights of whoever opens it, or shows the
+ * numbers of then with their date. In a creation the same page stands without its settings.
+ */
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { CalendarClock, RotateCw } from 'lucide-react'
+import type { DataAnswerCard as Card, DataPage, DataSchedule } from '@nexgile/platform-client'
+import { ANSWER_BUTTON, ANSWER_BUTTON_STRONG, DataAnswerCard } from '@nexgile/ui/data-answer'
+import { formatDateTime, formatNumber } from '../../format'
+import { chatPath } from '../../home/waiting-words'
+import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
+import { PAGE_TITLE } from '../../pages/page-headings'
+import { nameProps, shortName } from '../../shell/display'
+import { usePageHeadingFocus } from '../../shell/page-heading'
+import { navigateShell } from '../../shell/router'
+import { ShellLink } from '../../shell/ShellLink'
+import { CARD, LINK } from '../looks'
+import { useAnswer } from '../use-answer'
+import { useStep } from '../use-step'
+import { type KeptPlace, keptPagesPath, placeWords, runWords, scheduleState, whenWords, zoneWords } from './kept'
+import { Refusal, WhyNot } from './kept-parts'
+import { NotRead, Pill } from './parts'
+import { ScheduleDialog } from './ScheduleDialog'
+import { dataProblem } from './words'
+
+const REREAD_MS = 30_000
+const ASKING_MS = 2_500
+
+/**
+ * The page itself, and what its database says now. `isSeen`: whether it may ask by itself, since what nobody looks at costs nobody anything. `isHeld`: somebody writes in
+ * a dialog over it, so it is not read again by itself: a page that is gone meanwhile would take away what they wrote.
+ */
+function useKept(place: KeptPlace, pageId: string, isSeen: boolean, { isHeld = false, onOff }: { isHeld?: boolean; onOff?(error: unknown): void } = {}) {
+  const { client, orgId } = place
+  const read = useAnswer(pageId, async (signal) => {
+    try {
+      return (await client.call('data.page', { params: { orgId, pageId } }, { signal })).page
+    } catch (error) {
+      onOff?.(error)
+      throw error
+    }
+  })
+  const { value: page, put } = read
+  const asking = useStep()
+  const [answer, setAnswer] = useState<{ card: Card | null; no: Parameters<typeof WhyNot>[0]['no'] | null } | null>(null)
+  const ask = (keep = false) => asking.run(async () => {
+    const { page: now, card, no } = await client.call('data.openPage', { params: { orgId, pageId }, body: { keep } })
+    put(now)
+    // what was there stays beside the reason why there is nothing new
+    setAnswer((last) => ({ card: card ?? last?.card ?? null, no }))
+  })
+  const isOpened = useRef(false)
+  const latest = useRef(ask)
+  latest.current = ask
+  const asksByItself = isSeen && page !== null && (page.opensWith === 'again' || page.kept === null)
+  useEffect(() => {
+    if (!asksByItself || isOpened.current) return
+    isOpened.current = true
+    latest.current()
+  }, [asksByItself])
+  const isWaiting = page?.mySchedules.some(({ runs }) => runs[0]?.state === 'waiting' && runs[0].reason === null) ?? false
+  usePeriodicRefresh(() => { if (!read.reading && !asking.busy && !isHeld) read.again() }, isWaiting ? ASKING_MS : REREAD_MS)
+  return { read, page, answer, ask, asking }
+}
+
+/** The card with the numbers of now, or with those of then while the database is asked, or because it says nothing. */
+function Answer({ kept: { page, answer, ask, asking }, children }: { kept: ReturnType<typeof useKept>; children?: ReactNode }) {
+  const { t } = useTranslation()
+  if (!page) return null
+  const card = answer?.card ?? page.kept
+  const isOld = answer?.card === null || answer === null
+  const { busy, error } = asking
+  const again = <button type="button" className={ANSWER_BUTTON_STRONG} disabled={busy} onClick={() => ask()} data-ask-again=""><RotateCw aria-hidden="true" className={busy ? 'motion-safe:animate-spin' : ''} />{t(busy ? 'web.data.answer.asking' : 'web.data.answer.again')}</button>
+  return (
+    <div className="flex min-w-0 flex-col gap-3" aria-busy={busy || undefined} data-page-answer={card === null ? 'none' : isOld ? 'kept' : 'now'}>
+      <div role="status" className="text-label-sm text-secondary empty:hidden" data-page-said="">{busy ? t(card === null ? 'web.data.page.asking' : 'web.data.page.askingOver') : null}</div>
+      {!busy && answer?.no && <Notice><WhyNot no={answer.no} /></Notice>}
+      {!busy && error !== null && <Refusal error={error} />}
+      {card !== null
+        ? (
+          <div className={busy ? 'opacity-60' : ''}>
+            <DataAnswerCard
+              card={card} hasTitle actions={<>{again}{children}</>}
+              said={isOld && <span className="rounded-full bg-fill-selected px-2.5 py-0.5 text-caption font-medium text-secondary" data-kept-at="">{t('web.data.page.keptAt', { time: formatDateTime(page.keptAt) })}</span>}
+            />
+          </div>
+        )
+        : !busy && (answer !== null || error !== null) && <div className={`${CARD} flex flex-wrap gap-2 p-4`}>{again}{children}</div>}
+    </div>
+  )
+}
+
+/** In a creation. */
+export default function KeptPageInText({ place, pageId, title }: { place: KeptPlace; pageId: string; title: string }) {
+  const { t } = useTranslation()
+  const [isSeen, setSeen] = useState(false)
+  const box = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const seen = new IntersectionObserver((entries) => { if (entries.some(({ isIntersecting }) => isIntersecting)) setSeen(true) })
+    seen.observe(box.current!)
+    return () => seen.disconnect()
+  }, [])
+  const kept = useKept(place, pageId, isSeen)
+  const { read, page } = kept
+  return (
+    <section ref={box} aria-label={page?.title ?? title} className="flex min-w-0 flex-col gap-2 text-foreground" data-kept-in-text="">
+      {!page && read.error === null && <div role="status" className="text-label-sm text-secondary">{t('web.data.reading')}</div>}
+      {read.error !== null && (dataProblem(read.error).gone || dataProblem(read.error).notAllowed ? <Notice tone="info">{t('web.data.page.gone')}</Notice> : <NotRead error={read.error} reading={read.reading} onRetry={read.again} />)}
+      {page && (
+        <>
+          <Answer kept={kept} />
+          <ShellLink href={keptPagesPath(place.slug, page.id)} className={`${LINK} self-start`} data-open-page="">{t('web.data.answer.open')}</ShellLink>
+        </>
+      )}
+    </section>
+  )
+}
+
+/** At its own address. */
+export function OneKeptPage({ place, pageId, back, onOff }: { place: KeptPlace; pageId: string; back: ReactNode; onOff(error: unknown): void }) {
+  const { t } = useTranslation()
+  const heading = usePageHeadingFocus()
+  const [dialog, setDialog] = useState<{ of: 'change' | 'delete' } | { of: 'clock' | 'stop'; schedule: DataSchedule | null } | null>(null)
+  const kept = useKept(place, pageId, true, { isHeld: dialog !== null, onOff })
+  const { read, page } = kept
+  const { client, orgId, slug } = place
+  if (!page) {
+    const isGone = read.error !== null && dataProblem(read.error).gone
+    return (
+      <>
+        {back}
+        <h1 ref={heading} tabIndex={-1} className={PAGE_TITLE}>{t(isGone ? 'web.data.page.goneTitle' : 'web.titles.dataPages')}</h1>
+        {isGone ? <p className="text-label text-secondary" data-page-gone="">{t('web.data.page.gone')}</p> : read.error !== null ? <NotRead error={read.error} reading={read.reading} onRetry={read.again} /> : <p role="status" className="text-label text-secondary">{t('web.data.reading')}</p>}
+      </>
+    )
+  }
+  const { title, connection, createdBy, createdAt, may, workspaceId, sessionId, opensWith, mySchedules } = page
+  const close = () => setDialog(null)
+  // nothing was read under the dialog
+  const leave = () => { close(); read.again() }
+  const ofDialog = dialog && 'schedule' in dialog ? (mySchedules.find(({ id }) => id === dialog.schedule?.id) ?? dialog.schedule) : null
+  return (
+    <>
+      {back}
+      <header className="flex min-w-0 flex-wrap items-start justify-between gap-x-8 gap-y-3">
+        <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1">
+          <h1 ref={heading} tabIndex={-1} className={`${PAGE_TITLE} wrap-anywhere`} {...nameProps(title, 120)} />
+          <p className="text-label text-secondary wrap-anywhere" data-page-about="">
+            {t(createdBy.name === null ? 'web.data.page.aboutNobody' : 'web.data.page.about', { database: shortName(connection.name), name: createdBy.name ?? '', time: formatDateTime(createdAt) })} {t(`web.data.page.opens.${opensWith}`)}
+          </p>
+          {workspaceId !== null && sessionId !== null && <ShellLink href={chatPath(slug, { workspaceId, runnerProjectId: null, sessionId })} className={`${LINK} self-start`} data-to-chat="">{t('web.data.page.chat')}</ShellLink>}
+        </div>
+        {may.change && (
+          <div className="flex flex-wrap gap-2">
+            <SecondaryButton aria-haspopup="dialog" onClick={() => setDialog({ of: 'change' })} data-change-page="">{t('web.data.change')}</SecondaryButton>
+            <DangerButton aria-haspopup="dialog" onClick={() => setDialog({ of: 'delete' })} data-delete-page="">{t('web.data.page.delete')}</DangerButton>
+          </div>
+        )}
+      </header>
+      <Answer kept={kept}>
+        {mySchedules.length === 0 && <button type="button" className={ANSWER_BUTTON} aria-haspopup="dialog" onClick={() => setDialog({ of: 'clock', schedule: null })} data-each-monday=""><CalendarClock aria-hidden="true" />{t('web.data.answer.eachMonday')}</button>}
+        {may.change && opensWith === 'kept' && <button type="button" className={ANSWER_BUTTON} disabled={kept.asking.busy} onClick={() => kept.ask(true)} data-keep-numbers="">{t('web.data.page.keepNow')}</button>}
+      </Answer>
+      {mySchedules.length > 0 && (
+        <section aria-labelledby="data-clock" className={`${CARD} flex flex-col gap-3 p-4`} data-schedules="">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="data-clock" className="text-label-lg font-semibold">{t('web.data.clock.mine')}</h2>
+            <SecondaryButton aria-haspopup="dialog" onClick={() => setDialog({ of: 'clock', schedule: null })} data-add-schedule="">{t('web.data.clock.add')}</SecondaryButton>
+          </div>
+          <ul className="flex min-w-0 flex-col divide-y divide-border">{mySchedules.map((schedule) => <Schedule key={schedule.id} place={place} page={page} schedule={schedule} put={read.put} onOld={read.again} onChange={() => setDialog({ of: 'clock', schedule })} onDelete={() => setDialog({ of: 'stop', schedule })} />)}</ul>
+        </section>
+      )}
+      {dialog?.of === 'clock' && <ScheduleDialog place={place} before={ofDialog} isKept keep={async () => page} onOld={read.again} onSaved={(saved) => { read.put(saved); close() }} onClose={leave} />}
+      {dialog?.of === 'stop' && ofDialog && (
+        <Ask
+          name="data-schedule-delete" title={t('web.data.clock.delete.title')} about={t('web.data.clock.delete.about', { when: whenWords(ofDialog, t) })} button={t('web.data.clock.delete.button')} onClose={leave}
+          act={async () => { read.put((await client.call('data.deleteSchedule', { params: { orgId, pageId, scheduleId: ofDialog.id } })).page); close() }}
+        />
+      )}
+      {dialog?.of === 'change' && <ChangePage place={place} page={page} onSaved={(saved) => { read.put(saved); close() }} onOld={read.again} onClose={leave} />}
+      {dialog?.of === 'delete' && (
+        <Ask
+          name="data-page-delete" title={t('web.data.page.remove.title', { title: shortName(title) })} button={t('web.data.page.remove.button')} onClose={leave}
+          about={[t('web.data.page.remove.about'), mySchedules.length + page.othersSchedules > 0 && t('web.data.page.remove.schedules', { count: mySchedules.length + page.othersSchedules, number: formatNumber(mySchedules.length + page.othersSchedules) })].filter(Boolean).join(' ')}
+          act={async () => { await client.call('data.deletePage', { params: { orgId, pageId } }); navigateShell(keptPagesPath(slug), { isGone: true }) }}
+        />
+      )}
+    </>
+  )
+}
+
+function Schedule({ place: { client, orgId }, page, schedule, put, onOld, onChange, onDelete }: { place: KeptPlace; page: DataPage; schedule: DataSchedule; put(page: DataPage): void; onOld(): void; onChange(): void; onDelete(): void }) {
+  const { t } = useTranslation()
+  const { busy, error, run } = useStep()
+  const params = { orgId, pageId: page.id, scheduleId: schedule.id }
+  const { nextAt, paused, runs, timeZone, whenAway } = schedule
+  const zone = zoneWords(timeZone)
+  const change = (isPaused: boolean) => run(async () => {
+    try {
+      put((await client.call('data.updateSchedule', { params, body: { expectedVersion: schedule.version, isPaused } })).page)
+    } catch (refused) {
+      if (dataProblem(refused).isOld) onOld()
+      throw refused
+    }
+  })
+  const isAsking = runs[0]?.state === 'waiting' && runs[0].reason === null
+  return (
+    <li className="flex min-w-0 flex-col gap-2 py-3 first:pt-0 last:pb-0" data-schedule={schedule.id}>
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-1.5">
+        <div className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
+          <h3 className="text-label font-medium wrap-anywhere">{whenWords(schedule, t)}{zone !== null && <span className="font-normal text-secondary"> ({zone})</span>}</h3>
+          <p className="text-label-sm text-secondary wrap-anywhere">{placeWords(schedule, t)}. {t(`web.data.clock.away.${whenAway}Short`)}</p>
+          {nextAt !== null && <p className="text-label-sm text-secondary">{t('web.data.clock.next', { time: formatDateTime(nextAt) })}</p>}
+          {paused !== null && paused !== 'person' && <p className="text-label-sm wrap-anywhere" data-stopped={paused}>{t(`web.data.clock.stopped.${paused}`)}</p>}
+        </div>
+        <Pill said={scheduleState(schedule)} name="schedule" />
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {paused === null && <SecondaryButton disabled={busy || isAsking} onClick={() => run(async () => { put((await client.call('data.sendNow', { params })).page) })} data-send-now="">{t('web.data.clock.now')}</SecondaryButton>}
+        {paused === 'no_place' ? null : <SecondaryButton disabled={busy} onClick={() => change(paused === null)} data-pause-schedule={String(paused === null)}>{t(paused === null ? 'web.data.one.pause' : 'web.data.one.goOn')}</SecondaryButton>}
+        <SecondaryButton disabled={busy} aria-haspopup="dialog" onClick={onChange} data-change-schedule="">{t('web.data.change')}</SecondaryButton>
+        <SecondaryButton disabled={busy} aria-haspopup="dialog" onClick={onDelete} data-delete-schedule="">{t('web.data.clock.delete.button')}</SecondaryButton>
+      </div>
+      <Refusal error={error} />
+      {runs.length > 0 && (
+        <details className="min-w-0" data-runs="">
+          <summary className={`${LINK} cursor-pointer`}>{t('web.data.clock.runs', { count: runs.length, number: formatNumber(runs.length) })}</summary>
+          <ul className="flex flex-col gap-1.5 pt-2">
+            {runs.map((one) => {
+              const { key, values, tone } = runWords(one, t)
+              return (
+                <li key={one.id} className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 text-label-sm" data-run={one.state} data-tone={tone}>
+                  <time dateTime={one.dueAt} className="text-secondary tabular-nums">{formatDateTime(one.dueAt)}</time><span className="min-w-0 wrap-anywhere">{t(key, values)}{one.message !== null && one.state === 'failed' && <span className="block text-secondary">{one.message}</span>}</span>
+                </li>
+              )
+            })}
+          </ul>
+        </details>
+      )}
+    </li>
+  )
+}
+
+function ChangePage({ place: { client, orgId }, page, onSaved, onOld, onClose }: { place: KeptPlace; page: DataPage; onSaved(page: DataPage): void; onOld(): void; onClose(): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [title, setTitle] = useState(page.title)
+  const [opensWith, setOpensWith] = useState(page.opensWith)
+  const { busy, error, run } = useStep()
+  const isWrong = title.trim() === ''
+  const save = () => {
+    if (isWrong) return
+    run(async () => {
+      try {
+        onSaved((await client.call('data.updatePage', { params: { orgId, pageId: page.id }, body: { expectedVersion: page.version, title: title.trim(), opensWith } })).page)
+      } catch (refused) {
+        // what is typed stays, and a second press is about the page of now; one that is gone is read when the dialog is closed
+        const { isOld, gone } = dataProblem(refused)
+        if (isOld && !gone) onOld()
+        throw refused
+      }
+    })
+  }
+  return (
+    <SettingsDialog
+      name="data-page" title={t('web.data.page.changeTitle')} busy={busy} onClose={onClose} onSubmit={save}
+      actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy || isWrong} data-save-page="">{t(busy ? 'web.data.clock.saving' : 'web.data.clock.save')}</PrimaryButton></>}
+    >
+      <div className="flex min-w-0 flex-col gap-4">
+        <TextField id={`${id}-title`} label={t('web.data.page.title')} value={title} maxLength={120} dir="auto" onChange={({ target }) => setTitle(target.value)} data-page-title="" />
+        <fieldset className="m-0 flex min-w-0 flex-col gap-2.5 border-0 p-0">
+          <legend className="mb-2 p-0 text-label font-semibold">{t('web.data.page.opensWith')}</legend>
+          {(['again', 'kept'] as const).map((one) => (
+            <label key={one} className="flex cursor-pointer items-start gap-2 text-label max-sm:min-h-11">
+              <input type="radio" name={`${id}-opens`} value={one} checked={opensWith === one} onChange={() => setOpensWith(one)} className="mt-0.5 size-4 shrink-0 accent-[var(--accent)]" data-choice={one} />
+              <span className="min-w-0">{t(`web.data.page.choice.${one}`)}<span className="block text-label-sm text-secondary">{t(`web.data.page.choice.${one}About`)}</span></span>
+            </label>
+          ))}
+        </fieldset>
+        <Refusal error={error} />
+      </div>
+    </SettingsDialog>
+  )
+}
+
+/** Asks once before something goes away. */
+export function Ask({ name, title, about, button, act, onClose }: { name: string; title: string; about: string; button: string; act(): Promise<unknown>; onClose(): void }) {
+  const { t } = useTranslation()
+  const { busy, error, run } = useStep()
+  return (
+    <SettingsDialog name={name} title={title} description={<p>{about}</p>} busy={busy} onClose={onClose} onSubmit={() => run(act)} actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton><DangerButton type="submit" disabled={busy} data-confirm="">{button}</DangerButton></>}>
+      <Refusal error={error} />
+    </SettingsDialog>
+  )
+}

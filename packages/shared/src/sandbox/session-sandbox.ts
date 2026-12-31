@@ -19,11 +19,12 @@ import { hostAllowedByRules, rulesOfSession } from '../rule-sets/in-force.ts';
 import type { HeldRules } from '../rule-sets/join.ts';
 import { buildSandboxPlan, detectSandboxBackend, SANDBOX_INBOUND_SOCKET_NAME, type SandboxBackendInfo, type SandboxBackendKind, type SandboxPlan } from './backends.ts';
 import { startEgressProxy, type EgressDecision, type EgressPortRoute, type EgressProxy } from './egress-proxy.ts';
-import { applyForcedSandboxSettings, DOCKER_PORTS_FOLDER, DOCKER_SOCKET_NAME, dockerCommandEnv, egressPortAllowed, isHostAllowed, isSandboxForced, readSandboxSettings, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_SCREEN_ENV, screenCommandEnv, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
+import { applyForcedSandboxSettings, DOCKER_PORTS_FOLDER, DOCKER_SOCKET_NAME, dockerCommandEnv, egressPortAllowed, isHostAllowed, isSandboxForced, readSandboxSettings, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_SCREEN_ENV, SANDBOX_SERVICES_ENV, screenCommandEnv, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
 import { gitWriteFolders, threadWorktreeTop } from './git-folders.ts';
 import { CARD_FOLDER, cardCommandEnv, cardDevices, SANDBOX_CARD_ENV } from './graphics.ts';
 import { sessionGitPlace, sessionGitPlaces, type SessionGitPlace } from './session-git.ts';
 import { BRIDGE_SCRIPT_SOURCE } from './bridge-script.ts';
+import { databaseOf } from './side-services.ts';
 import { SandboxSystems } from './systems.ts';
 import { SANDBOX_SYSTEM_ENV, systemTree, type SystemTree } from './system-tree.ts';
 
@@ -140,6 +141,11 @@ export interface SessionSandboxOptions {
    * have any folder of the workspace.
    */
   docker?: () => string | null;
+  /**
+   * The folder of the databases beside the workspace (MCH-6), or null for commands that get none. As with the screen: read on every
+   * command, default `NEXGILE_SANDBOX_SERVICES`, and none for a session without `workspaceRootPath`.
+   */
+  services?: () => string | null;
   /**
    * The folder of the workspace's own system folders (MCH-5, `system-tree.ts`), or null for commands that get the image's. As
    * with the screen: read on every command, default `NEXGILE_SANDBOX_SYSTEM`, and none for a session without
@@ -430,6 +436,12 @@ export class SessionSandbox {
     return dir && existsSync(dir) ? resolve(dir) : null;
   }
 
+  /** The folder of the databases. What is in it comes and goes with them, and a command that runs sees it come. */
+  private servicesFolder(): string | null {
+    const dir = this.options.services ? this.options.services() : this.options.workspaceRootPath ? process.env[SANDBOX_SERVICES_ENV] : null;
+    return dir && existsSync(dir) ? resolve(dir) : null;
+  }
+
   /** The workspace's own system folders, once the runner has them ready. */
   private systemTree(): SystemTree | null {
     return systemTree(this.options.system ? this.options.system() : this.options.workspaceRootPath ? process.env[SANDBOX_SYSTEM_ENV] : null);
@@ -554,6 +566,8 @@ export class SessionSandbox {
     if (screen) readable.push(screen);
     const docker = this.dockerFolder();
     if (docker) readable.push(docker);
+    const services = this.servicesFolder();
+    if (services) readable.push(services);
     const system = backend.kind === 'bwrap' ? this.systemTree() : null;
     const card = backend.kind === 'bwrap' ? this.card() : [];
     if (card.length > 0 && existsSync(CARD_FOLDER)) readable.push(CARD_FOLDER);
@@ -609,6 +623,7 @@ export class SessionSandbox {
       ...(inbound ? { inbound: { dir: inbound.dir } } : {}),
       ...(systems ? { systems } : {}),
       ...(docker ? { dockerPorts: join(docker, DOCKER_PORTS_FOLDER) } : {}),
+      ...(services ? { services: { folder: services, database: databaseOf(workingDir, this.options.configDir ?? CONFIG_DIR) } } : {}),
       ...(system ? { system } : {}),
       ...(card.length > 0 ? { devices: card } : {}),
       ...(extra.mounts?.length ? { mounts: extra.mounts } : {}),
@@ -664,6 +679,8 @@ export class SessionSandbox {
     }
     const docker = this.dockerFolder();
     if (docker) readable.push(docker);
+    const services = this.servicesFolder();
+    if (services) readable.push(services);
     const git = this.cloudGitPaths(resolve(cwd));
     writable.push(...git.writable);
     readable.push(...git.readable, ...this.skillFolders(), ...this.worktreePaths(resolve(cwd)));

@@ -9,7 +9,7 @@
 import { BadInput, NotDone, NotYet, StillAtWork, TookLonger } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { type Asks, each, got, sent } from './asking.ts'
-import { isNotThere, isText, mostOf } from './common.ts'
+import { isNotThere, isText, mostOf, textOrNull } from './common.ts'
 import type { AppFunction, AppFunctions, ChoiceReader, FunctionParts, PrepareParts } from './index.ts'
 import { type AppShows, beforeItGoes } from './shown.ts'
 
@@ -232,7 +232,7 @@ function runFrom(parts: Pick<FunctionParts, 'settings'>, one: Run): JsonObject {
     link: linkOf(parts, workflow, one.id),
   }
 }
-const startedFrom = (parts: Pick<FunctionParts, 'settings'>, workflow: string, one: Run, answer?: string): JsonObject => ({ run: String(one.id), state: stateOf(one), ...(answer !== undefined && { answer }), link: linkOf(parts, workflow, one.id) })
+const startedFrom = (parts: Pick<FunctionParts, 'settings'>, workflow: string, one: Run, answer?: string): JsonObject => ({ run: textOrNull(one.id), state: stateOf(one), ...(answer !== undefined && { answer }), link: linkOf(parts, workflow, one.id) })
 
 const textIn = (value: Json | undefined): string => (value === undefined || value === null ? '' : typeof value === 'string' ? value : JSON.stringify(value))
 /** A workflow with nothing behind its Webhook node gives back what it got, with what somebody signed in with. */
@@ -362,7 +362,7 @@ const readRun: AppFunction = async (parts) => {
     ...runFrom(parts, one),
     // it waits for somebody and for no time: n8n writes the year 3000 then
     ...(state === 'waits' && isText(one.waitTill) && Date.parse(one.waitTill) < Date.parse('2999-01-01') && { goesOnAt: one.waitTill }),
-    ...(one.retryOf !== undefined && one.retryOf !== null && { repeats: String(one.retryOf) }),
+    ...(one.retryOf !== undefined && one.retryOf !== null && { repeats: textOrNull(one.retryOf) }),
     ...(redaction && !('problem' in end) ? {} : end),
   }
 }

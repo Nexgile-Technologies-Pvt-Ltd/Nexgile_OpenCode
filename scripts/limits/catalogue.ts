@@ -189,6 +189,7 @@ import {
   THEME_LIVE_LIMITS,
   GUEST_LIMITS,
   OWN_ROLE_LIMITS,
+  MESSAGE_RULE_LIMITS,
   RULE_SET_LIMITS,
   PRODUCT_MERGE_LIMITS,
   PROGRAMME_LIMITS,
@@ -228,7 +229,7 @@ import {
   STUDIO_AGENTS_LIMITS,
   STUDIO_REGISTRY_LIMITS,
   STUDIO_VALUES_LIMITS,
-  STUDIO_ACCESS_LIMITS, STUDIO_BRANCH_LIMITS, STUDIO_LOCK_LIMITS, STUDIO_UNIT_LIMIT_LIMITS, STUDIO_UNIT_LIMITS, STUDIO_UNIT_RULE_LIMITS,
+  STUDIO_ACCESS_LIMITS, STUDIO_BRANCH_LIMITS, STUDIO_LOCK_LIMITS, STUDIO_PROMOTION_LIMITS, STUDIO_UNIT_LIMIT_LIMITS, STUDIO_UNIT_LIMITS, STUDIO_UNIT_RULE_LIMITS,
   STUDIO_GIVEN_LIMITS,
   STUDIO_STORE_LIMITS,
   STUDIO_CONTENT_RULES_LIMITS,
@@ -265,6 +266,7 @@ import {
   WIKI_LIMITS,
   WORKSPACE_LINE_LIMITS,
   PREVIEW_MAX_DAYS,
+  ALL_WORK_LIMITS,
   CHAT_MOVE_LIMITS,
   PREVIEW_PEOPLE_MAX,
   PREVIEWS_PER_WORKSPACE,
@@ -278,6 +280,7 @@ import {
   REVIEW_EXPORT_MAX_MONTHS,
   REVIEW_LIMIT_MAX_USD,
   REVIEW_LIMIT_MIN_USD,
+  PUBLIC_CODE_LIMITS,
 } from '@nexgile/platform-client'
 import { CODE_READING_LIMITS } from '../../packages/protocol/src/code-reading.ts'
 import { CODE_RELEASE_LIMITS } from '../../packages/protocol/src/code-releases.ts'
@@ -311,7 +314,7 @@ import { AT_ONCE, WAKE_MS } from '../../apps/platform-api/src/data-connections/s
 import { AUTOMATIC_A_DAY } from '../../apps/platform-api/src/wiki/jobs.ts'
 import { RUN_LIMITS as WIKI_RUN_LIMITS } from '../../apps/platform-api/src/wiki/run.ts'
 import { OWN_PAGES_MAX, WIKI_FILE_MAX_BYTES } from '../../apps/platform-api/src/wiki/settings-file.ts'
-import { PERSON_SOURCE_BODY_BYTES, RUNNER_DATA_LIMITS, SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
+import { PERSON_SOURCE_BODY_BYTES, RUNNER_DATA_LIMITS, RUNNER_PUBLIC_CODE_LIMITS, SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { WORKFLOW_STATE_LIMITS } from '@nexgile/platform-client/schemas/specs-workflows'
 import { SPEC_AGENT_NAMED_SOURCES_MAX } from '@nexgile/spec-model'
@@ -362,11 +365,15 @@ import { MAX_LIVE_GRANTS } from '../../apps/platform-api/src/modules/oauth/store
 import { FILES_KEPT, FOLDERS_KEPT } from '../../apps/platform-api/src/specs/new-code/folders.ts'
 import { FILES_READ } from '../../apps/platform-api/src/specs/release-fixes/answers.ts'
 import { COMMITS } from '../../apps/platform-api/src/specs/release-fixes/look.ts'
+import { SERVICE_MS } from '../../apps/platform-api/src/security/public-code/outside.ts'
+import { MAX_SET_BYTES } from '../../apps/platform-api/src/security/public-code/set.ts'
+import { CHECKS_KEPT_DAYS } from '../../apps/platform-api/src/security/public-code/store.ts'
 import { KEPT_DAYS } from '../../apps/platform-api/src/specs/release-fixes/store.ts'
 import { JOB_SOURCE_PROMPT_CHARS } from '../../apps/platform-api/src/specs/agent-jobs/sources.ts'
 import { CODE_TTL_SECONDS as OAUTH_CODE_TTL_SECONDS, REQUEST_TTL_SECONDS as OAUTH_REQUEST_TTL_SECONDS } from '../../apps/platform-api/src/modules/oauth/tokens.ts'
 import { CONNECTING_QUEUE_MAX, UPSTREAM_QUEUE_MAX_BYTES } from '../../apps/platform-api/src/modules/gateway/connection.ts'
 import { MAX_PENDING, REFUSALS_PER_MINUTE } from '../../apps/platform-api/src/modules/gateway/relay.ts'
+import { ALL_WORK_WORDS_DAYS } from '../../apps/platform-api/src/cowork/all-work/store.ts'
 import { MOVE_LIFETIME_MS } from '../../apps/platform-api/src/modules/chat-moves/store.ts'
 import { PLACE_WAIT_MS, PREVIEW_BYTES, PREVIEW_IN_FLIGHT, PREVIEW_LOOK_UPS, PREVIEW_REQUESTS } from '../../apps/platform-api/src/modules/previews/limits.ts'
 import { ANSWER_MS as PREVIEW_ANSWER_MS } from '../../apps/platform-api/src/modules/previews/door.ts'
@@ -491,6 +498,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['me.oauthGrants.*', 'HND-06'],
   ['me.gitIdentities.*', 'BRN-4'],
   ['me.gitAccounts.*', 'PRQ-6'],
+  ['me.gitSigning.*', 'PRQ-7'],
   ['me.connectionTries.*', 'SWI-2'],
   ['me.delete', 'OPS-07'],
   ['me.export.*', 'OPS-07'],
@@ -534,6 +542,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['git.settings.remind', 'PRQ-6'],
   ['git.signIns.*', 'PRQ-6'],
   ['git.commits.*', 'PRQ-6'],
+  ['git.signing.*', 'PRQ-7'],
   ['git.peopleCallback', 'PRQ-6'],
   ['webhooks.jira', 'JSY-2'],
   ['webhooks.azure_boards', 'JSY-4'],
@@ -549,6 +558,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['repositories.*', 'PLT-05'],
   ['workspaces.*', 'PLT-07'],
   ['chatMoves.*', 'CLI-5'],
+  ['allWork.*', 'CLI-8'],
+  ['runner.allWork', 'CLI-8'],
   ['runner.chatMoves.*', 'CLI-5'],
   ['previews.create', 'SHW-1'],
   ['previews.end', 'SHW-1'],
@@ -592,10 +603,12 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.designDocs.coverageLeftOut', 'CIX-1'],
   ['specs.designDocs.elsewhere', 'RPO-1'],
   ['specs.codeRules.*', 'CIX-5'],
+  ['incidents.*', 'AUT-6'],
   ['security.sources.*', 'SCN-3'],
   ['security.batches.*', 'SCN-3'],
   ['security.*', 'SCN-1'],
   ['codeSearches.*', 'SCN-2'],
+  ['publicCode.*', 'SCN-7'],
   ['specs.codeUses.*', 'DBR-4'],
   ['specs.codeOwners.*', 'RPO-12'],
   ['specs.configTables.*', 'DBR-2'],
@@ -676,6 +689,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.cloudRuns.*', 'HND-02'],
   ['specs.drift.*', 'SAG-06'],
   ['reviews.*', 'PRQ-1'],
+  ['commentCommands.*', 'DOR-9'],
   ['reviews.overview', 'PRQ-2'],
   ['reviews.numbers.*', 'PRQ-2'],
   ['reviews.missed.*', 'PRQ-2'],
@@ -745,10 +759,12 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.groups.*', 'ORG-1'],
   ['studio.locks.*', 'ORG-4'],
   ['studio.branches.*', 'BLD-8'],
+  ['studio.promotions.*', 'BLD-9'],
   ['studio.units.*', 'ORG-3'],
   ['studio.notes.*', 'FLW-8'],
   ['studio.assistant.*', 'STU-3'],
   ['studio.documents.*', '#1765'],
+  ['studio.protect.*', 'STP-1'],
   ['studio.git.*', 'STU-11'],
   ['studio.home.get', 'STU-1'],
   ['studio.contentRules.time*', 'GRD-1'],
@@ -1002,11 +1018,17 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['budgets.*', 'CTL-1'],
   ['roles.*', 'CTL-3'],
   ['ruleSets.*', 'CTL-6'],
+  ['messageRules.*', 'CTL-13'],
   ['runner.spend', 'CTL-1'],
   ['runner.aiSettings', 'WEB-17'],
   ['runner.librarySkills.*', 'SAG-03'],
   ['runner.specsAccess', 'CWK-1'],
+  ['runner.commitSigning', 'PRQ-7'],
+  ['runner.commitSigningSign', 'PRQ-7'],
   ['runner.personGit', 'PRQ-6'],
+  ['runner.publicCode', 'SCN-7'],
+  ['runner.publicCodeCheck', 'SCN-7'],
+  ['runner.publicCodeLines', 'SCN-7'],
   ['runner.personGitPull', 'PRQ-6'],
   ['runner.personGitPush', 'PRQ-6'],
   ['runner.personGitRead', 'PRQ-6'],
@@ -1281,6 +1303,8 @@ function accountArea(c: PlatformConfig, plan: Record<string, unknown> = defaultP
       { what: 'Own roles ([roles.md](roles.md))', key: 'organisation', limit: num(OWN_ROLE_LIMITS.roles), window: 'at once', over: '422 `limit_reached` (`details.limit`: `own_roles`)', owner: 'CTL-3' },
       { what: 'People, groups and tokens that get a role together', key: 'request', limit: num(OWN_ROLE_LIMITS.give), window: '—', over: '400 `validation_failed`', owner: 'CTL-3' },
       { what: 'Sets of rules ([rule-sets.md](rule-sets.md))', key: 'organisation', limit: num(RULE_SET_LIMITS.sets), window: 'at once', over: '422 `limit_reached` (`details.limit`: `rule_sets`)', owner: 'CTL-6' },
+      { what: 'Rules for messages ([message-rules.md](message-rules.md))', key: 'organisation', limit: num(MESSAGE_RULE_LIMITS.rules), window: 'at once', over: '422 `limit_reached` (`details.limit`: `message_rules`)', owner: 'CTL-13' },
+      { what: 'What all rules for messages look for, together', key: 'organisation', limit: bytesInWords(MESSAGE_RULE_LIMITS.allBytes), window: 'at once', over: '422 `limit_reached` (`details.limit`: `message_rules_bytes`)', owner: 'CTL-13' },
       { what: 'Places that get a set of rules together', key: 'request', limit: num(RULE_SET_LIMITS.give), window: '—', over: '400 `validation_failed`', owner: 'CTL-6' },
       { what: 'Steps of the setup handed over to a colleague', key: 'organisation', limit: num(HANDOVERS_PER_ORG_DAY), window: '1 day', over: '429 `rate_limited` with `Retry-After`', owner: 'PLT-04' },
       { what: 'Workspaces (`workspaces.max`)', key: 'organisation', limit: withVariable(num(c.runners.maxWorkspaces), 'PLATFORM_DEFAULT_MAX_WORKSPACES'), window: 'at once', over: planQuota('workspaces.max'), owner: 'PLT-07, PLT-11', variables: ['PLATFORM_DEFAULT_MAX_WORKSPACES'] },
@@ -1491,6 +1515,23 @@ function chatMovesArea(): LimitArea {
       row('One part of a move', 'part', bytes(CHAT_MOVE_LIMITS.partBytes), '400 `bad_request` (`details.reason`: `part_size`)'),
       row('How long what was sent is kept', 'move', duration(MOVE_LIFETIME_MS / 1000), 'the move ends (`expired`) and what was sent is deleted'),
       row('Folders of a chat, and commits asked for in each', 'request', `${num(CHAT_MOVE_LIMITS.folders)} and ${num(CHAT_MOVE_LIMITS.commits)}`, '400 `validation_failed`'),
+    ],
+  }
+}
+
+/** CLI-8: one list of the chats and threads of a person. */
+function allWorkArea(): LimitArea {
+  const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'CLI-8' })
+  return {
+    title: 'The list of all work',
+    intro: 'What the chats and threads of every workspace are now, in one list ([all-work.md](all-work.md)).',
+    limits: [
+      row('Chats and threads that the list knows', 'workspace, and computer', num(ALL_WORK_LIMITS.entries), 'what waits and works is kept, then what changed last; the others are in their workspace'),
+      row('Entries in one answer', 'organisation', num(ALL_WORK_LIMITS.listed), '`hasMore`; the search finds the others'),
+      row('What a search finds', 'organisation', num(ALL_WORK_LIMITS.found), '`hasMore`'),
+      row('An answer in words', 'answer', `${num(ALL_WORK_LIMITS.answer)} characters`, '400 `validation_failed`'),
+      row('A question that is answered in the list', 'entry', `${num(ALL_WORK_LIMITS.question)} characters and ${num(ALL_WORK_LIMITS.choices)} suggested answers`, 'the chat is opened to answer it'),
+      row('The last words of a chat', 'entry', `${num(ALL_WORK_LIMITS.result)} characters, for ${num(ALL_WORK_WORDS_DAYS)} days after its last change`, 'the rest is in the chat'),
     ],
   }
 }
@@ -2703,6 +2744,8 @@ function studioArea(): LimitArea {
       { what: 'Time until a lock ends by itself, when it has an end', key: 'request', limit: `${num(STUDIO_LOCK_LIMITS.days)} days`, window: '—', over: '400 `validation_failed`', owner: 'ORG-4' },
       { what: 'Branches of a project of Studio, the main one among them', key: 'project', limit: num(STUDIO_BRANCH_LIMITS.branches), window: '—', over: reached('studio_branches'), owner: 'BLD-8' },
       { what: 'Characters of the name of a branch, and bytes, because Git makes a file with it', key: 'request', limit: `${num(STUDIO_BRANCH_LIMITS.name)} and ${num(STUDIO_BRANCH_LIMITS.nameBytes)}`, window: '—', over: '400 `validation_failed`', owner: 'BLD-8' },
+      { what: 'Places that both branches changed and about which one person decides when a branch of a project of Studio is brought into another one, and characters of the words that go with it and with a yes or a no', key: 'request', limit: `${num(STUDIO_PROMOTION_LIMITS.decisions)}; ${num(STUDIO_PROMOTION_LIMITS.message)} and ${num(STUDIO_PROMOTION_LIMITS.note)}`, window: '—', over: '400 `validation_failed`', owner: 'BLD-9' },
+      { what: 'Of a pull request with which a branch of a project of Studio is brought into another one, shown in Studio: conversations, comments of one, characters of one comment', key: 'request', limit: `${num(STUDIO_PROMOTION_LIMITS.conversations)}; ${num(STUDIO_PROMOTION_LIMITS.comments)}; ${num(STUDIO_PROMOTION_LIMITS.commentChars)}`, window: '—', over: 'the page says that there are more at the Git server', owner: 'BLD-9' },
       { what: 'Units of an organisation, and levels of their tree', key: 'organisation', limit: `${num(STUDIO_UNIT_LIMITS.units)} and ${num(STUDIO_UNIT_LIMITS.levels)}`, window: '—', over: '422 `limit_reached` (`details.limit`: `org_units` or `org_unit_levels`)', owner: 'ORG-3' },
       { what: 'People and groups that a unit names', key: 'unit', limit: num(STUDIO_UNIT_LIMITS.entries), window: '—', over: reached('org_unit_people'), owner: 'ORG-3' },
       { what: 'Characters of the name of a unit', key: 'request', limit: num(STUDIO_UNIT_LIMITS.name), window: '—', over: '400 `validation_failed`', owner: 'ORG-3' },
@@ -3352,6 +3395,14 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: 'Cost of the automatic reviews of a repository, where an Owner or Admin set it', key: 'repository', limit: 'none until it is set', window: 'a UTC day; a UTC month', over: 'the review is left out, the check says until when; after a higher limit it can be made up', owner: 'PRQ-2' },
     { what: "Characters of a team's rules for the reviews (`REVIEW.md`)", key: 'review', limit: `${num(REVIEW_RULES_LIMITS.fileChars)} of one file, ${num(REVIEW_RULES_LIMITS.reviewChars)} together`, window: '—', over: 'the end is not read; the page and the summary say so', owner: 'PRQ-2' },
     { what: 'Months in one file of the numbers of the reviews', key: 'request', limit: num(REVIEW_EXPORT_MAX_MONTHS), window: '—', over: '400 that names `to`', owner: 'PRQ-2' },
+    // SCN-7: new code against public code
+    { what: 'New code that is compared with public code at once', key: 'check', limit: `${num(RUNNER_PUBLIC_CODE_LIMITS.files)} files, ${num(RUNNER_PUBLIC_CODE_LIMITS.prints)} fingerprints (about 60,000 new lines)`, window: '—', over: 'the rest is not compared: the check says "Only a part was checked", and so does the pull request', owner: 'SCN-7' },
+    { what: 'Passages kept of one check of public code', key: 'check', limit: num(PUBLIC_CODE_LIMITS.hits), window: '—', over: 'those that have to be written anew come first; the page says that only the first ones are kept', owner: 'SCN-7' },
+    { what: 'Projects whose code may be used', key: 'organisation', limit: `${num(PUBLIC_CODE_LIMITS.allowed)} names of ${num(PUBLIC_CODE_LIMITS.allowedChars)} characters`, window: '—', over: '400 that names `allowed`', owner: 'SCN-7' },
+    { what: 'Checks of public code in one file', key: 'request', limit: num(PUBLIC_CODE_LIMITS.exported), window: '—', over: 'the newest ones are in it', owner: 'SCN-7' },
+    { what: 'Checks of public code kept', key: 'organisation', limit: `${num(CHECKS_KEPT_DAYS)} days`, window: '—', over: 'the daily sweep deletes them', owner: 'SCN-7' },
+    { what: 'Time for the outside service that compares with public code', key: 'check', limit: `${num(SERVICE_MS / 1000)} s`, window: '—', over: 'the check goes on with our own set and says that the service gave no answer', owner: 'SCN-7' },
+    { what: 'The set of fingerprints of public code', key: 'installation', limit: `${num(MAX_SET_BYTES / 1024 / 1024)} MB, in the memory of each instance`, window: '—', over: '`public-code-set.ts put` refuses it', owner: 'SCN-7' },
     // PRQ-9: approving by a rule
     { what: 'Days that a rule watches before it may approve', key: 'rule', limit: num(APPROVAL_WATCH_DAYS), window: '—', over: '409 `still_watching`; a change of its conditions begins them again', owner: 'PRQ-9' },
     { what: 'Rules that approve small pull requests', key: 'organisation', limit: num(APPROVAL_RULES_MAX), window: '—', over: '409 `too_many_rules`', owner: 'PRQ-9' },
@@ -3375,6 +3426,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     previewsArea(),
     webEditorArea(),
     chatMovesArea(),
+    allWorkArea(),
     storageArea(config),
     notificationArea(config),
     specsArea(config),

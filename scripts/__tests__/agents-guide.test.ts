@@ -35,7 +35,7 @@ const isThere = (name: string) => name.split(' → ').every((one) => isInTheProd
 /** On the pages of other companies, where one of their systems is connected, and in the made-up projects. */
 const OF_OTHERS = new Set([
   'Accounts in this organizational directory only', 'Add New Webhook', 'Admin SDK API', 'API permissions', 'App Manifest', 'App registrations', 'App Tenant ID', 'Apps', 'Artifacts',
-  'Authorized client applications', 'Bot', 'Built for your org', 'C#', 'Certificates & secrets', 'Change a delivery day', 'Copy Channel ID', 'Create a resource',
+  'Authorized client applications', 'Bot', 'Built for your org', 'C#', 'Certificates & secrets', 'Change a delivery day', 'Cognitive Services Language Reader', 'Copy Channel ID', 'Create a resource',
   'Create New App', 'Domain-wide delegation', 'Expose an API', 'External', 'Find a shipment', 'From a manifest', 'From Text/CSV', 'Google Drive API', 'Grant admin consent',
   'Include HMAC Signature', 'Incoming Webhooks', 'Indexed columns', 'Install App', 'Instagram app secret', 'JWT Auth', 'List settings', 'Manage apps', 'Manifest', 'OAuth & Permissions', 'OAuth 2.0',
   'Orders', 'Re-run failed jobs', 'Read Message History', 'Scoped access', 'Send on behalf', 'Sharing and permissions', 'Single Tenant', 'Teams apps', 'Turnover', 'Upload file',

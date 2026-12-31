@@ -7,7 +7,7 @@
  */
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { isText } from '../common.ts'
+import { isText, textOrNull } from '../common.ts'
 import type { AppFunction, Choice, FunctionParts } from '../index.ts'
 import { type Asks, isSamePerson, list, loginOf, MOST_BYTES, nameOf, named, PAGE, pagesOf, personFor, type Repo, REPO_PATH, repoOf, since } from './common.ts'
 import { canBeChanged, placeOf } from './place.ts'
@@ -30,7 +30,7 @@ const listWorkflows: AppFunction = async ({ input, ask, limit }) => ({
   workflows: (await allWorkflows({ ask }, repoOf(input.repo), limit + 1)).slice(0, limit + 1).map((one) => ({ workflow: workflowOf(one), name: one.name!, path: one.path!, isOn: one.state === 'active', link: one.html_url! })),
 })
 /** For whoever builds an agent and chooses one. */
-export const workflowsOf = async (parts: Asks, repo: string): Promise<Choice[]> => (await allWorkflows(parts, repoOf(repo))).map((one) => ({ value: workflowOf(one), title: String(one.name), about: String(one.path) }))
+export const workflowsOf = async (parts: Asks, repo: string): Promise<Choice[]> => (await allWorkflows(parts, repoOf(repo))).map((one) => ({ value: workflowOf(one), title: textOrNull(one.name), about: textOrNull(one.path) }))
 export function workflowIn(input: JsonObject): string {
   const value = isText(input.workflow) ? input.workflow.trim().replace(/^\/?\.github\/workflows\//, '') : ''
   if (!/^[^\s/\\?#%]+$/.test(value) || /^\.+$/.test(value)) throw new BadInput('"workflow" has to be the file of a workflow, such as "ci.yml", as "list-workflows" gives it.')
@@ -90,7 +90,7 @@ function lastLines(text: string): string {
   return from === lines.length ? lines.at(-1)!.slice(-MOST_SIGNS) : lines.slice(from).join('\n')
 }
 async function logOf({ ask, note }: Pick<FunctionParts, 'ask' | 'note'>, repo: Repo, job: JsonObject): Promise<JsonObject | null> {
-  const answer = await ask({ method: 'GET', path: `${ACTIONS}/jobs/{job}/logs` }, { ...repo, job: String(job.id) }, { takes: [302, 404, 410] })
+  const answer = await ask({ method: 'GET', path: `${ACTIONS}/jobs/{job}/logs` }, { ...repo, job: textOrNull(job.id) }, { takes: [302, 404, 410] })
   if (answer.status !== 302) {
     note(`GitHub has no log of the job "${String(job.name)}": it has not begun, or its log was deleted because of its age.`)
     return null
@@ -98,7 +98,7 @@ async function logOf({ ask, note }: Pick<FunctionParts, 'ask' | 'note'>, repo: R
   const { text, bytes, isWhole } = await endInStore({ ask }, answer)
   const plain = plainLog(text)
   const end = lastLines(plain)
-  return { job: String(job.id), name: job.name!, end, isWhole: isWhole && end === plain, bytes }
+  return { job: textOrNull(job.id), name: job.name!, end, isWhole: isWhole && end === plain, bytes }
 }
 const readRun: AppFunction = async ({ input, ask, note }) => {
   const [values, wanted] = [runIn(input), input.job === undefined ? null : idIn(input, 'job', 'a job')]
@@ -114,7 +114,7 @@ const readRun: AppFunction = async ({ input, ask, note }) => {
     const log = await logOf({ ask, note }, repoOf(input.repo), job)
     if (log) logs.push(log)
   }
-  return { ...runFrom(one), jobs: jobs.map(jobFrom), logs, files: artifacts.map((each) => ({ artifact: String(each.id), name: each.name!, bytes: each.size_in_bytes!, isGone: each.expired === true, until: each.expires_at ?? null })) }
+  return { ...runFrom(one), jobs: jobs.map(jobFrom), logs, files: artifacts.map((each) => ({ artifact: textOrNull(each.id), name: each.name!, bytes: each.size_in_bytes!, isGone: each.expired === true, until: each.expires_at ?? null })) }
 }
 const readArtifact: AppFunction = async ({ input, ask, keep }) => {
   const values = { ...repoOf(input.repo), artifact: idIn(input, 'artifact', 'a file of a run') }
@@ -141,7 +141,7 @@ function inputsIn(input: JsonObject): JsonObject {
 const WORKFLOW = `${ACTIONS}/workflows/{workflow}`
 const startedBy = async ({ ask }: Asks, values: JsonObject): Promise<JsonObject[]> =>
   list<JsonObject>(((await ask({ method: 'GET', path: `${WORKFLOW}/runs`, query: { event: 'workflow_dispatch', per_page: PAGE } }, values, { mayRepeat: true })).value as JsonObject).workflow_runs)
-const startedFrom = (one: JsonObject): JsonObject => ({ run: String(one.id), link: one.html_url! })
+const startedFrom = (one: JsonObject): JsonObject => ({ run: textOrNull(one.id), link: one.html_url! })
 const LOOKS_MS = [500, 1_000, 2_000, 3_000]
 
 const startWorkflow: AppFunction = async ({ input, ask, note, wait, writeDown }) => {

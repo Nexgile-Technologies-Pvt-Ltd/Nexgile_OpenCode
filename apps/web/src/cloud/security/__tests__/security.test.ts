@@ -1,6 +1,6 @@
 /** What the page Security says and asks (SCN-1): its address, a sentence for each thing that can happen, the keys of the list, and what a page read again changes. */
 import { describe, expect, test } from 'bun:test'
-import { CODE_FINDING_SAID_STATES, CODE_FINDING_SEVERITIES, CODE_FINDING_SOURCE_KINDS, CODE_FINDING_STATES, type CodeFindingEvent, type CodeFindingFoundBy, type CodeFindingRow } from '@nexgile/platform-client'
+import { CODE_FINDING_LIMITS, CODE_FINDING_SAID_STATES, CODE_FINDING_SEVERITIES, CODE_FINDING_SOURCE_KINDS, CODE_FINDING_STATES, type CodeFindingEvent, type CodeFindingFoundBy, type CodeFindingRow } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { WEAKNESS_KINDS } from '@nexgile/shared/security-scan/weakness-kinds'
 import { askedOf, filterOf, isFiltered, isId, NOTHING_ASKED, securityPath } from '../asked'
@@ -8,7 +8,7 @@ import { chosenAfter, nextRow } from '../FindingList'
 import { securityProblem } from '../problems'
 import { repairsOf } from '../RepairDialog'
 import { dayOf } from '../SayDialogs'
-import { freshened, type FindingList } from '../use-findings'
+import { freshened, type PagedList } from '../../use-pages'
 import { areaWord, cweWords, eventWords, foundByWord, foundByWords, kindWord, placeWords, severityWord, stateWord, stateWords, untilRepairedWords, weekWords } from '../words'
 
 const t = i18n.t.bind(i18n)
@@ -144,14 +144,14 @@ describe('the list', () => {
   })
   test('read again it changes by itself only where no row moves', () => {
     const items = Array.from({ length: 400 }, (_, n) => row(n))
-    const [short, long]: FindingList[] = [{ key: 'x', items: items.slice(0, 3), total: 3, next: null }, { key: 'x', items, total: 900, next: 'c' }]
-    expect(freshened(short!, { items: items.slice(1, 3), total: 2, nextCursor: null })).toEqual({ key: 'x', items: items.slice(1, 3), total: 2, next: null })
+    const [short, long]: PagedList<CodeFindingRow>[] = [{ key: 'x', items: items.slice(0, 3), total: 3, next: null }, { key: 'x', items, total: 900, next: 'c' }]
+    expect(freshened(short!, { items: items.slice(1, 3), total: 2, nextCursor: null }, CODE_FINDING_LIMITS.perPage)).toEqual({ key: 'x', items: items.slice(1, 3), total: 2, next: null })
     const changed = row(5, { state: 'confirmed', version: 2 })
     const first = items.slice(0, 200).map((one, n) => (n === 5 ? changed : one))
-    const next = freshened(long!, { items: first, total: 900, nextCursor: 'other' })!
+    const next = freshened(long!, { items: first, total: 900, nextCursor: 'other' }, CODE_FINDING_LIMITS.perPage)!
     expect([next.items.length, next.items[5], next.next]).toEqual([400, changed, 'c'])
-    expect(freshened(long!, { items: first, total: 901, nextCursor: 'c' })).toBeNull()
-    expect(freshened(long!, { items: [row(999), ...items.slice(0, 199)], total: 900, nextCursor: 'c' })).toBeNull()
+    expect(freshened(long!, { items: first, total: 901, nextCursor: 'c' }, CODE_FINDING_LIMITS.perPage)).toBeNull()
+    expect(freshened(long!, { items: [row(999), ...items.slice(0, 199)], total: 900, nextCursor: 'c' }, CODE_FINDING_LIMITS.perPage)).toBeNull()
   })
 })
 

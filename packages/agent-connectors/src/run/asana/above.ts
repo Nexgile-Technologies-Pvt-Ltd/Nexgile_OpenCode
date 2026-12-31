@@ -7,7 +7,7 @@
  */
 import { BadInput } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
-import { isText } from '../common.ts'
+import { isText, textOrNull } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { type AppShows, beforeItGoes } from '../shown.ts'
 import { teamIn } from './projects.ts'
@@ -145,7 +145,7 @@ const listPeriods: AppFunction = async (parts) => {
   const query = { workspace: WORKSPACE, start_on: input.from, end_on: input.until, opt_fields: 'display_name,start_on,end_on,period' }
   paidFor(await get(parts, { path: '/time_periods' }, { ...query, limit: 1 }, PAID), GOALS)
   const all = await pagesOf(parts, { path: '/time_periods' }, query, { most: limit + 1 })
-  return { periods: all.slice(0, limit + 1).map((each) => ({ period: gidOf(each)!, name: String(each.display_name), kind: each.period!, start: each.start_on!, end: each.end_on! })) }
+  return { periods: all.slice(0, limit + 1).map((each) => ({ period: gidOf(each)!, name: textOrNull(each.display_name), kind: each.period!, start: each.start_on!, end: each.end_on! })) }
 }
 
 // ── Who works how much ────────────────────────────────────────────────────────

@@ -1,5 +1,5 @@
 /**
- * The made-up services of four clouds that check content (SAF-6), as strict as the real ones: what their documents forbid is refused with the status
+ * The made-up services of four clouds that check content (SAF-6), of Azure both (GRD-7), as strict as the real ones: what their documents forbid is refused with the status
  * and the words of the vendor, and `refused` says why. The addresses of the documents stand in `company-checks/clouds`, as read on 28 December 2026.
  * It listens on this machine only.
  *
@@ -11,6 +11,7 @@ import { CONTENT_HARMS, type ContentHarm, HARM_LEVELS, type HarmLevel } from '..
 import { signedForAws } from '../http/aws.ts'
 import type { Fetch } from '../http/index.ts'
 import { TEXT_RULES } from '../proof/cloud-checks/texts.ts'
+import { madeUpLanguage } from './azure-language.ts'
 
 type Loose = Record<string, unknown>
 const objectOf = (value: unknown): Loose => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Loose) : {})
@@ -249,7 +250,9 @@ export function startContentVendors(): ContentVendors {
     if (vendor === 'google') return said === `Bearer ${GOOGLE_TOKEN}-${round}`
     return said === `Bearer ${MADE_UP_KEY}`
   }
-  const vendorOf = (where: string): ContentVendor => (where.startsWith('/contentsafety/') ? 'azure' : where.startsWith('/guardrail/') ? 'amazon' : where.startsWith('/v1/projects/') ? 'google' : 'nvidia')
+  const language = madeUpLanguage()
+  const isLanguage = (where: string): boolean => where === '/language/:analyze-text'
+  const vendorOf = (where: string): ContentVendor => (where.startsWith('/contentsafety/') || isLanguage(where) ? 'azure' : where.startsWith('/guardrail/') ? 'amazon' : where.startsWith('/v1/projects/') ? 'google' : 'nvidia')
   const isThere: Record<ContentVendor, (where: string) => boolean> = {
     azure: () => true, amazon: (where) => decodeURIComponent(where).includes(KNOWN.guardrail), google: (where) => where.startsWith(`/v1/projects/${KNOWN.project}/locations/${KNOWN.location}/templates/${KNOWN.template}:`), nvidia: () => true,
   }
@@ -281,7 +284,7 @@ export function startContentVendors(): ContentVendors {
         return refusal[vendor](status, code, message)
       }
       const words = WORDS[vendor]
-      const rules = request.method !== 'POST' ? null : vendor === 'azure' ? azure(where, searchParams, body) : vendor === 'amazon' ? amazon(where, body) : vendor === 'google' ? google(where, body) : nvidia(where, body)
+      const rules = request.method !== 'POST' ? null : isLanguage(where) ? language(searchParams, body) : vendor === 'azure' ? azure(where, searchParams, body) : vendor === 'amazon' ? amazon(where, body) : vendor === 'google' ? google(where, body) : nvidia(where, body)
       if (!rules) return refuse(404, words.notThere, `there is nothing at ${where}`)
       seen.push({ vendor, path: where, headers: request.headers, body, texts: rules.texts })
       if (made.slowMs > 0) await Bun.sleep(made.slowMs)
@@ -292,7 +295,7 @@ export function startContentVendors(): ContentVendors {
       if (made.always) return made.always()
       if (!isLetIn(vendor, where, request.headers, text)) return refuse(vendor === 'amazon' ? 403 : 401, words.notIn, `the request to ${host} is not signed in`)
       if (!isThere[vendor](where)) return refuse(404, words.notThere, 'there is nothing with this name')
-      if (rules.faults.length > 0) return refuse(vendor === 'nvidia' ? 422 : 400, words.bad, rules.faults.join('; '))
+      if (rules.faults.length > 0) return refuse(vendor === 'nvidia' ? 422 : 400, isLanguage(where) ? 'InvalidRequest' : words.bad, rules.faults.join('; '))
       return Response.json(rules.answer())
     },
   })

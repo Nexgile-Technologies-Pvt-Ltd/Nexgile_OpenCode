@@ -100,10 +100,11 @@ function GivenFile({ area, id, hasPages }: { area: string; id: string; hasPages:
   if (!file) return null
   const about = (
     <p className="break-words">
-      <FileLink area={area} file={file} />{' '}
+      {file.isShut ? <FileName name={file.name} /> : <FileLink area={area} file={file} />}{' '}
       <span className="text-secondary">{file.madeBy === null ? t('inbox.file.about', { size: sizeOf(language, file.size), who: visible(file.givenBy ?? '') || t('inbox.somebody') }) : `(${sizeOf(language, file.size)}, ${fromWhom({ t }, { ...file, version: file.written?.version ?? null })})`}</span>
     </p>
   )
+  if (file.isShut) return <div>{about}<p className="text-secondary">{t('files.shut')}</p></div>
   if (file.written === null && !(hasPages && file.madeBy === null && file.hasPictures)) return about
   // whoever is asked whether a letter is right reads it here, without saving it
   return (

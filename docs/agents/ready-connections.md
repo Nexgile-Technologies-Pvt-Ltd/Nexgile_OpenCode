@@ -9,13 +9,13 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 ## The systems
 
 <!-- systems: written by `bun run catalogue` in packages/agent-connectors -->
-43 systems with 1196 actions, of which 498 only read and 698 change something, and 112 starts.
+43 systems with 1268 actions, of which 526 only read and 742 change something, and 116 starts.
 
 | System | Actions that only read | Actions that change something | Starts | Tried with |
 | --- | --- | --- | --- | --- |
 | [Algolia](content-systems.md#algolia) | 5 | 3 | 0 | A made-up service |
 | [Apollo](visit-systems.md#apollo) | 12 | 14 | 2 | A made-up service |
-| [arXiv](content-systems.md#arxiv) | 5 | 0 | 0 | A made-up service |
+| [arXiv](content-systems.md#arxiv) | 5 | 0 | 0 | The real system, 31 December 2026 |
 | [Asana](work-systems.md#asana) | 24 | 42 | 6 | A made-up service |
 | [Box](file-systems.md) | 3 | 8 | 0 | A made-up service |
 | [Calendly](message-systems.md#calendly) | 4 | 2 | 0 | A made-up service |
@@ -31,8 +31,8 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [GitHub](work-systems.md#github) | 34 | 48 | 9 | A made-up service |
 | [Google Maps](visit-systems.md#google-maps) | 9 | 0 | 0 | A made-up service |
 | [Google Workspace](google-workspace.md) | 20 | 62 | 3 | A made-up service |
-| [Hacker News](content-systems.md#hacker-news) | 5 | 0 | 0 | A made-up service |
-| [HubSpot](customer-systems.md#hubspot) | 16 | 18 | 5 | A made-up service |
+| [Hacker News](content-systems.md#hacker-news) | 5 | 0 | 0 | The real system, 31 December 2026 |
+| [HubSpot](customer-systems.md#hubspot) | 44 | 62 | 9 | A made-up service |
 | [Instagram](social-systems.md#instagram) | 6 | 6 | 2 | A made-up service |
 | [Instantly](social-systems.md#instantly) | 9 | 12 | 1 | A made-up service |
 | [Intercom](customer-systems.md#intercom) | 16 | 21 | 4 | A made-up service |
@@ -101,6 +101,7 @@ areas:
 | `only` | Which values a field may have, for the fields of an action that the description names under `bounds`, and for those of a start that it names under `only`. The description says how a list is meant: these values, addresses of these domains, or files in these folders (`of: values`, `mail_domains` or `paths`). On the page of a connection, one list stands for all actions that have the same field, when the catalogue has four or more of them, and an action that somebody allows later gets it too. A button gives each action a list of its own |
 | `asks_nobody` | The actions that go out without the yes of a person, although the catalogue [asks for one first](#a-person-says-yes-first). A package can still ask |
 | `fields` | What the system needs to know beside that, such as the name of the site or [the branches in which agents may write](work-systems.md#where-agents-may-write) |
+| `ca` | Only for a system on a server of the company, such as GitHub Enterprise Server or an own n8n: the certificate of the authority that signed the one of the server, as PEM. Then no other authority counts for the hosts that `fields` names. Without it, those that the [network of the Runtime](models.md#proxy-and-certificates) knows |
 | `at_once`, `per_second` | How many calls it gets at the same time, and in a second. The description has a number that suits the system |
 | `made_up` | Only for tests: the address of a [made-up copy](made-up-apps.md). It needs `test` beside `settings` |
 
@@ -245,7 +246,7 @@ The forms and [the editor](code-editor.md) know what the systems of the project 
 
 Which actions a connection allows stands in the settings file, so the page shows it and does not change it.
 
-"Tried with a made-up service" means that nobody has reported yet that the system works with a real account. The description says so in `tried_with`. "Tried with a real account" says when somebody [checked it with one](check-a-connection.md), and names what was not seen to work there.
+"Tried with a made-up service" means that nobody has reported yet that the system works with a real account. The description says so in `tried_with`. "Tried with a real account" (or "with the real system", where nobody has an account) says when somebody [checked it](check-a-connection.md), and names what was not seen to work there.
 
 ## Try it
 
@@ -400,7 +401,7 @@ renews_itself:
   after: 25h
 ```
 
-`rights` lists the rights with a title for people. A larger right names the smaller ones that it has in it (`includes`), so a connection asks for as few as possible. `by_administrator: true` marks one to which a person cannot agree alone: the page of the actions says it, so that an administrator agrees for the whole company before the people connect their accounts. `by_vendor` marks one that the vendor gives only to programs that it has let in, with the page that says how to ask for it: the page of the actions, the guide of the system and a refusal name it. `rights_page` is where an administrator of that system gives a right. `account` asks whose account it is. It changes nothing, so it is the test of a connection too. Where a right has another name for a program that signs in without a person, it says so with `of_program`. `of_program: null` is a right that only a person can have, so an action that needs it is refused for a program. When a program can have the right and yet cannot do this one thing with it, the action says `person_only: true`. `account: { …, of_program: itself }` says that a program has no account over there that it could ask for.
+`rights` lists the rights with a title for people. A larger right names the smaller ones that it has in it (`includes`), so a connection asks for as few as possible. `larger_plan: Enterprise` marks one that only accounts with this plan have. Where a service refuses the whole sign-in for the sake of such a right, `optional_as: optional_scope` in `consent` says the name behind the `?` with which these are asked for beside the others: an account without the plan signs in all the same, and the page names the right that is missing at the actions that need it. `by_administrator: true` marks one to which a person cannot agree alone: the page of the actions says it, so that an administrator agrees for the whole company before the people connect their accounts. `by_vendor` marks one that the vendor gives only to programs that it has let in, with the page that says how to ask for it: the page of the actions, the guide of the system and a refusal name it. `rights_page` is where an administrator of that system gives a right. `account` asks whose account it is. It changes nothing, so it is the test of a connection too. Where a right has another name for a program that signs in without a person, it says so with `of_program`. `of_program: null` is a right that only a person can have, so an action that needs it is refused for a program. When a program can have the right and yet cannot do this one thing with it, the action says `person_only: true`. `account: { …, of_program: itself }` says that a program has no account over there that it could ask for.
 
 An action whose field changes what it needs says so with `right_with`: `right: Mail.Read` and `right_with: { mailbox: Mail.Read.Shared }` asks for the second right in place of the first when the input names a mailbox. `acts_for` names this field for the whole system, with a title for people and `looks`: requests that change nothing and show whether the account gets into such a mailbox.
 
@@ -474,9 +475,9 @@ asks_first: [{ because: many, when: { field: to, more_than: 1 } }]           # o
 asks_first: [{ because: public, when: { field: shown_to, is: [everybody] } }]
 ```
 
-`because` is `public`, `many`, `deletes`, `rights` (it changes who may do what), `costs`, `starts` (it starts something over there that does more than the action itself, such as a workflow) or `team` (a whole team works with what it changes, such as a sprint). `when` looks at one field of the input: `more_than` counts the entries of a list or takes a number, `is` names values, `given: true` means that the field says anything, and `given: false` that it says nothing, for a system that then takes a value of its own. With several entries, each one that holds is a reason. The check of the description refuses a condition that no input can meet.
+`because` is `public`, `many`, `deletes`, `rights` (it changes who may do what), `costs`, `starts` (it starts something over there that does more than the action itself, such as a workflow) `team` (a whole team works with what it changes, such as a sprint) or `for_good` (nobody can ever bring it back, such as a person who is forgotten). `when` looks at one field of the input: `more_than` counts the entries of a list or takes a number, `is` names values, `given: true` means that the field says anything, and `given: false` that it says nothing, for a system that then takes a value of its own. With several entries, each one that holds is a reason. The check of the description refuses a condition that no input can meet.
 
-The [gateway](gateway.md#approvals) asks then, and the person reads the reason. Those decide whom the approval of the package names. Where it names nobody, those who answer for the action (`owner`) are asked, and the operators when no answer comes. Nobody is asked a second time when the package asks already. Only an administrator of the area lets such an action go out without a yes: with `asks_nobody` in the settings of the connection, action by action, or on the page of the connection under "Without asking a person first". A connection that is there already gets one more only when a second administrator agrees.
+The [gateway](gateway.md#approvals) asks then, and the person reads the reason. Those decide whom the approval of the package names. Where it names nobody, those who answer for the action (`owner`) are asked, and the operators when no answer comes. Nobody is asked a second time when the package asks already. Only an administrator of the area lets such an action go out without a yes: with `asks_nobody` in the settings of the connection, action by action, or on the page of the connection under "Without asking a person first". A connection that is there already gets one more only when a second administrator agrees. For `for_good`, nobody can let it go: the settings refuse it, the page does not offer it, and also where a package lets people decide alone about [something of their own](approvals.md), somebody else says yes.
 
 **What an area has to name.** `when_named: true` marks an action that is more private than the rest of its system, such as the notes of a meeting. "Everything" does not open it: the settings of the area name it in `actions`, or somebody ticks it on the page of the connection, which says so beside it. The right for it is asked for only then.
 
@@ -670,7 +671,7 @@ actions:
 
 - **The value of a choice is what the action takes**: the name where that is clear, because people can read the package then, and the number where two have the same name. `nameOrNumber` and `eachOnce` in `src/run/choices.ts` do this.
 - **Only what a company sets up**, and never a person, a customer or a ticket. Those would go to Studio.
-- `choices` in `examples.yaml` holds what each function asks, with the answer from the vendor's documents, and what it gives. The common list plays it as it plays an action, and looks at refusals, an ended token and pages.
+- `choices` in `examples.yaml` holds what each function asks, with the answer from the vendor's documents, and what it gives. The common list plays it as it plays an action, and looks at refusals, an ended token and pages. When a 403 is no failure for it, because every account has some entries anyway, `refused` says what is there then. `fields_of.kinds` takes it too.
 - `within` names the field by the choice that it takes. The same action says where the project of its state stands: `choices: { project: project, to: state }`.
 - The table of rights in the guide of a system says "Choosing in Studio" beside a right that nothing else needs.
 

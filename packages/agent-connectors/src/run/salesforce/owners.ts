@@ -9,7 +9,7 @@
  */
 import { BadInput, NotAllowed, NotDone, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { isText, stillComing } from '../common.ts'
+import { isText, stillComing, textOrNull } from '../common.ts'
 import type { AppFunction, FunctionParts, PrepareParts } from '../index.ts'
 import type { Show, ShownBefore } from '../shown.ts'
 import { kindOfId, NAMES } from './kinds.ts'
@@ -36,7 +36,7 @@ async function ownedIn(parts: Parts, ids: readonly string[], what: string): Prom
     const [name] = columns.filter((one) => NAMES.includes(one))
     for (const row of await rowsOf(parts, `SELECT ${[...new Set(['Id', ...(name === undefined ? [] : [name]), ...columns.filter((one) => !NAMES.includes(one))])].join(', ')}, Owner.Name FROM ${kind} WHERE ${among('Id', some)}`)) {
       const owner = row.Owner as JsonObject | null
-      found.set(short(String(row.Id)), { id: String(row.Id), kind, name: name !== undefined && isText(row[name]) ? row[name] : String(row.Id), owner: String(row.OwnerId), ownerName: isText(owner?.Name) ? owner.Name : null, isConverted: row.IsConverted === true, changedAt: String(row.LastModifiedDate ?? '') })
+      found.set(short(String(row.Id)), { id: textOrNull(row.Id), kind, name: name !== undefined && isText(row[name]) ? row[name] : String(row.Id), owner: textOrNull(row.OwnerId), ownerName: isText(owner?.Name) ? owner.Name : null, isConverted: row.IsConverted === true, changedAt: String(row.LastModifiedDate ?? '') })
     }
   }
   return found

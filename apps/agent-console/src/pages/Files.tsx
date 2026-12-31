@@ -6,6 +6,7 @@ import type { ReactNode } from 'react'
 import { addressOf } from '../api/client.ts'
 import { FileList } from '../area-files/pages/FileList.tsx'
 import { Holds } from '../area-files/pages/Holds.tsx'
+import { HowLarge } from '../area-files/pages/HowLarge.tsx'
 import { HowLong } from '../area-files/pages/HowLong.tsx'
 import { SpaceNotice } from '../area-files/pages/Room.tsx'
 import { lookedIn, type Looked, queryOf, type Space } from '../area-files/look.ts'
@@ -29,7 +30,12 @@ export function Files({ area, me }: ConsolePageProps) {
   const seesList = maySee({ needs: 'files.list' }, area.roles)
   const space = useAnswer('files.space', { params: { area: area.id }, query: seesList ? queryOf(looked) : {} })
   const count = space.data?.found?.files ?? space.data?.files ?? 0
-  const howLong = (refresh: () => void) => <HowLong area={area} me={me} known={space} refresh={refresh} />
+  const settings = (refresh: () => void) => (
+    <div className="flex h-full flex-col gap-4">
+      <HowLarge area={area} me={me} known={space} refresh={refresh} />
+      <HowLong area={area} me={me} known={space} refresh={refresh} />
+    </div>
+  )
   return (
     <Page
       title={t('areaFiles.title')}
@@ -59,11 +65,11 @@ export function Files({ area, me }: ConsolePageProps) {
       )}
       {space.data && <SpaceNotice space={space.data} />}
       {seesList ? (
-        <FilesAndHolds area={area} looked={looked} space={space} beside={howLong} />
+        <FilesAndHolds area={area} looked={looked} space={space} beside={settings} />
       ) : (
         <div className="max-w-2xl space-y-4">
           <p className="text-label text-secondary">{t('areaFiles.listFor')}</p>
-          {howLong(() => void space.refresh())}
+          {settings(() => void space.refresh())}
         </div>
       )}
     </Page>

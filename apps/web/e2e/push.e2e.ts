@@ -19,7 +19,7 @@ import type { Page } from '@playwright/test'
 import { allMessagesText, autoModeVerdict, lastMessageRole, lastUserText, offeredToolName } from '../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
-import type { Workspace } from '@nexgile/platform-client'
+import type { PushPayload, Workspace } from '@nexgile/platform-client'
 import { expect, signInAs, test, type FakeGithubHelpers, type TestOrg } from './support/fixtures.ts'
 import { devNotify, freshOwner, localStack, NEEDS_LOCAL_STACK } from './support/notifications.ts'
 import { platformClient } from './support/platform.ts'
@@ -70,10 +70,13 @@ async function ownWorkspace(org: TestOrg, fakeGithub: FakeGithubHelpers): Promis
 
 /** A thread that is only made up, so without its project: a workspace that is asked about a thread it does not have says that nothing waits, and nothing is sent. */
 const say = (org: TestOrg, type: string, data: Record<string, unknown>) => devNotify(org, org.owner.email, type, data)
-/** Waits until the platform has sent `count` more messages to this browser, and hands them over. */
-async function arrive(browser: PushedBrowser, count = 1): Promise<void> {
-  let brought = 0
-  await expect.poll(async () => (brought += await browser.bring()), { timeout: 20_000, message: `${count} messages of the platform` }).toBe(count)
+/**
+ * Waits until the platform has sent this browser one more message to show (or to take off the screen), and hands over what came. A page that opens at a
+ * message counts it as read, and the platform then says that it goes: that one can come in between at any time.
+ */
+async function arrive(browser: PushedBrowser, what: PushPayload['do'] = 'show'): Promise<void> {
+  const brought: PushPayload['do'][] = []
+  await expect.poll(async () => (brought.push(...(await browser.bring()).map((m) => m.do)), brought), { timeout: 20_000, message: `a message of the platform: ${what}` }).toContain(what)
 }
 const titles = async (browser: PushedBrowser) => (await browser.shown()).map((n) => n.title)
 
@@ -153,7 +156,7 @@ test('every page closed: a message says what the person and the organisation all
     // read in the app, on another device: it goes
     const { items } = await client.call('me.notifications.list', { query: { orgId: org.id, limit: 10 } })
     await client.call('me.notifications.read', { body: { ids: items.map((i) => i.id) } })
-    await arrive(browser)
+    await arrive(browser, 'close')
     await expect.poll(() => browser.shown()).toEqual([])
 
     // only that something waits: neither the thread nor the organisation's words

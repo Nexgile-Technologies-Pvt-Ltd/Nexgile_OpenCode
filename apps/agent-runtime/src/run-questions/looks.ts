@@ -505,7 +505,7 @@ class Looks {
 }
 
 const STARTED: Record<string, string> = { person: 'a person', api: 'another program', schedule: 'a schedule', event: 'an event of another system', workflow: 'another run' }
-const WAITS = { approval: 'the decision of a person', question: 'the answer of a person', event: 'an event of another system', time: 'a time', worker: 'an action worker', agent: 'an agent of another platform', connection: 'a connection that is not set up' } as const
+const WAITS = { approval: 'the decision of a person', question: 'the answer of a person', event: 'an event of another system', time: 'a time', worker: 'an action worker', agent: 'an agent of another platform', connection: 'a connection that is not set up', file: 'the pages of a file that are read' } as const
 /** `{f4}=38` → `f4` */
 const idOf = (mark: string): string => mark.slice(1, mark.indexOf('}'))
 /** An amount without a long tail of digits. */

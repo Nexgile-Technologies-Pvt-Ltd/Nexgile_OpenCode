@@ -8,7 +8,7 @@
 import { BadInput, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { type Asks, sent } from '../asking.ts'
-import { isText } from '../common.ts'
+import { filled, isText } from '../common.ts'
 import type { AppFunction, FunctionParts, PrepareParts } from '../index.ts'
 import type { Show, ShownVersion } from '../shown.ts'
 import { afterAnOrder, listed, ORDERED, timeOf } from './common.ts'

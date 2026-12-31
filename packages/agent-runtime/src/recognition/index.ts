@@ -17,6 +17,7 @@ export { PIECE_KINDS, type PieceContent, type PieceKind } from '@nexgile/text-re
 export { sayFormula } from '@nexgile/text-recognition/pieces/latex'
 export { isSurePiece, type KeptPiece, type KeptPieces, piecesOn } from './pieces/kept.ts'
 export { LaterPages, type LaterPagesParts } from './pieces/later.ts'
+export { PageWaits, type PageWaitsParts, WAITS_FROM } from './waits.ts'
 export { PagePieces, type PagePiecesOptions, type PiecesOfPage, type PiecesPlan, wantsPieces } from './pieces/page-pieces.ts'
 export { AskedPages, type AskedPagesParts, type PagesAsked } from './pieces/asked.ts'
 export { pieceContentSchema, saidContentSchema } from './pieces/content.ts'

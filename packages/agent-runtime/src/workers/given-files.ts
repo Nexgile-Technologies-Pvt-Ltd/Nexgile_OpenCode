@@ -4,7 +4,7 @@
  */
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import { type CameAlong, type ContentChecks, type Json, placeOfFile, type RunRecord, type SentFile } from '../contracts/index.ts'
-import { filePlaces, filesStandingIn, MOST_OF_A_FILE } from '../files/index.ts'
+import { filePlaces, filesStandingIn } from '../files/index.ts'
 import { withNumbers } from '../files/in-answer.ts'
 import { FILE_ID } from '../files/in-input.ts'
 import { checkedFile, contentEvent } from '../gateway/in-files.ts'
@@ -18,7 +18,7 @@ export interface WorkerFilesDeps {
   filesToSend: FilesToSend
   content: Pick<ContentChecks, 'check'>
   record: Pick<RunRecord, 'append'>
-  cameAlong: Required<Pick<CameAlongFiles, 'take'>>
+  cameAlong: Required<Pick<CameAlongFiles, 'mostIn' | 'take'>>
   /** Whether the area has files at all. */
   isOn(areaId: string): boolean
 }
@@ -77,7 +77,7 @@ export class WorkerFiles {
     const call = await exchange.atWork(key, ticket)
     if ('why' in call) return call
     if (!isOn(key.area)) return { why: 'not_taken', message: 'Files are switched off in this area.' }
-    const taken = await cameAlong.take(key.area, call.connection, about, bytes, MOST_OF_A_FILE)
+    const taken = await cameAlong.take(key.area, call.connection, about, bytes, cameAlong.mostIn(key.area))
     if ('why' in taken) return { why: 'not_taken', message: taken.why }
     return 'taken' in taken ? { file: handedOver(taken.taken) } : { why: 'not_taken', message: 'It did not come in as a whole.' }
   }

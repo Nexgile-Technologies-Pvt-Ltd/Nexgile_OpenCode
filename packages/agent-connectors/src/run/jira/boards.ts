@@ -13,7 +13,7 @@ import { BadInput, NotReady } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { ownQuestion, plainWords, quoted } from '../atlassian.ts'
 import { folded, meant, mayBeWithin, nameOrNumber } from '../choices.ts'
-import { isNotThere, isText, NOTHING_BEGUN, stillComing } from '../common.ts'
+import { isNotThere, isText, NOTHING_BEGUN, stillComing, textOrNull } from '../common.ts'
 import type { AppFunction, Choice, FunctionParts } from '../index.ts'
 import { type AppShows, beforeItGoes, type ShownBefore } from '../shown.ts'
 import {
@@ -57,7 +57,7 @@ async function named(parts: Held, name: string): Promise<Board> {
   // Jira gives those that have these words in their name
   const all = await eachPage<Board>(parts, '/board', {}, { name }, { at: AGILE })
   if (all.length === 0) throw new BadInput(`Jira has no board "${name}", or the account of the connection may not see it.`)
-  return numbered(meant(all.map((one) => ({ ...one, id: String(one.id) })), name, 'boards', 'Jira'))
+  return numbered(meant(all.map((one) => ({ ...one, id: textOrNull(one.id) })), name, 'boards', 'Jira'))
 }
 const numbered = <T extends { id: string }>(one: T): Omit<T, 'id'> & { id: number } => ({ ...one, id: Number(one.id) })
 async function boardsOf(parts: Held, { project, words, kind }: { project?: string; words?: string; kind?: Json }, most = Number.POSITIVE_INFINITY): Promise<Board[]> {
@@ -114,7 +114,7 @@ async function sprintIn(parts: Given, { field = 'sprint', isChange = false }: { 
   const on = await boardIn(parts, board, isChange)
   const open = await sprintsOf(parts, on, ['running', 'planned'])
   const all = open.some(({ name }) => folded(name) === folded(wanted)) ? open : [...open, ...(await sprintsOf(parts, on, ['closed']))]
-  return numbered(meant(all.map((one) => ({ ...one, id: String(one.id) })), wanted, `sprints of the board "${on.name}"`, 'Jira'))
+  return numbered(meant(all.map((one) => ({ ...one, id: textOrNull(one.id) })), wanted, `sprints of the board "${on.name}"`, 'Jira'))
 }
 const listSprints: AppFunction = async (parts) => {
   const { input, limit } = parts
@@ -150,14 +150,14 @@ const findOnBoard = (way: Way): AppFunction => async (parts) => {
   const { where = 'all', words, jql, stage, kind } = input
   if ((where === 'sprint') !== isText(input.sprint)) throw new BadInput('"sprint" stands beside where: "sprint", and names the one whose issues are wanted.')
   const board = await boardAt(parts, input.board)
-  const sprint = where === 'sprint' ? await sprintIn({ ...parts, input: { ...input, board: String(board.id) } }) : null
+  const sprint = where === 'sprint' ? await sprintIn({ ...parts, input: { ...input, board: textOrNull(board.id) } }) : null
   const own = isText(jql) ? ownQuestion(jql, 'jql') : null
   const asked = [...(isText(words) ? [`text ~ ${quoted(plainWords(words))}`] : []), ...(isText(stage) ? [`statusCategory = ${CATEGORIES[stage]}`] : []), ...(isText(kind) ? [`issuetype = ${quoted(kind)}`] : []), ...(own && own.where !== '' ? [`(${own.where})`] : [])].join(' AND ')
   // without an order of its own the list stands as people have put it
   const question = `${asked}${own?.order && /order\s+by/i.test(String(jql)) ? ` ${own.order}` : ''}`.trim()
   const [points, wanted] = [pointsIn(await setUpOf(parts, board)), await wantedOnes(way, parts)]
   const path = sprint === null ? PLACES[String(where)]! : '/sprint/{sprint}/issue'
-  const all = await issuesAt(way, parts, path, sprint === null ? { board: String(board.id) } : { sprint: String(sprint.id) }, { fields: [...OF_A_PLAN, 'sprint', 'flagged', 'resolution', 'created', 'updated', ...(points === null ? [] : [points]), ...idsOf(wanted)], ...(question !== '' && { jql: question }), most: limit + 1 })
+  const all = await issuesAt(way, parts, path, sprint === null ? { board: textOrNull(board.id) } : { sprint: textOrNull(sprint.id) }, { fields: [...OF_A_PLAN, 'sprint', 'flagged', 'resolution', 'created', 'updated', ...(points === null ? [] : [points]), ...idsOf(wanted)], ...(question !== '' && { jql: question }), most: limit + 1 })
   return { issues: onlySeen(parts, all).map((one) => ({ ...inPlan(way, points, one), ...ofPlan(way, one, wanted) })) }
 }
 /** What else counts when somebody plans. */
@@ -172,7 +172,7 @@ const added = (all: ReadonlyArray<number | null>): number => all.reduce<number>(
 async function wholeSprint(way: Way, parts: Held, sprint: Sprint): Promise<{ issues: Issue[]; points: string | null; isDone(one: Issue): boolean }> {
   const setUp = sprint.originBoardId === undefined ? null : await setUpOf(parts, { id: sprint.originBoardId })
   const points = setUp === null ? null : pointsIn(setUp)
-  const issues = await issuesAt(way, parts, '/sprint/{sprint}/issue', { sprint: String(sprint.id) }, { fields: [...OF_A_PLAN, ...(points === null ? [] : [points])] })
+  const issues = await issuesAt(way, parts, '/sprint/{sprint}/issue', { sprint: textOrNull(sprint.id) }, { fields: [...OF_A_PLAN, ...(points === null ? [] : [points])] })
   const done = setUp === null ? null : doneIn(setUp)
   return { issues, points, isDone: ({ fields: { status } }) => (done === null || done.size === 0 ? stageOf(status) === 'done' : done.has(String((status as JsonObject).id))) }
 }
@@ -199,7 +199,7 @@ const makeSprint: AppFunction = async (parts) => {
   const board = await boardAt(parts, input.board, true)
   const [there] = await openOnes(parts, board, String(input.name))
   if (there) throw new BadInput(`The board "${board.name}" has a sprint "${there.name}" already, with the number ${there.id}.`)
-  if (known === null) await writeDown({ board: String(board.id), begunAt: now().toISOString() })
+  if (known === null) await writeDown({ board: textOrNull(board.id), begunAt: now().toISOString() })
   const { value } = await send(parts, 'POST', '/sprint', {}, { ...sprintData(input), originBoardId: board.id }, { at: AGILE })
   return sprintShown(value as unknown as Sprint)
 }
@@ -222,7 +222,7 @@ const changeSprint: AppFunction = async (parts) => {
   if (sprint.state === 'closed' && (data.startDate !== undefined || data.endDate !== undefined)) throw new BadInput(`The sprint "${sprint.name}" is closed. Only its name and its goal can still change.`)
   daysAreRight(input.startsAt === undefined ? sprint.startDate : input.startsAt, input.endsAt === undefined ? sprint.endDate : input.endsAt)
   const before = known !== null && isObject(known.before) ? known.before : sprintShown(sprint)
-  if (known === null) await writeDown({ sprint: String(sprint.id), before }, 'before')
+  if (known === null) await writeDown({ sprint: textOrNull(sprint.id), before }, 'before')
   return { ...sprintShown(await putSprint(parts, sprint, data)), before }
 }
 /** The same change is the same sprint, so it goes again at once when the sprint is not as it should be. */
@@ -244,7 +244,7 @@ const startSprint: AppFunction = async (parts) => {
   const [startDate, endDate] = [isText(input.startsAt) ? input.startsAt : (sprint.startDate ?? now().toISOString()), isText(input.endsAt) ? input.endsAt : sprint.endDate]
   if (endDate === undefined) throw new BadInput('The sprint has no end yet. Say in "endsAt" when it is over.')
   daysAreRight(startDate, endDate)
-  if (known === null) await writeDown({ sprint: String(sprint.id) })
+  if (known === null) await writeDown({ sprint: textOrNull(sprint.id) })
   return sprintShown(await putSprint(parts, sprint, { state: 'active', startDate, endDate }, false))
 }
 const startedSprint: AppFunction = async (parts) => {
@@ -255,8 +255,8 @@ const startedSprint: AppFunction = async (parts) => {
 const deleteSprint: AppFunction = async (parts) => {
   const sprint = await sameSprint(parts)
   mustBe(sprint, 'planned', 'Only one that has not begun can be deleted here: what people did in the others would be lost.')
-  if (parts.known === null) await parts.writeDown({ sprint: String(sprint.id) })
-  await send(parts, 'DELETE', '/sprint/{sprint}', { sprint: String(sprint.id) }, undefined, { at: AGILE })
+  if (parts.known === null) await parts.writeDown({ sprint: textOrNull(sprint.id) })
+  await send(parts, 'DELETE', '/sprint/{sprint}', { sprint: textOrNull(sprint.id) }, undefined, { at: AGILE })
   return {}
 }
 const goneSprint: AppFunction = async (parts) => {
@@ -313,7 +313,7 @@ const closeSprint = (way: Way): AppFunction => async (parts) => {
   if (isText(known?.sprint)) noted = known
   else {
     const { sprint, next, issues } = await endOf(way, parts)
-    noted = { sprint: String(sprint.id), next: next === null ? null : next.id, nextName: next?.name ?? null, issues }
+    noted = { sprint: textOrNull(sprint.id), next: next === null ? null : next.id, nextName: next?.name ?? null, issues }
     await writeDown(noted, 'before')
   }
   const [issues, nextId] = [noted.issues as Array<JsonObject & { issue: string; isDone: boolean; isPart: boolean }>, noted.next as number | null]
@@ -354,9 +354,9 @@ const moveToSprint = (way: Way): AppFunction => async (parts) => {
   if (sprint.state === 'closed') throw new BadInput(`The sprint "${sprint.name}" is closed, and nothing can go into it any more.`)
   await placedAll(way, parts, issues)
   const rank = await rankIn(parts)
-  if (parts.known === null) await parts.writeDown({ sprint: String(sprint.id), name: sprint.name })
-  await send(parts, 'POST', '/sprint/{sprint}/issue', { sprint: String(sprint.id) }, { issues, ...rank }, { at: AGILE, mayRepeat: true })
-  return { sprint: String(sprint.id), name: sprint.name, issues }
+  if (parts.known === null) await parts.writeDown({ sprint: textOrNull(sprint.id), name: sprint.name })
+  await send(parts, 'POST', '/sprint/{sprint}/issue', { sprint: textOrNull(sprint.id) }, { issues, ...rank }, { at: AGILE, mayRepeat: true })
+  return { sprint: textOrNull(sprint.id), name: sprint.name, issues }
 }
 const moveToBacklog = (way: Way): AppFunction => async (parts) => {
   const issues = issuesIn(parts.input)
@@ -405,7 +405,7 @@ const sprintWithIssues = (way: Way, { begins }: { begins: boolean }) => beforeIt
   const { input } = parts
   const sprint = await sprintIn(parts, { isChange: true })
   mustBe(sprint, 'planned', 'Only one that has not begun can begin or be deleted.')
-  const issues = await issuesAt(way, parts, '/sprint/{sprint}/issue', { sprint: String(sprint.id) }, { fields: ['summary', 'status', 'issuetype', 'project'] })
+  const issues = await issuesAt(way, parts, '/sprint/{sprint}/issue', { sprint: textOrNull(sprint.id) }, { fields: ['summary', 'status', 'issuetype', 'project'] })
   const board = await boardOf(parts, sprint)
   const beside = begins && board ? await sprintsOf(parts, board, ['running']) : []
   const facts = [...timesOf(input.startsAt ?? sprint.startDate, input.endsAt ?? sprint.endDate), ...beside.map(({ name }) => ({ kind: 'runs_already' as const, value: name }))]
@@ -452,7 +452,7 @@ export const BOARD_CHOICES = {
     const project = mayBeWithin(parts, 'project')
     return nameOrNumber((await boardsOf(parts, project === null ? {} : { project }, 1_000)).map(({ id, name, location }) => ({ id: String(id), name, about: location?.projectKey ?? null })))
   },
-  sprint: async (parts: Within): Promise<Choice[]> => nameOrNumber((await sprintsOf(parts, await boardAt(parts, parts.within.board), ['running', 'planned'])).map((one) => ({ id: String(one.id), name: one.name, about: stateOf(one) }))),
+  sprint: async (parts: Within): Promise<Choice[]> => nameOrNumber((await sprintsOf(parts, await boardAt(parts, parts.within.board), ['running', 'planned'])).map((one) => ({ id: textOrNull(one.id), name: one.name, about: stateOf(one) }))),
 }
 export const BOARDS: Many = (way) => ({
   'list-boards': listBoards, 'read-board': readBoard, 'list-sprints': listSprints, 'read-sprint': readSprint(way), 'find-on-board': findOnBoard(way),

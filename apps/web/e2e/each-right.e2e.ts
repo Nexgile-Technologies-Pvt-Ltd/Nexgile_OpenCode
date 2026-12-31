@@ -84,6 +84,8 @@ test('each right brings its button, and without it the button is not there', asy
     'audit.read': ['settings/audit', '[data-settings-nav="audit"]'],
     'findings.work': ['agents/security', '[data-take-in]'],
     'findings.manage': ['agents/security', '[data-finding-settings]'],
+    'incidents.work': ['agents/incidents', '[data-incidents]'],
+    'incidents.manage': ['agents/incidents', '[data-set-up-incidents]'],
     'usage.read': ['settings/usage', '[data-usage-daily-from]'],
     'budgets.manage': ['settings/usage', '[data-budget-add]'],
     'rules.manage': ['settings/rule-sets', '[data-rule-set-new]'],

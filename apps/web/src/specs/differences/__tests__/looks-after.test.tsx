@@ -5,6 +5,7 @@ import { en, ORG_ID, PROJECT_ID, render } from '../../__tests__/fixtures'
 import { formatDate } from '../../../format'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { LooksAfterThis, whyWords, type LooksAfterThisProps } from '../LooksAfterThis'
+import { personProblem } from '../PersonForm'
 import { ADAM, OLIVIA } from './fixtures'
 
 const t = (key: string, values?: Record<string, unknown>) => en(key, values)
@@ -26,6 +27,15 @@ describe('why it is them', () => {
     expect(why({ why: 'drift_settings', at: null, by: null })).toBe('the drift checks of the project run in their name')
     expect(why({ why: 'drift_settings', at: null, by: null }, ADAM.userId)).toBe('the drift checks of the project run in your name')
     expect(why({ person: null, why: null, at: null, by: null })).toBe('')
+  })
+})
+
+describe('a choice that is refused', () => {
+  const refused = (path: string) => personProblem({ status: 400, code: 'validation_failed', message: 'x', details: [{ path, message: 'x' }] }).key
+
+  test('who was chosen may not answer any more: said so, not that the text is wrong', () => {
+    expect(en(refused('body.userId'))).toBe('This person cannot answer in this project any more. Choose somebody else.')
+    expect(refused('body.words')).toBe('specs.project.errors.invalidText')
   })
 })
 

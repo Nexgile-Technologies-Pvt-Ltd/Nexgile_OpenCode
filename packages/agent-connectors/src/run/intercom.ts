@@ -13,7 +13,7 @@ import { BadInput } from '../calls/fill.ts'
 import { asText } from '../calls/html.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
-import { asHtml, attemptAt, CLOCKS_MS, isNotThere, isSameText, isText, isTooEarly, squeezed } from './common.ts'
+import { asHtml, attemptAt, CLOCKS_MS, isNotThere, isSameText, isText, isTooEarly, squeezed, textOrNull } from './common.ts'
 import { type FieldType, type KindName, noKind, type RecordField, type RecordKind, writtenFields } from './fields.ts'
 import type { AppFunction, FieldReader, FunctionParts, Prepare, PrepareParts } from './index.ts'
 
@@ -270,7 +270,7 @@ const say = (place: Place, isPrivate: boolean): AppFunction => async (parts) => 
   // a ticket answers with the message, a conversation with everything in it
   const made = place === 'ticket' ? (value as unknown as Part) : partsIn(place, value).findLast((one) => isNote(one) === isPrivate && isOurText(text)(one))
   if (!made) throw new TypeError('The answer of Intercom does not have the message.')
-  return { message: String(made.id) }
+  return { message: textOrNull(made.id) }
 }
 const after = (run: FunctionParts['run']): number => Date.parse(attemptAt(run)) - CLOCKS_MS
 const said = (place: Place, isPrivate: boolean): AppFunction => async (parts) => {

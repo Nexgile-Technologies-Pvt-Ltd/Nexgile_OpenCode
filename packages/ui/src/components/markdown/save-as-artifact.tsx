@@ -26,6 +26,9 @@ export interface SaveBlockRequest {
 /** Bound by a settled chat answer: saves one of its blocks. */
 export const MarkdownBlockSaveContext = React.createContext<((request: SaveBlockRequest) => void) | null>(null)
 
+/** The settled answer of a chat that a text is, so that a block of it can say where it stands. */
+export const MarkdownAnswerContext = React.createContext<{ sessionId: string; messageId: string } | null>(null)
+
 /** Set by Markdown around each rich block: its path in the message. */
 export const MarkdownBlockPathContext = React.createContext<string | null>(null)
 

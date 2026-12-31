@@ -6,7 +6,7 @@
 import { BadInput, KeptClosed } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { type ChoicesOf, withinOne } from '../choices.ts'
-import { attemptAt, CLOCKS_MS, isSameText, isText } from '../common.ts'
+import { attemptAt, CLOCKS_MS, isSameText, isText, textOrNull } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { type Asks, changeGraph, graph, isSamePerson, loginOf, nameOf, named, nodesIn, PAGE, type Repo, repoOf, since, textOf, titleOf } from './common.ts'
 import { noOrders } from './guard.ts'
@@ -35,7 +35,7 @@ const categoriesIn = (repository: JsonObject): Category[] => nodesIn(repository.
 async function talksOf(parts: Asks & Partial<Pick<FunctionParts, 'note'>>, named: Repo): Promise<{ place: Place; id: string; categories: Category[] }> {
   const { place, found } = await placeOf(parts, named, { fields: `id hasDiscussionsEnabled ${CATEGORIES}` })
   if (found.hasDiscussionsEnabled !== true) throw new BadInput(`"${nameOf(place.repo)}" has no discussions. Somebody who looks after it can switch them on in its settings.`)
-  return { place, id: String(found.id), categories: categoriesIn(found) }
+  return { place, id: textOrNull(found.id), categories: categoriesIn(found) }
 }
 function categoryIn(value: Json | undefined, all: readonly Category[], repo: Repo): Category {
   const one = all.find(({ name }) => name.toLowerCase() === String(value).trim().toLowerCase())

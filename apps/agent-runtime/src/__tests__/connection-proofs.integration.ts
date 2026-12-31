@@ -29,7 +29,7 @@ test('the page lists what this area has, and how each kind was tried, when and w
     // a model that makes vectors answers no question, so it is not here
     { kind: 'model', name: 'main', system: 'anthropic', title: 'good-model', checkedAt: null }, { kind: 'cloud-check', name: 'safety', system: 'azure-content-safety', title: 'Azure AI Content Safety', checkedAt: null },
   ])
-  expect(tried).toHaveLength(37)
+  expect(tried).toHaveLength(38)
   expect(tried.find((one: any) => one.system === 'postgresql')).toMatchObject({ kind: 'database', title: 'PostgreSQL', with: 'program', version: expect.stringMatching(/^1[6-9]/), on: expect.stringMatching(/^20\d\d-/) })
   expect(timeZone).toBe('Europe/Berlin')
 })

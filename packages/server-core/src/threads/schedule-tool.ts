@@ -71,7 +71,7 @@ export function scheduleTaskRow(task: Matcher, now: number = Date.now()): Schedu
     name: typeof task.name === 'string' ? task.name : '',
     schedule: scheduleInEnglish(typeof task.cron === 'string' ? task.cron : undefined, typeof task.runAt === 'string' ? task.runAt : undefined, zone),
     state: on ? 'on' : 'off',
-    nextRun: next !== null ? `${plainDateTime(next, zone)}${zone ? ` (${zone})` : ''}` : on ? 'none (its time has passed)' : 'none (it is off)',
+    nextRun: next !== null ? `${plainDateTime(next, zone)}${zone ? ` (${zone})` : ''}` : on ? (typeof task.cron === 'string' || typeof task.runAt === 'string' ? 'none (its time has passed)' : 'none (it has no times of its own)') : 'none (it is off)',
     instructions: promptOf(task),
   }
 }
@@ -161,7 +161,7 @@ export async function runScheduleTool(
       cron: timing ? ('cron' in timing ? timing.cron : '') : (typeof existing.cron === 'string' ? existing.cron : ''),
       ...(timing
         ? ('runAt' in timing ? { runAt: timing.runAt } : {})
-        : keptRunAt ? { runAt: keptRunAt } : {}),
+        : keptRunAt ? { runAt: keptRunAt } : typeof existing.cron === 'string' ? {} : { noTimes: true }),
       ...((timing ? timezone : (typeof existing.timezone === 'string' ? existing.timezone : undefined))
         ? { timezone: timing ? timezone : existing.timezone as string }
         : {}),

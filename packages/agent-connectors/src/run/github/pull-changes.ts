@@ -5,7 +5,7 @@
  */
 import { BadInput, ChangedThere, KeptClosed } from '../../calls/fill.ts'
 import { isObject, type JsonObject } from '../../json.ts'
-import { isSameText, isText } from '../common.ts'
+import { isSameText, isText, textOrNull } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { type Asks, changeGraph, graph, isAfter, isPull, isSamePerson, ISSUE_PATH, labelsOf, list, loginOf, nameOf, nodesIn, noteLast, numberIn, PAGE, pagesOf, type Repo, REPO_PATH, repoOf, textOf, titleOf } from './common.ts'
 import { isBranchName, noOrders, notMain, ownBranch } from './guard.ts'
@@ -119,7 +119,7 @@ async function headOf({ ask, settings }: Pick<FunctionParts, 'ask' | 'settings'>
   if (from !== name) throw new KeptClosed(from === null ? 'The repository from which this pull request comes is gone.' : `This pull request comes from ${from}, and not from ${name} itself. An agent writes only to branches of the repository that it was given.`)
   const branch = ownBranch(settings, one.headRefName)
   notMain(settings, branch, isObject(repository.defaultBranchRef) ? String(repository.defaultBranchRef.name) : null)
-  return { repo: repoOf(name), branch, commit: String(one.headRefOid), into: String(one.baseRefName), one }
+  return { repo: repoOf(name), branch, commit: textOrNull(one.headRefOid), into: textOrNull(one.baseRefName), one }
 }
 /** How many commits of its target are not in it. */
 const behindBy = async ({ ask }: Asks, { repo, branch, into }: Head): Promise<number> =>

@@ -169,8 +169,10 @@ and the like); a file of your own goes into the working folder, or into `/tmp` u
   allows the download hosts, a button for each language under Settings > Network access; a workspace gets them when it
   next starts. Two threads may build with Gradle at the same time: the second build gets a folder of its own beside
   `~/.gradle`, which begins with the same downloaded libraries.
-- **A database for tests**: where your organisation has [Docker in workspaces](docker-in-a-workspace.md), Testcontainers and Docker Compose
-  start as on your own computer. Without it they do not, and tests that need them are skipped or fail. A database that starts as a normal
+- **A database for tests**: where your organisation has [databases beside the workspace](databases-in-a-workspace.md), PostgreSQL, MySQL and Redis are a
+  switch in the workstream's settings, and every command finds their addresses in `DATABASE_URL`, `MYSQL_URL` and `REDIS_URL`. Where it has
+  [Docker in workspaces](docker-in-a-workspace.md), Testcontainers and Docker Compose
+  start as on your own computer. Without either they do not, and tests that need them are skipped or fail. A database that starts as a normal
   program works then, such as the library `io.zonky.test:embedded-postgres` for PostgreSQL in Java and Kotlin. Tests on another database than
   your own (H2 for MySQL) do not show that a migration works on yours: the agent reads its statements and says that they did not run there.
 - **A Debian package** that a build needs (`libvips-dev`, `postgresql-client`): `apt-get install` works where your organisation has

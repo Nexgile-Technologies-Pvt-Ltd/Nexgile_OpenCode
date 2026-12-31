@@ -31,7 +31,7 @@ export interface TalkProgram {
 }
 
 const ROSA_ONLY: Pick<MeaningFinder, 'find'> = {
-  find: async (texts) => texts.map((text) => [...text.matchAll(/Rosa Winter/g)].map(({ index }) => ({ kind: 'name', start: index, end: index + 11 }))),
+  find: async (texts) => texts.map((text) => [...text.matchAll(/Rosa Winter/g)].map(({ index }) => ({ kind: 'name', start: index, end: index + 11, sure: 1 }))),
 }
 
 export interface MoreOfMessage {
@@ -105,7 +105,7 @@ export class TalkWorld {
     })
     const talks = new Conversations({
       store, budgets, releases: w.packageSource, content: { check: (...args) => w.outside.content(...args), reveal: (...args) => w.outside.reveal(...args), knownIn: () => Promise.resolve([]) }, harm: w.harm, keys: KEYS, clock, settingsOf: () => ({ releaseDays: this.releaseDays, recordDays: this.recordDays, messageDays: this.messageDays, summaryDays: this.summaryDays, shownToPeople: this.policy.shownToPeople }), passesOn: () => this.passesOn,
-      files: { isOn: () => this.fileRules !== null, whenAllLookedAt: (...args) => this.files.whenAllLookedAt(...args) },
+      files: { isOn: () => this.fileRules !== null, whenAllLookedAt: (...args) => this.files.whenAllLookedAt(...args), sizesOf: (area) => this.files.sizesOf(area) },
       engine: { forget: (runId) => w.engine.forget(runId) },
       outside: { look: async (...args) => this.elsewhere?.look(...args), whereIs: async (...args) => (await this.elsewhere?.whereIs(...args)) ?? null, serviceOf: async (area) => (await this.elsewhere?.serviceOf(area)) ?? null },
       onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), cancel: (run) => cancelRun({ ...w.services, engine: w.engine }, run),

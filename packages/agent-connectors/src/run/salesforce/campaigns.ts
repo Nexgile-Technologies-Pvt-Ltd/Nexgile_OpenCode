@@ -6,7 +6,7 @@
  */
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { isText } from '../common.ts'
+import { isText, textOrNull } from '../common.ts'
 import type { AppFunction, FunctionParts, Prepare, PrepareParts } from '../index.ts'
 import { many, noneDone, type Result } from './many.ts'
 import { peopleIn, type Somebody } from './people.ts'
@@ -40,7 +40,7 @@ async function membersOf(parts: Pick<FunctionParts, 'ask'>, campaign: string, pe
   const rows = await rowsOf(parts, `SELECT Id, ContactId, LeadId, Status FROM CampaignMember WHERE CampaignId = ${quoted(campaign)} AND (${ways.filter(([, some]) => some.length > 0).map(([field, some]) => among(field, some)).join(' OR ')})`)
   return people.flatMap(({ id, kind }) => {
     const row = rows.find((one) => isSameId(one[`${kind}Id`], id))
-    return row ? [{ id: String(row.Id), person: id, state: isText(row.Status) ? row.Status : null }] : []
+    return row ? [{ id: textOrNull(row.Id), person: id, state: isText(row.Status) ? row.Status : null }] : []
   })
 }
 type Refused = { person: string; name: string | null; why: string }

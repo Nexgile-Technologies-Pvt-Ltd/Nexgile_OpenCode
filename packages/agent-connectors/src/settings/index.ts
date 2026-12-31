@@ -30,6 +30,13 @@ const isFilledIn = (value: string | undefined): boolean => value !== undefined &
 export const isOwnServer = ({ own_server: own }: Pick<AppDescription, 'own_server'>, fields: Readonly<Record<string, string>>): boolean =>
   own !== undefined && Object.hasOwn(fields, own.setting) && isFilledIn(fields[own.setting])
 
+/**
+ * The settings that are the whole host of an address, such as the server on which the company runs the system itself. Its certificate may be one that
+ * only the company has signed.
+ */
+export const hostSettings = ({ addresses, own_server: own }: Pick<AppDescription, 'addresses' | 'own_server'>): string[] =>
+  [...new Set([addresses, own?.addresses].flatMap(textsOf).flatMap((address) => /^https:\/\/\$\{settings\.(\w+)\}(?:\/|$)/.exec(address)?.[1] ?? []))]
+
 /** The addresses that take a signature with words of its own, and no key. */
 export const signsAt = ({ sign_in: { key } }: Pick<AppDescription, 'sign_in'>): string[] => (typeof key?.as === 'object' && 'signs' in key.as && key.as.signs ? key.as.signs.at : [])
 

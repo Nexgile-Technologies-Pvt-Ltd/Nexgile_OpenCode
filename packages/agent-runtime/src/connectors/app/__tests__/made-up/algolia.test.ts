@@ -43,7 +43,10 @@ describe('Algolia', () => {
       expect(await found({ where: [{ field: 'category', values: ['x" OR category:"Chairs'] }] })).toEqual([])
     })
     test('by a number that the settings do not open for words, and by a field that is closed the answer says why it is empty', async () => {
-      expect(await found({ where: [{ field: 'popularity', values: ['80', '90'] }] })).toEqual(['chair-17', 'chair-18'])
+      const byNumber = await answered('find', { index: 'products', where: [{ field: 'popularity', values: ['80', '90'] }] })
+      expect([(byNumber.output as any).records.map(({ record }: any) => record), byNumber.notes]).toEqual([['chair-17', 'chair-18'], []])
+      // a comparison needs no open field, so nothing is said about it
+      expect(await answered('find', { index: 'products', where: [{ field: 'price', is: 'at_least', values: ['99999'] }] })).toMatchObject({ output: { total: 0 }, notes: [] })
       const closed = await answered('find', { index: 'products', where: [{ field: 'maker.country', values: ['SE'] }] })
       expect(closed).toMatchObject({ output: { total: 0, records: [] }, notes: [expect.stringMatching(/"maker\.country".*attributesForFaceting/)] })
       // it would be left out in silence
@@ -60,7 +63,7 @@ describe('Algolia', () => {
       const outcome = await read('find', { index: 'products', most: 1_000 })
       expect([outcome.total, outcome.isExact, outcome.records.length, new Set(outcome.records.map(({ record }: any) => record)).size]).toEqual([1_000_006, false, 1_000, 1_000])
       expect(sent('POST', /\/query/)).toHaveLength(20)
-      expect((await read<any[]>('list-indexes', { words: 'articles' }))[0]).toMatchObject({ index: 'articles', records: 2 })
+      expect(await read<any[]>('list-indexes', { words: 'articles' })).toMatchObject([{ index: 'articles', records: 2 }])
     }, 30_000)
     test('does not count among the searches of people', async () => {
       await does('search', { words: 'chair' })
@@ -197,6 +200,33 @@ describe('Algolia', () => {
       world.later(60_000)
       expect(await found({ words: 'sofa' })).toEqual(['sofa-1'])
     }, 30_000)
+    test('a key that may not ask whether it is ready asks once, and nobody says that searches show it', async () => {
+      let asked = 0
+      world.onTheWay(async ([, { pathname }], send) => {
+        if (!/\/task\//.test(pathname)) return send()
+        asked++
+        return Response.json({ message: 'Method not allowed with this API key', status: 403 }, { status: 403 })
+      })
+      expect([(await done('add-records', SOFA)).isVisible, asked]).toEqual([false, 1])
+    })
+    test('half an answer about what is there already is no "nothing is there": nothing is written over', async () => {
+      world.instead(/\/indexes\/\*\/objects$/, () => ({ results: [] }))
+      await notDone('add-records', add('chair-17', value('name', 'Another')), /./, 'bad_answer')
+    })
+    test('a new index whose first record never arrived is not there for whoever looks, and the same goes out once more', async () => {
+      const wants = call('add-records', { index: 'drafts', isNewIndex: true, records: [{ record: 'one', values: [value('name', 'One')] }] })
+      world.onTheWay(([, { pathname }], send) => (/\/batch$/.test(pathname) ? Promise.reject(new TypeError('The line broke.')) : send()))
+      expect((await world.connector.write(wants)).kind).toBe('not_known')
+      world.onTheWay((_, send) => send())
+      expect(await world.connector.findWrite!(wants)).toMatchObject({ kind: 'not_found' })
+      expect([(await world.connector.write(wants)).kind, rowOf('one', 'drafts')]).toMatchObject(['done', { name: 'One' }])
+    })
+    test('half an answer to a change is no good end, and whoever looks finds the change', async () => {
+      const wants = call('add-records', SOFA)
+      world.instead(/\/batch$/, () => ({}))
+      expect(await world.connector.write(wants)).toMatchObject({ kind: 'not_known', code: 'bad_answer' })
+      expect(await world.connector.findWrite!(wants)).toMatchObject({ kind: 'found', output: { records: ['sofa-1'] } })
+    })
   })
 
   describe('changing', () => {
@@ -222,11 +252,41 @@ describe('Algolia', () => {
     }, 30_000)
     test('makes no record that is not there, and takes no part of a value for the whole', async () => {
       await notDone('change-records', change('chair-99', value('price', '1')), /"chair-99" is not in the index "products"/)
+      await notDone('change-records', { ...change('chair-17', value('price', '1')), index: 'productz' }, /^Algolia has no index "productz"\. "list-indexes" shows those that there are\.$/)
       await notDone('change-records', change('chair-17', value('maker.country', 'DE')), /"maker" is one value with parts.*"as: json"/)
       await done('change-records', change('chair-17', value('maker', '{"name":"Woodworks North","country":"DE"}')))
       expect(rowOf('chair-17').maker).toEqual({ name: 'Woodworks North', country: 'DE' })
       await done('change-records', change('chair-17', value('description', '', 'empty')))
       expect(rowOf('chair-17').description).toBeNull()
+    })
+    test('a value that stands there already is neither written again nor kept as one that was changed', async () => {
+      let went: any = null
+      world.onTheWay(([, { pathname }, { body }], send) => {
+        if (/\/batch$/.test(pathname)) went = JSON.parse(String(body))
+        return send()
+      })
+      const { before } = await done('change-records', change('chair-17', value('price', '139.50'), value('brand', 'Fabrikam')))
+      expect(went.requests).toEqual([{ action: 'partialUpdateObjectNoCreate', body: { price: 139.5, objectID: 'chair-17' } }])
+      expect(before).toEqual([{ record: 'chair-17', values: [{ field: 'price', value: '149', as: 'number' }] }])
+    })
+    test('a change that arrives late, before the second try, is seen and not written again', async () => {
+      const wants = call('change-records', PRICE)
+      let late: () => Promise<unknown> = async () => null
+      let written = 0
+      const between = (isLost: boolean) => world.onTheWay(([, { pathname }], send) => {
+        if (!/\/batch$/.test(pathname)) return send()
+        written++
+        late = send
+        return isLost ? Promise.reject(new TypeError('The line broke.')) : send()
+      })
+      between(true)
+      expect((await world.connector.write(wants)).kind).toBe('not_known')
+      expect(await world.connector.findWrite!(wants)).toMatchObject({ kind: 'not_found' })
+      await late()
+      between(false)
+      written = 0
+      const outcome: any = await world.connector.write(wants)
+      expect([outcome.kind, outcome.output.before[0].values[0], written, rowOf('chair-17').price]).toEqual(['done', { field: 'price', value: '149', as: 'number' }, 0, 139.5])
     })
     test('whoever was faster stays: a second try writes nothing over what somebody has changed since', async () => {
       const wants = call('change-records', PRICE)
@@ -251,6 +311,7 @@ describe('Algolia', () => {
     test('shows what stands in them, keeps it, and adding them again brings back what was there', async () => {
       const before = structuredClone(rowOf('chair-17'))
       expect(await shown('delete-records', TWO)).toMatchObject({ parts: [{ title: 'Chair with arms (chair-17)', text: expect.stringContaining('price: 149\n') }], records: 1, leftOut: [{ name: 'table-9', why: 'not_there' }] })
+      expect((await shown('delete-records', TWO)).parts[0].text).not.toContain('objectID')
       const gone = await done('delete-records', TWO)
       expect(gone).toMatchObject({ records: [{ record: 'chair-17' }], notThere: ['table-9'], isVisible: true })
       expect([await found({ words: 'arms' }), there().records]).toEqual([['chair-18'], 5])

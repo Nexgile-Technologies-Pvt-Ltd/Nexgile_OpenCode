@@ -167,6 +167,7 @@ const REFUSED_TO_HIM: Record<string, number> = {
   'studio.judges.measure': 404,
   // the request names a project and a Runtime that are not there
   'studio.contentRules.tryInRuntime': 404,
+  'studio.contentRules.compare': 404,
   'studio.contentRules.measure': 409,
   'studio.classes.measure': 404,
   // no repository is connected

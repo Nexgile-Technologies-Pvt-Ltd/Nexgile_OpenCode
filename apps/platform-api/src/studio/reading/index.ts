@@ -4,7 +4,7 @@
  * comparison, runs in a process of its own (`pool.ts`), so a save never waits for it.
  */
 import type { FileProblem } from '@nexgile/agent-spec/files'
-import type { Conflict, JoinedPackage, TextFiles } from '@nexgile/agent-spec/merge'
+import type { Conflict, Decision, JoinedPackage, TextFiles, Words } from '@nexgile/agent-spec/merge'
 import type { NewlyNamed } from '@nexgile/agent-spec/notes'
 import { ApiError } from '../../http/errors.ts'
 import { ChecksStopped, ChecksUnavailable, createThreadRunner, type RunnerWorker } from '../../specs/checks/runner.ts'
@@ -55,7 +55,7 @@ export interface PackageReading {
   /** What each of these templates of Word, Excel or PowerPoint needs, in words. Null for a file that is none, and for one that took too long. */
   templates(files: ReadonlyArray<{ path: string; content: string }>): Promise<Array<string | null>>
   /** `joinPackages`. Files that take too long to join are places that a person has to decide. */
-  join(base: TextFiles, theirs: TextFiles, mine: TextFiles, prefer?: 'mine' | 'theirs'): Promise<JoinedPackage>
+  join(base: TextFiles, theirs: TextFiles, mine: TextFiles, prefer?: Words | readonly Decision[]): Promise<JoinedPackage>
   /** What is different between two versions, or null when the packages are too large for it. */
   compare(task: ComparisonTask): Promise<Compared | null>
   /** One archive with all files, without a signature. */

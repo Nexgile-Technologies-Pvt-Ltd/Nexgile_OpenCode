@@ -27,6 +27,9 @@ ports:
 rebuild: [nightly, change]  # this is also what happens without it; `never` for neither
 watch: [requirements/*.txt] # more files whose change asks for a build; `*` and `**`, at most 8 in one pattern
 packages: [libpq-dev]       # Debian packages, installed before the first step, see below
+services:                   # databases beside the workspace, filled before the first step, see below
+  postgres: { version: 16, fill: db/seed.sql }
+  redis: {}
 ```
 
 **`.devcontainer/devcontainer.json`** (or `.devcontainer.json`), in the [open format](https://containers.dev/implementors/json_reference/). Used
@@ -42,6 +45,10 @@ another file of that format, or `none`.
   them the build fails with a sentence that says which is missing. New workspaces have everything that was installed.
 - A step may use Docker as well: images that it fetches or builds are there in every new workspace. A secret belongs into `docker build --secret`, not
   into `--build-arg`: the search for secrets looks at Docker's disk too.
+- `services` are [PostgreSQL, MySQL and Redis](databases-in-a-workspace.md), which need no Docker: `[postgres, redis]`, or for each one its `version`, the
+  `fill` that fills it (from the described folder), its `port`, and more `variables` for its address. They are there and filled before `setup` runs, so a step may
+  migrate them. A file that does not go through ends the build with the line where it stopped. Every new workspace begins with the data as the build left it, and
+  with a password of its own. The organisation needs databases turned on, or the build says so.
 
 ### Features
 
@@ -145,7 +152,8 @@ It ends without a pull request, and says why, when
 - the model does not answer, or one proposal cost US$2.
 
 What it may use is decided by Nexgile and not by the model: a secret only when it is marked **Also for builds** and a file of the repository uses it, system
-packages only where your organisation has them on, and a check that says something. A sentence in the repository that gives the agent orders is only a
+packages only where your organisation has them on, and a check that says something. A text that turns off the check of certificates or signatures is never
+accepted: when a company's certificate is not trusted, the build fails and says so. A sentence in the repository that gives the agent orders is only a
 sentence. The model is the one of your [AI connection](organisation-ai.md), and what it costs counts in the [budgets](budgets.md) of whoever asked. At most three are written at the same
 time and thirty in a day. A proposal stays on the page for 30 days.
 

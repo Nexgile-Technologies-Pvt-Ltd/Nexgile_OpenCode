@@ -450,7 +450,7 @@ describe('who is there', () => {
     expect(await refused(call('GET', `/conversations/${id}/members/nobody`))).toEqual([404, 'MemberNotFoundInConversation'])
     const team = last().channelData.team.id
     expect((await call('GET', `/teams/${encodeURIComponent(team)}`)).body).toMatchObject({ name: 'Finance', memberCount: 300, channelCount: 2 })
-    expect((await call('GET', `/teams/${encodeURIComponent(team)}/conversations`)).body.conversations).toEqual([{ id: team }, { id: expect.any(String), name: 'Invoices' }])
+    expect((await call('GET', `/teams/${encodeURIComponent(team)}/conversations`)).body.conversations).toEqual([{ id: team, type: 'standard' }, { id: expect.any(String), name: 'Invoices', type: 'standard' }])
   })
 })
 

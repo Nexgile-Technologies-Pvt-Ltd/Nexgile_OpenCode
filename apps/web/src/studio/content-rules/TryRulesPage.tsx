@@ -40,7 +40,7 @@ import { triedWords } from './judged-words'
 import { Card, Choice, Refused } from './parts'
 import { ReadCard, readProblem, SentencesCard, withFile } from './Sentences'
 import { FoundCard, ReadsCard } from './TriedText'
-import { asksForRuntime, endWords, foundLines, TEXT_FIELD, tryProblem, versionWords, whichOf } from './try-words'
+import { asksForRuntime, endWords, foundLines, revisionOf, TEXT_FIELD, tryProblem, versionWords, whichOf } from './try-words'
 import { useExampleRuns } from './use-examples'
 import { useFile } from './use-file'
 import { useRules } from './use-rules'
@@ -63,10 +63,6 @@ export interface TryViewProps {
   take(page: StudioContentRulesPage): void
   again(): void
 }
-
-/** Another word for each change of the version. */
-const revisionOf = ({ draft, newest }: StudioContentRulesPage, which: StudioWhichRules): string =>
-  which === 'draft' ? `${draft?.version.id} ${draft?.version.revision}` : which === 'newest' ? `${newest?.version.number ?? 0}` : `${which}`
 
 export function TryRulesView({ client, org, page, older, projects, examples, chosen, onChoose, take, again }: TryViewProps) {
   const { t } = useTranslation()

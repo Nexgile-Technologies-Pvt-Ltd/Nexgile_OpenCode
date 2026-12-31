@@ -32,6 +32,7 @@ describe('commits in the name of the person who works', () => {
     forget: id => { calls.push(`forget ${id}`) },
     commandEnv: () => env,
     handsOf: async () => ({}),
+    ownEnv: async () => ({}),
     openedAs: () => null,
     onAsk: listener => { tell = listener; return () => { calls.push('stopped') } },
   }

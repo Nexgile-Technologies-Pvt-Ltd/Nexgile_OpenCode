@@ -34,6 +34,7 @@ export type KeyOwner = 'desktop' | 'shared' | 'web' | 'cloud' | 'specs' | 'studi
 export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   activity: 'shared',
   agents: 'shared',
+  allWork: 'shared',
   apiSetup: 'shared',
   artifacts: 'shared',
   attachments: 'shared',
@@ -557,6 +558,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // SEE-6: the kinds of actions and targets of the audit log, what stands above its list, the lines worth a look and the state of the seal: the page and the PDF say the same.
   'web.settings.people.file.*': 'apps/platform-api/src/modules/orgs/people/file.ts',
   'web.settings.people.way.*': 'apps/platform-api/src/modules/orgs/people/file.ts',
+  // CTL-13: a kind of personal data in a rule for messages, by its id.
+  'web.settings.messages.personal.*': 'apps/web/src/settings/pages/message-rules/model.ts',
   // SEE-5: what several are changed to, why somebody stays, what a filter of a column says and what somebody looks after.
   'web.settings.people.change.*': 'apps/web/src/settings/pages/people/words.ts',
   'web.settings.people.does.*': 'apps/web/src/settings/pages/people/words.ts',
@@ -577,6 +580,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'web.settings.audit.seal.*': 'apps/web/src/settings/pages/audit-overview/words.ts',
   'web.settings.audit.overview.*': 'apps/web/src/settings/pages/audit-overview/words.ts',
   // SCN-1: how bad a finding is, how sure, its kind, its state, who found it and the columns of the file.
+  // SCN-7: the table of the checks for the legal department, with the words of the page
+  'web.publicCode.file.*': 'apps/platform-api/src/security/public-code/csv.ts',
   'web.security.kind.*': 'apps/platform-api/src/security/findings/csv.ts',
   'web.security.severity.*': 'apps/platform-api/src/security/findings/csv.ts',
   'web.security.confidence.*': 'apps/platform-api/src/security/findings/csv.ts',
@@ -603,6 +608,19 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'web.data.people.of.*': 'apps/web/src/cloud/data/PeopleCard.tsx',
   'web.data.people.hint.*': 'apps/web/src/cloud/data/PeopleCard.tsx',
   'web.data.record.state.*': 'apps/web/src/cloud/data/RecordCard.tsx',
+  'web.data.no.*': 'apps/web/src/cloud/data/kept.ts',
+  'web.data.full.*': 'apps/web/src/cloud/data/kept.ts',
+  'web.data.kept.*': 'apps/web/src/cloud/data/kept.ts',
+  'web.data.clock.state.*': 'apps/web/src/cloud/data/kept.ts',
+  'web.data.clock.run.*': 'apps/web/src/cloud/data/kept.ts',
+  'web.data.clock.run.left_out.*': 'apps/web/src/cloud/data/kept.ts',
+  'web.data.clock.every.*': 'apps/web/src/cloud/data/ScheduleDialog.tsx',
+  'web.data.clock.away.*': 'apps/web/src/cloud/data/ScheduleDialog.tsx',
+  'web.data.clock.stopped.*': 'apps/web/src/cloud/data/KeptPage.tsx',
+  'web.data.page.opens.*': 'apps/web/src/cloud/data/KeptPage.tsx',
+  'web.data.page.choice.*': 'apps/web/src/cloud/data/KeptPage.tsx',
+  'web.data.notes.of.*': 'apps/web/src/cloud/data/NotesCard.tsx',
+  'web.data.notes.said.*': 'apps/web/src/cloud/data/NotesCard.tsx',
   'web.notifications.inbox.findings.*': 'apps/web/src/notifications/catalogue.ts',
   // EVR-1: the kinds of messages, what a message shows, and a device by what it is, what became of it and why it was taken off.
   'web.notifications.push.kinds.*': 'apps/web/src/account/push/KindsCard.tsx',
@@ -729,6 +747,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.changes.say.*': 'apps/web/src/studio/changes/sentences.ts',
   'studio.changes.unknown.*': 'apps/web/src/studio/changes/sentences.ts',
   'studio.changes.word.*': 'apps/web/src/studio/changes/values.ts',
+  'studio.changes.value.listsAt.*': 'apps/web/src/studio/changes/values.ts',
   'studio.canvas.computer.signIn.*': 'apps/web/src/studio/canvas/facts.ts',
   'studio.canvas.what.write.*': 'apps/web/src/studio/canvas/facts.ts',
   // FLW-9: what an email of an approval says, by its part.
@@ -822,6 +841,13 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.contentRules.marks.then.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.memory.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.runs.*': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.clouds.*': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.personal.*': 'apps/web/src/studio/content-rules/PersonalPage.tsx',
+  'studio.contentRules.personal.beside.language.*': 'apps/web/src/studio/content-rules/BesideOurs.tsx',
+  'studio.contentRules.personal.column.*': 'apps/web/src/studio/content-rules/PersonalPage.tsx',
+  'studio.contentRules.personal.example.*': 'apps/web/src/studio/content-rules/PersonalPage.tsx',
+  'studio.contentRules.personal.hidden.date.*': 'apps/web/src/studio/content-rules/PersonalPage.tsx',
+  'studio.contentRules.personal.hidden.link.*': 'apps/web/src/studio/content-rules/PersonalPage.tsx',
   'studio.contentRules.models.*': 'apps/web/src/studio/content-rules/Models.tsx',
   'studio.contentRules.where.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.notHeld.*': 'apps/web/src/studio/content-rules/words.ts',
@@ -927,6 +953,9 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.code.newFile.kinds.*': 'apps/web/src/studio/code/NewFile.tsx',
   'studio.ready.about.*': 'apps/web/src/studio/ready/ReadyDialog.tsx',
   'studio.proposals.is.*': 'apps/web/src/studio/ready/Proposals.tsx',
+  // STP-1: why a signature is not right, and which half of a made-up key the partner gets.
+  'studio.protect.why.*': 'apps/web/src/studio/protect/TryProtect.tsx',
+  'studio.protect.half.*': 'apps/web/src/studio/protect/TryProtect.tsx',
   'studio.ready.group.*': 'apps/web/src/studio/ready/ReadyDialog.tsx',
   'studio.ready.own.runtime.*': 'apps/web/src/studio/ready/OwnFields.tsx',
   'studio.ready.own.type.*': 'apps/web/src/studio/ready/OwnFields.tsx',

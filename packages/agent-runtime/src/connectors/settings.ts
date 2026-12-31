@@ -56,9 +56,9 @@ export const PersonSignInSchema = TokenServiceSchema.extend(page)
  * token about its rights cannot be used. `asksOtherwise`: nor can what was asked for, because the page has other words than the actions for what an
  * access may do. `asksInJson`: it takes no form. `knowsNoPkce`: it refuses the fields of PKCE. `elsewhere`: rights at another interface of the
  * same vendor, which takes a token of its own. `forScope`: the call goes to such an interface, and this is what its token is asked for with.
- * `rightsIn`: what it calls the rights of an access in place of "scope". `answerAt`: where the answer for a code can stand. `renewsItself`: an access is renewed with itself.
+ * `optional`: which of the rights the account may lack, and the name behind the "?" with which they are asked for. `rightsIn`: what it calls the rights of an access in place of "scope". `answerAt`: where the answer for a code can stand. `renewsItself`: an access is renewed with itself.
  */
-type OfCatalogue = { extra?: Readonly<Record<string, string>>; saysNoRights?: true; asksOtherwise?: true; asksInJson?: true; knowsNoPkce?: true; elsewhere?: Elsewhere; forScope?: string; rightsIn?: 'permissions'; answerAt?: readonly (string | number)[]; renewsItself?: RenewsItself }
+type OfCatalogue = { extra?: Readonly<Record<string, string>>; saysNoRights?: true; asksOtherwise?: true; asksInJson?: true; knowsNoPkce?: true; optional?: { as: string; rights: readonly string[] }; elsewhere?: Elsewhere; forScope?: string; rightsIn?: 'permissions'; answerAt?: readonly (string | number)[]; renewsItself?: RenewsItself }
 /** `begins`: how the catalogue writes such rights, "SharePoint:". `asked`: those of the settings, each with the words with which a person is asked for it. */
 export interface Elsewhere { begins: readonly string[]; asked: Readonly<Record<string, string>> }
 /** Two questions of a service that has no refresh token. Both are asked with GET, and what they need stands behind the "?". `afterMs`: how old an access has to be. */

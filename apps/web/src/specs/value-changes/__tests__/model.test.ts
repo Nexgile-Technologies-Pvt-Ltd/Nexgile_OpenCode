@@ -69,7 +69,9 @@ describe('the words above the list', () => {
     // a person said it of one of them
     expect(countWords(change([same, unsure], { meaning: 'silent', meaningError: 'agent_not_ready' }), t).at(-1)).toBe('Look at the ones that are not ticked.')
     expect(countWords(change([unsure, unsure], { meaning: 'silent', meaningError: 'cost_limit' }), t).at(-1)).toStartWith('The spending limit')
-    expect(countWords(change([unsure, unsure], { meaning: 'silent', meaningError: 'no_verdict' }), t).at(-1)).toStartWith('The agent gave no answer')
+    expect(countWords(change([unsure, unsure], { meaning: 'silent', meaningError: 'no_verdict' }), t).at(-1)).toStartWith('The agent gave no answer, so nobody has read')
+    // it answered about some of them only
+    expect(countWords(change([same, unsure], { meaning: 'said', meaningError: 'no_verdict' }), t).at(-1)).toStartWith('The agent gave no answer about some of them')
     // of a rule that says something else, only what contradicts it is a place
     const rule = { kind: 'rule', was: 'Each night.', now: 'At once.' } as const
     expect(countWords(change([same], rule), t)).toEqual(['1 other place still says something else.'])
@@ -130,6 +132,12 @@ describe('a place', () => {
     expect([before.startsWith('… word'), written, after.endsWith(' …')]).toEqual([true, '5,000', true])
     expect(before.length).toBeLessThanOrEqual(BEFORE_CHARS + 1)
     expect(after.length).toBeLessThanOrEqual(AFTER_CHARS + 1)
+  })
+  test('#2288: code beside the value has the name of its file, as on the page', () => {
+    const code = (file: string, line: number) => `#[[file:shed/share//src/${file}#L${line}]]`
+    const sentence = `${code('loans.ts', 7)} refuses at 4 loans ${code('a/fees.ts', 9)}, not ${code('b/fees.ts', 2)}.`
+    expect(sentenceParts(place({ sentence, at: sentence.indexOf('4 loans'), written: '4' }))).toEqual({ before: 'loans.ts:7 refuses at ', written: '4', after: ' loans a/fees.ts:9, not b/fees.ts:2.' })
+    expect(sentenceParts(place({ sentence, at: 0, written: 'another' })).written).toBe('loans.ts:7 refuses at 4 loans a/fees.ts:9, not b/fees.ts:2.')
   })
   test('no picture sign is cut in two, and a place whose words do not fit shows its sentence', () => {
     const emoji = '😀'.repeat(80)

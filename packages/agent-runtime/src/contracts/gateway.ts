@@ -124,6 +124,7 @@ export const REFUSALS = {
   no_person: 'It is done for a person, and nobody is named',
   person_unknown: 'It has to say something of the person for whom it is done that is not known here',
   not_named: 'The file of the agent does not name this tool',
+  needs_proof: 'Whoever asks has no account, and has not proven that the answer is about them',
   no_access: 'The area does not let this agent or workflow use the connection of the tool, or the person behind it does not give it their access',
   not_approved: 'The entry of the business map is not approved',
   outdated: 'The entry of the business map is outdated, or outside of its valid dates',
@@ -152,3 +153,5 @@ export const approvalSignal = (approvalId: string): string => `approval:${approv
 export const questionSignal = (questionId: string): string => `question:${questionId}`
 /** The name of the signal by which a run hears that its call of a function has ended, or that a worker for it is free (ADK-4). */
 export const workerSignal = (callId: string): string => `worker:${callId}`
+/** The name of the signal that a run gets when others have read the pages of its file (`recognition/waits.ts`). */
+export const pagesSignal = (waitId: string): string => `pages:${waitId}`

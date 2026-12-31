@@ -8,7 +8,7 @@
 import { BadInput } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { each, got, type Asks } from './asking.ts'
-import { isText, mostOf } from './common.ts'
+import { isText, mostOf, textOrNull } from './common.ts'
 import type { AppFunctions, FunctionParts } from './index.ts'
 import { textOfPage, withoutNames } from './texts/page.ts'
 
@@ -153,7 +153,7 @@ const isGone = ({ deleted, dead }: Item): boolean => deleted === true || dead ==
 function commentFrom({ item, level, under }: Said): JsonObject {
   const isTaken = isGone(item)
   return {
-    comment: String(item.id), level, ...(under && { under: String(under.item.id) }), ...(isTaken ? { isTakenAway: true } : { by: item.by ?? '', text: wordsOf(item.text ?? '') }),
+    comment: String(item.id), level, ...(under && { under: textOrNull(under.item.id) }), ...(isTaken ? { isTakenAway: true } : { by: item.by ?? '', text: wordsOf(item.text ?? '') }),
     ...(typeof item.time === 'number' && { at: timeOf(item.time) }), link: linkOf(item.id),
   }
 }

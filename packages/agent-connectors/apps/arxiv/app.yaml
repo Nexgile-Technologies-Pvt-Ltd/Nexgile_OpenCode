@@ -7,12 +7,13 @@ words:
   en: [papers, research, science, scientific articles, preprints, studies, literature, publications, abstract, authors, mathematics, physics, computer science, machine learning, state of the art]
   de: [Fachartikel, Paper, Forschung, Wissenschaft, Studien, Literatur, Veröffentlichungen, Vorabdrucke, Zusammenfassung, Autoren, Mathematik, Physik, Informatik, maschinelles Lernen, Stand der Technik]
 docs: { url: "https://info.arxiv.org/help/api/user-manual.html", read: 2026-12-31 }
-tried_with: made_up_service
+tried_with: real_account
+tried: { on: 2026-12-31 }
 addresses:
   # https://info.arxiv.org/help/api/user-manual.html#311-query-interface
   api: https://export.arxiv.org/api
-  # https://info.arxiv.org/help/oa/index.html
-  subjects: https://oaipmh.arxiv.org/oai
+  # https://info.arxiv.org/help/oa/index.html. With a slash behind /oai it says 404
+  subjects: https://oaipmh.arxiv.org
   papers: https://arxiv.org
 # https://info.arxiv.org/help/api/tou.html#rate-limits "apply to all of the machines under your control as a whole … no more than one request every three seconds,
 # and limit requests to a single connection at a time". For the PDF files, https://arxiv.org/robots.txt says "Crawl-delay: 15"

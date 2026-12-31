@@ -15,7 +15,7 @@
 import { BadInput, NotDone } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { type Asks, each, got, sent } from './asking.ts'
-import { isText } from './common.ts'
+import { isText, textOrNull } from './common.ts'
 import { type ChoicesOf, meant, nameOrNumber } from './choices.ts'
 import type { AppFunction, FunctionParts } from './index.ts'
 import { quantityFrom, quantityOf } from './money.ts'
@@ -259,7 +259,7 @@ const decidedAt = (row: JsonObject, workflow: JsonObject | undefined): string | 
   !isDecided(row) ? null : workflow ? timeFromSap(workflow.lastModifiedDateTime) : timeFromSap(row.approvalStatus === 'CANCELLED' ? row.lastModifiedDateTime : row.createdDateTime)
 
 const requestFrom = (row: JsonObject, names: (id: Json | undefined) => string | null, finishedAt: string | null): JsonObject => ({
-  ...absenceFrom(row), person: String(row.userId), personName: names(row.userId), startedBy: textOr(row.createdBy), startedByName: names(row.createdBy), startedAt: timeFromSap(row.createdDateTime), finishedAt,
+  ...absenceFrom(row), person: textOrNull(row.userId), personName: names(row.userId), startedBy: textOr(row.createdBy), startedByName: names(row.createdBy), startedAt: timeFromSap(row.createdDateTime), finishedAt,
 })
 const readRequest: AppFunction = async (parts) => {
   const row = await absenceIs(parts, idIn(parts.input.request, 'request'))

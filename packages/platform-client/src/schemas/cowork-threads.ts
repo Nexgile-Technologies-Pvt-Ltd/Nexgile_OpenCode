@@ -9,7 +9,7 @@ import { z } from 'zod'
 import { Id, Timestamp } from './common.ts'
 
 /** Where a thread came from. */
-export const COWORK_THREAD_DOORS = ['api', 'mcp', 'slack', 'teams', 'comment', 'cli', 'security', 'ticket'] as const
+export const COWORK_THREAD_DOORS = ['api', 'mcp', 'slack', 'teams', 'comment', 'cli', 'security', 'ticket', 'alert'] as const
 export type CoworkThreadDoor = (typeof COWORK_THREAD_DOORS)[number]
 
 /**

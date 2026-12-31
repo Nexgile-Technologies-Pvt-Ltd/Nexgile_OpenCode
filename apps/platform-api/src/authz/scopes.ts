@@ -66,6 +66,9 @@ export const SCOPES = {
   // SCN-1: what is weak in the code. Writing answers with what it changed, so it sees it too
   'security:read': ['security.read'],
   'security:write': ['security.read', 'security.write'],
+  // AUT-6
+  'incidents:read': ['incidents.read'],
+  'incidents:write': ['incidents.read', 'incidents.write'],
   // the company's directory over SCIM; its token is made under Single sign-on, by an owner
   'directory:sync': ['directory.sync'],
   // MCH-9: the machines that the organisation connects itself

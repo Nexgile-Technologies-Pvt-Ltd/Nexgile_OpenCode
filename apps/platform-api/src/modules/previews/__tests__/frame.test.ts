@@ -96,6 +96,8 @@ describe('the script in the page of the editor', () => {
     const connect = (isAgain = true) => new (it.self.WebSocket as typeof Line)(`ws://here/stable?reconnectionToken=x&reconnection=${isAgain}&skip=false`)
     const words = () => it.heard.splice(0).map(({ word }) => word)
     const away = (code: string) => ({ nexgile: 'web-editor', state: 'away', code })
+    // What the server says on a line that it takes: its signature, its yes, and what the page missed
+    const says = (line: EventTarget, times = 3) => { for (let i = 0; i < times; i++) line.dispatchEvent(new Event('message')) }
     const [files, extensions] = [connect(false), connect(false)]
     for (const line of [files, extensions]) line.dispatchEvent(new Event('open'))
     it.press('a')
@@ -118,6 +120,7 @@ describe('the script in the page of the editor', () => {
     // It comes back, and what is typed is saved again
     const back = connect()
     back.dispatchEvent(new Event('open'))
+    says(back)
     it.press('c')
     it.clock.now += 5_000
     back.dispatchEvent(new Event('close'))
@@ -126,6 +129,7 @@ describe('the script in the page of the editor', () => {
     // Typed a second before the end; then a try that the server refuses says nothing new
     const last = connect()
     last.dispatchEvent(new Event('open'))
+    says(last)
     it.clock.now += 5_000
     it.press('v', { ctrlKey: true })
     it.clock.now += 1_000
@@ -135,6 +139,12 @@ describe('the script in the page of the editor', () => {
     const refused = connect()
     refused.dispatchEvent(new Event('open'))
     refused.dispatchEvent(new Event('close'))
+    // A server under load takes long for its no
+    const slowly = connect()
+    slowly.dispatchEvent(new Event('open'))
+    says(slowly, 2)
+    it.clock.now += 9_000
+    slowly.dispatchEvent(new Event('close'))
     // One that never was a line
     connect().dispatchEvent(new Event('close'))
     expect(words()).toEqual([])

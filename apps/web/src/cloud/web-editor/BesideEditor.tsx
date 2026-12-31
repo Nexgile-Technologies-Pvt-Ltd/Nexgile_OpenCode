@@ -7,6 +7,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { i18n } from '@nexgile/shared/i18n'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { Button } from '@/components/ui/button'
 import { withCoworkStrings } from '../../app-strings'
 import { useEditor } from './editor-store'
@@ -35,8 +36,7 @@ const SOON_MS = 50
 function giveBack(app: HTMLElement | null, last: { element: HTMLElement; mark: string | null } | null): (() => void) | undefined {
   let timer: ReturnType<typeof setTimeout> | undefined
   const look = (left: number): void => {
-    const { activeElement } = document
-    if (!app || (activeElement && activeElement !== document.body)) return
+    if (!app || !isFocusLost()) return
     const drawnAnew = last?.mark ? app.querySelector(`[data-testid="${CSS.escape(last.mark)}"]`) : null
     const at = last?.element.isConnected ? last.element : drawnAnew?.matches(CAN_FOCUS) ? drawnAnew as HTMLElement : drawnAnew?.querySelector<HTMLElement>(CAN_FOCUS)
     if (!at && left > 0) {

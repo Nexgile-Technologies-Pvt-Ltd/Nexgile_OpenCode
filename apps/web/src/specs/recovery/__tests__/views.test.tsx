@@ -106,6 +106,10 @@ describe('where a run is', () => {
     for (const words of ['Cost so far', '$4.50 of $40.00', '$7.00 to $12.50', 'Worked out from 3 finished areas.', '20 to 45 minutes', 'Works for', 'Eddie Editor', '6 proposed, 2 created.', 'Show the 2 areas to look at', '3 questions']) expect(text).toContain(words)
     expect(text).not.toContain('$0.00')
     expect(facts({ estimate: { lowUsd: 5, highUsd: 60, basis: 'assumed', areas: 1 }, timeLeft: null })).toContain('A guess from the number of files.')
+    // WLK-1: a run without a file, before there is a tree: what it cost so far is no guess of what all of it will
+    const early = { spentUsd: 0.0072, budgetUsd: null, estimate: { lowUsd: 0.01, highUsd: 0.01, basis: 'assumed' as const, areas: 0 }, timeLeft: null }
+    for (const state of ['running', 'paused'] as const) expect(facts({ ...early, state })).not.toMatch(/A guess|The whole run|to \$0\.01/)
+    expect(facts({ ...early, estimate: { ...early.estimate, highUsd: 0.02 } })).toContain('A guess from the number of files.')
     expect(facts({ timeLeft: null })).not.toContain('Time left')
   })
 

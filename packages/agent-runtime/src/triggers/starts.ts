@@ -358,7 +358,7 @@ export class Starts {
       const why = asked.isTrial ? 'goes with no trial' : this.options.triesAgain?.(areaId) ? whyNotBegins(asked.tryAgain.begins, start.workflow.safe_again) : 'is a part that this area does not use'
       if (why) return refused('tries_wrong', `"tryAgain" ${why}.`)
     }
-    const problems = fileProblems(files.places, files.found)
+    const problems = fileProblems(files.places, files.found, this.options.files?.sizesOf(areaId))
     // the same start again names a file that its run has already, and gets this run
     if (problems.some(({ code }) => asked.isTrial || code !== 'file_used')) return this.refuseFiles(asked, row, problems)
     // the number of a file is another one each time that it is sent

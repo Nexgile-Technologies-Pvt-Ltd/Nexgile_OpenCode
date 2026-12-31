@@ -46,7 +46,7 @@ export function createHttpConnector(options: HttpConnectorOptions): HttpConnecto
       const request = requestOf(kind, operation, call, system.settings.url)
       return system.ask(request, async (response, at, secrets) => {
         const turns = new Turns()
-        const read = await answerIn(response, operation, schema, system.name, secrets, { name: calledIn(operation, call, request.url), ...(call.takeFile && { takeFile: call.takeFile }) })
+        const read = await answerIn(response, operation, schema, system.name, secrets, { name: calledIn(operation, call, request.url), ...(call.takeFile && { takeFile: call.takeFile }), ...(call.mostOfAFile !== undefined && { mostOfAFile: call.mostOfAFile }) })
         await turns.rest()
         const answer = withNumbers(schema, read)
         await turns.rest()

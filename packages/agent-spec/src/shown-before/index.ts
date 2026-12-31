@@ -6,18 +6,18 @@ import { z } from 'zod'
 
 /**
  * Why somebody whom an action names gets nothing of it: they want no mail, they have no address, mail to them comes back, the system does not know
- * them, they stand there twice, the account may not, what they belong to is closed, it is so already, nobody has checked their address, or they are
- * in another one of the same kind, such as another sequence of mails.
+ * them, they stand there twice, the account may not, what they belong to is closed, it is so already, nobody has checked their address, they are
+ * in another one of the same kind, such as another sequence of mails, the system does not hold them as somebody who gets marketing mails, or they have never said yes to such mail.
  */
-export const LEFT_OUT = ['wants_none', 'no_address', 'bounced', 'not_there', 'twice', 'not_allowed', 'closed', 'is_so_already', 'not_checked', 'in_another'] as const
+export const LEFT_OUT = ['wants_none', 'no_address', 'bounced', 'not_there', 'twice', 'not_allowed', 'closed', 'is_so_already', 'not_checked', 'in_another', 'no_marketing', 'no_consent'] as const
 export type LeftOut = (typeof LEFT_OUT)[number]
 
 /**
  * What a person reads beside the text, each with a value: the record that it belongs to, where it is written down, the template that it was made
  * from, the files of the system that go with it, which version stays in the history, what is there already and is taken, what is made anew, who has it afterwards, where it stands, who can see it, when it goes out, until when the system takes it,
- * what it costs, how much of that is left before, the branch or the campaign into which it goes, which value of the text is not there for how many of those who get it, when something begins and ends that takes days, what of the same kind runs already, and what it leads to although the public does not see that yet.
+ * what it costs, how much of that is left before, the branch or the campaign into which it goes, which value of the text is not there for how many of those who get it, when something begins and ends that takes days, what of the same kind runs already, what it leads to although the public does not see that yet, and of an offer the discount, the sum without tax, the tax and the whole.
  */
-export const SHOWN_FACTS = ['belongs_to', 'written_down_at', 'from_template', 'with_files', 'keeps', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'until', 'costs', 'left', 'into', 'lacks', 'begins', 'ends', 'runs_already', 'not_public'] as const
+export const SHOWN_FACTS = ['belongs_to', 'written_down_at', 'from_template', 'with_files', 'keeps', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'until', 'costs', 'left', 'into', 'lacks', 'begins', 'ends', 'runs_already', 'not_public', 'discount', 'net', 'tax', 'total'] as const
 export type ShownFact = (typeof SHOWN_FACTS)[number]
 /** Those whose value can be a moment, so it is written as people read a time. */
 const SHOWN_TIMES: readonly string[] = ['at', 'until', 'begins', 'ends'] satisfies ShownFact[]

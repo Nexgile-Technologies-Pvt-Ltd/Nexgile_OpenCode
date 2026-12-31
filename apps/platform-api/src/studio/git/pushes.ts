@@ -14,6 +14,7 @@ import { HOST_PULL_REQUEST_EVENTS } from '../../modules/git/host-pull-requests.t
 import { PUSH_EVENTS, pushOf } from '../../modules/git/push.ts'
 import { closedPullRequest } from '../../specs/repo-sync/webhook.ts'
 import { inFolder } from './folder.ts'
+import { askRequest } from '../promotions/request.ts'
 import { askGit, keepPusher } from './links.ts'
 import { OWN_BRANCHES, queueBranches } from './outside.ts'
 
@@ -60,9 +61,20 @@ export async function noticePush(o: Pick<StudioPushOptions, 'db' | 'queue' | 'en
   return links.map(({ projectId }) => projectId)
 }
 
+/** Asks for the pull request with this branch, with which somebody brings a branch of a project into another one (BLD-9), unless Studio itself wrote `commit`. */
+async function askPromotions(queue: JobQueue, tx: OrgTx, repositoryId: string, branch: string, commit: string | null): Promise<void> {
+  const found = await tx.named('studio.git.promotions_of_branch')<{ id: string }>`
+    select r.id from studio_promotions r join studio_git_links l on l.org_id = r.org_id and l.project_id = r.target_id
+    where r.org_id = ${tx.orgId} and r.state = 'open' and l.repository_id = ${repositoryId} and r.request->>'branch' = ${branch} and (${commit}::text is null or r.request->>'commit' is distinct from ${commit})`
+  for (const { id } of found) await askRequest(queue, tx, id)
+}
+
 /** A push to a branch that no branch of a project follows: the projects in that repository look for it. */
 async function noticeOutside(o: Pick<StudioPushOptions, 'db' | 'queue'>, e: GitEvent, repositoryId: string, { branch, after, complete, files }: { branch: string; after: string | null; complete: boolean; files: string[] }): Promise<void> {
-  if (branch.startsWith(OWN_BRANCHES)) return
+  if (branch.startsWith(OWN_BRANCHES)) {
+    await o.db.withOrg(e.orgId, (tx) => askPromotions(o.queue, tx, repositoryId, branch, after), { name: 'studio.git.pushed_to_promotion' })
+    return
+  }
   const found = await o.db.withOrg(
     e.orgId,
     (tx) => tx.named('studio.git.pushed_beside')<{ projectId: string; folder: string; isSeen: boolean }>`
@@ -112,6 +124,8 @@ export async function noticePullRequest(o: Pick<StudioPushOptions, 'db' | 'queue
       const links = await tx.named('studio.git.request_ended')<{ projectId: string }>`
         select project_id as "projectId" from studio_git_links where org_id = ${tx.orgId} and repository_id = ${repositoryId} and request->>'branch' = ${closed.branch} and (request->>'number')::int = ${closed.number}`
       for (const { projectId } of links) await askGit(o.queue, tx, projectId)
+      // BLD-9: the one with which somebody brings a branch into another
+      await askPromotions(o.queue, tx, repositoryId, closed.branch, null)
       return links.map(({ projectId }) => projectId)
     },
     { name: 'studio.git.request_ended' },

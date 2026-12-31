@@ -31,6 +31,10 @@ public final class Api {
         secrets.delete DELETE /api/v1/areas/{area}/secrets/{secret}
         secrets.history GET /api/v1/areas/{area}/secrets/{secret}/history
         secrets.put_value POST /api/v1/areas/{area}/secrets/{secret}/value
+        secrets.key GET /api/v1/areas/{area}/secrets/{secret}/key
+        secrets.make_key POST /api/v1/areas/{area}/secrets/{secret}/key
+        secrets.add_old_key POST /api/v1/areas/{area}/secrets/{secret}/old-keys
+        secrets.delete_old_key DELETE /api/v1/areas/{area}/secrets/{secret}/old-keys/{key}
         secrets.test POST /api/v1/areas/{area}/secrets/{secret}/test
         secrets.take POST /api/v1/areas/{area}/secrets/{secret}/take
         secrets.drop POST /api/v1/areas/{area}/secrets/{secret}/drop
@@ -266,6 +270,7 @@ public final class Api {
         models.test_search POST /api/v1/areas/{area}/models/roles/{role}/test
         models.connection GET /api/v1/areas/{area}/models/connections/{connection}
         checks.test POST /api/v1/areas/{area}/checks/{check}/test
+        checks.compare POST /api/v1/areas/{area}/checks/{check}/compare
         tools.list_changes GET /api/v1/areas/{area}/tool-changes
         tools.get_change GET /api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}
         starts.list GET /api/v1/areas/{area}/starts
@@ -340,6 +345,8 @@ public final class Api {
         mail_designs.shown GET /api/v1/areas/{area}/mail-designs/{design}/shown
         webhooks.list GET /api/v1/areas/{area}/webhooks
         webhook_calls.list GET /api/v1/areas/{area}/webhook-calls
+        public_agents.list GET /api/v1/areas/{area}/public-agents
+        public_agents.unanswered GET /api/v1/areas/{area}/public-agents/{agent}/unanswered
         libraries.get GET /api/v1/areas/{area}/libraries
         grpc.look GET /api/v1/areas/{area}/grpc
         telemetry.content GET /api/v1/areas/{area}/telemetry/content
@@ -390,7 +397,7 @@ public final class Api {
 
     /**
      * Of {@code me.get}.
-     * @param features a2a, alerts, answer_sources, budgets, changes_overview, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, model_choice, models, organization_rules, outside_index, programs, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench; can be null
+     * @param features a2a, alerts, answer_sources, budgets, changes_overview, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, model_choice, models, organization_rules, outside_index, programs, public_agents, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench; can be null
      * @param isCheck can be null
      */
     public record MeAreas(String id, String name, List<String> roles, MeAreasSees sees, List<String> features, Object isCheck) {
@@ -880,12 +887,13 @@ public final class Api {
 
     /**
      * Of {@code starts.form}.
+     * @param together can be null
      * @param lookedBy can be null
      */
-    public record StartFormFiles(Long most, String lookedBy) {
+    public record StartFormFiles(Long most, Long ofArea, Long together, String lookedBy) {
         static StartFormFiles of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new StartFormFiles(As.read(it, "most", As::whole), As.read(it, "lookedBy", As::text));
+            return new StartFormFiles(As.read(it, "most", As::whole), As.read(it, "ofArea", As::whole), As.read(it, "together", As::whole), As.read(it, "lookedBy", As::text));
         }
     }
 
@@ -1216,10 +1224,10 @@ public final class Api {
      * @param recognised can be null
      * @param base can be null
      */
-    public record FileInfo(String id, String name, String type, Long size, String givenBy, FileInfoMadeBy madeBy, OffsetDateTime addedAt, String question, String state, Long received, String digest, FileInfoProblem problem, Boolean hasPassword, String lookedBy, OffsetDateTime until, String run, FileInfoWritten written, FileInfoRead read, FileInfoRecognised recognised, Boolean hasPictures, FileInfoBase base) {
+    public record FileInfo(String id, String name, String type, Long size, String givenBy, FileInfoMadeBy madeBy, OffsetDateTime addedAt, String question, String state, Long received, String digest, FileInfoProblem problem, Boolean hasPassword, String lookedBy, OffsetDateTime until, String run, FileInfoWritten written, Boolean isShut, FileInfoRead read, FileInfoRecognised recognised, Boolean hasPictures, FileInfoBase base) {
         static FileInfo of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new FileInfo(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "type", As::text), As.read(it, "size", As::whole), As.read(it, "givenBy", As::text), As.read(it, "madeBy", FileInfoMadeBy::of), As.read(it, "addedAt", As::time), As.read(it, "question", As::text), As.read(it, "state", As::text), As.read(it, "received", As::whole), As.read(it, "digest", As::text), As.read(it, "problem", FileInfoProblem::of), As.read(it, "hasPassword", As::flag), As.read(it, "lookedBy", As::text), As.read(it, "until", As::time), As.read(it, "run", As::text), As.read(it, "written", FileInfoWritten::of), As.read(it, "read", FileInfoRead::of), As.read(it, "recognised", FileInfoRecognised::of), As.read(it, "hasPictures", As::flag), As.read(it, "base", FileInfoBase::of));
+            return new FileInfo(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "type", As::text), As.read(it, "size", As::whole), As.read(it, "givenBy", As::text), As.read(it, "madeBy", FileInfoMadeBy::of), As.read(it, "addedAt", As::time), As.read(it, "question", As::text), As.read(it, "state", As::text), As.read(it, "received", As::whole), As.read(it, "digest", As::text), As.read(it, "problem", FileInfoProblem::of), As.read(it, "hasPassword", As::flag), As.read(it, "lookedBy", As::text), As.read(it, "until", As::time), As.read(it, "run", As::text), As.read(it, "written", FileInfoWritten::of), As.read(it, "isShut", As::flag), As.read(it, "read", FileInfoRead::of), As.read(it, "recognised", FileInfoRecognised::of), As.read(it, "hasPictures", As::flag), As.read(it, "base", FileInfoBase::of));
         }
     }
 
@@ -1336,10 +1344,10 @@ public final class Api {
      * @param read can be null
      * @param recognised can be null
      */
-    public record RunFile(String id, String name, String type, Long size, String givenBy, RunFileMadeBy madeBy, OffsetDateTime addedAt, String question, String state, Long received, String digest, RunFileProblem problem, Boolean hasPassword, String lookedBy, OffsetDateTime until, String run, RunFileWritten written, RunFileRead read, RunFileRecognised recognised, Boolean hasPictures) {
+    public record RunFile(String id, String name, String type, Long size, String givenBy, RunFileMadeBy madeBy, OffsetDateTime addedAt, String question, String state, Long received, String digest, RunFileProblem problem, Boolean hasPassword, String lookedBy, OffsetDateTime until, String run, RunFileWritten written, Boolean isShut, RunFileRead read, RunFileRecognised recognised, Boolean hasPictures) {
         static RunFile of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new RunFile(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "type", As::text), As.read(it, "size", As::whole), As.read(it, "givenBy", As::text), As.read(it, "madeBy", RunFileMadeBy::of), As.read(it, "addedAt", As::time), As.read(it, "question", As::text), As.read(it, "state", As::text), As.read(it, "received", As::whole), As.read(it, "digest", As::text), As.read(it, "problem", RunFileProblem::of), As.read(it, "hasPassword", As::flag), As.read(it, "lookedBy", As::text), As.read(it, "until", As::time), As.read(it, "run", As::text), As.read(it, "written", RunFileWritten::of), As.read(it, "read", RunFileRead::of), As.read(it, "recognised", RunFileRecognised::of), As.read(it, "hasPictures", As::flag));
+            return new RunFile(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "type", As::text), As.read(it, "size", As::whole), As.read(it, "givenBy", As::text), As.read(it, "madeBy", RunFileMadeBy::of), As.read(it, "addedAt", As::time), As.read(it, "question", As::text), As.read(it, "state", As::text), As.read(it, "received", As::whole), As.read(it, "digest", As::text), As.read(it, "problem", RunFileProblem::of), As.read(it, "hasPassword", As::flag), As.read(it, "lookedBy", As::text), As.read(it, "until", As::time), As.read(it, "run", As::text), As.read(it, "written", RunFileWritten::of), As.read(it, "isShut", As::flag), As.read(it, "read", RunFileRead::of), As.read(it, "recognised", RunFileRecognised::of), As.read(it, "hasPictures", As::flag));
         }
     }
 
@@ -1367,16 +1375,27 @@ public final class Api {
 
     /**
      * Of {@code runs.list}.
-     * @param about approval, question, event, time, worker, agent, connection
+     */
+    public record RunRowWaitsForPages(Long read, Long of) {
+        static RunRowWaitsForPages of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new RunRowWaitsForPages(As.read(it, "read", As::whole), As.read(it, "of", As::whole));
+        }
+    }
+
+    /**
+     * Of {@code runs.list}.
+     * @param about approval, question, event, time, worker, agent, connection, file
      * @param role can be null
      * @param name can be null
      * @param key can be null
      * @param until can be null
+     * @param pages can be null
      */
-    public record RunRowWaitsFor(String about, String id, String role, List<String> people, String name, String key, OffsetDateTime since, OffsetDateTime until) {
+    public record RunRowWaitsFor(String about, String id, String role, List<String> people, String name, String key, OffsetDateTime since, OffsetDateTime until, RunRowWaitsForPages pages) {
         static RunRowWaitsFor of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new RunRowWaitsFor(As.read(it, "about", As::text), As.read(it, "id", As::text), As.read(it, "role", As::text), As.read(it, "people", As.list(As::text)), As.read(it, "name", As::text), As.read(it, "key", As::text), As.read(it, "since", As::time), As.read(it, "until", As::time));
+            return new RunRowWaitsFor(As.read(it, "about", As::text), As.read(it, "id", As::text), As.read(it, "role", As::text), As.read(it, "people", As.list(As::text)), As.read(it, "name", As::text), As.read(it, "key", As::text), As.read(it, "since", As::time), As.read(it, "until", As::time), As.read(it, "pages", RunRowWaitsForPages::of));
         }
     }
 
@@ -1468,16 +1487,27 @@ public final class Api {
 
     /**
      * Of {@code runs.get}.
-     * @param about approval, question, event, time, worker, agent, connection
+     */
+    public record RunInfoWaitsForPages(Long read, Long of) {
+        static RunInfoWaitsForPages of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new RunInfoWaitsForPages(As.read(it, "read", As::whole), As.read(it, "of", As::whole));
+        }
+    }
+
+    /**
+     * Of {@code runs.get}.
+     * @param about approval, question, event, time, worker, agent, connection, file
      * @param role can be null
      * @param name can be null
      * @param key can be null
      * @param until can be null
+     * @param pages can be null
      */
-    public record RunInfoWaitsFor(String about, String id, String role, List<String> people, String name, String key, OffsetDateTime since, OffsetDateTime until) {
+    public record RunInfoWaitsFor(String about, String id, String role, List<String> people, String name, String key, OffsetDateTime since, OffsetDateTime until, RunInfoWaitsForPages pages) {
         static RunInfoWaitsFor of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new RunInfoWaitsFor(As.read(it, "about", As::text), As.read(it, "id", As::text), As.read(it, "role", As::text), As.read(it, "people", As.list(As::text)), As.read(it, "name", As::text), As.read(it, "key", As::text), As.read(it, "since", As::time), As.read(it, "until", As::time));
+            return new RunInfoWaitsFor(As.read(it, "about", As::text), As.read(it, "id", As::text), As.read(it, "role", As::text), As.read(it, "people", As.list(As::text)), As.read(it, "name", As::text), As.read(it, "key", As::text), As.read(it, "since", As::time), As.read(it, "until", As::time), As.read(it, "pages", RunInfoWaitsForPages::of));
         }
     }
 

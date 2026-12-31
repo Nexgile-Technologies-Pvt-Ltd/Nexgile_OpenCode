@@ -531,7 +531,7 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'studio_project',
-    tables: ['studio_projects', 'studio_branches', 'studio_versions', 'studio_files', 'studio_git_links', 'studio_map_entries', 'studio_map_decisions', 'studio_tool_text_rounds', 'studio_tool_text_proposals', 'studio_project_locks', 'studio_unlock_asks'],
+    tables: ['studio_projects', 'studio_branches', 'studio_versions', 'studio_files', 'studio_git_links', 'studio_map_entries', 'studio_map_decisions', 'studio_tool_text_rounds', 'studio_tool_text_proposals', 'studio_project_locks', 'studio_unlock_asks', 'studio_promotions', 'studio_promotion_answers'],
     rows: 5,
     // an entry of a business map is JSON that can hold what `jsonb` does not take, so it comes as text
     read: async (tx, after, limit) => (await tx.named('knowledge.places.studio')<ScanRow & { map: string[] | null; out: string[] | null; texts: string[] | null }>`
@@ -539,12 +539,15 @@ export const SCANS: readonly Scan[] = [
         (select jsonb_agg(f.content) from studio_files f where f.org_id = p.org_id and f.project_id = p.id and f.to_version is null and ${areWords(tx)}),
         (select l.problem from studio_git_links l where l.org_id = p.org_id and l.project_id = p.id),
         (select jsonb_agg(k.reason) from studio_project_locks k where k.org_id = p.org_id and k.project_id = p.id and k.ended_at is null),
-        (select jsonb_agg(a.words) from studio_unlock_asks a where a.org_id = p.org_id and a.project_id = p.id)) as text,
+        (select jsonb_agg(a.words) from studio_unlock_asks a where a.org_id = p.org_id and a.project_id = p.id),
+        (select jsonb_agg(jsonb_build_array(m.source_name, m.target_name, m.message, m.decisions, m.request)) from studio_promotions m where m.org_id = p.org_id and m.project_id = p.id and m.ended_at is null)) as text,
         jsonb_build_array((select jsonb_agg(v.message) from studio_versions v where v.org_id = p.org_id and v.project_id = p.id),
           (select jsonb_agg(f.content) from studio_files f where f.org_id = p.org_id and f.project_id = p.id and f.to_version is not null and ${areWords(tx)}),
           (select b.made_from_name from studio_branches b where b.org_id = p.org_id and b.project_id = p.id),
           (select jsonb_agg(d.note) from studio_map_decisions d where d.org_id = p.org_id and d.project_id = p.id),
-          (select jsonb_agg(k.reason) from studio_project_locks k where k.org_id = p.org_id and k.project_id = p.id and k.ended_at is not null)) as old,
+          (select jsonb_agg(k.reason) from studio_project_locks k where k.org_id = p.org_id and k.project_id = p.id and k.ended_at is not null),
+          (select jsonb_agg(jsonb_build_array(m.source_name, m.target_name, m.message, m.decisions, m.request)) from studio_promotions m where m.org_id = p.org_id and m.project_id = p.id and m.ended_at is not null),
+          (select jsonb_agg(a.note) from studio_promotion_answers a where a.org_id = p.org_id and a.project_id = p.id)) as old,
         (select jsonb_agg(json_build_array(e.content, e.about)::text) from studio_map_entries e where e.org_id = p.org_id and e.project_id = p.id and e.state <> 'removed') as map,
         (select jsonb_agg(json_build_array(e.content, e.about)::text) from studio_map_entries e where e.org_id = p.org_id and e.project_id = p.id and e.state = 'removed') as out,
         (select jsonb_agg(json_build_array(r.source_ref, r.measure, (select json_agg(json_build_array(t.before, t.proposal)) from studio_tool_text_proposals t where t.org_id = r.org_id and t.round_id = r.id))::text)

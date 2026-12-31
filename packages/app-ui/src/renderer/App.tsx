@@ -82,6 +82,7 @@ import {
 import { focusedSessionIdAtom, visibleSessionIdsAtom } from '@/atoms/panel-stack'
 import { browserDockTabsAtom, EMPTY_DOCK_TABS, toggleBrowserDockAtom } from '@/atoms/browser-dock'
 import { MarkdownReviewOverlay } from '@/components/markdown-review/MarkdownReviewOverlay'
+import { DatabaseAnswers } from '@/components/databases/DatabaseAnswers'
 import { OPEN_SPEC_PREVIEW } from '@/components/specs/SpecPreviewPanel'
 import { isMarkdownReviewPath } from '@/lib/markdown-review'
 import { withoutRequest } from '@/lib/pending-requests'
@@ -2299,8 +2300,8 @@ export default function App() {
   }, [workspaces, handleSelectWorkspace])
 
   // Handle workspace refresh (e.g., after icon upload)
-  const handleRefreshWorkspaces = useCallback(() => {
-    window.electronAPI.getWorkspaces().then(setWorkspaces)
+  const handleRefreshWorkspaces = useCallback(async () => {
+    setWorkspaces(await window.electronAPI.getWorkspaces())
   }, [])
 
   // Handle cancel during onboarding
@@ -2616,6 +2617,7 @@ export default function App() {
           isReady={appState === 'ready'}
           isSessionsReady={sessionsLoaded}
         >
+          <DatabaseAnswers>
           {/* Handle window close requests (X button, Cmd+W) - close modal first if open */}
           <WindowCloseHandler />
 
@@ -2695,6 +2697,7 @@ export default function App() {
             onPreview={linkInterceptor.previewFile}
             onReveal={linkInterceptor.showInFolder}
           />
+          </DatabaseAnswers>
         </NavigationProvider>
         </TooltipProvider>
         </ModalProvider>

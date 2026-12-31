@@ -76,6 +76,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   color: var(--text-secondary);
+  font-size: var(--fs-label-sm);
   overflow-wrap: anywhere;
   text-decoration-line: underline;
   text-underline-offset: .2em;

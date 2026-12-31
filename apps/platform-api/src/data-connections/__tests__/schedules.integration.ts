@@ -122,7 +122,7 @@ describe('each Monday at 8', () => {
     expect(((await x.w.t.admin`select count(*)::int as n from jobs where kind like 'cowork_chat.%' or kind like 'cowork.chat%'`) as Array<{ n: number }>)[0]!.n).toBeGreaterThan(0)
   })
   test('has places to go to: no channel of another company, none that the bot left, and a private one only for who looks after it', async () => {
-    const places = async (who: Person) => (await x.call(who, 'GET', at(page.id, '/places'), undefined, 200)) as { email: boolean; chats: Array<{ id: string }>; rooms: Array<{ id: string }>; canLink: boolean }
+    const places = async (who: Person) => (await x.call(who, 'GET', `/api/v1/orgs/${x.A}/data-places`, undefined, 200)) as { email: boolean; chats: Array<{ id: string }>; rooms: Array<{ id: string }>; canLink: boolean }
     expect(await places(x.P.editor)).toEqual({ email: true, chats: [{ id: program, name: 'Made-up chat' }], rooms: [{ id: open, name: 'numbers', program: 'Made-up chat', isPrivate: false }], canLink: false } as never)
     const admin = await places(x.P.admin)
     expect([admin.rooms.map(({ id }) => id).sort(), admin.chats, admin.canLink]).toEqual([[open, secret].sort(), [], true])

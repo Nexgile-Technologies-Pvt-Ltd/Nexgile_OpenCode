@@ -222,6 +222,16 @@ describe('prompts', () => {
       await readByOnly(w.t.admin, { orgId: A, projectId: p.id, fileId: brief, people: [P.editor.userId] })
       expect(await offered()).toBe(false)
       for (const id of [brief, everybodys]) await status(id, 'deleted')
+      // WLK-1: a page about the product itself, once it holds a line of the team's own (Get started wrote them)
+      expect(await offered()).toBe(false)
+      const starter = STARTER_PROJECT_DOCS.find((d) => d.name === 'users')!
+      const page = await inA<{ id: string }>((tx) => createProjectDoc(tx, sctx, owner(), p.id, { kind: starter.kind, name: starter.name, title: starter.title, template: starter.name }))
+      expect(await offered()).toBe(false)
+      await store(page.id, starter.markdown.replace('_Each kind of user, with what they are trying to get done._', 'The people of the house.'))
+      expect(await offered()).toBe(true)
+      expect(await offered(P.victor)).toBe(false)
+      await w.t.admin`update spec_documents set deleted_at = now() where id = ${page.id}`
+      expect(await offered()).toBe(false)
       const [inst, repo, link] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
       await w.t.admin`insert into git_installations (id, org_id, provider, external_id, account_login, account_type) values (${inst}, ${A}, 'github', ${`i-${inst}`}, 'acme', 'Organization')`
       await w.t.admin`

@@ -459,6 +459,7 @@ describe('the servers of the company that check', () => {
 describe('the services of clouds that check', () => {
   const withChecks = (checks: string, area = '') => `${area ? SOUND.replace(/^( {4})timeZone: /m, `$1checks: ${area}\n$1timeZone: `) : SOUND}checks: ${checks}\n`
   const AZURE = 'kind: azure-content-safety, url: https://acme.cognitiveservices.azure.com/'
+  const PERSONAL = 'kind: azure-ai-language, url: https://acme.cognitiveservices.azure.com/'
   const AMAZON = 'kind: bedrock-guardrail, region: eu-central-1, guardrail: gr7made0up, version: 3'
   const GOOGLE = 'kind: model-armor, project: acme-dev, location: europe-west4, template: agents'
   const NVIDIA = 'kind: nemo-guardrails, url: https://rails.example.com/v1/checks, config: agents, model: made-up/model'
@@ -483,7 +484,21 @@ describe('the services of clouds that check', () => {
     ])
   })
 
+  test('Azure AI Language: the usual kinds and the language that it sees by itself, or what somebody writes', () => {
+    const { checks } = read(withChecks(`{ a: { ${PERSONAL}, access: machine }, b: { ${PERSONAL}, access: { key: { env: A_KEY } }, language: pt-BR, categories: [City, AUTaxFileNumber], sure: 0.8, region: West Europe } }`))
+    const [a, b] = checks
+    expect(a).toEqual({
+      kind: 'azure-ai-language', id: 'a', name: 'a', timeoutMs: 3_000, target: { url: 'https://acme.cognitiveservices.azure.com', headers: {}, tls: {} }, access: 'machine', signInAddress: 'https://login.microsoftonline.com',
+      audience: 'https://cognitiveservices.azure.com', language: 'auto', categories: [], sure: 0.5,
+    })
+    expect(b).toMatchObject({ access: { key: { env: 'A_KEY' } }, language: 'pt-BR', categories: ['City', 'AUTaxFileNumber'], sure: 0.8, region: 'West Europe' })
+  })
+
   test.each([
+    ['a kind that Azure does not have', `{ a: { ${PERSONAL}, access: machine, categories: [Town] } }`, '', 'checks.a.categories.0', 'is no kind of personal data as Azure writes it'],
+    ['a kind twice', `{ a: { ${PERSONAL}, access: machine, categories: [City, City] } }`, '', 'checks.a.categories', 'names a kind twice'],
+    ['a language that is none', `{ a: { ${PERSONAL}, access: machine, language: German } }`, '', 'checks.a.language', 'is not a language'],
+    ['more than sure', `{ a: { ${PERSONAL}, access: machine, sure: 80 } }`, '', 'checks.a.sure', '1'],
     ['no access', `{ a: { ${AZURE} } }`, '', 'checks.a.access', 'use machine'],
     ['a key in the file', `{ a: { ${AZURE}, access: { key: hidden-word } } }`, '', 'checks.a.access', 'A key itself never stands in this file'],
     ['an address without encryption', `{ a: { ${AZURE.replace('https:', 'http:')}, access: machine } }`, '', 'checks.a.url', 'has to begin with https://'],
@@ -989,6 +1004,29 @@ describe('the key services of the company', () => {
       'secrets.gcp is not a setting',
       'areas.finance.connections.ledger.secret.vault use a path and a field, such as secret/data/finance/ledger#key, or secret/data/finance/ledger#* for all its fields together',
     ])
+  })
+})
+
+describe('the secrets of an area by their names', () => {
+  /** An area with these secrets, and a connection that signs in with one of them. */
+  const area = (secrets: string, named: string) => but('  sales:\n', `    features: [connections, flows]\n    secrets:\n${secrets}
+    connections:
+      ledger: { kind: http, settings: { url: https://ledger.example.com, sign_in: bearer }, secret: { named: ${named} } }
+  sales:\n`)
+
+  test('one that is a key for steps that encrypt and sign signs in nowhere (#2169)', () => {
+    const both = '      shop: { place: { env: SHOP } }\n      north-pgp: { place: { env: NORTH }, purposes: [lock, sign] }'
+    expect(read(area(both, 'shop')).areas[0]!.secrets).toMatchObject({ shop: { place: { env: 'SHOP' } }, 'north-pgp': { purposes: ['lock', 'sign'] } })
+    expect(problems(area(both, 'north-pgp')).map(({ field, message }) => `${field} ${message}`)).toEqual([
+      'areas.finance.connections.ledger.secret The secret "north-pgp" is a key for steps that encrypt and sign. It never leaves the Runtime, so nothing signs in with it.',
+    ])
+  })
+  test.each([
+    ['none', '[]', 'purposes'],
+    ['one twice', '[lock, lock]', 'names a purpose twice'],
+    ['another one', '[open]', 'purposes'],
+  ])('the purposes of a key: %s is a mistake', (_name, purposes, says) => {
+    expect(problems(area(`      shop: { place: { env: SHOP } }\n      north-pgp: { purposes: ${purposes} }`, 'shop')).map(({ field, message }) => `${field} ${message}`)).toEqual([expect.stringContaining(says)])
   })
 })
 

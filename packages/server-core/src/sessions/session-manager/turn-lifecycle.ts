@@ -11,6 +11,7 @@ import { getManagedSettings, modelNotAllowedMessage } from '@nexgile/shared/mana
 import { saidBySets } from '@nexgile/shared/rule-sets/in-force'
 import { appendToSessionDraft } from '@nexgile/shared/config'
 import { RESPONSE_INTERRUPTED } from '@nexgile/shared/sessions/turn-stopped'
+import { messageRulesOf } from '@nexgile/shared/message-rules'
 import { generateMessageId } from '@nexgile/shared/protocol'
 import type { Message } from '@nexgile/core/types'
 import type { SessionActivityEvent } from '@nexgile/server-core/handlers'
@@ -58,6 +59,7 @@ export function setProcessing(this: SessionManager, managed: ManagedSession, pro
     }
     this.persistSession(managed)
     endTurnGit.call(this, managed)
+    messageRulesOf(managed.id)?.rests(managed.id)
     turnOfTaskEnded.call(this, managed)
     endTurnSignIns.call(this, managed)
   }
@@ -105,15 +107,32 @@ async function stopTurnSaying(this: SessionManager, managed: ManagedSession, tex
   await this.cancelProcessing(managed.id)
 }
 
+export interface ModelNotAllowed {
+  model: string
+  /** The sentence that the person reads. */
+  why: string
+  /** A set of rules says so, and not only the organisation. */
+  isBySet: boolean
+}
+
+/** Why the chat may not work with the model that it has now, or null when it may (CTL-6). */
+export function modelNotAllowedNow(this: SessionManager, sessionId: string): ModelNotAllowed | null {
+  const managed = this.sessions.get(sessionId)
+  const model = managed && sessionModelNow(managed)
+  const notAllowed = model && !isAutoModel(model) ? modelNotAllowedMessage(getManagedSettings(sessionId), model) : null
+  if (!model || !notAllowed) return null
+  const sets = saidBySets(sessionId, 'models')
+  return { model, why: `${notAllowed.replace(/\.$/, '')}${sets}.`, isBySet: sets !== '' }
+}
+
 /** The sets of rules say something else now (CTL-6): a turn whose model is not allowed any more stops and says why. */
 export async function stopTurnsNotAllowed(this: SessionManager): Promise<void> {
   for (const managed of [...this.sessions.values()]) {
     if (!managed.isProcessing || managed.stopRequested) continue
-    const model = sessionModelNow(managed)
-    const notAllowed = model && !isAutoModel(model) ? modelNotAllowedMessage(getManagedSettings(managed.id), model) : null
+    const notAllowed = modelNotAllowedNow.call(this, managed.id)
     if (!notAllowed) continue
     sessionLog.info(`Session ${managed.id}: its model is not allowed any more, and its turn is stopped`)
-    await stopTurnSaying.call(this, managed, `${notAllowed.replace(/\.$/, '')}${saidBySets(managed.id, 'models')}.`)
+    await stopTurnSaying.call(this, managed, notAllowed.why)
   }
 }
 

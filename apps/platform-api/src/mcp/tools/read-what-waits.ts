@@ -45,7 +45,7 @@ const KIND_WORDS: Readonly<Record<ProjectWaitKind, string>> = {
   written_page: 'pages that the agent wrote in a chat of theirs, which nobody took over yet',
   page_alert: 'something that is not finished on a page they look after',
   old_system: 'an old system whose reading does not go on without a person',
-  long_run: 'a long run of theirs that writes the product: its tree waits for their yes, it is paused, or nobody took its pages over yet',
+  long_run: 'a long run of theirs that writes the product: its tree waits for their yes, it is paused, nobody took its pages over yet, or flags are open on these pages since',
   past_work: 'the finished work of the past, listed from the history of the code: its items wait to be taken over, or the reading is paused',
   suggestion: 'suggestions to change a document',
   late_items: 'work items of theirs that are not done and whose last day is over',
@@ -155,7 +155,7 @@ function facts(wait: ProjectWait): string[] {
     case 'page_alert':
       return [`the page: ${inDocument(wait.document)}`, `what is open: ${ALERT_WORDS[wait.alert](wait.count)}`]
     case 'long_run':
-      return wait.needs === 'tree' ? ['the tree of all features waits for their yes'] : wait.needs === 'go_on' ? ['it is paused until somebody lets it go on'] : [many(wait.waiting, 'page', 'pages')]
+      return wait.needs === 'tree' ? ['the tree of all features waits for their yes'] : wait.needs === 'go_on' ? ['it is paused until somebody lets it go on'] : wait.needs === 'decisions' ? ['its pages are in the project, and its report names what is still open, the most important first'] : [many(wait.waiting, 'page', 'pages')]
     case 'past_work':
       return [wait.needs === 'go_on' ? 'it is paused until somebody lets it go on' : 'nothing of it is a work item before a person takes it over']
     case 'old_system':

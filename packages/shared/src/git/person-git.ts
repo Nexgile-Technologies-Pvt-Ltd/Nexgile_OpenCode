@@ -81,6 +81,11 @@ export interface PersonGitHost {
   commandEnv(sessionId: string, env: Readonly<Record<string, string | undefined>>): Record<string, string>;
   /** The environment for Git that the app runs because this person pressed a button. Empty: as without this. */
   handsOf(personId: string): Promise<Record<string, string>>;
+  /**
+   * What Git that the app runs by itself, or for somebody whom it does not know, gets besides `env`: a commit has the name that it had
+   * without this, and is signed where the organisation signs (PRQ-7). Never throws. Empty: as without this.
+   */
+  ownEnv(env: Readonly<Record<string, string | undefined>>): Promise<Record<string, string>>;
   /** Null: nothing is known of it, or the organisation did not ask for the name of a person. `isBots`: the Git server says that a bot opened it. */
   openedAs(by: OpenedFor, pull: { url: string; head: string; isBots?: boolean }): PullRequestName | null;
   /** A command was refused because an account is missing, and later that it is there. Returns a function that stops it. */

@@ -25,8 +25,9 @@ export const InvitableRoleSchema = z.enum(INVITABLE_ROLES)
  * `studio.project.view` (STU-1): every member sees Studio's projects.
  * `environment.read` (MCH-3): every member sees which environments there are and how old their builds are, not what the builds printed.
  * `security.read` (SCN-1): every member sees the security findings of the repositories that they may open.
+ * `incidents.read` (AUT-6): every member sees what an agent found out about the alarms of the Specs projects that they may read.
  */
-const EVERY_MEMBER = ['org.read', 'member.list', 'member.leave', 'repo.list', 'workspace.list', 'environment.read', 'specs.search', 'skills.read', 'skills.install', 'studio.project.view', 'security.read'] as const
+const EVERY_MEMBER = ['org.read', 'member.list', 'member.leave', 'repo.list', 'workspace.list', 'environment.read', 'specs.search', 'skills.read', 'skills.install', 'studio.project.view', 'security.read', 'incidents.read'] as const
 const ADMINS = [
   'org.update',
   'member.invite',
@@ -82,10 +83,12 @@ const ADMINS = [
   'studio.people.manage',
   // SCN-1: who may accept a security finding, and who is told of a new one
   'security.manage',
+  // AUT-6: set up an agent that looks into alarms; its threads have the rights of whoever does
+  'incidents.manage',
 ] as const
 
 /** Creating a workspace (PLT-07), changing a page of a repository's wiki (WIS-3), asking a database of the organisation (WIS-4) and a spec project (SPC-01), publishing a skill (SAG-03), building in Studio (STU-1), saying who sees a project there that they manage (ORG-1), locking it (ORG-4), looking after a unit that they manage (ORG-3) and saying what becomes of a security finding (SCN-1): every role but the view-only one. `specs.work`: the role in a spec project counts as it is, not as a Viewer's at most. `cowork.*`: what somebody does in a workspace that they were let into (CTL-3, rights.ts). */
-const WRITERS = ['workspace.create', 'cowork.approve', 'cowork.browser.sign_ins', 'cowork.browser.use', 'cowork.comment', 'cowork.files.change', 'cowork.merge', 'cowork.settings', 'cowork.sources.use', 'cowork.terminal', 'cowork.threads.start', 'specs.work', 'data.ask', 'wiki.edit', 'specs.project.create', 'skills.publish', 'studio.project.create', 'studio.package.edit', 'studio.project.lock', 'studio.project.share', 'studio.unit.manage', 'security.write'] as const
+const WRITERS = ['workspace.create', 'cowork.approve', 'cowork.browser.sign_ins', 'cowork.browser.use', 'cowork.comment', 'cowork.files.change', 'cowork.merge', 'incidents.write', 'cowork.settings', 'cowork.sources.use', 'cowork.terminal', 'cowork.threads.start', 'specs.work', 'data.ask', 'wiki.edit', 'specs.project.create', 'skills.publish', 'studio.project.create', 'studio.package.edit', 'studio.project.lock', 'studio.project.share', 'studio.unit.manage', 'security.write'] as const
 
 /** The actions each role has on its organisation without a resource grant, sorted. */
 export const ROLE_ACTIONS: Readonly<Record<OrgRole, readonly string[]>> = {

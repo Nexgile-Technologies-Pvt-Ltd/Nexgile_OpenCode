@@ -768,6 +768,53 @@ describe('a document', () => {
     expect(thread!.other).toMatchObject({ readable: true, type: 'file', name: 'handbook.md' })
   })
 
+  test('#2288: the next check quotes one sentence more of the same place: the finding keeps its comment, also when somebody resolved it; at other words, or of another place, it is a new one', async () => {
+    const p = await newProject('For limits: take at most 3 vouchers.\n\nThe shop is closed on Sundays. Nobody is there then.\n\nThe shop sells no gift on a holiday.')
+    let quoted = 'The shop is closed on Sundays.'
+    play({
+      findings: (page) => [{ requirement: 'R1', kind: 'contradicts', where: 'R1.1', words: 'open on Sundays', other: page.sources[0]!.key, other_words: quoted, why: `The handbook says closed: ${quoted.length}.` }],
+      fill: (gap) => (gap.finding ? { do: 'ask', key: 'nobody' } : undefined),
+    })
+    const [first, ...others] = [says('normal_way', 'be open on Sundays'), FULL[1]!, FULL[2]!]
+    const documentId = await newDocument(p.id, pageOf(requirement(1, 'Hours', [first!, ...others])))
+    const told = async () => (await comments(documentId)).filter((t) => t.kind === 'contradicts')
+    const change = async (words: string, text: string) => {
+      const { id } = await createSuggestion(env(), person(), A, documentId, { kind: 'replace', anchor: { quote: { exact: words } }, text })
+      await decideSuggestion(env(), person(), A, id, 'accept')
+    }
+    const again = async () => {
+      good(DepthCheck, await start(documentId))
+      await settle()
+      expect(await ofDocument(documentId)).toMatchObject({ check: { state: 'done' } })
+    }
+    await again()
+    const [thread] = await told()
+    expect(await told()).toHaveLength(1)
+
+    await change('As a clerk', 'As a cook')
+    quoted = 'The shop is closed on Sundays. Nobody is there then.'
+    await again()
+    expect((await told()).map((t) => t.id)).toEqual([thread!.id])
+
+    expect((await w.call(P.eddie, 'POST', `${org()}/comment-threads/${thread!.id}/resolve`, {})).status).toBe(200)
+    await change('As a cook', 'As a guard')
+    quoted = 'is closed on Sundays'
+    await again()
+    expect((await told()).map((t) => t.id)).toEqual([thread!.id])
+
+    // another sentence of the same file at the same line is another finding
+    await change('As a guard', 'As a guest')
+    quoted = 'The shop sells no gift on a holiday.'
+    await again()
+    expect(await told()).toHaveLength(2)
+
+    // the line has other words now: what was decided about the old ones says nothing of it
+    await change('be open on Sundays', 'be open on Sundays and Mondays')
+    quoted = 'The shop is closed on Sundays.'
+    await again()
+    expect(await told()).toHaveLength(3)
+  })
+
   test('nothing to look at is said', async () => {
     const p = await newProject()
     expect(refused(await start(await newDocument(p.id, '# Requirements Document\n\nNothing yet.')))).toEqual([422, 'invalid_target'])

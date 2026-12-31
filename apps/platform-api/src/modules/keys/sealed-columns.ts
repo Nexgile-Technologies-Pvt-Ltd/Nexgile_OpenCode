@@ -34,6 +34,7 @@ export const LEAVE_BY_THEMSELVES: Record<string, string> = {
   'connected_system_sign_ins.verifier_encrypted': 'good for 10 minutes; deleted when the person comes back, at the latest by the daily job source_sign_ins.sweep',
   'person_git_sign_ins.verifier_encrypted': 'good for 15 minutes; deleted when the person comes back, at the latest by the daily job git.person_accounts.sweep',
   'person_source_tries.verifier_encrypted': 'good for 10 minutes; deleted when the person comes back, at the latest by the daily job source_sign_ins.sweep',
+  'cowork_chat_installs.credential_encrypted': 'good for 10 minutes; deleted when the person comes back from the chat program, or begins again',
   'email_outbox.data_encrypted': 'emptied when the e-mail is sent or given up',
   'relay_orders.order_encrypted': 'deleted when the order ends, at the latest when it expires',
   'relay_orders.answer_encrypted': 'deleted when it is read, at the latest when the order expires',
@@ -71,6 +72,16 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       where org_id = ${tx.orgId} and id::text > ${after} and substring(credential_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
     write: (tx, r, next) => tx.named('keys.sealed_chat_program_write')`
       update cowork_chat_programs set credential_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and credential_encrypted = ${r.value}`,
+  },
+  {
+    // AUT-6: the address of the webhook to which an agent for alarms reports
+    name: 'incident_agents.tell_address',
+    label: 'incident-agent-webhook',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_incident_agent_read')<SealedRow>`
+      select id::text as id, tell_address as value from incident_agents
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(tell_address from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_incident_agent_write')`
+      update incident_agents set tell_address = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and tell_address = ${r.value}`,
   },
   {
     name: 'org_ai_connections.key_ciphertext',
@@ -135,6 +146,15 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       where org_id = ${tx.orgId} and id::text > ${after} and substring(client_secret_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
     write: (tx, r, next) => tx.named('keys.sealed_git_app_write')`
       update git_person_apps set client_secret_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and client_secret_encrypted = ${r.value}`,
+  },
+  {
+    name: 'commit_signing_keys.private_key_encrypted',
+    label: 'commit-signing-key',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_commit_key_read')<SealedRow>`
+      select id::text as id, private_key_encrypted as value from commit_signing_keys
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(private_key_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_commit_key_write')`
+      update commit_signing_keys set private_key_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and private_key_encrypted = ${r.value}`,
   },
   {
     name: 'person_source_sign_ins.tokens_encrypted',
@@ -626,6 +646,33 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       where org_id = ${tx.orgId} and id::text > ${after} and substring(old_secret_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
     write: (tx, r, next) => tx.named('keys.sealed_callback_old_secret_write')`
       update cowork_callback_hosts set old_secret_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and old_secret_encrypted = ${r.value}`,
+  },
+  {
+    name: 'org_message_rules.secret_encrypted',
+    label: 'message-rule-secret',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_message_rule_secret_read')<SealedRow>`
+      select id::text as id, secret_encrypted as value from org_message_rules
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(secret_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_message_rule_secret_write')`
+      update org_message_rules set secret_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and secret_encrypted = ${r.value}`,
+  },
+  {
+    name: 'org_message_rules.old_secret_encrypted',
+    label: 'message-rule-old-secret',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_message_rule_old_secret_read')<SealedRow>`
+      select id::text as id, old_secret_encrypted as value from org_message_rules
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(old_secret_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_message_rule_old_secret_write')`
+      update org_message_rules set old_secret_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and old_secret_encrypted = ${r.value}`,
+  },
+  {
+    name: 'message_rule_hits.excerpt_encrypted',
+    label: 'message-rule-excerpt',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_message_rule_excerpt_read')<SealedRow>`
+      select id::text as id, excerpt_encrypted as value from message_rule_hits
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(excerpt_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_message_rule_excerpt_write')`
+      update message_rule_hits set excerpt_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and excerpt_encrypted = ${r.value}`,
   },
   {
     name: 'cowork_thread_callbacks.url_encrypted',

@@ -97,6 +97,21 @@ describe('a start with files', () => {
     expect(await area.runs()).toBe(1)
   })
 
+  test('all files together have at most as much as the area says of one start', async () => {
+    const usual = area.fileRules
+    area.fileRules = { ...USUAL_FILE_RULES, sizes: { file: 6_000, start: 10_000 } }
+    await area.activate(withFiles())
+    const sized = (size: number) => handIn(new Uint8Array([...PDF(), ...new Uint8Array(size - PDF().length)]))
+    const [one, two, small] = [await sized(5_000), await sized(5_000), await sized(1_000)]
+    expect(await codeOf({ papers: [one.id, two.id, small.id] })).toEqual(['input_wrong', 'papers.2: files_too_large'])
+    expect(await codeOf({ papers: [one.id, two.id] })).toEqual(['new'])
+    // the area took larger ones when it came in
+    area.fileRules = { ...USUAL_FILE_RULES, sizes: { file: 900, start: null } }
+    expect(await codeOf({ papers: [small.id] })).toEqual(['input_wrong', 'papers.0: file_too_large'])
+    area.fileRules = usual
+    expect(await codeOf({ papers: [small.id] })).toEqual(['new'])
+  })
+
   test('exactly the limit is taken, one byte more is not', async () => {
     await area.activate(withFiles())
     const sized = (size: number) => handIn(new Uint8Array([...PDF(), ...new Uint8Array(size - PDF().length)]))

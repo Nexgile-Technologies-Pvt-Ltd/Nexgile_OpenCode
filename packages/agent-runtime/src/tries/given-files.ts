@@ -6,7 +6,7 @@
 import { mediaTypeOf, type ObjectData, type TestFile, withFilesAs } from '@nexgile/agent-spec/schema'
 import { putFilesIn, type StudioLinkFile } from '@nexgile/agent-spec/studio-link'
 import type { Json, JsonObject } from '../contracts/index.ts'
-import { bytesTold, fieldOf, filePlaces, fileProblems, type Files, USUAL_MOST_OF_A_FILE, whyRefused } from '../files/index.ts'
+import { bytesTold, fieldOf, filePlaces, fileProblems, type Files, whyRefused } from '../files/index.ts'
 import type { FileGiver, FileOfField, FileRow, ToldFile } from '../store/index.ts'
 
 /** What stands in the place of a file as long as nobody has brought it. */
@@ -15,7 +15,7 @@ const GIVER: FileGiver = { kind: 'api', id: 'studio' }
 /** A look for viruses takes seconds, and the person sees that the try begins. */
 const LOOK_MS = 60_000
 
-export interface TryFiles extends Pick<Files, 'tell' | 'begin' | 'receive' | 'whenLookedAt'> {
+export interface TryFiles extends Pick<Files, 'tell' | 'begin' | 'receive' | 'sizesOf' | 'whenLookedAt'> {
   /** Whether the area takes files. */
   isOn(areaId: string): boolean
 }
@@ -49,7 +49,7 @@ export async function bringIn(files: TryFiles, { areaId, shape, value, given, fe
   }
   const filled = withFilesAs(shape, value, (word, path) => ids.get(JSON.stringify(path)) ?? word) as JsonObject
   const places = filePlaces(shape, filled).filter(({ id }) => found.has(String(id)))
-  const [problem] = fileProblems(places, found)
+  const [problem] = fileProblems(places, found, files.sizesOf(areaId))
   if (problem) throw new FileNotTaken(`"${fieldOf(problem)}": ${problem.message}`)
   return { value: filled, ofRun: given.map((file) => {
     const id = ids.get(JSON.stringify(file.path))!
@@ -61,8 +61,8 @@ export async function bringIn(files: TryFiles, { areaId, shape, value, given, fe
 export async function bringFiles(files: TryFiles, areaId: string, given: ReadonlyArray<Omit<StudioLinkFile, 'path'>>, fetch: FetchKept): Promise<FileRow[]> {
   const rows: FileRow[] = []
   for (const file of given) rows.push(await bring(files, areaId, { ...file, path: [file.name] }, fetch))
-  const places = rows.map(({ id }, index) => ({ path: [given[index]!.name], id, types: undefined, maxBytes: USUAL_MOST_OF_A_FILE }))
-  const [problem] = fileProblems(places, new Map(rows.map((row) => [row.id, row])))
+  const places = rows.map(({ id }, index) => ({ path: [given[index]!.name], id, types: undefined, maxBytes: null }))
+  const [problem] = fileProblems(places, new Map(rows.map((row) => [row.id, row])), files.sizesOf(areaId))
   if (problem) throw new FileNotTaken(`"${fieldOf(problem)}": ${problem.message}`)
   return rows
 }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { builtInFeatureTemplate, featurePageHeadings, fitToFeatureTemplate } from '../feature-template.ts';
-import { headingOver, isPartOfPage, joinPieces, sameTitle, sectionsWithNothing, titleKeyOf, writtenTitles } from '../written-pieces.ts';
+import { headingOver, isPartOfPage, isWholePageAgain, joinPieces, sameTitle, sectionsWithNothing, titleKeyOf, writtenTitles } from '../written-pieces.ts';
 
 const requirement = (n: number, title: string, words = 'the system shall pay the invoice') => `### Requirement ${n}: ${title}\n\nAs a clerk, I want ${title.toLowerCase()}, so that I am quick.\n\n#### Acceptance criteria\n\n${n}.1 WHEN an invoice arrives, ${words}.`;
 
@@ -67,6 +67,34 @@ describe('a page that is written in pieces', () => {
     expect(guidance(first)).toBe(4);
     expect(guidance(third)).toBe(2);
     expect(fit(joinPieces(third, rule(3, 'Say no'), 'feature'))).toBe(third);
+  });
+
+  // #2288: a real model handed in the whole page again with each new requirement, and the page then left out what it asked for above
+  test('a page that comes again with one requirement more: what it leaves out and what it is about are those of the new one, once', () => {
+    const asked = (n: number, title: string) => `### REQ-ML-00${n}: ${title}\n\n**User story:** As a member, I want it, so that I keep the tool.\n\n1. WHEN I ask, the system SHALL move the day.`;
+    const page = (o: { about: string; words: string[]; rules: string[]; asks: string[]; outside: string }) =>
+      `# Make a loan longer\n\n## Overview\n\n${o.about}\n\n## Words\n\n${o.words.join('\n')}\n\n## Requirements\n\n${o.asks.join('\n\n')}\n\n## Rules\n\n${o.rules.join('\n') || '_What holds for all of them._'}\n\n## Not part of this\n\n${o.outside}\n`;
+    const loan = '- **Loan**: a tool that a member has.';
+    const first = page({ about: 'A member makes a loan longer.', words: [loan], rules: [], asks: [asked(1, 'My own loan')], outside: 'A volunteer making a loan longer for a member; a loan made longer more than once; an email to the member.' });
+    const second = page({ about: 'A member makes a loan longer. At the counter, a volunteer can do it for them.', words: [loan, '- **Counter**: where tools are handed out.'], rules: ['- Twice in all.'], asks: [asked(1, 'My own loan'), asked(2, 'At the counter')], outside: 'An email to the member; a loan made longer more than twice.' });
+    const both = joinPieces(joinPieces('', first, 'feature'), second, 'feature');
+    expect(both).toBe(second);
+    expect(isWholePageAgain(first, second)).toBe(true);
+
+    // only the next requirement, with the parts around it for the page as it is by now: the same, and the first requirement stays
+    const next = second.replace(`${asked(1, 'My own loan')}\n\n`, '');
+    expect(isWholePageAgain(first, next)).toBe(false);
+    expect(joinPieces(joinPieces('', first, 'feature'), next, 'feature')).toBe(second);
+    for (const piece of [second, next]) expect(joinPieces(both, piece, 'feature')).toBe(both);
+  });
+
+  test('what a next piece adds to a part stays beside what is there, and nothing of it is written twice', () => {
+    const page = `## Overview\n\nIt pays back.\n\n## Words\n\n- **Refund**: money that goes back.\n- **Voucher**: paper.\n\n## Rules\n\n- At most 30 days.\n\n## Out of scope\n\n- Vouchers.\n`;
+    const added = joinPieces(page, '## Words\n\n- **Voucher**: a card with a value.\n- **Clerk**: who pays.\n\n## Rules\n\n- At most 30 days.\n- Only once.\n\n## Out of scope\n\n- Gift cards.\n\n## Overview\n\nA clerk does it.', 'feature');
+    expect(added).toBe('## Overview\n\nIt pays back.\n\nA clerk does it.\n\n## Words\n\n- **Refund**: money that goes back.\n- **Voucher**: a card with a value.\n- **Clerk**: who pays.\n\n## Rules\n\n- At most 30 days.\n- Only once.\n\n## Out of scope\n\n- Vouchers.\n- Gift cards.\n');
+    // guidance never stands beside what somebody wrote, and a page without requirements is never taken for all of itself
+    expect(joinPieces(page, '## Rules\n\n_What holds for all of them._', 'feature')).toBe(page);
+    expect(isWholePageAgain(page, page)).toBe(false);
   });
 
   test('random cuts of a page join to the page', () => {

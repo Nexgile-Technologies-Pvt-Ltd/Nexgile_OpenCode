@@ -3,7 +3,7 @@
  * states of one of them, its labels. Only to read, and nothing of a record and nobody's name stands in it.
  */
 import { BadInput } from '../calls/fill.ts'
-import { isText } from './common.ts'
+import { inAnswer, isText } from './common.ts'
 import type { Choice, ChoiceReader } from './index.ts'
 
 /** So many are read of one kind. Nobody looks through more of them, and the page has a search. */
@@ -34,13 +34,15 @@ export function eachOnce(all: ReadonlyArray<{ name: string; about?: string | nul
  * For what an action finds by its name or by its number. The name, because people can read the package then; the number, where another one is called
  * the same or where the name reads like a number or an address.
  */
-export function nameOrNumber(all: ReadonlyArray<{ id: string; name: string; about?: string | null }>): Choice[] {
+export function nameOrNumber(all: ReadonlyArray<{ id: string | null | undefined; name: string; about?: string | null }>): Choice[] {
   const times = new Map<string, number>()
   const key = (name: string) => name.trim().toLowerCase()
   for (const { name } of all) times.set(key(name), (times.get(key(name)) ?? 0) + 1)
   return all.map(({ id, name, about }) => {
     const isClear = times.get(key(name)) === 1 && key(name) !== '' && !/^\d+$|^[0-9a-f-]{16,}$|:\/\//i.test(name.trim())
-    return { value: isClear ? name.trim() : id, title: name.trim() || id, ...(isText(about ?? undefined) && { about: about! }) }
+    // where the name says it, nobody misses the number
+    const number = () => inAnswer(id, 'the number of a choice')
+    return { value: isClear ? name.trim() : number(), title: name.trim() || number(), ...(isText(about ?? undefined) && { about: about! }) }
   })
 }
 

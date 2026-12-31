@@ -58,6 +58,7 @@ import {
   openStore,
   putFileLink,
   putKeptEntry,
+  putPageWait,
   putPerson,
   putRight, putSourceAnswer,
   putTrigger,
@@ -270,6 +271,7 @@ async function fullRun(): Promise<RunScope> {
     await setTaskAnswers(tx, runId, [{ message: `answer of ${ADA}`, to: `question-${runId}` }])
     await putCallBack(tx, { runId, id: ADA, webhookId: 'partner-host', url: `https://partner.test/${runId}`, secrets: { ciphertext: new TextEncoder().encode(ADA), keyId: 'k' } }, at)
     await waitForConnection(tx, { connection: 'freight', kind: 'a2a', isMissing: true }, { runId, requestKey: 'read/1' }, `connection-${runId}`, new Date())
+    await putPageWait(tx, { id: `pages-${runId}`, fileId: `letter-${runId}`, runId, pages: [1, 2], askedAt: at }, 'draft/letter')
     await addAskedRound(tx, { runId, requestKey: 'read/1', retries: 0 }, { round: 1, asks: { requests: { who: { method: 'elicitation/create', params: { message: `Is it ${ADA}?` } } }, digests: { who: 'd' }, state: `about ${ADA}` }, at })
     await hideValues(tx, { caseId, tag: 'abcde', values: [{ kind: 'email', digests: ['d'], ciphertext: new Uint8Array([1]), keyId: 'k' }], at })
     await addApproval(tx, { ...times, id: `approval-${runId}`, runId, requestKey: 'refund/1', digest: 'd', rule: 'r', title: `Refund to ${ADA}`, effect: 'final', amount: null, request: letter, role: 'operator', standIn: null, peopleNeeded: 1, notBy: [], ownAllowed: null, wantedBy: [], retries: 0 })
@@ -334,6 +336,7 @@ const TABLES: Record<string, string> = {
   a2a_call_backs: 'x.run_id = $run',
   a2a_waits: 'x.run_id = $run',
   connection_waits: 'x.run_id = $run',
+  page_waits: 'x.run_id = $run',
   worker_calls: 'x.run_id = $run',
   computers: 'x.run_id = $run',
   workbenches: 'x.run_id = $run',
@@ -479,6 +482,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'runs.asked_by': 'the places in packages that asked for it: names of steps, of agents and of the releases above it',
   'runs.parent_step': 'the name of a step or of a call of an agent, of the package, and which item or round',
   'runs.repeats_from': 'the names of steps, of the package, and which item or round',
+  'runs.connections': 'with which connections of the settings its agents work: names of the area and of the package',
   'runs.cost_centre': 'the id of one of the cost centres in the settings of the area: a text of the case that is none of them does not count',
   'run_steps.key': 'the names of steps, of the package',
   'run_steps.taken_from': 'the id of a run',
@@ -620,7 +624,7 @@ describe('the personal data of a case', () => {
     expect([rows.run_tags, rows.knowledge_from_runs]).toEqual([[], []])
     // what the other system sent goes. That something came, and what became of it, stays for its 30 days
     expect([rows.event_messages, rows.event_arrivals!.map((row) => JSON.parse(row))]).toEqual([[], [expect.objectContaining({ event_id: null, message_id: null, event: 'order.returned', outcome: 'started' })]])
-    expect([rows.a2a_talks, rows.a2a_waits, rows.connection_waits]).toEqual([[], [], []])
+    expect([rows.a2a_talks, rows.a2a_waits, rows.connection_waits, rows.page_waits]).toEqual([[], [], [], []])
     // what an agent of another platform called its messages, and where it wanted to hear of the task
     expect([rows.a2a_tasks, rows.a2a_call_backs]).toEqual([[], []])
     expect((await w.sql`select context_id from a2a_contexts where conversation_id = ${`talk-with-${scope.runId}`}`).length).toBe(0)
@@ -669,7 +673,7 @@ describe('the personal data of a case', () => {
     /** What a search for a person looks for (../find.ts): a word that only this column has. */
     const words = new Map<string, string>()
     // the rows of these go as a whole
-    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['event_messages', 'hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_tasks', 'a2a_call_backs', 'a2a_waits', 'connection_waits', 'read_pages', 'page_pieces', 'worker_calls', 'computers', 'workbenches', 'workbench_parts', 'workbench_repositories', 'workbench_changes', 'leaving_results', 'file_links', 'agent_memory_entries', 'agent_memory_proposals', 'kept_changes', 'run_tags', 'knowledge_from_runs', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'quality_pieces', 'quality_piece_scores', 'quality_round_works', 'quality_round_scores', 'run_marks', 'answers_not_right', 'conversation_summaries', 'conversation_sheets', 'case_tests'].includes(table))
+    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['event_messages', 'hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_tasks', 'a2a_call_backs', 'a2a_waits', 'connection_waits', 'page_waits', 'read_pages', 'page_pieces', 'worker_calls', 'computers', 'workbenches', 'workbench_parts', 'workbench_repositories', 'workbench_changes', 'leaving_results', 'file_links', 'agent_memory_entries', 'agent_memory_proposals', 'kept_changes', 'run_tags', 'knowledge_from_runs', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'quality_pieces', 'quality_piece_scores', 'quality_round_works', 'quality_round_scores', 'run_marks', 'answers_not_right', 'conversation_summaries', 'conversation_sheets', 'case_tests'].includes(table))
     for (const { table, column } of marked) words.set(`${table}.${column}`, `q${words.size}q`)
     /** A value lies in the row, or its digest and size do. */
     const markAll = (where: RunScope, asDigests: boolean) =>

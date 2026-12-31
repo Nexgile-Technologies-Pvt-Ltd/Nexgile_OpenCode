@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { textsOf } from '../../i18n/all.ts'
 import { type WaitsFor, waitSentences } from '../waits.ts'
 
-const one = (about: WaitsFor['about'], more: Partial<WaitsFor> = {}): WaitsFor => ({ about, id: 'a', role: null, people: [], name: null, key: null, since: 'Monday', until: 'Friday', ...more })
+const one = (about: WaitsFor['about'], more: Partial<WaitsFor> = {}): WaitsFor => ({ about, id: 'a', role: null, people: [], name: null, key: null, pages: null, since: 'Monday', until: 'Friday', ...more })
 const say = (language: 'en' | 'de', ...waits: WaitsFor[]): string[] => waitSentences(textsOf(language), waits, (at) => at).map(({ text }) => text)
 
 const WAITS = [
@@ -11,6 +11,7 @@ const WAITS = [
   one('event', { id: 'money/1', name: 'invoice-paid', key: 'INV-1' }), one('event', { id: 'money/2', name: 'invoice-paid' }), one('time', { id: 'a' }), one('worker', { id: 'w', name: 'shop', key: 'get-order', until: null }),
   one('agent', { id: 't', name: 'Freight agent', key: 'freight' }),
   one('connection', { id: 'b', name: 'ledger', until: null }), one('connection', { id: 'm', name: 'ledger', key: 'http', until: null }),
+  one('file', { id: 'p', name: 'plans.pdf', pages: { read: 212, of: 1640 }, until: null }), one('file', { id: 'o', pages: { read: 0, of: 6 }, until: null }),
 ]
 
 test('each of them in English and in German', () => {
@@ -25,6 +26,8 @@ test('each of them in English and in German', () => {
     'Waits for “Freight agent”, an agent of another platform behind the connection “freight”, since Monday, at the latest until Friday',
     'Waits since Monday until somebody has repaired the connection “ledger”: its system refuses the sign-in',
     'Waits since Monday for a connection “ledger” of the kind “http”: the area has none',
+    'Waits since Monday while the pages of “plans.pdf” are read: 212 of 1,640 so far',
+    'Waits since Monday while the pages of a file are read: 0 of 6 so far',
   ])
   expect(say('de', ...WAITS)).toEqual([
     'Wartet seit Monday auf eine Freigabe durch „finance lead“ oder „finance head“',
@@ -37,6 +40,8 @@ test('each of them in English and in German', () => {
     'Wartet seit Monday auf „Freight agent“, einen Agenten einer anderen Plattform hinter der Verbindung „freight“, längstens bis Friday',
     'Wartet seit Monday, bis jemand die Verbindung „ledger“ repariert hat: Ihr System lehnt die Anmeldung ab',
     'Wartet seit Monday auf eine Verbindung „ledger“ der Art „http“: Der Bereich hat keine',
+    'Wartet seit Monday, während die Seiten von „plans.pdf“ gelesen werden: bisher 212 von 1.640',
+    'Wartet seit Monday, während die Seiten einer Datei gelesen werden: bisher 0 von 6',
   ])
 })
 

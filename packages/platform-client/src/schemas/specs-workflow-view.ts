@@ -14,7 +14,7 @@ export const SPEC_WORKFLOW_VIEW_NAMES = ['get_started', 'reverse_engineering'] a
 /**
  * The run's step and when it was last saved (null before it started), and, for Get started, whether its button shows
  * for the person: the project has no spec, none of its product or steering documents holds text of its own (the
- * starter text only, or none), the person may suggest (Commenters and above) and use the agent there (Ask the agent,
+ * starter text only, or none; with `specs.full_depth` a run that is under way goes on after them, WLK-1), the person may suggest (Commenters and above) and use the agent there (Ask the agent,
  * its skills and its writes on), and the run is not done.
  */
 export const SpecWorkflowView = z.strictObject({

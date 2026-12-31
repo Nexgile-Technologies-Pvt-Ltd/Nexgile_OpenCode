@@ -457,7 +457,8 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
       const busy = connect((seen, count) => (count <= 2 ? { status: 429, headers: { 'retry-after': '0' } } : good(seen, count - 2)))
       const outcome = await askOf(busy.connector, id, call())
       if (isSentAgain) expect(outputOf(outcome)?.output).toEqual(example.output as Json)
-      else expect([outcome.kind, 'code' in outcome && outcome.code, requests(busy.seen).length]).toEqual(['refused', 'too_many_calls', 1])
+      // a function that reads this answer itself knows that nothing was done
+      else expect([outcome.kind, 'code' in outcome && outcome.code, requests(busy.seen).length]).toEqual([example.takes?.includes(429) ? 'not_sent' : 'refused', 'too_many_calls', 1])
       for (const broken of [{ status: 500 }, { status: 503 }, { lost: true }] as Reply[]) {
         const { connector, seen } = connect((one, count) => (count <= 2 ? broken : good(one, count - 2)))
         const again = await askOf(connector, id, call())
@@ -493,7 +494,10 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     if (app.refusals) {
       test.concurrent('a code says more than a bad status, and a day whose calls are used up is no refusal of this one', async () => {
         const { code, codes } = app.refusals!
+        const isTaken = example.takes?.includes(403) === true
         for (const [name, meaning] of Object.entries(codes)) {
+          // what a 403 means for it, such a function says itself. Only a day that is used up ends every call
+          if (isTaken && meaning !== 'day_used_up') continue
           const { connector, seen } = connect(() => ({ status: 403, body: withAt(undefined, code, name) }))
           const outcome = await askOf(connector, id, call({ timeoutMs: 5_000 }))
           if (meaning === 'still_running') {
@@ -508,7 +512,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
           expect(seen.length).toBe(before)
         }
         // another code leaves the status its meaning
-        expect(await askOf(connect(() => ({ status: 403, body: withAt(undefined, code, 'something-else') })).connector, id, call())).toMatchObject({ kind: 'refused', code: 'not_allowed' })
+        if (!isTaken) expect(await askOf(connect(() => ({ status: 403, body: withAt(undefined, code, 'something-else') })).connector, id, call())).toMatchObject({ kind: 'refused', code: 'not_allowed' })
       }, 30_000)
 
       test.concurrent('the words beside a code can mean another thing, and a person reads which field is wrong', async () => {
@@ -724,7 +728,8 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
       })
       test.concurrent('a refusal, a failure and an answer of another form say what they are', async () => {
         for (const ask of [read, ...(app.fields_of!.kinds || app.fields_of!.by_name ? [] : [readKinds])]) {
-          for (const [status, code] of Object.entries({ 401: 'sign_in_needed', 403: 'not_allowed', 404: 'not_found', 500: 'server_error' })) expect(await ask(connected(() => ({ status: Number(status) })).connector)).toMatchObject({ ok: false, code })
+          const refused = ask === readKinds ? example.kinds!.refused : undefined
+          for (const [status, code] of Object.entries({ 401: 'sign_in_needed', 403: 'not_allowed', 404: 'not_found', 500: 'server_error' })) expect(await ask(connected(() => ({ status: Number(status) })).connector)).toMatchObject(status === '403' && refused ? { ok: true, found: refused } : { ok: false, code })
           for (const body of ['<html>', '{}', 'null', '7', '[]']) expect(await ask(connected(() => ({ body })).connector)).toMatchObject({ ok: false })
         }
       }, 60_000)
@@ -754,7 +759,8 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         }
       })
       test.concurrent('a refusal, a failure and an answer of another form say what they are', async () => {
-        for (const [status, code] of Object.entries({ 401: 'sign_in_needed', 403: 'not_allowed', 404: 'not_found', 500: 'server_error' })) expect({ status, ...(await asking(connected(() => ({ status: Number(status) })).connector)) }).toMatchObject({ status, ok: false, code })
+        const { refused } = played[0]!
+        for (const [status, code] of Object.entries({ 401: 'sign_in_needed', 403: 'not_allowed', 404: 'not_found', 500: 'server_error' })) expect({ status, ...(await asking(connected(() => ({ status: Number(status) })).connector)) }).toMatchObject(status === '403' && refused ? { status, ok: true, found: refused } : { status, ok: false, code })
         for (const body of ['<html>', '{}', 'null', '7', '"text"']) expect({ body, ...(await asking(connected(() => ({ body })).connector)) }).toMatchObject({ body, ok: false })
       }, 60_000)
     })

@@ -7,6 +7,7 @@ import { readJsonText } from './json-text.ts'
 import { LANGUAGE_NAMES, fromLanguage, inLanguage, isLanguage, languageLike } from './languages.ts'
 import { MOST_ITEMS, MOST_TEXT, itemsOf, listOf, namedField, quoted, textIn, valueAt } from './list-functions.ts'
 import { parseExact, round, writeExact } from './number.ts'
+import { NoShortForm, readShort, writeShort } from '../short-table/index.ts'
 import { hexOf, hmacOf, sha256Of } from './sha256.ts'
 import { BOOLEAN, DATE, DECIMAL, TEXT, TIME, WHOLE, isNumber, sayType } from './types.ts'
 import type { ExprField, ExprType } from './types.ts'
@@ -130,6 +131,22 @@ function writeCell(json: unknown, type: ExprType, language: string | null, tools
 const rowOf = (columns: readonly Column[]): ExprType => ({ kind: 'object', fields: Object.fromEntries(columns.map(({ field, type, mayBeEmpty }): [string, ExprField] => [field, { type, ...(mayBeEmpty && { optional: true }) }])) })
 
 const isCell = ({ kind }: ExprType): boolean => kind !== 'list' && kind !== 'object' && kind !== 'unknown'
+
+/** What does not stand in the short form as it is: texts and names with a quotation mark, a backslash or a line break, and numbers such as 1e21. */
+function* rewrittenByShort(value: Json): Generator<string> {
+  if (typeof value === 'string') {
+    if (JSON.stringify(value).length !== value.length + 2) yield value
+  } else if (typeof value === 'number') {
+    if (String(value).includes('e')) yield String(value)
+  } else if (Array.isArray(value)) {
+    for (const one of value) yield* rewrittenByShort(one)
+  } else if (value !== null) {
+    for (const [name, one] of Object.entries(value)) {
+      yield* rewrittenByShort(name)
+      yield* rewrittenByShort(one)
+    }
+  }
+}
 
 export const TEXT_FUNCTIONS: Readonly<Record<string, ExprFunction>> = {
   hash: {
@@ -257,6 +274,49 @@ export const TEXT_FUNCTIONS: Readonly<Record<string, ExprFunction>> = {
         lines.push(line)
       }
       return text(lines.join(''))
+    },
+  },
+  to_short_table: {
+    usage: 'to_short_table(list)',
+    help: 'A list or an object in a short form for a model: the names of the fields stand there once, and each entry is one line, as in orders[2]{id,total}. It is the open form TOON. An agent gets its lists like this by itself when its file says "lists".',
+    min: 1,
+    max: 1,
+    check: ([from], complain) => {
+      if (from?.type && from.type.kind !== 'list' && from.type.kind !== 'object' && from.type.kind !== 'unknown') complain('wrong_type', `A list or an object is expected here, and this is ${sayType(from.type)}.`, from)
+      return TEXT
+    },
+    run: ([from], tools) => {
+      const json = from?.kind === 'list' ? from.items : from?.kind === 'other' ? from.json : null
+      if (typeof json !== 'object' || json === null) return tools.fail('wrong_type', 'A list or an object is expected here.')
+      const whole = JSON.stringify(json)
+      tools.spend(whole.length >> 1)
+      if (whole.length > MOST_TEXT) return tools.fail('too_large', `This list has more than ${MOST_TEXT / 1_000_000} million characters. Write a part of it at a time: chunk(…).`)
+      try {
+        // a field without a value is not there, as everywhere
+        const value = JSON.parse(whole) as Json
+        const short = writeShort(value)
+        for (const one of rewrittenByShort(value)) tools.rewritten(one)
+        return text(short)
+      } catch (error) {
+        if (error instanceof NoShortForm) return tools.fail('wrong_value', `${error.message}.`)
+        throw error
+      }
+    },
+  },
+  parse_short_table: {
+    usage: 'parse_short_table(text)',
+    help: 'The value that stands in a text of the short form that to_short_table writes. A number with digits after the point becomes a text such as "12.50", as amounts are. Say its shape with "schema" in a step "data", so that later steps can use its fields. A text that is not written like this is an error that names the line.',
+    min: 1,
+    max: 1,
+    opens: true,
+    check: ([arg], complain) => (wantText(arg, complain), { kind: 'unknown' }),
+    run: ([value], tools) => {
+      // a number keeps all of its digits, as in a text of JSON
+      const read = readShort(given(value, tools), { plain: (written) => {
+        const number = /^-?\d/.test(written) ? readJsonText(written) : null
+        return number?.ok ? number.value : undefined
+      } })
+      return read.ok ? { kind: 'other', json: read.value } : tools.fail('wrong_value', `This text is no short table: ${read.why}.`)
     },
   },
   format_number: {

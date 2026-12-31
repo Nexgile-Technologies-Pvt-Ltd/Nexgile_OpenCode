@@ -17,7 +17,7 @@ import { AROUND, AROUND_SHOWS, readHistory, type Told } from './asana/around.ts'
 import { PROJECT_SHOWS, PROJECTS } from './asana/projects.ts'
 import { type Asks, FIELD, fieldsIn, get, gidOf, gone, isLike, isTaskWithin, isWithin, keptTo, isOurs, lettersOf, list, many, MOST_BYTES, MOST_OF_A_TITLE, MOST_PAGES, named, nameIn, numberIn, numbersIn, OF_COMMENT, OF_TASK, ofTask, one, onlyOpen, optionsOf, ownNumber, PAGE, pagesOf, partOf, personIn, PLACES, projectIn, remove, sectionIn, sectionsOf, send, suggested, tagIn, taskIn, textsIn, type Values, withPeople, wordsOf, WORKSPACE, WRITTEN } from './asana/shared.ts'
 import { type ChoicesOf, eachOnce, MOST_CHOICES, nameOrNumber, withinOne } from './choices.ts'
-import { attemptAt, CLOCKS_MS, isText } from './common.ts'
+import { attemptAt, CLOCKS_MS, isText, textOrNull } from './common.ts'
 import { type FieldType, type RecordField, type RecordKind, seenFields, writtenFields } from './fields.ts'
 import type { AppFunction, FieldReader, FunctionParts } from './index.ts'
 import type { AppShows } from './shown.ts'
@@ -57,7 +57,7 @@ export const FIELDS: FieldReader = {
       const type = TYPES[String(first.type)]
       const choices = [...new Set(same.flatMap(optionsOf).map((option) => nameIn(option)!))]
       return {
-        name, key: same.map(gidOf).join(' '), title: String(first.name), type: type === 'decimal' && same.every(({ precision }) => precision === 0) ? 'integer' : (type ?? 'other'),
+        name, key: same.map(gidOf).join(' '), title: textOrNull(first.name), type: type === 'decimal' && same.every(({ precision }) => precision === 0) ? 'integer' : (type ?? 'other'),
         ...((type === 'choice' || type === 'choices') && { choices: choices.map((choice) => ({ value: choice, title: choice })) }), ...(first.type === 'text' && { most: 1_024 }),
         ...((type === undefined || same.every((field) => field.is_value_read_only === true)) && { isFixed: true as const }), ...(isText(first.description) && { about: first.description }),
       }

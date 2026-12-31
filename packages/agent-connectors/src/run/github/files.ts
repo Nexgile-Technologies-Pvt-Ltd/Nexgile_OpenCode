@@ -1,6 +1,6 @@
 import { BadInput, ChangedThere } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
-import { isText } from '../common.ts'
+import { isText, textOrNull } from '../common.ts'
 import type { AppFunction, AskedAnswer, FunctionParts } from '../index.ts'
 import { type Asks, list, MOST_BYTES, nameOf, REPO_PATH, repoOf } from './common.ts'
 import { noSecretIn, notMain, ownBranch, ownFile } from './guard.ts'
@@ -74,7 +74,7 @@ const readFile: AppFunction = async ({ input, ask, keep }) => {
   const bytes = one.encoding === 'base64' && (isText(one.content) || one.size === 0) ? bytesOf(String(one.content)) : (await contents({ ask }, input, to, { asFile: MOST_BYTES }, { Accept: 'application/vnd.github.raw+json' })).file!.bytes
   const text = plainText(bytes)
   // GitHub does not say what a file is
-  return { path: one.path!, name: one.name!, bytes: bytes.length, text, content: keep({ name: String(one.name), type: text === null ? null : 'text/plain', bytes }), link: one.html_url ?? null, version: one.sha! }
+  return { path: one.path!, name: one.name!, bytes: bytes.length, text, content: keep({ name: textOrNull(one.name), type: text === null ? null : 'text/plain', bytes }), link: one.html_url ?? null, version: one.sha! }
 }
 
 export async function newBytes({ input, file }: Pick<FunctionParts, 'input' | 'file'>): Promise<Uint8Array> {

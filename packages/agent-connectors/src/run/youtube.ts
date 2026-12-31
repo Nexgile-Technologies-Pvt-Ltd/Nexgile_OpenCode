@@ -8,7 +8,7 @@
 import { BadInput, ChangedThere, NotYet } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { got, isSameJson, refusalIn, sent, textsIn, type Asks, type Query } from './asking.ts'
-import { CLOCKS_MS, isText, stillComing } from './common.ts'
+import { CLOCKS_MS, isText, stillComing, textOrNull } from './common.ts'
 import { inParts, wholeOf } from './files.ts'
 import { listed } from './google/common.ts'
 import { describedBytes } from './google/mime.ts'
@@ -221,7 +221,7 @@ async function videoToCome(parts: ShowParts, wanted: JsonObject, mustBe: JsonObj
     names.includes('forChildren') && `Made for children: ${next.forChildren === true ? 'yes' : 'no'}`,
   ].filter(isText)
   const isNew = (name: string): boolean => names.includes(name as (typeof FACTS)[number]) && !isSameJson(before[name], next[name])
-  const shown: ShownPart[] = [{ title: String(rest.title), text: String(rest.text ?? ''), raw: { video: video.id, body, before, now: next } }]
+  const shown: ShownPart[] = [{ title: textOrNull(rest.title), text: String(rest.text ?? ''), raw: { video: video.id, body, before, now: next } }]
   if (more.length > 0) shown.push({ title: 'What else it says', text: more.join('\n') })
   if (isNew('title') || isNew('text')) shown.push({ title: 'This stood there before', text: [isNew('title') && String(before.title), isNew('text') && (String(before.text ?? '') || 'No text.')].filter(isText).join('\n\n') })
   return {

@@ -12,7 +12,7 @@ import { visible } from '../ui/outside.ts'
 import { Switch } from '../ui/Switch.tsx'
 import type { AreaOfMe } from './index.ts'
 import { type FromOrganization, OfOrganization } from './organization.tsx'
-import { type Away, AWAYS, changedIn, type Checks, checksIn, type CheckPlace, type CompanyCheck, isCloud, isLooser, isLooserAway, type OneCheck, partOf, PLACES, switched, valueOf } from './own-checks.ts'
+import { type Away, AWAYS, changedIn, type Checks, checksIn, type CheckPlace, type CompanyCheck, findsPeopleOnly, isCloud, isLooser, isLooserAway, type OneCheck, partOf, PLACES, switched, valueOf } from './own-checks.ts'
 import { SaveDraft, useSettingDraft, WaitingChange } from './SettingDraft.tsx'
 
 export interface ChecksOfArea {
@@ -83,7 +83,7 @@ function checkText(texts: Texts, name: string, server: CompanyCheck | undefined,
   const said = { name: visible(name), away: t(`content.checks.away.${away}`) }
   if (server?.kind === 'opa') return t('content.checks.change.on.opa', said)
   const where = listOf(texts, places.map((place) => t(`content.place.${place}`)))
-  return server && isCloud(server) ? t('content.clouds.change.on', { ...said, places: where, found: t(`content.harm.rule.${found}`) }) : t('content.checks.change.on', { ...said, places: where })
+  return server && findsPeopleOnly(server) ? t('content.clouds.change.on.people', { ...said, places: where }) : server && isCloud(server) ? t('content.clouds.change.on', { ...said, places: where, found: t(`content.harm.rule.${found}`) }) : t('content.checks.change.on', { ...said, places: where })
 }
 const checkOf = ({ isAsked, places, away, found }: CompanyCheck): OneCheck | null => (isAsked ? { places, away, found: found ?? 'ask' } : null)
 
@@ -117,7 +117,7 @@ function Facts({ children, ...props }: CardProps & { children?: ReactNode }) {
                 </span>
                 {beside(of)}
               </dt>
-              <dd className="text-label break-words text-secondary">{check ? checkText(texts, server.name, server, check) : t('content.checks.off')}</dd>
+              <dd className="text-label break-words text-secondary">{server.isForbidden ? t('content.clouds.forbidden') : check ? checkText(texts, server.name, server, check) : t('content.checks.off')}</dd>
             </div>
           )
         })}
@@ -189,14 +189,15 @@ function Form(props: CardProps) {
           isServer(line) ? (
             <li key={line.id} className="flex flex-wrap items-center justify-between gap-x-4 py-1">
               <label className="flex min-h-9 min-w-0 cursor-pointer items-center gap-2.5 has-disabled:cursor-default pointer-coarse:min-h-11">
-                {/* what the settings file asks for cannot be switched off */}
-                <Switch isOn={shown[line.id] !== undefined} disabled={file[line.id] !== undefined} onTurn={(isOn) => change(switched(shown, line, isOn, file))} />
+                {/* what the settings file asks for cannot be switched off, and what the organisation forbids cannot be switched on */}
+                <Switch isOn={shown[line.id] !== undefined} disabled={file[line.id] !== undefined || (line.isForbidden && shown[line.id] === undefined)} onTurn={(isOn) => change(switched(shown, line, isOn, file))} />
                 <span className="min-w-0 break-words">
                   {visible(line.name)} <Kind server={line} from={from} />
                 </span>
               </label>
               {beside(of(line))}
               {/* the switch is the area's own: the organisation asks for it also when it is off */}
+              {line.isForbidden && <p className="w-full text-label break-words text-secondary">{t('content.clouds.forbidden')}</p>}
               {from.has(`checks.${line.id}`) && <p className="w-full text-label break-words text-secondary">{t('content.organization.check', { what: checkText(texts, line.name, line, checkOf(line)!) })}</p>}
             </li>
           ) : (

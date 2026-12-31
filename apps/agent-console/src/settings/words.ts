@@ -25,6 +25,7 @@ const NAMES: Readonly<Record<string, TextKey>> = {
   doorRequestsPerMinute: 'setting.doorRequestsPerMinute',
   eventAddresses: 'setting.eventAddresses',
   fileDays: 'setting.fileDays',
+  fileSizes: 'setting.fileSizes',
   guards: 'setting.guards',
   improvesIn: 'setting.improvesIn',
   memoryServices: 'setting.memoryServices',

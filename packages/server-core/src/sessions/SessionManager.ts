@@ -120,6 +120,7 @@ import type { PendingPermissionAsk } from '../handlers/session-manager-interface
 import * as transfer from './session-manager/transfer'
 import * as moves from './session-manager/moves'
 import type { MoreOfChat, NewChat, Partner } from '../chat-moves/take'
+import * as allWork from './session-manager/all-work'
 import * as farSessions from './session-manager/far-sessions'
 import * as computerUse from './session-manager/computer-use'
 import * as mcpElicitation from './session-manager/mcp-elicitation'
@@ -331,6 +332,8 @@ export class SessionManager implements ISessionManager {
   readonly sessionActivityListeners = new Map<string, Set<(event?: SessionActivityEvent) => void>>()
   readonly turnCompleteListeners = new Set<(sessionId: string) => void>()
   readonly turnUsageListeners = new Set<TurnUsageListener>()
+  /** CLI-8: something of a chat may have changed. Nobody listens where the list of all work is off. */
+  readonly chatEventListeners = new Set<() => void>()
 
   applyAutoLabelMatches(managed: ManagedSession, matches: AutoLabelMatch[], labelTree: LabelConfig[]): void {
     return decisionLayer.applyAutoLabelMatches.call(this, managed, matches, labelTree)
@@ -598,6 +601,10 @@ export class SessionManager implements ISessionManager {
     permissions.applyPermissionPolicy.call(this)
     for (const { agent } of this.sessions.values()) agent?.rulesChanged?.()
     await turnLifecycle.stopTurnsNotAllowed.call(this)
+  }
+
+  modelNotAllowedNow(sessionId: string): turnLifecycle.ModelNotAllowed | null {
+    return turnLifecycle.modelNotAllowedNow.call(this, sessionId)
   }
 
   alsoFrom(sessionId: string, from: readonly string[]): void {
@@ -1016,12 +1023,30 @@ export class SessionManager implements ISessionManager {
     return queries.getSessions.call(this, workspaceId)
   }
 
+  /** CLI-8: every chat of a workspace as the list of all work reads it. */
+  chatsNow(workspaceId: string): allWork.ChatNow[] {
+    return allWork.chatsNow.call(this, workspaceId)
+  }
+
+  onChatEvent(listener: () => void): () => void {
+    this.chatEventListeners.add(listener)
+    return () => this.chatEventListeners.delete(listener)
+  }
+
   getUnreadSummary(): UnreadSummary {
     return queries.getUnreadSummary.call(this)
   }
 
   refreshBadge(): void {
     return queries.refreshBadge.call(this)
+  }
+
+  /** What the list of all work counts (CLI-8); null where nobody has that list. */
+  waitingEverywhere: number | null = null
+
+  countOnIcon(waiting: number | null): void {
+    this.waitingEverywhere = waiting
+    this.refreshBadge()
   }
 
   emitUnreadSummaryChanged(): void {

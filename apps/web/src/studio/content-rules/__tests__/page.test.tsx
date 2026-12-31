@@ -66,7 +66,7 @@ const controls = (shown: string) => (shown.match(/<select|<textarea|data-rules-(
 describe('for somebody who may write', () => {
   test('nobody has written anything yet: each area decides, and the page says where a change goes', () => {
     const shown = view(page())
-    has(shown, ['Nobody has written rules yet. What you change here goes into version 1, a draft.', '19 kinds', 'Each area decides', 'No Runtime is connected.', 'No topics.', 'Every model is allowed.', 'Nothing stays readable.', 'Where agents remember'], ['Ask for approval', 'Versions', 'works everywhere'])
+    has(shown, ['Nobody has written rules yet. What you change here goes into version 1, a draft.', '29 kinds', 'Each area decides', 'No Runtime is connected.', 'No topics.', 'Every model is allowed.', 'Nothing stays readable.', 'Where agents remember'], ['Ask for approval', 'Versions', 'works everywhere'])
     expect(controls(shown)).toBeGreaterThan(10)
   })
   test('a version works, and nobody has begun the next', () => {

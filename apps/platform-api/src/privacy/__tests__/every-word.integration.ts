@@ -28,6 +28,7 @@ import { registerChatAccountsExportPart } from '../../cowork/chat/privacy.ts'
 import { registerTaskAddressesExportPart } from '../../cowork/task-starts/privacy.ts'
 import { registerSourceSignInsExportPart } from '../../modules/person-sources/privacy.ts'
 import { registerAddressListsExportPart } from '../../modules/address-lists/privacy.ts'
+import { registerMessageRulesExportPart } from '../../modules/message-rules/privacy.ts'
 import { registerWorkspaceLineExportPart } from '../../modules/runners/line/privacy.ts'
 import { registerInnerSystemsExportPart } from '../../relay/systems/privacy.ts'
 import { registerThreadMachinesExportPart } from '../../modules/runners/threads/privacy.ts'
@@ -45,7 +46,9 @@ import { registerPlanWordsExportPart } from '../../specs/plan-words-export.ts'
 import { registerProjectWordsExportPart } from '../../specs/project-words-export.ts'
 import { registerQuestionAnswersExportPart } from '../../specs/question-sets/export.ts'
 import { registerSecurityExportParts } from '../../security/findings/privacy.ts'
+import { registerPublicCodeExportPart } from '../../security/public-code/privacy.ts'
 import { registerSearchExportParts } from '../../security/search/privacy.ts'
+import { registerIncidentExportParts } from '../../incidents/privacy.ts'
 import { registerSkillProposalsExportPart } from '../../specs/skill-learning/privacy.ts'
 import { registerSavedViewsExportPart } from '../../specs/work-items/views-export.ts'
 import { registerStudioExportPart } from '../../studio/privacy.ts'
@@ -94,6 +97,8 @@ beforeAll(async () => {
   registerProjectWordsExportPart()
   registerSecurityExportParts(null)
   registerSearchExportParts(null)
+  registerIncidentExportParts(null)
+  registerPublicCodeExportPart(null)
   registerEnvironmentsPrivacy(null, () => ({ machines: null }))
   registerPullRequestExportPart()
   registerWikiExportParts(null)
@@ -105,6 +110,7 @@ beforeAll(async () => {
   registerChatAccountsExportPart()
   registerSourceSignInsExportPart()
   registerAddressListsExportPart()
+  registerMessageRulesExportPart()
   registerInnerSystemsExportPart()
   registerThreadMachinesExportPart()
   registerOwnUseExportPart()
@@ -484,6 +490,8 @@ describe('an organisation with something in every table', () => {
 
 /** What only somebody's private area has in their own export: its tests are in knowledge/private. */
 const OF_A_PRIVATE_AREA = ['knowledge_files.description', 'knowledge_files.name', 'knowledge_folders.name', 'knowledge_versions.content_type', 'spec_documents.markdown']
+/** The settings files in it are opened with the key of the organisation, which this test does not have: test/web-editor.integration.ts follows them. */
+const ENCRYPTED_OF_ONE_S_OWN = ['web_editor_profiles.profile_encrypted']
 
 describe("a person's own export, in an organisation where they made something in every table", () => {
   test('the data inventory says of each column what is true', async () => {
@@ -493,7 +501,7 @@ describe("a person's own export, in an organisation where they made something in
     expect({
       inTheZipAndNotSaid: [...by].filter(([name, n]) => n.found > 0 && !saidYes.has(name)).map(([name]) => name),
       saidAndNotInTheZip: [...by].filter(([name, n]) => n.found === 0 && saidYes.has(name)).map(([name]) => name).sort(),
-    }).toEqual({ inTheZipAndNotSaid: [], saidAndNotInTheZip: OF_A_PRIVATE_AREA })
+    }).toEqual({ inTheZipAndNotSaid: [], saidAndNotInTheZip: [...OF_A_PRIVATE_AREA, ...ENCRYPTED_OF_ONE_S_OWN] })
   })
 
   test('nothing of it is in the export of a colleague', async () => {

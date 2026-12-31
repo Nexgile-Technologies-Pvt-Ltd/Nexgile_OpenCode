@@ -42,6 +42,7 @@
  * POST /internal/v1/runner/run-films/:filmId/complete          runner.runFilms.complete  the session token (CWK-5)
  * POST /internal/v1/runner/previews         runner.previews.create       the session token (SHW-2)
  * POST /internal/v1/runner/editor-settings  runner.webEditor.settings    the session token (SHW-6)
+ * POST /internal/v1/runner/work             runner.allWork               the session token (CLI-8)
  * GET  /internal/v1/runner/chat-moves/:moveId/content   runner.chatMoves.content   the session token (CLI-5)
  * POST /internal/v1/runner/chat-moves/:moveId/begin      runner.chatMoves.begin     the session token (CLI-6)
  * PUT  /internal/v1/runner/chat-moves/:moveId/parts/:part runner.chatMoves.part     the session token (CLI-6)
@@ -69,9 +70,12 @@ import {
   WorkspaceSecretsResponse,
 } from './runner-control.ts'
 import { RunnerEventsBody, RunnerEventsResponse } from './runner-events.ts'
+import { COMMIT_SIGNING_ROUTE, RunnerCommitSigning, RunnerCommitSigningRequest, RunnerSignature, RunnerSignRequest } from './commit-signing.ts'
+import { PUBLIC_CODE_ROUTE, RUNNER_PUBLIC_CODE_LIMITS, RunnerPublicCode, RunnerPublicCodeCheck, RunnerPublicCodeCheckRequest, RunnerPublicCodeLinesRequest, RunnerPublicCodeRequest } from './public-code.ts'
 import { PERSON_GIT_ROUTE, RunnerPersonGit, RunnerPersonGitRequest, RunnerPersonPull, RunnerPersonPullRequest, RunnerPersonPush, RunnerPersonPushRequest, RunnerPersonReadRequest } from './person-git.ts'
 import { RUN_FILM_LIMITS } from '../schemas/cloud-run-film.ts'
 import { RUN_FILMS_ROUTE, RUN_PICTURE_TYPE, RunFilmBegin, RunFilmCompleted, RunFilmParams, RunFilmPartParams, RunFilmPictureParams, RunFilmReceived, RunFilmWanted } from './run-films.ts'
+import { ALL_WORK_ROUTE, RunnerAllWork, RunnerAllWorkAnswer } from './all-work.ts'
 import {
   RunnerChatMoveBeginRequest, RunnerChatMoveBeginResponse, RunnerChatMoveContentQuery, RunnerChatMoveFinishResponse, RunnerChatMoveParams, RunnerChatMovePartParams,
   RunnerChatMovePartQuery, RunnerChatMovePartResponse,
@@ -282,6 +286,17 @@ export const RUNNER_ROUTES = {
     idempotency: 'supported',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,
   }),
+  // CLI-8: what the chats and threads of the workspace are now (internal/all-work.ts).
+  'runner.allWork': defineRoute({
+    id: 'runner.allWork',
+    method: 'POST',
+    path: `/internal/v1/runner/${ALL_WORK_ROUTE}`,
+    body: RunnerAllWork,
+    response: RunnerAllWorkAnswer,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
   // CLI-5: the file of a chat that a person moves into the workspace, piece by piece (internal/chat-moves.ts).
   'runner.chatMoves.content': defineRoute({
     id: 'runner.chatMoves.content',
@@ -441,6 +456,27 @@ export const RUNNER_ROUTES = {
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,
   }),
+  // PRQ-7: the signatures of commits (internal/commit-signing.ts).
+  'runner.commitSigning': defineRoute({
+    id: 'runner.commitSigning',
+    method: 'POST',
+    path: `/internal/v1/runner/${COMMIT_SIGNING_ROUTE}`,
+    body: RunnerCommitSigningRequest,
+    response: RunnerCommitSigning,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.commitSigningSign': defineRoute({
+    id: 'runner.commitSigningSign',
+    method: 'POST',
+    path: `/internal/v1/runner/${COMMIT_SIGNING_ROUTE}/sign`,
+    body: RunnerSignRequest,
+    response: RunnerSignature,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
   // PRQ-6: commits and pull requests in the name of the person who works in a session (internal/person-git.ts).
   'runner.personGit': defineRoute({
     id: 'runner.personGit',
@@ -478,6 +514,37 @@ export const RUNNER_ROUTES = {
     path: `/internal/v1/runner/${PERSON_GIT_ROUTE}/read`,
     body: RunnerPersonReadRequest,
     response: RunnerPersonPush,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // SCN-7: new code is compared with public code before a pull request (internal/public-code.ts).
+  'runner.publicCode': defineRoute({
+    id: 'runner.publicCode',
+    method: 'POST',
+    path: `/internal/v1/runner/${PUBLIC_CODE_ROUTE}`,
+    body: RunnerPublicCodeRequest,
+    response: RunnerPublicCode,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.publicCodeCheck': defineRoute({
+    id: 'runner.publicCodeCheck',
+    method: 'POST',
+    path: `/internal/v1/runner/${PUBLIC_CODE_ROUTE}/check`,
+    body: RunnerPublicCodeCheckRequest,
+    response: RunnerPublicCodeCheck,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_PUBLIC_CODE_LIMITS.bodyBytes,
+  }),
+  'runner.publicCodeLines': defineRoute({
+    id: 'runner.publicCodeLines',
+    method: 'POST',
+    path: `/internal/v1/runner/${PUBLIC_CODE_ROUTE}/lines`,
+    body: RunnerPublicCodeLinesRequest,
+    response: RunnerPublicCode,
     auth: 'runner',
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,

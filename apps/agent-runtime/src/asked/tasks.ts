@@ -7,7 +7,7 @@ import { type AskedTaskRow, listEndsOfRuns, listMadeFiles, listRunsOfTasks, list
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { type Caller, isProgramKey, type KeyCaller } from '../http/caller.ts'
 import { approvalView } from '../inbox/approval-view.ts'
-import { givenFile } from '../inbox/given-file.ts'
+import { givenFile, isShut } from '../inbox/given-file.ts'
 import { questionView } from '../inbox/question-view.ts'
 import type { Runtime } from '../runtime.ts'
 import { readEnd, type Said } from '../runs/end-of-run.ts'
@@ -38,7 +38,7 @@ export const RUNS_OF: Record<TaskState, readonly RunState[]> = {
 
 export const WAITS_FOR: Record<RunWaitsFor['about'], string> = {
   approval: 'for a person here who approves the next step', question: 'for the answer of a person here', event: 'for an event of another system', time: 'for a time', worker: 'for a program of the company',
-  agent: 'for another agent', connection: 'until a connection is set up again',
+  agent: 'for another agent', connection: 'until a connection is set up again', file: 'until the pages of a file are read',
 }
 const FAILED: Partial<Record<RunState, string>> = { failed: 'The work ended without a result. The people who look after it here can see why.', overdue: 'The work was not done in the time that it has here.' }
 
@@ -164,7 +164,8 @@ async function broughtBy(runtime: Runtime, area: string, asker: Asker, rows: rea
     const all: Artifact[] = []
     const made: Artifact[] = []
     for (const { id, name, type, drawn } of files.get(runId) ?? []) {
-      if ((await givenFile(runtime, area, readerOf(asker), id)) === null) continue
+      const found = await givenFile(runtime, area, readerOf(asker), id)
+      if (found === null || isShut(found)) continue
       made.push({ artifactId: `file-${id}`, name, ...(drawn && { description: 'A picture that a model has made. It is marked as such in its metadata too.' }), parts: [{ url: `${urlOf(runtime.settings, area, address)}/files/${id}`, filename: name, mediaType: type }] })
     }
     let why: string | null = null

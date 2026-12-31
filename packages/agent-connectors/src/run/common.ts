@@ -1,5 +1,5 @@
 /** What the functions of more than one system need. */
-import { BadInput } from '../calls/fill.ts'
+import { BadInput, NotInAnswer } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import type { FieldType } from './fields.ts'
 
@@ -7,6 +7,22 @@ import type { FieldType } from './fields.ts'
 export const mostOf = ({ input, limit }: { input: JsonObject; limit: number }, usual: number): number => Math.min(limit, typeof input.most === 'number' ? input.most : usual)
 
 export const isText = (value: Json | undefined): value is string => typeof value === 'string' && value.trim() !== ''
+
+/**
+ * A text with values of an answer in it, such as the address of a page or the name of a field: filled`https://box.com/file/${id}`. Null when one of them
+ * is not there. Many services leave out what is empty or what the account may not see, and with a hole in it such a text says something wrong.
+ */
+export const filled = (texts: TemplateStringsArray, ...values: ReadonlyArray<unknown>): string | null => (values.some(isNothing) ? null : String.raw({ raw: texts }, ...values))
+const isNothing = (value: unknown): boolean => value === undefined || value === null || value === '' || Number.isNaN(value)
+/** The same for one value, such as a number that is a text for us. */
+export const textOrNull = (value: unknown): string | null => (value === undefined || value === null ? null : String(value))
+/** A value that stands in every answer, and without which nothing right can be asked or done next: the number of a record. `what`: as people know it. */
+export function inAnswer<T>(value: T, what: string): NonNullable<T> {
+  if (isNothing(value)) throw new NotInAnswer(what)
+  return value as NonNullable<T>
+}
+/** For "is it this one?": a record without a number is never the one that is meant, also when nothing is meant. */
+export const NO_NUMBER = Symbol('no number')
 
 /** When the attempt began, to the thousandth of a second: its number begins with it (UUID version 7). */
 export function attemptAt({ attempt }: { attempt?: string | null }): string {

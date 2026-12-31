@@ -59,6 +59,9 @@ export default function GitAccountsTab() {
     void load()
   }, [load])
 
+  /** The list again, without a word when it fails: what is shown stays, with the message that is on it. */
+  const refresh = useCallback(() => void loadGitIdentities(platform).then(answer => setState({ status: 'ready', answer }), () => {}), [])
+
   async function link() {
     if (linking) return
     setLinking(true)
@@ -177,6 +180,7 @@ export default function GitAccountsTab() {
           org={org}
           onStart={() => { setReturned({ kind: 'none' }); setUnlinked(null) }}
           onUnlinked={() => void load()}
+          onStale={refresh}
         />
       ))}
 

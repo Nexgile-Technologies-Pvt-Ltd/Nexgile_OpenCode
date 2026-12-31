@@ -3,7 +3,8 @@
  * the organization, and the stricter one wins for each kind in each place. So a package can only add to them.
  */
 import { BY_SEVERITY, judgedRulesOf, onlyTopicsOf, senseRuleOf, severerOf, type Severity, severityRulesOf, usualSeverityOf, WHOLLY_HIDDEN } from '@nexgile/agent-spec/content-rules'
-import { type PackageContentRules, USUAL_TOPIC_PLACES } from '@nexgile/agent-spec/schema'
+import { visitorsAgents } from '@nexgile/agent-spec/public-agents'
+import { type AgentPackage, type PackageContentRules, USUAL_TOPIC_PLACES } from '@nexgile/agent-spec/schema'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentPlace, type ContentRule, type ContentShape, HARM_LEVELS, type HarmLevel, type HarmRule, ORDER_MARKS } from '../contracts/index.ts'
 import { withTable } from './follows.ts'
 import { DEFAULT_HARM_POLICY, type HarmPolicy, stricterHarm } from './harm/rules.ts'
@@ -57,4 +58,23 @@ export function withPackage(area: ContentPolicy, ofPackage: ContentPolicy): Cont
   const joined = joinPolicies(area, area.judged && ofPackage.judged ? { ...ofPackage, judged: { ...ofPackage.judged, model: null } } : ofPackage)
   const harm = area.harm && joined.harm ? { ...area.harm, places: joined.harm.places } : joined.harm
   return { ...joined, readable: area.readable, shownToPeople: area.shownToPeople, harm }
+}
+
+/**
+ * What holds on top when an agent of the package talks with people without an account (#2177), whatever the area says about texts: nobody knows who
+ * writes there, and what the agent answers stands on the website of the company. Somebody who may hurt themselves reads at once where help is.
+ */
+const FOR_VISITORS = policyOfPackage({
+  data: [{ kinds: ['card', 'iban', 'us_ssn', 'secret'], then: 'hide' }],
+  harm: [
+    { kinds: ['hate', 'threats', 'sexual'], level: 'medium', places: ['input', 'to_system'], then: 'refuse' },
+    { kinds: ['self_harm'], places: ['input'], then: 'refuse' },
+  ],
+})
+
+/** What a release asks for beyond the rules of the area. Null: nothing. */
+export function rulesOfRelease({ manifest: { content_rules: own }, agents = {} }: Pick<AgentPackage, 'manifest'> & Partial<Pick<AgentPackage, 'agents'>>): ContentPolicy | null {
+  const asks = own ? policyOfPackage(own) : null
+  if (visitorsAgents({ agents }).length === 0) return asks
+  return asks ? joinPolicies(FOR_VISITORS, asks) : FOR_VISITORS
 }

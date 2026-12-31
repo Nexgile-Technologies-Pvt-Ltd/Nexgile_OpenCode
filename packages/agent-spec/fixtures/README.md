@@ -31,6 +31,7 @@ loses an old package (`src/files/__tests__`). Add packages, and do not change ol
 | `v1/customs-news` | [The web](../../../docs/agents/web.md#ask-a-question): a question that a service answers with its sources, and a search for news, pictures and videos, with a time, a country and a language |
 | `v1/opening-hours` | [The web](../../../docs/agents/web.md): a search on named sites, the text of one page, and a browser that fills in and clicks |
 | `v1/incoming-letters` | [Steps with scores](../../../docs/agents/scores.md): what a letter is about and how sure that is, the best of the earlier answers first, and an answer that is written until it is good enough |
+| `v1/open-invoices` | [Long lists in a short form](../../../docs/agents/short-lists.md): an agent looks at all open invoices, which stand in what its model reads with the names of their fields once, and answers with a table |
 | `v1/targets` | [Tables that came as files](../../../docs/agents/questions.md#tables-from-files): an agent answers questions about the rows of an Excel file and of a CSV, which lie in the package. No database is asked |
 | `v1/judges` | One agent, and [judges](../../../docs/agents/judges.md) of every kind that say whether its answers are good |
 | `v1/judged-desk` | The help desk of `v1/helpdesk`, and every [ready judge that looks at the work](../../../docs/agents/judges.md#how-the-work-went): its tools, its searches, what left it, and whole conversations |

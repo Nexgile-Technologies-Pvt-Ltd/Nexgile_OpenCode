@@ -128,13 +128,13 @@ test('W1 no answer lets another site read it or show it in a frame', async () =>
 }, 120_000)
 
 /** A number that nothing has, in the form of this one: a route may refuse another form before it looks for the thing. */
-const missingLike = (thing: string): string => (/^\d+$/.test(thing) ? '987654321' : /^[0-9a-f]{12}$/.test(thing) ? 'ba9876543210' : /^[0-9a-f]{64}$/.test(thing) ? 'b'.repeat(64) : /^memory-[0-9a-f-]{36}\W\d+$/.test(thing) ? thing.replace(/[0-9a-f-]{36}/, crypto.randomUUID()) : crypto.randomUUID())
+const missingLike = (thing: string): string => (/^\d+$/.test(thing) ? '987654321' : /^[0-9a-f]{12}$/.test(thing) ? 'ba9876543210' : /^[0-9a-f]{64}$/.test(thing) ? 'b'.repeat(64) : /^call__[a-z0-9]{8}$/.test(thing) ? 'call__nowhere8' : /^memory-[0-9a-f-]{36}\W\d+$/.test(thing) ? thing.replace(/[0-9a-f-]{36}/, crypto.randomUUID()) : crypto.randomUUID())
 
 test('R4 the numbers of things of another area, on every route: they are not there, and nobody learns that they are somewhere else', async () => {
   // a person, a release in Studio and a design of an email belong to no area
   const own = new Set(['mail_designs.remove', 'people.give_role', 'people.take_role', 'people.change_role', 'studio.install'])
   // a name that the caller chooses, or that every area has: the thing of that name in the area of the neighbour is their own
-  for (const id of ['identities.put', 'connections.save', 'connections.try', 'mcp_servers.save', 'other_agents.save', 'models.save_connection', 'outside_rules.allow_domain', 'outside_rules.forbid_domain', 'channels.get', 'channels.save', 'channels.remove_secret', 'settings.get_change', 'settings.set', 'settings.back', 'alerts.save', 'alerts.test', 'memory.connect_service', 'memory.service_tools', 'memory.try_service', 'memory.service_talks', 'models.test_search', 'my_tours.keep', 'usage.send_planned', 'new_parts.stops']) own.add(id)
+  for (const id of ['identities.put', 'connections.save', 'connections.try', 'mcp_servers.save', 'other_agents.save', 'models.save_connection', 'outside_rules.allow_domain', 'outside_rules.forbid_domain', 'channels.get', 'channels.save', 'channels.remove_secret', 'settings.get_change', 'settings.set', 'settings.back', 'alerts.save', 'alerts.test', 'memory.connect_service', 'memory.service_tools', 'memory.try_service', 'memory.service_talks', 'models.test_search', 'my_tours.keep', 'usage.send_planned', 'new_parts.stops', 'schedules.keep_call', 'schedules.try_call']) own.add(id)
   const settingsOfFinance = async () => JSON.stringify(await Promise.all(['area_settings', 'area_setting_proposals', 'outside_domains', 'outside_rules', 'secrets', 'channel_secrets', 'connection_tests', 'area_roles', 'identities'].map((name) => t.owner.unsafe(`select t::text as row from "${name}" t where area_id = 'finance' order by 1`))))
   let tried = 0
   for (const { id, method, path: form, who } of ROUTES) {

@@ -16,7 +16,7 @@ export interface ProposalsEnv extends EnvironmentsEnv {
   /** May write a branch and open a pull request. */
   writeHost: SourceEnv['host']
   /** What a build of the organisation reaches and may use. */
-  offerOf(tx: OrgTx): Promise<{ hosts: string[]; hasPackages: boolean; secrets: string[] }>
+  offerOf(tx: OrgTx): Promise<{ hosts: string[]; hasPackages: boolean; hasDatabases: boolean; secrets: string[] }>
 }
 
 /** The kind of work in the budgets, and the name in the use of AI. */
@@ -44,6 +44,7 @@ export function proposalsEnvOf(deps: AppDeps, env: EnvironmentsEnv = environment
       return {
         hosts: [...new Set([...STARTING_EGRESS_HOSTS, ...allowed])],
         hasPackages: deps.flags.isEnabled('cloud.containers', { orgId: tx.orgId }) && (await settingsOf(tx)).isOn,
+        hasDatabases: deps.flags.isEnabled('cloud.side_services', { orgId: tx.orgId }),
         secrets: secrets.map((s) => s.name),
       }
     },

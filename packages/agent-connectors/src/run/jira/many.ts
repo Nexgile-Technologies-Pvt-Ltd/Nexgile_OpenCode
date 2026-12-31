@@ -7,7 +7,7 @@
 import { BadInput, NotAllowed, NotReady, NotYet } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { fieldNameOf } from '../../names.ts'
-import { isText, NOTHING_BEGUN, squeezed, stillComing, versionOf } from '../common.ts'
+import { isText, NOTHING_BEGUN, squeezed, stillComing, textOrNull, versionOf } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { inNames, INPUTS, issueFor, type Metas, namedFields, type Screens } from './fields.ts'
 import { withThisMark } from './found.ts'
@@ -40,7 +40,7 @@ async function wantedIn(way: Way, parts: FunctionParts, project: string): Promis
     // two of the same in one list are two
     const times = seen.get(same) ?? 0
     seen.set(same, times + 1)
-    const wanted = { title: String(one.title), digest: `${same.slice(0, 16)}${times === 0 ? '' : `.${times}`}` }
+    const wanted = { title: textOrNull(one.title), digest: `${same.slice(0, 16)}${times === 0 ? '' : `.${times}`}` }
     let its: Metas = {}
     try {
       const fields = await issueFor(way, asking, { ...one, project }, (metas) => namedFields((its = metas), own), screens)

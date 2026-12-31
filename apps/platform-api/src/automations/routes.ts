@@ -31,6 +31,7 @@ import { memberAllows } from '../authz/policy.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
+import { stopIncidentThreads } from '../incidents/pause.ts'
 import { cut } from '../modules/identity/store.ts'
 import { actorOf, OWN_AUDIT, specsContext, traceProject } from '../specs/http.ts'
 import { connectedPushPaths } from '../specs/repo-sync/push-files.ts'
@@ -408,8 +409,9 @@ export function automationHandlers(deps: AppDeps, compare: CompareElsewhere): Ha
         const { tx } = orgScope(ctx)
         const env = envOf(deps, ctx)
         const { canceled } = await pauseAll(tx, env, personOf(ctx))
-        env.log.info('Automations paused for the organisation', { event: 'automations.org_paused', canceled_runs: canceled.length })
-        return { orgPause: (await orgPauseView(tx)).json, canceledRuns: canceled.length }
+        const looking = await stopIncidentThreads(tx, personOf(ctx))
+        env.log.info('Automations paused for the organisation', { event: 'automations.org_paused', canceled_runs: canceled.length, incident_threads: looking })
+        return { orgPause: (await orgPauseView(tx)).json, canceledRuns: canceled.length + looking }
       },
     },
 

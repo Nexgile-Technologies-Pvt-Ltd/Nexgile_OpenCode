@@ -74,6 +74,12 @@ export function savedOf(prices: ModelPrices, usage: ModelUsage, at?: Date): Deci
   return less(perMillion(rates.input, cacheRead + cacheWrite), sum([perMillion(rates.cacheRead, cacheRead), perMillion(rates.cacheWrite, cacheWrite)]))
 }
 
+/** What so many more tokens of input would have cost, each as much as one of this call in the middle: some of them came out of the cache of the vendor. */
+export function costOfMore(prices: ModelPrices, usage: ModelUsage, tokens: number, at?: Date): Decimal {
+  const read = inputOf(usage)
+  return read === 0 ? '0' : fromNumber(Number(((Number(costOf(prices, { ...usage, output: 0 }, at)) / read) * tokens).toFixed(12)))
+}
+
 /** A part of `counted`, when the vendor itself has said that all of it cost `billed`. In twelve places, as nobody can say it more exactly. */
 export function inProportion(part: Decimal, counted: Decimal, billed: Decimal): Decimal {
   const all = Number(counted)

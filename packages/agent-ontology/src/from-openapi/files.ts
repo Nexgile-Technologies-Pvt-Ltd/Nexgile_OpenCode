@@ -53,7 +53,7 @@ export function fileField(schema: Fields, base: Pick<TextData, 'description' | '
   const kind = textOf(field(schema, 'contentMediaType'))
   const signs = field(schema, 'maxLength')
   const most = typeof signs === 'number' ? Math.floor(isBase64 ? (signs * 3) / 4 : signs) : 0
-  return { type: 'string', ...base, format: 'file', ...(kind === null ? {} : kindsOf([kind])), ...(Number.isSafeInteger(most) && most > 0 && most <= PACKAGE_LIMITS.answerFileBytes ? { max_bytes: most } : {}) }
+  return { type: 'string', ...base, format: 'file', ...(kind === null ? {} : kindsOf([kind])), ...(Number.isSafeInteger(most) && most > 0 && most <= PACKAGE_LIMITS.fieldFileBytes ? { max_bytes: most } : {}) }
 }
 
 export const isFile = (schema: DataSchema | undefined): schema is TextData => schema?.type === 'string' && schema.format === 'file'

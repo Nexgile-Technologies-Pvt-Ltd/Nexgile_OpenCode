@@ -69,7 +69,7 @@ const MAX_UNPACKED_BYTES = 64 * 1024 * 1024
 /** How much smaller a packed text is, at most, in a request that cannot be unpacked. */
 const TIMES_PACKED = 20
 
-function unpacked(body: Uint8Array, encoding: string | null): Uint8Array | null {
+export function unpacked(body: Uint8Array, encoding: string | null): Uint8Array | null {
   const limit = { maxOutputLength: MAX_UNPACKED_BYTES }
   try {
     switch ((encoding ?? '').trim().toLowerCase()) {

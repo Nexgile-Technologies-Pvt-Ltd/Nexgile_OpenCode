@@ -9,6 +9,7 @@ import { zipFile } from '@nexgile/file-readers/testing/archive-file'
 import type { PieceKind } from '@nexgile/text-recognition/pieces/piece'
 import { testPageWithEverything } from '@nexgile/text-recognition/pieces/test-pages/pages'
 import { showDots } from '@nexgile/text-recognition'
+import { madeUpPicture } from '@nexgile/text-recognition/testing'
 import type { Program } from '../program.ts'
 import { draftIn, drawIn, type Drawing, findOnPage, handIn, pageWith, photo, readBy, writeIn, type Writing } from './handed-in.ts'
 import { openRun } from './inbox-things.ts'
@@ -45,6 +46,12 @@ export async function deliveryNote(): Promise<Uint8Array> {
   const { width, height, data } = testPageWithEverything().picture
   const { bytes } = await showDots({ width, height, data, channels: 3 }, { mostSide: height, as: 'jpeg' })
   return pdfFile([{ lines: ['Dear all,', 'the note of the driver is on the next page.'] }, { photo: { jpeg: bytes, width, height } }, { lines: ['Page 3 of 3'] }])
+}
+
+/** As a scanner writes it: each page is a picture, here always the same delivery note. */
+export async function longScan(pages: number): Promise<Uint8Array> {
+  const photo = { jpeg: await madeUpPicture('delivery-note.jpg').bytes(), width: 1800, height: 2400, isGrey: true }
+  return pdfFile(Array.from({ length: pages }, () => ({ photo })))
 }
 
 export interface FilesOfCaseOptions {

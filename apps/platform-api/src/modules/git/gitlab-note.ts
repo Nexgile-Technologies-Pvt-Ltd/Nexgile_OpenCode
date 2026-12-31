@@ -9,5 +9,5 @@ export function askingNoteOf(event: string, payload: unknown): (AskingComment & 
   if (event !== GITLAB_NOTE_EVENT || note?.noteable_type !== 'MergeRequest') return null
   const asks = askedOf(note.note)
   const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0
-  return asks && isNumber(note.id) && isNumber(mr?.iid) ? { id: note.id, mergeRequest: mr.iid, asks } : null
+  return asks && isNumber(note.id) && isNumber(mr?.iid) ? { id: note.id, mergeRequest: mr.iid, asks, ...(note.action === 'update' ? { edited: true as const } : {}) } : null
 }

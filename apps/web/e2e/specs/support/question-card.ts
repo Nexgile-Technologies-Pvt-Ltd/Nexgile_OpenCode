@@ -14,6 +14,9 @@ import { holds } from '../../support/waits.ts'
 /** Two presses within 350 ms are one: the second is not for the question that has just come. */
 const NOT_THE_SAME_PRESS_MS = 400
 
+/** A question of the open card with its words: the one that is asked now, or its place among all of them before. */
+export const questionOf = (card: Locator, q: string): Locator => card.locator(`[data-one-question="${q}"], [data-question="${q}"]`)
+
 /** In place of an option: this question gets no answer. */
 export const SKIP = 'skip'
 

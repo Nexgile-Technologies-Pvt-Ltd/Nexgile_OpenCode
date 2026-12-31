@@ -28,17 +28,25 @@ const STATES: Readonly<Record<ChatProgram['state'], { said: Said; note: string |
 export const programState = ({ state }: Pick<ChatProgram, 'state'>): Said => STATES[state].said
 /** What is wrong, and what to do. Null: nothing. */
 export function programNote({ state, word, missing }: Pick<ChatProgram, 'state' | 'word' | 'missing'>): string | null {
-  if (state === 'login' && word !== null && SOCKET_OFF.has(word)) return 'web.chatPrograms.word.socketOff'
-  if (state === 'login' && word !== null && REMOVED.has(word)) return 'web.chatPrograms.note.gone'
-  return state === 'missing' && missing.length > 0 ? 'web.chatPrograms.note.rights' : STATES[state].note
+  if (state === 'login' && word !== null && Object.hasOwn(LOGIN_NOTES, word)) return LOGIN_NOTES[word]!
+  if (state !== 'missing' || missing.length === 0) return STATES[state].note
+  // a consent for one team is given in that team, and not on the page of the app
+  return missing.some(({ where }) => where.length > 0) ? 'web.chatPrograms.note.consents' : 'web.chatPrograms.note.rights'
 }
-/** Somebody took the app out there, or took its login back. */
-const REMOVED: ReadonlySet<string> = new Set(['app_uninstalled', 'token_revoked', 'tokens_revoked', 'account_inactive'])
-/** A line that the platform opens itself is not allowed any more in the settings of the app. */
-const SOCKET_OFF: ReadonlySet<string> = new Set(['link_disabled', 'forbidden_team'])
+/** Why a login is not taken, where its word says more than that. */
+const LOGIN_NOTES: Readonly<Record<string, string>> = {
+  // somebody took the app out there, or took its login back
+  app_uninstalled: 'web.chatPrograms.note.gone', token_revoked: 'web.chatPrograms.note.gone', tokens_revoked: 'web.chatPrograms.note.gone', account_inactive: 'web.chatPrograms.note.gone',
+  // a line that the platform opens itself is not allowed any more in the settings of the app
+  link_disabled: 'web.chatPrograms.word.socketOff', forbidden_team: 'web.chatPrograms.word.socketOff',
+  BotDisabledByAdmin: 'web.chatPrograms.word.blockedByAdmin', secret_ended: 'web.chatPrograms.word.secretEnded',
+}
 
 /** "Slack · acme"; the same name twice is said once. */
 export const programName = ({ title, name }: Pick<ChatProgram, 'title' | 'name'>): string => (name && name !== title ? `${title} · ${name}` : title)
+/** What the page is called on which somebody changes the app: the one of Teams has one for its login and one for who may use it. */
+const PLACES: Readonly<Record<string, string>> = { 'entra.microsoft.com': 'Microsoft Entra', 'admin.teams.microsoft.com': 'Teams admin center' }
+export const appPlaceOf = ({ appPage, title }: Pick<ChatProgram, 'appPage' | 'title'>): string => PLACES[appPage !== null && URL.canParse(appPage) ? new URL(appPage).host : ''] ?? title
 /** A short name for the head of a column: the kind alone, as long as there is one program of it. */
 export const programShort = (program: Pick<ChatProgram, 'id' | 'kind' | 'title' | 'name'>, all: ReadonlyArray<Pick<ChatProgram, 'id' | 'kind'>>): string =>
   all.some((one) => one.kind === program.kind && one.id !== program.id) ? programName(program) : program.title
@@ -113,6 +121,9 @@ export const rowOf = ({ person, accounts }: ChatPerson): string => person?.userI
 /** When they wrote to the bot last, in whichever program. */
 export const lastMessageOf = ({ accounts }: Pick<ChatPerson, 'accounts'>): string | null => accounts.reduce<string | null>((last, { lastMessageAt }) => (lastMessageAt !== null && (last === null || lastMessageAt > last) ? lastMessageAt : last), null)
 
+/** The number by which somebody finds a person at the chat program. The one of Teams has three parts, and the directory of the company knows the second. */
+export const numberOf = (outsideId: string): string => outsideId.split('/')[1] ?? outsideId
+
 // ── what was refused ──────────────────────────────────────────────────────────
 
 export interface ChatProblemSaid extends SettingsProblem {
@@ -123,6 +134,7 @@ export interface ChatProblemSaid extends SettingsProblem {
 const WORDS: Readonly<Record<string, string>> = {
   other_workspace: 'web.chatPrograms.word.otherWorkspace', changed_meanwhile: 'web.chatPrograms.word.changedMeanwhile', whole_company: 'web.chatPrograms.word.wholeCompany', token_rotation: 'web.chatPrograms.word.tokenRotation',
   no_bot_token: 'web.chatPrograms.word.noBotToken', no_app_token: 'web.chatPrograms.word.noAppToken', link_disabled: 'web.chatPrograms.word.socketOff', forbidden_team: 'web.chatPrograms.word.socketOff',
+  invalid_client: 'web.chatPrograms.word.badProof', unauthorized_client: 'web.chatPrograms.word.badApp', no_such_tenant: 'web.chatPrograms.word.badTenant', secret_ended: 'web.chatPrograms.word.secretEnded', BotDisabledByAdmin: 'web.chatPrograms.word.blockedByAdmin',
   bad_client_secret: 'web.chatPrograms.word.badSecret', invalid_client_id: 'web.chatPrograms.word.badSecret', too_many: 'web.chatPrograms.refused.tooMany',
 }
 const wordKey = (word: string): string | null => (Object.hasOwn(WORDS, word) ? WORDS[word]! : null)
@@ -143,11 +155,23 @@ export function chatProblem(error: unknown, title = ''): ChatProblemSaid {
   return settingsProblem(error)
 }
 
+/** What the platform says is wrong with a field, by its name. It knows the words of the chat program, so they come from there. */
+export function fieldProblems(error: unknown): Record<string, string> {
+  if (codeOf(error) !== 'validation_failed') return {}
+  const { details } = error as { details?: unknown }
+  return Object.fromEntries((Array.isArray(details) ? (details as Array<{ path?: unknown; message?: unknown }>) : []).flatMap(({ path, message }) => {
+    const name = typeof path === 'string' ? /^(?:body\.)?fields\.([\w-]+)$/.exec(path)?.[1] : undefined
+    return name !== undefined && typeof message === 'string' ? [[name, message]] : []
+  }))
+}
+
 // ── ways to connect ──────────────────────────────────────────────────────────
 
 const WAYS: Readonly<Record<string, { label: string; hint: string }>> = {
   address: { label: 'web.chatPrograms.way.address', hint: 'web.chatPrograms.way.addressHint' },
   line: { label: 'web.chatPrograms.way.line', hint: 'web.chatPrograms.way.lineHint' },
+  secret: { label: 'web.chatPrograms.way.secret', hint: 'web.chatPrograms.way.secretHint' },
+  certificate: { label: 'web.chatPrograms.way.certificate', hint: 'web.chatPrograms.way.certificateHint' },
 }
 /** A way that this page does not know yet is called as the platform calls it. */
 export const wayLabel = ({ way }: { way: string }, title: string, t: Translate): string => (Object.hasOwn(WAYS, way) ? t(WAYS[way]!.label, { title }) : way)

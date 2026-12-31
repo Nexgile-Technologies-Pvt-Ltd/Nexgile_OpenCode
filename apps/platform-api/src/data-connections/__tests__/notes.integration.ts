@@ -129,7 +129,7 @@ describe('people', () => {
 
   test('two people write about the same: both notes stand beside each other, and each says so', async () => {
     await clear()
-    const [one, two] = await Promise.all([add({ term: 'Active customer' }, 'An order in the last 90 days.'), add({ term: 'active customer' }, 'A sign-in in the last 30 days.', x.P.admin)])
+    const [one, two] = await Promise.all([add({ term: 'Active customer' }, 'An order in the last 90 days.'), add({ term: 'active  customer ' }, 'A sign-in in the last 30 days.', x.P.admin)])
     await add({ term: 'active' }, 'Something else')
     const { items } = await all()
     expect(items.map(({ id, others }) => [id, others]).slice(1).sort()).toEqual([[one.id, 1], [two.id, 1]].sort() as never)

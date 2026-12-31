@@ -1,12 +1,12 @@
 /** The files that come with a message. The person has handed them in before (FIL-1), and from then on they belong to the case of the conversation. */
 import { MOST_FILES } from '../agent-step/index.ts'
-import { fileProblems, type FilePlace, type Files, isWaiting, USUAL_MOST_OF_A_FILE } from '../files/index.ts'
+import { fileProblems, type FilePlace, type Files, isWaiting } from '../files/index.ts'
 import { type FileRow, sha256 } from '../store/index.ts'
 import type { SaidFile } from './texts.ts'
 import type { TalkRefused, TalkRequest } from './types.ts'
 
 /** What people hand in, and the areas that take it. */
-export type FilesOfPeople = Pick<Files, 'whenAllLookedAt'> & { isOn(areaId: string): boolean }
+export type FilesOfPeople = Pick<Files, 'whenAllLookedAt' | 'sizesOf'> & { isOn(areaId: string): boolean }
 
 /** So long a message waits until somebody has looked at its files. */
 const LOOK_MS = 10_000
@@ -27,8 +27,8 @@ export async function handedIn(files: FilesOfPeople | undefined, { areaId, perso
   if (!files?.isOn(areaId)) return refuse({ reason: 'files_wrong', message: 'This area takes no files in conversations.' })
   if (ids.length > MOST_FILES) return refuse({ reason: 'files_wrong', message: `At most ${MOST_FILES} files come with one message.` })
   const found = await files.whenAllLookedAt(areaId, ids, { kind: 'person', id: person.id }, LOOK_MS)
-  const places = ids.map((id, index): FilePlace => ({ path: ['files', index], id, types: undefined, maxBytes: USUAL_MOST_OF_A_FILE }))
-  const fields = fileProblems(places, found).map(({ path, code, message }) => ({ field: path.join('.'), code, message }))
+  const places = ids.map((id, index): FilePlace => ({ path: ['files', index], id, types: undefined, maxBytes: null }))
+  const fields = fileProblems(places, found, files.sizesOf(areaId)).map(({ path, code, message }) => ({ field: path.join('.'), code, message }))
   if (fields[0]) return { ids, found, refusal: { kind: 'refused', reason: 'files_wrong', message: fields[0].message, fields } }
   if (isWaiting(places, found)) return { ids, found, refusal: { kind: 'refused', reason: 'files_wait', message: 'Nobody has looked for viruses in these files yet. Send the message again in a moment.' } }
   return { ids, found, refusal: null }

@@ -41,7 +41,7 @@ let kinds: Map<string, Kind>
 
 beforeAll(async () => {
   // a database of this machine can be tried: the settings file allows it
-  t = await createInstallation((text) => withPeopleInMemory(withFeatures(...PARTS_IN_FILE)(text)).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n'))
+  t = await createInstallation((text) => withPeopleInMemory(withFeatures(...PARTS_IN_FILE)(text)).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n') + 'proxies: 1\n')
   program = await t.start({ connectionsIn: 'database', channels: madeUpChannels() })
   kinds = await everybody()
 })

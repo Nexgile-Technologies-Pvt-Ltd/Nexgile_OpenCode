@@ -125,9 +125,32 @@ export function GetStartedBlock({ view, onStart }: GetStartedBlockProps) {
         // the home has the checklist's "Get started" too: the name says which one this is
         data-get-started=""
       >
-        {t('specs.agent.getStarted.planButton')}
+        {t(resumes ? 'specs.agent.getStarted.planGoOn' : 'specs.agent.getStarted.planButton')}
       </PrimaryButton>
     </section>
+  )
+}
+
+/** Whether a plan is under way that this person may go on with: the page on which they took over what it wrote then says so too (WLK-1). */
+export const goesOn = (view: SpecWorkflowView | null): boolean => view?.offer === true && runUnderWay(view) !== null
+
+/** WLK-1: **Go on with the plan** where the pages of it were taken over: the next step stood on another page, and only in the words of the agent's panel. */
+export function GoOnWithPlan({ onStart }: Pick<GetStartedBlockProps, 'onStart'>) {
+  const { t } = useTranslation()
+  const [busy, setBusy] = useState(false)
+  return (
+    <PrimaryButton
+      disabled={busy}
+      aria-busy={busy || undefined}
+      onClick={(event) => {
+        if (busy) return
+        setBusy(true)
+        void onStart(event.currentTarget).finally(() => setBusy(false))
+      }}
+      data-plan-goes-on=""
+    >
+      {t('specs.agent.getStarted.planGoOn')}
+    </PrimaryButton>
   )
 }
 

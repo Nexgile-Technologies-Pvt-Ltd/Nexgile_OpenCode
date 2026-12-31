@@ -98,6 +98,12 @@ test('what a system wants only to tell by itself what is new may stay empty, and
   expect(formOfApp(form, salesforce).fields[0]!.fields!.every(({ isRequired }) => isRequired)).toBeTrue()
 })
 
+test('who has signed the certificate is asked only for a system that can run on a server of the company', async () => {
+  const form = { fields: [{ name: 'at_once', type: 'number', isRequired: false }, { name: 'ca', type: 'text', isRequired: false }], account: [], signIn: [{ way: 'key', isOne: false, isUsual: false, fields: [] }] } as unknown as Form
+  const asked = async (id: string) => formOfApp(form, (await loadApp(id))!).fields.some(({ name }) => name === 'ca')
+  expect(await Promise.all(['n8n', 'github', 'jira-data-center', 'todoist', 'contentful', 'slack'].map(asked))).toEqual([true, true, true, false, false, false])
+})
+
 test('where a smaller key opens some of the actions, a new connection begins with these and with no start', async () => {
   const algolia = (await loadApp('algolia'))!
   const form = { fields: [], account: [], signIn: [{ way: 'key', isOne: false, isUsual: false, fields: [] }] } as unknown as Form
@@ -157,6 +163,10 @@ test('what waits for a person first can go out without one, action by action, an
   const empty = draftForApp(form, github)
   expect(waitingIn(github, { actions: null, starts: null })).toEqual(expect.arrayContaining(['publish-release', 'delete-release-draft']))
   expect(waitingIn(github, { actions: new Set(['find-issues', 'publish-release']), starts: null })).toEqual(['publish-release'])
+  // what nobody can ever bring back always waits, so nobody is offered to let it go
+  const hubspot = (await loadApp('hubspot'))!
+  expect(hubspot.actions['forget-person']!.asks_first).toMatchObject([{ because: 'for_good' }])
+  expect(waitingIn(hubspot, { actions: new Set(['forget-person', 'send-marketing-email']), starts: null })).toEqual(['send-marketing-email'])
   const free = withNobodyAsked(empty, ['publish-release', 'delete-release-draft'])
   expect(settingsOf(form, free)).toMatchObject({ app: 'github', asks_nobody: ['delete-release-draft', 'publish-release'] })
   expect([asksFewer(empty, free), asksFewer(free, empty), asksFewer(free, withNobodyAsked(free, ['publish-release']))]).toEqual([true, false, false])

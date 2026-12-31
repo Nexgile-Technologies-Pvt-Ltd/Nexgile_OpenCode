@@ -26,6 +26,7 @@ import { THINKING_LEVEL_IDS } from '../agent/thinking-levels.ts'
 import { REPLY_QUOTE_MAX } from '../sessions/reply-to.ts'
 import type { RequestsBy } from './pull-requests.ts'
 import { threadMachineSchema, threadMemoryNoteSchema, threadWorksOnSchema, type ThreadMachinesOffer } from './machines.ts'
+import { incidentReportSchema } from './incident-report.ts'
 import { runModelsSchema } from './run-models.ts'
 import { threadRunStepsSchema } from './run-steps.ts'
 import { BOT_REASONS } from '../git/person-git.ts'
@@ -40,7 +41,7 @@ const nonEmpty = z.string().min(1)
 const isoTime = z.string().min(1)
 
 /** AUT-1: the start from outside that a run came from (`TaskStartMark`). A kind that this release does not know is kept as it is. */
-const taskStartMarkSchema = z.object({ id: nonEmpty, kind: nonEmpty, number: z.number().int().min(1), title: z.string().max(200).optional() })
+const taskStartMarkSchema = z.object({ id: nonEmpty, kind: nonEmpty, number: z.number().int().min(1), trigger: z.string().max(64).optional(), title: z.string().max(200).optional() })
 
 // ─── Threads ────────────────────────────────────────────────────────────────
 
@@ -515,7 +516,7 @@ export const threadRewoundSchema = z.object({
     doneWhenTurns: z.array(threadDoneWhenTurnSchema).optional(),
     personSaid: z.array(threadSaidSchema).optional(),
     turnStart: threadTurnStartSchema.optional(),
-    stopped: z.object({ reason: threadStopReasonSchema, at: isoTime, why: z.string().optional() }).optional(),
+    stopped: z.object({ reason: threadStopReasonSchema, at: isoTime, why: z.string().optional(), model: z.string().optional() }).optional(),
   }).optional().catch(undefined),
 })
 export type ThreadRewound = z.infer<typeof threadRewoundSchema>
@@ -592,6 +593,8 @@ export const threadRecordSchema = z.object({
   pushed: z.boolean().optional(),
   /** It reported, and its pull request was not looked for yet: how often that failed. Absent once it was: a restart or a host that is away loses none. */
   prLookup: z.number().int().min(0).optional(),
+  /** SCN-7: the commits about which it was told that their new lines are like public code, so that no pull request was opened (the newest last). */
+  codeTold: z.array(z.string()).optional(),
   /** Threads of this project it waits for. */
   waitsFor: z.array(nonEmpty),
   /** How its result is checked, one line each. */
@@ -634,7 +637,13 @@ export const threadRecordSchema = z.object({
   /** Its latest report. */
   lastReport: z.object({ at: isoTime, report: threadReportSchema }).optional(),
   /** Why it stopped without reporting; cleared when it works again. */
-  stopped: z.object({ reason: threadStopReasonSchema, at: isoTime, why: z.string().optional() }).optional(),
+  stopped: z.object({
+    reason: threadStopReasonSchema,
+    at: isoTime,
+    why: z.string().optional(),
+    /** CTL-6: the model that a set of rules does not allow: the thread goes on by itself once it is allowed again. */
+    model: z.string().optional(),
+  }).optional(),
   /** CTL-6: what it comes from (`SessionWork.from`): the named sets of rules of the people, the scheduled task or the door behind it hold for it. */
   from: z.array(nonEmpty.max(200)).max(200).optional().catch(undefined),
   /** CTL-6: it waits, because a set of rules says how many threads of the workspace work at the same time. `sets`: which ones say so. */
@@ -717,6 +726,13 @@ export const threadRecordSchema = z.object({
     /** DOR-7: the door shows the steps of its plan, which are its to-do list as it stands (`outsidePlanOf`). */
     tellsPlan: z.boolean().optional().catch(undefined),
     plan: z.array(z.object({ text: nonEmpty, state: z.enum(['waits', 'now', 'done']) })).optional().catch(undefined),
+    /** AUT-6: it looks into an alarm, and what it found out so far (`readIncidentReport`). */
+    tellsIncident: z.boolean().optional().catch(undefined),
+    incident: incidentReportSchema.optional().catch(undefined),
+    /** The only secrets that its commands get, by name. One that cannot be read is none at all. */
+    secrets: z.array(nonEmpty).optional().catch([]),
+    /** Commands that only read, which it may run in the mode `safe` too. */
+    readCommands: z.array(nonEmpty).optional().catch(undefined),
   }).optional().catch(undefined),
   /**
    * CWK-2: the steps of its cloud run, in the round it is in (`run-steps.ts`); a run without steps has none. They are sent to the
@@ -740,6 +756,12 @@ export const threadRecordSchema = z.object({
    * threads land their work" waits to be asked. A landing prompt of the person's own still says how.
    */
   opensPullRequest: z.literal(true).optional().catch(undefined),
+  /**
+   * DOR-9: its commits go onto the branch of a pull request that is open already, the one it started from, instead of into a request of
+   * their own (`landingOfThread`). `from`: the commit that branch stood at then, which its changes are compared with. `commit`: the
+   * newest of its commits that the branch has at the host.
+   */
+  landsOn: z.object({ branch: nonEmpty, from: nonEmpty.optional(), commit: nonEmpty.optional() }).optional().catch(undefined),
   /**
    * HND-02: the only sources its session may use (`enabledSourceSlugs` of its session, an automation's restrictions);
    * absent: the session's own default.

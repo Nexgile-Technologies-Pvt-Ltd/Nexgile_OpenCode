@@ -70,7 +70,7 @@ export function gitlabPassed(event: string, body: Obj): PassedEvent | null {
 /** A comment is passed on only when it asks something of us, and of its text only the line that does. */
 function noteContent(body: Obj): Obj | null {
   const asking = askingNoteOf(GITLAB_NOTE_EVENT, body)
-  return asking && { project: gitlabContent(body).project, object_attributes: { id: asking.id, note: asking.asks, noteable_type: 'MergeRequest' }, merge_request: { iid: asking.mergeRequest } }
+  return asking && { project: gitlabContent(body).project, object_attributes: { id: asking.id, note: asking.asks, noteable_type: 'MergeRequest', ...(asking.edited ? { action: 'update' } : {}) }, merge_request: { iid: asking.mergeRequest } }
 }
 
 /** Bitbucket Data Center's event; null for one that nobody reads. */

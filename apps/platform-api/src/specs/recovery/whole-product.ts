@@ -106,7 +106,7 @@ export async function wholeProductOf(on: On, tx: OrgTx, who: { userId: string; p
 }
 
 /**
- * For the home: the project has code or documents, nothing says what the product does, and no run writes it or wrote it to its end. Whether the
+ * For the home: the project has code, documents or pages about the product itself, nothing says what the product does, and no run writes it or wrote it to its end. Whether the
  * person may start one is asked before. A project with neither is asked what it is about first (Get started).
  */
 export async function lacksWholeProduct(tx: OrgTx, who: { userId: string; projectId: string }, knowledgeOn: boolean): Promise<boolean> {
@@ -116,7 +116,8 @@ export async function lacksWholeProduct(tx: OrgTx, who: { userId: string; projec
       not exists (select 1 from spec_documents d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'feature' and d.deleted_at is null)
         and not exists (select 1 from recovery_runs x where x.org_id = ${tx.orgId} and x.project_id = ${projectId} and x.kind = 'write' and (x.ended_at is null or x.state = 'done')) as lacks`
   if (!row?.lacks) return false
-  return row.hasCode || (knowledgeOn && (await hasOwnDocuments(tx, userId, projectId)))
+  // WLK-1: what Get started wrote of the product is a source as well
+  return row.hasCode || (knowledgeOn && (await hasOwnDocuments(tx, userId, projectId))) || (await writtenForProduct(tx, who, [{ kind: 'page' }])).length > 0
 }
 
 /** Whether a run over the whole product writes its pages now, or wrote them to its end: they may all still wait for somebody to take them over. */

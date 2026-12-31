@@ -7,7 +7,7 @@
 
 import { unregisterSessionScopedToolCallbacks, AbortReason } from '@nexgile/shared/agent'
 import { resolveSessionConnection, resolveBackendContext, cleanupSourceRuntimeArtifacts } from '@nexgile/shared/agent/backend'
-import { getLlmConnection, assertAllowedInEdition, canSwitchClaudeAccount } from '@nexgile/shared/config'
+import { getAllowedConnectionModel, getLlmConnection, assertAllowedInEdition, canSwitchClaudeAccount } from '@nexgile/shared/config'
 import { isValidWorkingDirectory } from '../../utils/path-validation'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import {
@@ -562,7 +562,9 @@ export async function updateSessionModel(this: SessionManager, sessionId: string
       const wsConfig = loadWorkspaceConfig(managed.workspace.rootPath)
       const sessionConn = resolveSessionConnection(managed.llmConnection, wsConfig?.defaults?.defaultLlmConnection)
       // "Auto" sets the agent's model per turn (startAutoModelRoute); until then the default stands in.
-      const effectiveModel = withoutAutoModel(model ?? undefined) ?? withoutAutoModel(wsConfig?.defaults?.model) ?? sessionConn?.defaultModel!
+      const chosen = withoutAutoModel(model ?? undefined) ?? withoutAutoModel(wsConfig?.defaults?.model)
+      // Where nobody chose one, the default one or one that the rules allow (CTL-6)
+      const effectiveModel = chosen ?? (sessionConn && getAllowedConnectionModel(sessionConn, sessionId)) ?? sessionConn?.defaultModel!
       sessionLog.info(`[updateSessionModel] Calling agent.setModel(${effectiveModel}) [agent exists=${!!managed.agent}, connectionLocked=${managed.connectionLocked}]`)
       managed.agent.setModel(effectiveModel)
     } else {

@@ -11,7 +11,7 @@ import type { Json, JsonObject } from '../../json.ts'
 import type { AppFunction } from '../index.ts'
 import { type DriveFile, EVERYWHERE, folderIn, KINDS, nameIsFree, quoted, realFile } from './drive.ts'
 import { type Asks, got, sent } from '../asking.ts'
-import { isText } from '../common.ts'
+import { filled, isText } from '../common.ts'
 import { listed } from './common.ts'
 
 /** `{{customer}}`, also with blanks inside. */

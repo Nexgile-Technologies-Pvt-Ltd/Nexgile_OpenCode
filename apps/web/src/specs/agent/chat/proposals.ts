@@ -336,13 +336,14 @@ export function takenBackLine(p: AgentChatProposal, t: T, locale: string): strin
   return t(back.gone > 0 ? 'specs.agent.chat.proposal.takenBackSome' : 'specs.agent.chat.proposal.takenBackNone', { count: back.stays.length, names })
 }
 
-/** WI-2: the note before Apply changes, saying only what this plan does: phases, cancels, merges. */
+/** WI-2: the note before Apply changes, saying only what this plan does: phases, cancels, merges, lines for a Done when. */
 export function itemChangesNote(p: Extract<AgentChatProposal, { kind: 'work_item_changes' }>, t: T): string {
   const phases = p.changes.some((c) => c.phase !== undefined)
   const cancels = p.changes.some((c) => c.cancel === true)
-  const lead = phases && cancels ? 'specs.agent.chat.proposal.itemChangesNoteBoth' : cancels ? 'specs.agent.chat.proposal.itemChangesNoteCancels' : 'specs.agent.chat.proposal.itemChangesNotePhases'
+  const lead = phases && cancels ? 'specs.agent.chat.proposal.itemChangesNoteBoth' : cancels ? 'specs.agent.chat.proposal.itemChangesNoteCancels' : phases ? 'specs.agent.chat.proposal.itemChangesNotePhases' : null
   return [
-    t(lead),
+    lead ? t(lead) : '',
+    p.changes.some((c) => c.addDoneWhen) ? t('specs.agent.chat.proposal.itemChangesNoteLines') : '',
     p.changes.some((c) => c.duplicateOf) ? t('specs.agent.chat.proposal.itemChangesNoteMerge') : '',
     cancels ? t('specs.agent.chat.proposal.itemChangesNoteRestore') : '',
   ]
@@ -354,6 +355,7 @@ export function itemChangesNote(p: Extract<AgentChatProposal, { kind: 'work_item
 export function itemChangeLine(c: Extract<AgentChatProposal, { kind: 'work_item_changes' }>['changes'][number], t: T): string {
   if (c.duplicateOf) return t('specs.agent.chat.proposal.itemChangeMerge', { key: c.duplicateOf.key, title: c.duplicateOf.title })
   if (c.cancel) return t('specs.agent.chat.proposal.itemChangeCancel')
+  if (c.addDoneWhen) return t('specs.agent.chat.proposal.itemChangeLines', { count: c.addDoneWhen.length })
   return c.phase ? t('specs.agent.chat.proposal.itemChangePhase', { phase: c.phase.name }) : t('specs.agent.chat.proposal.itemChangeNoPhase')
 }
 

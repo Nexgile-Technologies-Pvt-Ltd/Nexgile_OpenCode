@@ -70,11 +70,24 @@ describe('what a new session of the assistant is told', () => {
     expect(on).not.toContain('cannot use them yet')
   })
 
+  test('it gives an agent its lists in a short form only where Studio offers it', () => {
+    const [on, off] = [PROJECT, without('flw')].map((project) => assistantPrompt(project, [person('Go through all open orders.')])) as [string, string]
+    expect([on.includes('gets "lists: { as: itself }"'), off.includes('gets "lists: { as: itself }"')]).toEqual([true, false])
+    expect(off).toContain('steps of the kind "data" or "protect", the field "lists" of an agent, ')
+  })
+
   test('it keeps documents in a knowledge base only where Studio offers it, and says who has to allow it', () => {
     const [on, off] = [PROJECT, without('kbs')].map((project) => assistantPrompt(project, [person('Keep the solution for the next one.')])) as [string, string]
     expect([on.includes('  - keeping: '), off.includes('  - keeping: ')]).toEqual([true, false])
     for (const words of ['is a step of the kind "keep-in-knowledge": it puts', 'such as "ticket-${input.number}", and never holds a name', 'has to let this package bring documents', 'gets one connection of the kind "knowledge" and one read over it, never one for each base', 'with "label" it takes all bases of the area that carry this label']) expect([words, on.includes(words), off.includes(words)]).toEqual([words, true, false])
     expect(off).toContain('steps of the kind "keep-in-knowledge", and calls with "ask_facts". propose_package_change does not take a file that has one.\n')
+  })
+
+  test('it encrypts and signs with the name of a key, never with a key, where Studio offers it (STP-1)', () => {
+    const [on, off] = [PROJECT, without('flw')].map((project) => assistantPrompt(project, [person('Open the file of the payroll provider.')])) as [string, string]
+    expect([on.includes('  - protect: '), off.includes('  - protect: ')]).toEqual([true, false])
+    for (const words of ['is a step of the kind "protect", never a script and never an agent', 'Never write a key, a password or a part of one into a package', 'in the Console, under Secrets', '"when: not ${steps.<id>.output.valid}"', 'Name in "agents_may_read" only the fields']) expect([words, on.includes(words), off.includes(words)]).toEqual([words, true, false])
+    expect(off).toContain('steps of the kind "data" or "protect", the field "lists" of an agent, the field "protect" of a test, the fields')
   })
 
   test('it uses flows of other projects only where Studio offers them', () => {

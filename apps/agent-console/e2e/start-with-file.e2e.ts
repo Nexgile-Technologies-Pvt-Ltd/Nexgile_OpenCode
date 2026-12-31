@@ -1,6 +1,6 @@
 /** A person starts a run with files (#2022): drops or chooses them, sees how far each is and what a look into it has found, and the run begins with all of them. */
 import type { Browser, BrowserContext, BrowserContextOptions, Locator, Page, Request, Route } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
+import { mkdir, readFile, truncate, writeFile } from 'node:fs/promises'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test, TOO_LARGE_FOR_NGINX } from './support/bench.ts'
 import { fits } from './support/fits.ts'
@@ -296,6 +296,69 @@ test('the line breaks at 60 %, a proxy takes no large piece, the Runtime makes a
   expect(input.note).toBe('Two parts are missing.')
   const content = await page.request.get(`${bench.address}/api/v1/areas/hangar/files/${given[0].file}/content`)
   expect(Buffer.compare(await content.body(), file.buffer)).toBe(0)
+})
+
+test('a file of 70 MB in an area that takes 100: the bar says how much is there and how long it takes, and where it went on after a break', async ({ context, bench }, info) => {
+  const [large, larger] = [info.outputPath('plans-hall-2.pdf'), info.outputPath('film-of-the-hall.pdf')]
+  const bytes = Buffer.alloc(70 * MB)
+  for (let at = 0; at < bytes.length; at += 1000) bytes.writeUInt32BE(at, at)
+  pdf().buffer.copy(bytes)
+  await mkdir(info.outputDir, { recursive: true })
+  await Promise.all([writeFile(large, bytes), writeFile(larger, pdf().buffer).then(() => truncate(larger, 101 * MB))])
+  const page = await open(bench, context, 'planroom', FORM, ['operator', 'administrator'])
+  await expect(field(page, 'Papers')).toContainText('up to 25 MB')
+  await page.goto(`${bench.address}/areas/planroom/files`)
+  const card = page.getByRole('region', { name: 'How much this area takes' })
+  await card.getByRole('combobox', { name: 'One file' }).selectOption('100 MB')
+  await card.getByRole('button', { name: 'Save' }).click()
+  await page.getByLabel('Why? It stands in the record.').fill('Our plans are large.')
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+  await expect(card).toContainText('Saved.')
+  await page.goto(`${bench.address}/areas/planroom/starts/orders.returns.desk`)
+  await settled(page)
+  await expect(field(page, 'Invoice')).toContainText('up to 100 MB')
+  await page.getByLabel('order').fill('D-7')
+
+  let isGone = false
+  const froms: number[] = []
+  await context.route(/\/api\//, async (route: Route) => {
+    if (isGone) return route.abort()
+    if (!isPiece(route.request())) return route.continue()
+    froms.push(Number(new URL(route.request().url()).searchParams.get('from')))
+    if (froms.at(-1)! >= 0.7 * bytes.length && froms.filter((from) => from === froms.at(-1)).length === 1) isGone = true
+    return isGone ? route.abort() : route.continue()
+  })
+  await field(page, 'Invoice').locator('[data-chooser]').setInputFiles(large)
+  await expect(row(page, 'plans-hall-2.pdf')).toContainText(/\d+ of 73 MB · \d+ s more/)
+  await expect.poll(() => isGone, { timeout: 60_000 }).toBe(true)
+  await expect(row(page, 'plans-hall-2.pdf')).toContainText('The line is gone.')
+  await expect(row(page, 'plans-hall-2.pdf')).toContainText(/5\d of 73 MB/)
+  const broke = froms.at(-1)!
+  // slowly from here on, so that somebody can read it
+  let letOn = (): void => {}
+  const read = new Promise<void>((resolve) => (letOn = resolve))
+  let after = 0
+  await context.unrouteAll()
+  await context.route(/\/files\/file-[^/]+\?from=/, async (route: Route) => {
+    froms.push(Number(new URL(route.request().url()).searchParams.get('from')))
+    if (++after === 3) await read
+    return route.continue()
+  })
+  await expect(row(page, 'plans-hall-2.pdf')).toContainText(`The line was away for a moment. It went on at ${Math.floor(broke / 1e6)} MB.`)
+  await expectAccessible(page)
+  letOn()
+  await clean(page, 'plans-hall-2.pdf')
+  // not one part that was there came a second time
+  expect(froms[froms.lastIndexOf(broke)]).toBe(broke)
+  expect(froms.filter((from) => from < broke)).toHaveLength(new Set(froms.filter((from) => from < broke)).size)
+  await field(page, 'Papers').locator('[data-chooser]').setInputFiles(larger)
+  await expect(row(page, 'film-of-the-hall.pdf')).toContainText('This file has 105.9 MB. This area takes up to 100 MB for a file.')
+  await expectAccessible(page)
+  await startButton(page).click()
+  await expect(page).toHaveURL(/\/runs\//, { timeout: 30_000 })
+  const { given } = await begun(page, bench, 'planroom')
+  const content = await page.request.get(`${bench.address}/api/v1/areas/planroom/files/${given[0].file}/content`)
+  expect(Buffer.compare(await content.body(), bytes)).toBe(0)
 })
 
 test('the session ends in the middle, and somebody presses "Try again"; the program for viruses is away, and the run waits for it', async ({ context, bench }) => {

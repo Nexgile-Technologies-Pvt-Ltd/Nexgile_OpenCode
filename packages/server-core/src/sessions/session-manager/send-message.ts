@@ -9,6 +9,7 @@ import { takeBackgroundInbox } from './delegation'
 import { takeTeamTurnContext } from './agent-teams'
 import { type ChatOptions, AbortReason } from '@nexgile/shared/agent'
 import { resolveSessionConnection, resolveBackendContext } from '@nexgile/shared/agent/backend'
+import { forChat } from '@nexgile/shared/rule-sets/in-force'
 import { resolveMidStreamBehavior } from '@nexgile/shared/config'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import {
@@ -914,11 +915,11 @@ export async function sendAdmittedMessage(
       if (planReply) turnContext.push(planReply)
     }
 
-    const messageBackendContext = resolveBackendContext({
+    const messageBackendContext = forChat(managed.id, () => resolveBackendContext({
       sessionConnectionSlug: managed.llmConnection,
       workspaceDefaultConnectionSlug: loadWorkspaceConfig(workspaceRootPath)?.defaults?.defaultLlmConnection,
       managedModel: managed.model,
-    })
+    }))
     // Auto: the turn runs on the model picked for it (the agent's model is set just before chat).
     const modelRoute = autoModelRoute ? await autoModelRoute : null
     if (modelRoute) messageBackendContext.resolvedModel = modelRoute.model

@@ -16,6 +16,8 @@
 import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import { cutTo, FEEDBACK_ALARM_LIMITS, type AlarmTool, type FeedbackStatus } from '@nexgile/platform-client'
+import { tellAlarms, type ToldAlarm } from '../../cowork/task-triggers/alarms-queue.ts'
+import { alarmsChanged } from '../../incidents/queue.ts'
 import { createFeedbackItem, type FeedbackEnv, type Intake } from '../service.ts'
 import { writeItemTriage } from '../store.ts'
 import { queueVerdictsOfReport } from '../verdict-queue.ts'
@@ -67,6 +69,8 @@ export async function countAlarms(tx: OrgTx, env: FeedbackEnv, projectId: string
   const quietSince = now.getTime() - L.sameWithinDays * DAY_MS
   const isFresh = (w: Working): boolean => w.row.lastAt.getTime() > quietSince
   let isNew = 0
+  /** What tasks of Cowork may wait for (AUT-2). */
+  const told: ToldAlarm[] = []
   // both are read when the first alarm needs them
   let different: number | null = null
   let many: Working | null | undefined
@@ -151,7 +155,9 @@ export async function countAlarms(tx: OrgTx, env: FeedbackEnv, projectId: string
       const { row } = own
       remember(row)
       Object.assign(row, { title: words.title, severity: words.severity ?? row.severity, latestText: words.text ?? row.latestText, link: words.link ?? row.link })
-      return (await again(own, alarm)) ? 'back' : 'again'
+      const isBack = await again(own, alarm)
+      if (isBack) told.push({ itemId: row.itemId, mark: null, isBack })
+      return isBack ? 'back' : 'again'
     }
 
     // of the storm that goes on, or one too many for an item of its own
@@ -160,19 +166,26 @@ export async function countAlarms(tx: OrgTx, env: FeedbackEnv, projectId: string
     if (messageId && all?.row.messageIds.includes(messageId)) return 'repeated'
     different ??= await newAlarmsSince(tx, projectId, new Date(now.getTime() - HOUR_MS))
     if (listed || all?.row.others!.more.includes(mark) || different >= L.differentAnHour) {
-      const entry: ListedOther = { f: mark, t: cutTo(words.title, 200), s: 'firing', n: 1, a: now.getTime() }
+      const { severity, service, environment } = words
+      const about = { ...(severity ? { v: severity } : {}), ...(service ? { w: service } : {}), ...(environment ? { e: environment } : {}) }
+      const entry: ListedOther = { f: mark, t: cutTo(words.title, 200), s: 'firing', n: 1, a: now.getTime(), ...about }
       if (!all) {
         const item = await createFeedbackItem(tx, env, intakeOf(tool), projectId, { title: MANY, body: `More than ${L.differentAnHour} different alarms came within an hour. The ones beyond stand together here.\n\nThe first of them: ${words.title}` })
         const row = await insertAlarm(tx, { itemId: item.id, projectId, tool, fingerprint: null, service: null, environment: null, severity: null, latestText: null, link: null, beganAt: now, follows: null, others: { alarms: [entry], more: [] }, messageIds: messageId ? [messageId] : [] }, now)
         row.minutes = countOne(row.minutes, now.getTime())
         many = { row, changed: true, isBack: false }
         isNew++
+        told.push({ itemId: item.id, mark, isBack: false })
         return 'many'
       }
       const { others } = all.row
-      if (listed) Object.assign(listed, { t: entry.t, s: 'firing', n: listed.n + 1, a: entry.a })
-      else if (others!.alarms.length < L.listed) others!.alarms.push(entry)
-      else if (!others!.more.includes(mark) && others!.more.length < MARKS_BEYOND) others!.more.push(mark)
+      if (listed) {
+        if (listed.s === 'resolved') told.push({ itemId: all.row.itemId, mark, isBack: true })
+        Object.assign(listed, { t: entry.t, s: 'firing', n: listed.n + 1, a: entry.a, ...about })
+      } else if (others!.alarms.length < L.listed) {
+        others!.alarms.push(entry)
+        told.push({ itemId: all.row.itemId, mark, isBack: false })
+      } else if (!others!.more.includes(mark) && others!.more.length < MARKS_BEYOND) others!.more.push(mark)
       remember(all.row)
       await again(all, alarm)
       return 'many'
@@ -191,6 +204,7 @@ export async function countAlarms(tx: OrgTx, env: FeedbackEnv, projectId: string
     known.set(mark, { row, changed: true, isBack: false })
     different++
     isNew++
+    told.push({ itemId: item.id, mark: null, isBack: false })
     return 'new'
   }
 
@@ -208,5 +222,8 @@ export async function countAlarms(tx: OrgTx, env: FeedbackEnv, projectId: string
     if (asksTheme) await queueVerdictsOfReport(tx, row.itemId, [row.themeId], now.getTime())
   }
   if (isNew > 0 || touched.some((w) => w.isBack)) await queueAlarmLook(tx, projectId, now.getTime())
+  // AUT-6: an agent that looks into alarms hears of them
+  if (touched.length > 0) await alarmsChanged(tx, projectId, now.getTime())
+  await tellAlarms(tx, projectId, told, now.getTime())
   return outcomes
 }

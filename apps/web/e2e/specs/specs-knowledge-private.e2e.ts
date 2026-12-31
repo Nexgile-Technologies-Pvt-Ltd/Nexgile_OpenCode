@@ -764,7 +764,8 @@ test('the agent says which page nobody else sees', async ({ browser, specsTeam }
   await expectNoSeriousViolations(page)
   await chips.first().click()
   await expect(state(page)).toHaveText(words('name'))
-  // published, it is a page like any other, also in the answer of before
+  // published, it is a page like any other, also in the answer of before. Its page is closed first: one that still loads would ask for what has moved
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'SHOP')}/ask`, item)
   await client.call('specs.knowledge.private.publish', { params: { orgId: team.orgId, fileId: file.id }, body: { to: { kind: 'knowledge' } } })
   await openShown(page, team, `${specsPaths.project(team.orgSlug, 'SHOP')}/ask`, item)
   await item.click()

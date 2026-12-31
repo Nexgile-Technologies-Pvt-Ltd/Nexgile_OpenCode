@@ -49,7 +49,7 @@ for (const [locale, words] of Object.entries(WORDS)) {
       await bench.signInAs(context, 'Ada', { moat: [role] })
       const page = await context.newPage()
       const rules = await open(page, bench, 'moat')
-      await expect(rules.getByRole('definition')).toHaveText([words.asked, words.off, words.notSetUp, new RegExp(`${words.rails.replaceAll(/[.“”„]/g, '\\$&')}$`)])
+      await expect(rules.getByRole('definition')).toHaveText([words.asked, words.off, words.off, words.notSetUp, new RegExp(`${words.rails.replaceAll(/[.“”„]/g, '\\$&')}$`)])
       await expect(rules).toContainText('Google Model Armor')
       // a long name in two scripts
       await expect(rules).toContainText('مراجعة 🧾')
@@ -59,8 +59,10 @@ for (const [locale, words] of Object.entries(WORDS)) {
       if (role === 'administrator') {
         await expect(rules).toContainText(words.locked)
         await rules.locator('summary').click()
-        await expect(rules.getByRole('button')).toHaveCount(3)
-        await expect(rules.locator('select')).toHaveCount(0)
+        // four services to test, and two that find personal data to compare
+        await expect(rules.getByRole('button')).toHaveCount(6)
+        // there is nothing to choose but the language of the text that is compared
+        await expect(rules.locator('select')).toHaveCount(2)
       }
       await fits(page)
       await expectAccessible(page)
@@ -117,6 +119,62 @@ test('an administrator tries a service, switches it on, chooses what follows, an
   await page.waitForTimeout(800)
   await picture(page, 'page')
   await context.close()
+})
+
+test('a service that finds personal data: which kinds, what it finds beside the Runtime, and no question about harm', async ({ browser, bench }) => {
+  for (const [area, locale, colorScheme, width] of [['levee', 'en-GB', 'light', 1440], ['culvert', 'de-DE', 'dark', 390], ['culvert', 'en-GB', 'light', 320]] as const) {
+    const isGerman = locale === 'de-DE'
+    const context = await browser.newContext({ locale, colorScheme, viewport: { width, height: 1000 }, reducedMotion: 'reduce' })
+    const page = await asAdministrator(context, bench, area)
+    const rules = await open(page, bench, area)
+    await one(rules, /^Azure AI Language$/).check()
+    await rules.locator('summary').click()
+    const language = rules.getByRole('group', { name: 'Azure AI Language', exact: true })
+    await expect(language).toContainText(isGerman ? /finden kann: Namen von Personen.*Orte.*Organisationen/ : /can find: names of people.*towns.*organisations/)
+    // what follows is the rule of each kind, and not a level of harm
+    await expect(language.locator('select')).toHaveCount(2)
+    await language.getByRole('button', { name: isGerman ? '„Azure AI Language“ testen' : 'Test “Azure AI Language”' }).click()
+    await expect(language).toContainText(isGerman ? /Im Text ohne personenbezogene Daten: nichts\. Im Text mit personenbezogenen Daten: / : /In the text without personal data: nothing\. In the text with personal data: /)
+    await language.getByRole('button', { name: isGerman ? '„Azure AI Language“ mit der Prüfung der Runtime vergleichen' : 'Compare “Azure AI Language” with the check of the Runtime' }).press('Enter')
+    const table = language.getByRole('table')
+    await expect(table.getByRole('row')).toHaveCount(12)
+    const town = table.locator('[data-kind=town]')
+    await expect(town).toContainText('Essen')
+    await expect(town).toContainText(isGerman ? '0,52' : '0.52')
+    await expect(town).toContainText(isGerman ? 'Geht durch' : 'Goes through')
+    await expect(table.locator('[data-kind=iban]')).toContainText(isGerman ? 'Verborgen' : 'Hidden')
+    await expect(table.locator('[data-kind=job]')).toContainText(isGerman ? 'nicht gefunden' : 'not found')
+    // this machine has a key for it
+    await expect(language.getByText('Region West Europe', { exact: true })).toBeVisible()
+    await fits(page)
+    await expectAccessible(page)
+    await picture(page, `compared-${locale}-${width}`, language)
+    // the other language of the text
+    await language.locator('select').last().selectOption(isGerman ? 'en' : 'de')
+    await language.getByRole('button', { name: /vergleichen$|^Compare/ }).click()
+    await expect(language).toContainText(isGerman ? 'lives in Essen in Germany' : 'wohnt in Essen in Deutschland')
+    await context.close()
+  }
+})
+
+test('a comparison says why there is none', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Ada', { culvert: ['administrator'] })
+  const rules = await open(page, bench, 'culvert')
+  await rules.getByText(MORE).click()
+  await bench.tell('clouds', { status: 403 })
+  const press = () => rules.getByRole('button', { name: 'Compare “Azure AI Language” with the check of the Runtime' }).click()
+  await press()
+  await expect(rules.getByRole('alert')).toContainText('The two could not be compared')
+  await expect(rules.getByRole('alert')).toContainText('It refused the request with 403')
+  await expectAccessible(page)
+  await page.route('**/checks/personal/compare', (route) => route.abort())
+  await press()
+  await expect(rules.getByRole('alert')).toContainText('No answer came back. Comparing changes nothing, so try it again.')
+  await page.unroute('**/checks/personal/compare')
+  await bench.tell('clouds', { status: null })
+  await press()
+  await expect(rules.getByRole('alert')).toHaveCount(0)
+  await expect(rules.getByRole('table')).toBeVisible()
 })
 
 test('both cards change one setting: what is chosen in one stays while the other one is saved', async ({ page, context, bench }) => {

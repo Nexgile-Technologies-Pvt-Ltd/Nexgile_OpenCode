@@ -173,9 +173,11 @@ interface ListProps {
   sending: SendPages
   /** Opens **Send to somebody** for these. */
   onAsk(pages: readonly PageToTake[]): void
+  /** WLK-1: how it goes on once all of them are in the project. */
+  next?: ReactNode
 }
 
-export function PagesList({ list, of, place, owner, pages, many, sending, onAsk }: ListProps) {
+export function PagesList({ list, of, place, owner, pages, many, sending, onAsk, next = null }: ListProps) {
   const { t } = useTranslation()
   useKeptWords()
   const box = useRef<HTMLDivElement>(null)
@@ -222,6 +224,7 @@ export function PagesList({ list, of, place, owner, pages, many, sending, onAsk 
           </p>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {all > 0 && waiting.length === 0 && others.length === 0 && next}
           {firstRead && <ShellLink href={takeOverPath(place.orgSlug, place.projectKey, of, firstRead)} className={SECONDARY_BUTTON_CLASS} data-take-over-read="">{t('specs.takeOver.readAll')}</ShellLink>}
           {toSend.length > 0 && <SecondaryButton onClick={() => onAsk(toSend)} data-take-over-send={toSend.length}>{t('specs.takeOver.send.button')}</SecondaryButton>}
           {atOnce.length > 0 && !isAtWork(many.take) && (

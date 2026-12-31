@@ -32,6 +32,17 @@ Each kind has its own choice for each place: `let_through`, `note`, `hide`, `ask
 
 The Console shows on the first page of the area what is looked for, in which texts, what happens with it, and the list of what stays readable.
 
+### In Studio
+
+For the whole organization, the page **Personal data that is found** (`/o/<organization>/studio/content-rules?view=personal`, behind the switch `studio.gaps.saf`) has each kind with an example and a switch of its own. The way there is on the card
+**Personal data** of the [content rules](content-rules.md#in-studio), and what somebody chooses goes into the same draft.
+
+- **A switch** hides the kind in everything that goes to a model (`to_model`). What comes in is kept as it came, so that people read it. **By place** opens the choice for each of the [four places](content-checks.md#what-an-area-chooses).
+- **How a date and a link are hidden** stands beside their switch, as soon as they are hidden ([below](#how-a-hidden-date-or-link-looks)).
+- **Try it** shows a text as a model reads it, with the rules of the draft. After each switch the text is looked at once more. Studio looks at it with the code of the Runtime and keeps nothing of it.
+- **The service of your cloud beside ours** asks each service that finds personal data in the area for tests of a connected Runtime about a made-up text, and shows what both have found and what holds
+  ([cloud-checks.md](cloud-checks.md#what-it-finds-beside-ours)).
+
 ## What is found
 
 | Kind | What it is | How |
@@ -63,6 +74,8 @@ an operation does. So nobody looks for them until a rule names them, and no read
 | `town`, `country`, `region` | `Essen`, `Austria`, `Yorkshire`, `Kanton Zug`, `the Black Forest` | By the second small model. The sentence decides: "I moved to Reading, but I like reading", "Paris Hilton lives in Paris". A name that can be a town and a region gets the kind that your rules ask for. The town in a postal address is a part of `address` |
 | `organisation` | Firms, offices, schools, clubs, hospitals: `Northwind Lamps Ltd`, `Stadtwerke Hameln`, `Theater Laterne` | By the second small model |
 | `job` | What somebody does for a living: `head of buying`, `Krankenpfleger`, `retired teacher` | By the second small model. "The customer", "a colleague" and "the seller" say nothing of the kind |
+
+What the Runtime finds itself, a service of your own Azure account can add to: [Azure AI Language](cloud-checks.md#azure-ai-language). The stricter of the two holds.
 
 An address in the network and a place on the map are the kinds `ip_address` and `location` of the first table.
 
@@ -216,7 +229,7 @@ A person who writes `[person 1]` into a letter gets no value: a sign has five le
 | Conditions and rules of a workflow | [The true value](content-checks.md#what-a-workflow-does-with-it), and only yes, no or the answer of the rule comes out |
 
 `shownToPeople` names the kinds that these people may read. Without it, they read all kinds of the table above, and signs for cards, IBANs, social security
-numbers of the USA, email addresses and phone numbers. A key or a token is never shown. Somebody who has to compare a letter with a passport cannot do
+numbers of the USA, email addresses, phone numbers and [what a step has decrypted](protect.md) (`opened`). A key or a token is never shown. Somebody who has to compare a letter with a passport cannot do
 it with a sign, so think twice before you take a kind out.
 
 **What a person writes beside a yes or a no**, and what they ask back, is looked at before it is kept, by the rules of the area for `input`. When something is

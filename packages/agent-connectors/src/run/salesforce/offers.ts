@@ -9,7 +9,7 @@
  */
 import { BadInput, ChangedThere, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { isText, stillComing } from '../common.ts'
+import { isText, stillComing, textOrNull } from '../common.ts'
 import type { AppFunction, FunctionParts, Prepare, PrepareParts } from '../index.ts'
 import { seenOf } from './letters.ts'
 import { many, MOST_AT_ONCE } from './many.ts'
@@ -34,7 +34,7 @@ async function dealAt(parts: Pick<PrepareParts, 'ask' | 'fields'>, value: Json |
     await parts.ask({ method: 'GET', path: '/sobjects/Opportunity/{id}', query: { fields: 'Id' } }, { id })
     throw new TypeError('a deal that is there and cannot be found')
   }
-  return { id: String(row.Id), name: isText(row.Name) ? row.Name : id, book: isText(row.Pricebook2Id) ? row.Pricebook2Id : null, currency: isText(row[CURRENCY]) ? row[CURRENCY] : null }
+  return { id: textOrNull(row.Id), name: isText(row.Name) ? row.Name : id, book: isText(row.Pricebook2Id) ? row.Pricebook2Id : null, currency: isText(row[CURRENCY]) ? row[CURRENCY] : null }
 }
 /** The one price book that counts. A deal has chosen one with its first product, and then it stays. */
 async function bookFor(parts: Pick<PrepareParts, 'ask' | 'fields'>, { book, name }: Deal, value: Json | undefined): Promise<string> {

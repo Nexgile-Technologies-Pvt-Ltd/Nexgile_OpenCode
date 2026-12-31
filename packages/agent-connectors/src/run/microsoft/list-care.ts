@@ -10,7 +10,7 @@ import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { fieldNameOf } from '../../names.ts'
 import { type Asks, got, sent, textsIn } from '../asking.ts'
-import { isText } from '../common.ts'
+import { isText, textOrNull } from '../common.ts'
 import { wholeOf } from '../files.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import type { Show } from '../shown.ts'
@@ -352,7 +352,7 @@ const foldersInList: AppFunction = async (parts) => {
   const { value: below } = found.value as unknown as { value: Below[] }
   if (!Array.isArray(below)) throw new TypeError('These are no folders.')
   // "Attachments" and others of SharePoint itself are no entries
-  return { folders: below.filter((one) => typeof one.ListItemAllFields?.Id === 'number').slice(0, limit + 1).map(({ Name: name, ItemCount: count, TimeLastModified: at, ListItemAllFields: own }) => ({ folder: [...steps, name].join('/'), name, item: String(own!.Id), entries: count ?? 0, changedAt: at === undefined ? null : timeOf(at) })) }
+  return { folders: below.filter((one) => typeof one.ListItemAllFields?.Id === 'number').slice(0, limit + 1).map(({ Name: name, ItemCount: count, TimeLastModified: at, ListItemAllFields: own }) => ({ folder: [...steps, name].join('/'), name, item: textOrNull(own!.Id), entries: count ?? 0, changedAt: at === undefined ? null : timeOf(at) })) }
 }
 
 // ── Files at an entry ─────────────────────────────────────────────────────────────────

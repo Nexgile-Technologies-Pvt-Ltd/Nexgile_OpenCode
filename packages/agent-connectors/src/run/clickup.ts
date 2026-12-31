@@ -14,7 +14,7 @@ import { BadInput, ChangedThere, NotAllowed } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
 import { type ChoicesOf, eachOnce, withinOne } from './choices.ts'
-import { attemptAt, CLOCKS_MS, isNotThere, isText } from './common.ts'
+import { attemptAt, CLOCKS_MS, filled, inAnswer, isNotThere, isText } from './common.ts'
 import { type FieldType, type RecordField, type RecordKind, seenFields, writtenFields } from './fields.ts'
 import type { AppFunction, AskedAnswer, FieldReader, FunctionParts } from './index.ts'
 import { outsideOfCode, withMentions } from './mentions.ts'
@@ -42,7 +42,13 @@ const FILE_HOSTS = [['files', /^https:\/\/[^/]+\.clickup-attachments\.com\//], [
 const list = <T>(value: Json | undefined): T[] => (Array.isArray(value) ? (value as T[]) : [])
 const textsIn = (value: Json | undefined): string[] => list<string>(value).filter(isText).map((one) => one.trim())
 const partOf = (one: Json | undefined, field: string): Json => (isObject(one) ? (one[field] ?? null) : null)
-const idOf = (one: Json | undefined): string => String(partOf(one, 'id'))
+/** Null: the answer comes without it. */
+const idOf = (one: Json | undefined): string | null => filled`${partOf(one, 'id')}`
+/** `what`: "the number of the list". */
+const itsId = (one: Json | undefined, what: string): string => inAnswer(idOf(one), what)
+const taskId = (task: JsonObject): string => itsId(task, 'the number of the task')
+/** `me`: null takes everybody. */
+const isOther = (who: Json | undefined, me: string | null): boolean => me === null || idOf(who) !== me
 const nameIn = (one: Json | undefined): string | null => (isObject(one) && isText(one.name) ? one.name : null)
 const named = (names: readonly string[]): string => names.slice(0, 30).map((one) => `"${one}"`).join(', ') + (names.length > 30 ? ` and ${names.length - 30} more` : '')
 const isLike = (one: Json | undefined, name: string): boolean => isText(one) && one.trim().toLowerCase() === name.trim().toLowerCase()
@@ -84,7 +90,7 @@ interface Paging {
 }
 /** The newest ones first: what comes in between moves the others to a later page, and never past the one that we read. */
 async function tasksOf(parts: Asks, place: Place, query: Query, { most = Number.POSITIVE_INFINITY, isWanted = () => true, onCut }: Paging = {}): Promise<JsonObject[]> {
-  const all = new Map<string, JsonObject>()
+  const all = new Map<string | null, JsonObject>()
   for (let page = 0; ; page++) {
     const { value } = await get(parts, place, { ...query, page })
     const tasks = listOf(value, 'tasks')
@@ -140,13 +146,13 @@ async function taskAt({ ask, settings }: Here, task: string, query: Query = {}):
   return found
 }
 
-interface Listed { id: string; name: string; folder: string | null; folderName: string | null; space: string; spaceName: string; about: string | null; tasks: number | null }
+interface Listed { id: string | null; name: string; folder: string | null; folderName: string | null; space: string; spaceName: string; about: string | null; tasks: number | null }
 /** All lists that the account sees, as they stand at the side: the spaces, in each its folders, and the lists that are in no folder. `query`: for the reader of the fields. */
 async function allLists(parts: Asks, query: Query = {}): Promise<Listed[]> {
   const all: Listed[] = []
   for (const space of listOf((await get(parts, { of: 'team', path: '/space' }, query)).value, 'spaces')) {
-    const at = { path: '/space/{space}/folder', values: { space: idOf(space) } }
-    const listed = (each: JsonObject, folder: JsonObject | null): Listed => ({ id: idOf(each), name: nameIn(each) ?? '', folder: folder && idOf(folder), folderName: folder && nameIn(folder), space: idOf(space), spaceName: nameIn(space) ?? '', about: isText(each.content) ? each.content : null, tasks: each.task_count === null || each.task_count === undefined ? null : Number(each.task_count) })
+    const at = { path: '/space/{space}/folder', values: { space: itsId(space, 'the number of a space') } }
+    const listed = (each: JsonObject, folder: JsonObject | null): Listed => ({ id: idOf(each), name: nameIn(each) ?? '', folder: folder && idOf(folder), folderName: folder && nameIn(folder), space: at.values.space, spaceName: nameIn(space) ?? '', about: isText(each.content) ? each.content : null, tasks: each.task_count === null || each.task_count === undefined ? null : Number(each.task_count) })
     for (const folder of listOf((await get(parts, at, query)).value, 'folders')) all.push(...list<JsonObject>(folder.lists).map((each) => listed(each, folder)))
     all.push(...listOf((await get(parts, { ...at, path: '/space/{space}/list' }, query)).value, 'lists').map((each) => listed(each, null)))
   }
@@ -165,22 +171,23 @@ async function listIn(parts: Here, value: Json | undefined): Promise<string> {
     // "Website / Shop" and "Product / Shop" both name the list "Shop" there
     return path.length > 1 && isLike(each.name, path.at(-1)!) && path.slice(0, -1).every((name) => { const at = before.findIndex((one) => isLike(one, name)); return at >= 0 && before.splice(0, at + 1).length > 0 })
   })
-  if (same.length === 1) return same[0]!.id
-  if (same.length > 1) throw new BadInput(`There is more than one list "${given}". Say which one: ${named(same.map(pathOf))}, or give its number: ${same.slice(0, 10).map(({ id }) => id).join(', ')}.`)
+  if (same.length === 1) return inAnswer(same[0]!.id, 'the number of the list')
+  if (same.length > 1) throw new BadInput(`There is more than one list "${given}". Say which one: ${named(same.map(pathOf))}, or give its number: ${same.slice(0, 10).map(({ id }) => id).filter(isText).join(', ')}.`)
   throw new BadInput(`The account of the connection sees no list "${given}". There is ${named(all.map(pathOf))}.`)
 }
 
 /** A list with its states. */
-interface TaskList { id: string; name: string; folder: Json; space: string; states: JsonObject[]; raw: JsonObject }
-function listFrom(found: JsonObject): TaskList {
-  return { id: idOf(found), name: nameIn(found) ?? '', folder: found.folder ?? null, space: idOf(found.space), states: listOf(found, 'statuses'), raw: found }
+interface TaskList { id: string; name: string; folder: Json; space: string | null; states: JsonObject[]; raw: JsonObject }
+async function listAt(parts: Asks, id: string): Promise<TaskList> {
+  const found = one(await get(parts, { path: '/list/{list}', values: { list: id } }))
+  return { id: idOf(found) ?? id, name: nameIn(found) ?? '', folder: found.folder ?? null, space: idOf(found.space), states: listOf(found, 'statuses'), raw: found }
 }
-const listAt = async (parts: Asks, id: string): Promise<TaskList> => listFrom(one(await get(parts, { path: '/list/{list}', values: { list: id } })))
 /** The list that somebody has named, and it is one of this workspace: what a list says about itself does not hold that. */
-async function listHere(parts: Here, value: Json | undefined): Promise<TaskList> {
+async function listHere(parts: Here, value: Json | undefined): Promise<TaskList & { space: string }> {
   const found = await listAt(parts, await listIn(parts, value))
-  if (!listOf((await get(parts, { of: 'team', path: '/space' })).value, 'spaces').some((space) => idOf(space) === found.space)) throw elsewhere('list')
-  return found
+  const space = inAnswer(found.space, 'the number of the space of the list')
+  if (!listOf((await get(parts, { of: 'team', path: '/space' })).value, 'spaces').some((each) => idOf(each) === space)) throw elsewhere('list')
+  return { ...found, space }
 }
 const stateName = (state: Json | undefined): string => String(partOf(state, 'status') ?? '')
 /** The state as the list writes it. */
@@ -208,7 +215,7 @@ async function peopleOf({ ask, settings }: Here): Promise<JsonObject[]> {
   if (!team) throw new NotAllowed(`The account of the connection is not in the workspace ${settings.workspace}.`)
   return listOf(team, 'members').flatMap(({ user }) => (isObject(user) ? [user] : []))
 }
-const calledIn = (person: JsonObject): string => (isText(person.username) ? person.username : String(person.email ?? idOf(person)))
+const calledIn = (person: JsonObject): string => (isText(person.username) ? person.username : inAnswer(isText(person.email) ? person.email : idOf(person), 'the name of a person'))
 /** The number of somebody, by a mail address, a name, the number itself, or "me". */
 async function personIn(parts: Named, people: () => Promise<JsonObject[]>, value: string): Promise<number> {
   const name = value.trim().replace(/^@/, '')
@@ -216,8 +223,8 @@ async function personIn(parts: Named, people: () => Promise<JsonObject[]>, value
   const all = await people()
   const same = all.filter((each) => idOf(each) === name || isLike(each.email, name))
   const found = same.length > 0 ? same : all.filter((each) => isLike(each.username, name))
-  if (found.length === 1) return Number(idOf(found[0]))
-  if (found.length > 1) throw new BadInput(`There is more than one "${name}" in the workspace. Give the mail address: ${named(found.map((each) => String(each.email)))}.`)
+  if (found.length === 1) return Number(itsId(found[0], 'the number of a person'))
+  if (found.length > 1) throw new BadInput(`There is more than one "${name}" in the workspace. Give the mail address: ${named(found.map((each) => each.email).filter(isText))}.`)
   throw new BadInput(`Nobody "${name}" is in the workspace. There is ${named(all.map(calledIn))}.`)
 }
 /** Who is there is asked for once, and only when something needs it. */
@@ -293,8 +300,9 @@ export const FIELDS: FieldReader = {
     const all = await allLists(parts, { archived: false })
     if (all.length === 0) throw new NotAllowed('The account of the connection sees no list.')
     const groups = new Map<string, JsonObject[]>()
-    for (const { id } of inTurn(all).slice(0, MOST_LISTS)) for (const field of listOf((await get(parts, { path: '/list/{list}/field', values: { list: id } }, { include_applied_objects: false })).value, 'fields')) {
-      const key = `${String(field.type)} ${fieldNameOf(String(field.name))}`
+    for (const { id } of inTurn(all).slice(0, MOST_LISTS)) for (const field of listOf((await get(parts, { path: '/list/{list}/field', values: { list: inAnswer(id, 'the number of a list') } }, { include_applied_objects: false })).value, 'fields')) {
+      if (!isText(field.name) || idOf(field) === null) continue
+      const key = `${String(field.type)} ${fieldNameOf(field.name)}`
       const same = groups.get(key) ?? []
       // a field of a space stands at each of its lists
       if (!same.some((each) => idOf(each) === idOf(field))) groups.set(key, [...same, field])
@@ -315,7 +323,7 @@ export const FIELDS: FieldReader = {
 }
 /** Which of the fields of a list is meant. */
 const fieldAt = (there: readonly JsonObject[], { key, name, type }: RecordField): JsonObject | undefined =>
-  there.find((field) => key!.split(' ').includes(idOf(field))) ?? there.find((field) => fieldNameOf(String(field.name)) === name && TYPES[String(field.type)] === type)
+  there.find((field) => key!.split(' ').includes(String(idOf(field)))) ?? there.find((field) => isText(field.name) && fieldNameOf(field.name) === name && TYPES[String(field.type)] === type)
 /** Only a field with a value has a "value". */
 function valueIn(field: JsonObject | undefined): Json {
   const value = field?.value ?? null
@@ -332,7 +340,7 @@ function valueIn(field: JsonObject | undefined): Json {
     case 'labels': return list<Json>(value).flatMap((id) => { const found = optionsOf(field).find((option) => option.id === (isObject(id) ? id.id : id)); return found ? [optionName(found)] : [] })
     case 'users': return list<JsonObject>(value).map(calledIn).join(', ')
     case 'tasks':
-    case 'list_relationship': return list<JsonObject>(value).map((each) => String(each.name)).join(', ')
+    case 'list_relationship': return list<JsonObject>(value).map((each) => nameIn(each) ?? idOf(each) ?? '').join(', ')
     case 'location': return (partOf(value, 'formatted_address') as string | null) ?? null
     default: return typeof value === 'string' ? value : JSON.stringify(value)
   }
@@ -353,13 +361,13 @@ async function checkedMore({ input, fields }: Pick<FunctionParts, 'input' | 'fie
 /** The same value as ClickUp wants it, for the list in which the task is. `value` null: it is emptied. */
 function valueFor(at: string, there: readonly JsonObject[], { field, value }: Written): { id: string; data: JsonObject | null } {
   const found = fieldAt(there, field)
-  if (!found) throw new BadInput(`The list "${at}" has no field "${field.name}".${there.length > 0 ? ` There is ${named(there.map((each) => fieldNameOf(String(each.name))))}.` : ''}`)
+  if (!found) throw new BadInput(`The list "${at}" has no field "${field.name}".${there.length > 0 ? ` There is ${named(there.map(nameIn).filter(isText).map(fieldNameOf))}.` : ''}`)
   const option = (name: Json): string => {
     const same = optionsOf(found).find((each) => optionName(each) === name)
     if (!same) throw new BadInput(`"${field.name}" has no such choice in this list. There is ${named(optionsOf(found).map(optionName))}.`)
-    return idOf(same)
+    return itsId(same, `the number of the choice "${name}"`)
   }
-  const id = idOf(found)
+  const id = itsId(found, 'the number of the field')
   if (value === null || (Array.isArray(value) && value.length === 0)) return { id, data: null }
   switch (found.type) {
     case 'date': return { id, data: { value: Date.parse(String(value)), value_options: { time: true } } }
@@ -387,7 +395,7 @@ const personFrom = (person: JsonObject): JsonObject => ({ person: idOf(person), 
 const isDoneIn = (state: Json | undefined): boolean => ['done', 'closed'].includes(String(partOf(state, 'type')))
 const folderOf = (one: Json | undefined): JsonObject | null => (isObject(one) && one.hidden !== true ? one : null)
 const tagNames = (task: JsonObject): string[] => list<JsonObject>(task.tags).map((tag) => nameIn(tag) ?? '')
-const peopleOn = (task: JsonObject): number[] => list<JsonObject>(task.assignees).map((each) => Number(idOf(each)))
+const peopleOn = (task: JsonObject): number[] => list<JsonObject>(task.assignees).map((each) => Number(itsId(each, 'the number of a person')))
 const changedAtOf = (task: JsonObject): string => {
   const at = timeIn(task.date_updated) ?? timeIn(task.date_created)
   if (at === null) throw new TypeError('ClickUp gave a task without a time.')
@@ -439,10 +447,10 @@ const filesIn = (task: JsonObject): JsonObject[] => listOf(task, 'attachments').
 const commentFrom = (comment: JsonObject): JsonObject => ({ comment: idOf(comment), by: isObject(comment.user) ? idOf(comment.user) : null, byName: partOf(comment.user, 'username'), text: Array.isArray(comment.comment) ? markdownOf(readClickup(comment.comment)) : String(comment.comment_text ?? ''), at: timeIn(comment.date)!, answers: Number(comment.reply_count ?? 0), isDone: comment.resolved === true })
 /** "By default, the request returns the 25 most recent comments", and the next ones begin behind the last one. */
 async function commentsOf(parts: Asks, task: string, { most = Number.POSITIVE_INFINITY, isWanted = () => true, isOver, onCut }: Paging & { isOver?(one: JsonObject): boolean } = {}): Promise<JsonObject[]> {
-  const all = new Map<string, JsonObject>()
+  const all = new Map<string | null, JsonObject>()
   let last: JsonObject | null = null
   for (let page = 1; ; page++) {
-    const found = listOf((await get(parts, { path: '/task/{task}/comment', values: { task } }, last === null ? {} : { start: Number(last.date), start_id: idOf(last) })).value, 'comments')
+    const found = listOf((await get(parts, { path: '/task/{task}/comment', values: { task } }, last === null ? {} : { start: Number(inAnswer(last.date, 'the time of a comment')), start_id: itsId(last, 'the number of a comment') })).value, 'comments')
     for (const comment of found) if (isWanted(comment)) all.set(idOf(comment), comment)
     const end = found.at(-1)
     if (!end || (last && idOf(end) === idOf(last)) || all.size >= most || isOver?.(end)) return [...all.values()]
@@ -463,7 +471,7 @@ const readComments: AppFunction = async (parts) => {
   const { input, limit, note } = parts
   const [isNewestFirst, task] = [input.newestFirst === true, taskIn(parts)]
   const of = isText(input.answersTo) ? commentIn(input, 'answersTo') : null
-  const id = idOf(await taskAt(parts, task))
+  const id = taskId(await taskAt(parts, task))
   if (of !== null) await checkComment(parts, id, of)
   const all = inTime(of !== null ? await answersTo(parts, of) : await commentsOf(parts, id, { ...(isNewestFirst && { most: limit + 1 }), onCut: () => note('There are more comments than were read.') }))
   return { comments: (isNewestFirst ? all.toReversed() : all).slice(0, limit + 1).map(commentFrom) }
@@ -483,7 +491,7 @@ const readFile: AppFunction = async (parts) => {
   return { file: number, name, content: keep({ name, type: isText(file.mimetype) ? file.mimetype : there!.type, bytes: there!.bytes }) }
 }
 
-const listLink = ({ settings }: Pick<FunctionParts, 'settings'>, id: string): string => `https://app.clickup.com/${settings.workspace}/v/li/${id}`
+const listLink = ({ settings }: Pick<FunctionParts, 'settings'>, id: string | null): string | null => filled`https://app.clickup.com/${settings.workspace}/v/li/${id}`
 const findLists: AppFunction = async (parts) => {
   const { input, limit } = parts
   const wanted = isText(input.words) ? input.words.toLowerCase().split(/\s+/).filter((word) => word !== '') : []
@@ -494,7 +502,7 @@ const readList: AppFunction = async (parts) => {
   const [tags, people, fields] = [await tagsOf(parts, space), await peopleOf(parts), listOf((await get(parts, { path: '/list/{list}/field', values: { list: id } })).value, 'fields')]
   return {
     list: id, name, folder: folderOf(folder) && idOf(folder), folderName: nameIn(folderOf(folder)), space, spaceName: nameIn(raw.space) ?? '', about: isText(raw.content) ? raw.content : null, link: listLink(parts, id),
-    states: states.map((each) => ({ name: stateName(each), isDone: isDoneIn(each) })), tags, people: people.map(personFrom), fields: fields.map((field) => ({ field: fieldNameOf(String(field.name)), name: field.name!, choices: optionsOf(field).map(optionName) })),
+    states: states.map((each) => ({ name: stateName(each), isDone: isDoneIn(each) })), tags, people: people.map(personFrom), fields: fields.filter(({ name: called }) => isText(called)).map((field) => ({ field: fieldNameOf(String(field.name)), name: field.name!, choices: optionsOf(field).map(optionName) })),
   }
 }
 
@@ -517,13 +525,13 @@ const makeTask: AppFunction = async (parts) => {
   const assignees = await numbersOf(parts, once(() => peopleOf(parts)), textsIn(input.people))
   const tags = await tagsIn(parts, at.space, textsIn(input.tags))
   const parent = isText(input.parent) ? await taskAt(parts, taskIn(parts, 'parent')) : null
-  if (parent && idOf(parent.list) !== at.id) throw new BadInput(`A subtask is in the list of its task. That one is in "${String(nameIn(parent.list))}".`)
+  if (parent && idOf(parent.list) !== at.id) throw new BadInput(`A subtask is in the list of its task. That one is in ${filled`"${nameIn(parent.list)}"` ?? 'another one'}.`)
   const there = more.length > 0 ? listOf((await get(parts, { path: '/list/{list}/field', values: { list: at.id } })).value, 'fields') : []
   const custom_fields = more.map((each) => valueFor(at.name, there, each)).flatMap(({ id, data }) => (data ? [{ id, ...data }] : []))
   const text = isText(input.text) ? writtenText(parts, input.text) : null
   await writeDown({ before: (await newestMade(parts, title)).map(idOf) })
   const made = await send(parts, 'POST', { path: '/list/{list}/task', values: { list: at.id } }, {
-    name: title, ...(text !== null && { markdown_content: text }), ...(status !== null && { status }), ...(assignees.length > 0 && { assignees }), ...(tags.length > 0 && { tags }), ...(isText(input.priority) && { priority: priorityFor(input.priority) }), ...timesIn(input), ...(parent && { parent: idOf(parent) }), ...(custom_fields.length > 0 && { custom_fields }),
+    name: title, ...(text !== null && { markdown_content: text }), ...(status !== null && { status }), ...(assignees.length > 0 && { assignees }), ...(tags.length > 0 && { tags }), ...(isText(input.priority) && { priority: priorityFor(input.priority) }), ...timesIn(input), ...(parent && { parent: taskId(parent) }), ...(custom_fields.length > 0 && { custom_fields }),
   })
   return { task: idOf(made), link: made.url! }
 }
@@ -531,7 +539,7 @@ const madeTask: AppFunction = async (parts) => {
   const { input, known } = parts
   const [title, before] = [titleOf(input.title), new Set(numbersIn(known))]
   const text = isText(input.text) ? withMentions(input.text, (id, name) => `@${name || id}`) : ''
-  return { found: (await newestMade(parts, title)).filter((task) => !before.has(idOf(task)) && isSameTextAs(task, text)).map((task) => ({ task: idOf(task), link: task.url! })) }
+  return { found: (await newestMade(parts, title)).filter((task) => !before.has(idOf(task) ?? '') && isSameTextAs(task, text)).map((task) => ({ task: idOf(task), link: task.url! })) }
 }
 
 /** The task right before a change. Whoever has read an older one does not write over what somebody else did since. */
@@ -558,13 +566,13 @@ const changeTask: AppFunction = async (parts) => {
   if (isText(input.addText) && input.text !== undefined) throw new BadInput('Give "text" or "addText", and not both.')
   const title = input.title === undefined ? null : titleOf(input.title)
   const before = await taskNow(parts, WITH_TEXT)
-  const status = isText(input.state) ? stateIn(await listAt(parts, idOf(before.list)), input.state) : null
+  const status = isText(input.state) ? stateIn(await listAt(parts, itsId(before.list, 'the list of the task')), input.state) : null
   const people = await wantedPeople(parts)
   const there = peopleOn(before)
   const old = isText(before.markdown_description) ? before.markdown_description.trimEnd() : ''
   const text = isText(input.addText) ? `${old}\n\n${writtenText(parts, input.addText)}`.trimStart() : input.text === undefined ? null : writtenText(parts, String(input.text ?? '')).trim()
   await writeDown({ changedAt: changedAtOf(before) })
-  await send(parts, 'PUT', { path: '/task/{task}', values: { task: idOf(before) } }, {
+  await send(parts, 'PUT', { path: '/task/{task}', values: { task: taskId(before) } }, {
     // "To clear the task description, include Description with " ""
     ...(title !== null && { name: title }), ...(text !== null && (text === '' ? { description: ' ' } : { markdown_content: text })), ...(status !== null && { status }), ...(input.priority !== undefined && { priority: priorityFor(input.priority) }), ...timesIn(input), ...(typeof input.isArchived === 'boolean' && { archived: input.isArchived }),
     ...(people && { assignees: { add: [...(people.all ?? []), ...people.more].filter((one) => !there.includes(one)), rem: [...(people.all ? there.filter((one) => !people.all!.includes(one)) : []), ...people.fewer].filter((one) => there.includes(one)) } }),
@@ -590,7 +598,7 @@ const moveTask: AppFunction = async (parts) => {
   const before = await taskNow(parts)
   if (isText(before.parent)) throw new BadInput('This is a subtask, and it stays in the list of its task. Move that one.')
   const [state, from] = [stateName(before.status), idOf(before.list)]
-  const was = { task: idOf(before), listBefore: from, stateBefore: state }
+  const was = { task: taskId(before), listBefore: from, stateBefore: state }
   const isKnown = to.states.some((each) => isLike(stateName(each), state))
   if (wanted === null && !isKnown) throw new BadInput(`The list "${to.name}" has no state "${state}". Say in "state" which one the task gets: ${named(to.states.map(stateName))}.`)
   if (from === to.id) {
@@ -600,7 +608,7 @@ const moveTask: AppFunction = async (parts) => {
   const filled = list<JsonObject>(before.custom_fields).filter((field) => valueIn(field) !== null)
   const kept = filled.length > 0 ? listOf((await get(parts, { path: '/list/{list}/field', values: { list: to.id } })).value, 'fields').map(idOf) : []
   const lost = filled.filter((field) => !kept.includes(idOf(field)))
-  if (lost.length > 0) note(`The new list does not have these own fields of the task, and their values are gone: ${named(lost.map((field) => String(field.name)))}.`)
+  if (lost.length > 0) note(`The new list does not have these own fields of the task, and their values are gone: ${named(lost.map((field) => nameIn(field) ?? 'one without a name'))}.`)
   await writeDown({ was })
   await send(parts, 'PUT', { of: 'workspace', path: '/tasks/{task}/home_list/{list}', values: { task: was.task, list: to.id } }, wanted === null || isLike(wanted, state) ? {} : { status_mappings: [{ source_status: state, destination_status: wanted }] })
   return was
@@ -622,7 +630,7 @@ async function oneField(parts: Pick<FunctionParts, 'input' | 'fields'>): Promise
 const fillIn: AppFunction = async (parts) => {
   const [field, before] = [await oneField(parts), await taskNow(parts)]
   const { id, data } = valueFor(nameIn(before.list) ?? '', list(before.custom_fields), field)
-  const at = { path: '/task/{task}/field/{field}', values: { task: idOf(before), field: id } }
+  const at = { path: '/task/{task}/field/{field}', values: { task: taskId(before), field: id } }
   if (data) await parts.ask({ method: 'POST', path: at.path, body: '${input.data}' }, { ...at.values, data })
   else await remove(parts, at)
   return { task: idOf(before) }
@@ -639,8 +647,8 @@ const addTag: AppFunction = async (parts) => {
   const before = await taskNow(parts)
   // taking it away again would take away what was there before
   if (hasTag(before, name)) throw new BadInput(`The task has the tag "${name}" already.`)
-  const [tag] = await tagsIn(parts, idOf(before.space), [name])
-  await parts.ask({ method: 'POST', path: TAGGED.path }, { task: idOf(before), tag: tag! })
+  const [tag] = await tagsIn(parts, itsId(before.space, 'the space of the task'), [name])
+  await parts.ask({ method: 'POST', path: TAGGED.path }, { task: taskId(before), tag: tag! })
   return { task: idOf(before), tag: tag! }
 }
 const removeTag: AppFunction = async (parts) => {
@@ -648,7 +656,7 @@ const removeTag: AppFunction = async (parts) => {
   const before = await taskNow(parts)
   const tag = tagNames(before).find((each) => isLike(each, name))
   if (tag === undefined) throw new BadInput(`The task has no tag "${name}".`)
-  await remove(parts, { ...TAGGED, values: { task: idOf(before), tag } })
+  await remove(parts, { ...TAGGED, values: { task: taskId(before), tag } })
   return { task: idOf(before), tag }
 }
 const tagged = (isOn: boolean): AppFunction => async (parts) => {
@@ -658,7 +666,7 @@ const tagged = (isOn: boolean): AppFunction => async (parts) => {
 
 const deleteTask: AppFunction = async (parts) => {
   const before = await taskNow(parts)
-  await remove(parts, { path: '/task/{task}', values: { task: idOf(before) } })
+  await remove(parts, { path: '/task/{task}', values: { task: taskId(before) } })
   return {}
 }
 /** Whether something is not there any more. */
@@ -676,13 +684,13 @@ async function isGone(ask: () => Promise<unknown>): Promise<Json> {
 async function sameComments(parts: Pick<FunctionParts, 'ask' | 'me' | 'run'>, { task, answerTo, comment }: Comment): Promise<string[]> {
   const [me, since] = [await parts.me(), sinceAttempt(parts.run)]
   const all = answerTo === null ? await commentsOf(parts, task, { isOver: (one) => Number(one.date) < since }) : await answersTo(parts, answerTo)
-  return all.filter((one) => Number(one.date) >= since && idOf(one.user) === me && lettersIn(one.comment) === lettersIn(comment)).map(idOf)
+  return all.filter((one) => Number(one.date) >= since && idOf(one.user) === me && lettersIn(one.comment) === lettersIn(comment)).map((one) => itsId(one, 'the number of a comment'))
 }
 interface Comment { task: string; answerTo: string | null; comment: JsonObject[] }
 async function commentFor(parts: Named & Pick<FunctionParts, 'input'>): Promise<Comment> {
   const answerTo = isText(parts.input.answerTo) ? commentIn(parts.input, 'answerTo') : null
   const found = await taskAt(parts, taskIn(parts))
-  return { task: idOf(found), answerTo, comment: await piecesOf(parts, String(parts.input.text)) }
+  return { task: taskId(found), answerTo, comment: await piecesOf(parts, String(parts.input.text)) }
 }
 const writeComment: AppFunction = async (parts) => {
   const made = await commentFor(parts)
@@ -697,11 +705,11 @@ const commented: AppFunction = async (parts) => {
 }
 const deleteComment: AppFunction = async (parts) => {
   const comment = commentIn(parts.input)
-  const task = idOf(await taskAt(parts, taskIn(parts)))
+  const task = taskId(await taskAt(parts, taskIn(parts)))
   // it can be an answer too, and those stand only below their comment
   const [answered, seen]: [JsonObject[], JsonObject[]] = [[], []]
   await commentsOf(parts, task, { most: 1, isWanted: (one) => { if (Number(one.reply_count) > 0) answered.push(one); if (idOf(one) === comment) seen.push(one); return idOf(one) === comment } })
-  for (const { id } of seen.length > 0 ? [] : answered) if ((await answersTo(parts, String(id))).some((one) => idOf(one) === comment)) { seen.push({}); break }
+  for (const above of seen.length > 0 ? [] : answered) if ((await answersTo(parts, itsId(above, 'the number of a comment'))).some((one) => idOf(one) === comment)) { seen.push({}); break }
   if (seen.length === 0) throw new BadInput(`The task has no comment with the number ${comment}.`)
   await remove(parts, { path: '/comment/{comment}', values: { comment } })
   return {}
@@ -714,13 +722,13 @@ const addFile: AppFunction = async (parts) => {
   const before = await taskAt(parts, taskIn(parts))
   file(input.file)
   await writeDown({ before: filesIn(before).map(idOf) })
-  const made = one(await ask({ method: 'POST', path: '/task/{task}/attachment', as: 'multipart', body: { attachment: { file: '${input.file}' } } }, { task: idOf(before), file: input.file! }))
+  const made = one(await ask({ method: 'POST', path: '/task/{task}/attachment', as: 'multipart', body: { attachment: { file: '${input.file}' } } }, { task: taskId(before), file: input.file! }))
   return { task: idOf(before), file: idOf(made) }
 }
 const addedFile: AppFunction = async (parts) => {
   const { input, known, file } = parts
   const [there, before, { name, size }] = [await taskAt(parts, taskIn(parts)), new Set(numbersIn(known)), file(input.file)]
-  return { found: filesIn(there).filter((each) => !before.has(idOf(each)) && Number(each.size) === size && lettersOf(each.title) === lettersOf(name)).map((each) => ({ task: idOf(there), file: idOf(each) })) }
+  return { found: filesIn(there).filter((each) => !before.has(idOf(each) ?? '') && Number(each.size) === size && lettersOf(each.title) === lettersOf(name)).map((each) => ({ task: idOf(there), file: idOf(each) })) }
 }
 const removeFile: AppFunction = async (parts) => {
   const [task, file] = [taskIn(parts), fileIn(parts.input)]
@@ -749,10 +757,10 @@ async function newestIn(parts: FunctionParts, field: 'date_created' | 'date_upda
 }
 const newTasks: AppFunction = async (parts) => {
   const me = parts.input.alsoOwn === true ? null : await parts.me()
-  return { tasks: (await newestIn(parts, 'date_created')).filter((task) => isBetween(task.date_created, parts.run) && idOf(task.creator) !== me).map(taskFrom) }
+  return { tasks: (await newestIn(parts, 'date_created')).filter((task) => isBetween(task.date_created, parts.run) && isOther(task.creator, me)).map(taskFrom) }
 }
 const changedTasks: AppFunction = async (parts) => ({
-  changes: (await newestIn(parts, 'date_updated')).filter((task) => isBetween(task.date_updated, parts.run) && Number(task.date_updated) - Number(task.date_created) > MAKING_MS).map((task) => ({ ...taskFrom(task), change: `${idOf(task)}-${String(task.date_updated)}` })),
+  changes: (await newestIn(parts, 'date_updated')).filter((task) => isBetween(task.date_updated, parts.run) && Number(task.date_updated) - Number(task.date_created) > MAKING_MS).map((task) => ({ ...taskFrom(task), change: filled`${idOf(task)}-${task.date_updated}` })),
 })
 const movedTasks: AppFunction = async (parts) => {
   const { input, run } = parts
@@ -760,12 +768,12 @@ const movedTasks: AppFunction = async (parts) => {
   const moves: JsonObject[] = []
   for (let from = 0; from < tasks.length; from += PER_ASK) {
     const some = tasks.slice(from, from + PER_ASK)
-    const times = one(await parts.ask({ method: 'GET', path: '/task/bulk_time_in_status/task_ids', query: { task_ids: '${input.tasks}' } }, { tasks: some.map(idOf) }))
+    const times = one(await parts.ask({ method: 'GET', path: '/task/bulk_time_in_status/task_ids', query: { task_ids: '${input.tasks}' } }, { tasks: some.map(taskId) }))
     for (const task of some) {
-      const now = partOf(times[idOf(task)], 'current_status')
+      const now = partOf(times[taskId(task)], 'current_status')
       const [state, since] = [stateName(now), partOf(partOf(now, 'total_time'), 'since')]
       if (since === null || !isBetween(since, run) || Number(since) - Number(task.date_created) <= MAKING_MS || (isText(input.state) && !isLike(state, input.state))) continue
-      moves.push({ task: idOf(task), number: isText(task.custom_id) ? task.custom_id : null, title: task.name ?? '', state, isDone: isDoneIn(task.status), list: idOf(task.list), listName: nameIn(task.list), move: `${idOf(task)}-${String(since)}`, at: timeIn(since)!, link: task.url! })
+      moves.push({ task: idOf(task), number: isText(task.custom_id) ? task.custom_id : null, title: task.name ?? '', state, isDone: isDoneIn(task.status), list: idOf(task.list), listName: nameIn(task.list), move: `${taskId(task)}-${String(since)}`, at: timeIn(since)!, link: task.url! })
     }
   }
   return { moves: moves.toSorted((a, b) => String(a.at).localeCompare(String(b.at))) }
@@ -777,7 +785,7 @@ const newComments: AppFunction = async (parts) => {
   const since = Date.parse(run.since!)
   const all: Array<{ comment: JsonObject; task: JsonObject }> = []
   for (const task of tasks) {
-    const found = await commentsOf(parts, idOf(task), { isOver: (one) => Number(one.date) < since, isWanted: (one) => isBetween(one.date, run) && idOf(one.user) !== me })
+    const found = await commentsOf(parts, taskId(task), { isOver: (one) => Number(one.date) < since, isWanted: (one) => isBetween(one.date, run) && isOther(one.user, me) })
     all.push(...found.map((comment) => ({ comment, task })))
   }
   return { comments: all.toSorted((a, b) => Number(a.comment.date) - Number(b.comment.date)).map(({ comment, task }) => { const { answers: _, isDone: __, ...told } = commentFrom(comment); return { task: idOf(task), title: task.name ?? '', ...told, link: task.url! } }) }
@@ -789,7 +797,7 @@ export const CHOICES: ChoicesOf = {
     const all = await allLists(parts)
     const isOnly = (wanted: Listed, name: (each: Listed) => string) => all.filter((each) => isLike(name(each), name(wanted))).length === 1
     // where two have one name, the space and the folder stand before it
-    const valueOf = (each: Listed) => (isOnly(each, ({ name }) => name) && !NUMBER.test(each.name) && !each.name.includes('/') ? each.name : isOnly(each, pathOf) ? pathOf(each) : each.id)
+    const valueOf = (each: Listed) => (isOnly(each, ({ name }) => name) && !NUMBER.test(each.name) && !each.name.includes('/') ? each.name : isOnly(each, pathOf) ? pathOf(each) : inAnswer(each.id, 'the number of a list'))
     return all.map((each) => ({ value: valueOf(each), title: each.name, about: [each.spaceName, ...(each.folderName === null ? [] : [each.folderName])].join(' / ') }))
   },
   state: async (parts) => eachOnce((await listHere(parts, withinOne(parts, 'list'))).states.map((each) => ({ name: stateName(each) }))),

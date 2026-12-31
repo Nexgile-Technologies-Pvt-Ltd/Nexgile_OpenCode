@@ -17,7 +17,7 @@ whole product leads there, in the same words:
 
 | Where | What it was before |
 | --- | --- |
-| The project's home, while the project has code or a document in Knowledge, and nothing says what the product does. With documents and no code, a product may still be an idea: there **Start planning** stands first, which asks what the documents leave open, and leads to the same page after it | the first line of the next steps, or the card of Get started |
+| The project's home, while the project has code, a document in Knowledge or a page about the product with text of its own, and nothing says what the product does. With documents and no code, a product may still be an idea: there **Start planning** stands first, which asks what the documents leave open, and leads to the same page after it | the first line of the next steps, or the card of Get started |
 | **All tools** in the project's menu | nothing; it was only on the page **Designs**, under the code coverage |
 | The empty page **Requirements**, as the first button when code is connected | nothing |
 | **Get started** in the menu, and the first card of the agent's panel, when code is there already | the skill *Reverse engineering*, one area at a time in a chat |
@@ -154,6 +154,10 @@ anyway**. When the amount is too small for everything, the page names the featur
 amount that is enough. Whoever may only read sees the same page without buttons, and who can approve it. Once it is approved, the tree
 stays in the page of the run under **The tree that was approved**.
 
+**Who changes their mind after the approval** finds what to do in the guide "The agent in Specs", under "The whole product in one go"
+(`packages/agent-resources/resources/docs/specs-agents.md`). The agent answers from it too. A change inside a feature is made once its page is
+taken over, a wrong tree needs the run stopped and a new one, and the approved tree itself never changes.
+
 ### How the tree is made
 
 ```mermaid
@@ -203,7 +207,7 @@ was there already when the pages were written. What a reader took for a feature 
 is not written again, so nobody would see what came. It still cuts the product a little otherwise each time, so a paragraph of a page can come back under a name of its own. So the server compares as well: a feature without a page is **left out as written already** when
 each of its files says what it said at the last run, and pages tell of each of them. A comment, an import or a line that is broken elsewhere is no change. It stands in *Left out, and why* with the names of these pages, and in the report under *Described
 already*. *Take back in* writes a page of it after all. A chapter of a document that the last run read is known as well: the pages that rest on it are named, or the line says that no
-page was made of it. In doubt a feature stays in the tree:
+page was made of it (in the report of the run: *Known since the last run, without a page*). In doubt a feature stays in the tree:
 
 - one of its files is new or changed, or it reads a new one. When it has no file of its own, every file that it reads counts;
 - no page rests on one of its files, and it was no shared part; or the file belongs to a feature whose page was never written, or was deleted;
@@ -805,7 +809,7 @@ read again only when one of them changed.
   yet; nobody is told of it ([code-owners.md](code-owners.md)).
 - **What is in no area:** for each repository, how many files and why.
 - **What I read:** the code, the files of Knowledge and the copied tickets, each with its age, its length and how much of it was read, and
-  why a file was not. Before the start the card says what will be read. A file that you may not open is only counted. **Add a source**
+  why a file was not. Before the start the card says what will be read, and what will not, such as a document that you left out. A file that you may not open is only counted. **Add a source**
   leads to Knowledge: what you add there is read by the areas that have not started yet.
 - **Only on paper:** what a file or a finished ticket promises and no code does, with its words. A press opens the file at these words.
 

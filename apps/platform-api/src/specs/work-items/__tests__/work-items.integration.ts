@@ -1480,6 +1480,26 @@ describe('tasks.md', () => {
     expect((await getItem(made.body.key)).taskRef).toMatchObject({ taskId: '4' })
   })
 
+  test('many syncs at once, of one document and of many: each ends, and whoever reads meanwhile is answered', async () => {
+    const s = await aPlan()
+    await generate(s.planId)
+    const others = [] as Array<Awaited<ReturnType<typeof aPlan>>>
+    for (let i = 0; i < 12; i++) others.push(await aPlan())
+    for (const one of others) await generate(one.planId)
+    await settle()
+    const made = await create(P.editor, s.id, { title: 'Write the docs', specId: s.planId })
+    // the test's database has ten connections: a sync that waits for its turn must not hold one, or the one that has it gets none for its work
+    for (const [what, specs] of [['one document', Array.from({ length: 30 }, () => s.planId)], ['twelve documents', others.map((one) => one.planId)]] as const) {
+      const began = performance.now()
+      const syncs = Promise.allSettled(specs.map((id) => reconcileSpec(env, A, id)))
+      await tick(20)
+      expect([what, (await getItem(made.body.key)).title]).toEqual([what, 'Write the docs'])
+      expect([what, performance.now() - began < 2_000]).toEqual([what, true])
+      expect([what, (await syncs).filter((r) => r.status === 'rejected')]).toEqual([what, []])
+    }
+    expect((await linesOf(s.documentId)).filter((t) => t.itemKey === made.body.key)).toHaveLength(1)
+  })
+
   test("SPC-06's restore of a tasks.md version without an item's line detaches the item; the other items keep theirs (#476 AC9)", async () => {
     const s = await aPlan()
     await generate(s.planId)

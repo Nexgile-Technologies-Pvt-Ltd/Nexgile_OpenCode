@@ -11,7 +11,7 @@ import { BadInput, NotAllowed } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { numberIn } from '../atlassian.ts'
 import { dayOf, momentAt } from '../clock.ts'
-import { attemptAt, CLOCKS_MS, isNotThere, isText, NOTHING_BEGUN } from '../common.ts'
+import { attemptAt, CLOCKS_MS, isNotThere, isText, NOTHING_BEGUN, textOrNull } from '../common.ts'
 import { isDay } from '../days.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { asTime, attemptsIn, eachPage, get, type Held, issueIn, type Many, MARK, marked, myself, opened, sendAllowed, type Way } from './shared.ts'
@@ -100,7 +100,7 @@ const changeWork = (way: Way): AppFunction => async (parts) => {
   const before = known !== null && isObject(known.before) ? known.before : workFrom(way, work)
   if (known === null) await writeDown({ before }, 'before')
   // Jira takes the hours with every change
-  const { value } = await sendAllowed('Edit Own Worklogs', parts, 'PUT', '/issue/{issue}/worklog/{log}', { issue, log: String(work.id) }, { timeSpentSeconds: work.timeSpentSeconds, ...data }, { ...estimateIn(input), mayRepeat: true })
+  const { value } = await sendAllowed('Edit Own Worklogs', parts, 'PUT', '/issue/{issue}/worklog/{log}', { issue, log: textOrNull(work.id) }, { timeSpentSeconds: work.timeSpentSeconds, ...data }, { ...estimateIn(input), mayRepeat: true })
   return { ...workFrom(way, value as unknown as Work), issue, before }
 }
 /** Jira takes the same hours twice as once, so it goes again at once when they are not there yet. */
@@ -114,7 +114,7 @@ const changedWork = (way: Way): AppFunction => async (parts) => {
 }
 const deleteWork = (way: Way): AppFunction => async (parts) => {
   const { issue, work } = await ownWork(way, parts)
-  await sendAllowed('Delete Own Worklogs', parts, 'DELETE', '/issue/{issue}/worklog/{log}', { issue, log: String(work.id) }, undefined, estimateIn(parts.input))
+  await sendAllowed('Delete Own Worklogs', parts, 'DELETE', '/issue/{issue}/worklog/{log}', { issue, log: textOrNull(work.id) }, undefined, estimateIn(parts.input))
   return {}
 }
 const goneWork: AppFunction = async (parts) => {

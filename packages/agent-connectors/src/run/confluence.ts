@@ -14,7 +14,7 @@ import { BadInput, ChangedThere } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { ADF, allOrMore, isFileNamed, isInTime, minutesSince, numberIn, oneOrMore, ownQuestion, plainWords, quoted, STORAGE, type TextWay, textsIn } from './atlassian.ts'
 import { type ChoicesOf, MOST_CHOICES } from './choices.ts'
-import { attemptAt, CLOCKS_MS, isNotThere, isText, squeezed } from './common.ts'
+import { attemptAt, CLOCKS_MS, isNotThere, isText, squeezed, textOrNull } from './common.ts'
 import type { AppFunction, AskedAnswer, AskHow, FunctionParts, Prepare, PrepareParts } from './index.ts'
 
 type Asks = Pick<PrepareParts, 'ask'>
@@ -256,7 +256,7 @@ const commentOwn = (one: Content): Comment => ({
   id: String(one.id), answers: one.ancestors?.at(-1)?.id === undefined ? null : String(one.ancestors.at(-1)!.id), text: one.body?.storage?.value, at: one.history!.createdDate, by: userOf(one.history!.createdBy),
   on: one.extensions?.inlineProperties?.originalSelection ?? null, isResolved: one.extensions?.resolution?.status === 'resolved', isNew: one.version.number === 1,
 })
-const fileOwn = (one: Content): File => ({ id: String(one.id), name: one.title, type: one.extensions?.mediaType ?? one.metadata?.mediaType ?? null, bytes: one.extensions?.fileSize ?? null, at: one.version.when, by: userOf(one.version.by), version: one.version.number })
+const fileOwn = (one: Content): File => ({ id: textOrNull(one.id), name: one.title, type: one.extensions?.mediaType ?? one.metadata?.mediaType ?? null, bytes: one.extensions?.fileSize ?? null, at: one.version.when, by: userOf(one.version.by), version: one.version.number })
 const OF_PAGE = 'space,version,history,ancestors,metadata.labels'
 const OF_COMMENT = 'version,history,ancestors,body.storage,extensions.inlineProperties,extensions.resolution'
 
@@ -334,7 +334,7 @@ async function openPage(way: Way, parts: Asks, page: string): Promise<Page> {
 const readPage = (way: Way): AppFunction => async ({ input, ask }) => {
   const page = await openPage(way, { ask }, pageIn(input))
   const names = await way.named({ ask }, [page.madeBy, page.last.by])
-  return { page: page.id, title: page.title, space: page.space, parent: page.parent, text: read(way, page.text), labels: page.labels, version: String(page.last.number), note: page.last.message, ...madeAndChanged(names, page) }
+  return { page: page.id, title: page.title, space: page.space, parent: page.parent, text: read(way, page.text), labels: page.labels, version: textOrNull(page.last.number), note: page.last.message, ...madeAndChanged(names, page) }
 }
 const readBelow = (way: Way): AppFunction => async ({ input, limit, ask }) => ({ pages: (await way.below({ ask }, pageIn(input), limit + 1)).map(({ id, title }) => ({ page: id, title })) })
 
@@ -411,7 +411,7 @@ const findPages = (way: Way): AppFunction => async ({ input, limit, ask, now }) 
   if (all.length === 0) throw new BadInput('Say what to look for: nothing here narrows the search.')
   const question = `type = page AND ${all.join(' AND ')} ${own?.order ?? 'ORDER BY lastmodified DESC'}`
   const found = await some<Found>({ ask }, { path: '/rest/api/content/search', query: { cql: question, expand: 'space,version,history,metadata.labels' }, each: 50 }, limit + 1)
-  return { pages: found.map((one) => ({ page: String(one.id), title: one.title, space: one.space.key, labels: (one.metadata?.labels?.results ?? []).map(({ name }) => name), version: String(one.version.number), ...foundBy(one) })) }
+  return { pages: found.map((one) => ({ page: textOrNull(one.id), title: one.title, space: one.space.key, labels: (one.metadata?.labels?.results ?? []).map(({ name }) => name), version: textOrNull(one.version.number), ...foundBy(one) })) }
 }
 /** The search of both writes a person with the name. */
 interface Found { id: string | number; title: string; space: { key: string }; version: { number: number; when: string; by?: FoundUser }; history: { createdDate: string; createdBy?: FoundUser }; metadata?: { labels?: { results: Array<{ name: string }> } } }
@@ -648,7 +648,7 @@ const cloudPages = (isNew: boolean): AppFunction => async (parts) => {
   return { pages: allOrMore(all.map((one) => pageEntry(names, { id: one.id, title: one.title, space: keys.get(one.spaceId) ?? '', by: byOf(one), at: atOf(one), last: versionV2(one.version) }, isNew)), isWhole, limit) }
 }
 const pageEntry = (names: ReadonlyMap<string, string>, { id, title, space, by, at, last }: { id: string; title: string; space: string; by: Person | null; at: string; last: Version }, isNew: boolean): JsonObject => ({
-  page: id, title, space, version: String(last.number), ...(!isNew && { note: last.message }), by: by?.id ?? null, byName: nameIn(names, by), at,
+  page: id, title, space, version: textOrNull(last.number), ...(!isNew && { note: last.message }), by: by?.id ?? null, byName: nameIn(names, by), at,
 })
 /** The question of a start for the search. It is a minute wider, and each entry is held against the exact time. */
 const newsCql = (kind: string, field: 'created' | 'lastmodified', { input, run, now }: Pick<FunctionParts, 'input' | 'run' | 'now'>): string =>

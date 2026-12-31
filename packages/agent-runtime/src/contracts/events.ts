@@ -35,11 +35,14 @@ export type RunEvent =
   | FileRead
   | FileReadWhole
   | FileRows
+  | ProtectUsed
   | FileCorrected
   | FilePageRead
   | FilePieceCorrected
   | FileReadingAsked
   | FileShown
+  | ListsSent
+  | ListsRead
   | StepStarted
   | StepFinished
   | StepRetried
@@ -381,6 +384,25 @@ interface FileReadWhole {
   recognised: { pages: number; words: number; unsure: number; unread: number } | null
 }
 
+/** A step has worked with a key of the area (STP-1): the record says with which one and on how much, and never on what. */
+interface ProtectUsed {
+  type: 'protect.used'
+  v: 1
+  step: string
+  does: 'encrypt' | 'decrypt' | 'sign' | 'check'
+  /** `aes-256-gcm`, `openpgp`. */
+  way: string
+  /** The names of the keys with their numbers: `north-pgp.5f0c93ab12de7781`. */
+  keys: string[]
+  /** How many values. Null: it was a file. */
+  count: number | null
+  file: string | null
+  /** Of a signature that was checked. */
+  valid: boolean | null
+  /** Why it does not count: `changed`, `unknown_key`. */
+  why: string | null
+}
+
 /** A step has taken the rows of a table in a file as data (FIL-3). They are in what the step gives, and not here. */
 interface FileRows {
   type: 'file.rows'
@@ -463,6 +485,35 @@ interface FileShown {
   unread: number[]
   /** So many words were covered in black. */
   covered: number
+}
+
+/** Lists that a model has read, by an agent that wants them in a short form (STP-4). Once for each call that has a new one, or one in that form. */
+interface ListsSent {
+  type: 'lists.sent'
+  v: 1
+  step: string
+  /** Those that no call before had, at the places where the agent does not want JSON: where they stood, what they are, what the agent says about lists at that place, how many entries the longest table in each has, and about how many tokens it has and would have as JSON. */
+  lists: Array<{ place: 'input' | 'tools' | 'knowledge'; source: string; setting: 'table' | 'itself'; rows: number; form: 'json' | 'table'; tokens: number; asJson: number }>
+  /** So many lists the whole call had, and their tokens. */
+  of: number
+  tokens: number
+  asJson: number
+  /** What the tokens between the two would have cost in this call. Null: nobody has set a price for the model. */
+  savedUsd: Decimal | null
+  /** The names of the fields in `lists`, in the order in which the model read them. The values stand in the events of the tools, in another order. */
+  order: string[]
+}
+
+/** An answer of an agent came in the short form (STP-4). `isRead` false: it was not written as that form has to be, and the model was asked again. */
+interface ListsRead {
+  type: 'lists.read'
+  v: 1
+  step: string
+  /** What the agent says about its own answer. */
+  setting: 'table' | 'itself'
+  /** The lists of the answer, by their field, each with as many entries as it says itself. */
+  lists: Array<{ field: string; rows: number }>
+  isRead: boolean
 }
 
 interface StepStarted {
@@ -1761,11 +1812,14 @@ export const RUN_EVENTS = {
   'sheet.made': [1],
   'file.read': [1, 2],
   'file.rows': [1],
+  'protect.used': [1],
   'file.corrected': [1],
   'file.page_read': [1],
   'file.piece_corrected': [1],
   'file.reading_asked': [1],
   'file.shown': [1],
+  'lists.sent': [1],
+  'lists.read': [1],
   'step.started': [1],
   'step.finished': [1, 2],
   'step.retried': [1],

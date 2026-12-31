@@ -112,5 +112,6 @@ export function importHost(db: Db, objects: SegmentReader, orgId: string, gitRep
     findOpenPullRequest: refused,
     openPullRequest: refused,
     updatePullRequestBody: refused,
+    closePullRequest: refused,
   }
 }

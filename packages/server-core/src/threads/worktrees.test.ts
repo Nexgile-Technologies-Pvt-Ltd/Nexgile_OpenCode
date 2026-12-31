@@ -27,7 +27,7 @@ import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { ThreadRunner, type ThreadRunnerSessions } from './runner'
 import { folderChanges } from './verify'
-import { chatHooks, setPersonInHooks, ThreadWorktrees } from './worktrees'
+import { chatHooks, setOwnGitEnv, setPersonInHooks, ThreadWorktrees } from './worktrees'
 import { setWorktreeSubmodules } from '../services/coding-repos/worktree-submodules'
 
 const sh = (cwd: string, args: string[], env: Record<string, string> = {}) =>
@@ -522,6 +522,42 @@ describe('ThreadWorktrees', () => {
     save(repo, 'ours\n')
     sh(repo, ['push', '-q'])
     expect(await worktrees.updateFromBase({ worktree: place.worktree, base: place.base })).toEqual({ outcome: 'conflict', detail: '订单.ts' })
+  })
+
+  it('its own merges have what the host gives them beside their environment, such as what signs a commit (PRQ-7)', async () => {
+    const save = (dir: string, name: string) => {
+      writeFileSync(join(dir, name), name)
+      sh(dir, ['add', name])
+      sh(dir, ['commit', '-qm', name], { GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@x', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@x' })
+    }
+    const committers = (dir: string) => sh(dir, ['log', '--merges', '--format=%cn'])
+    const asked: Array<string | undefined> = []
+    setOwnGitEnv(async env => {
+      asked.push(env.GIT_CONFIG_COUNT)
+      return { GIT_COMMITTER_NAME: 'signer', GIT_COMMITTER_EMAIL: 'signer@acme.test' }
+    })
+    try {
+      const branches: string[] = []
+      for (const name of ['one', 'two']) {
+        const place = await worktrees.prepare({ projectId: 'p', threadId: `thr_${name}aaaaaaaaaa`, title: name, folder: repo })
+        if (place.kind !== 'worktree') throw new Error('expected a worktree')
+        save(place.worktree, name)
+        branches.push(place.branch)
+      }
+      expect(asked).toEqual([])
+      const place = await worktrees.prepare({ projectId: 'p', threadId: 'thr_threeaaaaaaaa', title: 'After both', folder: repo, after: branches })
+      if (place.kind !== 'worktree') throw new Error('expected a worktree')
+      expect(committers(place.worktree)).toBe('signer\nsigner')
+      expect(asked.length).toBe(1)
+      save(repo, 'main-moves')
+      sh(repo, ['push', '-q'])
+      expect(await worktrees.updateFromBase({ worktree: place.worktree, base: place.base }, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'nexgile.test', GIT_CONFIG_VALUE_0: 'x' })).toEqual({ outcome: 'merged' })
+      expect(committers(place.worktree)).toBe('signer\nsigner\nsigner')
+      // the settings that the thread's commands have already count
+      expect(asked.at(-1)).toBe('1')
+    } finally {
+      setOwnGitEnv(async () => ({}))
+    }
   })
 
   it('updates from base by merging, refuses with uncommitted changes, and leaves a conflict', async () => {

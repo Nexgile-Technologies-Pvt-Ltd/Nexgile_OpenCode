@@ -226,6 +226,15 @@ describe('the map', () => {
     expect(feature!.boxes).toEqual([ids['checkout-service']!])
   })
 
+  test('a new change has a design with its headings alone: it is no design of a feature before somebody writes in it', async () => {
+    const p = await x.project()
+    const { documents } = (await x.ok(P.editor, 'POST', `/spec-projects/${p.id}/specs`, { name: 'Keep the basket', type: 'feature' })) as { documents: { id: string; kind: string }[] }
+    const id = documents.find((d) => d.kind === 'design')!.id
+    expect(await mapOf(p)).toMatchObject({ boxes: [], documents: [], features: [], others: [] })
+    await x.write(id, '# Design Document: Keep the basket\n\n## Overview\n\nThe basket stays for a week.\n')
+    expect((await mapOf(p)).features.map((f) => [f.document.id, f.feature])).toEqual([[id, 'Keep the basket']])
+  })
+
   test('"do not touch" stands at the part whose code it is in, with why, and goes when somebody dismisses it', async () => {
     const { p, ids } = await aShop()
     await connect(p, 'shop')

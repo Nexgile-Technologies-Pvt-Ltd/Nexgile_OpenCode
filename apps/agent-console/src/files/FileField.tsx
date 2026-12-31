@@ -13,13 +13,22 @@ import { visible } from '../ui/outside.ts'
 import { useFocusAfterDrawing } from '../ui/use-focus.ts'
 import { Said } from '../ui/Voice.tsx'
 import { type FileLimits, FilesOnTheirWay, isOnItsWay, type SentFile } from './sending.ts'
-import { limitsText, problemOfFile } from './sending-words.ts'
+import { howFarText, limitsText, problemOfFile, wentOnText } from './sending-words.ts'
 import { iconOf, isArchive, kindName } from './words.ts'
 
 /** How an area takes files, as `starts.form` says it. */
 export interface FileRules {
   most: number
+  /** The largest one that the area takes, whatever a field says. */
+  ofArea: number
+  /** So many bytes all files of one start may have. Null: nobody counts them. */
+  together: number | null
   lookedBy: string | null
+}
+/** What a field takes, and never more than its area. Without a field, what the area takes of its own accord. */
+export const limitsOf = ({ most, ofArea, together }: FileRules, field?: Pick<FormField, 'types' | 'maxBytes'>): FileLimits => {
+  const least = Math.min(field?.maxBytes ?? most, ofArea)
+  return { types: field?.types ?? null, most: least, isOfArea: least === ofArea, together }
 }
 
 export interface FileDesk {
@@ -74,7 +83,7 @@ export function FileField({ desk: { rules, files, known }, field, place, count, 
   const box = useRef<HTMLFieldSetElement>(null)
   const [chooser, camera] = [useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null)]
   const focusOn = useFocusAfterDrawing()
-  const limits: FileLimits = { types: field.types, most: field.maxBytes ?? rules.most }
+  const limits = limitsOf(rules, field)
   const own = keys.flatMap((key) => known.get(key) ?? [])
   const used = own.filter(({ state }) => state !== 'refused').length
   const isMany = count > 1
@@ -208,6 +217,7 @@ export function FileRow({ file, limits, isOff, onRemove, onGoOn }: { file: SentF
             <div className="h-full bg-accent-solid motion-safe:transition-[width]" style={{ width: `${part * 100}%` }} />
           </div>
         )}
+        {state === 'sends' && file.wentOnAt !== null && <p className="text-label break-words text-secondary">{wentOnText(texts, file.wentOnAt)}</p>}
         {state === 'broken' && (
           <div className="flex flex-wrap items-center gap-2 text-label">
             <p className="min-w-40 flex-1 break-words">{t(file.isNoRoom ? 'sending.noRoom' : 'sending.broken')}</p>
@@ -223,7 +233,7 @@ export function FileRow({ file, limits, isOff, onRemove, onGoOn }: { file: SentF
         {state === 'ready' ? (
           <p className={`mt-0.5 shrink-0 rounded-full px-2.5 py-0.5 text-label font-medium ${file.lookedBy === null ? 'bg-sunken' : 'bg-success-tint'}`}>{t(file.lookedBy === null ? 'files.state.here' : 'files.state.clean')}</p>
         ) : (
-          !isRefused && <p className="mt-0.5 shrink-0 text-label text-secondary tabular-nums">{isComing ? new Intl.NumberFormat(language, { style: 'percent' }).format(Math.floor(part * 100) / 100) : t(state === 'looks' ? 'files.state.looks' : 'files.state.waits')}</p>
+          !isRefused && <p className="mt-0.5 shrink-0 text-label text-secondary tabular-nums">{isComing ? howFarText(texts, file) : t(state === 'looks' ? 'files.state.looks' : 'files.state.waits')}</p>
         )}
         <Button aria-label={t('starts.form.takeOut.of', { title: name })} title={t('starts.form.takeOut')} disabled={isOff} className="shrink-0 border-transparent bg-transparent px-2" onClick={onRemove}>
           <Icon name="cross" />

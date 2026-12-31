@@ -4,7 +4,7 @@
  */
 import { useEffect, useId, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { ApiError, Unreachable } from '../../api/client.ts'
-import { FileRow, type FileRules, useEnds, useFileDesk } from '../../files/FileField.tsx'
+import { FileRow, type FileRules, limitsOf, useEnds, useFileDesk } from '../../files/FileField.tsx'
 import { type FileLimits, isOnItsWay } from '../../files/sending.ts'
 import { problemOfCode } from '../../files/sending.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
@@ -80,7 +80,7 @@ export function Composer<Taken>({ area, agent, files: rules, send, newest, at, d
   const sent = useRef<{ text: string; files: string[]; key: string; behind: number } | null>(null)
   const isBusy = useRef(false)
   const words = text.trim()
-  const limits: FileLimits = { types: null, most: rules?.most ?? 0 }
+  const limits: FileLimits = rules ? limitsOf(rules) : { types: null, most: 0 }
   const own = keys.flatMap((key) => desk?.known.get(key) ?? [])
   const isComing = own.some(isOnItsWay)
   useEnds(own, limits)

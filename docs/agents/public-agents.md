@@ -2,7 +2,7 @@
 
 A customer asks on the website of a shop: "Where is my order?" That person has no account, and never will have one. An agent can be made for them. The package says what everybody may see and what needs a proof first, and an administrator of the area opens the agent and says where.
 
-> The format and its checks are here (TLK-2, [#2177](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2177)). A Runtime that opens such an agent follows in the same task. Until then nobody without an account reaches one.
+> The Runtime opens such an agent over its [API](runtime.md), and everything of this page holds. The window for a website, the page with a link and the page of the Console are still being built (TLK-2, [#2177](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2177)).
 
 ## In the package
 
@@ -70,6 +70,60 @@ The check asks for a proof when the [business map](business-map.md) marks a fiel
 ### Handing over to a person
 
 `hand_over` names a workflow of the package. Somebody who wants a person writes a message and says how to reach them, and one case of this workflow begins. What the case does is up to the workflow: ask somebody of the help desk, write into a channel of the company, or book something after an approval. `contact`, `message` and `talk` are fields of its input, all of them free texts. With `talk` the case also gets what was said before.
+
+## Opening one
+
+Switch the part `public_agents` on for the area ([settings](runtime.md)). Then an administrator opens the agent of an active release, with a reason. It answers in the very second.
+
+```sh
+curl -b cookies -H "Origin: $RUNTIME" -H 'Content-Type: application/json' \
+  "$RUNTIME/api/v1/areas/shop/public-agents" \
+  -d '{
+    "package": "lamp-help", "agent": "help", "name": "help",
+    "byLink": true, "byWindow": true, "byA2a": false,
+    "sites": ["https://shop.example"],
+    "perVisitor": 30, "perNetwork": 200, "forAll": null,
+    "dayUsd": "10.00", "keepDays": 30,
+    "reason": "Questions about lamps and orders"
+  }'
+```
+
+| Field | What it says | When nothing is said |
+| --- | --- | --- |
+| `name` | In its address: `https://<your Runtime>/talk/<area>/<name>` | |
+| `byLink`, `byWindow`, `byA2a` | Where people reach it: a page with a link, a window on the websites below, programs of others | |
+| `sites` | The websites that may show the window. `https://*.shop.example` is every website below this one | none |
+| `perVisitor` | Messages of one visitor in a day | 30 |
+| `perNetwork` | Messages of one network in a day. A household or a company is one network | 200 |
+| `forAll` | Messages of all together in a day | only the budget |
+| `dayUsd` | US dollars in a day | 10 |
+| `keepDays` | Days that a talk is kept after its last message. When the package or the area say less, that holds | 30 |
+
+`PUT …/public-agents/<agent>` changes what stands there, and `POST …/public-agents/<agent>/close` closes the agent for everybody in the same second, also in the middle of an answer. Each of the three needs a signed-in person with the role `administrator`, and a reason, and stands in the [record of the area](record.md). `GET …/public-agents` says how it goes today, and `GET …/public-agents/<agent>/unanswered` lists the questions that got no answer.
+
+**In front of the Runtime stands a proxy?** Then say so with [`proxies`](runtime.md) in the settings. Without it all visitors look like one network, and the first ones use up the limit of all.
+
+**Give such an agent a package of its own.** The [strict checks of the content](content-checks.md) hold for everything in it, and a stop of its release would also stop the work of your employees.
+
+## The walls
+
+They stand around every opened agent, and nobody can switch them off. The first four are for the administrator to set.
+
+| Wall | How it holds |
+| --- | --- |
+| Limits | Messages of a visitor, of a network and of all in a day. Besides, 6 messages of a visitor and 300 requests of a network in a minute |
+| Budget | When the money of the day is used up, talks that run come to their end, and no new one begins before tomorrow. The visitor reads `closed` and `other_way` |
+| Websites | A window on any other website gets the same answer as an address that does not exist |
+| Time | A talk is deleted after its days, with everything in it. The visitor can delete it at any time |
+| A riddle | From the fifth new visitor of a network in a day on, the browser has to count for a moment before a talk begins. Nobody sees it, and there is nothing to click. Whoever begins thousands of talks counts for hours |
+| Content | An injection is refused and secrets are hidden, whatever the [checks](content-checks.md) of the package say. Card numbers and the like are hidden unless the package keeps them |
+| Tools | The Runtime asks before every read whether the package names it for everybody |
+| Proof | A code is good for 10 minutes and 5 tries, and opens this one talk for a day. Whether an order, an address or a number exists is told to nobody: right or wrong, the words are the same |
+| Length | 2,000 letters in a message, and `max_turns` messages in a talk |
+
+A visitor is a number, not a person: the record of a run has a number that is made for this one talk, and no address of a network stands anywhere in it. No cookie is set.
+
+A program of yours can talk with the agent as the window does: every request has a secret of the visitor in the header `X-Visitor`, 32 random bytes that the program makes by itself. The [API](runtime-openapi.json) has the addresses under `/api/v1/public/`.
 
 ## What the check refuses
 

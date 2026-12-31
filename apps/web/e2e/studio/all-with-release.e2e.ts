@@ -156,8 +156,8 @@ test('a rule, a set with more cases than one run has room for, and the switch of
   await expect(page.locator(`[data-test-set="${large}"] [data-set-all-run]`)).toBeVisible()
 
   // with the switch off nobody turns it on. What is on goes on, says so, and can be turned off
-  // the page that is open at that moment, and the next one until it has heard of it, can still ask for the judges
-  consoleGuard.allow(/status of 403.*\/judges/)
+  // the page that is open at that moment, and the next one until it has heard of it, can still ask for what is off
+  consoleGuard.allow(/status of 403/)
   await setGaps(page.request, org, 'qua', false)
   await page.goto(testsPath(org, project, { set: rule.id }))
   await expect(page.locator('[data-tests-part="results"]')).toContainText('8 pass')

@@ -3,7 +3,7 @@ import { APPS } from '@nexgile/agent-connectors/all'
 import { startIn } from '@nexgile/agent-connectors/calls'
 import { MARK_OF_SECRET, openApp } from '@nexgile/agent-runtime/connectors/app'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
-import { type FileBeside, type FileRefused, MOST_OF_A_FILE, MOST_WITH_A_START, USUAL_MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
+import { type FileBeside, type FileRefused, MOST_WITH_A_START, tooLargeTogether } from '@nexgile/agent-runtime/files'
 import { CALLED_FOR } from '@nexgile/agent-runtime/programs'
 import { SecretUnreadable } from '@nexgile/agent-runtime/secrets'
 import { tryAgainSchema, type TryAgainSetting } from '@nexgile/agent-runtime/series'
@@ -13,7 +13,7 @@ import { CALL_PACKAGE } from '@nexgile/agent-runtime/schedules'
 import { type EventFromSender, listStarts, noSuchStart, noSuchWorkflow, type StartRefusal, type StartRefused, type StartToSee } from '@nexgile/agent-runtime/triggers'
 import { z } from 'zod'
 import { addressOfEvents } from '../event-secrets.ts'
-import { MAX_BODY } from '../http/body.ts'
+import { MAX_BODY, MOST_OF_ANY_BODY } from '../http/body.ts'
 import { MOST_OF_AN_EVENT, mostOfAnEvent } from '../http/event-size.ts'
 import { actorOf, type Caller, isProgramKey, keyCaller, notForThisKey } from '../http/caller.ts'
 import { HttpError, type HttpErrorCode, limitHeaders, overBudget } from '../http/errors.ts'
@@ -27,6 +27,7 @@ import { MAY_START, rolesOf, seesAllRuns } from '../runs/may-see.ts'
 import { choicesForForm, FormChoices } from './connection-choices.ts'
 import { workflowTitles } from '../runs/workflow-titles.ts'
 import { giverOf, refusedFile } from './files.ts'
+import { howTaken, HowTaken } from './how-files-are-taken.ts'
 
 const CODES: Record<StartRefusal, HttpErrorCode> = {
   no_such_workflow: 'not_found',
@@ -217,7 +218,10 @@ async function calledFor(runtime: Runtime, area: string, { address, events }: z.
 }
 
 /** Of a form with files. More comes in parts, with files.begin. The server itself takes no larger request. */
-const MOST_OF_A_FORM = 120 * 1024 * 1024
+const MOST_OF_A_FORM = MOST_OF_ANY_BODY
+/** In an area that has said nothing about the files of one start. */
+const USUAL_MOST_OF_A_FORM = 120 * 1024 * 1024
+
 /** Parts of a form that are no files. */
 const FORM_FIELDS = ['input', 'connections', 'package', 'trigger'] as const
 type FormField = (typeof FORM_FIELDS)[number]
@@ -341,8 +345,8 @@ const Form = z.object({
   needsPerson: z.object({ connections: z.array(z.object({ id: z.string(), title: z.string() })), limits: z.array(z.object({ id: z.string(), title: z.string() })), questions: z.array(z.object({ id: z.string(), title: z.string() })).optional(), named: z.array(z.object({ id: z.string(), title: z.string() })).optional() }).nullable(),
   /** The run works in the name of the caller whether they ask for it or not: the start is open to a role of theirs, and they are no operator and no builder. */
   isInYourName: z.boolean(),
-  /** How a field with `format: file` is filled: with the number of a file that was handed in before (`files.begin`). `most`: the largest one, in bytes, where the field names no limit. `lookedBy`: the program that looks for viruses in it, or null when nobody does. Null: the area takes no files, and such a field is a text like every other. */
-  files: z.object({ most: z.int(), lookedBy: z.string().nullable() }).nullable(),
+  /** How a field with `format: file` is filled: with the number of a file that was handed in before (`files.begin`). `most`: the largest one, in bytes, where the field names no limit. `ofArea`: the largest one that this area takes, whatever a field says. `together`: so many bytes all files of one start may have, or null when nobody counts them. `lookedBy`: the program that looks for viruses in it, or null when nobody does. Null: the area takes no files, and such a field is a text like every other. */
+  files: HowTaken.nullable(),
   /** Inputs to try it with, from the tests of the package. Only a Runtime for trials has them: its made-up systems hold what they need. Elsewhere it is empty. */
   examples: z.array(z.object({ id: z.string(), title: z.string(), input: z.record(z.string(), z.unknown()) })),
   /** What the start has to choose, where the area has several connections under one name: docs/agents/connection-choices.md. Empty: there is nothing to choose. */
@@ -405,7 +409,7 @@ export const startRoutes = [
       await runtime.areaSettings.look()
       const found = await runtime.starts.form(area, params.start, openTo ?? undefined, { personId: caller.kind === 'person' ? caller.id : null, accessKey: caller.kind === 'access_key' ? caller.id : null })
       if ('reason' in found) throw refusedStart(found.reason === 'not_open' && !seesAllRuns(caller, area) ? noSuchStart() : found)
-      return { ...found, input: { ...found.input }, connections: await choicesForForm(runtime, caller, area, found.connections), isInYourName: openTo !== null, examples: hasFeature(runtime.settings, area, 'hosted') ? found.examples : [], files: runtime.files.isOn(area) ? { most: USUAL_MOST_OF_A_FILE, lookedBy: runtime.files.lookedBy(area) } : null }
+      return { ...found, input: { ...found.input }, connections: await choicesForForm(runtime, caller, area, found.connections), isInYourName: openTo !== null, examples: hasFeature(runtime.settings, area, 'hosted') ? found.examples : [], files: runtime.files.isOn(area) ? howTaken(runtime.files, area) : null }
     },
   }),
   route({
@@ -452,6 +456,10 @@ export const startRoutes = [
       const { runtime, area, caller, request, pieces } = ctx
       const by = await giverOf(runtime, caller, area)
       const files: FileBeside[] = []
+      await runtime.areaSettings.look()
+      const { file: most, start } = runtime.files.sizesOf(area)
+      const sizes = { start: start ?? USUAL_MOST_OF_A_FORM }
+      let sum = 0
       const forget = async () => {
         for (const { id } of files) await runtime.files.drop(area, id, by)
       }
@@ -462,12 +470,16 @@ export const startRoutes = [
             return new HttpError(code, message, { ...more, fields: [{ field: name, message, code: refused.reason }] })
           }
           if (files.length === MOST_WITH_A_START) throw new HttpError('bad_request', `One request brings ${MOST_WITH_A_START} files at most.`, { reason: 'too_many_files' })
-          const begun = await runtime.files.begin({ areaId: area, by, name: fileName, type: type ?? undefined, size: MOST_OF_A_FILE })
+          const begun = await runtime.files.begin({ areaId: area, by, name: fileName, type: type ?? undefined, size: most })
           if (begun.kind === 'refused') throw refuse(begun)
           const { id } = begun.file
           files.push({ field: name, id })
           const received = await runtime.files.receive({ areaId: area, id, by, from: 0, bytes, isEnd: true })
-          if (received.kind === 'refused') throw refuse(received.reason === 'more_than_said' ? { ...received, reason: 'file_too_large', message: `This file is larger than ${MOST_OF_A_FILE / 1024 / 1024} MB, and nothing takes such a file here.` } : received)
+          if (received.kind === 'refused') throw refuse(received.reason === 'more_than_said' ? { ...received, reason: 'file_too_large', message: `This file is larger than ${most / 1024 / 1024} MB, and nothing takes such a file here.` } : received)
+          sum += received.file.size
+          const tooMuch = tooLargeTogether([{ path: [name], id }], () => sum, sizes)
+          // those behind it do not come in, only to be thrown away
+          if (tooMuch) throw new HttpError('too_large', tooMuch.message, { reason: tooMuch.code, fields: [{ field: name, message: tooMuch.message, code: tooMuch.code }] })
         })
         const answer = await startRun(ctx, fields, files)
         // they belong to the new run now

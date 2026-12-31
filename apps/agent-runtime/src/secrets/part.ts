@@ -5,7 +5,8 @@ import type { OpenNetwork } from '@nexgile/agent-runtime/http'
 import { USUAL_MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
 import { askOne, azureTokens, EMBEDDING_ROLE, SORTING_ROLE } from '@nexgile/agent-runtime/models'
 import { createVectorModels } from '@nexgile/agent-runtime/search'
-import { type AreaSecrets, localSecrets, ModelKeys, NamedSecrets, type PlaceOfNamed, referenceOf, rowOfNamed, SecretUnreadable } from '@nexgile/agent-runtime/secrets'
+import type { KeyPurpose } from '@nexgile/agent-spec/protect'
+import { type AreaSecrets, fitsPurposes, localSecrets, ModelKeys, NamedSecrets, type PlaceOfNamed, referenceOf, rowOfNamed, SecretUnreadable } from '@nexgile/agent-runtime/secrets'
 import type { AroundSecrets } from '../area-settings/secrets.ts'
 import { inWords } from '../area-settings/secret-uses.ts'
 import { eventsAddress, programOf } from '../channel-programs.ts'
@@ -28,6 +29,8 @@ interface Base extends Omit<SecretDeskOptions, 'isInFile' | 'named' | 'tests' | 
   search: SearchInProgram
   network: OpenNetwork
   env: Environment
+  /** Why the rules of the organisation let no text go to this service of a cloud. Null: they do. */
+  whyNotCloud(id: string): string | null
   now: ConnectorsBase['now']
   memory: SecretDeskOptions['memory']
   pages: SecretTestsOptions['pages']
@@ -40,7 +43,7 @@ interface Base extends Omit<SecretDeskOptions, 'isInFile' | 'named' | 'tests' | 
   channelsMadeUp?: ChannelsOf['madeUp']
 }
 
-export function createSecretDesk({ settings, areaSettings, store, stops, search, network, env, secrets, now, memory, pages, outsidePlaces, clock, machineClock, whyNot, office, documentsFetch, web, channelsMadeUp, log, ...more }: Base): SecretDesk {
+export function createSecretDesk({ settings, areaSettings, store, stops, search, network, env, secrets, now, memory, pages, outsidePlaces, clock, machineClock, whyNot, whyNotCloud, office, documentsFetch, web, channelsMadeUp, log, ...more }: Base): SecretDesk {
   const byId = new Map(settings.areas.map((area) => [area.id, area]))
   const named = new NamedSecrets({ store, clock, keys: settings.encryptionKeys, secrets, services: servicesOf({ settings, network, env, clock: machineClock }) })
   const own = localSecrets(env, settings.folder)
@@ -65,7 +68,7 @@ export function createSecretDesk({ settings, areaSettings, store, stops, search,
         vectors: createVectorModels({ ...parts, choiceOf: (area) => areaSettings.of(area, 'models')[EMBEDDING_ROLE], sortingChoiceOf: (area) => areaSettings.of(area, 'models')[SORTING_ROLE] }),
       }
     },
-    checksWith: (trying) => createChecks({ settings, checksOf: (area) => areaSettings.of(area, 'checks'), store, secrets: trying, network, env, clock: machineClock, log }),
+    checksWith: (trying) => createChecks({ settings, whyNot: whyNotCloud, checksOf: (area) => areaSettings.of(area, 'checks'), store, secrets: trying, network, env, clock: machineClock, log }),
     botWith(trying, area, kind) {
       const all = areaSettings.of(area, 'channels')
       if (!Object.hasOwn(all, kind)) return null
@@ -114,3 +117,14 @@ export const lookOutside = ({ secrets, uses, areaSettings, folder }: { secrets: 
     // one that nobody can read any more is no loss
     return now === null || now === there ? null : `has another value than the one that holds, and ${inWords(using)} would have it at once. Put the same value there first, and renew it afterwards`
   }
+
+/** Why the value that a secret has is no key for these purposes. Null: it is one, or nobody has given one yet. */
+export const whyNoKey = (secrets: Pick<AreaSecrets, 'lookAtNamedOne'>) => async (area: string, name: string, purposes: readonly KeyPurpose[]): Promise<string | null> => {
+  try {
+    return (await fitsPurposes((await secrets.lookAtNamedOne(area, name)).value, purposes))?.message ?? null
+  } catch (error) {
+    // what cannot be read now is told on its page, and each step that needs it says so
+    if (error instanceof SecretUnreadable) return null
+    throw error
+  }
+}

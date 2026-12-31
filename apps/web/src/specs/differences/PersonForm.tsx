@@ -6,11 +6,13 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LoaderCircle } from 'lucide-react'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { codeOf, invalidPaths } from '../../shell/errors'
 import { PersonInput } from '../components/PersonPicker'
 import { SPECS_AREA, SPECS_LABEL } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { personLabel, type Pickable } from '../org-people'
 import { useProjectPeople, type ProjectPerson } from '../project-people'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 export const PRESS = 'min-h-9 min-w-0 max-w-full text-center wrap-anywhere max-sm:min-h-11 pointer-coarse:min-h-11'
 
@@ -27,6 +29,12 @@ export function Spinner() {
 export const WORDS_MAX = 1000
 /** Those who may answer, without those who only have a part of the project: they may not see every side. */
 const choicesOf = (people: readonly ProjectPerson[]): Pickable[] => people.filter((p) => !p.onPart).map(({ userId, displayName }) => ({ userId, displayName, email: null }))
+
+/** Why a choice of a person was refused: who was chosen may not answer any more, as the page that shows them is not the newest. */
+export function personProblem(error: unknown): SpecsProblem {
+  if (codeOf(error) === 'validation_failed' && invalidPaths(error).includes('userId')) return { key: 'specs.differences.person.mayNot' }
+  return specsProblem(error)
+}
 
 export interface PersonFormProps {
   client: SpecsClient

@@ -67,7 +67,7 @@ interface ThreadsAnswer {
 /** GraphQL says `nexgile`, REST says `nexgile[bot]` for the same App. */
 const sameLogin = (a: string | null | undefined, b: string | null): boolean => b === null || (a ?? '').replace(/\[bot\]$/, '').toLowerCase() === b.replace(/\[bot\]$/, '').toLowerCase()
 
-function troubleOf(op: string, err: unknown): unknown {
+export function gitHubTrouble(op: string, err: unknown): unknown {
   const status = err instanceof GitHubError && err.status ? String(err.status) : 'error'
   if (err instanceof GitHubRateLimitError) return new HostTrouble('wait', op, err.resetAt, status)
   if (err instanceof GitHubAuthError || err instanceof GitHubNotFoundError || err instanceof GitHubInstallationUnavailableError || err instanceof GitHubTokenRefusedError) return new HostTrouble('lost', op, null, status)
@@ -87,7 +87,7 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
     try {
       return await run()
     } catch (err) {
-      throw troubleOf(op, err)
+      throw gitHubTrouble(op, err)
     }
   }
   const graphql = async <T>(op: string, set: 'review' | 'review_resolve', query: string, variables: Record<string, unknown>): Promise<T | null> => {
@@ -286,6 +286,8 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
             body: typeof c.body === 'string' ? c.body : '',
             conversation: typeof c.in_reply_to_id === 'number' ? c.in_reply_to_id : null,
             writer: user && user.type === 'User' && typeof user.login === 'string' && typeof user.id === 'number' ? { login: user.login, accountId: String(user.id) } : null,
+            // our App is always a program there
+            isOurs: user?.type !== 'User',
           }
         } catch (err) {
           if (err instanceof GitHubNotFoundError) return null

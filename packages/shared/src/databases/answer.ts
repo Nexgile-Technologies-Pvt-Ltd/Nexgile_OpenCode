@@ -6,6 +6,18 @@
 
 export const ANSWER_LIMITS = { questionChars: 300, unitChars: 40, periodChars: 120, whyChars: 1_000, howChars: 300, points: 500, series: 8, labelChars: 200, notes: 20 } as const;
 export const ANSWER_BLOCK = 'data-answer';
+/** A page that somebody kept, in a text: it holds which one, and never a number, because whoever reads the text may not be allowed to see it. */
+export const PAGE_BLOCK = 'data-page';
+export const pageBlock = (page: string, title: string): string => `\`\`\`${PAGE_BLOCK}\n${JSON.stringify({ page, title })}\n\`\`\`\n`;
+/** Null: it is no such block. */
+export function pageOfBlock(code: string): { page: string; title: string } | null {
+  try {
+    const { page, title } = JSON.parse(code) as { page?: unknown; title?: unknown };
+    return typeof page === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(page) ? { page, title: typeof title === 'string' ? title.slice(0, ANSWER_LIMITS.questionChars) : '' } : null;
+  } catch {
+    return null;
+  }
+}
 
 /** What is said about the rows. Null: nothing is said. */
 export interface AnswerLook {

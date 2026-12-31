@@ -2,7 +2,7 @@
 
 This page says what Nexgile keeps of a person's account at a Git server for commits and pull requests in their name (PRQ-6, #2320), who can use it,
 and how it ends. It is for whoever reviews the code of it or answers a customer's question. The guide for the people who use it is in
-[github-app.md](../cloud/github-app.md#whose-name-stands-on-commits).
+[github-app.md](../cloud/github-app.md#whose-name-stands-on-commits). Their own key for signing commits is no access, and is described in [signed commits](../cloud/signed-commits.md#your-own-key).
 
 ## What an organisation chooses decides what is kept
 

@@ -17,7 +17,7 @@
 import { BadInput, ChangedThere, NotDone } from '../calls/fill.ts'
 import { type Json, type JsonObject, isObject } from '../json.ts'
 import { got, instant, type Query, refusalIn, timeIn } from './asking.ts'
-import { isText, versionOf } from './common.ts'
+import { isText, textOrNull, versionOf } from './common.ts'
 import type { AppFunction, FunctionParts } from './index.ts'
 import { amountFrom, amountOf, currencyOf, fromCoins, inCoins, quantityFrom } from './money.ts'
 
@@ -63,7 +63,7 @@ async function pages(parts: Pick<FunctionParts, 'ask'>, path: string, query: Que
   }
 }
 const listed = (parts: Pick<FunctionParts, 'ask'>, path: string, query: Query, most: number, isWanted?: Wanted): Promise<JsonObject[]> => pages(parts, path, query, most, isWanted, (_, rows) => ({ starting_after: String(rows.at(-1)!.id) }))
-const searched = (parts: Pick<FunctionParts, 'ask'>, path: string, clauses: readonly string[], most: number, isWanted?: Wanted): Promise<JsonObject[]> => pages(parts, `${path}/search`, { query: clauses.join(' AND ') }, most, isWanted, (answer) => ({ page: String(answer.next_page) }))
+const searched = (parts: Pick<FunctionParts, 'ask'>, path: string, clauses: readonly string[], most: number, isWanted?: Wanted): Promise<JsonObject[]> => pages(parts, `${path}/search`, { query: clauses.join(' AND ') }, most, isWanted, (answer) => ({ page: textOrNull(answer.next_page) }))
 
 /** https://docs.stripe.com/search#quotes says how a quotation mark is written, and nothing about the sign in front of it. */
 function quoted(value: string): string {
@@ -367,7 +367,7 @@ const disputeFrom = (row: JsonObject): JsonObject => {
   const currency = currencyIn(row.currency)
   const until = isObject(row.evidence_details) ? row.evidence_details.due_by : null
   // 0: the bank takes no answer
-  return { dispute: row.id!, payment: textOf(row.charge), intent: textOf(row.payment_intent), currency, amount: amountIn(row.amount, currency), reason: String(row.reason), answerUntil: typeof until === 'number' && until > 0 ? timeOf(until) : null }
+  return { dispute: row.id!, payment: textOf(row.charge), intent: textOf(row.payment_intent), currency, amount: amountIn(row.amount, currency), reason: textOrNull(row.reason), answerUntil: typeof until === 'number' && until > 0 ? timeOf(until) : null }
 }
 
 export const RUN: Readonly<Record<string, AppFunction>> = {

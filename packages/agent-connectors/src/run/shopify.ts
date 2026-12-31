@@ -19,7 +19,7 @@ import { BadInput, ChangedThere, NotDone } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { each, instant, refusalIn, timeIn } from './asking.ts'
 import type { ChoicesOf } from './choices.ts'
-import { isText, versionOf } from './common.ts'
+import { isText, textOrNull, versionOf } from './common.ts'
 import type { AppFunction, FunctionParts } from './index.ts'
 import { amountFrom, amountOf, currencyOf, fromCoins, inCoins, quantityFrom } from './money.ts'
 
@@ -187,7 +187,7 @@ const IS_OVER = new Set(['FAILURE', 'ERROR'])
 const TRANSACTION = `id kind status gateway formattedGateway manualPaymentGateway amountSet ${THEIRS} parentTransaction { id }`
 function moneyOf(row: JsonObject): Money {
   const all = list(row.transactions)
-  const ways = all.filter(({ kind, status }) => TAKEN.has(String(kind)) && status === 'SUCCESS').map((one): Way => ({ id: String(one.id), parent: textOf(partOf(one.parentTransaction, 'id')), gateway: String(one.gateway), title: textOf(one.formattedGateway) ?? String(one.gateway), isByHand: one.manualPaymentGateway === true, left: theirs(one.amountSet) }))
+  const ways = all.filter(({ kind, status }) => TAKEN.has(String(kind)) && status === 'SUCCESS').map((one): Way => ({ id: textOrNull(one.id), parent: textOf(partOf(one.parentTransaction, 'id')), gateway: textOrNull(one.gateway), title: textOf(one.formattedGateway) ?? String(one.gateway), isByHand: one.manualPaymentGateway === true, left: theirs(one.amountSet) }))
   const paid = ways.reduce((sum, { left }) => sum + left, 0n)
   for (const one of all.filter(({ kind, status }) => (kind === 'REFUND' && !IS_OVER.has(String(status))) || (kind === 'CHANGE' && status === 'SUCCESS'))) {
     const parent = textOf(partOf(one.parentTransaction, 'id'))
@@ -318,7 +318,7 @@ function refundFrom(row: JsonObject, order: JsonObject): JsonObject {
   const { amount, failed, byHand, state } = paidWith(row)
   return {
     refund: keyOf(row.id), order: keyOf(order.id), orderName: order.name!, currency, amount: amountIn(amount - failed, currency), byHand: amountIn(byHand, currency), state, note: textOf(String(row.note ?? '').replace(MARK, '')),
-    items: nodesIn(row.refundLineItems).map((one) => ({ item: keyOf(partOf(one.lineItem, 'id')), title: String(partOf(one.lineItem, 'title')), sku: textOf(partOf(one.lineItem, 'sku')), quantity: one.quantity!, stock: STOCK[String(one.restockType)] ?? 'unchanged' })), madeAt: time(row.createdAt),
+    items: nodesIn(row.refundLineItems).map((one) => ({ item: keyOf(partOf(one.lineItem, 'id')), title: textOrNull(partOf(one.lineItem, 'title')), sku: textOf(partOf(one.lineItem, 'sku')), quantity: one.quantity!, stock: STOCK[String(one.restockType)] ?? 'unchanged' })), madeAt: time(row.createdAt),
   }
 }
 const newestFirst = (rows: JsonObject[]): JsonObject[] => rows.toSorted((a, b) => Date.parse(String(b.createdAt)) - Date.parse(String(a.createdAt)) || Number(BigInt(keyOf(b.id)) - BigInt(keyOf(a.id))))
@@ -393,7 +393,7 @@ const workOutRefund: AppFunction = async (parts) => {
   if (shipping !== null && coinsOf(shipping) > most) throw new BadInput(`Only ${amountIn(most, currency)} ${currency} were paid for the shipping and can still be given back.`)
   return {
     order: keyOf(id), orderName: whole.shown.name!, currency, amount: amountIn(amount, currency), tax: amountIn(theirs(found.totalTaxSet), currency), shipping: amountIn(there, currency), left: amountIn(money.left, currency),
-    items: list(found.refundLineItems).map((one) => ({ item: keyOf(partOf(one.lineItem, 'id')), title: String(partOf(one.lineItem, 'title')), quantity: one.quantity!, amount: amountIn(theirs(one.subtotalSet), currency), tax: amountIn(theirs(one.totalTaxSet), currency) })),
+    items: list(found.refundLineItems).map((one) => ({ item: keyOf(partOf(one.lineItem, 'id')), title: textOrNull(partOf(one.lineItem, 'title')), quantity: one.quantity!, amount: amountIn(theirs(one.subtotalSet), currency), tax: amountIn(theirs(one.totalTaxSet), currency) })),
   }
 }
 
@@ -488,7 +488,7 @@ const readStock: AppFunction = async (parts) => {
     return partOf(productVariant.inventoryItem, 'inventoryLevels')
   }, parts.limit + 1)
   if (!isCounted) parts.note('Shopify does not count the stock of these goods, so the numbers say nothing.')
-  return { levels: levels.map((level) => ({ variant: keyOf(id), location: keyOf(partOf(level.location, 'id')), locationName: String(partOf(level.location, 'name')), ...Object.fromEntries(Object.entries(QUANTITIES).map(([ours, name]) => [ours, numberOf(level, name) ?? 0])) })) }
+  return { levels: levels.map((level) => ({ variant: keyOf(id), location: keyOf(partOf(level.location, 'id')), locationName: textOrNull(partOf(level.location, 'name')), ...Object.fromEntries(Object.entries(QUANTITIES).map(([ours, name]) => [ours, numberOf(level, name) ?? 0])) })) }
 }
 
 /** One call less than a day, so that a key that Shopify still has never counts as forgotten. */

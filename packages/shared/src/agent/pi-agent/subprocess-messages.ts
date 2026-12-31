@@ -11,6 +11,7 @@ import { askLargeResultFilter } from '../../utils/large-response.ts'
 import { createAgentError, parseError } from '../errors.ts'
 import type { LLMQueryResult } from '../llm-tool.ts'
 import { PiAgent } from '../pi-agent.ts'
+import { handleLookAtResultRequest, type LookAtResultRequest } from './tool-calls.ts'
 import { reportSideUsage, type SideTokens } from '../side-usage.ts'
 
 /** Answer the subprocess with the large-result filter installed in this process (`null` without one). */
@@ -97,6 +98,11 @@ export function handleLine(this: PiAgent, line: string): void {
         output: string;
         isError: boolean;
       });
+      break;
+
+    case 'look_at_result_request':
+      // A call whose pre-tool-use response asked for it: its answer under the rules for messages (CTL-13)
+      void handleLookAtResultRequest.call(this, msg as unknown as LookAtResultRequest);
       break;
 
     case 'large_result_gate_request':

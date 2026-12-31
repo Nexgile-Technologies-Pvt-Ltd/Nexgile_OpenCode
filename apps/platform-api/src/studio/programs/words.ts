@@ -111,6 +111,7 @@ export const STUDIO_ROUTE_WORDS: Readonly<Record<string, RouteWords>> = {
   'studio.map.serviceFile': { says: 'Read the description of a service at an address, so that drafts can be made from it.' },
   'studio.map.checks': { says: 'Add the results of checks of the map against the real systems.' },
   'studio.documents.read': { says: 'Read the text of a document, so that drafts can be made from it.' },
+  'studio.protect.try': { says: 'Try a step that encrypts or signs, there and back with made-up keys. It keeps nothing.' },
   // tests, tries and judges
   'studio.tests.get': { says: 'The sets of tests of a project, and how the last run went.' },
   'studio.tests.files': { says: 'The tests as files of the package.' },
@@ -147,6 +148,7 @@ export const STUDIO_ROUTE_WORDS: Readonly<Record<string, RouteWords>> = {
   'studio.contentRules.try': { says: 'What becomes of a text with these rules. The text is kept nowhere.' },
   'studio.contentRules.tryFile': { says: 'The text that stands in a file, to try the rules on it. The body is the file itself.' },
   'studio.contentRules.tryInRuntime': { says: 'The same in a connected Runtime, with the checks that only the network of your company has.' },
+  'studio.contentRules.compare': { says: 'What the services of clouds of a connected Runtime find beside our own check, in a made-up text. It costs what the services cost.' },
   'studio.contentRules.measures': { says: 'How often the model of each area is right about the rules in words, and what 1,000 texts cost there.' },
   'studio.contentRules.measure': { says: 'Lets the model of an area judge the next test texts of one rule in words, for some seconds. It costs what the model costs.' },
   'studio.contentRules.examples': { says: 'The examples that must stay right when somebody changes the rules. A program does not get their texts.' },

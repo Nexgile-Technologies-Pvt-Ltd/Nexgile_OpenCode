@@ -333,6 +333,15 @@ export const TryStep = z.object({
     /** So many more sentences than those in `lines`. */
     more: z.int().min(0),
   }).optional(),
+  /** How the lists stood in what a model of the step read, and in its answers (#2172). Never a value of them. A Runtime from before does not say it. */
+  lists: z.object({
+    /** Each list once: `source` as `read list-invoices`, how many entries it has, and its tokens, as they went out and as JSON. */
+    sent: list(z.object({ source: Name, setting: z.string().max(40), form: z.string().max(40), rows: z.int().min(0), tokens: z.int().min(0), asJson: z.int().min(0) })),
+    /** What the short form was worth in all calls of the step. `savedUsd` null: a model has no price. */
+    saved: z.object({ calls: z.int().min(0), tokens: z.int().min(0), usd: Usd.nullable() }),
+    /** Answers that came in the short form, and how many entries they had. `isRead` false: such an answer had a mistake, and the model was asked again. */
+    answers: list(z.object({ rows: z.int().min(0), isRead: z.boolean() })),
+  }).optional(),
   models: list(z.object({ role: Name, model: z.string().max(2_100).nullable(), inputTokens: z.int().min(0), outputTokens: z.int().min(0), costUsd: Usd.nullable(), failure: z.string().max(100).nullable() })),
   tools: list(tool),
   asks: list(asked),
@@ -472,6 +481,7 @@ export function loadOf({ about }: Pick<TryAsk, 'about'>): TryLoad | null {
 export type TryMemory = NonNullable<TryStep['memory']>[number]
 export type TryProposed = NonNullable<TryStep['proposed']>
 export type TryFit = NonNullable<TryStep['fit']>
+export type TryLists = NonNullable<TryStep['lists']>
 export type TrySentences = NonNullable<TryStep['sentences']>
 export type TryComputer = NonNullable<TryStep['computer']>
 export type TryWorkbench = NonNullable<TryStep['workbench']>

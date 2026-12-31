@@ -68,10 +68,11 @@ export interface KeptCase {
   addedBy: string | null
   createdAt: Date
 }
-export const keptCases = (tx: OrgTx, projectId: string, after: string | null, limit: number): Promise<KeptCase[]> =>
+/** `since`: only those that came after that. */
+export const keptCases = (tx: OrgTx, projectId: string, after: string | null, limit: number, since: Date | null = null): Promise<KeptCase[]> =>
   tx.named('studio.classes.kept')<KeptCase>`
     select id, workflow, step, about_encrypted as about, content_encrypted as content, bytes, class, marked_by as "markedBy", marked_at as "markedAt", added_by as "addedBy", created_at as "createdAt" from studio_class_cases
-    where org_id = ${tx.orgId} and project_id = ${projectId} and (${after}::uuid is null or id > ${after}::uuid) order by id limit ${limit}`
+    where org_id = ${tx.orgId} and project_id = ${projectId} and (${after}::uuid is null or id > ${after}::uuid) and (${since}::timestamptz is null or created_at > ${since}::timestamptz) order by id limit ${limit}`
 export async function insertKept(tx: OrgTx, projectId: string, c: KeptCase): Promise<void> {
   await tx.named('studio.classes.insert_kept')`
     insert into studio_class_cases (org_id, id, project_id, workflow, step, about_encrypted, content_encrypted, bytes, class, marked_by, marked_at, added_by, created_at)

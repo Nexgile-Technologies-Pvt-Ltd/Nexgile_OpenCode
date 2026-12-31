@@ -29,6 +29,7 @@ import { FitOfStep } from './FitOfStep'
 import { Held } from './Held'
 import { draftOf, isKeptInput, isToKeep, readInput, type FilesHere, type InputDraft, type ReadInput } from './input'
 import { InputForm } from './InputForm'
+import { ListsOfStep } from './ListsOfStep'
 import { Refused, Shown } from './parts'
 import { PlanBox, planLine } from './Plan'
 import { Answers, hasScores, ScoredOutput, scoreLine } from './Scores'
@@ -166,6 +167,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, start, onMo
         </div>
       )}
       {step.models.length > 0 && <p className="text-secondary" data-step-models={step.models.length}>{modelWords(t, step.models)}{step.models.some(({ failure }) => failure !== null) && ` ${t('studio.try.step.modelFailures', { count: step.models.filter(({ failure }) => failure !== null).length })}`}</p>}
+      {step.lists && <ListsOfStep lists={step.lists} model={model} />}
       <CodeRuns runs={step.code ?? []} />
       <PlanBox step={step} />
       <ComputerBox step={step} title={t('studio.canvas.kind.computer')} />

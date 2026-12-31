@@ -1,7 +1,7 @@
 /** Which repository somebody means, as GitHub has it now: its name, its main branch, and whether anybody can still change it. */
 import { BadInput, ChangedThere } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
-import { isText } from '../common.ts'
+import { isText, textOrNull } from '../common.ts'
 import type { FunctionParts } from '../index.ts'
 import { type Asks, graph, loginOf, nameOf, type Repo, repoOf, wordOf } from './common.ts'
 
@@ -31,7 +31,7 @@ export async function placeOf({ ask, note }: Asks & Partial<Pick<FunctionParts, 
     if (repoOf(now).owner.toLowerCase() !== named.owner.toLowerCase()) throw new BadInput(`"${before}" belongs to somebody else now: it is called "${now}". Name it like this if it is the one that you mean.`)
     note?.(`"${before}" is called "${now}" now.`)
   }
-  return { found, place: { repo: repoOf(now), main: wordOf(found.defaultBranchRef), isArchived: found.isArchived === true, link: String(found.url), me: loginOf(answer.viewer) } }
+  return { found, place: { repo: repoOf(now), main: wordOf(found.defaultBranchRef), isArchived: found.isArchived === true, link: textOrNull(found.url), me: loginOf(answer.viewer) } }
 }
 /** Before a change of the files. */
 export function canBeChanged({ repo, isArchived }: Place): void {

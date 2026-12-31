@@ -264,6 +264,15 @@ describe('the specs in a Cowork chat', () => {
       expect(sent).toHaveLength(1)
     })
 
+    it('AUT-2: says from where the chat calls, on the second try too, and never in place of the access', async () => {
+      const got: Array<Record<string, string>> = []
+      const { send } = answers(401, 200)
+      const listen = async (url: string | URL | Request, init?: RequestInit) => { got.push(Object.fromEntries(new Headers(init?.headers))); return send(url, init) }
+      const from = async (url: string) => (url === URL_OF_SPECS ? { 'x-nexgile-cowork-start': 'start-1', authorization: 'Bearer other' } : {})
+      await signedSpecsFetch(host, ana, listen, from as never)(URL_OF_SPECS, { headers: { 'x-nexgile-cowork-start': 'another' } })
+      expect(got).toEqual([1, 2].map(n => ({ 'x-nexgile-cowork-start': 'start-1', authorization: `Bearer access-of-ana-${n}` })))
+    })
+
     it('asks for no access when it is unclear for whom, or for nobody', async () => {
       const { sent, send } = answers()
       await expect(signedSpecsFetch(host, () => ({ kind: 'several' }), send)(URL_OF_SPECS)).rejects.toThrow('More than one person')

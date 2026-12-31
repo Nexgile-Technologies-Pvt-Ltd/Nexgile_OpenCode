@@ -14,7 +14,7 @@ import { join } from 'path';
 import { CONFIG_DIR } from '../../config/paths.ts';
 import { CONFIG_FILE } from '../../config/storage/config-file.ts';
 import { addTrustedFolder, removeTrustedFolder } from '../../config/trusted-folders.ts';
-import { setBuiltinSkillsDirForTests, setSpecsOffered } from '../builtin-skills.ts';
+import { setBuiltinSkillsDirForTests, offerIncidentSkill, setSpecsOffered } from '../builtin-skills.ts';
 import { findNestedSkillFolders, nestedSkillScope } from '../nested-skills.ts';
 import {
   addOwnOrgSkillsRepository,
@@ -261,6 +261,23 @@ describe('built-in skills', () => {
       replacedBy: 'workspace',
     }]);
     expect(loadSkillBySlug(workspaceRoot, 'wcag-audit', projectRoot)?.source).toBe('workspace');
+  });
+
+  it('has the skill for incidents only where a thread looks into one (AUT-6)', () => {
+    setBuiltinSkillsDirForTests(join(AGENT_RESOURCES_ROOT, 'resources/skills'));
+    const source = () => loadSkillBySlug(workspaceRoot, 'incident-investigation', projectRoot)?.source;
+    expect(source()).toBeUndefined();
+    try {
+      expect([offerIncidentSkill(), offerIncidentSkill()]).toEqual([true, false]);
+      invalidateSkillsCache();
+      expect(source()).toBe('builtin');
+      writeSkill(join(workspaceRoot, 'skills'), 'incident-investigation', '', 'Our own way.');
+      invalidateSkillsCache();
+      expect(source()).toBe('workspace');
+    } finally {
+      offerIncidentSkill(false);
+      invalidateSkillsCache();
+    }
   });
 
   it('ships the reference\'s built-in skills, each a valid skill', () => {

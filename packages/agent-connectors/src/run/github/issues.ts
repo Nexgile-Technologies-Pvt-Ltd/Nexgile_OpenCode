@@ -2,7 +2,7 @@ import { BadInput, ChangedThere, NotAllowed } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import type { AppRequest } from '../../schema/index.ts'
 import { type ChoicesOf, eachOnce, MOST_CHOICES, withinOne } from '../choices.ts'
-import { attemptAt, CLOCKS_MS, isSameText, isText } from '../common.ts'
+import { attemptAt, CLOCKS_MS, isSameText, isText, textOrNull } from '../common.ts'
 import { type FieldType, type RecordField, seenFields, writtenFields } from '../fields.ts'
 import type { AppFunction, FieldReader, FunctionParts } from '../index.ts'
 import { type Asks, commentFrom, graph, isAfter, isPull, isSamePerson, ISSUE_PATH, labelsOf, list, loginOf, madeSince, MOST_PAGES, named, nameOf, nodesIn, noteLast, numberIn, ownLogin, PAGE, pagesOf, personFor, refIn, type Repo, REPO_PATH, repoIn, repoOf, since, textOf, textsIn, titleOf, wordOf } from './common.ts'
@@ -154,7 +154,7 @@ function fieldFrom(one: JsonObject): RecordField[] {
   if (!type) return []
   const id = String(one.fullDatabaseId)
   return [{
-    name: `field_${id}`, key: id, title: String(one.name), type, ...(isText(one.description) && { about: one.description }),
+    name: `field_${id}`, key: id, title: textOrNull(one.name), type, ...(isText(one.description) && { about: one.description }),
     ...(one.options !== undefined && { choices: list<JsonObject>(one.options).map(({ name }) => ({ value: String(name), title: String(name) })) }),
   }]
 }
@@ -235,7 +235,7 @@ export const FIELDS: FieldReader = {
 /** What a repository has for its issues. The repository itself comes first: each has other labels. */
 const inRepo = (names: (there: There) => readonly string[]): ChoicesOf[string] => async (parts) => eachOnce(names(await thereIn(parts, repoOf(withinOne(parts, 'repo')))).map((name) => ({ name })))
 export const CHOICES: ChoicesOf = {
-  repo: async ({ ask }) => (await reposOf({ ask }, MOST_CHOICES, ({ archived }) => archived !== true)).map((one) => ({ value: String(one.full_name), title: String(one.full_name), ...(isText(one.description) && { about: one.description }) })),
+  repo: async ({ ask }) => (await reposOf({ ask }, MOST_CHOICES, ({ archived }) => archived !== true)).map((one) => ({ value: textOrNull(one.full_name), title: textOrNull(one.full_name), ...(isText(one.description) && { about: one.description }) })),
   kind: inRepo(({ kinds }) => kinds),
   status: inRepo(({ statuses }) => statuses),
   label: inRepo(({ labels }) => labels),
@@ -449,7 +449,7 @@ const commented: AppFunction = async ({ input, run, ask, known }) => {
   const from = Date.parse(attemptAt(run)) - CLOCKS_MS
   const [repo, me] = [repoOf(input.repo), await ownLogin({ ask })]
   const all = await pagesOf((page) => ask({ method: 'GET', path: `${ISSUE_PATH}/comments`, query: { since: new Date(from).toISOString().replace(/\.\d{3}Z$/, 'Z'), per_page: PAGE, page } }, { ...repo, issue: numberIn(input, 'issue') }), { most: 100 * PAGE })
-  return { found: all.filter(isAfter({ known, run }, 'id')).filter((one) => isSamePerson(loginOf(one.user), me) && isSameText('text', textOf(String(input.text)), one.body)).map((one) => ({ repo: nameOf(repo), comment: String(one.id), link: one.html_url! })) }
+  return { found: all.filter(isAfter({ known, run }, 'id')).filter((one) => isSamePerson(loginOf(one.user), me) && isSameText('text', textOf(String(input.text)), one.body)).map((one) => ({ repo: nameOf(repo), comment: textOrNull(one.id), link: one.html_url! })) }
 }
 const deleteComment: AppFunction = async ({ input, ask }) => {
   await ask({ method: 'DELETE', path: `${REPO_PATH}/issues/comments/{comment}` }, { ...repoOf(input.repo), comment: commentOf(input) })

@@ -283,6 +283,13 @@ export function chatHooks(hooksBase = join(CONFIG_DIR, 'thread-hooks')): string 
   return dir
 }
 
+type OwnGitEnv = (env: Readonly<Record<string, string | undefined>>) => Promise<Record<string, string>>
+let ownGitEnv: OwnGitEnv = async () => ({})
+/** What the merges that threads need get besides their environment: in the cloud they are signed (PRQ-7, `PersonGitHost.ownEnv`). */
+export function setOwnGitEnv(own: OwnGitEnv): void {
+  ownGitEnv = own
+}
+
 /** What stands beside a worktree that is being made: its new branch, and the commit that this began at. */
 interface MakingNote {
   branch: string
@@ -413,8 +420,9 @@ export class ThreadWorktrees {
     const added = await git(repoRoot, [...this.noHooks(), 'worktree', 'add', '--no-track', '-b', branch, worktree, startPoint], { timeoutMs: ADD_TIMEOUT_MS })
     if (!added.ok) throw new Error(gitReason(added.stderr) || 'git worktree add failed')
     if (after.length > 1) {
+      const env = await ownGitEnv(process.env)
       for (const name of after) {
-        const merged = await git(worktree, [...this.noHooks(), 'merge', '--no-edit', '--no-ff', '-m', `Merge ${name}, which this thread waited for`, `refs/heads/${name}`], { timeoutMs: ADD_TIMEOUT_MS })
+        const merged = await git(worktree, [...this.noHooks(), 'merge', '--no-edit', '--no-ff', '-m', `Merge ${name}, which this thread waited for`, `refs/heads/${name}`], { env, timeoutMs: ADD_TIMEOUT_MS })
         if (merged.ok) continue
         const conflicted = (await git(worktree, ['diff', '--name-only', '--diff-filter=U'])).stdout.split('\n').map(f => f.trim()).filter(Boolean)
         await git(worktree, ['merge', '--abort'])
@@ -688,6 +696,32 @@ export class ThreadWorktrees {
   }
 
   /**
+   * DOR-9: a thread whose commits go onto the branch it started from: that branch, and where it stood. Undefined when it is not there at
+   * the host, or is the repository's default branch, which no thread pushes to: its work then goes into a pull request of its own.
+   */
+  async landing({ repoRoot, worktree, base }: { repoRoot: string; worktree: string; base: string }, branch: string): Promise<ThreadRecord['landsOn']> {
+    const usual = await resolveBase(repoRoot).catch(() => base)
+    if (base !== `origin/${branch}` || usual.replace(/^origin\//, '') === branch) return undefined
+    return { branch, from: (await gitText(worktree, ['rev-parse', 'HEAD'])).trim() }
+  }
+
+  /**
+   * DOR-9: the newest commit of a thread, by its trailer, that the branch it puts its commits onto has at the host; undefined when there
+   * is none. The host is asked, so that a push which it refused does not count.
+   */
+  async landedCommit(folder: string, { branch, from }: NonNullable<ThreadRecord['landsOn']>, trailer: string): Promise<string | undefined> {
+    const ref = `refs/remotes/origin/${branch}`
+    const fetched = await git(folder, ['fetch', '--quiet', 'origin', `+refs/heads/${branch}:${ref}`], { timeoutMs: FETCH_TIMEOUT_MS })
+    if (!fetched.ok) {
+      // Somebody deleted the branch: nothing of the thread is on it
+      if (/find remote ref/i.test(fetched.stderr)) return undefined
+      throw new Error(gitReason(fetched.stderr) || `Could not read ${branch} from the host`)
+    }
+    const found = await git(folder, ['log', '-1', '--format=%H', '--fixed-strings', `--grep=${trailer}`, from ? `${from}..${ref}` : ref, '--'])
+    return found.ok ? found.stdout.trim() || undefined : undefined
+  }
+
+  /**
    * The commits at the worktree's HEAD that no remote-tracking branch has, nor the local base
    * branch: "nothing unpushed". A branch pushed for its pull request counts as pushed.
    */
@@ -888,7 +922,7 @@ export class ThreadWorktrees {
     const contained = await git(worktree, ['merge-base', '--is-ancestor', base, 'HEAD'])
     if (contained.ok) return { outcome: 'up_to_date' }
     const before = (await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim()
-    const merged = await git(worktree, ['merge', '--no-edit', '--no-ff', base], { env, timeoutMs: ADD_TIMEOUT_MS })
+    const merged = await git(worktree, ['merge', '--no-edit', '--no-ff', base], { env: { ...env, ...await ownGitEnv({ ...process.env, ...env }) }, timeoutMs: ADD_TIMEOUT_MS })
     if (merged.ok) {
       await fillWorktreeSubmodules(worktree, before)
       return { outcome: 'merged' }

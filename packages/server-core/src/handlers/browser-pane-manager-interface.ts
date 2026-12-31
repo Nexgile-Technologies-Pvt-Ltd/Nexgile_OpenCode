@@ -332,6 +332,13 @@ export interface IBrowserPaneManager {
   browserPageToolAsync(sessionId: string, browserSession: string | undefined, request: import('@nexgile/shared/protocol').BrowserPageToolRequest): Promise<import('@nexgile/shared/protocol').BrowserPageToolResult>
 
   /**
+   * Changes by hand on a browser's page (SHW-5): how many are on it now, and whether the page of the code has the ones that were sent to the chat last
+   * (null: none were). Missing where nobody changes a page by hand (a browser on the other side of a connection).
+   */
+  pageEditsOnPage?(id: string): number
+  checkPageEdits?(id: string): Promise<import('@nexgile/shared/protocol').PageEditCheck[] | null>
+
+  /**
    * The agent's emulation commands (BRW-10): make a session a phone, tablet or desktop (cookies
    * and sign-ins kept), emulate CSS media features, take it offline.
    */

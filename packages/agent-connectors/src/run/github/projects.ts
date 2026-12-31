@@ -8,7 +8,7 @@
  */
 import { BadInput, ChangedThere } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
-import { isNotThere, isText } from '../common.ts'
+import { isNotThere, isText, textOrNull } from '../common.ts'
 import type { AppFunction } from '../index.ts'
 import { type Asks, changeGraph, graph, loginOf, named, nodesIn, numberIn, PAGE, personFor, repoOf, wordOf } from './common.ts'
 import { part } from './server.ts'
@@ -70,7 +70,7 @@ function fieldsIn(project: JsonObject): Field[] {
   return nodesIn(project.fields).map((one) => {
     const iterations = isObject(one.configuration) ? (['iterations', 'completedIterations'] as const).flatMap((which) => ((one.configuration as JsonObject)[which] as JsonObject[]).map(({ id, title, startDate, duration }) => ({ id: String(id), name: String(title), from: String(startDate), days: Number(duration), isOver: which === 'completedIterations' }))) : []
     const options = Array.isArray(one.options) ? (one.options as JsonObject[]).map(({ id, name }) => ({ id: String(id), name: String(name) })) : []
-    return { id: String(one.id), name: String(one.name), type: String(one.dataType), choices: [...options, ...iterations] }
+    return { id: textOrNull(one.id), name: textOrNull(one.name), type: textOrNull(one.dataType), choices: [...options, ...iterations] }
   })
 }
 const readProject: AppFunction = async ({ input, ask }) => {
@@ -118,7 +118,7 @@ const CONTENT = `query ($owner: String!, $name: String!, $issue: Int!) { reposit
 async function contentAt({ ask }: Asks, input: JsonObject, project: string): Promise<{ id: string; item: JsonObject | null }> {
   const { repository } = await graph({ ask }, CONTENT, { ...repoOf(input.repo), issue: numberIn(input, 'issue') })
   const one = (repository as JsonObject).issueOrPullRequest as JsonObject
-  return { id: String(one.id), item: nodesIn(one.projectItems).find((each) => (each.project as JsonObject).id === project) ?? null }
+  return { id: textOrNull(one.id), item: nodesIn(one.projectItems).find((each) => (each.project as JsonObject).id === project) ?? null }
 }
 const addToProject: AppFunction = async ({ input, ask, note }) => {
   const project = await atProject({ ask }, input.project, 'id closed')

@@ -1,6 +1,6 @@
 import { BadInput } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
-import { attemptAt, CLOCKS_MS, isText } from '../common.ts'
+import { attemptAt, CLOCKS_MS, isText, textOrNull } from '../common.ts'
 import type { AskedAnswer, FunctionParts } from '../index.ts'
 import { withMentions } from '../mentions.ts'
 
@@ -141,4 +141,4 @@ export async function isOthers(parts: Asks, { alsoOwn }: JsonObject): Promise<(b
   const me = await ownLogin(parts)
   return (by) => !isSamePerson(by, me)
 }
-export const commentFrom = (one: JsonObject): JsonObject => ({ comment: String(one.id), by: loginOf(one.user), text: String(one.body ?? ''), at: one.created_at!, changedAt: one.updated_at!, link: one.html_url! })
+export const commentFrom = (one: JsonObject): JsonObject => ({ comment: textOrNull(one.id), by: loginOf(one.user), text: String(one.body ?? ''), at: one.created_at!, changedAt: one.updated_at!, link: one.html_url! })

@@ -59,18 +59,55 @@ export function workItemsEnv(deps: AppDeps): WorkItemsEnv {
 
 // ---- the spec's lock, document and items ----
 
+/** How many specs one process generates or syncs at the same moment: each holds a connection for its lock, and its work needs a second one. */
+const AT_ONCE = 3
+let working = 0
+const waiting: Array<() => void> = []
+/** The last one in the line of each spec. */
+const lines = new Map<string, Promise<unknown>>()
+
+/**
+ * Its turn in this process, before it asks the database for anything: a connection that waits for a lock is one fewer for the whole service. When
+ * ten waited like that, the one that had the lock found none for its work, and everybody was answered 503 until they gave up.
+ */
+async function inTurn<T>(specId: string, run: () => Promise<T>): Promise<T> {
+  const before = lines.get(specId)
+  const mine = (async () => {
+    await before?.catch(() => undefined)
+    if (working >= AT_ONCE) await new Promise<void>((go) => waiting.push(go))
+    else working++
+    try {
+      return await run()
+    } finally {
+      // the place goes to the next one, or is free
+      const next = waiting.shift()
+      if (next) next()
+      else working--
+    }
+  })()
+  lines.set(specId, mine)
+  try {
+    return await mine
+  } finally {
+    if (lines.get(specId) === mine) lines.delete(specId)
+  }
+}
+
 /**
  * Runs `fn` while this transaction holds the spec's advisory lock (generation and sync of one spec, one at a time,
- * across instances). `fn` uses transactions of its own, so what it writes commits before the document changes.
+ * across instances; in this process they stand in line for it without a connection). `fn` uses transactions of its own, so what it
+ * writes commits before the document changes.
  */
 export function underSpecLock<T>(env: WorkItemsEnv, orgId: string, specId: string, fn: () => Promise<T>): Promise<T> {
-  return env.db.withOrg(
-    orgId,
-    async (tx) => {
-      await tx.named('specs.work_items.spec_lock')`select pg_advisory_xact_lock(hashtextextended(${`specs.work-items:${specId}`}, 0))`
-      return fn()
-    },
-    { name: 'specs.work_items.spec_lock' },
+  return inTurn(specId, () =>
+    env.db.withOrg(
+      orgId,
+      async (tx) => {
+        await tx.named('specs.work_items.spec_lock')`select pg_advisory_xact_lock(hashtextextended(${`specs.work-items:${specId}`}, 0))`
+        return fn()
+      },
+      { name: 'specs.work_items.spec_lock' },
+    ),
   )
 }
 

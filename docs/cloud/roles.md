@@ -89,6 +89,8 @@ A right opens actions of `authorize()`; each action belongs to one right, to eve
 | `audit.read` | Read the audit log | See who did what, and export it |  | admin, auditor |
 | `findings.work` | Work on security findings | Sort findings, and have them repaired |  | admin, editor |
 | `findings.manage` | Manage security findings | Set the rules for findings, and accept a risk | `findings.work` | admin |
+| `incidents.work` | Work on incidents | Let the agent look into an incident again, write to it, and have a repair prepared |  | admin, editor |
+| `incidents.manage` | Manage the agents for incidents | Say which alarms an agent looks into, what it reads and where it reports | `incidents.work` | admin |
 | `rules.manage` | Manage sets of rules | Make and change [sets of rules](rule-sets.md), and say where each one holds |  | admin |
 | `usage.read` | See the use and its cost | What was used by whom, and what it cost |  | admin |
 | `budgets.manage` | Change budgets | Set what the organisation and each person may spend | `usage.read` | admin |

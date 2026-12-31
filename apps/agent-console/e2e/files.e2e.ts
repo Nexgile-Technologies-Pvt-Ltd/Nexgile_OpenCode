@@ -466,6 +466,41 @@ test('the room gets tight and then full: the page says it, nobody can hand in a 
   expect((await handIn()).status()).toBeLessThan(400)
 })
 
+test('how large files can be: an administrator says it, a start then has a limit too, and who may not change it reads it', async ({ context, browser, bench }) => {
+  const { page } = await open(bench, context, 'sideboard', { roles: ['administrator', 'operator'], name: 'Adam' })
+  const card = page.getByRole('region', { name: 'How much this area takes' })
+  await expect(card).toContainText('50 MB for a file, as before, when nobody changes it. A field of a form can ask for less, never for more.')
+  const [file, start] = [card.getByRole('combobox', { name: 'One file' }), card.getByRole('combobox', { name: 'One start' })]
+  await expect(file).toHaveValue('50')
+  await expect(start.getByRole('option', { name: 'As much as its fields take' })).toHaveCount(1)
+  await file.selectOption('100 MB')
+  // files that are larger than usual do not come without a limit for all of them
+  await expect(start).toHaveValue('500')
+  await expect(start.getByRole('option')).toHaveText(['100 MB', '150 MB', '200 MB', '300 MB', '400 MB', '500 MB'])
+  await start.selectOption('300 MB')
+  await card.getByRole('button', { name: 'Save' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Change how large files can be' })
+  await expect(dialog).toContainText('Until now: 50 MB for a file, and for one start as much as its fields take. From now on: 100 MB for a file, 300 MB for all files of one start.')
+  await expect(dialog).toContainText('It holds within five seconds, for every file that comes from then on. Files that are here stay.')
+  await expectAccessible(page)
+  await dialog.getByLabel('Why? It stands in the record.').fill('Our plans are large.')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(card).toContainText('Saved. It holds for every file that comes from now on.')
+  const kept = await ask(bench, context, 'sideboard', 'GET', 'files-space')
+  expect((await kept.json()).sizes).toEqual({ file: 100 * 1024 * 1024, start: 300 * 1024 * 1024 })
+  await page.goto(`${bench.address}/areas/sideboard/changes`)
+  await expect(page.getByRole('main')).toContainText('How large files can be')
+
+  const other = await browser.newContext({ locale: 'de-DE' })
+  const { page: theirs } = await open(bench, other, 'sideboard', { roles: ['operator'], name: 'Olivia' })
+  const shown = theirs.getByRole('region', { name: 'Wie viel dieser Bereich annimmt' })
+  await expect(shown).toContainText('Eine Datei100 MBEin Start300 MB')
+  await expect(shown.getByRole('combobox')).toHaveCount(0)
+  await expectAccessible(theirs)
+  await other.close()
+})
+
 test('for how long files stay: less holds after a week, more needs a second administrator, and what the settings file has locked cannot be changed', async ({ context, browser, bench }) => {
   const { page } = await open(bench, context, 'sideboard', { cases: [{ key: 'old-1', daysAgo: 100, files: [{ name: 'old.txt' }] }], roles: ['administrator', 'operator'], name: 'Adam' })
   await expect(howLong(page)).toContainText('Then they are deleted. A package may ask for less time, never for more.')

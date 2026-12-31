@@ -1,5 +1,5 @@
 /** One knowledge base, in the parts that its tabs name. */
-import type { ComponentType } from 'react'
+import { type ComponentType, useEffect } from 'react'
 import { type TextKey, withLateTexts } from '../../i18n/index.ts'
 import { type AreaOfMe, isHere } from '../../pages/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
@@ -14,10 +14,9 @@ import { Pill } from '../../ui/Pill.tsx'
 import { Tabs } from '../../ui/Tabs.tsx'
 import { basePath, basesPath, isTab, sourcePath, type Tab, TABS } from '../address.ts'
 import { type Kept, useKept } from '../kept.ts'
+import { useBaseDesk } from '../use-base-desk.ts'
 import { type OneBase, standsOutside, stateOf } from '../words.ts'
-import { useBaseDesk } from './AddFiles.tsx'
 import { BackToBases } from './BackToBases.tsx'
-import { Documents } from './Documents.tsx'
 import { Decision } from './Decision.tsx'
 import { StandsOutside } from './IndexPlace.tsx'
 import { ReadBefore } from './ReadBefore.tsx'
@@ -38,7 +37,8 @@ export interface OfBase {
 }
 
 const NAMES: Record<Tab, TextKey> = { '': 'bases.tab.documents', sources: 'bases.tab.sources', how: 'bases.tab.how', test: 'bases.tab.test', facts: 'bases.tab.facts', who: 'bases.tab.who', versions: 'bases.tab.versions' }
-/** What one sees first comes with the page, and each other part when somebody opens it. */
+/** Each part comes when somebody opens it, so none makes the others larger. */
+const DOCUMENTS = { path: 'knowledge-bases/documents', load: async () => (await withLateTexts(import('./Documents.tsx'), 'bases', 'inside', 'sending', 'starts.form')).Documents }
 const SOURCES = { path: 'knowledge-bases/sources', load: async () => (await withLateTexts(import('./Sources.tsx'), 'bases', 'bases.sources', 'inside', 'sending')).Sources }
 const HOW = { path: 'knowledge-bases/how', load: async () => (await withLateTexts(import('./HowSearched.tsx'), 'bases', 'bases.test', 'inside', 'pieces', 'sending', 'starts.form')).HowSearched }
 const TEST = { path: 'knowledge-bases/test', load: async () => (await withLateTexts(import('./TestSearch.tsx'), 'bases', 'bases.test', 'documents', 'inbox.problem', 'inside', 'pieces', 'sending', 'starts.form')).TestSearch }
@@ -54,10 +54,10 @@ const FACT_PAGES: Readonly<Record<string, typeof FACTS>> = {
 }
 const WHO = { path: 'knowledge-bases/who', load: async () => (await withLateTexts(import('./WhoMay.tsx'), 'bases', 'inside', 'sending')).WhoMay }
 const VERSIONS = { path: 'knowledge-bases/versions', load: async () => (await withLateTexts(import('./Versions.tsx'), 'bases', 'inside', 'sending')).Versions }
-const PARTS: Record<Exclude<Tab, ''>, { path: string; load(): Promise<ComponentType<OfBase>> }> = { sources: SOURCES, how: HOW, test: TEST, facts: FACTS, who: WHO, versions: VERSIONS }
+const PARTS: Record<Tab, { path: string; load(): Promise<ComponentType<OfBase>> }> = { '': DOCUMENTS, sources: SOURCES, how: HOW, test: TEST, facts: FACTS, who: WHO, versions: VERSIONS }
 
 /** The page of its own that stands behind the name of the tab, for `questions`, the number of a measurement, or what belongs to the facts. */
-const partOf = (tab: Exclude<Tab, ''>, part: string) => (tab === 'facts' ? (FACT_PAGES[part] ?? FACTS) : tab !== 'test' || part === '' ? PARTS[tab] : part === 'questions' ? QUESTIONS : MEASUREMENT)
+const partOf = (tab: Tab, part: string) => (tab === 'facts' ? (FACT_PAGES[part] ?? FACTS) : tab !== 'test' || part === '' ? PARTS[tab] : part === 'questions' ? QUESTIONS : MEASUREMENT)
 
 /** The facts are read out of documents that the Runtime keeps itself, and are for whoever may do something with them. */
 const hasFacts = (area: AreaOfMe, base: OneBase): boolean => isHere({ feature: 'knowledge_facts' }, area) && !standsOutside(base) && (base.may.search || base.may.change)
@@ -69,6 +69,10 @@ export function BasePage({ area, me, id, tab, part }: { area: AreaOfMe; me: stri
   const known = useAnswer('knowledge_bases.get', { params: { area: area.id, base: id } }, { every: (last) => (last?.state === 'reads' ? 3_000 : 30_000) })
   const { adding } = useBaseDesk(area.id, id, me)
   const kept = useKept(known)
+  // the documents are what most people come for: their page is on its way while the Runtime still answers about the base
+  useEffect(() => {
+    if (tab === '') void DOCUMENTS.load().catch(() => {})
+  }, [tab])
   const { data: base } = kept
   if ((kept.isGone && !kept.isKept) || !isTab(tab))
     return (
@@ -111,8 +115,6 @@ export function BasePage({ area, me, id, tab, part }: { area: AreaOfMe; me: stri
             <StandsOutside area={area} base={base} />
           ) : standsOutside(base) && tab === 'test' && part !== '' ? (
             <StandsOutside area={area} base={base}>{t('bases.outside.questions')}</StandsOutside>
-          ) : tab === '' ? (
-            <Documents {...of} />
           ) : standsOutside(base) && tab === 'facts' ? (
             <StandsOutside area={area} base={base}>{t('bases.outside.facts')}</StandsOutside>
           ) : tab === 'test' && part !== '' && !base.may.change ? (

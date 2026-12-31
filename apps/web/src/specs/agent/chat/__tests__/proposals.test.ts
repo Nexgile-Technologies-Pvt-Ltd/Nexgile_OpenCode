@@ -282,6 +282,14 @@ describe('WI-2: a set of work item changes', () => {
     )
   })
 
+  test('WLK-6: lines for a Done when: how many, and that what stands there stays; no word of a phase', () => {
+    const lines = changes({ changes: [{ item: ref(21, 'Reading streaks'), version: 3, addDoneWhen: ['One.', 'Two.'], reason: 'r' }, { item: ref(22, 'Old idea'), version: 1, addDoneWhen: ['One.'], reason: 'r' }] })
+    expect(lines.changes.map((c) => itemChangeLine(c, en))).toEqual(['gets 2 new lines under “Done when”:', 'gets a new line under “Done when”:'])
+    const note = 'When you press Apply changes, the lines are written under “Done when” as you. What stands there stays.'
+    expect(itemChangesNote(lines, en)).toBe(note)
+    expect(itemChangesNote(changes({ changes: [...changes().changes.slice(0, 1), ...lines.changes.slice(1)] }), en)).toBe(`When you press Apply changes, these phases are set, all together and as you. ${note}`)
+  })
+
   test('once applied: the keys changed (the proposal\'s own when an older answer has no list)', () => {
     expect(appliedLine(changes(), { at: AT, changed: [{ id: ID, key: 'BOOK-21' }, { id: ID, key: 'BOOK-24' }] }, en)).toBe('Changed BOOK-21, BOOK-24.')
     expect(appliedLine(changes(), { at: AT }, en)).toBe('Changed BOOK-21, BOOK-22, BOOK-24, BOOK-25.')

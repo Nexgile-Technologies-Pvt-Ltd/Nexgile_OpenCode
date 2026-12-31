@@ -8,7 +8,7 @@
 import { BadInput } from '../../calls/fill.ts'
 import { asText, decoded } from '../../calls/html.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { asHtml, isText } from '../common.ts'
+import { asHtml, filled, isText, textOrNull } from '../common.ts'
 import type { PrepareParts } from '../index.ts'
 import type { Somebody } from './people.ts'
 import { asked, idOf, quoted, rowsOf } from './records.ts'
@@ -31,7 +31,7 @@ export async function templateAt(parts: Pick<PrepareParts, 'ask' | 'fields'>, va
     throw new TypeError('a template that is there and cannot be found')
   }
   const say = (one: Json | undefined): string => (isText(one) ? one : '')
-  return { id: String(row.Id), name: say(row.Name) || id, subject: say(row.Subject), html: isText(row.HtmlValue) ? row.HtmlValue : null, text: say(row.Body), isLightning: say(row.UiType).startsWith('SFX'), row }
+  return { id: textOrNull(row.Id), name: say(row.Name) || id, subject: say(row.Subject), html: isText(row.HtmlValue) ? row.HtmlValue : null, text: say(row.Body), isLightning: say(row.UiType).startsWith('SFX'), row }
 }
 
 /** "{!Contact.FirstName}" in the older templates, "{{{Recipient.FirstName}}}" in the newer ones. */

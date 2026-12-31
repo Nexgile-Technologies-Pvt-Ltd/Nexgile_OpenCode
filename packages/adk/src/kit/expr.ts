@@ -132,6 +132,11 @@ export interface TextExpr<Of extends string = string> extends Any<'text'> {
    */
   asRows<const Columns extends string>(columns: Columns, writing?: TableWriting): ListExpr<Row<Columns>>
   /**
+   * The value that stands in a text of the short form that `.asShortTable()` writes. Say its shape in a step `data`, so that later steps can use its fields.
+   * @example input.answer.asShortRows() // parse_short_table(${input.answer})
+   */
+  asShortRows(): UnknownExpr
+  /**
    * The text in base64.
    * @example input.letter.base64Encoded() // base64_encode(${input.letter})
    */
@@ -551,6 +556,11 @@ export interface ListExpr<Item extends FieldSpec = FieldSpec> extends Any<'list'
    * @example input.lines.asCsv('part = Part number, price', { separator: ';', language: 'de' }) // to_csv(${input.lines}, "part = Part number, price", ";", "de")
    */
   asCsv(columns: string, writing?: TableWriting): TextExpr
+  /**
+   * The list in a short form for a model: the names of the fields stand there once, and each entry is one line. An agent gets it without this, with `lists`.
+   * @example input.lines.asShortTable() // to_short_table(${input.lines})
+   */
+  asShortTable(): TextExpr
 }
 
 /** An object of the case: each field by its name. Ask with `isMissing(value)` whether it is there. */
@@ -790,7 +800,7 @@ const QUIET = new Set(['then', 'toJSON', 'constructor', 'inspect', 'nodeType', '
  * since before the method was there: `look.output.first.is('x')` stays the field, and `look.output.first(…)` is the method.
  */
 const OR_A_FIELD = new Set([
-  'asCsv', 'asDate', 'asJson', 'asMoment', 'asNumberIn', 'asRows', 'base64Decoded', 'base64Encoded', 'first', 'flattened', 'groupedBy', 'hashed', 'inChunks', 'joined', 'mergedWith',
+  'asCsv', 'asDate', 'asJson', 'asMoment', 'asNumberIn', 'asRows', 'asShortRows', 'asShortTable', 'base64Decoded', 'base64Encoded', 'first', 'flattened', 'groupedBy', 'hashed', 'inChunks', 'joined', 'mergedWith',
   'monthEnd', 'monthStart', 'pick', 'sorted', 'sortedBy', 'sum', 'sumsBy', 'unique', 'urlDecoded', 'urlEncoded', 'where', 'written', 'writtenIn',
 ])
 
@@ -1044,6 +1054,8 @@ class Value {
   inChunks(count: unknown) { return this.call('inChunks', 'chunk', ['list'], 'list', nodeOf(count, 'integer')) }
   flattened(field?: unknown) { return this.call('flattened', 'flatten', ['list'], 'list', ...names('flattened', field)) }
   asCsv(columns: unknown, writing?: TableWriting) { return this.call('asCsv', 'to_csv', ['list'], 'text', named('asCsv', columns), ...table(writing)) }
+  asShortTable() { return this.call('asShortTable', 'to_short_table', ['list'], 'text') }
+  asShortRows() { return this.call('asShortRows', 'parse_short_table', ['text'], 'unknown') }
   asRows(columns: unknown, writing?: TableWriting) { return this.call('asRows', 'parse_csv', ['text'], 'list', named('asRows', columns), ...table(writing)) }
 
   asDate(pattern: unknown, writing: DateWriting = {}) { return this.day('asDate', pattern, writing, 'date') }

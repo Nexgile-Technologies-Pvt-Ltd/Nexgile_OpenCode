@@ -123,6 +123,19 @@ describe('six branches at the same time (WHL-3)', () => {
     await isWhole(ids, [{ code: 'ONLY' }])
   })
 
+  test('a page on which no rule holds for several requirements has no empty heading Rules that somebody would have to look at (WLK-2)', async () => {
+    const writes = writesAll()
+    b.agent.script = async (t) => {
+      if (t.kind === 'designs') return writes(t)
+      for (const p of t.left) taken(await t.propose({ title: p.title, type: p.kind, markdown: '## Overview\n\nWhat it does.\n' }))
+      t.end()
+    }
+    const ids = await started(families(2, 1))
+    await b.go(ids)
+    expect(b.problems).toEqual([])
+    expect((await b.documents(ids)).filter((d) => d.kind === 'feature').map((d) => d.markdown.match(/^## .*/gm))).toEqual(Array(4).fill(['## Overview', '## Requirements', '## Not part of this']))
+  })
+
   test('sixty features: never more than six at once, each branch waits for its turn, and what works now is said', async () => {
     const features = families(12, 4)
     b.agent.script = writesAll({ minutes: 1, costUsd: 0.05 })

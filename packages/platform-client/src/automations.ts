@@ -350,7 +350,8 @@ export const AutomationTrigger = z.discriminatedUnion('type', [
     type: z.literal('test_case_edited'),
     quietMinutes: QuietMinutes,
   }),
-  z.strictObject({ type: z.literal('test_run_completed') }),
+  // AUT-2: `failedOnly`: only a run in which a case failed or was blocked; absent means false
+  z.strictObject({ type: z.literal('test_run_completed'), failedOnly: z.boolean().optional() }),
   z.strictObject({ type: z.literal('bug_reported') }),
   // approvals and releases: once for each request, approval, reopening or freeze; none named means every phase
   z.strictObject({ type: z.literal('review_requested'), phases: Phases.optional() }),

@@ -368,7 +368,8 @@ export interface NewDecision {
   digestAfter?: string | null
   /** The revision of the entry that the person saw. */
   revision: number
-  personId: string
+  /** Null: their account was deleted. */
+  personId: string | null
   at: Date
   note: string
   version: number | null
@@ -382,6 +383,16 @@ export async function insertDecisions(tx: OrgTx, projectId: string, decisions: r
     insert into studio_map_decisions (id, org_id, project_id, kind, entry_id, decision, digest, digest_after, revision, person_id, decided_at, note, version)
     select r.id, ${tx.orgId}, ${projectId}, r.kind, r.entry_id, r.decision, r.digest, r.digest_after, r.revision, r.person_id, r.decided_at, r.note, r.version
     from jsonb_to_recordset((${{ rows }}::jsonb)->'rows') as r(id uuid, kind text, entry_id text, decision text, digest text, digest_after text, revision int, person_id uuid, decided_at timestamptz, note text, version int)`
+}
+
+/** The last approval of each of these contents before `until`, unless somebody decided about the entry after it (BLD-9). */
+export async function approvalsBefore(tx: OrgTx, projectId: string, entries: ReadonlyArray<StudioMapKey & { digest: string }>, until: Date): Promise<Array<StudioMapKey & { digest: string; personId: string | null; at: Date; note: string }>> {
+  if (entries.length === 0) return []
+  return tx.named('studio.map.approvals_before')`
+    select r.kind, r.id, r.digest, d.person_id as "personId", d.decided_at as at, d.note from jsonb_to_recordset((${{ entries }}::jsonb)->'entries') as r(kind text, id text, digest text)
+      join lateral (select person_id, decided_at, note from studio_map_decisions d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = r.kind and d.entry_id = r.id and d.decision = 'approve' and d.digest = r.digest and d.decided_at <= ${until}
+        order by d.decided_at desc, d.id desc limit 1) d on true
+    where not exists (select 1 from studio_map_decisions l where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and l.kind = r.kind and l.entry_id = r.id and l.decision <> 'approve' and l.decided_at > ${until})`
 }
 
 /** Who has decided about the words of this entry while it was outside the package. */

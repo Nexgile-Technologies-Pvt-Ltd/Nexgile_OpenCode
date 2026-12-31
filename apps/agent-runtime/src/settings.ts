@@ -22,7 +22,7 @@ import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import { PLACE_NAMES, type PlaceName } from '@nexgile/agent-runtime/outside-places'
 import { QUALITY_ID, type QualityOfArea, type QualityRounds, qualityRoundsSchema, qualitySchema, twiceIn, USUAL_QUALITY_ROUNDS } from '@nexgile/agent-runtime/quality'
 import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record'
-import { azureAccess, azureSignIn, KEY_SERVICES, MOST_SECRETS, SECRET_NAME, secretServicesSettings, secretSetting, type AzureAccess, type SecretServicesSettings, type SecretSettings } from '@nexgile/agent-runtime/secrets'
+import { azureAccess, azureSignIn, isAKey, KEY_SERVICES, nameIn, MOST_SECRETS, SECRET_NAME, secretServicesSettings, secretSetting, type AzureAccess, type SecretServicesSettings, type SecretSettings } from '@nexgile/agent-runtime/secrets'
 import { keyOfSecret } from '@nexgile/agent-runtime/triggers'
 import { assertAreaId, type Role, ROLES } from '@nexgile/agent-runtime/store'
 import { type PageReading, pageReadingSchema, USUAL_PAGE_READING } from '@nexgile/agent-runtime/recognition'
@@ -44,7 +44,7 @@ import { eventsSchema, type EventSecrets } from './event-secrets.ts'
 import { hashKeysSchema, type HashKeySetting } from './hash-keys.ts'
 import { type SecretPlaces, secretPlacesSchema } from './secrets/places.ts'
 import { isFeature, notAFeature, type AreaFeature, WITH_CHOICES } from './features.ts'
-import { filesSchema, type FilesSettings, fromProblems } from './files-settings.ts'
+import { type FileSizesInMb, fileSizesSchema, filesSchema, type FilesSettings, fromProblems, USUAL_SIZES_IN_MB } from './files-settings.ts'
 import { checkGrpc, type GrpcSettings, grpcSettings } from './grpc/settings.ts'
 import { type WorkLook, workSchema } from './work-look.ts'
 import { isUsualFor, type MemoryOfArea, memorySchema } from './memory-part.ts'
@@ -82,6 +82,8 @@ export interface AreaSettings {
   observationDays: number
   /** So many days after the end of its case a file goes. False: with the record of its run. */
   fileDays: number | false
+  /** So many MB one file may have that comes from a person, a program or an event, and all files of one start together. Null: nobody counts them. */
+  fileSizes: FileSizesInMb
   /** What happens with personal data, keys and hidden orders in texts, and with texts that can hurt people. */
   content: ContentPolicy
   /** Which of the servers of `checks` are asked about its texts and its actions, where, and what follows while one is away. */
@@ -270,6 +272,8 @@ export interface Settings {
   /** Where people open this Runtime: `https://tools.example.com/agents`, without a slash at the end. */
   address: { origin: string; path: string; secure: boolean }
   listen: { host: string; port: number }
+  /** So many proxies stand in front of it, each of which writes down who has come to it (`X-Forwarded-For`). Null: nobody has said it. */
+  proxies: number | null
   /** The header in which the proxy in front of this Runtime hands on the certificate that a sender of events has shown to it. Null: nobody can sign with one. */
   clientCertificateHeader: string | null
   database: { url: string; ownerUrl: string | null; connections: number }
@@ -456,6 +460,7 @@ export const CALL_MAKERS: readonly string[] = ['administrator']
 export const AREA_VALUES = {
   observationDays: z.int().min(1).max(36_500),
   fileDays: z.union([z.literal(false), z.int().min(1).max(36_500)], { error: 'is not a number of days from 1 to 36500, and not false' }),
+  fileSizes: fileSizesSchema,
   pageOwners: z.array(z.string().regex(ROLE, 'is not a role: small letters, digits and "-", at most 64')).max(100).transform((roles) => [...new Set(roles)]),
   callMakers: z.array(z.string().regex(ROLE, 'is not a role: small letters, digits and "-", at most 64')).max(100).transform((roles) => [...new Set(roles)]),
   confirmWithinDays: z.int().min(1).max(365),
@@ -589,7 +594,7 @@ function schemas({ folder, env }: SettingsSource) {
       }),
       z.strictObject({ kind: z.literal('nemo-guardrails'), name: OwnName.optional(), ...target, url: target.url.unwrap(), seconds, ...nemoCheck }),
       ...cloudChecks({ web: Web, common: { name: OwnName.optional(), seconds } }),
-    ], { error: (issue) => (issue.code === 'invalid_union' ? '"kind" has to be http for a server of your own, opa for an Open Policy Agent, or the service of a cloud: azure-content-safety, bedrock-guardrail, model-armor or nemo-guardrails' : undefined) })
+    ], { error: (issue) => (issue.code === 'invalid_union' ? '"kind" has to be http for a server of your own, opa for an Open Policy Agent, or the service of a cloud: azure-content-safety, azure-ai-language, bedrock-guardrail, model-armor or nemo-guardrails' : undefined) })
     // the address of a cloud is looked at above: it is never without encryption
     .refine((server) => !('requireTls' in server) || isAddress(server), { path: ['url'], message: NO_WEB_TARGET })
     .refine(isPair, NO_PAIR)
@@ -656,6 +661,7 @@ function schemas({ folder, env }: SettingsSource) {
     timeZone: z.string().refine(isTimeZone, 'is not a time zone such as Europe/Berlin or UTC'),
     recordDays: z.int().min(1).max(36_500).nullish().transform((v) => v ?? null),
     fileDays: AREA_VALUES.fileDays.nullish().transform((v) => v ?? false),
+    fileSizes: AREA_VALUES.fileSizes.nullish().transform((v): FileSizesInMb => v ?? USUAL_SIZES_IN_MB),
     observationDays: AREA_VALUES.observationDays.nullish().transform((v) => v ?? DEFAULT_OBSERVATION_DAYS),
     content: contentSchema,
     checks: AREA_VALUES.checks.nullish().transform((v): AreaChecks => v ?? NO_CHECKS),
@@ -733,6 +739,7 @@ function schemas({ folder, env }: SettingsSource) {
     }),
     // the image names another one: in a container, nobody outside reaches this one
     listen: listenAt(DEFAULT_PORT, env.NEXGILE_AGENTS_LISTEN),
+    proxies: z.int().min(0).max(10).nullish().transform((v) => v ?? null),
     clientCertificateHeader: z.string().toLowerCase().regex(/^[a-z0-9][a-z0-9-]{1,99}$/, 'is not the name of a header, such as "client-cert"').nullish().transform((v) => v ?? null),
     // from the variable when the file names none: the task that migrates then has the same settings as the program, which does not get the login
     database: z.strictObject({ url: databaseUrl, ownerUrl: env[OWNER_URL] ? databaseUrl.prefault({ env: OWNER_URL }) : databaseUrl.optional(), connections: z.int().min(2).max(200).default(10) }).transform((v) => ({ ...v, ownerUrl: v.ownerUrl ?? null })),
@@ -928,7 +935,12 @@ function checkNames(given: Record<string, unknown>, problem: (path: string[], me
       { path: ['secretPlaces'], place: area.secretPlaces },
       ...Object.entries(isGroup(area.channels) ? area.channels : {}).flatMap(([kind, channel]) => Object.keys(programOf(kind)?.secrets ?? {}).map((name) => ({ path: ['channels', kind, name], place: isGroup(channel) ? channel[name] : null }))),
     ]
-    for (const { path, place } of places) needsKeyService(['areas', id, ...path], place)
+    for (const { path, place } of places) {
+      needsKeyService(['areas', id, ...path], place)
+      const named = isGroup(place) ? nameIn(place) : null
+      const secret = named !== null && isGroup(area.secrets) && Object.hasOwn(area.secrets, named) ? area.secrets[named] : null
+      if (isGroup(secret) && secret.purposes !== undefined && secret.purposes !== null) problem(['areas', id, ...path], isAKey(named!))
+    }
     const topics = isGroup(area.content) ? area.content.topics : undefined
     const roles = isGroup(models) && isGroup(models.areas) ? models.areas[id] : undefined
     if (Array.isArray(topics) && topics.length > 0 && !(isGroup(roles) && 'judge' in roles)) problem(['areas', id, 'content', 'topics'], `needs a model that says whether a text is about them: "models.areas.${id}.judge"`)

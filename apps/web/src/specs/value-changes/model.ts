@@ -11,6 +11,7 @@ import type { TFunction } from 'i18next'
 import { clockOf } from '@nexgile/file-readers/transcript-text'
 import { VALUE_CHANGE_LIMITS, type ValueChange, type ValueChangePlace, type ValueChangeSummary } from '@nexgile/platform-client'
 import { formatDateTime, formatDay, formatNumber } from '../../format'
+import { withShortReferences } from '../design-docs/code-reference-text'
 import { drawingsPath, drawingPath, knowledgeFilePath, ownDocPath, projectSettingsPath, releasePath, specPartPath, specPath, suggestionHref, testCasePath, testDataSetPath, threadHref, workItemPath } from '../paths'
 
 /** Beside every page the address says which change is open, so that the list goes with the person from place to place. */
@@ -97,7 +98,7 @@ export function countWords(c: ValueChange, t: TFunction): string[] {
   if (isJudged && !(isDecided && same === places.length)) out.push(same === places.length && same > 1 ? t('specs.valueChange.count.allSame') : t('specs.valueChange.count.same', n(same)))
   if (c.state === 'open' && places.some((p) => p.means === 'unsure' && p.state === 'open' && p.stays === null)) {
     // where nobody answered and a person has said it of some since, the reason is known by then
-    out.push((c.meaning === 'silent' ? !isJudged : c.meaningError !== null) ? t(SILENT_KEYS[c.meaningError ?? ''] ?? 'specs.valueChange.silent.noAnswer') : t('specs.valueChange.count.unsure'))
+    out.push((c.meaning === 'silent' ? !isJudged : c.meaningError !== null) ? t(SILENT_KEYS[c.meaningError ?? ''] ?? (isJudged ? 'specs.valueChange.silent.noAnswer' : 'specs.valueChange.silent.nobody')) : t('specs.valueChange.count.unsure'))
   }
   return out
 }
@@ -152,10 +153,12 @@ export interface SentenceParts {
 }
 /** The sentence around the value; cut between two words, and never in the middle of a sign. What was changed is shown as it is now. */
 export function sentenceParts({ sentence, at, written, state, nowText }: Pick<ValueChangePlace, 'sentence' | 'at' | 'written' | 'state' | 'nowText'>): SentenceParts {
-  if (!sentence.startsWith(written, at)) return { before: '', written: sentence, after: '' }
-  const shown = state === 'changed' && nowText !== null ? nowText : written
-  let before = sentence.slice(0, at)
-  let after = sentence.slice(at + written.length)
+  // code is said by the name of its file, as the page itself does it
+  if (!sentence.startsWith(written, at)) return { before: '', written: withShortReferences(sentence), after: '' }
+  const shown = withShortReferences(state === 'changed' && nowText !== null ? nowText : written)
+  const [ahead, behind] = [sentence.slice(0, at), sentence.slice(at + written.length)]
+  let before = withShortReferences(ahead, behind)
+  let after = withShortReferences(behind, ahead)
   if (before.length > BEFORE_CHARS) {
     const cut = before.slice(-BEFORE_CHARS).replace(/^[\udc00-\udfff]/, '')
     before = `…${cut.includes(' ') ? cut.slice(cut.indexOf(' ')) : cut}`

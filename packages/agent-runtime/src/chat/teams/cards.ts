@@ -161,6 +161,18 @@ function askBody({ title, asked, text, rows, notes, problem, fields }: AskCard):
   ]
 }
 
+/**
+ * The card of a bot that works on tasks (Cowork, DOR-6). It says the same as the message of Slack, in the same order, and has all of its buttons: Teams
+ * shows six in the row below a card, so more of them stand in rows within it. `key`: the message is found again by it.
+ */
+export function workCard(message: Message, key: string): Card {
+  const { buttons = [] } = message
+  const { actions: _, ...card } = cardOf({ ...message, agent: undefined, buttons: [] })
+  const rows = Array.from({ length: Math.ceil(buttons.length / MOST_BUTTONS) }, (_, i) => buttons.slice(i * MOST_BUTTONS, (i + 1) * MOST_BUTTONS).map(action))
+  const [first = { type: 'TextBlock', text: '…' }, ...rest] = card.body
+  return { ...card, body: [{ ...first, ...(key !== '' && { id: key }) }, ...rest, ...(rows.length > 1 ? rows.map((actions) => ({ type: 'ActionSet', actions })) : [])], ...(rows.length === 1 && { actions: rows[0] }) }
+}
+
 export function cardOf({ text, agent, sources = [], buttons = [], card }: Message): Card {
   if (card) return { type: 'AdaptiveCard', version: '1.5', body: askBody(card), ...(buttons.length > 0 && { actions: buttons.slice(0, MOST_BUTTONS).map(action) }) }
   const tokens = tokensOf(text)

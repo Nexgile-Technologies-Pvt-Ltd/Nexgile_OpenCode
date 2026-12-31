@@ -8,7 +8,7 @@ import { emlFile } from '@nexgile/file-readers/testing/message-file'
 import { OfficeAway } from '../../documents/index.ts'
 import { NoRoomOnDisk } from '../../own-process/index.ts'
 import { createDocumentReader, type DocumentReader } from '../../documents/reader.ts'
-import { MOST_FOR_BASES, MOST_OF_A_FILE, MOST_UNUSED, USUAL_FILE_RULES } from '../../files/index.ts'
+import { MOST_FOR_BASES, MOST_UNUSED, USUAL_FILE_RULES, USUAL_MOST_OF_AN_AREA } from '../../files/index.ts'
 import { letGoItems, listGoneFiles, listTroubles, takeItem } from '../../store/index.ts'
 import { docxFile, oldWord, paragraph as docxParagraph, pdfFile } from '../../testing/made-up-documents.ts'
 import { type Asker, BaseRefused, type GivenDocument, MOST_IN_A_CHANGE } from '../index.ts'
@@ -383,7 +383,7 @@ describe('Documents', () => {
     expect((await w.sql`select count(*)::int as n from files where area_id = ${AREA} and state in ('ready', 'coming', 'received') and base_id is null and run_id is null`)[0].n).toBe(0)
     expect(await w.bases.changes(AREA, EDDIE, base)).toEqual([])
     for (const by of [SVEN, ADA, BRITTA].slice(0, 1)) expect(await refused(w.bases.change(AREA, by, base, { put: [text('a', 'x')] }))).toBe('not_allowed')
-    expect(MOST_OF_A_FILE).toBe(50 * 1024 * 1024)
+    expect(USUAL_MOST_OF_AN_AREA).toBe(50 * 1024 * 1024)
   })
 
   test('take the file that the same one has handed in, once', async () => {

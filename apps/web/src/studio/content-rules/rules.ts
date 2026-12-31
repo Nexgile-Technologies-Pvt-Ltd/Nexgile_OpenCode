@@ -4,9 +4,9 @@
  */
 import {
   type AwayRule, CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, type ContentPlace, type ContentRule, type ContentShape, type FoundRule, HARM_AT_FIRST, HARM_LEVELS, harmIn, type HarmLevels, type HarmRule, type HarmSetting, isSameHarm,
-  looksForAnyHarm, NO_HARM_PLACES, PERSONAL_SHAPES, writtenSays,
+  looksForAnyHarm, NO_HARM_PLACES, PERSONAL_SHAPES, SHAPES_BY_CHOICE, writtenSays,
 } from '@nexgile/agent-spec/content'
-import { findLawSet, isSameWritten, KNOWN_MEMORY_SERVICES, KNOWN_OUTSIDE_PLACES, type LawSetId, type SetAnswer, type SetInUse, type SetLawyer, type ShownOwnRule, type ShownRules, type SourcesRule, sourcesRuleOf, switchedOff, switchedOn, type WrittenRules } from '@nexgile/agent-spec/content-rules'
+import { findLawSet, isSameWritten, KNOWN_CLOUD_CHECKS, KNOWN_MEMORY_SERVICES, KNOWN_OUTSIDE_PLACES, type LawSetId, type SetAnswer, type SetInUse, type SetLawyer, type ShownOwnRule, type ShownRules, type SourcesRule, sourcesRuleOf, switchedOff, switchedOn, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import { DATA_PLACES, MAKERS_OF_RULES } from '@nexgile/agent-spec/model-makers'
 import type { StudioContentRulesAt } from '@nexgile/platform-client'
 import type { FitChange, FitRules } from './fit-rules'
@@ -36,6 +36,9 @@ export function withContent(rules: Rules, change: Partial<Content>): Rules {
 }
 
 // ── kinds of data ────────────────────────────────────────────────────────────
+
+/** The kinds that say something about a person, in the order in which the page lists them. Keys and passwords have a card of their own. */
+export const KINDS = [...PERSONAL_SHAPES, ...SHAPES_BY_CHOICE] as const satisfies readonly ContentShape[]
 
 /** `let_through`: the version says nothing about the kind there, and each area decides. */
 export type KindRules = Readonly<Record<ContentPlace, ContentRule>>
@@ -70,7 +73,7 @@ export interface KindLine {
 }
 /** Kinds with the same rules are one line, and those about which nothing is said are the last one. */
 export function kindLines(rules: Rules): KindLine[] {
-  const lines = [...Map.groupBy(PERSONAL_SHAPES, (kind) => Object.values(rulesOfKind(rules, kind)).join()).values()].map((kinds): KindLine => {
+  const lines = [...Map.groupBy(KINDS, (kind) => Object.values(rulesOfKind(rules, kind)).join()).values()].map((kinds): KindLine => {
     const of = rulesOfKind(rules, kinds[0]!)
     const byRule = [...Map.groupBy(CONTENT_PLACES, (place) => of[place])].filter(([rule]) => rule !== 'let_through')
     return { kinds, rules: byRule.map(([rule, at]) => ({ rule, at })).toSorted((a, b) => STRICTEST_FIRST.indexOf(a.rule) - STRICTEST_FIRST.indexOf(b.rule)) }
@@ -120,9 +123,10 @@ export const withFit = (change: FitChange): Change => (rules) => {
 // ── checks outside ───────────────────────────────────────────────────────────
 
 /** The services of clouds, in the order in which the page names them. Each is asked by its kind, whatever a Runtime calls it. */
-export const CLOUDS = ['azure-content-safety', 'bedrock-guardrail', 'model-armor', 'nemo-guardrails'] as const
-export type Cloud = (typeof CLOUDS)[number]
-export const isCloud = (id: string): id is Cloud => (CLOUDS as readonly string[]).includes(id)
+export const CLOUDS: readonly string[] = Object.keys(KNOWN_CLOUD_CHECKS)
+export const isCloud = (id: string): boolean => CLOUDS.includes(id)
+/** This one says which kinds of data stand in a text and where. The rule of each kind says what follows, so nobody chooses it for the service (GRD-7). */
+export const findsPeopleOnly = (id: string): boolean => id === 'azure-ai-language'
 /** All servers of the company of one kind. Each other name is the id of a server in the settings file of a Runtime. */
 export const OWN_KINDS = ['http', 'opa'] as const
 export type OwnKind = (typeof OWN_KINDS)[number]
@@ -142,7 +146,7 @@ export const withCheck = (id: string, wanted: OneCheck | null, was: OneCheck | n
   const { [id]: _, ...others } = rules.checks ?? {}
   const now = checkOf(rules, id)
   const check = wanted && was && now ? changedIn(now, was, wanted) : wanted
-  const written: Check | null = check && { ...(id !== 'opa' && { places: check.places }), away: check.away, ...(isCloud(id) && { found: check.found }) }
+  const written: Check | null = check && { ...(id !== 'opa' && { places: check.places }), away: check.away, ...(isCloud(id) && !findsPeopleOnly(id) && { found: check.found }) }
   // one that is there keeps its place in the list
   const checks = written === null ? others : { ...rules.checks, [id]: written }
   return said({ ...rules, checks })
@@ -193,14 +197,14 @@ export const withModels = ({ names, labels, notFrom = NOTHING_CAME, notIn = NOTH
 
 // ── what of other companies may be used ──────────────────────────────────────
 
-/** `memory`: where agents remember (REM-1). `outside`: where their code and browsers run (APP-4). */
-export type ListedPart = 'memory' | 'outside'
+/** `memory`: where agents remember (REM-1). `outside`: where their code and browsers run (APP-4). `clouds`: which services of clouds may read texts to check them (GRD-7). */
+export type ListedPart = 'memory' | 'outside' | 'clouds'
 /** `areas`: nothing is said. `nowhere`: only in the Runtime and its own boxes. */
 export type ListedChoice = 'areas' | 'nowhere' | 'some'
-const namesIn = (part: ListedPart, { memory, outside }: Rules): string[] | undefined => (part === 'memory' ? memory?.services : outside?.places)
-const withNames = (part: ListedPart, rules: Rules, names: string[]): Rules => (part === 'memory' ? { ...rules, memory: { services: names } } : { ...rules, outside: { places: names } })
+const namesIn = (part: ListedPart, rules: Rules): string[] | undefined => (part === 'outside' ? rules.outside?.places : rules[part]?.services)
+const withNames = (part: ListedPart, rules: Rules, names: string[]): Rules => ({ ...rules, [part]: part === 'outside' ? { places: names } : { services: names } })
 /** Those that this page knows, with the names of their companies. */
-export const KNOWN_OF: Readonly<Record<ListedPart, Readonly<Record<string, string>>>> = { memory: KNOWN_MEMORY_SERVICES, outside: KNOWN_OUTSIDE_PLACES }
+export const KNOWN_OF: Readonly<Record<ListedPart, Readonly<Record<string, string>>>> = { memory: KNOWN_MEMORY_SERVICES, outside: KNOWN_OUTSIDE_PLACES, clouds: KNOWN_CLOUD_CHECKS }
 
 export function listedChoiceOf(part: ListedPart, rules: Rules): ListedChoice {
   const names = namesIn(part, rules)
