@@ -63,7 +63,7 @@ export async function alikeOf(runtime: Runtime, area: string, person: PersonInAr
     reason: first.request.together,
     approvals: await Promise.all(shown.map(async ({ row, request }): Promise<AlikeLine> => {
       const { title, input } = (await withTrueValues(runtime, { area, caseId: row.caseId }, { title: row.title, input: request.input })).view
-      return { id: row.id, title, amount: row.amount, input: inOrder(schemaOf(request), input) as JsonObject, inputFields: fieldsOfRequest(schemaOf(request), request), files: await asOpenTo(runtime, area, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') }, filesShown(files.get(row.runId) ?? [], request.input), request.input), until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, run: row.runId, ...runNames(runs.get(row.runId)) }
+      return { id: row.id, title, amount: row.amount, input: inOrder(schemaOf(request), input) as JsonObject, inputFields: fieldsOfRequest(schemaOf(request), request), files: await asOpenTo(runtime, area, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') }, filesShown(files.get(row.runId) ?? [], request.input), request.input, true), until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, run: row.runId, ...runNames(runs.get(row.runId)) }
     })),
   }
 }

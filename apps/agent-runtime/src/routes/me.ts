@@ -1,7 +1,7 @@
 /** Who the caller is, and what they may do where. The first request of the console, and of a program that tests its key. */
 import { getArea, listRuns, listToldAlerts, rolesInAreas, ROLES } from '@nexgile/agent-runtime/store'
 import { hasOpenStart } from '@nexgile/agent-runtime/triggers'
-import { asksForHarm, asksForMeanings, CONTENT_CHECK_LIMITS, type ContentPolicy, DEFAULT_HARM_POLICY, HARM_ANSWERS, tableOf, textsOf, TOPIC_RULES, withoutChosen } from '@nexgile/agent-runtime/content-checks'
+import { asksForHarm, asksForMeanings, CONTENT_CHECK_LIMITS, type ContentPolicy, DEFAULT_HARM_POLICY, HARM_ANSWERS, KINDS_FOR_PEOPLE, tableOf, textsOf, TOPIC_RULES, withoutChosen } from '@nexgile/agent-runtime/content-checks'
 import { AWAY_RULES, CLOUD_KINDS, FOUND_RULES, isCloudKind, USUAL_FOUND } from '@nexgile/agent-runtime/company-checks'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
 import { JUDGE_ROLE } from '@nexgile/agent-runtime/evals'
@@ -96,7 +96,7 @@ const Content = z.object({
   /** The company, its products and its own people, which stay readable. */
   readable: z.array(z.string()),
   /** Whoever decides about an approval or answers a question reads the true values of these kinds. */
-  shownToPeople: z.array(z.enum(CONTENT_SHAPES)),
+  shownToPeople: z.array(z.enum(KINDS_FOR_PEOPLE)),
   /** Of these kinds only the sign is kept, and the value nowhere: nobody can bring it back. */
   notKept: z.array(z.enum(CONTENT_SHAPES)),
   /** How two kinds are hidden: days are moved, all by the same number of them, shown as their year, or not shown at all, and of a link either the part that names a person goes, or all of it. */
@@ -161,7 +161,7 @@ const Content = z.object({
     /** What it asks for about harmful content, whatever the area says. Null: nothing. */
     harm: Harm.nullable(),
     /** What the area lets stay readable or lets people see, and the organisation does not: it counts for nothing. */
-    leftOut: z.object({ readable: z.array(z.string()), shownToPeople: z.array(z.enum(CONTENT_SHAPES)) }),
+    leftOut: z.object({ readable: z.array(z.string()), shownToPeople: z.array(z.enum(KINDS_FOR_PEOPLE)) }),
   }).nullable(),
   /**
    * What the packages of this area ask of the texts of their own runs, where that is stricter than the lines above (`content_rules` in the head of a

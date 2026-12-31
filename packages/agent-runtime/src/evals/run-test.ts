@@ -12,6 +12,7 @@ import { CannotTest, changedBy, CheckedTest, checkEnd, checkSystems, notesOn } f
 import { askedKept, checkKept } from './kept.ts'
 import { judgedRun, judgeRun } from './judges.ts'
 import { sayingWhatIsMissing } from './no-answer.ts'
+import { protectInput } from './protect-input.ts'
 import { recordedConnections } from './recorded.ts'
 import { outputOfTalk, talk } from './talks.ts'
 import type { Bench, Evidence, Failure, GivenFiles, Judge, OpenAsk, Room, RunFacts, TestResult } from './types.ts'
@@ -54,12 +55,13 @@ export async function runTest(bench: Bench, pkg: AgentPackage, test: PackageTest
 
 async function runCase(bench: Bench, pkg: AgentPackage, written: PackageTest, { judge, longestMs = LONGEST_MS, signal, atEnd }: RunTestOptions = {}): Promise<TestResult> {
   const began = performance.now()
-  const { test, files } = withNumbers(pkg, written)
+  let { test, files } = withNumbers(pkg, written)
   const result: TestResult = { test: test.id, title: test.title, must: test.must ?? true, result: 'could_not_run', failures: [], problem: null, step: null, notes: notesOn(test), changed: [], runId: null, areaId: null, costUsd: '0', ms: 0 }
   if (test.expect.alike) result.notes.push('This run compares no groups of people: that takes the other cases too.')
   const over = AbortSignal.any([AbortSignal.timeout(longestMs), ...(signal ? [signal] : [])])
   let room: Room | null = null
   try {
+    ;({ test, files } = await protectInput(test, files, test.at === undefined ? new Date() : new Date(test.at)))
     const checked = new CheckedTest(pkg, test)
     const recorded = new Set(recordedConnections(pkg, test))
     for (const connection of connectionsOf(pkg, test)) {
@@ -103,7 +105,7 @@ async function runCase(bench: Bench, pkg: AgentPackage, written: PackageTest, { 
     const labels = modelLabelsOf(Object.values(pkg.agents))
     for (const { message, toJudge, name } of talked?.turns ?? []) await askJudge(result, message.answer?.judge, toJudge, judge, labels, over, `The answer to ${name}: `)
     await askJudge(result, test.expect.judge, facts.shown, judge, labels, over)
-    const judged = await judgeRun(pkg, test, files, room, result.runId, facts, judge, over)
+    const judged = await judgeRun(pkg, test, readable(files), room, result.runId, facts, judge, over)
     if (judged) {
       if (judged.results.length > 0) result.judges = judged.results
       result.failures.push(...judged.failures)
@@ -112,7 +114,7 @@ async function runCase(bench: Bench, pkg: AgentPackage, written: PackageTest, { 
       result.costUsd = sum([result.costUsd, judged.costUsd])
     }
     const evidence = () => room!.evidence(result.runId!)
-    if (atEnd) await atEnd({ facts, asked: people.asked, evidence, judged: async () => judgedRun(pkg, test, files, room!, result.runId!, facts, await evidence()) })
+    if (atEnd) await atEnd({ facts, asked: people.asked, evidence, judged: async () => judgedRun(pkg, test, readable(files), room!, result.runId!, facts, await evidence()) })
     result.result = result.failures.length > 0 ? 'failed' : result.problem ? 'could_not_run' : 'passed'
     result.step = result.failures.length === 0 ? null : (facts.failedSteps[0]?.step ?? result.failures.find(({ step }) => step !== null)?.step ?? null)
   } catch (error) {
@@ -179,6 +181,9 @@ function withNumbers(pkg: AgentPackage, test: PackageTest): { test: PackageTest;
   })
   return { test: { ...test, input: input as PackageTest['input'] }, files }
 }
+
+/** Nobody reads what is encrypted, and a judge is nobody else. */
+const readable = (files: GivenFiles): GivenFiles => new Map([...files].map(([id, file]) => [id, file.bytes ? { name: file.name } : file]))
 
 /** Failures of an agent that come from the vendor or the settings, and never from the package. */
 export const NO_MODEL_AT_WORK: ReadonlySet<string> = new Set<AgentStepFailure>(['model_unavailable', 'not_allowed', 'not_set_up', 'model_gone', 'price_unknown', 'not_for_agent'])

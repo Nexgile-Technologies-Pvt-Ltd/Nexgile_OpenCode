@@ -223,4 +223,4 @@ export function writtenFields(id: string, what: Record<string, unknown>, compile
 }
 
 /** The shape of what the step gives. */
-export const givenByWriting = (as: unknown): Fields => ({ file: 'text', name: 'text', version: 'integer', ...(as === 'pdf' && { madeFrom: 'text' }) })
+export const givenByWriting = (as: unknown): Fields => ({ file: 'file', name: 'text', version: 'integer', ...(as === 'pdf' && { madeFrom: 'file' }) })

@@ -14,6 +14,11 @@ export type SignWay = (typeof SIGN_WAYS)[number]
 export const PROTECT_WAYS = ['aes-256-gcm', 'rsa-oaep-256', 'openpgp', 'hmac-sha256', 'rsa-sha256', 'rsa-pss-sha256', 'ed25519'] as const
 export type ProtectWay = (typeof PROTECT_WAYS)[number]
 
+/** For people. */
+export const WAY_NAMES: Readonly<Record<ProtectWay, string>> = {
+  'aes-256-gcm': 'AES-256-GCM', 'rsa-oaep-256': 'RSA-OAEP', openpgp: 'OpenPGP', 'hmac-sha256': 'HMAC with SHA-256', 'rsa-sha256': 'RSA with SHA-256', 'rsa-pss-sha256': 'RSA-PSS with SHA-256', ed25519: 'Ed25519',
+}
+
 export const isLocking = (does: ProtectDoes): boolean => does === 'encrypt' || does === 'decrypt'
 /** The ways that fit to what a step does. */
 export const waysFor = (does: ProtectDoes): readonly ProtectWay[] => (isLocking(does) ? LOCK_WAYS : SIGN_WAYS)

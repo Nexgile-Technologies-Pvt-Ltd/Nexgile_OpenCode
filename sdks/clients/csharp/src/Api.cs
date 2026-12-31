@@ -27,6 +27,10 @@ internal static class Api
         secrets.delete DELETE /api/v1/areas/{area}/secrets/{secret}
         secrets.history GET /api/v1/areas/{area}/secrets/{secret}/history
         secrets.put_value POST /api/v1/areas/{area}/secrets/{secret}/value
+        secrets.key GET /api/v1/areas/{area}/secrets/{secret}/key
+        secrets.make_key POST /api/v1/areas/{area}/secrets/{secret}/key
+        secrets.add_old_key POST /api/v1/areas/{area}/secrets/{secret}/old-keys
+        secrets.delete_old_key DELETE /api/v1/areas/{area}/secrets/{secret}/old-keys/{key}
         secrets.test POST /api/v1/areas/{area}/secrets/{secret}/test
         secrets.take POST /api/v1/areas/{area}/secrets/{secret}/take
         secrets.drop POST /api/v1/areas/{area}/secrets/{secret}/drop
@@ -995,6 +999,7 @@ public sealed record FileInfo
     [JsonPropertyName("until")] public DateTimeOffset? Until { get; init; }
     [JsonPropertyName("run")] public string? Run { get; init; }
     [JsonPropertyName("written")] public FileInfoWritten? Written { get; init; }
+    [JsonPropertyName("isShut")] public bool IsShut { get; init; }
     [JsonPropertyName("read")] public FileInfoRead? Read { get; init; }
     [JsonPropertyName("recognised")] public FileInfoRecognised? Recognised { get; init; }
     [JsonPropertyName("hasPictures")] public bool HasPictures { get; init; }
@@ -1094,6 +1099,7 @@ public sealed record RunFile
     [JsonPropertyName("until")] public DateTimeOffset? Until { get; init; }
     [JsonPropertyName("run")] public string? Run { get; init; }
     [JsonPropertyName("written")] public RunFileWritten? Written { get; init; }
+    [JsonPropertyName("isShut")] public bool IsShut { get; init; }
     [JsonPropertyName("read")] public RunFileRead? Read { get; init; }
     [JsonPropertyName("recognised")] public RunFileRecognised? Recognised { get; init; }
     [JsonPropertyName("hasPictures")] public bool HasPictures { get; init; }

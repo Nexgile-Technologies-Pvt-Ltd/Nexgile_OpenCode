@@ -8,6 +8,7 @@ import { KnownPart, Page } from '../../ui/Page.tsx'
 import { titleOf } from '../words.ts'
 import { FactsCard } from './FactsCard.tsx'
 import { HistoryCard } from './HistoryCard.tsx'
+import { KeyCard } from './KeyCard.tsx'
 import { RenewCard } from './RenewCard.tsx'
 
 interface OneSecretProps {
@@ -47,7 +48,7 @@ export function OneSecret({ area, name, back, isAlone, changed }: OneSecretProps
   const about = { area, one: one!, at: known.at, refresh }
   const cards = one && (
     <div ref={box} className="grid items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)]">
-      <RenewCard {...about} />
+      {one.purposes === null ? <RenewCard {...about} /> : <KeyCard {...about} />}
       <div className="min-w-0 space-y-4">
         {one.seesHistory && <HistoryCard area={area.id} name={name} title={titleOf(one)} newest={`${one.change} ${one.next?.id} ${one.next?.tested?.at} ${one.value?.at}`} />}
         <FactsCard {...about} leaves={(is) => void (isLeaving.current = is)} gone={() => address.go(back)} />

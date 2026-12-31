@@ -37,6 +37,16 @@ describe('activate', () => {
     expect(error).toContain('Nobody has given these the access to their systems in Finance yet. An administrator does it in the Console, under "People and keys", when the release is active:\n  the workflow refund (Refund a customer): ledgerly, desk\n')
   })
 
+  test('names the keys that the area lacks for steps that encrypt and sign, and installing it says the same', async () => {
+    writeFileSync(join(cli.folder, 'keys.release.tar.gz'), Buffer.from([0x1f, 0x8b, 1]))
+    expect((await call('install', 'keys.release.tar.gz')).error).not.toContain('key')
+    double.contents.missingKeys = ['north-pgp']
+    const one = 'Finance does not have the key north-pgp, so the steps that encrypt or sign with it fail. An administrator makes it in the Console, on the page "Secrets".'
+    expect(await call('install', 'keys.release.tar.gz')).toMatchObject({ exit: 0, error: expect.stringContaining(one) })
+    double.contents.missingKeys = ['north-pgp', 'acme-sign']
+    expect(await call('activate', 'refund@1.0.0', ...WHY)).toMatchObject({ exit: 0, error: expect.stringContaining('Finance does not have the keys north-pgp, acme-sign, so the steps that encrypt or sign with them fail. An administrator makes them in the Console') })
+  })
+
   test('names the accounts at business systems that are missing or may not do enough, and who repairs that', async () => {
     expect((await call('activate', 'refund@1.2.0', ...WHY)).error).not.toContain('account')
     double.contents.missingAccounts = [

@@ -1,0 +1,42 @@
+/** A secret that is a key for steps that encrypt and sign (docs/agents/protect.md): what it is for, and what somebody writes to have a new one. */
+import type { Answer, CallInput } from '../api/client.ts'
+import type { TextKey, Texts } from '../i18n/index.ts'
+import type { OneSecret } from './words.ts'
+
+type Purposes = NonNullable<OneSecret['purposes']>
+export type KeyKind = NonNullable<CallInput<'secrets.make'>['body']['newKey']>['kind']
+export type KeyToSee = NonNullable<Answer<'secrets.key'>['key']>
+export type StepWithKey = Answer<'secrets.key'>['steps'][number]
+
+/** As one choice of a form. Empty: a place signs in with it. */
+export type Use = '' | 'lock' | 'sign' | 'both'
+export const USES = ['', 'lock', 'sign', 'both'] as const satisfies readonly Use[]
+export const useOf = (purposes: Purposes | null): Use => (purposes === null || purposes.length === 0 ? '' : purposes.length === 2 ? 'both' : purposes[0]!)
+export const purposesOf = (use: Use): Purposes | null => (use === '' ? null : use === 'both' ? ['lock', 'sign'] : [use])
+
+/** What can do it: a key of Ed25519 only signs. */
+export const kindsFor = (use: Use): KeyKind[] => (use === 'sign' ? ['secret', 'ed25519', 'rsa', 'openpgp'] : ['secret', 'openpgp', 'rsa'])
+
+export interface KeyDraft {
+  /** `make`: the Runtime makes it, and nobody ever sees it. */
+  way: 'make' | 'give'
+  kind: KeyKind
+  user: string
+  until: string
+}
+export const NEW_KEY: KeyDraft = { way: 'make', kind: 'secret', user: '', until: '' }
+
+/** By the field. `today`: of the area. */
+export function keyProblems(t: Texts['t'], { way, kind, user, until }: KeyDraft, value: string, { today, isNeeded }: { today: string; isNeeded: boolean }): Map<string, string> {
+  const problems = new Map<string, string>()
+  if (way === 'give' && isNeeded && value.trim() === '') problems.set('value', t('secrets.key.missing'))
+  if (way === 'make' && kind === 'openpgp' && user.trim() === '') problems.set('user', t('secrets.key.user.missing'))
+  if (way === 'make' && kind === 'openpgp' && until !== '' && until <= today) problems.set('until', t('secrets.day.past'))
+  return problems
+}
+export const keyToMake = ({ kind, user, until }: KeyDraft) => ({ kind, ...(kind === 'openpgp' && { user: user.trim(), ...(until !== '' && { until }) }) })
+
+/** `RSA, 3072 bits` */
+export const kindWords = (t: Texts['t'], { kind, bits }: Pick<KeyToSee, 'kind' | 'bits'>): string => (bits === null ? t(`secrets.key.kind.${kind}`) : t('secrets.key.bits', { kind: t(`secrets.key.kind.${kind}`), bits }))
+const STEPS: Readonly<Record<StepWithKey['purpose'], TextKey>> = { lock: 'secrets.key.for.lock', sign: 'secrets.key.for.sign' }
+export const stepWords = (t: Texts['t'], { purpose }: Pick<StepWithKey, 'purpose'>): string => t(STEPS[purpose])

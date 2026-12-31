@@ -4,7 +4,7 @@
  */
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues, type RunPerson } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
-import { type AnsweredBack, type ApprovedVersion, type AskReason, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, type Heard, isBusy, type Json, type JsonObject, type LeavesRecord, NotNow, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RunEvent, type RunScope, type SentFile, type ShownBefore, type ToolCall, type TakeFile, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
+import { KINDS_FOR_WORK, type AnsweredBack, type ApprovedVersion, type AskReason, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, type Heard, isBusy, type Json, type JsonObject, type LeavesRecord, NotNow, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RunEvent, type RunScope, type SentFile, type ShownBefore, type ToolCall, type TakeFile, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS, isHiddenFromAgents } from '../contracts/index.ts'
 import { LABELS, signsIn } from '../content-checks/signs.ts'
 import { asWritten, eachText } from '../content-checks/stands-in.ts'
 import { NoRoom } from '../engine/large.ts'
@@ -58,6 +58,8 @@ export interface Asking {
   passOn?: ToolCall['passOn'] | null
   /** For the checks of what the system gives back. */
   about?: ContentAbout
+  /** What it is given, with the signs in it: a value that a step has opened, and that the system says again, gets its sign again. */
+  sent?: Json
   signal: AbortSignal
   note(answer: ContentAnswer): Promise<void>
   /** What was hidden before a call left, beside what the rules of the area say. */
@@ -331,8 +333,8 @@ export class Systems {
     return typeof shown?.value === 'string' ? shown.value : 'The words of the system are left out.'
   }
 
-  private async shown({ scope, about, signal, note }: Asking, value: Json, personal?: PersonalFields): Promise<{ value: Json } | null> {
-    const answer = await this.parts.content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value, about, ...(personal && { personal }) }, signal)
+  private async shown({ scope, about, signal, note, sent }: Asking, value: Json, personal?: PersonalFields): Promise<{ value: Json } | null> {
+    const answer = await this.parts.content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value, about, ...(sent !== undefined && { sent }), ...(personal && { personal }) }, signal)
     await note(answer)
     return answer.verdict === 'refuse' ? null : { value: answer.value }
   }
@@ -413,7 +415,7 @@ export class Systems {
    * What goes to the web is read by strangers: the words of a search, an address, what is written into a field. A sign in the place of a value would
    * find nothing, so nothing of it leaves when something in it is hidden from models or from systems, or belongs to what its connection never tells.
    */
-  private async toldToWeb({ scope: { areaId, caseId }, about, signal, noteTold }: Asking, { hides = [] }: ToolConnector, call: ToolCall): Promise<ToolCall | Refusal> {
+  private async toldToWeb({ scope: { areaId, caseId }, about, signal, noteTold, sent }: Asking, { hides = [] }: ToolConnector, call: ToolCall): Promise<ToolCall | Refusal> {
     const { content } = this.parts
     // the words name kinds and no sign: they come back as words from outside, where nobody of this case may write one
     const refused = (signs: readonly string[]): Refusal => {
@@ -422,7 +424,7 @@ export class Systems {
     }
     const texts = eachText(call.person ? [call.input, { ...call.person }] : call.input, asWritten)
     // whatever the case hides stays here, also where a rule would not find it once more in these few words
-    const known = await content.knownIn({ areaId, caseId, value: texts })
+    const known = await content.knownIn({ areaId, caseId, value: texts, ...(sent !== undefined && { sent }) })
     if (known.length > 0) return refused(known)
     const looks = [
       { place: 'to_model' as const, onlyHere: true as const }, ...(hides.length > 0 ? [{ place: 'to_system' as const, onlyHere: true as const, hides }] : []),
@@ -444,18 +446,20 @@ export class Systems {
    * what its connection says, and signs stand in the place of it.
    */
   private async told(asking: Asking, connector: ToolConnector, call: ToolCall): Promise<ToolCall | NotSent | Refusal> {
-    const { scope: { areaId, caseId }, about, signal, noteTold } = asking
+    const { scope: { areaId, caseId }, about, signal, noteTold, sent } = asking
     const { kind, hides } = connector
     if (kind === 'web') return this.toldToWeb(asking, connector, call)
     if (kind !== 'a2a' && hides === undefined) return call
     const { content } = this.parts
+    // what a step has opened goes to a business system as it is, and to a model only where the package says so
+    const unread = kind === 'a2a' && sent !== undefined ? signsIn(JSON.stringify(sent)).filter((one) => one.kind === 'opened').map(({ sign }) => sign) : []
     const responses = call.answers?.map((round) => round.responses) ?? []
-    const checked = await content.check({ areaId, caseId, place: hides ? 'to_system' : 'to_model', value: [call.input, responses, ...(call.person ? [{ ...call.person }] : [])] as Json[], onlyHere: true, about, ...(hides && { hides }) }, signal)
+    const checked = await content.check({ areaId, caseId, place: hides ? 'to_system' : 'to_model', value: [call.input, responses, ...(call.person ? [{ ...call.person }] : [])] as Json[], onlyHere: true, about, ...(unread.length > 0 && { sent: unread }), ...(hides && { hides }) }, signal)
     if (checked.verdict === 'refuse') return { kind: 'not_sent', code: 'content', message: 'A rule of the area lets nothing of this go to a model, and so to no agent of another platform either.' }
     const signs = [...new Set(signsIn(JSON.stringify(checked.value)).map(({ sign }) => sign))]
     if (signs.length === 0) return call
     await noteTold?.({ ...checked, verdict: 'pass', marks: [], raisesApproval: false })
-    const { value: values } = await content.reveal({ areaId, caseId, value: signs })
+    const { value: values } = await content.reveal({ areaId, caseId, value: signs, kinds: KINDS_FOR_WORK })
     const [input, answers, person] = checked.value as [JsonObject, Array<AnsweredBack['responses']>, RunPerson?]
     return { ...call, input, ...(person && { person }), ...(call.answers && { answers: call.answers.map((round, at) => ({ ...round, responses: answers[at]! })) }), hidden: signs.flatMap((sign, at) => (values[at] === sign ? [] : [{ sign, value: String(values[at]) }])) }
   }
@@ -577,6 +581,8 @@ export class Systems {
     const ids = [...opened, ...named]
     const those = ids.length === 0 ? null : ((await this.parts.filesToSend?.of(scope, ids)) ?? new Map<string, SentFile>())
     if (those !== null && ids.some((id) => !those.has(id))) return { kind: 'not_sent', code: 'bad_input', message: NO_SUCH_FILE }
+    const kept = those && tool.connection.kind === 'a2a' ? [...those.values()].find(isHiddenFromAgents) : undefined
+    if (kept) return { kind: 'not_sent', code: 'content', message: notForAgents(kept) }
     const own = new OwnTime()
     const files = those && new Map([...those].map(([id, file]) => [id, named.includes(id) ? { ...file, read: neverRead } : own.giving(file)]))
     const { cameAlong, aroundCalls } = this.parts
@@ -663,6 +669,8 @@ function withoutLinks(outcome: ToolOutcome, links: readonly GivenLink[]): ToolOu
 }
 const LINK = '[link]'
 
+/** An agent of another platform is a model in another company. */
+export const notForAgents = ({ id }: Pick<SentFile, 'id'>): string => `A step of the workflow has opened the file ${id} with a key of the area, and the package lets no agent read it. So it goes to no agent of another platform either.`
 export const NO_SUCH_FILE = 'This case has no such file. Name a file with its number, as it stands in the input of the case or in an answer.'
 export interface FilesOfTool {
   /** What is in them leaves. */
