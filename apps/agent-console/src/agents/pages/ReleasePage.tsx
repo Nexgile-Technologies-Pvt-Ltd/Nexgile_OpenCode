@@ -183,7 +183,7 @@ function Missing({ area, release }: { area: AreaOfMe; release: OneRelease }) {
             ))}
           {mayConnect(area) && release.missingConnections.length > 0 && (
             <p>
-              <Link to={`${areaPath(area.id, 'connections')}?list=choices`} className="font-medium underline underline-offset-2">{t('agents.release.missing.connection.choices')}</Link>
+              <Link to={`${areaPath(area.id, 'connections')}?list=choices`} className="inline-flex min-h-6 items-center font-medium underline underline-offset-2 pointer-coarse:min-h-11">{t('agents.release.missing.connection.choices')}</Link>
             </p>
           )}
           {release.missingFeatures && area.roles.includes('administrator') && (
