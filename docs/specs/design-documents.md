@@ -753,6 +753,18 @@ several parts use, the designs of the features, the decisions, and what must not
   boxes show, one at a time, and under it what each word on the map means. Each state has a border of its own too, so that they are told
   apart without colour. It is in the address (`?show=work`), and on paper the meanings stand under the map. In a narrow window the list
   begins at the top: the switch stays at the lower end of the window, and the meanings stand after the list.
+- **Features** (DGN-4, behind `specs.full_depth`) stands first in this switch and is what the map shows first where a feature is written. Each box has the
+  [features that live on it](#the-features-on-the-map) as small marks, in at most three rows, those with something open first: orange with a dot for a flag or for work that is
+  planned or being done, teal for one with nothing open. What has no room is one mark with a number ("6 more"), and a press on it lists all of them. A closed part has those of its
+  pieces too, a group those of all that it joins. The boxes say then only that their text and the code differ. The bar says how many features are placed.
+  - **A press on a mark** looks at the feature: its parts and the arrows between them stay strong, the others step back, and numbers at the boxes show the way of a request
+    where its design says one. Under the picture a card says where it lives and what says so, with its flags, work, tests, design and lines of code, each one press away, and
+    the way to its page. None of its parts is joined with others while one looks. A second press, the cross or Escape shows all again.
+  - **A press on a part** marks it, or opens it when it has pieces, and the card has its text, features, flags, work, tests and code with their numbers.
+  - **Say where it lives**, for whoever may edit the page: carry the mark with the mouse to another part, or from the line under the picture that has the features that are not on the map yet; or tick
+    the parts in a list, which is also the way with the keys and with a finger (a finger moves the map). A note says what changed, with **Undo**.
+  - The list has the features under each row, the text a section "What lives where", and the picture that is saved or printed the same marks.
+  - When the features cannot be read, the parts are there with a note and Try again.
 - **On a phone** the bar has the name of the page and one menu, with Map, List and Text, what can be taken away, and **Update from the code**.
 - **A sign on the corner of a box** says that somebody works on it: a press opens the item, or, of several, the page of the box with
   all of them. In the list the items stand under their row.
@@ -767,7 +779,7 @@ several parts use, the designs of the features, the decisions, and what must not
   shows all of it. Tab and the arrow keys go from box to box as the map is read, Enter opens. A box says its name, its line, what is
   known of it, its kind and its arrows to a screen reader.
 - **The place is the address:** `?part=<box>&more=<groups>&at=<x>,<y>,<zoom>&show=work|tests|changes&view=map|list|text&sheet=box:<what>:<box>`. A link, a reload and
-  a second tab show the same.
+  a second tab show the same. With the features also `feature=<id>`, `on=<box>` for the card of a part, `show=state`, and `sheet=lives:<what>:<feature>`.
 - **Changes** of somebody else, such as another name of a part, come by themselves; what is open stays open.
 - **Forms:** whoever may suggest gets **+** (new part, piece, arrow) and **Change its words** on the page of a box. What they write is an
   edit or a suggestion, as [above](#what-is-written-on-the-map). A Viewer has none of them.

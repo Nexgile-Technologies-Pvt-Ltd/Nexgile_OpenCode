@@ -27,15 +27,18 @@ import { MarkButton } from '../do-not-touch/MarkButton'
 import { MarksBlock } from '../do-not-touch/MarksBlock'
 import { designComponentPath, differencePath, workItemPath } from '../paths'
 import { ConcludedNote } from './ConcludedNote'
+import { AboutCode, AboutFeatures, AboutFlags, AboutTests, AboutWork, WithAbout } from './AboutLists'
 import { boxSheet, type BoxTab } from './map-address'
-import { marksOfLevel } from './map-model'
+import { featuresOn, type MapFeatureIndex } from './map-features'
+import { itemOf, marksOfLevel } from './map-model'
 import { namesOf, readableDesign } from './map-reading'
 import { workWords } from './map-states'
 import { boxWords, calledInCode, KIND_KEYS } from './map-words'
 import { documentHref } from './MapTree'
 import { useMapLevel } from './useDesignMap'
+import type { ReadAbout } from './useMapFeatures'
 
-const TAB_KEYS: Readonly<Record<BoxTab, string>> = { text: 'specs.designMap.box.text', code: 'specs.designMap.box.code', work: 'specs.designMap.box.work', arrows: 'specs.designMap.box.arrows' }
+const TAB_KEYS: Readonly<Record<BoxTab, string>> = { text: 'specs.designMap.box.text', features: 'specs.designMap.box.features', flags: 'specs.designMap.box.flags', tests: 'specs.designMap.box.tests', code: 'specs.designMap.box.code', work: 'specs.designMap.box.work', arrows: 'specs.designMap.box.arrows' }
 
 export interface BoxSheetProps {
   org: CurrentOrg
@@ -58,9 +61,17 @@ export interface BoxSheetProps {
   isReading: boolean
   /** This person may say which side of a difference is right. */
   mayDecide: boolean
+  /** DGN-4: the features that live on it, and what stands behind them; null while the map has none. */
+  features?: BoxFeatures | null
+}
+export interface BoxFeatures {
+  index: MapFeatureIndex
+  read: ReadAbout
+  /** Looks at one on the map. */
+  onLook(feature: string): void
 }
 
-export function BoxSheet({ org, project, client, system, sheet, box: id, tab: asked, tabs, onChangeWords, onNewArrow, onConfirmed, onStale, withCalled, isReading, mayDecide }: BoxSheetProps) {
+export function BoxSheet({ org, project, client, system, sheet, box: id, tab: asked, tabs, onChangeWords, onNewArrow, onConfirmed, onStale, withCalled, isReading, mayDecide, features = null }: BoxSheetProps) {
   const { t } = useTranslation()
   const box = system.boxes.find((b) => b.id === id) ?? null
   const tab = tabs.includes(asked) ? asked : 'text'
@@ -70,7 +81,7 @@ export function BoxSheet({ org, project, client, system, sheet, box: id, tab: as
   // those of its pieces are its own too
   const own = new Set([box.id, ...system.boxes.flatMap((b) => (b.parent === box.id ? [b.id] : []))])
   const differences = system.differences.filter((d) => d.boxes.some((one) => own.has(one)))
-  const { state } = boxWords(t, { is: 'box', id: box.id, box, place: box.place, inside: null, marks: 0 })
+  const { state } = boxWords(t, itemOf(box))
   const called = withCalled ? calledInCode(box) : null
   const href = (document && documentHref(at, document)) ?? (box.component ? designComponentPath(org.slug, project.key, box.component) : null)
   const editWords = box.changes.length > 0 ? onChangeWords : null
@@ -104,12 +115,29 @@ export function BoxSheet({ org, project, client, system, sheet, box: id, tab: as
           )}
         </header>
         <MarksBlock at={at} marks={marksOfLevel(system, box.id)} mayDecide={mayDecide} />
-        <div className="map-switch" role="group" aria-label={t('specs.designMap.box.tabs')}>
+        <div className="map-switch box-tabs" role="group" aria-label={t('specs.designMap.box.tabs')}>
           {tabs.map((one) => <button key={one} type="button" aria-pressed={tab === one} onClick={() => openSheet(boxSheet(box.id, one))} data-box-show={one}>{t(TAB_KEYS[one])}</button>)}
         </div>
         {tab === 'text' && <BoxText org={org} at={at} system={system} documents={box.documents} />}
         {tab === 'code' && <Code org={org} project={project} client={client} box={box} />}
         {tab === 'work' && <Work org={org} project={project} client={client} box={box} document={document ?? null} />}
+        {features && tab === 'features' && <AboutFeatures features={featuresOn(features.index, [...own])} onLook={features.onLook} />}
+        {features && tab !== 'features' && tab !== 'text' && tab !== 'arrows' && (
+          <WithAbout read={features.read}>
+            {(about) => {
+              if (tab === 'flags') return <AboutFlags about={about} index={features.index} at={at} />
+              if (tab === 'tests') return <AboutTests about={about} at={at} />
+              const isWork = tab === 'work'
+              if ((isWork ? about.work.count : about.code.count) === 0) return null
+              return (
+                <section className="flex flex-col gap-1.5" data-box-of-features={tab}>
+                  <h3 className="font-semibold">{t(isWork ? 'specs.designMap.features.workOf' : 'specs.designMap.features.codeOf')}</h3>
+                  {isWork ? <AboutWork about={about} at={at} /> : <AboutCode about={about} index={features.index} />}
+                </section>
+              )
+            }}
+          </WithAbout>
+        )}
         {tab === 'arrows' && <Arrows org={org} project={project} client={client} system={system} box={box} />}
       </div>
     </SideSheet>

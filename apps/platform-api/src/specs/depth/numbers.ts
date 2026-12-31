@@ -42,11 +42,11 @@ async function codeOf(tx: OrgTx, projectId: string): Promise<Map<string, CodeRow
     named as (
       select s.document_id, x.path from requirement_sources s
       join requirement_source_code x on x.org_id = s.org_id and x.source_id = s.id and x.state not in ('wrong', 'gone')
-      where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.document_id in (select id from features) and s.kind = 'code' and s.removed_at is null
+      where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.document_id = any(array(select id from features)) and s.kind = 'code' and s.removed_at is null
         and s.activated_at is not null and s.anchor_gone_at is null
       union
       select l.document_id, l.target_path from spec_document_links l
-      where l.org_id = ${tx.orgId} and l.document_id in (select id from features) and l.kind = 'code' and l.target_path is not null and l.status <> 'missing'
+      where l.org_id = ${tx.orgId} and l.document_id = any(array(select id from features)) and l.kind = 'code' and l.target_path is not null and l.status <> 'missing'
     )
     select document_id as "documentId", count(*)::int as count, (array_agg(path order by path))[1:${FEATURE_NUMBERS_LIMITS.paths}] as paths from named group by document_id`
   return new Map(rows.map((r) => [r.documentId, r]))

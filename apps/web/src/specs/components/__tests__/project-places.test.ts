@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { FLAG_KEYS, SPECS_ROLES, type FlagKey } from '@nexgile/platform-client'
 import { ALLOWED, en } from '../../__tests__/fixtures'
-import { GUEST_PAGES, PART_PAGES } from '../../areas/places'
+import { GUEST_PAGES, PART_PAGES_IN_DEPTH } from '../../areas/places'
 import * as paths from '../../paths'
 import { seesLess, visibleSettingsTabs } from '../../permissions'
 import { FEATURE_TOOLS, groupsOf, MENU_GROUPS, menuPlaceOf, PLACES, placesFor, REQUIREMENT_PLACES, TOOL_GROUPS, type PlaceAccess, type PlaceId } from '../project-places'
@@ -59,7 +59,8 @@ function everyTabBefore({ project, isOn, agentOff }: PlaceAccess): Array<{ id: s
     tab('history', paths.projectHistoryPath(orgSlug, project.key)),
     tab('settings', paths.projectSettingsPath(orgSlug, project.key, firstTab)),
   ]
-  const shown = project.guest ? GUEST_TABS : PART_TABS
+  // DGN-4: with a role on a part they have the map too, on which only the parts of their own features have a name
+  const shown = project.guest ? GUEST_TABS : isOn('specs.full_depth') ? new Set([...PART_TABS, 'design']) : PART_TABS
   return seesLess(project) ? all.filter(t => shown.has(t.id) && !(agentOff && t.id === 'ask')) : all
 }
 
@@ -181,7 +182,7 @@ describe('the places of a project', () => {
   test('lead to an address that exists, which opens for somebody with a part of the project only', () => {
     for (const { at, who } of everybody()) {
       if (!who.endsWith(', all on')) continue
-      const pages = at.project.guest ? GUEST_PAGES : at.project.areas ? PART_PAGES : null
+      const pages = at.project.guest ? GUEST_PAGES : at.project.areas ? PART_PAGES_IN_DEPTH : null
       for (const place of placesFor(at)) {
         const href = place.path(ORG, at.project)
         const { page } = paths.matchSpecsRoute(href.replace(`/o/${ORG}/specs/`, '').replace(/\?.*$/, ''))

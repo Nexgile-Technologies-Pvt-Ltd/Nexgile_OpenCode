@@ -11,6 +11,7 @@ import type { DesignMap, DesignMapBox, DesignMapDocument } from '@nexgile/platfo
 import { ShellLink } from '../components/parts'
 import { designDocPath, odditiesPath, specPath } from '../paths'
 import { KIND_ICONS } from './kind-icons'
+import { itemOf } from './map-model'
 import { boxWords } from './map-words'
 
 /** So many rows of a group before the rest is folded. */
@@ -45,7 +46,7 @@ export interface MapTreeProps {
 export function MapTree({ at, system, current, isWhole, hrefOf, onBox }: MapTreeProps) {
   const { t } = useTranslation()
   const boxRow = (box: DesignMapBox) => {
-    const state = box.state === 'differs' ? boxWords(t, { is: 'box', id: box.id, box, place: box.place, inside: null, marks: 0 }).state : null
+    const state = box.state === 'differs' ? boxWords(t, itemOf(box)).state : null
     return (
       <Leaf key={box.id} icon={KIND_ICONS[box.kind]} words={box.name} href={hrefOf(box)} isCurrent={current === box.id} onGo={() => onBox(box)} data={{ 'data-map-tree-box': box.id }}
         {...(state ? { count: Math.max(1, box.differences), says: state.words } : {})} />

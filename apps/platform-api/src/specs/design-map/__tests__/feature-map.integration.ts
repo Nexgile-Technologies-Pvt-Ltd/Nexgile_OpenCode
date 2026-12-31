@@ -494,7 +494,6 @@ describe('a large project', () => {
     await x.w.t.admin`insert into requirement_source_code (source_id, org_id, project_id, repository, path, line_from, line_to, commit_sha, lines, state, checked_at)
       select s.id, s.org_id, s.project_id, 'octo-org/shop', 'services/part-' || ((substr(d.name, 9)::int * 7 + substr(s.anchor, 11)::int) % 40) || '/' || s.id || '.ts', 1, 2, repeat('a', 40), 'x', 'checked', now()
       from requirement_sources s join spec_documents d on d.id = s.document_id where s.project_id = ${p.id}`
-    await x.w.t.admin`analyze spec_documents, requirement_sources, requirement_source_code`
     const map = await mapOf(p)
     const all = await features(p)
     expect([map.boxes.filter((b) => b.level === 'part').length, all.items.length]).toEqual([40, 500])
@@ -507,11 +506,15 @@ describe('a large project', () => {
       }
       return times.sort((a, b) => a - b)
     }
-    for (const [what, go] of [['the features', () => read(p)], ['about a part', () => askAbout(p, { box: map.boxes.find((b) => b.level === 'part')!.id })], ['about a feature', () => askAbout(p, { feature: all.items[0]!.id })]] as Array<[string, () => Promise<{ status: number }>]>) {
-      const times = await timed(go)
-      console.log(`[DGN-4] ${what}, 40 parts and 500 features: median ${Math.round(times[10]!)} ms, p95 ${Math.round(times[18]!)} ms`)
-      // the quickest quarter: beside other suites the rest measures the machine
-      expect(times[5]!).toBeLessThan(300)
+    // first as it is right after an import, when PostgreSQL knows no numbers about the project: a plan for a handful of rows took a second here
+    for (const known of [false, true]) {
+      if (known) await x.w.t.admin`analyze spec_documents, requirement_sources, requirement_source_code`
+      for (const [what, go] of [['the features', () => read(p)], ['about a part', () => askAbout(p, { box: map.boxes.find((b) => b.level === 'part')!.id })], ['about a feature', () => askAbout(p, { feature: all.items[0]!.id })]] as Array<[string, () => Promise<{ status: number }>]>) {
+        const times = await timed(go)
+        console.log(`[DGN-4] ${what}, 40 parts and 500 features${known ? '' : ', just imported'}: median ${Math.round(times[10]!)} ms, p95 ${Math.round(times[18]!)} ms`)
+        // the quickest quarter: beside other suites the rest measures the machine
+        expect(times[5]!).toBeLessThan(300)
+      }
     }
   })
 })

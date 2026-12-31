@@ -198,7 +198,7 @@ export const REQUIREMENT_PLACES: readonly PlaceId[] = ['specs', 'features', 'pro
 export function placesFor(at: PlaceAccess): Place[] {
   const isPart = seesLess(at.project)
   const lists: ReadonlySet<PlaceId> = at.project.guest ? GUEST_TABS : PART_TABS
-  return PLACES.filter(place => (place.shownWhen?.(at) ?? true) && (!isPart || place.id === 'home' || lists.has(place.id)))
+  return PLACES.filter(place => (place.shownWhen?.(at) ?? true) && (!isPart || place.id === 'home' || lists.has(place.id) || (place.id === 'design' && at.isOn('specs.full_depth'))))
 }
 
 export interface ShownGroup {
