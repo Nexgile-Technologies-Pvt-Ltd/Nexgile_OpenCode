@@ -1478,6 +1478,8 @@ export const RPC_CHANNELS = {
     /** DOR-1: a thread that somebody starts from outside the app, and a later message for it (platform-api's cowork-doors service). */
     START_OUTSIDE_THREAD: 'threads:startOutsideThread',
     SEND_TO_OUTSIDE_THREAD: 'threads:sendToOutsideThread',
+    /** DOR-2: its chat in pages, or the files that it changed. */
+    READ_OUTSIDE_THREAD: 'threads:readOutsideThread',
   },
   pages: {
     GET: 'pages:get',

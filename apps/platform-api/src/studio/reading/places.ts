@@ -151,6 +151,7 @@ export const READS_PACKAGES: ReadonlySet<string> = new Set([
   'studio.improve.get', 'studio.improve.look', 'studio.improve.start', 'studio.improve.take',
   'studio.judges.ofProject', 'studio.judges.use', 'studio.judges.takeAll', 'studio.judges.setSeverity',
   'studio.map.approve', 'studio.map.checks', 'studio.map.compare', 'studio.map.decide', 'studio.map.drafts', 'studio.map.get', 'studio.map.list', 'studio.map.settings', 'studio.map.source',
+  'studio.modelChoice.ask', 'studio.modelChoice.get', 'studio.modelChoice.hints', 'studio.modelChoice.take', 'studio.modelChoice.try',
   'studio.pipeline.check', 'studio.pipeline.send',
   'studio.projects.create',
   'studio.readySkills.newerIn', 'studio.readySkills.readers', 'studio.readySkills.takeInto', 'studio.readySkills.takeNewerIn', 'studio.readySkills.try',
@@ -167,6 +168,7 @@ export const READS_PACKAGES: ReadonlySet<string> = new Set([
   'studio.texts.take',
   'studio.trial.release', 'studio.trial.send',
   'studio.versions.compare', 'studio.versions.download', 'studio.versions.restore', 'studio.versions.save',
+  'studio.toolTexts.calls', 'studio.toolTexts.estimate', 'studio.toolTexts.get', 'studio.toolTexts.start', 'studio.toolTexts.take', 'studio.toolTexts.work',
 ])
 
 /** The handlers, of which those in `READS_PACKAGES` wait for a place before their transaction opens. */

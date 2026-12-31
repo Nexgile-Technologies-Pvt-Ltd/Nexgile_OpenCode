@@ -242,13 +242,13 @@ export interface SessionConfig {
   /** Spec mode: the documents the user approved at a `spec_checkpoint`, by absolute path, as they approved them. */
   specReviews?: Record<string, SpecReviewRecord>;
   /** A turn is under way, since `startedAt` (ms), in the process `pid`; still there after a start means it was cut off. */
-  turnInFlight?: { startedAt: number; pid: number };
+  turnInFlight?: { startedAt: number; pid: number; born?: number };
   /** The agent was told the first page of its repository's wiki (WIS-3), and nothing dropped it since. */
   isWikiTold?: boolean;
   /** A budget in money was used up: the chat waits for money (CTL-1). */
   budgetWait?: BudgetWait;
   /** The user messages that the process `pid` was giving the agent, by id; still there after a start means the agent may never have read them. */
-  unheard?: { ids: string[]; pid: number; joined?: number };
+  unheard?: { ids: string[]; pid: number; born?: number; joined?: number };
   /**
    * Pending plan execution state - tracks "Accept & Compact" flow.
    * When set, indicates a plan needs to be executed after compaction completes.
@@ -431,13 +431,13 @@ export interface SessionHeader {
   /** Spec mode: the documents the user approved at a `spec_checkpoint`, by absolute path, as they approved them. */
   specReviews?: Record<string, SpecReviewRecord>;
   /** A turn is under way, since `startedAt` (ms), in the process `pid`; still there after a start means it was cut off. */
-  turnInFlight?: { startedAt: number; pid: number };
+  turnInFlight?: { startedAt: number; pid: number; born?: number };
   /** The agent was told the first page of its repository's wiki (WIS-3), and nothing dropped it since. */
   isWikiTold?: boolean;
   /** A budget in money was used up: the chat waits for money (CTL-1). */
   budgetWait?: BudgetWait;
   /** The user messages that the process `pid` was giving the agent, by id; still there after a start means the agent may never have read them. */
-  unheard?: { ids: string[]; pid: number; joined?: number };
+  unheard?: { ids: string[]; pid: number; born?: number; joined?: number };
   /**
    * Pending plan execution state - tracks "Accept & Compact" flow.
    * When set, indicates a plan needs to be executed after compaction completes.
@@ -593,13 +593,13 @@ export interface SessionMetadata {
   /** Spec mode: the documents the user approved at a `spec_checkpoint`, by absolute path, as they approved them. */
   specReviews?: Record<string, SpecReviewRecord>;
   /** A turn is under way, since `startedAt` (ms), in the process `pid`; still there after a start means it was cut off. */
-  turnInFlight?: { startedAt: number; pid: number };
+  turnInFlight?: { startedAt: number; pid: number; born?: number };
   /** The agent was told the first page of its repository's wiki (WIS-3), and nothing dropped it since. */
   isWikiTold?: boolean;
   /** A budget in money was used up: the chat waits for money (CTL-1). */
   budgetWait?: BudgetWait;
   /** The user messages that the process `pid` was giving the agent, by id; still there after a start means the agent may never have read them. */
-  unheard?: { ids: string[]; pid: number; joined?: number };
+  unheard?: { ids: string[]; pid: number; born?: number; joined?: number };
   /** ID of last message user has read - for unread detection */
   lastReadMessageId?: string;
   /** ID of the last final (non-intermediate) assistant message - for unread detection */

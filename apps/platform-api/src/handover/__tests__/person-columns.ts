@@ -234,6 +234,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'repository_wikis.created_by',
     'repository_wiki_sections.written_by',
     'repository_wiki_runs.requested_by',
+    'data_connections.created_by',
+    'data_questions.user_id',
     'org_guests.ended_by',
     'org_guests.invited_by',
     'org_identity_providers.created_by',
@@ -442,6 +444,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'studio_finding_events.by_user',
     'studio_judge_answers.marked_by',
     'studio_judge_measurements.created_by',
+    'studio_model_tries.created_by',
     'studio_judge_severities.changed_by',
     'studio_judge_versions.written_by',
     'studio_judges.created_by',
@@ -463,6 +466,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'studio_registry_outside.created_by',
     'studio_registry_outside.owner_id',
     'studio_registry_views.user_id',
+    'studio_tool_text_proposals.decided_by',
+    'studio_tool_text_rounds.started_by',
     'studio_try_days.person_id',
     'studio_try_pins.user_id',
     'studio_releases.asked_by',
@@ -625,6 +630,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
   ],
   [PRIVATE]: ['spec_held_texts.person_id', 'spec_agent_chat_attachments.user_id', 'spec_agent_chats.user_id', 'studio_chats.user_id', 'studio_chat_documents.user_id', 'objects.owner_user_id', 'spec_projects.private_to', 'knowledge_files.only_opened_by'],
   [ACCESS]: [
+    'data_connection_people.user_id',
     'demand_list_members.user_id',
     'knowledge_principals.user_id',
     'memberships.user_id',
@@ -641,7 +647,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'studio_unlock_asks.user_id',
     'workspace_access.user_id',
   ],
-  [RUNNING]: ['agent_jobs.requested_by', 'thread_machines.started_by', 'thread_machines.kept_by', 'approval_signing_requests.user_id', 'file_transfers.requested_by', 'recovery_runs.started_by', 'depth_checks.requested_by', 'feature_rechecks.started_by', 'old_spec_plans.started_by', 'code_sorts.started_by', 'past_work.started_by', 'rule_reason_checks.started_by', 'word_changes.started_by', 'value_change_looks.changed_by', 'old_systems.auto_by', 'fork_comparisons.started_by', 'spec_collab_tickets.user_id', 'test_agent_runs.started_by', 'test_agent_runs.stopped_by', 'spec_agent_chat_helpers.stopped_by', 'program_given_files.user_id', 'rule_sample_people.user_id', 'workspace_line.user_id', 'cowork_threads.acts_for'],
+  [RUNNING]: ['agent_jobs.requested_by', 'thread_machines.started_by', 'thread_machines.kept_by', 'approval_signing_requests.user_id', 'file_transfers.requested_by', 'recovery_runs.started_by', 'depth_checks.requested_by', 'several_answers.requested_by', 'feature_rechecks.started_by', 'old_spec_plans.started_by', 'code_sorts.started_by', 'past_work.started_by', 'rule_reason_checks.started_by', 'word_changes.started_by', 'value_change_looks.changed_by', 'old_systems.auto_by', 'fork_comparisons.started_by', 'spec_collab_tickets.user_id', 'test_agent_runs.started_by', 'test_agent_runs.stopped_by', 'spec_agent_chat_helpers.stopped_by', 'program_given_files.user_id', 'rule_sample_people.user_id', 'workspace_line.user_id', 'cowork_threads.acts_for'],
   'In whose name an address of a task works (AUT-1): when they may not start tasks there any more its messages wait, and the owner of the workspace makes a new address, which is theirs then.':
     ['cowork_task_starts.made_by'],
   'Who may see a security finding: only the people on its list may know that it is there, so the list of what somebody left does not say it. Its page names who is on it.': [

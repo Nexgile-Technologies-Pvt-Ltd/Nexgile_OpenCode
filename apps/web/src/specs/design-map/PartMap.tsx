@@ -110,7 +110,7 @@ export function PartMap({ org, project, client }: { org: CurrentOrg; project: Sp
   const others = system ? system.boxes.length - theirs.size : 0
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="design" word="design">
-      <div className="part-map" data-view={view} data-part-map={theirs.size}>
+      <div className="part-map" data-view={view} data-under-card={card ? '' : undefined} data-part-map={theirs.size}>
         {!system || !index || !shown || !scene ? (
           features.problem ? <SpecsProblemNotice problem={features.problem} onRetry={() => void features.reload()} retrying={features.isReading} />
             : features.answer ? <None words="specs.designMap.part.noMap" href={featuresPath(org.slug, project.key)} /> : <SkeletonRows rows={6} label={t('specs.designMap.loading')} />

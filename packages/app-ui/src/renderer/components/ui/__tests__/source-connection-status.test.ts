@@ -35,6 +35,19 @@ describe('deriveConnectionStatus', () => {
   })
 })
 
+describe('a source that each person signs in to themselves', () => {
+  it('has no state of its own, whatever was stored of the one sign-in before', () => {
+    const own = { ownSignIn: { mode: 'own' as const } }
+    for (const stored of ['connected', 'needs_auth', 'failed', 'untested', 'error']) expect(deriveConnectionStatus({ ...withStatus(stored), ...own })).toBe('own_sign_in')
+    expect(deriveConnectionStatus({ config: { mcp: { transport: 'stdio' } }, ...own }, false)).toBe('local_disabled')
+    expect(statusAfterToolsRequest('own_sign_in', true)).toBe('own_sign_in')
+  })
+
+  it('with the one of the workspace as well, it is in the state of that one', () => {
+    for (const stored of ['connected', 'needs_auth'] as const) expect(deriveConnectionStatus({ ...withStatus(stored), ownSignIn: { mode: 'both' } })).toBe(stored)
+  })
+})
+
 describe('statusAfterToolsRequest', () => {
   it('does not call a server connected that did not give its tools', () => {
     const untestedServer = deriveConnectionStatus({ config: { type: 'mcp', mcp: { transport: 'stdio' } } })

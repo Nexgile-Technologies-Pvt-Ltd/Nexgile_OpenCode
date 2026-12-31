@@ -210,6 +210,8 @@ export interface CreateAgentJobInput {
   forkCellId?: string
   /** DPH-5's `check_depth`: the check it is the work of, its document when it is not about an answer, and how many requirements (never taken from a request body). */
   depthCheck?: { checkId: string; documentId: string | null; requirements: number }
+  /** NXT-2's `several_answers`: the question that several models answer, and how many of them (never taken from a request body). */
+  several?: { severalId: string; models: number }
   /** REG-4's `point_changes`: the number of the open point whose changes the agent writes (never taken from a request body). */
   openPoint?: number
   /** DFT-4's `difference_changes`: the differences whose answers say that a text is wrong (never taken from a request body). */

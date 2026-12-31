@@ -446,9 +446,10 @@ Every other action that changes something can be taken back from the page of the
 
 | Action | Why not |
 | --- | --- |
-| Change a project, a section, a goal, a plan or a choice of a field | The answer holds what stood there `before`. The same action writes it again, but meanwhile somebody may have changed it, so a person decides |
-| Move tasks to a section, put a task below another one | The answer says where they were. The same action brings them back |
-| Delete a task, a comment, a file, a state, a plan, a tag or a field | Asana gives none of them back to a program. Each waits for a person first |
+| Change a project, Rename or move a section, Change a goal, Change who works how much, Change a choice of a field | The answer holds what stood there `before`. The same action writes it again, but meanwhile somebody may have changed it, so a person decides |
+| Change a task | It changes many things at once, and what stood there is in the history of the task in Asana. A step that has read the task before can write it again |
+| Put a task into a project or section, Move many tasks to a section, Put a task below another one | The answer says where they were. The same action brings them back |
+| Delete a task, Delete a comment, Remove a file from a task, Delete a written state, Take somebody out of the plan of a project, Delete a tag, Delete a field | Asana gives none of them back to a program |
 
 ### When something is refused
 
@@ -483,16 +484,20 @@ boards:
 - **An API key and a token** are the quickest way. Open [the page of your Trello apps](https://trello.com/power-ups/admin), make an app, and choose "API key". The key names the app, is no secret and goes into `api_key`. The link "Token" beside it makes a token of the account with which you are signed in there: that one is the secret. It may do everything that this account may, so take an account that belongs to the work, and put it on the boards that agents need.
 - **The own account of each person**, or one account to which an administrator agrees: in the same app, switch on OAuth 2.0, enter `https://<address of the Runtime>/connect/callback` as a callback URL, choose the scopes of the table, and give the connection its `client_id` and its secret. `api_key` stays empty then. Agents see and do only what the person may.
 
+`boards` keeps a connection to some boards: the eight signs behind `/b/` in their addresses with a comma between them, and `own` for those that the account has made, also the ones that it makes later. Every action holds to them: a card is looked up before anything happens to it, and neither a card nor a whole list can be moved or copied to a board that is not among them. Without this setting the connection works on every board that the account sees.
+
 | What the package does | The right |
 | --- | --- |
-| Finds and reads boards, cards, comments and files | `read:board:trello` |
-| Makes, changes, moves and deletes cards, and everything on them | `write:board:trello` |
+| Finds and reads boards, cards, comments, files, votes and the history of a board | `read:board:trello` |
+| Makes, changes, moves and deletes cards and everything on them, makes, copies, changes and closes boards, with their lists, labels and own fields | `write:board:trello` |
 | Leaves out what the account did itself, and finds it again | `read:member:trello` |
+| Lists workspaces and who is in them, says in which one a new board goes | `read:organization:trello` |
+| Brings people onto a board, takes them off, says what they may do | `write:board:membership:trello` |
 
 ### What to know
 
 - **Boards, lists, labels and people** are named as they stand in Trello, or by their number. Boards and cards can also be given as the address of their page. A label without a name is called by its color. A name that is not there, or that two have, is refused before anything leaves, and the step says what there is.
-- **People** are found by the name of their account or their own name, and only when they are on the board. Trello shows no mail addresses to a program.
+- **People** are found by the name of their account or their own name, and for a card only when they are on the board. Trello shows no mail addresses to a program.
 - **Texts** are Markdown in Trello too, and stay as they were written, up to 16,384 characters. Trello shows no tables: their lines stay there as text.
 - **Mentions** are `[Mia](mention:<name of the account>)`. In Trello that is `@` and the name, and so it comes back when somebody reads it. `mention:card` tells everybody on the card, and `mention:board` everybody on the board.
 - **Moving a card** can take it to another board. Labels and own fields belong to a board, so the card loses them there, and the step says so. The answer names the board and the list where the card was before.
@@ -501,8 +506,46 @@ boards:
 - **Somebody else was faster.** Trello has no versions. A change is refused when anybody has touched the card, or commented on it, since the step has read it.
 - **Lost answers.** A card carries no number of the attempt in Trello. Before a new card, comment, checklist or file, the Runtime writes down which ones the account has made there already. When the answer gets lost, a further one with the same words, made since then, is the one.
 - **A deleted card** is gone for good, with everything on it. `isArchived: true` puts it away, and `false` brings it back.
-- **Starts** ask one board every five minutes: a new card, a changed one, one in another list, a new comment. Trello does not tell of changed labels and own fields. It signs its own events with SHA-1, which is too weak to begin work with, so the Runtime does not take them.
+- **Starts** ask one board every five minutes: a new card, a changed one, one in another list, a new comment, an item of a checklist that somebody has ticked. One more looks every quarter of an hour whether the account is on a new board. Trello does not tell of changed labels and own fields. It signs its own events with SHA-1, which is too weak to begin work with, so the Runtime does not take them.
 - **Limits.** Trello takes 100 calls in 10 seconds of one token. It is much stricter with its search, so name a board where you can.
+
+### Boards
+
+- **A new board** has the lists that you name, from left to right, and no labels. Only the account sees it until people come onto it. `seenBy: workspace` shows it to everybody in the workspace. `seenBy: everybody` shows it to the whole internet, so a person says yes first.
+- **The workspace.** An account that is in more than one names it. "List the workspaces" shows them with their plans.
+- **A copy** has the lists, the labels, the own fields and the cards of the other board, with their checklists and files. Nobody of its people comes along, and no comment. `withCards: false` leaves the cards out. A template of your own is a board that is copied like this.
+- **An archived list** keeps its cards, and nobody sees them on the board any more. The person who says yes sees which ones they are. The list and a closed board are opened again with one press on the page of the run.
+- **Two lists or labels with one name**: the step says so, with the number of each list, or the color of each label.
+- **"Move all cards of a list"** takes one call, whether it is one card or a thousand. Archived cards stay where they are.
+- **An item becomes a card** in two steps: a card with the words, the time and the person of the item, and then the item goes. When something breaks in between, the next try goes on with the second step.
+- **People** come onto a board by their name when they are in its workspace. Somebody from outside has to be named with `@` and the exact name of the account, because Trello has many people with the same name. A person says yes first, and sees what each one may do before and after. Trello invites nobody by mail through this package: that would tell an address to Trello that it does not know.
+- **Votes** are those of the account itself. Trello lets nobody vote for others, and a new board allows no votes until somebody says who may.
+- **The history** says who did what. Trello tells a program nothing there about labels, own fields and deleted comments, and a deleted card takes its history with it.
+- **Stickers** are left out on purpose: they are pictures without a meaning that a program could read.
+
+### What needs which plan
+
+Trello says no without the name of the plan, so the step adds it. [The page of Trello](https://trello.com/pricing) counts.
+
+| What | The smallest plan (read on 2026-12-31) |
+| --- | --- |
+| More than 10 open boards in a workspace | Standard |
+| Own fields and their choices | Standard |
+| People who may only read a board ("observers") | Premium |
+
+### What has no way back, and why
+
+Every other action that changes something can be taken back from the page of the run.
+
+| Action | Why not |
+| --- | --- |
+| Change a board, Rename or move a list, Change a label | The answer holds what stood there before. The same action writes it again, but meanwhile somebody may have changed it, so a person decides |
+| Change a card, Fill in fields of your own, Tick or change an item of a checklist | They change many things at once, and what stood there is in the history of the card in Trello. A step that has read the card before can write it again |
+| Move a card | The answer says on which board and in which list it was. The same action brings it back, without what the other board did not have |
+| Move all cards of a list | The answer says in which list they were. Cards that were in the other list already would come along on the way back |
+| Turn an item into a card | The card is deleted with "Delete a card", and "Add an item to a checklist" writes the item again |
+| Delete a card, Delete a comment, Remove a checklist, Remove an item from a checklist, Remove a file or link from a card | Trello gives none of them back |
+| Delete a label, Delete a field of your own, Remove a choice of a field | They go from every card of the board, and Trello gives none of them back. A person says yes first |
 
 ### When something is refused
 
@@ -513,6 +556,12 @@ boards:
 | There is no board "…" | It has another name, is closed, or the account is not on it | Look at "Find boards", or put the account on the board |
 | "board is closed" | Somebody has closed the board | Open it again in Trello, or name another one |
 | "Power-Up disabled" | Own fields are switched off on this board | An administrator of the board switches them on |
+| The workspace … has as many open boards as its plan allows | A free workspace holds 10 open boards | Close one, or take another plan |
+| Trello lets nobody make own fields on the board "…" | The workspace has no paid plan, or they are switched off on this board | Another plan, or an administrator of the board switches them on |
+| "Unauthorized for read-only workspace" | Trello has locked the workspace, because it holds more than its plan allows | Somebody looks at the workspace in Trello |
+| "Board has too many open lists" | The board is full | Archive lists that nobody needs |
+| This connection works only on the boards that its setting "boards" names | The setting `boards` keeps it out | An administrator adds the board, or `own` |
+| This account may not vote for a card of this board | Nobody may vote there, or only others | "Change a board" with `votedBy`, by somebody who leads the board |
 | Somebody has changed this card since it was read | A colleague was faster | Nothing. The step can read it again and decide anew |
 
 ## ClickUp

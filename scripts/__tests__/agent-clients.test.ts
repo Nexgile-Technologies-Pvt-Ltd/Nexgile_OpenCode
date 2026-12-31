@@ -74,9 +74,9 @@ describe('each library', () => {
     return all + code.split('\n').filter((line) => line.trim() !== '').length
   }, 0)
 
-  // 800 for runs, files and conversations, and 100 for what agents remember (REM-4)
-  test.each(Object.entries(SOURCES))('is small: %s has less than 900 lines, and less than 100 of them for the memory', (_, folder) => {
-    expect(lines(folder, /./)).toBeLessThan(900)
+  // 800 for runs, files and conversations, 100 for what agents remember (REM-4), and 100 for answers in pieces and tasks that call back (TLK-3)
+  test.each(Object.entries(SOURCES))('is small: %s has less than 1,000 lines, and less than 100 of them for the memory', (_, folder) => {
+    expect(lines(folder, /./)).toBeLessThan(1_000)
     expect(lines(folder, /^(memory|remembered)\./i)).toBeLessThan(100)
   })
 

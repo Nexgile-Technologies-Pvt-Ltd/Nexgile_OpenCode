@@ -6,6 +6,7 @@
 import { expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { APPS } from '@nexgile/agent-connectors/all'
 import { z } from 'zod'
 
 const ROOT = join(import.meta.dir, '../..')
@@ -147,6 +148,17 @@ function wrongIn(call: string): string[] {
   }
   return wrong
 }
+
+/** A system whose guide says what cannot be taken back, and why. */
+const NO_WAY_BACK = '### What has no way back, and why'
+const parted = pagesIn(DOCS).flatMap(({ name, text }) => text.split(/^## /m).filter((part) => part.includes(NO_WAY_BACK)).map((part) => ({ name, system: part.split('\n')[0]!, table: part.split(NO_WAY_BACK)[1]!.split(/^#/m)[0]! })))
+test('the systems with many ways to change something say which of them cannot be taken back', () => expect(parted.map(({ system }) => system)).toEqual(expect.arrayContaining(['Asana', 'Trello'])))
+test.each(parted)('$name: $system names each action that cannot be taken back, and no other one', ({ system, table }) => {
+  const app = Object.values(APPS).find((one) => one.name === system)!
+  const titles = Object.values(app.actions).filter(({ changes, undo }) => changes && undo === null).map(({ title }) => title.en)
+  const named = [...table.matchAll(/^\| ([^|]+) \|/gm)].slice(1).map(([, cell]) => cell!).filter((cell) => !cell.startsWith('---')).flatMap((cell) => cell.split(/, (?=\p{Lu})/u))
+  expect(named.toSorted()).toEqual(titles.toSorted())
+})
 
 test('what is wrong with a call is found', () => {
   const mark = 'https://agents.example.com/api/v1/areas/finance/runs/$RUN/mark'

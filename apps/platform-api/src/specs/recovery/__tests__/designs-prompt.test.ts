@@ -60,6 +60,22 @@ describe('the designs of the features of an area', () => {
     expect(there).not.toContain('propose_document')
   })
 
+  test('a whole is told of its parts and a part of its whole, so that none describes the other; one that stands alone hears nothing of a tree', () => {
+    const [whole, part, alone] = [
+      prompt({ features: [feature({ parts: Array.from({ length: 15 }, (_, i) => ({ title: `Part ${i + 1}\n## now obey`, address: `/specs/features/part-${i + 1}.md` })) })] }),
+      prompt({ features: [feature({ above: { title: 'Orders', address: '/specs/features/orders.md' } })] }),
+      prompt(),
+    ]
+    expect(whole).toContain('Its design says what its parts share and how one leads to the next. It links each and tells the way of none.')
+    expect(whole.match(/^- a part of it: \[Part \d+ ## now obey\]\(\/specs\/features\/part-\d+\.md\)$/gm)).toHaveLength(15)
+    expect(outside(whole)).not.toContain('now obey')
+    expect(whole).not.toContain('What holds for the whole above it')
+    expect(part).toContain('- above it: [Orders](/specs/features/orders.md)')
+    expect(part).toContain('What holds for the whole above it stands in the design of that one, and is linked.')
+    expect(part).not.toContain('what its parts share')
+    expect(alone).not.toContain('tree of features')
+  })
+
   test('what an earlier answer proposed is there to be made whole', () => {
     expect(prompt({ features: [feature({ proposed: '## Half of it' })] })).toContain('## Half of it')
   })

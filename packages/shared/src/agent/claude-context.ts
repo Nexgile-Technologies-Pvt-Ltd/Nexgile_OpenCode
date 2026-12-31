@@ -64,6 +64,7 @@ import {
   type SlackService,
   type MicrosoftService,
 } from '../sources/types.ts';
+import { askForOwnSignIn, ownSignInRuleOf } from '../sources/own-sign-ins.ts';
 import { isGoogleOAuthConfigured as isGoogleOAuthConfiguredImpl } from '../auth/google-oauth.ts';
 import { isMicrosoftOAuthConfigured as isMicrosoftOAuthConfiguredImpl } from '../auth/microsoft-oauth.ts';
 import { launchAgentScript } from '../sandbox/script-launch.ts';
@@ -268,6 +269,10 @@ export function createClaudeContext(options: ClaudeContextOptions): SessionToolC
     validateMcpConnection,
     isProjectMcpApproved: (projectRoot: string) => isProjectMcpApproved(projectRoot),
     addMcpSecrets: (source, mcp) => withMarketplaceSecrets(getCredentialManager(), source, mcp),
+    ownSignIns: {
+      has: (source) => ownSignInRuleOf({ config: source as unknown as FolderSourceConfig }) !== null,
+      ask: (source) => askForOwnSignIn(sessionId, { config: source as unknown as FolderSourceConfig }),
+    },
     expandMcpEnv: (sourceSlug, mcp) => {
       const expansion = expandSourceMcpEnv(sourceSlug, mcp);
       return { mcp: expansion.config, message: expansion.message };

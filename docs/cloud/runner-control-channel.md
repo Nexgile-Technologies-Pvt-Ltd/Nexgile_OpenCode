@@ -115,6 +115,9 @@ installation tokens).
 | `POST /internal/v1/runner/person-git` | session | 600 per hour | none: whose name stands on commits for one person in the workspace ([PRQ-6](../security/person-git-tokens.md)): the organisation's choice, and for each Git server the name and the address to commit with, or what is missing |
 | `POST /internal/v1/runner/person-git/push` | session | 600 per hour | none: an access of ten minutes for pushing to one repository through `/api/v1/git-person/<repository>.git`. 404 `not_here`, 409 `account_needed` (`needs`: `not_linked`, `ended`, `sso`) |
 | `POST /internal/v1/runner/person-git/pull` | session | 120 per hour | `git.person_pull_request`: opens one pull request in the person's name. Also 409 `host_refused` with the Git server's reason, and 503 `host_away` |
+| `POST /internal/v1/runner/person-sources` | session | 900 per hour | none: the workspace's sources as they are now (name, address, how one signs in; never a secret), and the answer says for which of them each person signs in with their own account (CTL-7, [person-source-sign-ins.md](../security/person-source-sign-ins.md)). The heartbeat's `personSourcesVersion` says when to ask again; without it, nobody does. 404 while the switch is off |
+| `POST /internal/v1/runner/person-sources/states` | session | 600 per minute | none: whether one person, or the owner of work that nobody waits for, is signed in at these sources |
+| `POST /internal/v1/runner/person-sources/call` | session | 1,200 per minute, 600 for one person | none: one call to a source with the sign-in of one person, which the platform makes. The answer is the source's own, with `x-nexgile-answer`; what the platform refuses has `x-nexgile-no` |
 | `POST /internal/v1/runner/code-index` | session | 60 per minute | none: which of a repository's files are generated, binary or too large, for the code coverage (CIX-5, [code-index.md](code-index.md#which-files-are-the-repositorys-own-code)) |
 | `POST /internal/v1/runner/tasks` | session | 1,200 per hour | none: the scheduled tasks that the workspace has, all of them each time, with the names of the fields that they ask for and never their instructions (AUT-1, [start-a-task.md](start-a-task.md#for-who-runs-it)). The answer names runs that the platform has heard nothing of for a while |
 | `GET /internal/v1/jwks.json` | none | | PLT-09's keys, [secrets-and-keys.md](secrets-and-keys.md#signing-keys-the-jwks-and-runner-tokens) |
@@ -520,8 +523,9 @@ a result, a sentence and the second of the recording for each "Done when" line;
 [handoff-cloud-runs.md](../runbooks/handoff-cloud-runs.md)).
 
 DOR-1's `cowork-doors` service (`sub: platform:cowork-doors`) calls `workspaces:get`, `threads:startOutsideThread`,
-`threads:sendToOutsideThread`, `threads:stopThread` and `threads:getProject`, acting for the person who started the thread from
-outside the app. It receives no pushes: such a thread reports back through the runner event `outside_thread.changed`, with its state,
+`threads:sendToOutsideThread`, `threads:readOutsideThread` (DOR-2: its chat in pages, or the files that it changed; such a call never wakes
+a workspace), `threads:stopThread` and `threads:getProject`, acting for the person who started the thread from outside the app, or who
+reads it. It receives no pushes: such a thread reports back through the runner event `outside_thread.changed`, with its state,
 its question or its last report (secrets masked, 8 KiB at most), its pull request and what it cost
 ([threads-from-outside.md](threads-from-outside.md)).
 

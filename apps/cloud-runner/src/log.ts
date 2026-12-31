@@ -50,6 +50,9 @@ export type RunnerLogEvent =
   // MCH-12: the systems of the company's network
   | 'systems.list'
   | 'systems.connection'
+  | 'person_sources.rules'
+  | 'person_sources.for_all'
+  | 'person_sources.file'
   | 'secrets.name_skipped'
   | 'secrets.env_too_large'
   | 'rpc.refused'

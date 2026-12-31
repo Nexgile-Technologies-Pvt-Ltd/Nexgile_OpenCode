@@ -7,7 +7,7 @@ import type { Show, ShownPart } from '../../shown.ts'
 import { allRead, keptOf } from './blocks.ts'
 import { Draft, pieceOf, replaceIn, turnsAfter, unitsOf, whereOf } from './edit.ts'
 import { changeDocument, type Plan, type Seen } from './engine.ts'
-import { Compared, showing } from './goes.ts'
+import { cellAround, Compared, showing } from './goes.ts'
 import { blockShown, shownOf } from './markdown.ts'
 import { Marks } from './marks.ts'
 import { isOurMark, type NamedPlace, type Paragraph, paragraphsIn, type Part, partsIn, type Tab, THING, wordsOf } from './model.ts'
@@ -176,7 +176,7 @@ const otherPlaces = (seen: Seen, parts: Pick<FunctionParts, 'input' | 'note'>): 
     const to = units.findLastIndex(({ at }) => at < range.to) + 1
     if (from === -1 || to <= from) continue
     const holder = holderOf(seen, first)
-    compared.add(first, tab)
+    compared.add(first, tab, cellAround(part.blocks, first))
     const turn = replaceIn(draft, { tab, part }, first, from, to, text)
     holders.push({ of: (marks) => marks.of(holder), paragraph: first })
     if (turn) done.push((marks) => ({ do: 'words', at: placeOf(marks, holder, first), turns: turnsAfter([turn]) }))

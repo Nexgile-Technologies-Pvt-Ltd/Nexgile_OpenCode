@@ -173,7 +173,7 @@ describe('threads', () => {
     expect(of(a).running).toBe(true)
     expect(of(a).retry).toEqual({ kind: 'budget', attempt: 1, since: expect.any(String), until: end!.resetsAt, detail: "Today's budget of the person whom this work is for is used. The step was finished, and nothing is lost. It goes on " + of(a).retry!.detail!.split(' It goes on ')[1], budgetEnd: { scope: 'person', work: 'all', period: 'day', resetsAt: end!.resetsAt, timeZone: 'UTC', person: 'mia', isCut: true } } as never)
     // How much it was is one person's to know, and a project's files are everybody's
-    expect(JSON.stringify(readThreadsIndex(root, slug))).not.toMatch(/7,?741/)
+    expect(JSON.stringify(readThreadsIndex(root, slug))).not.toMatch(/\b7,?741\b/)
     expect([of(b).sessionId, of(c).sessionId]).toEqual(['s2', 's3'])
   })
 

@@ -76,7 +76,7 @@ describe('PLATFORM_SERVICES', () => {
       'code-index': { channels: ['workspaces:get', 'codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search', 'codebaseIndex:apiCalls', 'codeGraph:uses', 'codeGraph:reach', 'codeGraph:settingTables', 'codeGraph:flagReads', 'codeGraph:unused', 'codeGraph:jobs'], pushes: [] },
       environments: { channels: ['workspaces:get', 'environmentBuild:start', 'environmentBuild:status', 'environmentBuild:stop'], pushes: [] },
       handoff: { channels: ['workspaces:get', 'threads:startWorkItemThread', 'threads:stopThread', 'threads:getProject', 'threads:sendToThread'], pushes: [] },
-      'cowork-doors': { channels: ['workspaces:get', 'threads:startOutsideThread', 'threads:sendToOutsideThread', 'threads:stopThread', 'threads:getProject'], pushes: [] },
+      'cowork-doors': { channels: ['workspaces:get', 'threads:startOutsideThread', 'threads:sendToOutsideThread', 'threads:readOutsideThread', 'threads:stopThread', 'threads:getProject'], pushes: [] },
       skills: { channels: ['workspaces:get', 'skills:exportBundle', 'skills:syncLibrary'], pushes: [] },
       'thread-machines': { channels: ['machine:hold', 'machine:release', 'machine:load', 'machine:thread', 'machine:home'], pushes: [] },
       previews: { channels: ['previews:describe', 'previews:apps', 'previews:start', 'previews:comment', 'previews:link'], pushes: [] },

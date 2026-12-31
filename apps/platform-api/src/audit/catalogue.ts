@@ -39,6 +39,11 @@ import {
   AGENT_CHAT_PROPOSAL_KINDS,
   AGENT_WORK_ENDS,
   AGENT_CHAT_TARGET_TYPES,
+  DATA_LIMITS,
+  DATA_QUESTION_STATES,
+  DATA_REASONS,
+  DATA_SYSTEMS,
+  DATA_WAYS,
   AGENT_LIMIT_NAMES,
   BUDGET_PERIODS,
   BUDGET_SCOPES,
@@ -656,6 +661,9 @@ const AiSlug = z.string().max(40).regex(/^[a-z0-9][a-z0-9-]{0,39}$/)
 export const STUDIO_WRITERS_MAX = 100
 const AiGlobs = z.array(z.string().max(AI_POLICY_GLOB_MAX)).max(AI_POLICY_LIST_MAX).nullable()
 /** CTL-3: the name of an own role, and rights by their names in packages/platform-client/src/schemas/rights.ts. */
+/** WIS-4: how people call a database that chats can ask, and what of it a person can change. */
+const DataName = z.string().min(1).max(DATA_LIMITS.nameChars)
+const DATA_FIELDS = ['name', 'about', 'place', 'secret', 'seen', 'hidden', 'views', 'limits', 'price', 'people', 'paused'] as const
 const RoleName = z.string().min(1).max(OWN_ROLE_LIMITS.name)
 const RoleRights = z.array(z.string().max(100)).max(500)
 const BUDGET_NUMBERS = z.strictObject({ period: z.enum(BUDGET_PERIODS), amount_usd: z.number().min(0).nullable(), warn_percent: z.number().int() })
@@ -7318,6 +7326,37 @@ export const AUDIT_ACTIONS = {
     description: 'Somebody took a role of the organisation away from a person, a group, a group of the directory or a service token (`from`).',
     sample: { role: 'Reviewer', kind: 'group', from: '01a2273d-97a2-7000-9e62-918f72541c95' },
   },
+  // WIS-4: the databases that a chat can ask (docs/cloud/data-connections.md). The name that people gave the connection, ids and numbers; never an address, an account, a statement or a value.
+  'data.connection_created': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, system: z.enum(DATA_SYSTEMS), way: z.enum(DATA_WAYS), relay: z.boolean() }),
+    description: 'A person connected a [database that a chat can ask](data-connections.md): which kind, how it signs in, and whether a relay calls it. Never its address, its account or its secret.',
+    sample: { connection: 'sales', system: 'snowflake', way: 'key_pair', relay: false },
+  },
+  'data.connection_updated': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, fields: z.array(z.enum(DATA_FIELDS)).max(DATA_FIELDS.length) }),
+    description: 'A person changed such a connection: which of its parts, for example where it is (`place`), its secret, what may be seen, what is hidden, the limits, or who may ask.',
+    sample: { connection: 'sales', fields: ['hidden', 'people'] },
+  },
+  'data.connection_deleted': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, system: z.enum(DATA_SYSTEMS) }),
+    description: 'A person deleted such a connection, with its secret. The record of its questions stays until its days are over.',
+    sample: { connection: 'sales', system: 'snowflake' },
+  },
+  'data.connection_checked': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, only_reads: z.boolean(), problem: z.string().max(60).nullable() }),
+    description: 'A check of it found something else than the one before (actor `system`): whether its account can only read, and the code of what is wrong.',
+    sample: { connection: 'sales', only_reads: true, problem: null },
+  },
+  'data.asked': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, question: Uuid, state: z.enum(DATA_QUESTION_STATES), reason: z.enum(DATA_REASONS).nullable(), workspace: Uuid.nullable(), rows: z.number().int().min(0).nullable(), bytes: z.number().min(0).nullable() }),
+    description: 'A person asked such a database, in a chat or on a page: what became of it, how many rows it gave and how much it read. The statement is in the record of the connection under the same id, never here; the rows are nowhere.',
+    sample: { connection: 'sales', question: '01a2273d-97a2-7000-9e62-918f72541c96', state: 'ok', reason: null, workspace: '01a2273d-97a2-7000-9e62-918f72541c97', rows: 12, bytes: 81_000_000 },
+  },
   // WIS-3: the wiki of a repository (docs/cloud/repository-wiki.md). Ids, addresses of pages, numbers and names of fields; never the text of a page.
   'wiki.write_requested': {
     targetType: 'repository',
@@ -7964,6 +8003,25 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ from: z.string().max(64).regex(/^[a-z0-9][a-z0-9-]*$/), added: Count, updated: Count, proposed: Count, unchanged: Count, stayRemoved: Count }),
     description: 'A person put drafts of a program into the business map: how many are new, changed, waiting beside what a person wrote, as before, or still out because somebody took them out.',
     sample: { from: 'from-sql', added: 31, updated: 2, proposed: 1, unchanged: 204, stayRemoved: 3 },
+  },
+  // TOL-3: ids and counts, and never a text
+  'studio.tool_texts.started': {
+    targetType: 'studio_project',
+    details: z.strictObject({ round: Uuid, chatId: Uuid, does: z.enum(['propose', 'measure']), calls: Count }),
+    description: 'A person asked a model for better texts for the tools out of a service, or had it measured whether an agent chooses better with them. The answer has a row of its own, with its cost.',
+    sample: { round: '01934f5e-7a1b-7c3d-8e9f-000000001101', chatId: '01934f5e-7a1b-7c3d-8e9f-000000001001', does: 'propose', calls: 19 },
+  },
+  'studio.tool_texts.left': {
+    targetType: 'studio_project',
+    details: z.strictObject({ round: Uuid, calls: Count }),
+    description: 'A person left proposed texts, so that they are not taken over with the others.',
+    sample: { round: '01934f5e-7a1b-7c3d-8e9f-000000001101', calls: 1 },
+  },
+  'studio.tool_texts.opened': {
+    targetType: 'studio_project',
+    details: z.strictObject({ round: Uuid, calls: Count }),
+    description: 'A person opened proposed texts again that somebody had left.',
+    sample: { round: '01934f5e-7a1b-7c3d-8e9f-000000001101', calls: 1 },
   },
   'studio.map.service_file_read': {
     targetType: 'studio_project',
@@ -8759,6 +8817,25 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ projectId: Uuid, version: Count, judges: Count, lowered: Count, seesPeople: z.boolean() }),
     description: 'A person said how bad the findings of judges are in a project. `version`: that of the project. `lowered`: judges of which a finding is less bad than before, which takes the right to write the rules where an agent sees people (`seesPeople`). The target is the first judge.',
     sample: { projectId: '0192f0c1-1111-7000-8000-000000000002', version: 9, judges: 2, lowered: 1, seesPeople: true },
+  },
+  // BLD-2: the model of an agent of a draft (names of roles and numbers; no name of a model, and no word of the agent)
+  'studio.model.asked': {
+    targetType: 'studio_project',
+    details: z.strictObject({ orderId: Uuid, agent: z.string().max(100), role: z.string().max(100), version: Count }),
+    description: 'A person let a model of an area for tests say how hard the work of an agent is. `role`: of the model that was asked. `orderId`: the order for the connected Runtime.',
+    sample: { orderId: '0192f0c1-1111-7000-8000-000000000004', agent: 'help-desk', role: 'main', version: 12 },
+  },
+  'studio.model.tried': {
+    targetType: 'studio_project',
+    details: z.strictObject({ setId: Uuid, agent: z.string().max(100), roles: z.array(z.string().max(100)).max(10), tests: Count, times: Count, version: Count }),
+    description: 'A person let the tests in which an agent works run with several models, to compare them. `roles`: of these models. `tests`: how many tests, and `times`: how often each of them runs.',
+    sample: { setId: '0192f0c1-1111-7000-8000-000000000004', agent: 'help-desk', roles: ['main', 'small', 'large'], tests: 20, times: 3, version: 12 },
+  },
+  'studio.model.taken': {
+    targetType: 'studio_project',
+    details: z.strictObject({ agent: z.string().max(100), before: z.string().max(100), role: z.string().max(100), reserve: z.string().max(100).nullable(), version: Count }),
+    description: 'A person took the model for an agent that Studio had proposed, or one of the others beside it. `before`, `role`: the role of its model before and now. `reserve`: the role that steps in. `version`: the one of the project that has it.',
+    sample: { agent: 'help-desk', before: 'main', role: 'small', reserve: 'main', version: 13 },
   },
   // FLW-4: the library of decision tables (ids and numbers; never a word of a table)
   'studio.decision_table.written': {

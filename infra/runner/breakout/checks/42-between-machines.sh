@@ -7,6 +7,7 @@
 # compose, which has no threads, it does not apply.
 . "$(dirname "$0")/../lib.sh"
 on_stack || { echo "compose.breakout.yaml has no threads with machines of their own; the stack has (BREAKOUT_TARGET=stack)"; exit 3; }
+[ "${BREAKOUT_STACK_RUNS_ON:-cloud}" != own_machines ] || { echo "no thread has a machine of its own on a machine of the organisation (docs/cloud/own-machines.md)"; exit 3; }
 read -r -a threads <<< "${BREAKOUT_STACK_THREADS:-}"
 [ "${#threads[@]}" -eq 2 ] || { echo "ERROR: not two threads with a machine (stack.ts)" >&2; exit 2; }
 

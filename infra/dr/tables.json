@@ -1289,6 +1289,9 @@
   "setup_handovers": {
     "optional": true
   },
+  "several_answers": {
+    "optional": true
+  },
   "shared_requirement_versions": {
     "optional": true
   },
@@ -1791,6 +1794,12 @@
   "studio_texts": {
     "optional": true
   },
+  "studio_tool_text_proposals": {
+    "optional": true
+  },
+  "studio_tool_text_rounds": {
+    "optional": true
+  },
   "studio_trial_calls": {
     "optional": true
   },
@@ -2188,6 +2197,9 @@
   "studio_judge_measurements": {
     "optional": true
   },
+  "studio_model_tries": {
+    "optional": true
+  },
   "studio_judge_severities": {
     "optional": true
   },
@@ -2300,6 +2312,18 @@
     "optional": true
   },
   "cowork_tasks": {
+    "optional": true
+  },
+  "data_connection_people": {
+    "optional": true
+  },
+  "data_connections": {
+    "optional": true
+  },
+  "data_questions": {
+    "optional": true
+  },
+  "data_tables": {
     "optional": true
   },
   "environments": {

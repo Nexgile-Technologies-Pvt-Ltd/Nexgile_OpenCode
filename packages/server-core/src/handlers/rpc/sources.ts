@@ -5,11 +5,14 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { isSignInError, NO_SIGN_IN_FOUND, summariseServerError } from '@nexgile/shared/mcp-config/server-error'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { adoptServerSignIn, expandSourceMcpEnv, getSourceCredentialManager, getSourceServerBuilder, loadWorkspaceSources, TokenRefreshManager, type LoadedSource } from '@nexgile/shared/sources'
+import { ownSignInRuleOf, personsTurn } from '@nexgile/shared/sources/own-sign-ins'
 import { safeJsonParse } from '@nexgile/shared/utils/files'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
+import { buildServersFromSources } from '../../sources/build-servers'
 import { testSource } from '../../sources/test-source'
+import { authorOf } from '../message-author'
 import { getMcpServersService } from './mcp-servers'
 
 /** What the source's page looks for: it then offers the sign-in instead of an error. */
@@ -180,14 +183,14 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
   })
 
   // "Test now" of a source's page: the agent's own test, its outcome stored in the source
-  server.handle(RPC_CHANNELS.sources.TEST, async (_ctx, workspaceId: string, sourceSlug: string) => {
+  server.handle(RPC_CHANNELS.sources.TEST, async (ctx, workspaceId: string, sourceSlug: string) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
-    return testSource(workspace, sourceSlug)
+    return testSource(workspace, sourceSlug, authorOf(ctx.principal)?.id)
   })
 
   // Get MCP tools for a source with permission status
-  server.handle(RPC_CHANNELS.sources.GET_MCP_TOOLS, async (_ctx, workspaceId: string, sourceSlug: string) => {
+  server.handle(RPC_CHANNELS.sources.GET_MCP_TOOLS, async (ctx, workspaceId: string, sourceSlug: string) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) return { success: false, error: 'Workspace not found' }
 
@@ -207,13 +210,14 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
         return { success: false, error: `Waiting for approval: review the MCP servers of ${source.config.projectMcp.projectRoot} to see its tools.` }
       }
 
-      if (source.config.connectionStatus === 'needs_auth') {
+      const rule = ownSignInRuleOf(source)
+      if (!rule && source.config.connectionStatus === 'needs_auth') {
         return { success: false, error: SOURCE_NEEDS_SIGN_IN }
       }
-      if (source.config.connectionStatus === 'failed') {
+      if (!rule && source.config.connectionStatus === 'failed') {
         return { success: false, error: source.config.connectionError || 'Connection failed' }
       }
-      if (source.config.connectionStatus === 'untested') {
+      if (!rule && source.config.connectionStatus === 'untested') {
         return { success: false, error: 'Source has not been tested yet' }
       }
 
@@ -226,7 +230,17 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
       envMessage = expansion.message
       const mcp = expansion.config
 
-      if (mcp.transport === 'stdio') {
+      if (rule) {
+        // What whoever looks may use, with their own account (CTL-7)
+        let isMissing = false
+        const { mcpServers, errors } = await buildServersFromSources([source], undefined, undefined, undefined, log, {
+          ...personsTurn(authorOf(ctx.principal)?.id),
+          found: (_rule, { state }) => { isMissing = state === 'needed' || state === 'ended' },
+        })
+        const server = mcpServers[sourceSlug]
+        if (!server || server.type === 'stdio') return { success: false, error: isMissing ? SOURCE_NEEDS_SIGN_IN : errors[0]?.error ?? SOURCE_NEEDS_SIGN_IN }
+        client = new CraftMcpClient({ transport: 'http', url: server.url, headers: server.headers, ...(server.fetch ? { fetch: server.fetch } : {}) }, { logSource: sourceSlug, serverName: source.config.name })
+      } else if (mcp.transport === 'stdio') {
         if (!mcp.command) {
           return { success: false, error: 'Stdio MCP source is missing required "command" field' }
         }

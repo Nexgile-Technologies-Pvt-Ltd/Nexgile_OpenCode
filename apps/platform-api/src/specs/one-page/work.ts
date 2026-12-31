@@ -11,6 +11,7 @@ import { wholeProject, type OrgTx } from '@nexgile/db'
 import type { FeatureWorkState } from '@nexgile/platform-client'
 import { specFinished, type FinishItemStatus, type FinishWorkflow } from '@nexgile/spec-model/features'
 import { linkedSpecs } from '../feature-tree.ts'
+import { withHashJoins } from '../hash-joins.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { ofToday } from '../past-work/today.ts'
 
@@ -73,19 +74,24 @@ export async function changesOfFeatures(tx: OrgTx, projectId: string): Promise<M
   return out
 }
 
+/** For so many features the project is read as a whole; for less, the places of each are looked up. Two texts, for PostgreSQL keeps the plan of a text. */
+const MANY = 50
+
 /**
  * The features among `ids` for which code is named: at their rules (a place that turned out wrong, or is gone, is none) or as links in their text.
  * It is worked out from the whole project: somebody with a part of it sees none of the places, and what is built would be a draft to them.
  */
 export async function featuresWithCode(tx: OrgTx, projectId: string, ids: readonly string[]): Promise<Set<string>> {
   if (ids.length === 0) return new Set()
-  const rows = await wholeProject(tx, () => tx.named('specs.feature_work.with_code')<{ id: string }>`
-    select x.id from unnest(${uuidArray(ids)}::uuid[]) as x(id)
-    where exists (
-        select 1 from requirement_sources s join requirement_source_code c on c.org_id = s.org_id and c.source_id = s.id and c.state not in ('wrong', 'gone')
-        where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.document_id = x.id and s.kind = 'code' and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null)
-      or exists (
-        select 1 from spec_document_links l where l.org_id = ${tx.orgId} and l.document_id = x.id and l.kind = 'code' and l.target_path is not null and l.status <> 'missing')`)
+  const isWhole = ids.length >= MANY
+  const read = () => tx.named('specs.feature_work.with_code')<{ id: string }>`
+    select distinct s.document_id as id from requirement_sources s
+      join requirement_source_code c on c.org_id = s.org_id and c.source_id = s.id${isWhole ? tx.fragment` and c.project_id = ${projectId}` : tx.fragment``} and c.state not in ('wrong', 'gone')
+    where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.document_id = any(${uuidArray(ids)}::uuid[]) and s.kind = 'code' and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null
+    union
+    select l.document_id from spec_document_links l
+    where l.org_id = ${tx.orgId} and l.document_id = any(${uuidArray(ids)}::uuid[]) and l.kind = 'code' and l.target_path is not null and l.status <> 'missing'`
+  const rows = await wholeProject(tx, () => (isWhole ? withHashJoins(tx, read) : read()))
   return new Set(rows.map((r) => r.id))
 }
 

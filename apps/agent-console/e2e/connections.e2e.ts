@@ -357,7 +357,7 @@ test('an area without a connection to the system gets the lines for its settings
 test('Google Workspace: each person signs in with their own account, and a service account reaches only the people on the list', async ({ page, context, bench }) => {
   await asAdministrator(bench, context, 'chandlery')
   await open(page, bench, 'chandlery', '?system=google-workspace')
-  await expect(card(page, 'Google Workspace')).toContainText('Gmail, Calendar, Drive, Sheets')
+  await expect(card(page, 'Google Workspace')).toContainText('Gmail, Calendar, Drive, Docs, Sheets')
   await expect(row(page, 'office-of-each')).toContainText('Each person signs in')
   await expect(row(page, /^office(?!-)/)).toContainText('A service account, for 2 addresses')
   await looksRight(page)

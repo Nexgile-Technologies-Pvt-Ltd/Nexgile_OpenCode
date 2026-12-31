@@ -575,6 +575,7 @@ const [
   { createRunnerWebReader },
   { createSpecsConnection, turnPersonsStore },
   { startPersonGit },
+  { createPersonSources },
   { createRepositoryWiki },
   { EnvironmentBuilds },
 ] = await Promise.all([
@@ -624,6 +625,7 @@ const [
   import('./web-reader.ts'),
   import('./specs-connection.ts'),
   import('./person-git/start.ts'),
+  import('./person-sources/start.ts'),
   import('./repository-wiki.ts'),
   import('./environment/channels.ts'),
 ])
@@ -636,6 +638,10 @@ const specsConnection = platformApi && session
 // PRQ-6: whose name stands on commits and pull requests here, when the organisation chose the person who works
 const personGit = platformApi && session && github && !building
   ? await startPersonGit({ cfg, github, api: (timeoutMs, retries) => createPlatformApi({ baseUrl: platformApi.baseUrl, retries, timeoutMs, backoffMs: 250 * cfg.timeScale }), token: session.token, emit: (events) => { enqueueRunnerEvents(events); eventsFlusher?.kick() } })
+  : null
+// CTL-7: the sources that each person signs in to with their own account; a turn waits for its answers too
+const personSources = platformApi && session && !building
+  ? createPersonSources({ cfg, api: createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 1, timeoutMs: 4_000, backoffMs: 250 * cfg.timeScale }), token: session.token, workspaceId: () => engineWorkspaceId })
   : null
 // WIS-3: the wikis of the workspace's repositories, for the start of a chat and for the agent's tool; a turn waits for this one too
 const repositoryWiki = platformApi && session
@@ -1700,6 +1706,11 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     if (specsConnection) sessionManager.setCoworkSpecsHost(specsConnection)
     if (personGit) sessionManager.setPersonGitHost(personGit)
     if (repositoryWiki) sessionManager.setRepositoryWikiHost(repositoryWiki)
+    if (personSources) {
+      await personSources.begin()
+      sessionManager.setOwnSignInsHost(personSources)
+      sessionManager.onNotice(threadsBackground.takeNotice)
+    }
     await sessionManager.initialize()
     // RUN-12: a turn that ended in the moment of a crash is counted if its session was saved with it
     void sessionManager.waitForSessionsLoaded()
@@ -1797,6 +1808,7 @@ const shutdown = createShutdown({
         specsConnection?.stop()
         taskStarts?.stop()
         personGit?.stop()
+        personSources?.stop()
         await innerSystems?.stop()
         repositoryWiki?.stop()
         await github?.stop()
@@ -1910,6 +1922,9 @@ if (platformApi && session && !building) {
   void librarySkills.start()
 }
 taskStarts?.start()
+// CTL-7: what waited for a sign-in when the last runner stopped goes on, also the threads of the projects
+const loadedChats = async () => { await chats?.waitForSessionsLoaded() }
+if (personSources) void loadedChats().then(() => personSources.start())
 runnerState.bootstrapDone = true
 await health.refresh()
 metrics?.gauge('runner_ws_clients', () => instance!.wsServer.clientCount)
@@ -1941,6 +1956,7 @@ if (platformApi && session) {
       machine?.onHeartbeat(answer.containers)
       // MCH-12: something was opened or closed for the workspace, or a relay offers something else
       await innerSystems?.onHeartbeat(answer.systemsVersion)
+      await personSources?.onHeartbeat(answer.personSourcesVersion)
       // WEB-17: the organisation changed its shared connections or policies
       await orgAi?.onHeartbeat(answer.aiSettingsVersion)
       const protector = credentials.protector

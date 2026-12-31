@@ -89,7 +89,7 @@ starts it as a service of systemd that comes back after each start of the machin
 Waiting for work.
 ```
 
-`--server https://nexgile.example.test` names another installation, `--name` how the machine is called, `--label` what it is good for (more than once), and `--no-service` only pairs,
+`--server https://nexgile.example.test` names another installation, by the address that it has in the browser (at another name for the same servers, `pair` says which one it wants), `--name` how the machine is called, `--label` what it is good for (more than once), and `--no-service` only pairs,
 for a machine that starts its services in another way: what has to run is `nexgile-machine run`, as root.
 
 ### As a container

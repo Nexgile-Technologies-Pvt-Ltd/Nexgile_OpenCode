@@ -167,5 +167,5 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
   stripe: { secret: stripeKey('adam'), fields: { account: DEV_STRIPE.account }, person: (apps, does) => apps.do('stripe', 'pay', { customer: 'kim', coins: 1200, ...(does.words.en.includes('transfer') ? { about: `${markOf(does)}, transfer`, by: 'customer_balance' } : { about: markOf(does) }) }) },
   todoist: { secret: DEV_TODOIST.personalToken('mia') },
   zendesk: { secret: deskToken('zendesk', 'adam'), fields: { site: 'acme' } },
-  trello: { secret: trelloToken('eddie'), fields: { api_key: DEV_TRELLO.key } },
+  trello: { secret: trelloToken('eddie'), fields: { api_key: DEV_TRELLO.key }, given: { colleague: '@miamember' } },
 }

@@ -441,6 +441,7 @@ With `specs.full_depth` (DGN-3) this text says more, and what is not settled fir
 - It begins with **Not settled yet**: each open [flag](comments.md#flags) of the feature with its question, what the code does today and what changes when it is decided the other way. A point that the answer
   says nothing about stands there too, with the words that nobody has looked at it yet. An update after a finished spec adds the points that came since then, and leaves the paragraphs that are there.
 - Its sections are those of [the designs that a long run writes](recovery-runs.md#the-designs-of-the-features).
+- The agent reads which feature stands above this one and which are parts of it. The design of a feature with parts says what they share, links each, and tells the way of none.
 - **Without any code**, a feature that somebody has written gets a proposal: each choice with two or three ways, what speaks for and against each, and one that is recommended. Without a word in the
   feature there is still nothing to write from.
 - When a flag is decided, the design gets a suggestion at its paragraph, also when the decision was made before somebody accepted the text.

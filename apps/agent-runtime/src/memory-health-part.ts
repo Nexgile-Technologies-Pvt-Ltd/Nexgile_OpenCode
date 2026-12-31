@@ -54,8 +54,8 @@ export function createMemoryHealth({ settings, areaSettings, store, clock, conte
   let working: Promise<unknown> = Promise.resolve()
   let forget = (): void => {}
   return {
-    repairs: new MemoryRepairs({ store, clock, rulesOf, healthOf, timeZoneOf, ring: (area) => health.ring(area) }),
-    kinds: new KindDesk({ store, clock, rulesOf, drafts, ring: (area) => sorter.ring(area) }),
+    repairs: new MemoryRepairs({ store, clock, rulesOf, healthOf, timeZoneOf, isStopped, ring: (area) => health.ring(area) }),
+    kinds: new KindDesk({ store, clock, rulesOf, drafts, isStopped, ring: (area) => sorter.ring(area) }),
     part: {
       name: 'memory-health',
       async start() {

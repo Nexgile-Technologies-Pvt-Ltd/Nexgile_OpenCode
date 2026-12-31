@@ -29,6 +29,8 @@ import { type ThinkingLevel, normalizeThinkingLevel } from '@nexgile/shared/agen
 import type { SuggestionTrace } from '../../decisions/suggestions'
 import type { DecisionResult } from '@nexgile/shared/decisions'
 import type { ActingAt } from '@nexgile/shared/git/person-git'
+import type { OwnSignIn, OwnSignInRule } from '@nexgile/shared/sources/own-sign-ins'
+import type { SignInNotice } from './own-sign-ins'
 import type { TurnSpecs } from '@nexgile/shared/specs/cowork-specs'
 import type { IntentDetection } from '@nexgile/shared/agent/intent'
 import type { HookChat } from './hook-chats'
@@ -413,6 +415,12 @@ export interface ManagedSession {
   turnGit?: ActingAt[]
   agentGitEnv?: string
   gitAccountThere?: string
+  /** The sources that people sign in to themselves, as the turn found them (CTL-7), by the source's id; who a card is for, as `turn-persons.ts` knows them; and what goes on after the turn. */
+  ownSignIns?: Map<string, readonly [OwnSignInRule, OwnSignIn]>
+  signInFor?: Map<string, string>
+  signInNotice?: SignInNotice
+  /** The source for which the turn that runs went on. */
+  signInWentOn?: string
   /** The project's variables and secrets (PRJ-07), also given to the session's dev servers. Never persisted or logged. */
   projectEnv?: Record<string, string>
   // Runtime-affecting backend config signature captured when the live agent was created/refreshed.

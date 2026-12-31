@@ -7,7 +7,7 @@ import type { Show, ShownPart } from '../../shown.ts'
 import { asRead, keptOf, own } from './blocks.ts'
 import { Draft, replaceIn, turnsAfter, unitsOf, whereOf } from './edit.ts'
 import { changeDocument, type Plan, type Seen } from './engine.ts'
-import { holdTo, showing } from './goes.ts'
+import { headOf, holdTo, nameOfCell, showing, wordsShown } from './goes.ts'
 import { Marks, type Spot } from './marks.ts'
 import { type Cell, type Row, type Table, THING, wordsInCell, wordsOf } from './model.ts'
 import { asAgreed, beforeOf, paragraphsOf, placeOf, putIn, type Step, targetIn } from './text.ts'
@@ -76,7 +76,7 @@ const otherCells = (seen: Seen, input: JsonObject): Plan & { goes: ShownPart[] }
     const words = typed(String(text ?? ''))
     const { blocks } = cell
     const [first] = blocks
-    was.push({ title: headOf(spot.block, nth), cell, before: wordsShown(cell) })
+    was.push({ title: nameOfCell(spot.block, spot.row, cell), cell, before: wordsShown(cell) })
     if (blocks.length === 1 && first!.kind === 'paragraph') {
       const turn = replaceIn(draft, spot, first!, 0, unitsOf(first!).length, words)
       if (turn) done.push({ row: spot.row, step: (marks) => ({ do: 'words', at: placeOf(marks, spot.row, first!), turns: turnsAfter([turn]) }) })
@@ -213,8 +213,6 @@ function rowsIn(seen: Seen, input: JsonObject): { marks: Json[]; goes: ShownPart
   const rows = new Map(marks.map((mark) => rowAt(seen, mark)).map(({ block, row }) => [row, block]))
   return { marks, goes: [...rows].map(([row, table]) => ({ text: row.cells.map((cell, nth) => (row === table.rows[0] ? wordsShown(cell) : `${headOf(table, nth)}: ${wordsShown(cell)}`)).join('\n') })) }
 }
-const wordsShown = (cell: Cell): string => wordsInCell(cell).replaceAll(THING, '').trim()
-const headOf = (table: Table, nth: number): string => { const head = table.rows[0]?.cells[nth]; return (head && wordsShown(head).replace(/\s+/g, ' ')) || String(nth + 1) }
 const deleteRow: AppFunction = (parts) => changeDocument(parts, (seen): Plan => {
   const { marks, goes } = rowsIn(seen, parts.input)
   holdTo(parts, goes)

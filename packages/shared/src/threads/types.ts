@@ -831,7 +831,7 @@ export const threadsIndexSchema = z.object({
    * they wait for it. A start that still finds them, with the process that held them (`pid`) gone, knows that nobody
    * answers them any more.
    */
-  coordinatorOwes: z.object({ messages: z.array(nonEmpty), answering: z.boolean().optional(), pid: z.number().int() }).optional(),
+  coordinatorOwes: z.object({ messages: z.array(nonEmpty), answering: z.boolean().optional(), pid: z.number().int(), born: z.number().int().optional() }).optional(),
   /** CTL-1: a budget in money is used up, and the coordinator goes on with what waits then (a workspace that sleeps is woken for it). */
   coordinatorWaitsUntil: isoTime.optional().catch(undefined),
   /** THR-24: the chat this project continues (Continue This Chat as a Project). */

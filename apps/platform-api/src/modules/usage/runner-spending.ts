@@ -86,6 +86,7 @@ export const SPENDING: SpendingTable = {
     'workspaces:get': null,
     'threads:startOutsideThread': 'thread',
     'threads:sendToOutsideThread': 'thread',
+    'threads:readOutsideThread': null,
     'threads:stopThread': null,
     'threads:getProject': null,
   },

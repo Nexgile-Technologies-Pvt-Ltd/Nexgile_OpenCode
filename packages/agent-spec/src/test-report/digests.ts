@@ -5,7 +5,7 @@ import type { AgentPackage, PackageTest } from '../schema/index.ts'
 
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 /** One text for one value, in whatever order its fields were written. */
-const steady = (value: unknown): string =>
+export const steady = (value: unknown): string =>
   JSON.stringify(value, (_, inner: unknown) => (typeof inner === 'object' && inner !== null && !Array.isArray(inner) ? Object.fromEntries(Object.entries(inner).sort(([a], [b]) => byText(a, b))) : inner))
 const digestOf = (text: string): Promise<string> => sha256(new TextEncoder().encode(text))
 

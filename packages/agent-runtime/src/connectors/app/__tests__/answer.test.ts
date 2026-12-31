@@ -1,6 +1,7 @@
 /** What the Runtime takes out of an answer beside its values: the version of the record, and what a refusal means. */
 import { describe, expect, test } from 'bun:test'
 import type { Json } from '../../../contracts/index.ts'
+import { noIn } from '../../http/answer.ts'
 import { meantBy, refusedBehind, type Run, versionIn } from '../answer.ts'
 
 const run = { input: {}, settings: {} } as unknown as Run
@@ -19,6 +20,17 @@ describe('the version of a record', () => {
     // the header knows seconds only: a part of a second is cut off, so a change within the same one is not noticed
     expect(changed('2027-03-01T08:09:10.999Z')).toBe('Mon, 01 Mar 2027 08:09:10 GMT')
     expect([null, 'soon', {}, ''].map(changed)).toEqual([null, null, null, null])
+  })
+})
+
+describe('a no that a function has asked for', () => {
+  const said = async (body: string, type = 'text/plain; charset=utf-8') => (await noIn(new Response(body, { status: 403, headers: { 'content-type': type } }), 'The system "ours"', ['s3cret-of-mine'])).value
+  test('can be plain words, and a secret in them stays away', async () => {
+    expect([await said('Cannot create board, as it is at its limit \n'), await said('{"message":"no"}'), await said('  ')]).toEqual(['Cannot create board, as it is at its limit', { message: 'no' }, undefined])
+    expect(await said('The token s3cret-of-mine may not')).not.toContain('s3cret')
+  })
+  test('is no answer when it says that it is JSON and is none, or when it is a page', async () => {
+    for (const type of ['application/json', 'text/html']) await expect(said('<html>Sign in</html>', type)).rejects.toThrow('no JSON')
   })
 })
 

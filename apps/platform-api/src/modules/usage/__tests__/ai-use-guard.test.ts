@@ -58,6 +58,7 @@ describe('every use of a model is counted, and asks the budgets', () => {
     expect(Object.fromEntries(begins)).toEqual({
       'cowork-doors threads:startOutsideThread': 'thread',
       'cowork-doors threads:sendToOutsideThread': 'thread',
+      'previews previews:comment': 'thread',
       'push threads:answerWait': 'thread',
       'task-starts automations:startTasks': 'automation',
       'specs-agent specs:runAgentJob': 'specs',

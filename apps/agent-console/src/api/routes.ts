@@ -82,7 +82,7 @@ export interface ApiRoutes {
           studio?: boolean
           help?: boolean
         }
-        features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
+        features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
         isCheck?: true
       }>
       version: string
@@ -568,7 +568,7 @@ export interface ApiRoutes {
         }> | null
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
-      features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
+      features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
     }
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
@@ -8218,7 +8218,7 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** New runs of the package take this release from now on, and open runs stay with theirs. An older one is activated in the same way. `instead` is the id of the release that you saw as the active one, or null for none: when it is another one by now, nothing changes. One that uses packages without an active release is refused with `packages_later`, until `isConfirmed` says that they come later. One that does not give other active packages what they expect is refused with `breaks_others`. */
+  /** New runs of the package take this release from now on, and open runs stay with theirs. An older one is activated in the same way. `instead` is the id of the release that you saw as the active one, or null for none: when it is another one by now, nothing changes. One that uses packages without an active release is refused with `packages_later`, until `isConfirmed` says that they come later. So is one whose agent has tools and gets a model that calls none, as its maker says, with `missing_tools`. One that does not give other active packages what they expect is refused with `breaks_others`. */
   'releases.activate': {
     params: {
       area: string
@@ -9586,6 +9586,8 @@ export interface ApiRoutes {
         models: {
           names: Array<string> | null
           labels: Array<string>
+          notFrom: Array<"google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | "anthropic" | "azure" | "amazon-bedrock" | "google-vertex">
+          notIn: Array<"eu" | "us" | "canada" | "china" | "others" | "unknown">
         } | null
         memory: {
           services: Array<{
@@ -9642,6 +9644,8 @@ export interface ApiRoutes {
         models: {
           names: Array<string> | null
           labels: Array<string>
+          notFrom: Array<"google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | "anthropic" | "azure" | "amazon-bedrock" | "google-vertex">
+          notIn: Array<"eu" | "us" | "canada" | "china" | "others" | "unknown">
         } | null
         memory: {
           services: Array<{
@@ -9701,6 +9705,8 @@ export interface ApiRoutes {
         models: {
           names: Array<string> | null
           labels: Array<string>
+          notFrom: Array<"google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | "anthropic" | "azure" | "amazon-bedrock" | "google-vertex">
+          notIn: Array<"eu" | "us" | "canada" | "china" | "others" | "unknown">
         } | null
         memory: {
           services: Array<{
@@ -13117,6 +13123,8 @@ export interface ApiRoutes {
             at: string
             byRule: boolean
           } | null
+          sure: number | null
+          foundAt: string
           document: {
             name: string
             title: string
@@ -14911,6 +14919,8 @@ export interface ApiRoutes {
           at: string
           byRule: boolean
         } | null
+        sure: number | null
+        foundAt: string
         document: {
           name: string
           title: string
@@ -15007,6 +15017,8 @@ export interface ApiRoutes {
           at: string
           byRule: boolean
         } | null
+        sure: number | null
+        foundAt: string
         document: {
           name: string
           title: string
@@ -15167,6 +15179,8 @@ export interface ApiRoutes {
           at: string
           byRule: boolean
         } | null
+        sure: number | null
+        foundAt: string | null
         document: {
           name: string
           title: string
@@ -15188,6 +15202,338 @@ export interface ApiRoutes {
       notAsked: Array<string>
       missing: "away" | "kept" | null
     }
+  }
+  /** All facts of a base as one picture: a circle for each kind of things, and lines for what joins them, each with how many there are. A circle that is open has groups or things inside. At most 2,000 circles and lines, the strongest lines first. Only what the caller may read is counted. */
+  'knowledge_facts.whole': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      kind?: string
+      link?: string
+      document?: string
+      since?: string
+      until?: string
+      sure?: number
+      confirmed?: "yes" | "person" | "rule" | "no" | "all"
+      open?: string
+      thing?: string
+    }
+    body: undefined
+    answer: {
+      version: number
+      things: number
+      facts: number
+      circles: Array<{
+        place: string
+        inside: string | null
+        kind: string
+        what: "kind" | "around" | "names" | "rest" | "thing"
+        thing: {
+          id: string
+          kind: string
+          name: string
+        } | null
+        names: [string, string] | null
+        things: number
+        facts: number
+        opens: boolean
+        isOpen: boolean
+      }>
+      lines: Array<{
+        from: string
+        to: string
+        link: string
+        facts: number
+      }>
+      left: {
+        lines: number
+        facts: number
+      }
+      isCrowded: boolean
+      isPart: boolean
+      at: string | null
+    }
+  }
+  /** The things of the picture as a list, or those of one place in it, each with how many of these facts name it. */
+  'knowledge_facts.whole_things': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      kind?: string
+      link?: string
+      document?: string
+      since?: string
+      until?: string
+      sure?: number
+      confirmed?: "yes" | "person" | "rule" | "no" | "all"
+      place?: string
+      of?: string
+      search?: string
+      sort?: "facts" | "name"
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      things: Array<{
+        id: string
+        kind: string
+        name: string
+        facts: number
+      }>
+      count: number
+      isPart: boolean
+      next: string | null
+    }
+  }
+  /** The facts of the picture with their words and documents, in the order in which they were found. */
+  'knowledge_facts.whole_facts': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      kind?: string
+      link?: string
+      document?: string
+      since?: string
+      until?: string
+      sure?: number
+      confirmed?: "yes" | "person" | "rule" | "no" | "all"
+      from?: string
+      to?: string
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      facts: Array<{
+        id: string
+        from: {
+          id: string
+          kind: string
+          name: string
+          written: string
+        }
+        link: string
+        to: {
+          id: string
+          kind: string
+          name: string
+          written: string
+        }
+        words: string
+        place: string
+        part: number
+        state: "draft" | "approved" | "refused" | "gone"
+        decided: {
+          by: {
+            kind: "person" | "access_key" | "system"
+            id: string
+            name: string | null
+          }
+          at: string
+          byRule: boolean
+        } | null
+        sure: number | null
+        foundAt: string
+        document: {
+          name: string
+          title: string
+          version: number
+          address: string | null
+        }
+        contradicts: boolean
+      }>
+      count: number | null
+      next: string | null
+      notAsked: Array<string>
+    }
+  }
+  /** What somebody should look at in all approved facts: names that can mean the same thing, relations that contradict each other, things to which no approved fact leads, and kinds with one thing alone. */
+  'knowledge_facts.whole_looks': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      pairs: number
+      contradictions: {
+        count: number
+        first: Array<{
+          thing: {
+            id: string
+            kind: string
+            name: string
+          }
+          link: string
+          side: "from" | "to"
+          others: number
+        }>
+      }
+      alone: {
+        count: number
+        first: Array<{
+          thing: {
+            id: string
+            kind: string
+            name: string
+          }
+          why: "waits" | "gone" | "refused"
+          fact: {
+            id: string
+            from: {
+              id: string
+              kind: string
+              name: string
+              written: string
+            }
+            link: string
+            to: {
+              id: string
+              kind: string
+              name: string
+              written: string
+            }
+            words: string
+            place: string
+            part: number
+            state: "draft" | "approved" | "refused" | "gone"
+            decided: {
+              by: {
+                kind: "person" | "access_key" | "system"
+                id: string
+                name: string | null
+              }
+              at: string
+              byRule: boolean
+            } | null
+            sure: number | null
+            foundAt: string
+            document: {
+              name: string
+              title: string
+              version: number
+              address: string | null
+            }
+            contradicts: boolean
+          }
+        }>
+      }
+      single: Array<{
+        kind: string
+        thing: {
+          id: string
+          kind: string
+          name: string
+        }
+      }>
+      isPart: boolean
+    }
+  }
+  /** The shortest way between two things over these facts, whichever way round each of them is said. */
+  'knowledge_facts.whole_way': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      kind?: string
+      link?: string
+      document?: string
+      since?: string
+      until?: string
+      sure?: number
+      confirmed?: "yes" | "person" | "rule" | "no" | "all"
+      start: string
+      end: string
+    }
+    body: undefined
+    answer: {
+      start: {
+        id: string
+        kind: string
+        name: string
+      } | null
+      end: {
+        id: string
+        kind: string
+        name: string
+      } | null
+      steps: Array<{
+        fact: {
+          id: string
+          from: {
+            id: string
+            kind: string
+            name: string
+            written: string
+          }
+          link: string
+          to: {
+            id: string
+            kind: string
+            name: string
+            written: string
+          }
+          words: string
+          place: string
+          part: number
+          state: "draft" | "approved" | "refused" | "gone"
+          decided: {
+            by: {
+              kind: "person" | "access_key" | "system"
+              id: string
+              name: string | null
+            }
+            at: string
+            byRule: boolean
+          } | null
+          sure: number | null
+          foundAt: string
+          document: {
+            name: string
+            title: string
+            version: number
+            address: string | null
+          }
+          contradicts: boolean
+        }
+        isBack: boolean
+        to: {
+          id: string
+          kind: string
+          name: string
+        }
+      }> | null
+      isPart: boolean
+      notAsked: Array<string>
+    }
+  }
+  /** All these facts and their things as a file for other programs. That somebody has taken it stands in the record of the area. */
+  'knowledge_facts.whole_file': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      kind?: string
+      link?: string
+      document?: string
+      since?: string
+      until?: string
+      sure?: number
+      confirmed?: "yes" | "person" | "rule" | "no" | "all"
+      format?: "json" | "graphml"
+    }
+    body: undefined
+    answer: unknown
   }
   /** The websites and the places in document systems that a knowledge base reads again by itself: what is read, how often, when it was read the last time and what was new. For whoever changes its documents. */
   'knowledge_bases.sources': {
@@ -17122,6 +17468,8 @@ export interface ApiRoutes {
       lookedAt: string | null
       why: "no_money" | "no_price" | "no_model" | "away" | null
       isLooking: boolean
+      restsUntil: string | null
+      isStopped: boolean
       nextAt: string | null
       rules: {
         at: string
@@ -17235,7 +17583,7 @@ export interface ApiRoutes {
       left: number
     }
   }
-  /** Looks for what is wrong now, and not only in the night. Refused (`conflict`): `looking`, when somebody is at it, and `off`, when the settings of the area switch the look off. */
+  /** Looks for what is wrong now, and not only in the night; a look that rests goes on at once. Refused (`conflict`): `looking`, when somebody is at it, and `off`, when the settings of the area switch the look off. */
   'memory.look': {
     params: {
       area: string
@@ -17273,6 +17621,7 @@ export interface ApiRoutes {
         begunAt: string
         endedAt: string | null
       } | null
+      isStopped: boolean
       timeZone: string
     }
   }
@@ -17310,6 +17659,7 @@ export interface ApiRoutes {
         begunAt: string
         endedAt: string | null
       } | null
+      isStopped: boolean
       timeZone: string
     }
   }
@@ -19021,11 +19371,11 @@ export interface ApiRoutes {
     answer: {
       timeZone: string
       parts: Array<{
-        name: "a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
+        name: "a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
         state: "on" | "off" | "waits"
         from: "file" | "page" | "start" | "nobody"
         fixed: "in_file" | "locked" | null
-        lacks: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
+        lacks: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
         needs: Array<{
           kind: "model" | "box" | "browser_box" | "computer_box" | "workbench_box" | "studio" | "mail" | "office"
           must: boolean
@@ -19049,7 +19399,7 @@ export interface ApiRoutes {
           reason: string
         } | null
       }>
-      began: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
+      began: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
       isForTests: boolean
       waiting: Array<{
         id: string
@@ -19073,7 +19423,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       parts: Array<{
-        part: "a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
+        part: "a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
         on: boolean
         replaces: number | null
       }>
@@ -19095,7 +19445,7 @@ export interface ApiRoutes {
       area: string
     }
     query: {
-      part?: "a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
+      part?: "a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
       before?: number
       limit?: number
     }
@@ -19123,7 +19473,7 @@ export interface ApiRoutes {
   'new_parts.stops': {
     params: {
       area: string
-      part: "a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
+      part: "a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
     }
     query: undefined
     body: undefined
@@ -19198,6 +19548,14 @@ export interface ApiRoutes {
             message: string
           } | null
           at: string
+          ms: number
+          lines: Array<{
+            question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts" | "pictures"
+            state: "yes" | "no" | "not_tested"
+            message: string | null
+            ms: number | null
+            at: string
+          }>
         }>
         good: number
         change: {
@@ -19229,6 +19587,11 @@ export interface ApiRoutes {
         reason: string
       }>
       labels: Array<string>
+      rules: {
+        labels: Array<string>
+        notFrom: Array<"google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | "anthropic" | "azure" | "amazon-bedrock" | "google-vertex">
+        notIn: Array<"eu" | "us" | "canada" | "china" | "others" | "unknown">
+      } | null
       roles: Array<{
         role: string
         writes: boolean
@@ -19369,6 +19732,8 @@ export interface ApiRoutes {
           staysOut: "not_tested" | "test_failed" | "no_price" | null
           notAllowed: {
             labels: Array<string>
+            makers: Array<"google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | "anthropic" | "azure" | "amazon-bedrock" | "google-vertex">
+            places: Array<"eu" | "us" | "canada" | "china" | "others" | "unknown">
           } | null
           notFor: Array<{
             package: string
@@ -19771,6 +20136,8 @@ export interface ApiRoutes {
         } | null
         notAllowed: {
           labels: Array<string>
+          makers: Array<"google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | "anthropic" | "azure" | "amazon-bedrock" | "google-vertex">
+          places: Array<"eu" | "us" | "canada" | "china" | "others" | "unknown">
         } | null
         lacks: Array<string>
         facts: {
@@ -19988,6 +20355,189 @@ export interface ApiRoutes {
       seen: number | null
     }
     answer: null
+  }
+  /** Asks a maker of models which ones it has, for a connection that nobody has saved, with sizes and prices from the list of this Runtime. The key is used for this question alone and goes in a header to the address of the connection. Nothing is saved. What the rules of the organisation forbid is not asked. */
+  'models.look_at_maker': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      name: string
+      value: Record<string, unknown>
+      keys: Record<string, string>
+    }
+    answer: {
+      state: "list" | "no_list" | "not_allowed" | "failed"
+      maker: "google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | null
+      today: string | null
+      problem: {
+        code: string
+        message: string
+      } | null
+      notAllowed: {
+        labels: Array<string>
+        makers: Array<"google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | "anthropic" | "azure" | "amazon-bedrock" | "google-vertex">
+        places: Array<"eu" | "us" | "canada" | "china" | "others" | "unknown">
+      } | null
+      models: Array<{
+        model: string
+        title: string | null
+        reads: number | null
+        answers: number | null
+        tools: boolean | null
+        shape: boolean | null
+        pictures: boolean | null
+        price: {
+          input: string
+          output: string
+          source: {
+            day: string
+            page: string
+          } | null
+        } | null
+        now: {
+          input: string
+          output: string
+          cacheRead: string
+          cacheWrite: string
+          above: Array<{
+            inputTokens: number
+            input: string
+            output: string
+            cacheRead: string
+            cacheWrite: string
+          }>
+        } | null
+        ends: string | null
+        onlyTries: boolean
+        isKnown: boolean
+        notAllowed: {
+          labels: Array<string>
+          makers: Array<"google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | "anthropic" | "azure" | "amazon-bedrock" | "google-vertex">
+          places: Array<"eu" | "us" | "canada" | "china" | "others" | "unknown">
+        } | null
+      }>
+      others: number
+      isWhole: boolean
+      provesKey: boolean
+    }
+  }
+  /** Asks the maker behind a connection of the area which models it has now, with the key that the connection has. */
+  'models.look_again': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      state: "list" | "no_list" | "not_allowed" | "failed"
+      maker: "google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | null
+      today: string | null
+      problem: {
+        code: string
+        message: string
+      } | null
+      notAllowed: {
+        labels: Array<string>
+        makers: Array<"google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | "anthropic" | "azure" | "amazon-bedrock" | "google-vertex">
+        places: Array<"eu" | "us" | "canada" | "china" | "others" | "unknown">
+      } | null
+      models: Array<{
+        model: string
+        title: string | null
+        reads: number | null
+        answers: number | null
+        tools: boolean | null
+        shape: boolean | null
+        pictures: boolean | null
+        price: {
+          input: string
+          output: string
+          source: {
+            day: string
+            page: string
+          } | null
+        } | null
+        now: {
+          input: string
+          output: string
+          cacheRead: string
+          cacheWrite: string
+          above: Array<{
+            inputTokens: number
+            input: string
+            output: string
+            cacheRead: string
+            cacheWrite: string
+          }>
+        } | null
+        ends: string | null
+        onlyTries: boolean
+        isKnown: boolean
+        notAllowed: {
+          labels: Array<string>
+          makers: Array<"google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | "anthropic" | "azure" | "amazon-bedrock" | "google-vertex">
+          places: Array<"eu" | "us" | "canada" | "china" | "others" | "unknown">
+        } | null
+      }>
+      others: number
+      isWhole: boolean
+      provesKey: boolean
+    }
+  }
+  /** Asks one model of a connection that nobody has saved the questions of a test: whether it answers, calls a tool, answers in a shape, reads a picture, and sends its words while it writes them. Nothing of a case is in them. It costs a few tokens at the maker. The key is used for this alone, and nothing is saved. */
+  'models.try_model': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      name: string
+      value: Record<string, unknown>
+      keys: Record<string, string>
+      chosen: {
+        model: string
+        prices?: {
+          input: string
+          output: string
+          cacheRead?: string
+          cacheWrite?: string
+          above?: Array<{
+            inputTokens: number
+            input: string
+            output: string
+            cacheRead?: string
+            cacheWrite?: string
+          }>
+        }
+        contextTokens?: number
+        maxOutputTokens?: number
+        sees?: boolean
+      }
+    }
+    answer: {
+      state: "over" | "too_long" | "not_allowed"
+      notAllowed: {
+        labels: Array<string>
+        makers: Array<"google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | "anthropic" | "azure" | "amazon-bedrock" | "google-vertex">
+        places: Array<"eu" | "us" | "canada" | "china" | "others" | "unknown">
+      } | null
+      problem: {
+        code: string
+        message: string
+      } | null
+      ms: number | null
+      version: string | null
+      costUsd: string | null
+      lines: Array<{
+        question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts" | "pictures"
+        state: "yes" | "no" | "not_tested"
+        message: string | null
+        ms: number | null
+      }>
+    }
   }
   /** Sends a harmless and a harmful text to the service of a cloud that the settings file names, both made up, and says what it found in each. Nothing of a case is in them, and nothing is changed. The area does not have to ask this service yet. */
   'checks.test': {
@@ -30719,6 +31269,12 @@ knowledge_facts.view ~/knowledge-bases/{base}/facts
 .pairs ~/knowledge-bases/{base}/facts/pairs
 .decide_pair +~/knowledge-bases/{base}/facts/pairs/decisions
 .ask +~/knowledge-bases/{base}/facts/questions
+.whole ~/knowledge-bases/{base}/facts/whole
+.whole_things ~/knowledge-bases/{base}/facts/whole/things
+.whole_facts ~/knowledge-bases/{base}/facts/whole/facts
+.whole_looks ~/knowledge-bases/{base}/facts/whole/looks
+.whole_way ~/knowledge-bases/{base}/facts/whole/way
+.whole_file ~/knowledge-bases/{base}/facts/whole/file
 knowledge_bases.sources ~/knowledge-bases/{base}/sources
 .add_source +~/knowledge-bases/{base}/sources
 .source_places ~/knowledge-bases/{base}/source-places a
@@ -30821,6 +31377,9 @@ models.list ~/models boua
 .connection ~/models/connections/{connection} a
 .save_connection =~/models/connections/{connection} a
 .give_key =~/models/connections/{connection}/key a
+.look_at_maker +~/models/look a
+.look_again +~/models/connections/{connection}/look a
+.try_model +~/models/try-unsaved a
 checks.test +~/checks/{check}/test a
 tools.list_changes ~/tool-changes
 .get_change ~/tool-changes/{package}/{kind}/{entry}

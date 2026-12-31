@@ -1337,6 +1337,15 @@ describe('SPECS_MCP_TOOLS', () => {
     for (const bad of [{ comment: 14 }, { fileId: DOC, ticket: 'SHOP-14' }, { documentId: DOC, comment: 2 }]) expect({ bad, takes: side(bad) }).toEqual({ bad, takes: false })
   })
 
+  test('DPH-4: the other place of a flag of a new page may name the heading above its words, as a source does; nothing else is taken', () => {
+    const flag = { at: 'Rules', kind: 'contradicts', says: 'The email says 14 days.', question: 'How long is it?', quote: 'for 7 days', answers: [{ title: '7 days', change: 'keep' }, { title: '14 days', change: 'replace', text: 'for 14 days' }] }
+    const read = (other: Record<string, unknown>) => SPECS_MCP_TOOLS.propose_document.input.safeParse({ ...VALID.propose_document, flags: [{ ...flag, other }] })
+    const words = { fileId: DOC, quote: 'It is lent for 14 days.' }
+    expect(read({ ...words, section: 'Lending' }).data).toEqual(read(words).data!)
+    expect(read(words).data!.flags![0]!.other).toEqual(words)
+    for (const bad of [{ ...words, heading: 'Lending' }, { section: 'Lending' }, { ...words, documentId: DOC, section: 'Lending' }]) expect({ bad, taken: read(bad).success }).toEqual({ bad, taken: false })
+  })
+
   test('JSY-1.2: a proposed work item may say the status it starts in, but none that ends it', () => {
     const takes = (item: Record<string, unknown>) => SPECS_MCP_TOOLS.propose_work_items.input.safeParse({ items: [{ title: 'Pay by card', ...item }], summary: 's' }).success
     for (const status of ['backlog', 'ready', 'in_progress', 'in_review']) expect([status, takes({ status })]).toEqual([status, true])

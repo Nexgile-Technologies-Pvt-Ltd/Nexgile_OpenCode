@@ -39,6 +39,10 @@ export const memoryHealthRoutes = [
       /** Why a model did not look at all of these pairs. `no_money`: what a night may cost was used up. `no_price`: nobody knows what the model costs. `no_model`: the settings name none. `away`: it did not answer. */
       why: z.enum(['no_money', 'no_price', 'no_model', 'away']).nullable(),
       isLooking: z.boolean(),
+      /** The model has not answered, and the look goes on then. Null: it does not rest. */
+      restsUntil: Time.nullable(),
+      /** Somebody has stopped the area: nobody looks while that holds. */
+      isStopped: z.boolean(),
       nextAt: Time.nullable(),
       /** What the settings of the area say: an entry that no agent has ever read is old after so many days, and a model may cost so many US dollars in one night. Null: nobody looks in this area. */
       rules: z.object({ at: z.string(), days: z.number(), usd: z.number() }).nullable(),
@@ -130,7 +134,7 @@ export const memoryHealthRoutes = [
     path: '/api/v1/areas/:area/memory-health/look',
     who: CHANGERS,
     feature: FEATURE,
-    summary: 'Looks for what is wrong now, and not only in the night. Refused (`conflict`): `looking`, when somebody is at it, and `off`, when the settings of the area switch the look off.',
+    summary: 'Looks for what is wrong now, and not only in the night; a look that rests goes on at once. Refused (`conflict`): `looking`, when somebody is at it, and `off`, when the settings of the area switch the look off.',
     errors: ['conflict'],
     answer: null,
     async handle({ runtime, area, caller }) {

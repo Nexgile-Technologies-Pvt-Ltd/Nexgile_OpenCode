@@ -66,6 +66,8 @@ import {
 export interface ApiServerConfig {
   type: 'sdk';
   instance: McpServer;
+  /** With another key it takes the place of the connected one. Without one a server stays as long as it is asked for. */
+  key?: string;
 }
 
 /**
@@ -224,6 +226,7 @@ function sdkConfigToClientConfig(config: SdkMcpServerConfig): McpClientConfig | 
       transport: 'http',
       url: config.url,
       headers: config.headers,
+      ...(config.fetch ? { fetch: config.fetch } : {}),
     };
   }
   if (config.type === 'stdio') {
@@ -261,7 +264,7 @@ function mcpConfigChanged(oldConfig: SdkMcpServerConfig, newConfig: SdkMcpServer
     (oldConfig.type === 'http' || oldConfig.type === 'sse') &&
     (newConfig.type === 'http' || newConfig.type === 'sse')
   ) {
-    return oldConfig.url !== newConfig.url || !sameEntries(oldConfig.headers, newConfig.headers);
+    return oldConfig.url !== newConfig.url || oldConfig.key !== newConfig.key || !sameEntries(oldConfig.headers, newConfig.headers);
   }
 
   if (oldConfig.type === 'stdio' && newConfig.type === 'stdio') {
@@ -336,6 +339,9 @@ export class McpClientPool {
 
   /** Configs used for active MCP connections (for change detection during sync) */
   protected activeConfigs = new Map<string, SdkMcpServerConfig>();
+
+  /** The in-process servers that are connected, with the key each was given */
+  private inProcess = new Map<string, string | undefined>();
 
   /** Cached tool lists keyed by source slug */
   private toolCache = new Map<string, Tool[]>();
@@ -602,9 +608,10 @@ export class McpClientPool {
   /**
    * Connect to an in-process MCP server (API source) via in-memory transport.
    */
-  async connectInProcess(slug: string, mcpServer: McpServer): Promise<void> {
+  async connectInProcess(slug: string, mcpServer: McpServer, key?: string): Promise<void> {
     if (this.clients.has(slug)) return;
     await this.registerClient(slug, new ApiSourcePoolClient(mcpServer));
+    this.inProcess.set(slug, key);
   }
 
   /**
@@ -729,6 +736,7 @@ export class McpClientPool {
     this.toolCache.delete(slug);
     this.features.delete(slug);
     this.activeConfigs.delete(slug);
+    this.inProcess.delete(slug);
     this.debug(`Disconnected source: ${slug}`);
   }
 
@@ -753,6 +761,7 @@ export class McpClientPool {
     this.features.clear();
     this.proxyTools.clear();
     this.activeConfigs.clear();
+    this.inProcess.clear();
     const sandbox = this.sandbox;
     this.sandbox = null;
     await sandbox?.dispose();
@@ -822,10 +831,10 @@ export class McpClientPool {
     }
 
     // Extract McpServer instances from API configs
-    const apiSlugs = new Map<string, McpServer>();
+    const apiSlugs = new Map<string, ApiServerConfig>();
     for (const [slug, config] of Object.entries(apiServers)) {
       if (config?.type === 'sdk' && config.instance) {
-        apiSlugs.set(slug, config.instance);
+        apiSlugs.set(slug, config);
       }
     }
 
@@ -860,7 +869,7 @@ export class McpClientPool {
         toConnect.push({ slug, connectFn: () => this.connect(slug, config) });
       } else {
         const oldConfig = this.activeConfigs.get(slug);
-        if (oldConfig && mcpConfigChanged(oldConfig, config)) {
+        if (this.inProcess.has(slug) || (oldConfig && mcpConfigChanged(oldConfig, config))) {
           this.debug(`Config changed for ${slug}, reconnecting with fresh credentials`);
           this.outputLog(slug, 'info', 'Configuration changed, reconnecting');
           await this.disconnect(slug);
@@ -869,10 +878,11 @@ export class McpClientPool {
       }
     }
 
-    for (const [slug, server] of apiSlugs) {
-      if (!currentSlugs.has(slug)) {
-        toConnect.push({ slug, connectFn: () => this.connectInProcess(slug, server) });
-      }
+    for (const [slug, { instance, key }] of apiSlugs) {
+      const isAnother = !this.skillServers.has(slug) && (this.activeConfigs.has(slug) || this.inProcess.get(slug) !== key);
+      if (currentSlugs.has(slug) && !isAnother) continue;
+      await this.disconnect(slug);
+      toConnect.push({ slug, connectFn: () => this.connectInProcess(slug, instance, key) });
     }
 
     // Connect all new/reconnected sources in parallel and collect failures.
@@ -1038,6 +1048,13 @@ export class McpClientPool {
         isError: true,
         sourceSlug: slug,
       };
+    }
+    const config = this.activeConfigs.get(slug);
+    const tool = config && config.type !== 'stdio' && config.mayCall ? this.getTools(slug).find(t => t.name === originalName) : undefined;
+    const notNow = tool && config && config.type !== 'stdio' ? config.mayCall!(tool) : null;
+    if (notNow) {
+      this.outputLog(slug, 'info', `Did not call ${originalName}`);
+      return { content: notNow, isError: true, sourceSlug: slug };
     }
     // Network Timeout (MCP-05): the server's own setting unless the caller set one
     const timeoutMs = options?.timeoutMs ?? (settings?.timeoutSeconds ? settings.timeoutSeconds * 1000 : undefined);

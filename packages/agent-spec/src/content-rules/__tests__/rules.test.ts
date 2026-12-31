@@ -17,7 +17,7 @@ const WHOLE = {
     harm: { places: { to_system: { hate: { medium: 'refuse' } } } },
   },
   checks: { 'azure-content-safety': { places: ['to_system'], away: 'ask', found: 'refuse' }, 'own-rules': {} },
-  models: { names: ['claude-*', 'made-up-model'], labels: ['eu'] },
+  models: { names: ['claude-*', 'made-up-model'], labels: ['eu'], notFrom: ['deepseek', 'azure'], notIn: ['china', 'unknown'] },
   memory: { services: ['agentcore', 'mem0'] },
 }
 
@@ -37,7 +37,11 @@ describe('what an organisation writes', () => {
     [{ content: { shownToPeople: ['secret'] } }, 'content.shownToPeople.0'],
     [{ checks: { 'no name': {} } }, 'checks.no name'],
     [{ checks: { opa: { places: [] } } }, 'checks.opa.places names no place'],
-    [{ models: {} }, 'models needs "names" or "labels"'],
+    [{ models: {} }, 'models needs "names", "labels", "notFrom" or "notIn"'],
+    [{ models: { notFrom: [] } }, 'models.notFrom names no maker'],
+    [{ models: { notFrom: ['groq', 'groq'] } }, 'models.notFrom names a maker twice'],
+    [{ models: { notFrom: ['nobody'] } }, 'models.notFrom.0 is none of the makers that this version knows: google-gemini, '],
+    [{ models: { notIn: ['atlantis'] } }, 'models.notIn.0 is none of the places: eu, us, '],
     [{ models: { names: [] } }, 'models.names allows no model at all'],
     [{ models: { names: ['**'] } }, 'models.names.0 allows every model'],
     [{ models: { names: ['two words'] } }, 'models.names.0 is one word'],
@@ -111,7 +115,7 @@ describe('a version with words that a program does not know yet', () => {
         harm: { places: { input: { gambling: 'refuse', hate: { extreme: 'refuse', high: 'refuse' }, threats: 'refuse' } } },
       },
       checks: { opa: { away: 'later' }, voice: { places: ['to_voice'] } },
-      models: { names: ['claude-*'], countries: ['de'] },
+      models: { names: ['claude-*'], countries: ['de'], notFrom: ['groq', 'a-maker-of-tomorrow'], notIn: ['the-moon'] },
     }
     const before = structuredClone(written)
     const { rules, notKnown } = readKnownRules(written)
@@ -124,12 +128,12 @@ describe('a version with words that a program does not know yet', () => {
         harm: { places: { input: { hate: { high: 'refuse' }, threats: 'refuse' } } },
       },
       checks: { opa: {} },
-      models: { names: ['claude-*'] },
+      models: { names: ['claude-*'], notFrom: ['groq'] },
     })
     expect(notKnown.toSorted()).toEqual([
       'checks.opa.away', 'checks.voice', 'checks.voice.places: to_voice', 'content.harm.places.input.gambling', 'content.harm.places.input.hate.extreme', 'content.own[0]', 'content.own[0].looksLike', 'content.own[1].then',
       'content.own[1].until', 'content.own[2].places.to_voice', 'content.places.input.iban', 'content.places.input.retina', 'content.places.to_voice', 'content.topics[0]', 'content.topics[0].places: to_voice',
-      'content.topics[1].places: to_voice', 'content.topics[2].then', 'models.countries', 'sources',
+      'content.topics[1].places: to_voice', 'content.topics[2].then', 'models.countries', 'models.notFrom: a-maker-of-tomorrow', 'models.notIn', 'models.notIn: the-moon', 'sources',
     ])
   })
 

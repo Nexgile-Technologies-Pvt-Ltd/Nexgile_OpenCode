@@ -1,0 +1,153 @@
+/**
+ * WIS-4 (#2366): the open connections to the databases of customers, in this process. Each is used by one question at a time and again by the next one. When
+ * the place or the secret of a connection changes, its open ones end; when nobody asks for a while, too.
+ */
+import { ASKED_SYSTEMS, type Around, askOver, GoneBefore, type RawAnswer, refusalWith, type Session, SessionPool, SqlFailure, type SqlSettings, secretOf, secretsIn, type TablePath, testWith, withoutSecrets } from '@nexgile/agent-runtime/connectors/sql/alone'
+import type { DataLimits } from '@nexgile/platform-client'
+import { type LineRules, lineOf } from './line.ts'
+import { type Place, settingsOf, withLimits } from './place.ts'
+
+/** What one connection is, for a question. */
+export interface OpenPlace {
+  orgId: string
+  id: string
+  place: Place
+  /** Another one means another place or secret. */
+  placeVersion: number
+  limits: Pick<DataLimits, 'seconds' | 'bytes'>
+  /** Read out of the database of the platform when somebody signs in, and kept nowhere. */
+  secret(): Promise<string>
+}
+
+/** Questions of one connection at the same time, in one process of the platform. */
+export const AT_ONCE = 6
+/** So long a question waits for its turn. */
+const TURN_WITHIN_MS = 20_000
+/** On top of the time of a question, for a warehouse that has to wake up first. */
+export const WAKE_MS = 60_000
+const UNUSED_MS = 10 * 60_000
+const TRIES = 3
+
+interface Kept {
+  version: string
+  pool: SessionPool
+  secrets: string[]
+  usedAt: number
+}
+/** The database lets the account change something, or it cannot be said that it does not. Nobody asks until a check has shown the contrary. */
+export class MayWrite extends SqlFailure {
+  constructor(message: string) {
+    super('refused', 'too_many_rights', message)
+  }
+}
+
+const systemOf = (settings: SqlSettings) => ASKED_SYSTEMS[settings.system as keyof typeof ASKED_SYSTEMS] as (typeof ASKED_SYSTEMS)['postgresql']
+/** The types of the library tie each system to its settings, and here both come from one place. */
+const forIt = (settings: SqlSettings) => settings as Extract<SqlSettings, { system: 'postgresql' }>
+
+export class DataSessions {
+  private readonly kept = new Map<string, Kept>()
+
+  constructor(
+    private readonly rules: LineRules,
+    private readonly now: () => number,
+  ) {}
+
+  private around(orgId: string, settings: SqlSettings): Around {
+    return { ...lineOf(this.rules, { isPlain: settings.tls === 'off' }), now: () => new Date(this.now()), kept: new Map(), area: orgId }
+  }
+
+  private of({ orgId, id, place, placeVersion, limits, secret }: OpenPlace): Kept {
+    const at = this.now()
+    for (const [key, { usedAt, pool }] of this.kept) if (at - usedAt > UNUSED_MS) this.kept.delete(key) && pool.close()
+    const key = `${orgId}/${id}`
+    const version = `${placeVersion}/${limits.seconds}/${limits.bytes}`
+    const before = this.kept.get(key)
+    if (before?.version === version) return Object.assign(before, { usedAt: at })
+    before?.pool.close()
+    const settings = withLimits(settingsOf(place), limits)
+    const around = this.around(orgId, settings)
+    const kept: Kept = {
+      version, usedAt: at, secrets: [],
+      pool: new SessionPool(AT_ONCE, async (signal) => {
+        const text = await secret()
+        const parts = secretOf(settings, text)
+        kept.secrets = secretsIn(text, parts)
+        const system = systemOf(settings)
+        const session = await system.open(forIt(settings), parts, signal, around)
+        try {
+          // a right that somebody gave the account since the last check is seen here, before the first question
+          const report = await session.inspect(signal)
+          const refusal = refusalWith(system as never, settings, report) ?? (report.canChange === null ? null : `The account can change something (${report.canChange}).`)
+          if (refusal !== null) throw new MayWrite(refusal)
+          return session
+        } catch (error) {
+          session.destroy()
+          throw error
+        }
+      }),
+    }
+    this.kept.set(key, kept)
+    return kept
+  }
+
+  /** Ends what is open of a connection that is gone or paused. */
+  forget(orgId: string, id: string): void {
+    const key = `${orgId}/${id}`
+    this.kept.get(key)?.pool.close()
+    this.kept.delete(key)
+  }
+
+  close(): void {
+    for (const { pool } of this.kept.values()) pool.close()
+    this.kept.clear()
+  }
+
+  /** Rejects with a `SqlFailure` without a secret in it, or with the reason of `signal`. */
+  private async run<T>(open: OpenPlace, signal: AbortSignal, work: (session: Session) => Promise<T>): Promise<T> {
+    const kept = this.of(open)
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await kept.pool.use(signal, work, TURN_WITHIN_MS)
+      } catch (error) {
+        signal.throwIfAborted()
+        if (error instanceof GoneBefore && attempt < TRIES) continue
+        if (!(error instanceof SqlFailure)) throw error
+        // nothing was asked yet, and it passes in a moment
+        if (error.mayPass && error.kind === 'not_sent' && attempt < TRIES) {
+          await Bun.sleep(500 * attempt ** 2)
+          continue
+        }
+        const message = withoutSecrets(error.message, kept.secrets)
+        throw error instanceof MayWrite ? new MayWrite(message) : new SqlFailure(error.kind, error.code, message, error.mayPass)
+      }
+    }
+  }
+
+  /** The bytes that a statement would read, by the word of the warehouse. Null: it does not say it. */
+  estimate(open: OpenPlace, sql: string, tables: readonly TablePath[], signal: AbortSignal): Promise<number | null> {
+    return this.run(open, signal, async (session) => (await session.estimate?.({ kind: 'query', parts: [sql], values: new Map(), isRead: true }, tables, signal)) ?? null)
+  }
+
+  read(open: OpenPlace, { sql, rows, questionId }: { sql: string; rows: number; questionId: string }, signal: AbortSignal): Promise<RawAnswer> {
+    const timeoutMs = open.limits.seconds * 1000
+    return this.run(open, signal, (session) =>
+      session.read({ question: { kind: 'query', parts: [sql], values: new Map(), isRead: true }, limit: rows, label: { area: 'chat', agent: null, run: questionId }, person: null, timeoutMs, withinMs: timeoutMs + WAKE_MS }, signal))
+  }
+
+  /** For the list of what is in it. */
+  asking(open: OpenPlace, signal: AbortSignal) {
+    const { system } = open.place
+    return askOver({ use: (inner, work) => this.of(open).pool.use(AbortSignal.any([inner, signal]), work, TURN_WITHIN_MS) }, { connections: AT_ONCE, timeoutMs: 60_000, waitMs: 90_000, signal, title: ASKED_SYSTEMS[system].title, secrets: this.of(open).secrets })
+  }
+
+  /** The check: the way there, the certificate, the account, and that it can only read. With a connection of its own. */
+  async test({ orgId, place, secret }: OpenPlace) {
+    const settings = settingsOf(place)
+    const text = await secret()
+    const parts = secretOf(settings, text)
+    const found = await testWith(systemOf(settings) as never, settings, parts, this.around(orgId, settings))
+    const secrets = secretsIn(text, parts)
+    return { ...found, warnings: found.warnings.map((line) => withoutSecrets(line, secrets)), steps: found.steps.map((step) => ({ ...step, message: withoutSecrets(step.message, secrets) })) }
+  }
+}

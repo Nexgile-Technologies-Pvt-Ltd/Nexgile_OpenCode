@@ -133,6 +133,7 @@ import { studioHostedHandlers } from './studio/hosted/real/routes.ts'
 import { studioTrialHandlers } from './studio/hosted/routes.ts'
 import { studioAllFindingsHandlers } from './studio/improve/all/routes.ts'
 import { studioImproveHandlers } from './studio/improve/routes.ts'
+import { studioModelChoiceHandlers } from './studio/pick-model/routes.ts'
 import { studioRoundHandlers } from './studio/rounds/routes.ts'
 import { studioPackagesHandlers } from './studio/packages/routes.ts'
 import { studioSystemsHandlers } from './studio/systems/routes.ts'
@@ -152,6 +153,7 @@ import { studioSkillHandlers } from './studio/skills/routes.ts'
 import { studioDocumentHandlers } from './studio/documents/routes.ts'
 import { studioGitHandlers } from './studio/git/routes.ts'
 import { studioMapHandlers } from './studio/ontology/routes.ts'
+import { studioToolTextsHandlers } from './studio/tool-texts/routes.ts'
 import { studioProgressHandlers } from './studio/progress/routes.ts'
 import { studioPipelineHandlers } from './studio/programs/routes.ts'
 import { studioProjectHandlers } from './studio/projects/routes.ts'
@@ -164,6 +166,7 @@ import { studioTestsHandlers } from './studio/tests/routes.ts'
 import { studioTryPlaceHandlers } from './studio/tries/place.ts'
 import { studioTriesHandlers } from './studio/tries/routes.ts'
 import { opsHandlers } from './admin/ops-handlers.ts'
+import { dataHandlers } from './data-connections/handlers.ts'
 import { wikiHandlers } from './wiki/handlers.ts'
 import { wikiRunnerHandlers } from './wiki/runner-routes.ts'
 
@@ -277,6 +280,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...dictationHandlers(deps),
     ...agentLimitsHandlers(deps),
     ...wikiHandlers(deps),
+    ...dataHandlers(deps),
     ...withPlaces(deps.packagePlaces, {
       ...studioHandlers(deps),
       ...studioAccessHandlers(deps),
@@ -296,6 +300,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
       ...studioRoundHandlers(deps),
       ...studioImproveHandlers(deps),
       ...studioAllFindingsHandlers(deps),
+      ...studioModelChoiceHandlers(deps),
       ...studioClassHandlers(deps),
       ...studioTrialHandlers(deps),
       ...studioHostedHandlers(deps),
@@ -323,6 +328,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
       ...studioProgressHandlers(deps),
       ...studioGitHandlers(deps),
       ...studioMapHandlers(deps),
+      ...studioToolTextsHandlers(deps),
       ...studioTestsHandlers(deps),
       ...studioTriesHandlers(deps),
       ...studioTryPlaceHandlers(deps),

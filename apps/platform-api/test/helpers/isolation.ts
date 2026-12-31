@@ -111,6 +111,7 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'rv2' || row_to_json(t)::text from recovery_areas t where org_id = ${a}
       union all select 'rv3' || row_to_json(t)::text from recovery_readings t where org_id = ${a}
       union all select 'dc1' || row_to_json(t)::text from depth_checks t where org_id = ${a}
+      union all select 'sa1' || row_to_json(t)::text from several_answers t where org_id = ${a}
       union all select 'dc2' || row_to_json(t)::text from depth_check_requirements t where org_id = ${a}
       union all select 'pt1' || row_to_json(t)::text from page_takes t where org_id = ${a}
       union all select 'pt2' || row_to_json(t)::text from page_take_pages t where org_id = ${a}
@@ -543,6 +544,8 @@ export async function roleMatrixPass(input: PassInput): Promise<PassResult & { p
       problems.push(...found)
       clean = found.length === 0
     }
+    // a role of their own (CTL-3) that a fixture gave to one of them ends with its route: it opens more than the role that is measured here
+    await input.ctx.world.t.admin`delete from org_roles where org_id = ${input.ctx.orgA.id}`
   }
   return { problems, calls, pairs }
 }

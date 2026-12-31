@@ -276,10 +276,23 @@ With the switch `specs.full_depth` (DGN-4) the map knows on which boxes each fea
 what is there now, so nothing of it is kept that could become old. A feature stands on every box that one of these names, and the answer says which it was (`by`):
 
 1. **`person`**: somebody put it there (below). That goes before the rest.
-2. **`code`**: the lines that its requirements name, where they are after the last push, and the code that its page and its designs link. A file belongs to the box that
-   names it most closely; what no box names belongs to the box that is the whole repository, if there is only one. A line that turned out wrong
+2. **`code`**: the lines that its requirements name, where they are after the last push, and the code that its page and its designs link. A file belongs to the box whose own code it is
+   (below), of several to the one that names it most closely; what is no box's own belongs to the box that is the whole repository, if there is only one. A line that turned out wrong
    or is gone counts no more. While a page names no line of its own, the folders that [a long run](recovery-runs.md) read for it count.
 3. **`design`**: the boxes that its own design and the designs of its changes describe, name or link, and the designs and components that its page links.
+
+**Which code is a box's own.** Whoever describes one part also links the code around it: what it calls, what calls it, and what all parts share. So not every file that the page of a part links is the part's:
+
+- The places in `code` of its `component` block are its own, and then no others. Give every part one: `code: [services/basket]`.
+- A box of which no block says a place has what its page links, without the files that lie in the places which the block of another box says. Where its page links folders, it has these, and no file in the folder that another such page links.
+- A piece keeps what lies in its part; one that is in no part keeps everything that its page links.
+
+A file that is nobody's own and that some pages only cite (`packages/common/src/money.ts`) puts a feature on their boxes only while no other code of the feature has a box. The marks and the differences of the map follow the same rule.
+
+**What only designs name.** The requirements of a feature and its lasting design both say how it is now. So where its requirements or its page name code, the code that its lasting design links puts it on no further box: such a design
+also says what the feature does not touch. The code that the design of a change links counts beside them, for it says what will be; but a box of which it names code less than a tenth as often as the most named box is named in passing.
+
+![The map of a made-up shop with its features: "Cancelling or changing an order" is pressed, so Shop, Orders and the arrow between them stay strong and the other parts step back; the panel below says that it lives on Orders with 13 files of its code and on Shop with 2, and has the buttons Flags, Work, Tests, Design and Code](assets/features-on-the-map.webp)
 
 So a feature moves with its code: after a push that takes a file to another part it stands there. One without boxes stands nowhere yet; a feature whose
 sub-features stand somewhere needs no place of its own.

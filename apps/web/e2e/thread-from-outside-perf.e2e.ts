@@ -12,6 +12,7 @@ import { spawnSync } from 'node:child_process'
 import { expect, test } from './support/fixtures.ts'
 import { bash, commitsOf, containerOf, inContainer, ownersDoor, plays, report, turnDoors } from './support/door.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
+import { CUT_OFF_CHAT_READ } from './support/session-checks.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
 
 // more starts than one person may make in an hour; the door of this worker reads it when it opens
@@ -51,8 +52,10 @@ test('from the call to the first step in under 5 s, p95 of 30 @perf', async ({ p
   expect(took[28]!).toBeLessThan(5_000)
 })
 
-test('30 threads whose runner is killed at a random moment lose nothing and do nothing twice @perf', async ({ page, org, fakeGithub, scriptedModel }, testInfo) => {
+test('30 threads whose runner is killed at a random moment lose nothing and do nothing twice @perf', async ({ page, org, fakeGithub, scriptedModel, consoleGuard }, testInfo) => {
   test.setTimeout(3_600_000)
+  // the page stands open while its runner is killed: a chat that it was reading in that moment is cut off, and read again later
+  consoleGuard.allow(CUT_OFF_CHAT_READ)
   const RUNS = Number(process.env.NEXGILE_E2E_KILLS ?? 30)
   /** How often the model asked for a step of a thread: `7:b` → 2. A step may be asked for again when its answer was cut off. */
   const asked = new Map<string, number>()

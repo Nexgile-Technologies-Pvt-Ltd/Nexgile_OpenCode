@@ -6,8 +6,9 @@ import { listAreaEvents } from '@nexgile/agent-runtime/store'
 import { goodAtTheTest, type MadeUpVendors, startVendors } from '@nexgile/agent-runtime/testing'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Program } from '../program.ts'
-import { activeBookings } from './agent-things.ts'
+import { activeBookings, bookingFiles } from './agent-things.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
+import { installedRelease } from './installed-release.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 
 type Loose = Record<string, any>
@@ -29,6 +30,7 @@ beforeAll(async () => {
   connections:
     house: { kind: openai-compatible, address: '${vendors.address}/v1', key: none }
     cohere: { kind: openai-compatible, maker: cohere, key: { file: not-there.key } }
+    as-before: { kind: openai-compatible, address: https://api.cohere.ai/compatibility/v1, key: { file: not-there.key } }
   areas:
     finance: { main: ${role}, judge: ${role} }
 `
@@ -122,6 +124,18 @@ describe('a model whose test called no tool', () => {
     const { releases } = (await call(program, ada, 'GET', '/api/v1/areas/finance/releases')).body
     const { missingTools } = (await call(program, ada, 'GET', `/api/v1/areas/finance/releases/${releases[0].id}`)).body
     expect(missingTools).toContainEqual({ role: 'main', agent: 'refund-booker', connection: 'cohere', model: 'command-a-vision-07-2025' })
+    const next = await installedRelease(program, { files: bookingFiles({ readers: 1 }) })
+    const ola = await addPerson(program, 'Ola', { finance: ['operator'] })
+    const activate = (more: Loose = {}) => call(program, ola, 'POST', `/api/v1/areas/finance/releases/${next}/activate`, { reason: 'The new one', ...more })
+    expect(await activate()).toMatchObject({ status: 409, body: { error: { code: 'conflict', reason: 'missing_tools', fields: [{ field: 'main' }] } } })
+    // whoever wants it all the same gets past this one alone: its tests ran with another model
+    expect(await activate({ isConfirmed: true })).toMatchObject({ status: 409, body: { error: { reason: 'tests_not_passed' } } })
+    // an area without the part goes on as before
+    const plain = await t.start({ parts: () => [] }, t.settings((text) => text.replace('features: [models, settings]', 'features: [settings]').replace('main: { connection: house, model: made-up,', 'main: { connection: as-before, model: command-a-vision-07-2025,')))
+    const again = await installedRelease(plain, { files: bookingFiles({ readers: 1 }) })
+    expect(plain.runtime.areaSettings.of('finance', 'models').main!.model).toBe('command-a-vision-07-2025')
+    expect((await call(plain, ola, 'POST', `/api/v1/areas/finance/releases/${again}/activate`, { reason: 'The new one' })).body.error.reason).toBe('tests_not_passed')
+    await plain.stop()
     expect((await set(chosen('made-up'))).status).toBe(200)
   })
 

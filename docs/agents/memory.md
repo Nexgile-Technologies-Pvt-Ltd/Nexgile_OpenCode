@@ -175,7 +175,7 @@ An entry that was written before the area had the part `memory`, or before a kin
 
 **What it costs stands there before it begins**: the most that all of these calls can cost with the prices in the settings. The person writes how much it may cost, and it never costs more. With 0 only the words say it. In an area without a model, or with one of which nobody knows the price, the page says so, and there too only the words say it.
 
-While it is under way the page shows how many are looked at, how many a word and how many the model has said, and what it has cost. When the model does not answer, it says when the Runtime asks again. **End it** ends it, and what was said stays. It waits for a person, who presses **Go on**, when the money is used up, when the model has not answered four times in a row (the Runtime asks again after 1, 4 and 16 minutes), or when the settings name no model or no price any more.
+While it is under way the page shows how many are looked at, how many a word and how many the model has said, and what it has cost. When the model does not answer, it says when the Runtime asks again, and in an area that somebody has stopped it says that it waits for that. **End it** ends it, and what was said stays. It waits for a person, who presses **Go on**, when the money is used up, when the model has not answered four times in a row (the Runtime asks again after 1, 4 and 16 minutes), or when the settings name no model or no price any more.
 
 - **What a person or a writer has said stays.** Only entries of which nobody has said anything get a kind.
 - **Each entry is looked at once.** When no kind fits, it stays without one and is not asked about again, until somebody writes another text there. New entries of this sort can be there at any time, for example when an agent names no kind. The page then shows the number again.
@@ -289,7 +289,7 @@ Every night the Runtime looks at everything that is remembered in the area and w
 | **Nobody keeps it up to date** | The agent that wrote it is in no release any more, or the access key of the program has ended and no other one sends from the same source | **Delete** |
 | **Person has left** | The entry is about somebody who cannot sign in here any more | **Delete** |
 
-**Keep both** and **Keep it** leave everything as it is, and the next nights do not show it again: an old entry for as long again, the others until one of their entries has another text. **Delete all of them** deletes a whole list with one reason. What [has to stay for a legal case](#what-has-to-stay-for-a-legal-case) can be on the list, and it is not deleted. **Look now** does not wait for the night.
+**Keep both** and **Keep it** leave everything as it is, and the next nights do not show it again: an old entry for as long again, the others until one of their entries has another text. **Delete all of them** deletes a whole list with one reason. What [has to stay for a legal case](#what-has-to-stay-for-a-legal-case) can be on the list, and it is not deleted. **Look now** does not wait for the night, nor until a model that did not answer is asked again.
 
 **Who says that two are the same.** The Runtime is sure by itself when the words are the same, when one entry denies the other one, and when only an amount is another one: "Pays within 30 days" and "Pays within 45 days". Of the others it knows which ones are alike: by the vectors of the [model of the area](#found-by-its-meaning), or by their words where there is none. A model then says for each of these pairs whether the two say the same or contradict each other. That costs money, so it happens only when the area says how much a night may cost:
 
@@ -304,7 +304,7 @@ areas:
         usd: 0.50       # what a model may cost in one night. Usually 0: none is asked
 ```
 
-The model is the one of the role `search-draft`, and without it `main`. It gets 20 pairs in one call, and each pair once: it is asked again only when one of the two entries has changed. When the money of a night is used up, the next night goes on. When the model does not answer, the Runtime asks again after 1, 4 and 16 minutes, and then in the next night. The page says how many pairs nobody has looked at, and why. `health: false` switches the look off.
+The model is the one of the role `search-draft`, and without it `main`. It gets 20 pairs in one call, and each pair once: it is asked again only when one of the two entries has changed. When the money of a night is used up, the next night goes on. When the model does not answer, the Runtime asks again after 1, 4 and 16 minutes, and then in the next night; the page says when. While somebody has stopped the area nobody looks, and the page says that too. It also says how many pairs nobody has looked at, and why. `health: false` switches the look off.
 
 Two agents that each remember the same sentence are no mistake, because each of them reads only its own memory. Whoever may not have [entries of a kind](#who-may-have-entries-of-a-kind) does not see what was found about them, not even their number. When a program stops in the middle of a look, another one goes on where it was, and no pair is paid twice except those the model was looking at in that moment.
 

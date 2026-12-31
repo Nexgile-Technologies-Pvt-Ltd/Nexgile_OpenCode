@@ -45,6 +45,7 @@ const LETS_A_MODEL_READ_IT: Record<string, string> = {
   'mcp/tools/define.ts': 'a tool that is called for a person who alone reads the answer: a chat of theirs, or a program they connected (`answersItsPersonAlone`)',
   'specs/agent-chat/summary.ts': 'how much of their own chat the agent gets with a person\'s next question: two percentages and the id of a message, for that person alone',
   'specs/agent-chat/turns.ts': 'what a person gives to their own question to the agent; an answer of an automation is shut out',
+  'specs/several-answers/sources.ts': 'what a person points at with their own question to several models; what else is found for it leaves their area out',
 }
 
 const uses = (pattern: RegExp): string[] =>

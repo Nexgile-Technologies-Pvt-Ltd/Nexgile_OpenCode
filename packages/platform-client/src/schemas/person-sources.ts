@@ -257,7 +257,8 @@ export const PERSON_SOURCE_ROUTES = {
     id: 'me.sourceSignIns.list',
     method: 'GET',
     path: '/api/v1/me/source-sign-ins',
-    query: Search,
+    /** `source`: only this one, such as that of a card in a chat. */
+    query: Search.extend({ source: Id.optional() }),
     response: MySourceList,
     auth: 'session',
     scope: 'user',

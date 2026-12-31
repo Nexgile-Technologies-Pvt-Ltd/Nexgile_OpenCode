@@ -21,6 +21,7 @@ import { askedText } from './asked.ts'
 import type { MessageContext } from './context.ts'
 import { referenceLabelsOf, type StoredReference } from './references.ts'
 import type { AgentChatEnv } from './service.ts'
+import { severalInWords } from '../several-answers/links.ts'
 import { steersBeforeTheirAnswers, type AgentChatMessageRow } from './store.ts'
 
 /** What people pointed at in a chat, and what its answers read, that a label keeps from the model of `tx` (SRC-15), or that the person left out (TRC-9). */
@@ -80,7 +81,7 @@ export function conversationOf(all: readonly AgentChatMessageRow[], labels: Kept
       id: m.id,
       role: m.role,
       // GRN-2: an answer that asked shows its Questions card after its text, so a new session knows what it asked
-      text: labels.isKeptAnswer(m) ? AGENT_CHAT_KEPT_ANSWER_NOTE : askedText(m, all),
+      text: labels.isKeptAnswer(m) ? AGENT_CHAT_KEPT_ANSWER_NOTE : m.severalResult ? [m.text.trim(), severalInWords(m.severalResult)].join('\n\n') : askedText(m, all),
       ...(notes.length > 0 ? { references: notes.join('\n') } : {}),
     }
   })

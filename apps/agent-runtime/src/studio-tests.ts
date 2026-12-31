@@ -35,6 +35,7 @@ export function createStudioTests({ programs, log, fileOf, wanted }: StudioTests
     return await programs.inTurn(signals, async (put, over) => {
       const compared = order.before && (await releaseOf(order.before, over))
       const args = ['--package', await put('package', archive), '--release', '--runs', String(order.times), '--by', 'nexgile-studio']
+      if (order.alone) args.push('--first-models')
       if (order.locked?.length) args.push('--locked', await put('locked.json', JSON.stringify(order.locked)))
       if (compared) args.push('--before', await put('before', compared))
       let runs = 0

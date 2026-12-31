@@ -1,6 +1,7 @@
 /**
  * DOR-1 (#2306): `threads:startOutsideThread` (workspaceId, StartOutsideThreadRequest) → StartOutsideThreadResult and
- * `threads:sendToOutsideThread` (workspaceId, SendToOutsideThreadRequest) → SendToOutsideThreadResult.
+ * `threads:sendToOutsideThread` (workspaceId, SendToOutsideThreadRequest) → SendToOutsideThreadResult. DOR-2 (#2307):
+ * `threads:readOutsideThread` (workspaceId, ReadOutsideThreadRequest) → ReadOutsideThreadResult.
  *
  * Only platform-api's `cowork-doors` service calls them (the cloud table marks them `callers: 'platform'`), acting for the person who wrote
  * outside the app. Refusals come back as `{ ok: false, code, message }`; the same thread or message again gets the answer of the first.
@@ -9,6 +10,7 @@
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import type { SendToOutsideThreadResult, StartOutsideThreadResult } from '@nexgile/shared/threads/outside'
+import type { ReadOutsideThreadResult } from '@nexgile/shared/threads/outside-read'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { getThreadsService } from '../../threads/service'
@@ -16,6 +18,7 @@ import { getThreadsService } from '../../threads/service'
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.START_OUTSIDE_THREAD,
   RPC_CHANNELS.threads.SEND_TO_OUTSIDE_THREAD,
+  RPC_CHANNELS.threads.READ_OUTSIDE_THREAD,
 ] as const
 
 function workspaceOf(nameOrId: string): string {
@@ -29,4 +32,6 @@ export function registerThreadsOutsideHandlers(server: RpcServer, _deps: Handler
     getThreadsService().outside.start(workspaceOf(workspaceId), request))
   server.handle(RPC_CHANNELS.threads.SEND_TO_OUTSIDE_THREAD, async (_ctx, workspaceId: string, request: unknown): Promise<SendToOutsideThreadResult> =>
     getThreadsService().outside.send(workspaceOf(workspaceId), request))
+  server.handle(RPC_CHANNELS.threads.READ_OUTSIDE_THREAD, async (_ctx, workspaceId: string, request: unknown): Promise<ReadOutsideThreadResult> =>
+    getThreadsService().outside.read(workspaceOf(workspaceId), request))
 }

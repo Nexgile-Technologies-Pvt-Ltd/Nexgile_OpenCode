@@ -117,7 +117,7 @@ import {
 import type { SetupItem } from '@nexgile/shared/threads/types'
 import { isSandboxForced } from '@nexgile/shared/sandbox/settings'
 import { translated } from '../sessions/session-manager/project-usage'
-import { processIsGone } from '../sessions/session-manager/unfinished-turn'
+import { processIsGone, thisProcess } from '../sessions/session-manager/process-mark'
 import type {
   AskPersonToolInput,
   RecommendSetupToolInput,
@@ -805,7 +805,7 @@ export class ProjectCoordinator {
     const messages = [...new Set([...ids(turn?.events), ...ids(this.pending.get(key))])]
     try {
       const before = readThreadsIndex(root, config.slug).coordinatorOwes
-      const next = messages.length > 0 ? { messages, ...(turn ? { answering: true } : {}), pid: process.pid } : undefined
+      const next = messages.length > 0 ? { messages, ...(turn ? { answering: true } : {}), ...thisProcess() } : undefined
       if (JSON.stringify(before) === JSON.stringify(next)) return
       updateThreadsIndex(root, config.slug, index => { index.coordinatorOwes = next })
     } catch (error) {
@@ -830,7 +830,7 @@ export class ProjectCoordinator {
       return
     }
     // Another process that still runs answers them
-    if (owed && owed.pid !== process.pid && !processIsGone(owed.pid)) return
+    if (owed && !processIsGone(owed)) return
     this.takenUp.add(key)
     if (!owed) return
     const ids = new Set(owed.messages)

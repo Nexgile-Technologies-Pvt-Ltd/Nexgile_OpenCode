@@ -44,6 +44,7 @@ import { knowledgeBaseRoutes } from './knowledge-bases.ts'
 import { knowledgeGraphRoutes } from './knowledge-graph.ts'
 import { knowledgeIndexRoutes } from './knowledge-index.ts'
 import { knowledgeFactRoutes } from './knowledge-facts.ts'
+import { wholeFactRoutes } from './knowledge-facts-whole.ts'
 import { knowledgeGroupRoutes } from './knowledge-groups.ts'
 import { knowledgeQuestionRoutes } from './knowledge-questions.ts'
 import { knowledgeSourceRoutes } from './knowledge-sources.ts'
@@ -57,6 +58,7 @@ import { memoryOldKindsRoutes } from './memory-old-kinds.ts'
 import { memoryProposalRoutes } from './memory-proposals.ts'
 import { memoryServiceRoutes } from './memory-services.ts'
 import { modelConnectionRoutes } from './model-connections.ts'
+import { modelMakerRoutes } from './model-makers.ts'
 import { modelRoutes } from './models.ts'
 import { newPartRoutes } from './new-parts.ts'
 import { myConnectionRoutes } from './my-connections.ts'
@@ -164,6 +166,7 @@ export const ROUTES: readonly Route[] = [
   ...knowledgeGroupRoutes,
   ...knowledgeQuestionRoutes,
   ...knowledgeFactRoutes,
+  ...wholeFactRoutes,
   ...knowledgeSourceRoutes,
   ...memoryRoutes,
   ...memoryActivityRoutes,
@@ -180,6 +183,7 @@ export const ROUTES: readonly Route[] = [
   ...newPartRoutes,
   ...modelRoutes,
   ...modelConnectionRoutes,
+  ...modelMakerRoutes,
   ...checkRoutes,
   ...toolRoutes,
   ...startRoutes,

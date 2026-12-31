@@ -46,7 +46,7 @@ import type {
 } from '@nexgile/shared/protocol'
 import type { CheckpointFileEntry, TurnBaseline } from '@nexgile/shared/checkpoints'
 
-import type { BudgetEndNotice, HookConfirmState, Message, MessageAuthor, SkillProposalCard, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
+import type { BudgetEndNotice, HookConfirmState, Message, MessageAuthor, SkillProposalCard, SourceSignInCard, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
 import type { SkillProposalAction, SkillProposalReview, SkillProposalScope } from '@nexgile/shared/skills/proposals/types'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { AutoLabelMatch } from '@nexgile/shared/labels/auto'
@@ -68,6 +68,8 @@ import * as miniCompletion from './session-manager/mini-completion'
 import * as reactions from './session-manager/reactions'
 import * as coworkSpecs from './session-manager/cowork-specs'
 import * as personGit from './session-manager/person-git'
+import * as ownSignIns from './session-manager/own-sign-ins'
+import { setOwnSignInAsker, setOwnSignIns, type OwnSignInsHost } from '@nexgile/shared/sources/own-sign-ins'
 import { lookForRepositoryWiki, takeRepositoryWikiNote, type RepositoryWikiHost } from './session-manager/repository-wiki'
 import { goOnAfterBudget, goOnWith, leaveBudgetWait, type WentOn, nextBudgetWait, stopTurnAtBudget } from './session-manager/budget-end'
 import { actsForOf, setWorksFor, spendingOf, type SessionWork, type SessionWorkKind } from './session-manager/turn-persons'
@@ -287,6 +289,10 @@ export class SessionManager implements ISessionManager {
   /** Whose name stands on commits and pull requests here (PRQ-6): the cloud runner sets it. */
   personGitHost: PersonGitHost | null = null
   private stopPersonGit: (() => void) | null = null
+  /** The sources that each person signs in to with their own account (CTL-7): the cloud runner sets it. */
+  ownSignInsHost: OwnSignInsHost | null = null
+  private stopOwnSignIns: (() => void) | null = null
+  readonly noticeTakers = new Set<ownSignIns.NoticeTaker>()
   /** Where the wikis of a Cowork workspace's repositories come from (WIS-3): the cloud runner sets it. */
   repositoryWikiHost: RepositoryWikiHost | null = null
   /** Per-session computer use controllers (they hold the session's per-app answers). */
@@ -502,6 +508,28 @@ export class SessionManager implements ISessionManager {
     this.personGitHost = host
     this.stopPersonGit?.()
     this.stopPersonGit = host?.onAsk((ask, state) => personGit.onGitAccount.call(this, ask, state)) ?? null
+  }
+
+  setOwnSignInsHost(host: OwnSignInsHost | null): void {
+    this.stopOwnSignIns?.()
+    this.ownSignInsHost = host
+    setOwnSignIns(host)
+    setOwnSignInAsker(host && ((sessionId, rule) => ownSignIns.askInSession.call(this, sessionId, rule)))
+    const stops = host && [
+      host.onThere((wait, how) => ownSignIns.onSignedIn.call(this, wait, how)),
+      host.onChanged(slugs => void ownSignIns.ownSignInsChanged.call(this, slugs)),
+    ]
+    this.stopOwnSignIns = stops && (() => stops.forEach(stop => stop()))
+  }
+
+  /** Whoever takes up the work of a chat that waited, in place of the chat itself. */
+  onNotice(taker: ownSignIns.NoticeTaker): () => void {
+    this.noticeTakers.add(taker)
+    return () => this.noticeTakers.delete(taker)
+  }
+
+  answerSourceSignIn(sessionId: string, messageId: string, answer: 'signed_in' | 'without', by: string | undefined): Promise<SourceSignInCard> {
+    return ownSignIns.answerSourceSignIn.call(this, sessionId, messageId, answer, by)
   }
 
   mayHaveCoworkSpecs(sessionId: string): boolean {
@@ -1703,8 +1731,9 @@ export class SessionManager implements ISessionManager {
   runEditorCommand<K extends import('@nexgile/shared/protocol').EditorCommandRequest['kind']>(
     sessionId: string,
     request: Extract<import('@nexgile/shared/protocol').EditorCommandRequest, { kind: K }>,
+    by?: string,
   ): Promise<import('@nexgile/shared/protocol').EditorCommandResultMap[K]> {
-    return editorCommands.runEditorCommand.call(this, sessionId, request) as Promise<import('@nexgile/shared/protocol').EditorCommandResultMap[K]>
+    return editorCommands.runEditorCommand.call(this, sessionId, request, by) as Promise<import('@nexgile/shared/protocol').EditorCommandResultMap[K]>
   }
 
   /** `/goal` set from outside the chat (a goal thread, or /goal typed in a thread's pane) */

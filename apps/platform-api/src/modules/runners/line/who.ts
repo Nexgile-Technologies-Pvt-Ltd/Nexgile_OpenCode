@@ -84,10 +84,11 @@ async function whatOf(tx: OrgTx, subjects: readonly string[]): Promise<Map<strin
   )
   await read(
     'studio',
-    (ids) => tx.named('runners.line_what_studio')<{ id: string; title: string | null; studioProjectId: string; chatId: string }>`
-      select m.id, left(c.title, ${TITLE}) as title, c.project_id as "studioProjectId", c.id as "chatId"
+    (ids) => tx.named('runners.line_what_studio')<{ id: string; title: string | null; studioProjectId: string; chatId: string; isWork: boolean }>`
+      select m.id, left(c.title, ${TITLE}) as title, c.project_id as "studioProjectId", c.id as "chatId", c.purpose is not null as "isWork"
       from studio_chat_messages m join studio_chats c on c.org_id = m.org_id and c.id = m.chat_id where m.org_id = ${tx.orgId} and m.id = any(${ids}::uuid[])`,
-    (r) => ({ type: 'studio', studioProjectId: r.studioProjectId, chatId: r.chatId, messageId: r.id }),
+    // work that is no conversation has no page of a chat
+    (r) => (r.isWork ? null : { type: 'studio', studioProjectId: r.studioProjectId, chatId: r.chatId, messageId: r.id }),
   )
   await read(
     'cloud',

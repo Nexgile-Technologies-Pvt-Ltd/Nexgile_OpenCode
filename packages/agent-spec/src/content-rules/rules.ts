@@ -3,10 +3,12 @@
  * stricter, never looser. The fields are those of an area in the settings file, and what a version does not say is left to the areas.
  */
 import { z } from 'zod'
+import { DATA_PLACES, MAKERS_OF_RULES } from '../model-makers/index.ts'
 import { OrganizationContentSchema } from './content.ts'
 import { AWAY_RULES, CONTENT_PLACES, FOUND_RULES } from './words.ts'
 
 const CHECKS_MOST = 50
+const isEachOnce = (names: readonly string[]): boolean => new Set(names).size === names.length
 const NAMES_MOST = 200
 /** What the JSON of all rules has at most, in characters. A list of words can be long. */
 export const RULES_MOST = 1_000_000
@@ -29,8 +31,12 @@ export const OrganizationModelsSchema = z
     names: z.array(ModelName).min(1, 'allows no model at all').max(NAMES_MOST).optional(),
     /** What the connection of a model needs (docs/agents/models.md, "Labels"). */
     labels: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/, 'is not a label: small letters, digits and "-", at most 63')).min(1).max(20).optional(),
+    /** Makers of models, and services, that get no text of an agent (BLD-1). It counts who can get it, also behind a service that sends it on. */
+    notFrom: z.array(z.enum(MAKERS_OF_RULES, { error: `is none of the makers that this version knows: ${MAKERS_OF_RULES.join(', ')}` })).min(1, 'names no maker').refine(isEachOnce, 'names a maker twice').optional(),
+    /** Parts of the world into which no text of an agent may go. `unknown`: where nobody has said where it goes. */
+    notIn: z.array(z.enum(DATA_PLACES, { error: `is none of the places: ${DATA_PLACES.join(', ')}` })).min(1, 'names no place').refine(isEachOnce, 'names a place twice').optional(),
   })
-  .refine(({ names, labels }) => names !== undefined || labels !== undefined, 'needs "names" or "labels"')
+  .refine((models) => Object.values(models).some((value) => value !== undefined), 'needs "names", "labels", "notFrom" or "notIn"')
 
 /**
  * Where what agents remember may be kept besides the database of the Runtime: the ids of memory services (docs/agents/memory.md), such as `agentcore`.

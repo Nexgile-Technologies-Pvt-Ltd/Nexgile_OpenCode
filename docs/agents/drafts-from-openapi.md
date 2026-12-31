@@ -42,6 +42,8 @@ The page **Take in a service** does the same without a terminal. It is in the st
 
 Beside the page stands what [the assistant](assistant.md#when-a-step-needs-a-system-that-is-not-there) proposed last for a sentence that needs a system, and the way to the [ready connections](ready-connections.md), which need no file.
 
+**Weak texts.** What the file says about its calls is what an agent chooses by. A model proposes better [texts for tools](tool-texts.md) where the file says too little.
+
 ## What becomes what
 
 | In the file | In the draft |

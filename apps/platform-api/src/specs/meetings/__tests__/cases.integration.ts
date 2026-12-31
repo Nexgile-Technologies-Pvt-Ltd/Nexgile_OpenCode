@@ -795,7 +795,7 @@ describe('when something fails', () => {
     agent.script = answering({ points: many })
     let asked = 0
     const plain = agent.script
-    agent.script = (prompt) => (isCases(prompt) && ++asked === 1 ? { ...{ reply: plain(prompt) as string }, usage: { model: 'fake-model', inputTokens: 100, outputTokens: 50, costUsd: 2_000 } } : plain(prompt))
+    agent.script = (prompt, request) => (isCases(prompt) && ++asked === 1 ? { ...{ reply: plain(prompt, request) as string }, usage: { model: 'fake-model', inputTokens: 100, outputTokens: 50, costUsd: 2_000 } } : plain(prompt, request))
     await read(s)
     const m = await seen(s)
     // both jobs were made before the money was spent, or the second one says what stands in its way

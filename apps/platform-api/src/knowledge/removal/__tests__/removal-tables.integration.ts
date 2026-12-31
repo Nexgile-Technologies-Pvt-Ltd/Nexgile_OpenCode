@@ -110,7 +110,7 @@ const HOLDS_NONE: Record<string, string> = {
     spec_folders spec_folder_items spec_put_offs automation_offers automation_offer_views automation_chances spec_alert_answers document_summaries spec_review_walks spec_review_passes project_places feature_place_states project_topic_checks connection_tries connection_try_steps connection_refusals connection_proofs knowledge_connection_tools publish_targets publish_projects spec_publications spec_code_owner_people`,
   'keys and secrets, encrypted': `connected_system_people connected_system_sign_ins tracker_writers org_keys secrets workspace_keys runner_credentials git_token_credentials git_install_attempts spec_test_account_secrets spec_test_account_approvals`,
   'money, use and limits': `billing_customers billing_subscriptions billing_usage_reports billing_webhook_events quota_notices rate_limit_windows usage_daily usage_events spend_budgets spend_buckets spend_entries spend_notices spend_purses spec_skill_uses abuse_signals subprocessor_notices`,
-  'what happened, by ids and codes': `activity_events work_item_label_starts spec_agent_chat_steps audit_anchors audit_chain_heads audit_counted audit_day_actors audit_day_counts audit_events audit_export_locks audit_looks_seen audit_month_actors audit_person_countries audit_person_quarters audit_proofs audit_readers data_exports deletion_requests spec_activity spec_github_deliveries runner_deliveries workspace_events workspace_line
+  'what happened, by ids and codes': `activity_events work_item_label_starts spec_agent_chat_steps audit_anchors audit_chain_heads audit_day_actors audit_day_counts audit_events audit_export_locks audit_looks_seen audit_month_actors audit_person_countries audit_person_quarters audit_proofs data_exports deletion_requests spec_activity spec_github_deliveries runner_deliveries workspace_events workspace_line
     schema_migrations design_standard_checks drift_checks drift_difference_asks drift_difference_findings spec_project_copies spec_migration_rehearsals spec_workflow_runs tracker_runs feedback_counters feedback_told test_counters spec_exports knowledge_removals knowledge_removal_places
     knowledge_never_copied feature_place_changes parity_runs parity_run_sums parity_run_rows control_states spec_impact_approvals lost_program_sessions`,
   'what a person asks for from outside of the app, with the files that they send along, and what became of it, and no knowledge file': `cowork_threads cowork_thread_messages cowork_thread_files cowork_thread_changes`,
@@ -142,8 +142,11 @@ const HOLDS_NONE: Record<string, string> = {
   'mistakes that come again and again in the work of an agent: a sentence of a model without personal data and the words of people, encrypted, with numbers for each day, and no knowledge file':
     `studio_findings studio_finding_runs studio_finding_events`,
   'how often the work of an agent is looked at by itself, and what that cost: no text': `studio_agent_watches`,
+  'the numbers of the tests with several models, their names, and why one gave no result: no text of a case': `studio_model_tries`,
   'the wiki of a repository: words made from its code, and what people wrote about the code, and no knowledge file':
     `repository_wikis repository_wiki_pages repository_wiki_sections repository_wiki_runs`,
+  'the databases that a chat can ask: where they are, the names of what is in them and the record of the questions, and no knowledge file':
+    `data_connections data_tables data_questions`,
   'what is weak in the code of a repository: words of whoever read the code, lines of it, and why a person closed it, and no knowledge file':
     `security_findings security_finding_places security_finding_events security_takes security_settings security_repairs`,
   'searches of the code of a repository: what a program lists of it and agents say about it, and what the team tells them about their code, and no knowledge file': `code_searches code_search_settings code_search_parts`,
@@ -446,6 +449,7 @@ describe('what the report reads', () => {
     depth_check_requirements: 'page_key anchor text_sha',
     page_take_pages: 'proposal_id document_type state problem stays drawn',
     spec_agent_chat_helpers: 'state reason',
+    several_answers: 'state reason models sources_sha',
     spec_agent_chat_attachments: 'name content_type sha256 status reason reading_report',
     automation_pending_calls: 'tool status',
     agent_jobs: 'kind target source status base_versions runner_session_id model model_word answer_model error_code base_commit',
@@ -555,7 +559,7 @@ describe('what the report reads', () => {
     handover_things: 'kind object_id state from_name',
     library_skills: 'state target',
     studio_projects: 'access',
-    studio_chats: '',
+    studio_chats: 'purpose',
     // `reading` holds three numbers: how far an answer is with the documents
     studio_chat_messages: 'role status error_code note model reading',
     studio_drafts: '',
@@ -570,6 +574,9 @@ describe('what the report reads', () => {
     // the title, the owner and the names of the sources are in the content too
     studio_map_entries: 'kind entry_id state digest title owner risk alone sources',
     studio_map_decisions: 'kind entry_id decision digest digest_after',
+    // TOL-3: the id of the call is in what it said before too
+    studio_tool_text_rounds: 'source_kind language work',
+    studio_tool_text_proposals: 'kind entry_id state model',
     studio_store_versions: 'state area digest',
     studio_given_versions: 'state area industry licence digest',
     // the name is made out of the first title, and is that of a folder

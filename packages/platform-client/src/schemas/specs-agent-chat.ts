@@ -49,6 +49,9 @@
  * and an answer whose model is no longer offered or allowed is made with the default and says so (`modelFallback`).
  * Kill switch `specs.agent_chat_models` (403 `feature_disabled` on the list and on a `model`; turns use the default).
  *
+ * NXT-2: a question may be put to several models at once (`several`), which answer without knowing of each other and then judge each other
+ * (specs-several-answers.ts). It is one answer of the chat; what is left of it is its text.
+ *
  * AGT-1: what the agent reads first. A chat keeps the target it was started on (`AgentChatContext`: a document, a work
  * item, a feedback item, a theme, a knowledge file or a list page of the project), and each question may carry its own
  * (`AgentChatMessageContext`, a document's with the passage the person selected), since the person moves between pages
@@ -136,6 +139,7 @@ import { AGENT_CHAT_HELPER_LIMITS, AgentChatHelper, AgentChatHelperId, SharedAge
 import { AGENT_CHAT_STEP_LIMITS, AgentChatStep, AgentChatStepsQuery, AgentChatTodo } from './specs-agent-chat-steps.ts'
 import { AgentChatWork } from './specs-agent-work.ts'
 import { DepthCheck } from './specs-depth.ts'
+import { SEVERAL_ANSWERS_MODELS, SeveralAnswersLine } from './specs-several-line.ts'
 import { SPEC_CONTENTS_LIMITS } from './specs-contents.ts'
 import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS, KNOWLEDGE_READING_NOTES_MAX, KnowledgeReadingNote } from './specs-knowledge.ts'
 import { CONTRACT_LIMITS, ContractFormatSchema } from './specs-contracts.ts'
@@ -1236,6 +1240,8 @@ export const AgentChatMessage = z.strictObject({
   work: AgentChatWork.optional(),
   /** DPH-5: how the second agent's look at the requirements of the answer stands. Absent for an answer that wrote none. */
   depth: DepthCheck.optional(),
+  /** NXT-2: the answer comes from several models that judge each other: how that stands. The whole is in `specs.severalAnswers.get`. */
+  several: SeveralAnswersLine.optional(),
   /** TRC-8: the knowledge files of which the answer read some chapters and not others. Absent when there is none (and on questions). */
   knowledgeRead: z.array(KnowledgeRead).max(KNOWLEDGE_READ_FILES_MAX).optional(),
   /** SRC-15: how many knowledge files the answer did not get because of their labels. */
@@ -1444,8 +1450,15 @@ export const SendAgentChatMessageBody = z
      * `turn_in_progress` while one streams. Nothing streaming: the question starts as usual.
      */
     delivery: z.enum(AGENT_CHAT_DELIVERIES).optional(),
+    /** NXT-2: these models answer, each alone, and then judge each other (`specs.severalAnswers.offer` lists them). With a question only; 409 `turn_in_progress` while an answer streams. */
+    several: z.strictObject({ models: z.array(AgentChatModelChoice).min(SEVERAL_ANSWERS_MODELS.least).max(SEVERAL_ANSWERS_MODELS.most) }).optional(),
   })
   .superRefine((body, ctx) => {
+    if (body.several !== undefined) {
+      for (const key of ['answers', 'skillId', 'planOnly', 'task', 'delivery'] as const) {
+        if (body[key] !== undefined && body[key] !== false) ctx.addIssue({ code: 'custom', path: [key], message: 'several models answer a question only' })
+      }
+    }
     if ((body.text === undefined) === (body.answers === undefined)) ctx.addIssue({ code: 'custom', path: ['text'], message: 'send either text or answers' })
     if (body.answers !== undefined && body.references !== undefined) ctx.addIssue({ code: 'custom', path: ['references'], message: 'send references with a question, not with answers' })
     if (body.answers !== undefined && body.attachmentIds !== undefined) ctx.addIssue({ code: 'custom', path: ['attachmentIds'], message: 'send files with a question, not with answers' })

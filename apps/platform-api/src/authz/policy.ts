@@ -68,6 +68,8 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'automations.pause': ADMINS,
   'wiki.manage': ADMINS,
   'wiki.edit': WRITERS,
+  'data.manage': ADMINS,
+  'data.ask': WRITERS,
   // SAG-03: installing in a cloud workspace also needs access to the workspace (src/skills-library/routes.ts).
   'skills.read': ALL,
   'skills.publish': WRITERS,

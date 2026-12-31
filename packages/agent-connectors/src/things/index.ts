@@ -69,6 +69,7 @@ export const THINGS = {
   'a template': 'eine Vorlage',
   'a template for mails that can be sent': 'eine Vorlage für E-Mails, die gesendet werden kann',
   'a usual form for cases': 'ein übliches Formular für Fälle',
+  'a workspace': 'ein Arbeitsbereich',
   'an address of the customer': 'eine Adresse des Kunden',
   'an address that Google knows': 'eine Adresse, die Google kennt',
   'an article': 'ein Artikel',

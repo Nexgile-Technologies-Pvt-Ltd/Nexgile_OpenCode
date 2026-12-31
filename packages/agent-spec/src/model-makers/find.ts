@@ -1,5 +1,5 @@
 /** Whose address it is, and where a text goes that is sent there. A name that somebody writes beside an address proves nothing: the host does. */
-import { type AddressId, isMaker, type MakerAddress, type MakerId, makerOf, MODEL_MAKERS } from './makers.ts'
+import { type AddressId, isMaker, MAKER_IDS, type MakerAddress, type MakerId, makerOf, MODEL_MAKERS } from './makers.ts'
 import { DATA_PLACES, type DataPlace } from './places.ts'
 
 const hostOf = (address: string): string | null => URL.parse(address)?.host.toLowerCase() ?? null
@@ -59,27 +59,73 @@ const OTHER_KINDS: Readonly<Record<string, string>> = { anthropic: 'anthropic', 
 export const OTHER_MAKER_IDS = ['anthropic', 'azure', 'amazon-bedrock', 'google-vertex'] as const
 export type OtherMakerId = (typeof OTHER_MAKER_IDS)[number]
 /** Whom a rule of an organisation can name. */
-export const MAKERS_OF_RULES = [...new Set([...MODEL_MAKERS.map(({ id }) => id), ...OTHER_MAKER_IDS])] as [MakerId | OtherMakerId, ...Array<MakerId | OtherMakerId>]
+export const MAKERS_OF_RULES = [...MAKER_IDS, ...OTHER_MAKER_IDS] as const
 export type MakerOfRules = MakerId | OtherMakerId
 const OTHER_NAMES: Readonly<Record<OtherMakerId, string>> = { anthropic: 'Anthropic', azure: 'Microsoft Azure', 'amazon-bedrock': 'Amazon Bedrock', 'google-vertex': 'Google Vertex' }
 export const nameOfMaker = (id: MakerOfRules): string => (isMaker(id) ? makerOf(id).name : OTHER_NAMES[id])
 
+export interface WhoGets {
+  /** Whose address it is. Null: nobody of the list. */
+  maker: MakerOfRules | null
+  /** Everybody of the list who can get the text there: this maker, and those to whom it may send the text on. */
+  makers: readonly MakerOfRules[]
+  places: readonly DataPlace[]
+}
 /**
- * Who gets what is sent over a connection, and in which parts of the world. `maker` null: nobody of the list. The host says it; only for an address that nobody
- * knows counts what somebody has written beside it, and its place stays unknown.
+ * Who gets what is sent over a connection, and in which parts of the world. The host says it; only for an address that nobody knows counts what somebody has
+ * written beside it, and its place stays unknown.
  */
-export function whoGets(connection: WhereAsked, model = ''): { maker: MakerOfRules | null; places: readonly DataPlace[] } {
-  const { maker, places } = byAddress(connection, model)
+export function whoGets(connection: WhereAsked, model = ''): WhoGets {
+  const { maker, places, sendsOn } = byAddress(connection, model)
   const said = DATA_PLACES.filter((place) => place !== 'unknown' && connection.labels?.includes(place))
-  return { maker, places: places.includes('unknown') && said.length > 0 ? said : places }
+  const behind = !sendsOn ? [] : maker === 'openrouter' ? behindOpenRouter(model) : maker === 'hugging-face' ? behindHuggingFace(model) : []
+  return { maker, makers: maker === null ? [] : [...new Set([maker, ...behind])], places: places.includes('unknown') && said.length > 0 ? said : places }
 }
 
-function byAddress({ kind, address, maker, region, location }: WhereAsked, model: string): { maker: MakerOfRules | null; places: readonly DataPlace[] } {
+/** What the rules of an organisation say about makers and places (`models` in them). */
+export interface PlacesForbidden {
+  notFrom?: readonly MakerOfRules[] | undefined
+  notIn?: readonly DataPlace[] | undefined
+}
+/** The makers and the places that a rule forbids, of those that can get a text. Null: none of them. */
+export function forbiddenOf({ notFrom, notIn }: PlacesForbidden, who: Pick<WhoGets, 'makers' | 'places'>): { makers: MakerOfRules[]; places: DataPlace[] } | null {
+  const [makers, places] = [who.makers.filter((one) => notFrom?.includes(one)), who.places.filter((one) => notIn?.includes(one))]
+  return makers.length + places.length === 0 ? null : { makers, places }
+}
+
+/** Those who answer for models that anybody may run. */
+const HOSTS_OF_OPEN_MODELS = ['groq', 'together', 'nvidia-nim', 'azure', 'amazon-bedrock', 'google-vertex'] as const satisfies readonly MakerOfRules[]
+/** Whose own models are asked at them or in a cloud, and nowhere else. What stands before the `/` of a name at OpenRouter says whose they are. */
+const ONLY_AT: Readonly<Record<string, readonly MakerOfRules[]>> = {
+  anthropic: ['anthropic', 'amazon-bedrock', 'google-vertex', 'azure'], openai: ['openai', 'azure', 'amazon-bedrock'], google: ['google-gemini', 'google-vertex'], 'x-ai': ['xai', 'azure', 'google-vertex', 'amazon-bedrock'],
+  cohere: ['cohere', 'azure', 'amazon-bedrock'], amazon: ['amazon-bedrock'],
+}
+/** Models of these makers that anybody may run. */
+const IS_OPEN = /^(openai\/gpt-oss|google\/gemma|x-ai\/grok-(1|2)\b)/
+/** Who runs open models of their own too. */
+const ALSO_AT: Readonly<Record<string, MakerOfRules>> = { deepseek: 'deepseek', mistralai: 'mistral', nvidia: 'nvidia-nim', google: 'google-gemini', openai: 'openai', 'x-ai': 'xai' }
+/** OpenRouter chooses for each call who answers, and the name of the model does not say it: so these are all who can. */
+function behindOpenRouter(model: string): readonly MakerOfRules[] {
+  const [, of] = /^~?([a-z0-9-]+)\//.exec(model) ?? []
+  const own = of === undefined ? undefined : ALSO_AT[of]
+  // its own choice between all models, and names that say nothing
+  if (of === undefined || of === 'openrouter') return MAKERS_OF_RULES
+  return (IS_OPEN.test(model.replace(/^~/, '')) ? undefined : ONLY_AT[of]) ?? [...HOSTS_OF_OPEN_MODELS, ...(own ? [own] : [])]
+}
+/** With a name behind the model it is that provider alone (`openai/gpt-oss-120b:groq`), and else one of all. */
+const AT_HUGGING_FACE = ['groq', 'together', 'cohere'] as const satisfies readonly MakerOfRules[]
+function behindHuggingFace(model: string): readonly MakerOfRules[] {
+  const [, who] = /:([a-z0-9-]+)$/.exec(model) ?? []
+  return who === undefined || ['fastest', 'cheapest', 'preferred'].includes(who) ? AT_HUGGING_FACE : AT_HUGGING_FACE.filter((one) => one === who)
+}
+
+function byAddress({ kind, address, maker, region, location }: WhereAsked, model: string): Pick<WhoGets, 'maker' | 'places'> & { sendsOn?: boolean } {
   if (kind === 'on-this-machine') return { maker: null, places: [] }
   if (kind === 'openai-compatible' || kind === 'google-gemini') {
     const known = address === undefined ? null : makerAt(address)
-    if (known) return { maker: known.maker, places: known.places }
-    return { maker: isMaker(maker) ? maker : kind === 'google-gemini' ? 'google-gemini' : null, places: ['unknown'] }
+    if (known) return { maker: known.maker, places: known.places, sendsOn: known.id === 'hosted' }
+    // a program of the customer's in front of the maker: that one sends the text on as before
+    return { maker: isMaker(maker) ? maker : kind === 'google-gemini' ? 'google-gemini' : null, places: ['unknown'], sendsOn: true }
   }
   const id = (OTHER_KINDS[kind] ?? null) as OtherMakerId | null
   if (kind === 'amazon-bedrock' && region !== undefined) return { maker: id, places: placesOfProfile(model) ?? [placeOfRegion(region)] }

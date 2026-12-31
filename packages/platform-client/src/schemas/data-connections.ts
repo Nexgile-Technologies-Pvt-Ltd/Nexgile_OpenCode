@@ -1,0 +1,359 @@
+/**
+ * The databases and warehouses of an organisation that a chat can ask (WIS-4; docs/cloud/data-connections.md). A question goes from the chat to the
+ * platform, the platform asks the warehouse, and the chat gets rows. The password stays here.
+ *
+ * GET    /api/v1/orgs/:orgId/data-connections                                   data.list               data.ask
+ * POST   /api/v1/orgs/:orgId/data-connections                                   data.create             data.manage
+ * GET    /api/v1/orgs/:orgId/data-connections/:connectionId                     data.get                data.ask
+ * PATCH  /api/v1/orgs/:orgId/data-connections/:connectionId                     data.update             data.manage
+ * DELETE /api/v1/orgs/:orgId/data-connections/:connectionId                     data.delete             data.manage
+ * POST   /api/v1/orgs/:orgId/data-connections/:connectionId/check               data.check              data.manage
+ * GET    /api/v1/orgs/:orgId/data-connections/:connectionId/tables              data.tables             data.ask
+ * GET    /api/v1/orgs/:orgId/data-connections/:connectionId/table               data.table              data.ask
+ * POST   /api/v1/orgs/:orgId/data-connections/:connectionId/questions           data.ask                data.ask
+ * POST   /api/v1/orgs/:orgId/data-connections/:connectionId/estimates           data.estimate           data.ask
+ * GET    /api/v1/orgs/:orgId/data-connections/:connectionId/questions           data.questions          data.ask
+ * GET    /api/v1/orgs/:orgId/data-connections/:connectionId/questions/:questionId   data.question       data.ask
+ * GET    /api/v1/orgs/:orgId/workspaces/:workspaceId/data-questions             data.workspaceQuestions data.ask, and read in the workspace
+ *
+ * Whoever may ask sees the connections that are open for them, and no word of the others: they answer 404, as one that is not there. An Owner or Admin
+ * sees all. While `cloud.data_agent` is off every route answers 403 `feature_disabled`.
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { Id, isOneLine, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
+
+export const DATA_SYSTEMS = ['snowflake', 'bigquery', 'databricks', 'redshift', 'postgresql', 'sqlserver'] as const
+export type DataSystem = (typeof DATA_SYSTEMS)[number]
+/** How each one is called by whoever makes it. */
+export const DATA_SYSTEM_TITLES: Readonly<Record<DataSystem, string>> = { snowflake: 'Snowflake', bigquery: 'BigQuery', databricks: 'Databricks', redshift: 'Amazon Redshift', postgresql: 'PostgreSQL', sqlserver: 'SQL Server' }
+
+export const DATA_LIMITS = {
+  connections: 50,
+  nameChars: 60,
+  aboutChars: 500,
+  /** Of a field of the settings, a certificate too. */
+  settingChars: 20_000,
+  /** Of a part of a secret: the key file of a service account has about 2,400. */
+  secretChars: 20_000,
+  schemas: 500,
+  tables: 2_000,
+  hidden: 500,
+  people: 500,
+  secondsMin: 5,
+  secondsMax: 60,
+  rowsMin: 1,
+  rowsMax: 10_000,
+  bytesMin: 1_000_000,
+  bytesMax: 100_000_000_000_000,
+  settings: 30,
+  priceMax: 10_000,
+  titleChars: 120,
+  statementChars: 50_000,
+  /** Of a statement in a list. The whole one is at its own address. */
+  statementInListChars: 1_000,
+  /** Tables that are read and kept of one connection. */
+  tablesKept: 10_000,
+  columns: 5_000,
+  questionsKeptDays: 180,
+} as const
+export const DATA_DEFAULTS = { seconds: 60, rows: 1_000, bytes: 10_000_000_000, personDayBytes: 20_000_000_000 } as const
+
+/** How an account proves who it is. `key_pair`: it signs with a key. `key`: the key file of a service account. `oauth` and `access_key`: what it has is good for an hour. */
+export const DATA_WAYS = ['password', 'key_pair', 'key', 'oauth', 'access_key', 'certificate'] as const
+export type DataWay = (typeof DATA_WAYS)[number]
+export interface DataFormField {
+  name: string
+  isRequired: boolean
+  type: 'text' | 'number' | 'long' | 'choice'
+  choices?: readonly string[]
+}
+export interface DataForm {
+  /** What it asks for with every way to sign in. */
+  fields: readonly DataFormField[]
+  /** The usual way first. */
+  ways: ReadonlyArray<{ way: DataWay; fields: readonly DataFormField[]; secret: readonly DataFormField[] }>
+}
+const need = (name: string, type: DataFormField['type'] = 'text'): DataFormField => ({ name, isRequired: true, type })
+const may = (name: string, type: DataFormField['type'] = 'text'): DataFormField => ({ name, isRequired: false, type })
+const PORT = may('port', 'number')
+const CA = may('ca', 'long')
+const CERTIFICATE = [need('certificate', 'long'), may('certificate_password')]
+/** What a page asks for, for each system. The words for each name are in the locale (`web.data.fields.<name>`). A test holds it against the settings that the library takes. */
+export const DATA_FORMS: Readonly<Record<DataSystem, DataForm>> = {
+  snowflake: {
+    fields: [need('host'), need('warehouse'), need('database'), may('role'), may('account'), CA],
+    ways: [
+      { way: 'key_pair', fields: [need('user')], secret: [need('private_key', 'long'), may('private_key_password')] },
+      { way: 'oauth', fields: [need('token_url'), need('client_id'), may('scope')], secret: [need('client_secret')] },
+    ],
+  },
+  bigquery: { fields: [need('project'), need('location'), may('host'), CA], ways: [{ way: 'key', fields: [], secret: [need('key', 'long')] }] },
+  databricks: { fields: [need('host'), need('warehouse_id'), need('catalog'), CA], ways: [{ way: 'oauth', fields: [need('client_id')], secret: [need('client_secret')] }] },
+  redshift: {
+    fields: [need('host'), PORT, need('database'), CA],
+    ways: [
+      { way: 'password', fields: [need('user')], secret: [need('password')] },
+      { way: 'access_key', fields: [may('user'), may('region'), may('cluster'), may('workgroup'), may('role'), may('external_id')], secret: [need('access_key_id'), need('secret_access_key'), may('session_token')] },
+    ],
+  },
+  postgresql: {
+    fields: [need('host'), PORT, need('database'), need('user'), CA],
+    ways: [{ way: 'password', fields: [], secret: [need('password')] }, { way: 'certificate', fields: [], secret: [...CERTIFICATE, may('password')] }],
+  },
+  sqlserver: {
+    fields: [need('host'), PORT, need('database'), CA],
+    ways: [
+      { way: 'password', fields: [need('user')], secret: [need('password')] },
+      { way: 'oauth', fields: [need('tenant'), need('client_id'), may('sign_in_url')], secret: [need('client_secret')] },
+      { way: 'certificate', fields: [need('tenant'), need('client_id'), may('sign_in_url')], secret: CERTIFICATE },
+    ],
+  },
+}
+
+/** `checking`: it is tried out. `choose`: it works, and nobody has said yet what may be seen. `failing`: the last try did not work. */
+export const DATA_STATES = ['checking', 'choose', 'ready', 'failing', 'paused'] as const
+export type DataState = (typeof DATA_STATES)[number]
+/** What the check looks at, in its order. `no_write`: a try to make a table was refused, and the account has no right to change anything. */
+export const DATA_CHECKS = ['reached', 'certificate', 'sign_in', 'can_read', 'no_write'] as const
+export type DataCheckName = (typeof DATA_CHECKS)[number]
+/** How much of a hidden column a chat gets. `last_four`: its last four letters. `behind_at`: what stands behind the @ of an email address. `whether`: only that there is a value. */
+export const DATA_SHOWN = ['nothing', 'whether', 'last_four', 'behind_at'] as const
+export type DataShown = (typeof DATA_SHOWN)[number]
+/** `all`: an exception, for a column that another rule would hide. */
+export const DATA_HIDING = [...DATA_SHOWN, 'all'] as const
+
+export const DATA_QUESTION_STATES = ['running', 'ok', 'refused', 'over_limit', 'failed', 'stopped'] as const
+export type DataQuestionState = (typeof DATA_QUESTION_STATES)[number]
+/** Why a question was not asked (`refused`, `over_limit`) or gave nothing (`failed`, `stopped`). */
+export const DATA_REASONS = [
+  // the check of the statement
+  'not_read', 'several', 'writes', 'hidden_column', 'no_table', 'no_column', 'function', 'unknown_part', 'too_long',
+  // the limits
+  'bytes', 'day', 'no_estimate',
+  // the connection
+  'not_ready', 'look_at_view', 'lost_rule', 'too_many_at_once',
+  // the warehouse
+  'not_reachable', 'sign_in', 'no_right', 'database', 'time', 'too_large', 'connection_lost', 'stopped',
+] as const
+export type DataReason = (typeof DATA_REASONS)[number]
+
+// ── answers ─────────────────────────────────────────────────────────────────
+
+const Bytes = z.number().int().min(0)
+const Name = z.string().max(300)
+const TableName = z.strictObject({ schema: Name, name: Name })
+export type DataTableName = z.infer<typeof TableName>
+/** As somebody sends it: one with signs that nobody sees is never chosen. */
+const Chosen = z.string().min(1).max(300).refine(noBidiControls, { message: 'must not contain bidirectional control characters' })
+const ChosenTable = z.strictObject({ schema: Chosen, name: Chosen })
+const TrustedView = TableName.extend({ mark: z.string().regex(/^[\w-]{43}$/) })
+const Person = z.strictObject({ id: Id.nullable(), name: z.string().max(200).nullable() })
+export const DataSettings = z.record(z.string().max(40), z.union([z.string().max(DATA_LIMITS.settingChars), z.number()]))
+export type DataSettings = z.infer<typeof DataSettings>
+
+/** `schema` and `table` null: in every one. A name counts whatever its capitals are. Of two rules for a column the one that names more holds, and of two equal ones the one that shows less. */
+export const DataHidden = z.strictObject({ schema: Name.nullable(), table: Name.nullable(), column: z.string().min(1).max(300), shown: z.enum(DATA_HIDING) })
+export type DataHidden = z.infer<typeof DataHidden>
+
+export const DataLimits = z.strictObject({
+  /** The longest that the warehouse works on one question. */
+  seconds: z.number().int().min(DATA_LIMITS.secondsMin).max(DATA_LIMITS.secondsMax),
+  rows: z.number().int().min(DATA_LIMITS.rowsMin).max(DATA_LIMITS.rowsMax),
+  /** What one question may read, by the estimate of the warehouse before it is asked. */
+  bytes: Bytes.min(DATA_LIMITS.bytesMin).max(DATA_LIMITS.bytesMax),
+  /** What one person may read in a day (UTC). */
+  personDayBytes: Bytes.min(DATA_LIMITS.bytesMin).max(DATA_LIMITS.bytesMax),
+  /** A question of which the warehouse does not say how much it would read is asked all the same. The limit of time holds. */
+  asksWithoutEstimate: z.boolean(),
+})
+export type DataLimits = z.infer<typeof DataLimits>
+/** What the warehouse costs, for the numbers beside a question. In US dollars. */
+export const DataPrice = z.strictObject({ perTerabyte: z.number().min(0).max(DATA_LIMITS.priceMax).nullable(), perHour: z.number().min(0).max(DATA_LIMITS.priceMax).nullable() })
+export type DataPrice = z.infer<typeof DataPrice>
+
+export const DataProof = z.strictObject({
+  at: Timestamp,
+  /** The account can only read: the warehouse refused to make a table, and it has no right to change anything. */
+  onlyReads: z.boolean(),
+  steps: z.array(z.strictObject({ name: z.enum(DATA_CHECKS), state: z.enum(['yes', 'no', 'not_tested']), code: z.string().max(60).nullable(), message: z.string().max(2_000) })).max(10),
+  version: z.string().max(200).nullable(),
+  warnings: z.array(z.string().max(1_000)).max(20),
+})
+export type DataProof = z.infer<typeof DataProof>
+
+export const DataConnection = z.strictObject({
+  id: Id,
+  name: z.string().max(DATA_LIMITS.nameChars),
+  about: z.string().max(DATA_LIMITS.aboutChars),
+  system: z.enum(DATA_SYSTEMS),
+  state: z.enum(DATA_STATES),
+  /** The account that signs in there. */
+  account: z.string().max(300).nullable(),
+  /** Where it is. Only for who looks after it, as the ones below. */
+  settings: DataSettings.nullable(),
+  /** The database is in the network of the company, and their relay calls it. `isChanged`: there is another address behind it now, so nobody asks until somebody says that it is right. */
+  relay: z.strictObject({ systemId: Id, name: z.string().max(200).nullable(), isChanged: z.boolean(), isGone: z.boolean() }).nullable(),
+  /** A check of it is ordered or runs. */
+  isChecking: z.boolean(),
+  secretSetAt: Timestamp.nullable(),
+  proof: DataProof.nullable(),
+  /** Schemas with all their tables, also those that come later, and single tables. */
+  seen: z.strictObject({ schemas: z.array(Name).max(DATA_LIMITS.schemas), tables: z.array(TableName).max(DATA_LIMITS.tables) }),
+  hidden: z.array(DataHidden).max(DATA_LIMITS.hidden),
+  /** Views over hidden columns that somebody has looked at, each as it was then: when it changes, it has another `mark`. */
+  trustedViews: z.array(TrustedView).max(DATA_LIMITS.tables),
+  limits: DataLimits,
+  price: DataPrice,
+  /** `everyone`: every Owner, Admin and Editor. */
+  audience: z.enum(['everyone', 'people']),
+  people: z.array(Person).max(DATA_LIMITS.people),
+  /** What is in it, as it was read last. `toLookAt`: tables and views that nobody can ask until somebody has looked at them. */
+  catalogue: z.strictObject({ at: Timestamp, tables: z.number().int().min(0), isCut: z.boolean(), toLookAt: z.number().int().min(0) }).nullable(),
+  /** What the person has read there today, by the estimates or by what the warehouse said afterwards. */
+  myDayBytes: Bytes,
+  version: z.number().int().min(1),
+  createdBy: Person.nullable(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+  may: z.strictObject({ manage: z.boolean(), ask: z.boolean() }),
+})
+export type DataConnection = z.infer<typeof DataConnection>
+
+/** `seen`: a chat can ask it. `not_chosen`: it is not among what may be seen. `look_at_view`: it is made of a table with hidden columns. `lost_rule`: a column that was hidden is not there any more, so it has another name now or is gone. */
+export const DATA_TABLE_STATES = ['seen', 'not_chosen', 'look_at_view', 'lost_rule'] as const
+export const DataTableEntry = z.strictObject({
+  schema: Name,
+  name: Name,
+  kind: z.enum(['table', 'view']),
+  about: z.string().max(2_000).nullable(),
+  /** So many rows, as the warehouse believes. */
+  rows: z.number().min(0).nullable(),
+  columns: z.number().int().min(0),
+  hidden: z.number().int().min(0),
+  state: z.enum(DATA_TABLE_STATES),
+})
+export type DataTableEntry = z.infer<typeof DataTableEntry>
+export const DataColumn = z.strictObject({ name: Name, type: z.string().max(300), about: z.string().max(2_000).nullable(), shown: z.enum(['all', ...DATA_SHOWN]) })
+export type DataColumn = z.infer<typeof DataColumn>
+export const DataTable = DataTableEntry.extend({
+  columns: z.array(DataColumn).max(DATA_LIMITS.columns),
+  /** Columns that were hidden by their name and are not there any more. */
+  lost: z.array(Name).max(DATA_LIMITS.hidden),
+  /** Of a view that somebody has to look at: how it is made, when the warehouse says it, and the tables with hidden columns behind it. Only for who looks after it. */
+  view: z.strictObject({ definition: z.string().max(20_000).nullable(), uses: z.array(TableName).max(200), mark: z.string() }).nullable(),
+})
+export type DataTable = z.infer<typeof DataTable>
+
+export const DataQuestion = z.strictObject({
+  id: Id,
+  connection: z.strictObject({ id: Id.nullable(), name: z.string().max(DATA_LIMITS.nameChars) }),
+  /** What it asks, in a few words. */
+  title: z.string().max(DATA_LIMITS.titleChars),
+  statement: z.string().max(DATA_LIMITS.statementChars),
+  state: z.enum(DATA_QUESTION_STATES),
+  reason: z.enum(DATA_REASONS).nullable(),
+  message: z.string().max(2_000).nullable(),
+  person: Person,
+  workspace: z.strictObject({ id: Id, name: z.string().max(200) }).nullable(),
+  sessionId: z.string().max(200).nullable(),
+  tables: z.array(z.string().max(600)).max(200),
+  rows: z.number().int().min(0).nullable(),
+  /** What the warehouse said before it was asked, and what it read. */
+  statedBytes: Bytes.nullable(),
+  readBytes: Bytes.nullable(),
+  usd: z.number().min(0).nullable(),
+  ms: z.number().int().min(0).nullable(),
+  at: Timestamp,
+})
+export type DataQuestion = z.infer<typeof DataQuestion>
+
+/** Each value as the text that the warehouse writes, so no digit is lost. Null: there is none. */
+export const DataRows = z.strictObject({
+  columns: z.array(z.strictObject({ name: z.string().max(1_000), kind: z.string().max(40) })).max(DATA_LIMITS.columns),
+  rows: z.array(z.array(z.string().nullable())),
+  /** There were more than the limit. */
+  isCut: z.boolean(),
+  notes: z.array(z.string().max(1_000)).max(50),
+})
+export type DataRows = z.infer<typeof DataRows>
+
+// ── bodies ──────────────────────────────────────────────────────────────────
+
+const Version = z.number().int().min(1).max(2_147_483_647)
+const Words = z.string().trim().refine(isOneLine, { message: 'must be one line' }).refine(noBidiControls, { message: 'must not contain bidirectional control characters' })
+const ConnectionName = Words.pipe(z.string().min(1).max(DATA_LIMITS.nameChars))
+const About = Words.pipe(z.string().max(DATA_LIMITS.aboutChars))
+/** The parts of the secret by their names (`DATA_FORMS`). */
+const Secret = z.record(z.string().max(40), z.string().max(DATA_LIMITS.secretChars))
+const Seen = z.strictObject({ schemas: z.array(Chosen).max(DATA_LIMITS.schemas), tables: z.array(ChosenTable).max(DATA_LIMITS.tables) })
+
+export const DataConnectionBody = z.strictObject({ name: ConnectionName, about: About.default(''), system: z.enum(DATA_SYSTEMS), way: z.enum(DATA_WAYS), settings: DataSettings, secret: Secret, relaySystemId: Id.nullable().default(null) })
+export type DataConnectionBody = z.input<typeof DataConnectionBody>
+/** What is left out stays as it is. A secret stays only as long as it goes to the same place. */
+export const DataConnectionPatch = z
+  .strictObject({
+    expectedVersion: Version,
+    name: ConnectionName.optional(),
+    about: About.optional(),
+    place: z.strictObject({ way: z.enum(DATA_WAYS), settings: DataSettings, relaySystemId: Id.nullable(), secret: Secret.optional() }).optional(),
+    seen: Seen.optional(),
+    hidden: z.array(DataHidden).max(DATA_LIMITS.hidden).optional(),
+    trustedViews: z.array(ChosenTable.extend({ mark: TrustedView.shape.mark })).max(DATA_LIMITS.tables).optional(),
+    limits: DataLimits.optional(),
+    price: DataPrice.optional(),
+    audience: z.strictObject({ of: z.enum(['everyone', 'people']), people: z.array(Id).max(DATA_LIMITS.people) }).optional(),
+    isPaused: z.boolean().optional(),
+  })
+export type DataConnectionPatch = z.input<typeof DataConnectionPatch>
+export const DataQuestionBody = z.strictObject({
+  /** Made by whoever asks. The same question sent twice, after a line that broke, is asked once; the second answer has no rows. */
+  id: Id.optional(),
+  title: Words.pipe(z.string().min(1).max(DATA_LIMITS.titleChars)),
+  statement: z.string().min(1).max(DATA_LIMITS.statementChars),
+})
+export type DataQuestionBody = z.input<typeof DataQuestionBody>
+export const DataEstimateBody = z.strictObject({ statement: z.string().min(1).max(DATA_LIMITS.statementChars) })
+/** What a question would read, by the word of the warehouse. `reason`: why it would not be asked; null: it would. */
+export const DataEstimate = z.strictObject({ reason: z.enum(DATA_REASONS).nullable(), message: z.string().max(2_000).nullable(), statedBytes: Bytes.nullable(), usd: z.number().min(0).nullable(), tables: z.array(z.string().max(600)).max(200) })
+export type DataEstimate = z.infer<typeof DataEstimate>
+
+const Org = z.strictObject({ orgId: Id })
+const OfConnection = Org.extend({ connectionId: Id })
+const Answer = z.strictObject({ connection: DataConnection })
+const at = '/api/v1/orgs/:orgId/data-connections' as const
+const reads = { auth: 'session_or_token', scopes: ['data:read'], scope: 'org' } as const
+const people = { auth: 'session', scope: 'org' } as const
+const Search = z.string().trim().min(1).max(200).optional()
+
+export const DATA_CONNECTION_ROUTES = {
+  /** `mayBePlain`: this installation lets a connection to some private addresses go without encryption (`tls: off`). */
+  'data.list': defineRoute({ id: 'data.list', method: 'GET', path: at, params: Org, response: z.strictObject({ items: z.array(DataConnection).max(DATA_LIMITS.connections), may: z.strictObject({ manage: z.boolean() }), mayBePlain: z.boolean() }), ...reads }),
+  'data.create': defineRoute({ id: 'data.create', method: 'POST', path: at, params: Org, body: DataConnectionBody, response: Answer, status: 201, idempotency: { refuse: 'the body holds the secret of the connection' }, ...people }),
+  'data.get': defineRoute({ id: 'data.get', method: 'GET', path: `${at}/:connectionId`, params: OfConnection, response: Answer, ...reads }),
+  'data.update': defineRoute({ id: 'data.update', method: 'PATCH', path: `${at}/:connectionId`, params: OfConnection, body: DataConnectionPatch, response: Answer, ...people }),
+  'data.delete': defineRoute({ id: 'data.delete', method: 'DELETE', path: `${at}/:connectionId`, params: OfConnection, response: z.strictObject({ ok: z.literal(true) }), ...people }),
+  /** Tries the connection out and reads its tables again. The answer comes at once, and `state` says when it is over. */
+  'data.check': defineRoute({ id: 'data.check', method: 'POST', path: `${at}/:connectionId/check`, params: OfConnection, response: Answer, status: 202, idempotency: 'supported', ...people }),
+  'data.tables': defineRoute({
+    id: 'data.tables', method: 'GET', path: `${at}/:connectionId/tables`, params: OfConnection,
+    query: PageQuery.extend({ query: Search, schema: Name.min(1).optional(), state: z.enum(['seen', 'to_look_at']).optional() }),
+    response: Page(DataTableEntry).extend({ schemas: z.array(z.strictObject({ name: Name, tables: z.number().int().min(0) })).max(DATA_LIMITS.schemas) }), ...reads,
+  }),
+  'data.table': defineRoute({ id: 'data.table', method: 'GET', path: `${at}/:connectionId/table`, params: OfConnection, query: z.strictObject({ schema: Name.min(1), name: Name.min(1) }), response: z.strictObject({ table: DataTable }), ...reads }),
+  'data.ask': defineRoute({
+    id: 'data.ask', method: 'POST', path: `${at}/:connectionId/questions`, params: OfConnection, body: DataQuestionBody,
+    response: z.strictObject({ question: DataQuestion, answer: DataRows.nullable() }), answerSeconds: 110, ...people,
+  }),
+  'data.estimate': defineRoute({ id: 'data.estimate', method: 'POST', path: `${at}/:connectionId/estimates`, params: OfConnection, body: DataEstimateBody, response: z.strictObject({ estimate: DataEstimate }), answerSeconds: 110, idempotency: 'supported', ...people }),
+  'data.questions': defineRoute({
+    id: 'data.questions', method: 'GET', path: `${at}/:connectionId/questions`, params: OfConnection,
+    query: PageQuery.extend({ query: Search, state: z.enum(DATA_QUESTION_STATES).optional(), person: Id.optional() }), response: Page(DataQuestion), ...reads,
+  }),
+  'data.question': defineRoute({ id: 'data.question', method: 'GET', path: `${at}/:connectionId/questions/:questionId`, params: OfConnection.extend({ questionId: Id }), response: z.strictObject({ question: DataQuestion }), ...reads }),
+  /** The questions of the chats in a workspace, for the panel beside a chat. */
+  'data.workspaceQuestions': defineRoute({
+    id: 'data.workspaceQuestions', method: 'GET', path: '/api/v1/orgs/:orgId/workspaces/:workspaceId/data-questions', params: Org.extend({ workspaceId: Id }),
+    query: PageQuery.extend({ sessionId: z.string().min(1).max(200).optional() }), response: Page(DataQuestion), ...people,
+  }),
+} as const

@@ -1,6 +1,7 @@
 /** What the rules of the organisation mean in this Runtime: with the servers that its settings name, and beside the rules of its areas. */
 import type { OrganizationRules, ReadRules } from '@nexgile/agent-spec/content-rules'
 import { allowsMemoryService, allowsModel } from '@nexgile/agent-spec/content-rules'
+import { type DataPlace, forbiddenOf, type MakerOfRules, nameOfMaker, PLACE_NAMES, whoGets } from '@nexgile/agent-spec/model-makers'
 import { type AreaCheck, type AreaChecks, isCloudKind, joinChecks, USUAL_PLACES } from '../company-checks/index.ts'
 import { type ContentPolicy, joinEqual, NOTHING_ASKED, parseContentPolicy } from '../content-checks/index.ts'
 import { CONTENT_PLACES } from '../contracts/index.ts'
@@ -78,18 +79,53 @@ export interface ModelNames {
 export const nameNotAllowed = (models: HeldRules['models'], { model, knownAs }: ModelNames): keyof ModelNames | null =>
   !models ? null : !allowsModel(models, model) ? 'model' : knownAs && !allowsModel(models, knownAs) ? 'knownAs' : null
 
-/** Whether the organisation keeps this model from every agent. `labels`: those that its connection lacks; empty: a name of it is not allowed. What stays on this machine goes to nobody, and is always allowed. */
-export function notAllowed(models: HeldRules['models'], names: ModelNames, { kind, labels }: Pick<ConnectionSettings, 'kind' | 'labels'>): { labels: string[] } | null {
-  if (!models || kind === 'on-this-machine') return null
-  if (nameNotAllowed(models, names) !== null) return { labels: [] }
-  const lacks = (models.labels ?? []).filter((label) => !labels.includes(label))
-  return lacks.length === 0 ? null : { labels: lacks }
+/** What a rule needs of a connection: where it leads to, and what the settings file promises of it. */
+export type ConnectionOfRules = Pick<ConnectionSettings, 'kind' | 'labels'> & { address?: string; maker?: string | undefined; region?: string; location?: string }
+
+export interface NotAllowed {
+  /** Those that its connection lacks. */
+  labels: string[]
+  /** Who may not get a text and can get it there. */
+  makers: MakerOfRules[]
+  /** Where no text may go, and it can go there. */
+  places: DataPlace[]
+}
+
+/**
+ * Whether the organisation keeps this model from every agent. With three empty lists, a name of it is not allowed. What stays on this machine goes to nobody, and
+ * is always allowed.
+ */
+export function notAllowed(models: HeldRules['models'], names: ModelNames, connection: ConnectionOfRules): NotAllowed | null {
+  if (!models || connection.kind === 'on-this-machine') return null
+  if (nameNotAllowed(models, names) !== null) return { labels: [], makers: [], places: [] }
+  const labels = (models.labels ?? []).filter((label) => !connection.labels.includes(label))
+  const { makers, places } = forbiddenOf(models, whoGets(connection, names.model)) ?? { makers: [], places: [] }
+  return labels.length + makers.length + places.length === 0 ? null : { labels, makers, places }
+}
+
+/** Whether the rules forbid a whole connection, whatever its models are called: for whoever chooses one before there is a model. */
+export const connectionNotAllowed = (models: HeldRules['models'], connection: ConnectionOfRules): NotAllowed | null => {
+  if (!models || connection.kind === 'on-this-machine') return null
+  // whom it sends a text on to depends on the model, so only the service itself counts here
+  const { maker, places } = whoGets(connection)
+  const labels = (models.labels ?? []).filter((label) => !connection.labels.includes(label))
+  const forbidden = forbiddenOf(models, { makers: maker === null ? [] : [maker], places }) ?? { makers: [], places: [] }
+  return labels.length + forbidden.makers.length + forbidden.places.length === 0 ? null : { labels, ...forbidden }
 }
 
 /** The same in words, for the person who chose it. */
-export function whyNotThisModel(models: HeldRules['models'], names: ModelNames, connection: Pick<ConnectionSettings, 'kind' | 'labels'>): string | null {
+export function whyNotThisModel(models: HeldRules['models'], names: ModelNames, connection: ConnectionOfRules): string | null {
   const why = notAllowed(models, names, connection)
   if (why === null) return null
-  const lacks = why.labels
-  return lacks.length === 0 ? `The rules of the organization do not allow the model "${names[nameNotAllowed(models, names) ?? 'model']}".` : `The rules of the organization ask for a connection with the label ${lacks.map((label) => `"${label}"`).join(' and ')}, which this one does not have in the settings file.`
+  const { labels, makers, places } = why
+  const said = [
+    ...(makers.length > 0 ? [`The rules of the organization keep every text from ${listed(makers.map(nameOfMaker))}, and what is sent to this model can go there.`] : []),
+    ...(places.length > 0 ? [`The rules of the organization let no text go to ${listed(places.map((place) => PLACE_NAMES[place]))}, and what is sent to this model can go there.`] : []),
+    ...(labels.length > 0 ? [`The rules of the organization ask for a connection with the label ${labels.map((label) => `"${label}"`).join(' and ')}, which this one does not have in the settings file.`] : []),
+  ]
+  return said.length > 0 ? said.join(' ') : `The rules of the organization do not allow the model "${names[nameNotAllowed(models, names) ?? 'model']}".`
 }
+/** `Groq or China`: to whom and to where a text could go that may not. Null: it is something else. */
+export const whereNotAllowed = ({ makers, places }: Pick<NotAllowed, 'makers' | 'places'>): string | null =>
+  makers.length + places.length === 0 ? null : listed([...makers.map(nameOfMaker), ...places.map((place) => PLACE_NAMES[place])])
+const listed = (names: readonly string[]): string => new Intl.ListFormat('en', { type: 'disjunction' }).format(names)

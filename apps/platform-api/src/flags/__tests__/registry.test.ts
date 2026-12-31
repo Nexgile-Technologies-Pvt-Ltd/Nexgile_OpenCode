@@ -58,6 +58,8 @@ describe('the registry', () => {
       ['cloud.push', false, '2027-06-28'],
       // EVR-6: a hint for a first message that leaves out something important
       ['cloud.prompt_hints', false, '2027-06-28'],
+      // WIS-4: databases that a chat can ask, off until the owner turns it on
+      ['cloud.data_agent', false, '2027-06-28'],
       // WIS-3: the wiki of a repository, off until the owner turns it on
       ['cloud.repository_wiki', false, '2027-06-27'],
       // MCH-1: threads on machines of their own, off until the owner turns it on
@@ -67,6 +69,8 @@ describe('the registry', () => {
       ['specs.arriving_meetings', false, '2027-06-25'],
       // #2219: "Specs in full depth", off until WLK-5
       ['specs.full_depth', false, '2027-06-25'],
+      // NXT-2: several models answer one question, off until the owner turns it on
+      ['specs.several_answers', false, '2027-06-25'],
       ['specs.hosted_model', false, '2027-06-17'],
       ['specs.knowledge_relay', false, '2027-06-20'],
       ['specs.knowledge_connected_sources', false, '2027-06-20'],
@@ -869,6 +873,9 @@ describe('the registry', () => {
       'workspaces.line.ask': 'specs.full_depth',
       'specs.projects.workspaceLine': 'specs.full_depth',
       'specs.agentChats.changeWaiting': 'specs.full_depth',
+      // NXT-2: what was answered before stays readable
+      'specs.severalAnswers.offer': 'specs.several_answers',
+      'specs.severalAnswers.again': 'specs.several_answers',
     }
     // in the registry's order: a switch of the cloud comes before the one of Specs
     const before: string[] = ['cloud.code_graph']
@@ -941,6 +948,20 @@ describe('the registry', () => {
       'codeSearches.settings',
       'codeSearches.start',
       'codeSearches.stop',
+      // WIS-4: databases that a chat can ask
+      'data.ask',
+      'data.check',
+      'data.create',
+      'data.delete',
+      'data.estimate',
+      'data.get',
+      'data.list',
+      'data.question',
+      'data.questions',
+      'data.table',
+      'data.tables',
+      'data.update',
+      'data.workspaceQuestions',
       'environments.build',
       'environments.builds.get',
       'environments.builds.list',

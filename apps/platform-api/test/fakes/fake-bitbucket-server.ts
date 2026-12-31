@@ -454,6 +454,10 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
       return { status: 200, body: pullRequestJson(r, pr) }
     }
     if (at.sub === 'changes') return changes(request, r, r.git.mergeBase(baseOf(r, pr), headOf(r, pr)) ?? baseOf(r, pr), headOf(r, pr))
+    if (at.sub === 'commits' && method === 'GET') {
+      const count = r.git.count(baseOf(r, pr), headOf(r, pr))
+      return listOf(request, count === 0 ? [] : r.git.history(headOf(r, pr), count).map((c) => commitJson(r, c.sha)))
+    }
     if (at.sub === 'activities') {
       const said = pr.comments.map((c) => ({ id: c.id, createdDate: c.createdAt, user: userJson(c.author), action: 'COMMENTED', commentAction: 'ADDED', comment: commentJson(c), ...(c.anchor ? { commentAnchor: { path: c.anchor.path, line: c.anchor.line, lineType: c.anchor.lineType, orphaned: false } } : {}) }))
       return listOf(request, [...said.reverse(), { id: 1, createdDate: pr.createdAt, user: userJson(pr.author), action: 'OPENED' }])

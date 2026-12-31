@@ -348,7 +348,13 @@ export class OwnMachines {
   // ---- the program ----
 
   async pair(body: PairMachineBody, ip: string | null): Promise<PairMachineResult> {
-    const { db, now, auditSink, logger } = this.deps
+    const { db, now, auditSink, logger, publicUrl } = this.deps
+    // said before the key is looked at, which is good once: at another address of ours the machine would be paired, and refused each time it connects
+    const { origin } = new URL(publicUrl)
+    if (new URL(body.platform).origin !== origin) {
+      this.deps.metrics?.refused('other_address')
+      throw new ApiError('validation_failed', `This Nexgile has the address ${origin}. Pair the machine there: the key is still good.`, { details: [{ path: 'platform', message: 'is another address', reason: 'other_address' }] })
+    }
     if (!isPublicKey(body.publicKey)) throw new ApiError('validation_failed', undefined, { details: [{ path: 'publicKey', message: 'is not an Ed25519 key' }] })
     const at = new Date(now())
     const hash = hashOfCode(body.key)

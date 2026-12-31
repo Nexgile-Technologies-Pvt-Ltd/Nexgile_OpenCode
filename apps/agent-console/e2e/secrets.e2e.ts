@@ -2,6 +2,7 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { byHand } from './support/by-hand.ts'
 import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
@@ -238,7 +239,7 @@ test('a connection to models uses a secret of the area, moves its own there, and
 
   // a new one chooses it at once, and nobody types it
   const next = unique('second')
-  await main(page).getByRole('button', { name: '+ Add a provider' }).click()
+  await byHand(page)
   await dialog(page).getByLabel('Name', { exact: true }).fill(next)
   await dialog(page).getByLabel('Address', { exact: true }).fill(address)
   await dialog(page).getByRole('radio', { name: 'Key', exact: true }).check()

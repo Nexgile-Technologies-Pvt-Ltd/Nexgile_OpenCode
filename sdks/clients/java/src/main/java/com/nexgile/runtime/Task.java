@@ -29,7 +29,7 @@ public final class Task {
         for (var part : said) data.putAll(Json.object(part.get("data")));
     }
 
-    private static String stateIn(Map<String, Object> status) { return String.valueOf(status.get("state")).replace("TASK_STATE_", "").toLowerCase(Locale.ROOT).replace('_', '-'); }
+    static String stateIn(Map<String, Object> status) { return String.valueOf(status.get("state")).replace("TASK_STATE_", "").toLowerCase(Locale.ROOT).replace('_', '-'); }
 
     private static List<Map<String, Object>> all(Object list) { return list instanceof List<?> some ? some.stream().map(Json::object).toList() : List.of(); }
 
@@ -37,7 +37,8 @@ public final class Task {
     public String contextId() { return contextId; }
     /** {@code submitted}, {@code working}, {@code input-required}, {@code completed}, {@code failed} or {@code canceled}. */
     public String state() { return state; }
-    boolean isSettled() { return SETTLED.contains(state); }
+    boolean isSettled() { return isSettled(state); }
+    static boolean isSettled(String state) { return SETTLED.contains(state); }
     /** What it answers, asks, or says about its end. */
     public String text() { return said.stream().map(part -> (String) part.get("text")).filter(Objects::nonNull).collect(Collectors.joining("\n\n")); }
     public Map<String, Object> data() { return data; }
@@ -73,9 +74,9 @@ public final class Task {
             if (now.isSettled()) return now;
             try (var line = agent.area().line.open("POST", agent.path(way + ":subscribe"), new Line.Asked(Map.of(), Map.of(), Agent.headers("text/event-stream")), time, answer -> answer)) {
                 var lines = line.lines();
-                for (String text; (text = lines.readLine()) != null; line.alive()) {
+                for (String event; (event = Line.Answer.nextData(lines, line)) != null; ) {
                     // it begins with the task as it is now, and that can be another one than what we know
-                    if (text.startsWith("data:") && !now.state.equals(stateIn(Json.object(Json.object(Json.object(Json.read(text.substring(5))).get("task")).get("status"))))) break;
+                    if (!now.state.equals(stateIn(Json.object(Json.object(Json.object(Json.read(event)).get("task")).get("status"))))) break;
                 }
             } catch (IOException error) {
                 // the line broke, so it is looked at again

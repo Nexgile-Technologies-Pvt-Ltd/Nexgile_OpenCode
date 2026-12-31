@@ -47,6 +47,7 @@ import { registerSkillProposalsExportPart } from '../../specs/skill-learning/pri
 import { registerSavedViewsExportPart } from '../../specs/work-items/views-export.ts'
 import { registerStudioExportPart } from '../../studio/privacy.ts'
 import { registerTestsExportPart } from '../../testing/privacy.ts'
+import { registerDataExportParts } from '../../data-connections/privacy.ts'
 import { registerWikiExportParts } from '../../wiki/privacy.ts'
 import { runExport, type ExportDeps } from '../export-job.ts'
 import { INVENTORY, inExport } from '../../../../../scripts/data-inventory.ts'
@@ -91,6 +92,7 @@ beforeAll(async () => {
   registerSearchExportParts(null)
   registerEnvironmentsPrivacy(null, () => ({ machines: null }))
   registerWikiExportParts(null)
+  registerDataExportParts()
   registerRunChangesExportPart()
   registerCoworkThreadsExportPart()
   registerWorkspaceLineExportPart()

@@ -150,7 +150,8 @@ export const CODE_TABLE_FILES: Record<string, TableFile> = {
     page: (tx, after, limit) => tx.named('privacy.export_t_rule_wishes')<Row>`
         select t.id, t.org_id, t.project_id, t.kind, t.tracker_item_id, t.file_id, t.repository_id, case when k.hidden then null else t.key end as key, case when k.hidden then null else t.name end as name,
           case when k.hidden then null else t.title end as title, case when k.hidden then null else t.body end as body, case when k.hidden then null else t.section end as section, t.outcome,
-          to_char(t.asked_on, 'YYYY-MM-DD') as asked_on, to_char(t.done_on, 'YYYY-MM-DD') as done_on, t.request_number::float8 as request_number, t.url, to_json(t.named) as named, to_json(t.files) as files, t.is_part, t.gone_at,
+          to_char(t.asked_on, 'YYYY-MM-DD') as asked_on, to_char(t.done_on, 'YYYY-MM-DD') as done_on, t.request_number::float8 as request_number, case when k.hidden then null else t.url end as url,
+          case when k.hidden then null else to_json(t.named) end as named, case when k.hidden then null else to_json(t.files) end as files, t.is_part, t.gone_at,
           t.created_at, t.updated_at
         from rule_wishes t
         cross join lateral (select t.file_id is not null and not exists (select 1 from knowledge_files f where f.org_id = t.org_id and f.id = t.file_id) as hidden) k
@@ -161,7 +162,7 @@ export const CODE_TABLE_FILES: Record<string, TableFile> = {
   rule_reason_pairs: {
     columns: ['id', 'org_id', 'project_id', 'document_id', 'rule_id', 'wish_id', 'fit', 'words', 'files', 'lines', 'days', 'quote', 'source_id', 'decision', 'decided_by', 'decided_at', 'created_at', 'updated_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_rule_reason_pairs')<Row>`
-        select t.id, t.org_id, t.project_id, t.document_id, t.rule_id, t.wish_id, t.fit, case when k.hidden then null else to_json(t.words) end as words, to_json(t.files) as files, t.lines, t.days,
+        select t.id, t.org_id, t.project_id, t.document_id, t.rule_id, t.wish_id, t.fit, case when k.hidden then null else to_json(t.words) end as words, case when k.hidden then null else to_json(t.files) end as files, t.lines, t.days,
           case when k.hidden then null else t.quote end as quote, t.source_id, t.decision, t.decided_by, t.decided_at, t.created_at, t.updated_at
         from rule_reason_pairs t
         cross join lateral (select exists (select 1 from rule_wishes w where w.org_id = t.org_id and w.id = t.wish_id and w.file_id is not null

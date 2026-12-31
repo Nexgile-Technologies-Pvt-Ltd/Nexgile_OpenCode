@@ -299,6 +299,12 @@ export interface SessionToolContext {
    */
   addMcpSecrets?(source: SourceConfig, mcp: McpSourceConfig): Promise<McpSourceConfig>;
 
+  /**
+   * Sources that each person signs in to with their own account (CTL-7), where an administrator chose that. `ask` shows the person whom
+   * the session works for a card, and answers what the agent hears; null: the source has one sign-in, as ever.
+   */
+  ownSignIns?: { has(source: SourceConfig): boolean; ask(source: SourceConfig): Promise<string | null> };
+
   // ============================================================
   // API Testing (for source_test)
   // ============================================================

@@ -149,6 +149,7 @@ work "reviews", for the organisation and for no person, because nobody asked for
 | Nexgile itself is restarted | Another copy goes on with the step that was open. Nothing is written twice. |
 | A limit, or a budget, is reached | The check says so. The review starts with the next commit, with **Re-run**, or when an Owner or Admin has it made up. |
 | The rules cannot be read | It waits, as for everything at the code host: a review without the team's rules would be wrong. |
+| A repository gets another name, moves to another account, or is taken from the App and given back | Its settings, its numbers and what was learned stay with it. While it is away nothing is reviewed, and it is not on the page. |
 
 ## For developers
 
@@ -185,6 +186,8 @@ Everything is in `apps/platform-api/src/review`. A code host is one implementati
   `bun scripts/review-eval/run.ts` opens the pull requests, waits for the reviews and says how many mistakes were found, how much was written on the clean
   ones, how long it took and what it cost. All 60 take about 12 minutes and less than 1 US dollar; `--only=ts-merged,py-folder` runs some of them,
   and `--lines=200` makes each one that long, to measure the time.
+  `--rules=on` opens eight others in a repository with files `REVIEW.md` (`rules.ts`): six break one rule each and have to be told which one, two keep to all of
+  them. `--rules=off` opens the same without the files; then nothing names a rule.
 - **Try it.** The made-up GitHub (`infra/dev/fake-github`) opens a pull request with files, pushes to it, answers under a comment and closes a conversation
   (`dev-pulls.ts` and `reviews.ts` list the addresses).
 

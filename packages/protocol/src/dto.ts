@@ -673,6 +673,8 @@ export type SessionEvent =
   | { type: 'skill_proposal'; sessionId: string; message: Message }
   /** An account at a Git server that something waits for (PRQ-6), or that is there now */
   | { type: 'git_account'; sessionId: string; message: Message }
+  /** A sign-in of a person at a source that something waits for (CTL-7), or that is there now */
+  | { type: 'source_sign_in'; sessionId: string; message: Message }
   | { type: 'skill_commands_ran'; sessionId: string; message: Message }
   | { type: 'sources_changed'; sessionId: string; enabledSourceSlugs: string[] }
   | { type: 'coding_mode_changed'; sessionId: string; codingMode: boolean }
@@ -852,6 +854,8 @@ export type SessionCommand =
    * (one that costs nothing); answers `{ state }` of `WentOn`. `never`: it does not go on by itself.
    */
   | { type: 'goOnAfterBudget'; when: 'now' | 'never'; connection?: string; model?: string }
+  /** The card of a sign-in at a source (CTL-7), by whom it is for. `signed_in`: they came back from the page, so it is looked at once. `without`: the chat goes on without it. */
+  | { type: 'answerSourceSignIn'; messageId: string; answer: 'signed_in' | 'without' }
   /** Answer an Agent Stop hook's confirm card (E7-5): the chosen option's value, or null to skip. */
   | { type: 'respondHookConfirm'; messageId: string; value: string | null }
   /** A skill suggestion's buttons (SKL-08): Review returns the draft; Save writes it (scope: where); Dismiss; Don't suggest skills. */

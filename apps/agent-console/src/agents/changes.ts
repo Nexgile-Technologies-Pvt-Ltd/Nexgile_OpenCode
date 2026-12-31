@@ -103,5 +103,5 @@ const REFUSALS = new Set([
   'tests_not_passed', 'unknown_key', 'used_by_others', 'version_taken',
 ])
 /** These only ask. The person ticks that they know it, and the same once more is done (`isConfirmed`). */
-export const ASKS_ONCE_MORE: ReadonlySet<string | null> = new Set(['packages_later', 'used_by_others'])
+export const ASKS_ONCE_MORE: ReadonlySet<string | null> = new Set(['missing_tools', 'packages_later', 'used_by_others'])
 export const refusalText = ({ t }: Texts, reason: string | null): string | null => (reason !== null && REFUSALS.has(reason) ? t(`agents.release.refused.${reason}` as TextKey) : null)

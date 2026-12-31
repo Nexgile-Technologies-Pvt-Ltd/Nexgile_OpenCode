@@ -80,6 +80,7 @@ describe('two that say the same', () => {
     const own = await one.fill({}, [INVOICES])
     const other = await one.fill(PROGRAM, [BILLS])
     const hold = (target: string) => one.inFinance((tx) => putLegalHold(tx, { id: `hold-${target}`, kind: 'memory', target, reason: 'Case 7', person: 'olga', at: one.w.clock.now() }))
+    await one.inFinance((tx) => setMemoryEntry(tx, { memory: own.id, number: 1 }, { importance: 'high' }))
     await hold(own.id)
     await night()
     const finding = await first('same')
@@ -87,6 +88,7 @@ describe('two that say the same', () => {
     expect(await repair(finding, { does: 'join', stays: { memory: other.id, number: 1 } })).toBe('held')
     // nothing of it has stayed: neither what would have been joined nor the record of it
     expect(await events('memory.entry_deleted')).toHaveLength(0 + (await events('memory.entry_deleted')).filter(({ details }) => (details as { memory?: string }).memory !== own.id).length)
+    expect((await one.owner`select importance from agent_memory_state where memory_id = ${other.id}`)[0]).toEqual({ importance: null })
     await hold(other.id)
     expect((await first('same')).stays).toBeNull()
     expect(await repair(finding, { does: 'join', stays: { memory: own.id, number: 1 } })).toBe('held')

@@ -104,11 +104,23 @@ place that says what each of them does.
 | `content.outsideCheckFails` | What follows when a check outside cannot answer |
 | `content.sources` | [Every sentence of an answer rests on a source](sources-of-answers.md#for-all-agents), for all agents: `least`, how many of them need one, and `below`, what follows with fewer. Without the two words 80 %, and a person decides. An area needs the part `answer_sources` for it: without it, the page and `rules status` name the area as one where this rule does not hold |
 | `checks` | Which servers are asked, by their id in the settings file or by their kind, such as `azure-content-safety` |
-| `models` | `names` that may be asked, with `*` for any characters, and `labels` that the connection of a model needs. A deployment has the name that somebody gave it: where the settings say which model it is (`knownAs`), both names have to be allowed. Only a connection of the settings file can promise a [label](models.md#labels) to the organization: whoever saves a provider on the page "Models" writes its labels themselves |
+| `models` | `names` that may be asked, with `*` for any characters, and `labels` that the connection of a model needs. A deployment has the name that somebody gave it: where the settings say which model it is (`knownAs`), both names have to be allowed. Only a connection of the settings file can promise a [label](models.md#labels) to the organization: whoever saves a provider on the page "Models" writes its labels themselves. `notFrom` and `notIn`: [makers and places that get no text](#makers-and-places-that-get-no-text) |
 | `memory` | `services`: the [memory services](memory.md#a-memory-service-of-another-company) that may keep what agents remember, by their ids: `mem0`, `agentcore`, `azurefoundry`, `vertex`. An empty list: none, and it stays in the database of the Runtime. Without this part each area decides |
 
 **What the rules do not say is left to the areas.** A version that only names dates of birth changes nothing else. The one exception is
 `content.harm`: whoever writes something there also gets the careful values of [harmful content](harmful-content.md) for what is left out.
+
+### Makers and places that get no text
+
+```json
+{ "models": { "notFrom": ["deepseek", "openrouter"], "notIn": ["china", "unknown"] } }
+```
+
+- **`notFrom`** names makers of models and services: `google-gemini`, `deepseek`, `groq`, `hugging-face`, `nvidia-nim`, `xai`, `openai`, `mistral`, `cohere`, `openrouter`, `together`, `anthropic`, `azure`, `amazon-bedrock` and `google-vertex`. The address of a connection says whose it is, and no name that somebody writes beside it changes that.
+- **`notIn`** names parts of the world: `eu`, `us`, `canada`, `china`, `others`, and `unknown` for an address of which nobody has said where it is. What a maker says about its service is in the [list of the makers](models.md#makers-that-are-ready-to-choose), Amazon Bedrock and Google Vertex say it with their region, and a server of your own with a [label](models.md#labels) such as `eu` in the settings file.
+- **It counts who can get a text, and where it can go.** OpenRouter and Hugging Face send a request on to others. So a version that keeps every text from Groq also stops a model at OpenRouter that Groq can answer for, and lets one through that only its maker and the large clouds have. At Hugging Face, the name of a provider behind the model (`openai/gpt-oss-120b:cerebras`) says who answers.
+- A model that is not allowed gets nothing, in a run that goes on too, and nobody can choose it. The page "Models" says why.
+- A Runtime that is older than these two fields holds everything else and says on the page of the rules that it does not know them.
 
 ## How the rules join
 

@@ -5,6 +5,7 @@
 import { type FormEvent, useState } from 'react'
 import { type Answer, ApiError } from '../api/client.ts'
 import type { Texts } from '../i18n/index.ts'
+import { makersIn, placesIn } from '../models/goes-to.ts'
 import { type Shown, useAnswer, useConsole, useTexts } from '../state/console.tsx'
 import { failureOf, isHeard, Lost } from '../state/lost.ts'
 import { Button } from '../ui/Button.tsx'
@@ -71,7 +72,7 @@ function Version({ rules: { version } }: { rules: Rules }) {
       </p>
       {models && (
         <p className="text-label break-words">
-          {[...(models.names ? [t('rules.models.names', { names: listOf(texts, models.names.map(visible)) })] : []), ...(models.labels.length > 0 ? [t('rules.models.labels', { labels: listOf(texts, models.labels.map(visible)), count: models.labels.length })] : [])].join(' ')}
+          {[...(models.names ? [t('rules.models.names', { names: listOf(texts, models.names.map(visible)) })] : []), ...(models.labels.length > 0 ? [t('rules.models.labels', { labels: listOf(texts, models.labels.map(visible)), count: models.labels.length })] : []), ...(models.notFrom.length > 0 ? [t('rules.models.notFrom', { names: makersIn(texts, models.notFrom) })] : []), ...(models.notIn.length > 0 ? [t('rules.models.notIn', { places: placesIn(texts, models.notIn) })] : [])].join(' ')}
         </p>
       )}
       {memory && <p className="text-label break-words">{memory.services.length === 0 ? t('rules.memory.nowhere') : t('rules.memory.only', { names: listOf(texts, memory.services.map(({ title }) => visible(title))) })}</p>}

@@ -104,6 +104,8 @@ export interface OldKinds {
   /** Why no model can be asked: the area has none, or nobody knows what it costs. */
   why: 'no_model' | 'no_price' | null
   job: KindJob | null
+  /** Somebody has stopped the area: the work waits while that holds. */
+  isStopped: boolean
 }
 /** `under_way`: one is under way or waits for a person. `none`: every entry has a kind, or somebody has looked at it. `not_waiting`: it does not wait for anybody. `too_little`: so much was not enough, or is spent already. */
 export type KindsRefused = 'under_way' | 'none' | 'not_waiting' | 'too_little'
@@ -111,6 +113,7 @@ export type KindsRefused = 'under_way' | 'none' | 'not_waiting' | 'too_little'
 export interface KindDeskParts extends Pick<AgentMemoryOptions, 'store' | 'clock'> {
   rulesOf: NonNullable<AgentMemoryOptions['rulesOf']>
   drafts: Pick<Drafts, 'mostFor'>
+  isStopped(areaId: string): Promise<boolean>
   /** There is something to do in this area. */
   ring(areaId: string): void
 }
@@ -120,14 +123,15 @@ export class KindDesk {
 
   async now(areaId: string): Promise<OldKinds> {
     const { store, clock } = this.parts
+    const isStopped = await this.parts.isStopped(areaId)
     const { entries, letters, job } = await store.inArea(areaId, async (tx) => {
       const [now, one] = [clock.now(), await getKindJob(tx)]
       const count = await countWithoutKind(tx, now)
       return { entries: count, letters: count > 0 && one?.state !== 'open' ? await lettersWithoutKind(tx, now) : null, job: one }
     }, 'memory.without_kind')
-    if (letters === null) return { entries, mostUsd: null, why: null, job }
+    if (letters === null) return { entries, mostUsd: null, why: null, job, isStopped }
     const most = await this.most(areaId, entries, letters)
-    return { entries, mostUsd: typeof most === 'number' ? most : null, why: typeof most === 'number' ? null : most, job }
+    return { entries, mostUsd: typeof most === 'number' ? most : null, why: typeof most === 'number' ? null : most, job, isStopped }
   }
 
   /** What it costs at the most when no word of the area says any of them, in whole cents. */

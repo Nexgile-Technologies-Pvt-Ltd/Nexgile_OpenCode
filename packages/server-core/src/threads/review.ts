@@ -316,6 +316,23 @@ export class ThreadReviewGit {
     return result
   }
 
+  /**
+   * DOR-2: which files a thread changed since its branch left its base, without their text. Only its own work counts: null for a thread
+   * that never had a worktree, and `gone` when its branch is no longer there.
+   */
+  async changedSinceBase(thread: ThreadRecord, folder: string): Promise<{ files: Awaited<ReturnType<ThreadReviewGit['changedFiles']>>; base: string } | 'gone' | null> {
+    const { base, branch } = thread
+    if (!base) return null
+    const inWorktree = !!thread.worktree && !thread.worktreeRemovedAt && existsSync(thread.worktree)
+    const top = await this.topOf(inWorktree ? thread.worktree! : folder)
+    if (!top || (!inWorktree && !branch)) return 'gone'
+    const head = inWorktree ? 'HEAD' : `refs/heads/${branch}`
+    const met = await git(top, ['merge-base', head, base])
+    if (!met.ok || !met.stdout.trim()) return 'gone'
+    const now = inWorktree ? await this.stateTree(top, `outside-${threadIdKey(thread.id)}`) : head
+    return { files: await this.changedFiles(top, met.stdout.trim(), now), base }
+  }
+
   private async objectSizes(top: string, specs: readonly string[]): Promise<number[]> {
     if (specs.length === 0) return []
     const out = await new Promise<string>((done) => {

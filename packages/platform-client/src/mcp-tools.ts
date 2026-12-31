@@ -2061,6 +2061,12 @@ export function commentPlaceOf(other: { documentId?: string; fileId?: string; pa
 /** What an agent reads of an argument in words instead of by its parts, which take four times the room (tools-snapshot.test.ts): `inner` checks it all the same. */
 const inWords = <T extends z.ZodType>(inner: T) => z.record(z.string(), z.unknown()).pipe(inner as unknown as z.ZodType<z.output<T>, Record<string, unknown>>)
 
+/** `OtherPlace` in words. A source of the same page names the heading above its words too (`section`), and so agents do here: the words alone say where they stand. */
+const OtherPlaceInWords = z
+  .record(z.string(), z.unknown())
+  .transform(({ section: _, ...place }) => place)
+  .pipe(OtherPlace as unknown as z.ZodType<z.output<typeof OtherPlace>, Record<string, unknown>>)
+
 /** SOU-2: an answer to a flag, as an agent gives it. */
 const FlagAnswer = z
   .strictObject({
@@ -2843,7 +2849,7 @@ const NAMED_FLAG = {
   says: z.string().trim().min(1).max(FLAG_LIMITS.saysChars).refine(oneLine, { message: 'must be one line' }).describe('What the other place says, and where'),
   wrote: z.string().trim().max(FLAG_LIMITS.wroteChars).refine(oneLine, { message: 'must be one line' }).optional().describe('What you wrote for now, and why'),
   question: z.string().trim().min(1).max(ANSWER_LIMITS.questionChars).refine(oneLine, { message: 'must be one line' }),
-  other: inWords(OtherPlace).optional().describe('That place with its exact words: {fileId, quote}, {ticket, comment, quote}, {documentId, quote} or {path, line, endLine, quote}'),
+  other: OtherPlaceInWords.optional().describe('That place with its exact words: {fileId, quote}, {ticket, comment, quote}, {documentId, quote} or {path, line, endLine, quote}'),
   answers: FlagAnswers.optional().describe(`2 or 3: ${FLAG_ANSWER_WORDS}`),
   recommended: AnswerNumber.optional(),
 }

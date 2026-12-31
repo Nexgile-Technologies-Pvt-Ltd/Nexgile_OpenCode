@@ -18,6 +18,7 @@ import { generateMessageId } from '@nexgile/shared/protocol'
 import type { Message } from '@nexgile/core/types'
 import type { AgentEvent } from '@nexgile/shared/agent'
 import type { ManagedSession } from './managed-session'
+import { processIsGone, thisProcess, type ProcessMark, type ProcessProbe } from './process-mark'
 import { outsideNoteOf } from './turn-helpers'
 import { translated } from './project-usage'
 import { sessionLog } from './runtime'
@@ -28,33 +29,16 @@ export const UNFINISHED_TURN_NOTICE_CLOUD = 'This answer is not finished: the wo
 /** What the model is told with the next message (in <system-reminder> tags, not part of the stored message). */
 export const UNFINISHED_TURN_REMINDER = 'Your previous turn was cut off because the application stopped, not by the user: its answer is incomplete, and a command that was running then did not finish. If the new message asks you to go on, first check what was already done.'
 
-export interface TurnInFlight {
-  /** When the turn began (ms). */
+export interface TurnInFlight extends ProcessMark {
+  /** When the turn began (ms). The mark names the process that runs it. */
   startedAt: number
-  /** The process that runs it. */
-  pid: number
-}
-
-function processRuns(pid: number): boolean {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'EPERM'
-  }
-}
-
-/** Whether what a stored process id ran has ended with it, asked by a process that does not run it itself. */
-export function processIsGone(pid: number, runs: (pid: number) => boolean = processRuns): boolean {
-  // A cloud runner's process has the same id after every start, so its own id says nothing
-  return pid === process.pid || !runs(pid)
 }
 
 /** Whether the stored turn was cut off: this process does not run it, and no other one can. */
-export function turnWasCutOff(managed: Pick<ManagedSession, 'turnInFlight' | 'isProcessing'>, runs: (pid: number) => boolean = processRuns): boolean {
+export function turnWasCutOff(managed: Pick<ManagedSession, 'turnInFlight' | 'isProcessing'>, probe?: ProcessProbe): boolean {
   const turn = managed.turnInFlight
   if (!turn || managed.isProcessing) return false
-  return processIsGone(turn.pid, runs)
+  return processIsGone(turn, probe)
 }
 
 /**
@@ -78,25 +62,24 @@ export function noteUnfinishedTurn(managed: ManagedSession, now: () => number): 
   return true
 }
 
-export interface UnheardMessages {
+/** The mark names the process that gives them. */
+export interface UnheardMessages extends ProcessMark {
   /** In the order in which they were given. */
   ids: string[]
-  /** The process that gives them. */
-  pid: number
   /** How many of them, the last ones, were sent into the turn under way: the agent reads them at its next step. */
   joined?: number
 }
 
 /** A turn is about to give the agent these messages. Whatever a stopped process did not get to give stays with them. */
 export function noteGiven(managed: ManagedSession, ids: readonly string[]): void {
-  const missed = managed.unheard && processIsGone(managed.unheard.pid) ? managed.unheard.ids : []
-  managed.unheard = { ids: [...new Set([...missed, ...ids])], pid: process.pid }
+  const missed = managed.unheard && processIsGone(managed.unheard) ? managed.unheard.ids : []
+  managed.unheard = { ids: [...new Set([...missed, ...ids])], ...thisProcess() }
 }
 
 /** The same for a message that was sent into the turn under way. */
 export function noteJoined(managed: ManagedSession, id: string): void {
   const { ids, joined = 0 } = managed.unheard ?? { ids: [] }
-  managed.unheard = { ids: [...ids, id], pid: process.pid, joined: joined + 1 }
+  managed.unheard = { ids: [...ids, id], ...thisProcess(), joined: joined + 1 }
 }
 
 /**
@@ -107,7 +90,7 @@ export function noteHeard(managed: ManagedSession, said: boolean): boolean {
   const { ids, joined = 0 } = managed.unheard ?? { ids: [] }
   const left = ids.length > joined ? joined : said ? joined - 1 : joined
   if (left < 0 || left === ids.length) return false
-  managed.unheard = left === 0 ? undefined : { ids: ids.slice(-left), pid: process.pid, joined: left }
+  managed.unheard = left === 0 ? undefined : { ids: ids.slice(-left), ...thisProcess(), joined: left }
   return true
 }
 

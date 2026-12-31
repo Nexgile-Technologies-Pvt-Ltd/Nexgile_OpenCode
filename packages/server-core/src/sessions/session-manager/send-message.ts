@@ -73,6 +73,7 @@ import { artifactQuickstartTurnNote } from '@nexgile/shared/artifacts/quickstart
 import { expandPromptCommand, promptCommandWithoutFolder } from './prompt-commands'
 import { personReactionsTurnNote, wantsAgentReactionTo } from './reactions'
 import { beginTurnGit, turnGitNote } from './person-git'
+import { sourceTurnOf, turnSignInsNote } from './own-sign-ins'
 import { noteSteerAuthor, noteTurnAuthors } from './turn-authors'
 import { actsForOf, noteMessagePersons } from './turn-persons'
 
@@ -966,6 +967,8 @@ export async function sendAdmittedMessage(
     if (specsNote) turnContext.push(specsNote)
     const gitNote = isCompactCommand ? null : turnGitNote(managed)
     if (gitNote) turnContext.push(gitNote)
+    const signInsNote = isCompactCommand ? null : turnSignInsNote(managed)
+    if (signInsNote) turnContext.push(signInsNote)
     // The first page of the repository's wiki, once in a chat (WIS-3)
     const wikiNote = isCompactCommand ? null : await this.takeRepositoryWikiNote(managed, _isAuthRetry)
     if (wikiNote) turnContext.push(wikiNote)
@@ -1360,7 +1363,7 @@ export async function setUpTurnAgent(this: SessionManager, managed: ManagedSessi
   if (hasSources) {
     const sessionPath = getSessionStoragePath(workspaceRootPath, sessionId)
     // Single fresh build — tokens already refreshed above.
-    const { mcpServers, apiServers, errors } = await buildServersFromSources(sources, sessionPath, managed.tokenRefreshManager, agent.getSummarizeCallback())
+    const { mcpServers, apiServers, errors } = await buildServersFromSources(sources, sessionPath, managed.tokenRefreshManager, agent.getSummarizeCallback(), sourceTurnOf.call(this, managed, true))
     if (errors.length > 0) {
       sessionLog.warn(`Source build errors:`, errors)
     }

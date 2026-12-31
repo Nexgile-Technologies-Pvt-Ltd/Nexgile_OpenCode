@@ -4,12 +4,13 @@
  * whose runner died there went on without ever having read its task.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { listSessions, loadSession } from '@nexgile/shared/sessions'
 import { createManagedSession, SessionManager } from './SessionManager.ts'
 import type { ManagedSession } from './session-manager/managed-session'
+import { thisProcess } from './session-manager/process-mark'
 import { missedMessagesNote, noteGiven, noteHeard, noteJoined } from './session-manager/unfinished-turn'
 
 type Heard = { message: string; turnContext: string }
@@ -134,7 +135,7 @@ describe('a message that a stop kept from the agent', () => {
     noteJoined(managed, 'm3')
     // the first words of the model: it has the prompt, and nothing is known of the others, however much it writes
     expect([noteHeard(managed, false), noteHeard(managed, false)]).toEqual([true, false])
-    expect(managed.unheard).toEqual({ ids: ['m2', 'm3'], pid: process.pid, joined: 2 })
+    expect(managed.unheard).toEqual({ ids: ['m2', 'm3'], ...thisProcess(), joined: 2 })
     // its program says each one
     expect(noteHeard(managed, true)).toBe(true)
     expect(missedMessagesNote(managed, ['m4'])).toContain('text of m3')
@@ -182,6 +183,13 @@ describe('a message that a stop kept from the agent', () => {
     expect(note).not.toContain('ALL PUSHED')
     expect(missedMessagesNote(managed, ['m1', 'm2'])).toBeNull()
     expect(missedMessagesNote({ messages: managed.messages }, ['m2'])).toBeNull()
+  })
+
+  it.if(process.platform === 'linux')('counts also when the number of the stopped process is now a thread of the next one, as in a container', () => {
+    const thread = readdirSync('/proc/self/task').map(Number).find(id => id !== process.pid)!
+    const managed = { unheard: { ids: ['task'], pid: thread, born: 1 } } as unknown as ManagedSession
+    noteGiven(managed, ['carry on'])
+    expect(managed.unheard).toEqual({ ids: ['task', 'carry on'], ...thisProcess() })
   })
 
   it('is not told again after a turn that ended, also not after one whose agent could not start', async () => {

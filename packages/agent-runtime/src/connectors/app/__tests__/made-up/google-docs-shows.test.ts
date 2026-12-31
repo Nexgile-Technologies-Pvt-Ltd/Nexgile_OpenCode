@@ -15,9 +15,12 @@ const ASKED: Array<[action: string, input: () => Promise<JsonObject>, parts: unk
   ['replace-text', async () => ({ find: '9,400 EUR', text: '9,900 EUR' }), [
     { before: 'We deliver 200 pieces for 9,400 EUR until Friday.', text: 'We deliver 200 pieces for 9,900 EUR until Friday.' }, { before: 'The price of 9,400 EUR is net.', text: 'The price of 9,900 EUR is net.' },
   ]],
+  // a word in a table: which row it is, and which column
+  ['replace-text', async () => ({ find: '40 EUR', text: '45 EUR' }), [{ title: 'Bolt, Price', before: '40 EUR', text: '45 EUR' }]],
+  ['replace-text', async () => ({ find: 'Bolt', text: 'Screw' }), [{ title: 'Piece', before: 'Bolt', text: 'Screw' }]],
   ['replace-text', async () => ({ block: await w.mark(document, 'The end'), text: 'Signed.\u202e' }), [{ before: 'The end.', text: expect.stringMatching(/^Signed\./) }]],
-  ['change-table-cell', async () => ({ row: await w.mark(document, 'Bolt'), column: 'Price', text: '45 EUR' }), [{ title: 'Price', before: '40 EUR', text: '45 EUR' }]],
-  ['change-table-cell', async () => ({ cells: [{ row: await w.mark(document, 'Bolt'), column: 'Price', text: '' }, { row: await w.mark(document, 'Nut'), column: '1', text: 'Nail' }] }), [{ title: 'Price', before: '40 EUR', text: '' }, { title: 'Piece', before: 'Nut', text: 'Nail' }]],
+  ['change-table-cell', async () => ({ row: await w.mark(document, 'Bolt'), column: 'Price', text: '45 EUR' }), [{ title: 'Bolt, Price', before: '40 EUR', text: '45 EUR' }]],
+  ['change-table-cell', async () => ({ cells: [{ row: await w.mark(document, 'Bolt'), column: 'Price', text: '' }, { row: await w.mark(document, 'Nut'), column: '1', text: 'Nail' }] }), [{ title: 'Bolt, Price', before: '40 EUR', text: '' }, { title: 'Piece', before: 'Nut', text: 'Nail' }]],
   ['fill-named-place', async () => { await w.out('name-a-place', { document, name: 'price', block: await w.mark(document, 'The price'), words: '9,400 EUR' }); return { name: 'price', text: '10 EUR' } }, [{ before: 'The price of 9,400 EUR is net.', text: 'The price of 10 EUR is net.' }]],
   ['delete-block', async () => ({ block: await w.mark(document, 'The price') }), [{ text: 'The price of 9,400 EUR is net.' }]],
   ['delete-table-row', async () => ({ row: await w.mark(document, 'Nut') }), [{ text: expect.stringMatching(/Nut[^]*9 EUR/) }]],
@@ -50,7 +53,7 @@ describe('what a person sees before the yes', () => {
   test.each(ASKED.filter(([action]) => action !== 'delete-table-row'))('%s: when somebody has written into it since, nothing is done', async (action, inputOf) => {
     const input = { document, ...(await inputOf()) }
     const shown = await seen(action, input)
-    for (const at of ['until Friday', 'The end', '40 EU', 'The price of', 'Nu']) await types(document, ' (Eddie)', at)
+    for (const at of ['until Friday', 'The end', '40 EUR', 'The price of', 'Nu', 'Bolt']) await types(document, ' (Eddie)', at)
     const before = await w.text(document)
     const said = await w.ask(action, input, { agreed: shown } as never)
     expect(said).toMatchObject({ kind: 'refused', code: 'version_changed' })
@@ -94,6 +97,13 @@ describe('a long document', () => {
     w.asked.length = 0
     expect(await w.ask('replace-text', { document: two, ...change }, { agreed: shown } as never)).toMatchObject({ kind: 'done', output: { count: 30 } })
     expect(w.asked.filter((path) => path.includes('/documents/')).length).toBeLessThanOrEqual(2)
+    // and thirty different ones
+    const three = await long(30)
+    w.asked.length = 0
+    const changes = Array.from({ length: 30 }, (_, at) => ({ find: `Position ${at + 1} costs 9,400 EUR`, text: `Position ${at + 1} costs ${at + 10} EUR` }))
+    expect(await w.ask('replace-text', { document: three, changes })).toMatchObject({ kind: 'done', output: { count: 30 } })
+    expect(w.asked.filter((path) => path.includes('/documents/')).length).toBeLessThanOrEqual(3)
+    expect(await w.text(three)).toBe(Array.from({ length: 30 }, (_, at) => LINE(at + 1, `${at + 10} EUR`)).join('\n\n'))
     const table = await w.document(`| Item | Price |\n| --- | --- |\n${Array.from({ length: 30 }, (_, at) => `| Item ${at} | 1 EUR |`).join('\n')}`)
     const marks = [...String((await w.read(table)).text).matchAll(/^\[([^\]]+)\] \| Item \d/gm)].map(([, mark]) => mark!)
     expect(marks).toHaveLength(30)

@@ -42,7 +42,8 @@ function memTx(w: World, queries: string[]): OrgTx {
       const text = strings.join('?')
       if (name === 'authz.membership') {
         expect(text).toContain('org_identity_providers p where p.org_id = o.id and p.state = \'active\' and p.enforced')
-        const [org, userId] = values as [string, string]
+        // the first value says whether the organisation has roles of its own (CTL-3)
+        const [, org, userId] = values as [boolean, string, string]
         const role = org === ORG ? w.roles[userId] : undefined
         return Promise.resolve(role ? [{ role, suspended: w.suspended === true, slug: 'acme', sso_provider_id: w.enforced }] : [])
       }
@@ -96,26 +97,26 @@ describe('decide() with an enforced provider', () => {
 
   test("the same member signed in through the organisation's provider is allowed, without a domain lookup", async () => {
     const { d, queries } = await decideIn(world(), session(MEMBER, PROVIDER))
-    expect(d).toEqual({ allow: true, role: 'editor' })
+    expect(d).toEqual({ allow: true, role: 'editor', standing: { role: 'editor' } })
     expect(queries).toEqual(['authz.membership'])
   })
 
   test('a contractor (an email outside the verified domains) keeps the default provider', async () => {
     const { d } = await decideIn(world(), session(CONTRACTOR, null), { action: 'workspace.create' })
-    expect(d).toEqual({ allow: true, role: 'editor' })
+    expect(d).toEqual({ allow: true, role: 'editor', standing: { role: 'editor' } })
   })
 
   test('an owner gets in through the default provider, marked break-glass for this session', async () => {
     const { d } = await decideIn(world(), session(OWNER, null, 'sess-owner'))
-    expect(d).toEqual({ allow: true, role: 'owner', breakGlass: { providerId: PROVIDER, principalKey: 'session:sess-owner' } })
+    expect(d).toEqual({ allow: true, role: 'owner', standing: { role: 'owner' }, breakGlass: { providerId: PROVIDER, principalKey: 'session:sess-owner' } })
     // through the provider: no break-glass
-    expect((await decideIn(world(), session(OWNER, PROVIDER))).d).toEqual({ allow: true, role: 'owner' })
+    expect((await decideIn(world(), session(OWNER, PROVIDER))).d).toEqual({ allow: true, role: 'owner', standing: { role: 'owner' } })
   })
 
   test('a personal API token acts for its person: refused for a member of the domain, break-glass for an owner', async () => {
     expect((await decideIn(world(), token(MEMBER, 'personal'))).d).toEqual({ allow: false, reason: 'sso_required', status: 403, signInUrl: SIGN_IN_URL })
-    expect((await decideIn(world(), token(OWNER, 'personal'))).d).toEqual({ allow: true, role: 'owner', breakGlass: { providerId: PROVIDER, principalKey: 'token:t1' } })
-    expect((await decideIn(world(), token(CONTRACTOR, 'personal'))).d).toEqual({ allow: true, role: 'editor' })
+    expect((await decideIn(world(), token(OWNER, 'personal'))).d).toEqual({ allow: true, role: 'owner', standing: { role: 'owner' }, breakGlass: { providerId: PROVIDER, principalKey: 'token:t1' } })
+    expect((await decideIn(world(), token(CONTRACTOR, 'personal'))).d).toEqual({ allow: true, role: 'editor', standing: { role: 'editor' } })
   })
 
   test("a service token acts with its own role and is not subject; nor is a principal a service makes (the notifier's)", async () => {
@@ -128,11 +129,11 @@ describe('decide() with an enforced provider', () => {
           return Promise.resolve([{ id: ORG, suspended: false }])
         }) as unknown as OrgTx['sql']) as unknown as OrgTx['named'],
     } as OrgTx
-    expect(await decide(tx, token(MEMBER, 'service', 'editor'), 'org.read', { orgId: ORG })).toEqual({ allow: true, role: 'editor' })
+    expect(await decide(tx, token(MEMBER, 'service', 'editor'), 'org.read', { orgId: ORG })).toEqual({ allow: true, role: 'editor', standing: { role: 'editor' } })
     expect(queries).toEqual(['authz.service_token_org'])
     const notifier: Principal = { kind: 'user', userId: MEMBER, sessionId: 'notifier' }
     const r = await decideIn(world(), notifier)
-    expect(r.d).toEqual({ allow: true, role: 'editor' })
+    expect(r.d).toEqual({ allow: true, role: 'editor', standing: { role: 'editor' } })
     expect(r.queries).toEqual(['authz.membership'])
   })
 
@@ -146,8 +147,8 @@ describe('decide() with an enforced provider', () => {
   })
 
   test('nothing is enforced without an enforced active provider, or once the domain lapsed (it is no longer verified)', async () => {
-    expect(await decideIn(world({ enforced: null }), session(MEMBER, null))).toEqual({ d: { allow: true, role: 'editor' }, queries: ['authz.membership'] })
-    expect((await decideIn(world({ inDomain: new Set() }), session(MEMBER, null))).d).toEqual({ allow: true, role: 'editor' })
+    expect(await decideIn(world({ enforced: null }), session(MEMBER, null))).toEqual({ d: { allow: true, role: 'editor', standing: { role: 'editor' } }, queries: ['authz.membership'] })
+    expect((await decideIn(world({ inDomain: new Set() }), session(MEMBER, null))).d).toEqual({ allow: true, role: 'editor', standing: { role: 'editor' } })
   })
 
   test('a suspended organisation answers org_suspended first; someone outside it, not_member', async () => {

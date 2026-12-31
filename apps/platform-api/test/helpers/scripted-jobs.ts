@@ -23,7 +23,8 @@ import type { OrgsWorld } from './two-orgs.ts'
 
 const ENGINE_WS = 'engine-ws-scripted'
 
-export type JobScript = (prompt: string) => string | Partial<SpecAgentJobResult> | Promise<string | Partial<SpecAgentJobResult>>
+/** `request`: the whole question, with the model and the money of it. */
+export type JobScript = (prompt: string, request: SpecAgentJobRequest) => string | Partial<SpecAgentJobResult> | Promise<string | Partial<SpecAgentJobResult>>
 
 export interface ScriptedJobs {
   deps: AppDeps
@@ -63,7 +64,7 @@ export async function scriptedJobs(w: OrgsWorld, start: (deps: AppDeps) => () =>
     const req = args[1] as SpecAgentJobRequest
     jobs.requests.push(req)
     const sessionId = `scripted-session-${jobs.requests.length}`
-    const answer = await jobs.script(req.prompt)
+    const answer = await jobs.script(req.prompt, req)
     const result = { jobId: req.jobId, sessionId, ok: true, usage: { model: 'fake-model', inputTokens: 100, outputTokens: 50, costUsd: 0.25 }, ...(typeof answer === 'string' ? { reply: answer } : answer) }
     setTimeout(() => runner.push('specs:agentJobFinished', [ENGINE_WS, result]), 5)
     return { sessionId }

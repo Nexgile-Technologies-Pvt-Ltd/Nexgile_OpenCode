@@ -75,6 +75,23 @@ afterEach(() => {
   for (const remove of removers.splice(0)) remove()
 })
 
+describe('what is kept', () => {
+  test('the report and the question of a thread from outside go to the sink, and only what is no text of the chat stays', async () => {
+    const sinks = new RunnerEventSinks()
+    const heard: RunnerEvent[] = []
+    sinks.add(['outside_thread.changed'], async (e) => void heard.push(e))
+    const { take, stored } = intake({ sinks })
+    const data = {
+      outsideId: 'o1', projectId: 'proj_1', projectSlug: 'shop', threadId: 'thr_1', state: 'needs_you', at: '2026-11-29T12:00:00.000Z', spentUsd: 0.62, branch: 'nexgile/thread-1/build',
+      report: 'The test expects the old rounding.', question: { needs: 'question', text: 'Keep the old rounding?', choices: ['Yes', 'No'] },
+    }
+    expect(await take([event('outside_thread.changed', data, { threadId: 'thr_1' })])).toEqual({ accepted: 1, rejected: [] })
+    expect(heard.map((e) => e.data)).toEqual([data] as never)
+    const { report: _report, ...rest } = data
+    expect([...stored.values()].map((row) => row.payload)).toEqual([{ threadId: 'thr_1', data: { ...rest, question: { needs: 'question' } } }])
+  })
+})
+
 describe('validation, one event at a time', () => {
   test('a batch with one unknown type accepts the others and lists the bad one', async () => {
     const { take, stored } = intake()

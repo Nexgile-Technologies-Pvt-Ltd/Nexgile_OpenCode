@@ -93,6 +93,7 @@ export const JOBS_AND_REQUIREMENTS: Readonly<Record<string, RequirementWork>> = 
   expert_questions: nothing('It asks questions.'),
   describe_chapters: nothing('It describes files of Knowledge.'),
   describe_drawings: nothing('It describes pictures of Knowledge.'),
+  several_answers: nothing('Several models answer a question. What is written from it a person asks the chat for.'),
   skill_try: nothing('It tries a skill, and nothing of it is kept in the project.'),
 }
 

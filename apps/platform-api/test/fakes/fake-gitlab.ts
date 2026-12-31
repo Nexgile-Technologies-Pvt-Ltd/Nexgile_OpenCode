@@ -192,6 +192,10 @@ export interface FakeGitLabMergeRequest {
   mergeStatus: string | null
   approvalsRequired: number
   approvedBy: string[]
+  /** PRQ-4: who was asked to look at it, with GitLab's words for what each one did (`unreviewed`, `reviewed`, `requested_changes`, …). */
+  reviewers: Map<string, string>
+  /** Files whose difference GitLab does not send because it is too large. */
+  tooLarge: Set<string>
   /** One discussion per note (`individual_note`) unless a note answers another. */
   discussions: Array<{ id: string; notes: FakeGitLabNote[] }>
   mergeCommitSha: string | null
@@ -558,7 +562,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       const p = projectOf(m[1]!)
       return p && reached(tok).includes(p) ? json(projectJson(p)) : notFound()
     }
-    m = /^\/projects\/([^/]+)\/merge_requests(?:\/(\d+)(?:\/(approvals|discussions|merge|diffs|notes)(?:\/(\d+))?)?)?$/.exec(api)
+    m = /^\/projects\/([^/]+)\/merge_requests(?:\/(\d+)(?:\/(approvals|discussions|merge|diffs|notes|commits|reviewers)(?:\/(\d+))?)?)?$/.exec(api)
     if (m) {
       const p = projectOf(m[1]!)
       if (!p || !reached(tok).includes(p)) return notFound()
@@ -1041,6 +1045,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       state: mr.state,
       draft: mr.draft,
       work_in_progress: mr.draft,
+      reviewers: [...mr.reviewers.keys()].map((name) => user(name)),
       source_branch: mr.sourceBranch,
       target_branch: mr.targetBranch,
       labels: mr.labels,
@@ -1111,6 +1116,8 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       mergeStatus: null,
       approvalsRequired: 0,
       approvedBy: [],
+      reviewers: new Map(),
+      tooLarge: new Set(),
       discussions: [],
       mergeCommitSha: null,
       squash: null,
@@ -1243,7 +1250,8 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     const mr = findMr(p.id, iid)
     if (!mr) return notFound('Not')
     if (rest === null) {
-      if (req.method === 'GET') return json(mrJson(mr))
+      // `changes_count` is in the answer about one merge request only, as a text
+      if (req.method === 'GET') return json({ ...mrJson(mr), changes_count: String(diffsOf(p, mr).length) })
       if (req.method !== 'PUT') return json({ message: '405 Method Not Allowed' }, { status: 405 })
       const b = await readBody(req)
       if (typeof b.title === 'string') mr.title = b.title
@@ -1276,6 +1284,14 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       if (req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
       return page(diffsOf(p, mr), url)
     }
+    if ((rest === 'commits' || rest === 'reviewers') && req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
+    // https://docs.gitlab.com/api/merge_requests/: its commits, the newest first, and what each reviewer did
+    if (rest === 'commits') {
+      const base = branchHead(p, mr.targetBranch)
+      const shas = seeded.has(p.id) && base ? git(['rev-list', headOf(mr), `^${base}`], { cwd: repoDir(p) }).stdout.split('\n').filter(Boolean) : []
+      return page(commitsJson(p, shas), url)
+    }
+    if (rest === 'reviewers') return page([...mr.reviewers].map(([name, state]) => ({ user: user(name), state, created_at: mr.createdAt })), url)
     if (rest === 'notes') return notesRoute(req, url, tok, mr, noteId)
     // merge
     if (req.method !== 'PUT') return json({ message: '405 Method Not Allowed' }, { status: 405 })
@@ -1307,17 +1323,19 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     const head = headOf(mr)
     const base = branchHead(p, mr.targetBranch)
     if (!base) return []
-    const r = git(['diff', '--name-status', '-z', '--no-renames', `${base}...${head}`], { cwd: repoDir(p) })
+    const r = git(['diff', '--name-status', '-z', '-M', `${base}...${head}`], { cwd: repoDir(p) })
     if (r.code !== 0) return []
     const parts = r.stdout.split('\0').filter(Boolean)
     const out: Array<Record<string, unknown>> = []
-    for (let i = 0; i + 1 < parts.length; i += 2) {
-      const status = parts[i]!
-      const path = parts[i + 1]!
+    for (let i = 0; i + 1 < parts.length; ) {
+      const status = parts[i++]![0]!
+      const old = parts[i++]!
+      const path = status === 'R' ? parts[i++]! : old
+      const isTooLarge = mr.tooLarge.has(path)
       // GitLab's `diff` starts at the first hunk (IMP-5 reads it)
-      const text = git(['diff', '--no-color', '--no-ext-diff', `${base}...${head}`, '--', path], { cwd: repoDir(p) }).stdout
+      const text = git(['diff', '--no-color', '--no-ext-diff', '-M', `${base}...${head}`, '--', path, ...(status === 'R' ? [old] : [])], { cwd: repoDir(p) }).stdout
       const hunk = text.indexOf('\n@@')
-      out.push({ old_path: path, new_path: path, new_file: status === 'A', renamed_file: false, deleted_file: status === 'D', diff: hunk < 0 ? '' : text.slice(hunk + 1) })
+      out.push({ old_path: old, new_path: path, new_file: status === 'A', renamed_file: status === 'R', deleted_file: status === 'D', generated_file: false, collapsed: false, too_large: isTooLarge, diff: hunk < 0 || isTooLarge ? '' : text.slice(hunk + 1) })
     }
     return out
   }
