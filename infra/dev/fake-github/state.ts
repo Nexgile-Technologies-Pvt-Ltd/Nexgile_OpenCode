@@ -582,6 +582,20 @@ export class FakeState {
     return p
   }
 
+  /** One that was merged before (AUT-6): its commits are there already. The next one gets a higher number. */
+  addMergedPull(fullName: string, of: { number: number; title: string; body: string; head: string; base: string; author: string; createdAt: string; mergedAt: string; headSha: string; baseSha: string; mergeSha: string }): Pull {
+    if (this.pull(fullName, of.number) || this.issues.some((issue) => issue.repo === fullName && issue.number === of.number)) throw new FakeGitHubError(422, 'Validation Failed', [{ resource: 'PullRequest', field: 'number', code: 'already_exists' }])
+    this.nextNumber.set(fullName, Math.max(this.nextNumber.get(fullName) ?? 1, of.number + 1))
+    const id = this.id()
+    const { number, title, body, head, base, author, createdAt, mergedAt } = of
+    const p: Pull = {
+      repo: fullName, number, id, nodeId: `PR_fake${id}`, title, body, head, base, draft: false, labels: [], state: 'closed', merged: true, author, createdAt, updatedAt: mergedAt, closedAt: mergedAt, mergedAt,
+      mergeCommitSha: of.mergeSha, frozenHeadSha: of.headSha, frozenBaseSha: of.baseSha, autoMerge: null, comments: [], reviews: [], reviewComments: [],
+    }
+    this.pulls.push(p)
+    return p
+  }
+
   /**
    * GitHub's `refs/pull/<n>/head` (SAG-06 step 9): the pull request's head commit, which a runner fetches. Moved
    * when the pull request is opened, read (`GET …/pulls/:number`) or pushed to through `_dev/pulls/…/push`.

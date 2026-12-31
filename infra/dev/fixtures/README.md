@@ -111,6 +111,8 @@ tested against (SSK-3.2; its README gives the layout).
 `journeys/` is not a repository either: it holds the ideas the idea-to-code eval takes to merged code, each with its own
 small repository and the acceptance tests nobody in the run sees (`bun run eval:journey`; its README gives the layout).
 
+`incidents-shop/` is the program of the made-up incidents (AUT-6, `infra/dev/fake-incidents`): each run puts it into a repository of its own, with the pull requests of its story.
+
 `ticket-exports/` neither: made-up lists of tickets as ServiceNow and Rally export them, for the import of such a file (JSY-4,
 [skills.md](../../../docs/specs/skills.md#an-export-of-servicenow-or-rally)).
 

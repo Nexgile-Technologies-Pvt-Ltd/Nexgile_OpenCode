@@ -5,6 +5,7 @@
  * | Route (no auth)                                            | Changes                         | Webhook sent                         |
  * |------------------------------------------------------------|---------------------------------|--------------------------------------|
  * | `POST /_dev/pulls/:owner/:repo` `{ title, body?, head, base?, draft?, labels?, files?, fork? }` → `{ number }` | a new open PR (the head branch is made from the base with one empty commit when it does not exist, and gets `files` as one more commit; `fork` is the account whose fork the branch is in, PRQ-1) | `pull_request` `opened` |
+ * | `POST /_dev/pulls/:owner/:repo/before` `{ number, title, body?, head, author?, createdAt, mergedAt, headSha, baseSha, mergeSha }` | a PR that was merged before, whose commits are in the repository already (AUT-6, `infra/dev/fake-incidents`) | nothing |
  * | `POST /_dev/pulls/:owner/:repo/:number/edit` `{ title?, body? }` | the title or body           | `pull_request` `edited`              |
  * | `POST /_dev/pulls/:owner/:repo/:number/ready`              | draft off                       | `pull_request` `ready_for_review`    |
  * | `POST /_dev/pulls/:owner/:repo/:number/draft`              | draft on (PRQ-1)                | `pull_request` `converted_to_draft`  |
@@ -204,6 +205,16 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
     p.labels = labelsOf(body.labels)
     if (typeof body.fork === 'string' && body.fork) p.fork = body.fork
     return send(ctx, 'pull_request', pullRequestPayload(s, p, 'opened', b, ctx.author), p.number)
+  }
+  if (seg.length === 5 && seg[4] === 'before') {
+    const text = (name: string): string => (typeof body[name] === 'string' ? (body[name] as string) : '')
+    const wanted = ['title', 'head', 'headSha', 'baseSha', 'mergeSha'].filter((name) => !text(name))
+    if (wanted.length > 0 || !Number.isSafeInteger(body.number) || Number.isNaN(Date.parse(text('mergedAt')))) return json({ message: `these are needed: number, mergedAt, ${wanted.join(', ')}` }, 400)
+    const added = s.addMergedPull(repo.fullName, {
+      number: body.number as number, title: text('title'), body: text('body'), head: text('head'), base: repo.defaultBranch, author: text('author') || ctx.author, createdAt: text('createdAt') || text('mergedAt'), mergedAt: text('mergedAt'),
+      headSha: text('headSha'), baseSha: text('baseSha'), mergeSha: text('mergeSha'),
+    })
+    return json({ number: added.number }, 201)
   }
   const p = /^[1-9]\d*$/.test(seg[4] ?? '') ? s.pull(repo.fullName, Number(seg[4])) : undefined
   if (!p) return json({ message: `${repo.fullName} has no pull request ${seg[4]}` }, 404)
