@@ -827,6 +827,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.exports.get` (GET /api/v1/orgs/:orgId/spec-exports/:exportId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.featureDesigns.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/feature-designs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.featureDesigns.write` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/feature-designs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.featurePairs.join` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/feature-pairs/join) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.featurePairs.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/feature-pairs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.featurePairs.takeBack` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/feature-pairs/take-back) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.featureRules.confirm` (PUT /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/confirmation) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-2 |
 | `specs.featureRules.list` (GET /api/v1/orgs/:orgId/documents/:documentId/rules) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-3 |
 | `specs.featureRules.unconfirm` (DELETE /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/confirmation) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-2 |

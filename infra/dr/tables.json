@@ -304,6 +304,12 @@
   "feature_comparisons": {
     "optional": true
   },
+  "feature_join_rows": {
+    "optional": true
+  },
+  "feature_joins": {
+    "optional": true
+  },
   "feature_look_pairs": {
     "optional": true
   },

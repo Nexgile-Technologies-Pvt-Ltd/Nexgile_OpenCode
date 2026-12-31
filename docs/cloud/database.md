@@ -2348,6 +2348,10 @@ The base tables:
 - `0649_value_changes_rule_now.sql` and `0650_value_changes_job_index.sql` (SOU-4, [a rule that a meeting decided anew](../specs/value-changes.md#a-rule-that-a-meeting-decided-anew)):
   a row of `value_changes` about a rule may say what the rule says now, and several rows may name the same agent job, since rules that were decided together are
   asked about together. Expand only: the release before writes neither.
+- `0651_feature_joins.sql` (DPH-7, [one page for each feature](../specs/features.md#one-page-for-each-feature)) adds two tables on the tenant convention: `feature_joins`,
+  that a person joined a feature with the spec of the same name, how far that is, and which number each requirement of the spec has on the page; the spec's old address leads
+  to the feature by it, also when the spec is deleted for good. `feature_join_rows`: which rows of other tables went along, with what they were before, so that one press
+  puts them back; they go 30 days later with the spec. Expand only: new tables.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

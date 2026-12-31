@@ -919,6 +919,10 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.mapFeatures.get': { action: 'document.read', ok: 403, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/design-map/features`) },
   'specs.mapFeatures.about': { action: 'document.read', ok: 403, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/design-map/about?feature=${s.featureId}`) },
   'specs.mapFeatures.place': { action: 'document.edit', ok: 403, fresh: { feature: true }, call: (s, who) => api(who, 'PUT', `${org()}/documents/${s.featureId}/map-places`, { add: ['name:orders'], version: 0 }) },
+  // DPH-7: a feature and its second page; behind the same switch (the rest: src/specs/one-page/__tests__/join.integration.ts)
+  'specs.featurePairs.list': { action: 'document.edit', ok: 403, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/feature-pairs`) },
+  'specs.featurePairs.join': { action: 'document.edit', ok: 403, fresh: { feature: true }, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/feature-pairs/join`, { featureId: s.featureId, specId: s.specId }) },
+  'specs.featurePairs.takeBack': { action: 'document.edit', ok: 403, fresh: { feature: true }, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/feature-pairs/take-back`, { joinId: s.featureId }) },
   'specs.features.tree': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/features/tree`) },
   'specs.features.connected': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/connected`) },
   // MAP-4: how each feature works inside; a feature with nothing to write its design from is refused (the rest: src/specs/feature-designs/__tests__)

@@ -673,7 +673,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     knowledge_files: ['id', 'org_id', 'kind', 'name', 'description', 'status', 'created_at', 'updated_at', 'withdrawn_note', 'withdrawn_at'],
     knowledge_versions: ['content_type', 'size_bytes', 'file_id', 'version', 'personal_data_decision', 'personal_data_at'],
     knowledge_folders: ['name'],
-    spec_documents: ['markdown'],
+    spec_documents: ['name', 'markdown'],
     // oauth-grants.json (HND-06's part, modules/oauth/export.ts): the person's grants, each with its app's name and kind
     oauth_grants: ['id', 'user_id', 'client_id', 'scopes', 'resources', 'created_at', 'last_used_at', 'revoked_at', 'revoked_reason', 'last_client_info', 'identity_provider_id', 'identity_provider_until'],
     oauth_clients: ['kind', 'client_name'],

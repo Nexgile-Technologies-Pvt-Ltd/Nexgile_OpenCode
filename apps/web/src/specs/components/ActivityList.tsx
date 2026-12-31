@@ -199,6 +199,9 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.project_document.restored': 'specs.project.activity.projectDocRestored',
   // DOC-2.1: a feature moved in the feature tree
   'specs.project_document.moved': 'specs.project.activity.projectDocMoved',
+  // DPH-7: a feature and its second page
+  'specs.feature.joined': 'specs.project.activity.featureJoined',
+  'specs.feature.join_taken_back': 'specs.project.activity.featureJoinTakenBack',
   // DGN-4: where a feature lives on the map
   'specs.feature.placed': 'specs.project.activity.featurePlaced',
   'specs.steering.front_matter_changed': 'specs.project.activity.frontMatterChanged',

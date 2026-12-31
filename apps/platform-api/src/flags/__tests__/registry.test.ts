@@ -815,6 +815,7 @@ describe('the registry', () => {
       ...Object.fromEntries(['requirementCases.put', 'requirementCases.reset', 'orgRequirementCases.put', 'orgRequirementCases.reset', 'caseStates.put'].map((id) => [`specs.${id}`, 'specs.full_depth'])),
       // EAS-1: how complete each feature is (the list of them is there without)
       'specs.features.next': 'specs.full_depth',
+      ...Object.fromEntries(['list', 'join', 'takeBack'].map((id) => [`specs.featurePairs.${id}`, 'specs.full_depth'])),
       'specs.features.numbers': 'specs.full_depth',
       // DGN-4: the features on the map (the map itself is there without)
       ...Object.fromEntries(['get', 'about', 'place'].map((id) => [`specs.mapFeatures.${id}`, 'specs.full_depth'])),

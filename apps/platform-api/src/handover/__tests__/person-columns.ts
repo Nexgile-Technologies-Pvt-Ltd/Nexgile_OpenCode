@@ -95,6 +95,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'feature_place_changes.undone_by',
     'feature_rechecks.created_by',
     'feature_retirement_work.decided_by',
+    'feature_joins.joined_by',
+    'feature_joins.taken_back_by',
     'feature_map_places.said_by',
     'feature_retirements.asked_by',
     'feature_retirements.back_by',

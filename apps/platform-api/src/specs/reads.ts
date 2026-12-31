@@ -277,13 +277,16 @@ export async function allSpecs(tx: OrgTx, projectId: string): Promise<SpecView[]
 
 export type DeletedSpecRow = Pick<SpecRow, 'id' | 'slug' | 'title' | 'type'> & { deletedAt: Date; isSigned: boolean }
 
+/** DPH-7: `s` was joined with its feature (one-page/join.ts). It is not deleted for the people of the project: taking the join back brings it back. */
+const wasJoined = (tx: OrgTx) => tx.fragment`exists (select 1 from feature_joins j where j.org_id = s.org_id and j.spec_id = s.id and j.state = 'joined')`
+
 /** The project's deleted specs that can still be restored (deleted after `since`), latest deletion first. */
 export async function listDeletedSpecs(tx: OrgTx, projectId: string, since: Date, page: PageRequest): Promise<PageOf<DeletedSpecRow>> {
   const after = decodeCursor(page.cursor)
   const rows = await tx.named('specs.spec.list_deleted')<DeletedSpecRow & { us: string }>`
     select id, slug, title, type, deleted_at as "deletedAt", ${signedSpec(tx)} as "isSigned", (extract(epoch from deleted_at) * 1000000)::bigint::text as us
     from specs s
-    where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at > ${since}
+    where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at > ${since} and not ${wasJoined(tx)}
       and (${after?.us ?? null}::bigint is null
            or (deleted_at, id) < (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
     order by deleted_at desc, id desc

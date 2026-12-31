@@ -658,6 +658,8 @@ audit rows until retention or OPS-07 removes them.
 | `specs.handover.passed_on` | `spec_project` | `project_id`, `from_user_id`, `groups` |  | What a person looks after in a project, or looked after before they left, was passed on in one action (SGN-9): how many things of each kind and to whom. Never what they are. |
 | `specs.spec.deleted` | `spec` | `project_id` |  | A spec was deleted; it can be restored for 30 days. |
 | `specs.spec.restored` | `spec` | `project_id` |  | A deleted spec was restored. |
+| `specs.feature.joined` | `spec_document` | `project_id`, `spec_id` |  | A person joined a feature with its second page, the spec of the same name: its text and what belongs to it went to the page of the feature. |
+| `specs.feature.join_taken_back` | `spec_document` | `project_id`, `spec_id` |  | Joining a feature with its second page was taken back: the spec is there again with what belonged to it, and the page of the feature has its text of before. |
 | `specs.spec.purged` | `spec` | `project_id`, `documents` |  | A spec deleted more than 30 days ago was purged with its documents, versions and activity. |
 | `specs.document.changed` | `spec_document` | `project_id`, `revision`, `size_bytes`, `previous_size_bytes` |  | A document's Markdown copy has a new revision (live editing or a server change; never its text). |
 | `specs.document.reviewed` | `spec_document` | `project_id`, `open_findings` |  | An agent finished the review of a document that a person or an automation asked for; with the number of findings that are open now. |
