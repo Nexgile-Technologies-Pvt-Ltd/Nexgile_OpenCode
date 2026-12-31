@@ -25,7 +25,7 @@ const FILE_BYTES = 50 * MIB
 /** The breaks of a run, from the environment: `none`, or some of them, two at once with a plus sign, such as `update,back,update,program,changeover+model`. Without a word, the update and the way back, then all 20, and at last a wrong clock. */
 export function breaksOf(env: Record<string, string | undefined>): ReadonlyArray<readonly Trouble[]> {
   const asked = env.AGENTS_LOAD_BREAKS
-  if (!asked) return [...CHANGES, ...TWENTY, ['clock']]
+  if (!asked) return [...CHANGES, ...TWENTY, ['stopped'], ['clock']]
   if (asked === 'none') return []
   const there = TROUBLES.filter((one) => !WITH_A_SMALL_DISK.includes(one))
   return asked.split(',').map((some) =>
@@ -41,6 +41,13 @@ export function partsOf(env: Record<string, string | undefined>, scale: number):
   const parts = Number(env.AGENTS_LOAD_PARTS || Math.max(20_000, Math.round(1_000_000 * scale)))
   if (!Number.isInteger(parts) || parts < 1_000 || parts > 10_000_000) throw new Error('AGENTS_LOAD_PARTS is a number from 1000 to 10000000')
   return parts
+}
+
+/** How many approvals wait from before the day until behind it. A small machine can have as many of them as a large one: they cost it nothing but room. */
+export function waitingOf(env: Record<string, string | undefined>, planned: number): number {
+  const waiting = Number(env.AGENTS_LOAD_WAITING || planned)
+  if (!Number.isInteger(waiting) || waiting < 1 || waiting > 100_000) throw new Error('AGENTS_LOAD_WAITING is a number from 1 to 100000')
+  return waiting
 }
 
 /** How long before the end the copy is made to which the database goes back. A short run goes back by a quarter of it. 0: it does not go back. */
@@ -66,12 +73,13 @@ export const A8: Scenario = {
     const size = { ...programsOf(process.env) }
     if (size.programs < 2) size.programs = 2
     const parts = partsOf(process.env, scale)
-    const load = A8.plan(scale)
+    const planned = A8.plan(scale)
+    const load: typeof planned = { ...planned, approvalsThatWait: waitingOf(process.env, planned.approvalsThatWait!) }
     const libraries = await languagesOf(process.env.AGENTS_LOAD_LIBRARIES)
     const backMs = backOf(process.env, durationMs)
     const plan: MondayPlan = {
       people: load.people!, pageEveryMs: 60_000, talks: load.conversations!, talkPauseMs: 60_000, ordersPerSecond: load.eventsPerSecond!, files: load.filesAtOnce!, fileBytes: FILE_BYTES, filesEveryMs: 10 * 60_000, searchers: load.searchers!,
-      sums: load.programsInBoxes!, reports: load.reportsAtOnce!, judged: 20, waiting: load.approvalsThatWait!, longTalk: load.messagesOfOneTalk!, refusalsPerSecond: load.refusalsPerSecond!, libraries, ms: durationMs, quietMs: 60_000, breaks: breaksOf(process.env), awayMs: 30_000,
+      sums: load.programsInBoxes!, reports: load.reportsAtOnce!, judged: 20, waiting: load.approvalsThatWait, longTalk: load.messagesOfOneTalk!, refusalsPerSecond: load.refusalsPerSecond!, libraries, ms: durationMs, quietMs: 60_000, breaks: breaksOf(process.env), awayMs: 30_000,
       ...(backMs > 0 && { backMs }),
     }
     const last = plan.breaks.some(isChange) ? await lastVersion() : undefined
@@ -111,6 +119,8 @@ export const A8: Scenario = {
         'agents.waiting_missing': missing.waiting,
         'agents.studio_missing': result.studio.there - result.studio.told,
         'agents.record_broken': result.recordIsWhole ? 0 : 1,
+        'agents.leaked': result.leaked.length,
+        'agents.booked_while_stopped': missing.whileStopped,
         'agents.refused': result.refused.count,
         'agents.refused_weaker': result.refused.weaker,
         'agents.breaks': broken.length,
