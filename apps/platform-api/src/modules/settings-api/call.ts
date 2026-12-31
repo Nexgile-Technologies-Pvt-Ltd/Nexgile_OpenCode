@@ -28,9 +28,14 @@ export interface Asking {
   tx?: OrgTx
   /** Nothing stays of it (`POST …/config/check`): it is not counted for the limit of the page. */
   isTry?: boolean
+  /** Only what was sent is looked at, by the kind and by the form of the first route that it calls; then `NotAsked` is thrown. */
+  isDry?: true
   /** The routes that this change was counted for: a group that gets 200 people is one change, not 200. */
   counted: Set<RouteId>
 }
+
+/** The place at which a dry change would ask the page, or somebody else's service. */
+export class NotAsked extends Error {}
 
 const allGates = { every: routeGates(), tokens: tokenRouteGates() }
 /** The switches that a route stands behind for this caller. */
@@ -115,6 +120,7 @@ export class PageRoutes {
       query: checked(route.query, sent.query ?? {}, 'query'),
       body: checked(route.body, sent.body, 'body.value'),
     } as unknown as RouteInput
+    if (asking.isDry) throw new NotAsked()
     const ctx: RequestContext = { ...outer, route, audit: {}, org: undefined, responseHeaders: new Headers(), log: outer.log.child({ page_route: id }) }
     bindAuthorizer(ctx, deps.authorizer)
     if (route.method !== 'GET' && !asking.isTry && !asking.counted.has(id)) {

@@ -68,7 +68,7 @@ const NOT_THERE = '404 not_found'
 describe('the role of the person', () => {
   /** What the pages keep from an editor and a viewer: the money, the secrets, the invitations, the roles, the sources. */
   const HIDDEN = {
-    ...{ invitations: 'member.invite', groups: 'studio.people.manage', roles: 'role.manage', 'role-holders': 'role.manage', guests: 'guest.manage', 'company-domain': 'org.sso.manage' },
+    ...{ invitations: 'member.invite', groups: 'studio.people.manage', roles: 'role.manage', 'role-holders': 'role.manage', guests: 'guest.manage', 'company-domain': 'org.sso.manage', 'single-sign-on': 'org.sso.manage' },
     ...{ 'git-sign-ins': 'git.installation.manage', reviews: null, 'approval-rules': null, secrets: 'secret.org.read', 'network-systems': 'org.update', previews: 'org.update', addresses: 'org.addresses.manage' },
     ...{ 'skills-library': 'skills.review', 'knowledge-connections': 'knowledge.connect', 'knowledge-sources': 'knowledge.connect', 'person-sources': 'org.update', 'publish-targets': 'knowledge.connect' },
     ...{ budgets: 'usage.read', 'group-budgets': 'usage.read', 'budget-raises': 'usage.read', 'group-choices': 'usage.read', 'agent-limits': 'org.update' },
@@ -95,6 +95,7 @@ describe('the role of the person', () => {
     expect(except(all, 'done')).toEqual({
       'read company-domain': '403 forbidden org.sso.manage',
       'change company-domain': '403 forbidden org.sso.manage',
+      'read single-sign-on': '403 forbidden org.sso.manage',
       'read repository-wikis': NOT_THERE,
       'change repository-wikis': NOT_THERE,
       'change ai-hosted-model': '403 forbidden billing.manage',
@@ -115,6 +116,7 @@ describe('the role of the person', () => {
     expect(except(await answers(service), 'done')).toEqual({
       'read company-domain': '403 forbidden org.sso.manage',
       'change company-domain': '403 forbidden org.sso.manage',
+      'read single-sign-on': '403 forbidden org.sso.manage',
       // where the Git host says who reads the code, there is nobody whom it could ask about
       'read repository-wikis': NOT_THERE,
       'change repository-wikis': NOT_THERE,
@@ -142,7 +144,7 @@ describe('another organisation', () => {
     expect(several.length).toBeGreaterThan(35)
     expect(except(await answers(grace, several, ['read', 'change', 'delete']), NOT_THERE)).toEqual({})
     // and what would point at something of the first
-    const pointing = several.filter((kind) => there[kind].create && Object.keys(settingsKind(kind).refs ?? {}).some((ref) => typeof there[kind].create![ref] === 'string'))
+    const pointing = several.filter((kind) => there[kind].create && Object.keys(settingsKind(kind).refs ?? {}).some((ref) => /^[0-9a-f-]{36}$/.test(String(there[kind].create![ref]))))
     expect(pointing.length).toBeGreaterThan(5)
     expect(Object.values(await answers(grace, pointing, ['create'])).filter((answer) => answer !== NOT_THERE && answer !== '400 validation_failed')).toEqual([])
   }, 60_000)

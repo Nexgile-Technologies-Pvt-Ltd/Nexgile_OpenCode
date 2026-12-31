@@ -14,6 +14,7 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import { FeatureDisabledPage } from '../../shell/FlagGate'
 import { flagsStore, useSetFlags } from '../../shell/flags'
 import { LoadingRows } from '../../shell/LoadingState'
+import { KeptInCode } from '../../settings/kept-in-code/KeptInCode'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
@@ -149,6 +150,7 @@ function OpenSearches({ client, rest, hasPublicCode }: { client: SearchesClient 
         )}
       </header>
       <p role="status" className="sr-only" data-said="">{said}</p>
+      <KeptInCode page="security" kinds={['security-searches']} />
       {place.isWrong && <Notice>{t('web.searches.refused.gone')}</Notice>}
       {repositories.error !== null && <NotRead error={repositories.error} reading={repositories.reading} onRetry={repositories.again} />}
       {openError !== null && (isGone(openError)

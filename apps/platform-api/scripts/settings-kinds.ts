@@ -35,7 +35,7 @@ function kinds(): string {
       if (info.area !== area) continue
       const { title, why } = KIND_WORDS[kind]
       const can = ['read', ...SETTINGS_WHAT.filter((what) => info.may.includes(what)).map((what) => ({ create: 'make', change: 'change', delete: 'delete' })[what])].join(', ')
-      out.push(`| \`${kind}\` | ${title}${info.one ? '' : ' (several)'} | ${can}${info.isProtected ? ', with `settings_protected:write`' : ''} | ${code(info.writeOnly ?? [])} | ${why ? sentence(why) : ''} |`)
+      out.push(`| \`${kind}\` | ${title}${info.one ? '' : ' (several)'} | ${can}${info.isProtected ? ', with `settings_protected:write`' : ''} | ${code(info.writeOnly ?? []) || 'nothing'} | ${why ? sentence(why) : 'nothing'} |`)
     }
     out.push('')
   }

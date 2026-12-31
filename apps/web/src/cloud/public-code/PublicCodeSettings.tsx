@@ -5,6 +5,7 @@ import { LICENCE_KINDS, PUBLIC_CODE_ACTIONS, PUBLIC_CODE_LIMITS as L, type Publi
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { KeptInCode } from '../../settings/kept-in-code/KeptInCode'
 import { useUnsentFields } from '../../studio/unsent'
 import { Labelled, saidOf } from '../Labelled'
 import { FIELD } from '../looks'
@@ -52,6 +53,7 @@ export function PublicCodeSettings({ client, orgId, settings, onClose, onSaved, 
       name="public-code-settings" wide="lg" scrollBody busy={busy} title={t('web.publicCode.settings.title')} onClose={onClose} onSubmit={save}
       actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy} data-save="">{t('web.publicCode.settings.save')}</PrimaryButton></>}
     >
+      <KeptInCode page="security" kinds={['public-code']} />
       <SwitchLine name="on" label={t('web.publicCode.settings.on')} hint={t('web.publicCode.settings.onHint')} checked={now.isOn} disabled={busy} onChange={(isOn) => change({ isOn })} />
       <fieldset className="flex min-w-0 flex-col gap-3" disabled={busy}>
         <legend className="mb-2 text-label font-medium">{t('web.publicCode.settings.rules')}</legend>

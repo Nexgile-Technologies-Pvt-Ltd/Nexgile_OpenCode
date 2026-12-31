@@ -14,7 +14,7 @@ import { ProblemNotice } from '../../settings/components/ProblemNotice'
 import { SettingsCard } from '../../settings/components/SettingsCard'
 import { ListEmpty, ListSearch } from '../../settings/components/SettingsList'
 import { SettingsLoading } from '../../settings/components/SettingsLoading'
-import { SettingsColumn, SettingsPageHeading } from '../../settings/components/SettingsPageHeading'
+import { SaidUnderHeading, SettingsColumn, SettingsPageHeading } from '../../settings/components/SettingsPageHeading'
 import { SettingsTable, type SettingsColumn as Column } from '../../settings/components/SettingsTable'
 import { ToldValue, ToldValues } from '../../settings/components/ToldValues'
 import { useLoaded } from '../../settings/components/use-loaded'
@@ -86,6 +86,7 @@ function Programs() {
         <SettingsPageHeading title={t('web.settings.chatPrograms.title')}>{t('web.chatPrograms.about')}</SettingsPageHeading>
         {mayConnect && <PrimaryButton className="min-h-9 gap-2 max-sm:min-h-11 max-sm:w-full" aria-haspopup="dialog" onClick={() => connect(null)} data-chat-connect=""><Plus aria-hidden="true" className="size-4" />{t('web.chatPrograms.connect.title')}</PrimaryButton>}
       </div>
+      <SaidUnderHeading />
       <span role="status" className="sr-only" data-chat-told="">{told}</span>
       {installed && <div data-chat-installed={installed.isGood ? 'ok' : 'no'}><Notice tone={installed.isGood ? 'info' : 'error'}>{t(installed.key, installed.values)}</Notice></div>}
       {state.status === 'loading' && <SettingsLoading />}

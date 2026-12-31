@@ -11,7 +11,7 @@ import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../page
 import { ConfirmByTyping } from '../../settings/components/ConfirmByTyping'
 import { ListEmpty, ListSearch } from '../../settings/components/SettingsList'
 import { SettingsCard } from '../../settings/components/SettingsCard'
-import { SettingsColumn, SettingsPageHeading } from '../../settings/components/SettingsPageHeading'
+import { SaidUnderHeading, SettingsColumn, SettingsPageHeading } from '../../settings/components/SettingsPageHeading'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { settingsPath } from '../../settings/registry'
 import { nameProps, shortName } from '../../shell/display'
@@ -77,6 +77,7 @@ function Connections({ slug, onOff }: PartProps) {
         <SettingsPageHeading title={t('web.settings.databases.title')}>{t(manages ? 'web.data.list.about' : 'web.data.list.aboutAsker')}</SettingsPageHeading>
         {manages && <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" aria-haspopup="dialog" onClick={() => setConnecting(true)} data-connect=""><Plus aria-hidden="true" className="size-4" />{t('web.data.form.title')}</PrimaryButton>}
       </div>
+      <SaidUnderHeading />
       {read.error !== null && <NotRead error={read.error} reading={read.reading} onRetry={read.again} />}
       {!value && read.error === null && <p role="status" className="text-label text-secondary">{t('web.data.reading')}</p>}
       {value && (

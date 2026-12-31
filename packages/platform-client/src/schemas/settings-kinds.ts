@@ -64,6 +64,7 @@ import { PutSecretBody } from './secrets.ts'
 import type { SettingsArea, SettingsKind } from './settings-api.ts'
 import { AgentHelpersSettings } from './specs-agent-chat-helpers.ts'
 import { CreateApprovalTemplateBody } from './specs-approval-templates.ts'
+import { SPEC_PHASES } from './specs-approvals.ts'
 import { CreateAutomationBody } from './specs-automations.ts'
 import { OutsideActionKindsBody } from './specs-outside-actions.ts'
 import { PUBLISH_TARGET_KINDS, PublishTargetCredentialBody } from './specs-publishing.ts'
@@ -96,7 +97,10 @@ export interface SettingsKindInfo {
   fixed?: readonly string[]
   /** Fields that can be written and are never read back. */
   writeOnly?: readonly string[]
-  /** Fields that hold the id of another kind (or a list of ids). */
+  /**
+   * Where an id of another setting stands, with its kind: a field, one inside it (`policy.approvers`), or one in each entry of a list
+   * (`triggers[].repositoryId`). `holderId: 'holder'`: the field `holder` says of what it is.
+   */
   refs?: Readonly<Record<string, string>>
   /** Lists whose order says nothing. */
   sets?: readonly string[]
@@ -106,6 +110,9 @@ const change = ['change'] as const
 const all = ['create', 'change', 'delete'] as const
 const madeOrGone = ['create', 'delete'] as const
 
+/** The people whom an approval policy names, for every phase and for one alone. */
+const APPROVERS = Object.fromEntries(['policy', ...SPEC_PHASES.map((phase) => `policy.phases.${phase}`)].flatMap((at) => [[`${at}.approvers`, 'members'], [`${at}.steps[].approvers`, 'members']]))
+
 /** What each kind is, in the order of `SETTINGS_KIND_NAMES` (a test compares the two). */
 export const SETTINGS_KINDS = {
   organization: { area: 'general', page: 'general', one: true, may: change },
@@ -114,10 +121,11 @@ export const SETTINGS_KINDS = {
   invitations: { area: 'people', page: 'members', may: madeOrGone, key: 'email', fixed: ['email', 'role'], writeOnly: ['sendEmail'] },
   members: { area: 'people', page: 'members', may: ['change', 'delete'], key: 'about.email' },
   groups: { area: 'people', page: 'members', may: all, key: 'name', refs: { people: 'members' }, sets: ['people'] },
-  roles: { area: 'people', page: 'roles', may: all, key: 'name', fixed: ['madeFrom'], sets: ['rights'] },
+  roles: { area: 'people', page: 'roles', may: all, key: 'name', fixed: ['madeFrom'], refs: { madeFrom: 'roles' }, sets: ['rights'] },
   'role-holders': { area: 'people', page: 'roles', may: madeOrGone, fixed: ['roleId', 'holder', 'holderId'], refs: { roleId: 'roles', holderId: 'holder' } },
   guests: { area: 'people', page: 'guests', one: true, may: change, sets: ['allowedDomains'] },
   'company-domain': { area: 'people', page: 'members', one: true, may: change, isProtected: true },
+  'single-sign-on': { area: 'people', page: 'sso', one: true, may: [] },
   git: { area: 'git', page: 'git', one: true, may: change },
   'git-connections': { area: 'git', page: 'git', may: all, key: 'label', fixed: ['provider', 'baseUrl', 'label', 'through'], writeOnly: ['access', 'cloneUrls'] },
   'git-sign-ins': { area: 'git', page: 'git', may: all, key: 'baseUrl', fixed: ['baseUrl'], writeOnly: ['clientSecret'] },
@@ -152,7 +160,7 @@ export const SETTINGS_KINDS = {
   'person-sources': { area: 'tools', page: 'workspaces', may: change, key: 'about.name', writeOnly: ['client'] },
   'outside-actions': { area: 'tools', page: 'connections', one: true, may: change, sets: ['kinds'] },
   'publish-targets': { area: 'tools', page: 'connections', may: all, key: 'name', fixed: ['kind', 'name', 'tenant', 'address', 'place', 'through'], writeOnly: ['credential'] },
-  'data-connections': { area: 'tools', page: 'databases', may: all, key: 'name', fixed: ['system'], writeOnly: ['way', 'secret'], refs: { people: 'members' }, sets: ['people'] },
+  'data-connections': { area: 'tools', page: 'databases', may: all, key: 'name', fixed: ['system'], writeOnly: ['secret'], refs: { people: 'members', relaySystemId: 'network-systems' }, sets: ['people'] },
   'chat-programs': { area: 'tools', page: 'chat-programs', may: ['change', 'delete'], key: 'about.name' },
   'chat-rooms': { area: 'tools', page: 'chat-programs', may: change, key: 'about.name', refs: { repositoryId: 'repositories', people: 'members' }, sets: ['people'] },
   'ticket-answers': { area: 'tools', page: 'connections', one: true, may: change },
@@ -173,7 +181,7 @@ export const SETTINGS_KINDS = {
   'accept-one-by-one': { area: 'rules', page: 'general', one: true, may: change },
   labels: { area: 'rules', page: 'knowledge', may: all, key: 'name', fixed: ['origin'], refs: { connections: 'ai-connections' }, sets: ['connections'] },
   'label-defaults': { area: 'rules', page: 'knowledge', one: true, may: change },
-  'approval-templates': { area: 'rules', page: 'project', may: all, key: 'name' },
+  'approval-templates': { area: 'rules', page: 'project', may: all, key: 'name', refs: APPROVERS },
   'spec-templates': { area: 'rules', page: 'templates', named: true, may: change, key: 'about.type' },
   'requirement-cases': { area: 'rules', page: 'templates', one: true, may: change },
   'spec-terms': { area: 'rules', page: 'terms', may: all, key: 'term', refs: { ownerUserId: 'members' } },
@@ -188,7 +196,7 @@ export const SETTINGS_KINDS = {
   environments: { area: 'workspaces', page: 'environments', may: all, fixed: ['repositoryId', 'folder'], refs: { repositoryId: 'repositories' } },
   'machine-pools': { area: 'workspaces', page: 'machines', may: all, key: 'name', refs: { repositoryIds: 'repositories', userIds: 'members' }, sets: ['repositoryIds', 'userIds'], writeOnly: ['accepted'] },
   'automation-pause': { area: 'workspaces', page: 'automations', one: true, may: change },
-  automations: { area: 'workspaces', page: 'automations', may: all, key: 'name', fixed: ['projectId'] },
+  automations: { area: 'workspaces', page: 'automations', may: all, key: 'name', fixed: ['projectId'], refs: { 'triggers[].repositoryId': 'repositories', 'triggers[].startedBy.people': 'members' } },
   'incident-agents': {
     area: 'workspaces',
     page: 'incidents',
@@ -236,6 +244,8 @@ export const SETTINGS_VALUES = {
   roles: CreateRoleBody,
   'role-holders': z.strictObject({ roleId: Id, holder: RoleHolderKind, holderId: Id }),
   guests: z.strictObject({ ...guests, reviewMonths: has(guests.reviewMonths), agent: has(guests.agent), agentAnswers: has(guests.agentAnswers) }),
+  // everything it says is in `about`: nothing of it is set here
+  'single-sign-on': z.strictObject({}),
   'company-domain': z.strictObject({ role: SetDomainJoinBody.shape.role, onlyHere: has(SetDomainJoinBody.shape.onlyHere) }),
   git: z.strictObject({ agentReadsPersonAccess: has(OrgGitSettingsBody.shape.agentReadsPersonAccess), commits: has(OrgGitSettingsBody.shape.commits), approveOwn: has(OrgGitSettingsBody.shape.approveOwn) }),
   'git-connections': z.strictObject({

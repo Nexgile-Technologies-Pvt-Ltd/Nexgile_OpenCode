@@ -1,10 +1,10 @@
 /** `POST …/config/check` says what a whole set of settings would change, and changes nothing (CLI-10): against PostgreSQL, with every kind there is. */
 import { afterAll, describe, expect, test } from 'bun:test'
-import { SETTINGS_KIND_NAMES, type CheckedAnswer, type CheckSettingsAnswer, type SettingsKind } from '@nexgile/platform-client'
+import { DEFAULT_APPROVAL_POLICY, SETTINGS_KIND_NAMES, type CheckedAnswer, type CheckSettingsAnswer, type SettingsKind } from '@nexgile/platform-client'
 import { settingsKind } from '@nexgile/platform-client/schemas/settings-kinds'
-import { closeOutside, OUTSIDE, outsideDeps } from './outside.ts'
+import { closeOutside, KEYS, OUTSIDE, outsideDeps } from './outside.ts'
 import { SAMPLES } from './samples.ts'
-import { ask, change, create, events, every, everything, openSettingsWorld, read, w } from './settings-world.ts'
+import { ask, change, create, ctx, events, every, everything, openSettingsWorld, read, w } from './settings-world.ts'
 
 openSettingsWorld({ deps: outsideDeps })
 afterAll(closeOutside)
@@ -86,6 +86,32 @@ describe('what a set of settings would change', () => {
     // all the others were done and taken back
     expect([...new Set(answers.filter((a) => !a.isTried).map((a) => a.kind))].sort()).toEqual(COMPARED)
   }, 240_000)
+
+  test('what cannot be tried is looked at as far as nobody outside is asked', async () => {
+    const connection = { provider: 'gitlab', baseUrl: 'https://gitlab.test', label: 'Not made', access: { token: KEYS.gitlab } }
+    const { settings } = await check([
+      { kind: 'git-connections', value: { ...connection, provider: 'github' } },
+      { kind: 'git-connections', value: { ...connection, access: undefined } },
+      { kind: 'git-connections', value: connection },
+    ])
+    expect(settings.map((s) => [s.what, s.isTried, (s.problem?.details as { path: string }[] | undefined)?.[0]?.path])).toEqual([
+      ['create', false, 'body.value.provider'],
+      ['create', false, 'body.value.access'],
+      ['create', false, undefined],
+    ])
+  })
+
+  test('a name of the question counts inside a value and in a list too, and one that stands nowhere is refused with its place', async () => {
+    const { userId } = ctx.members.A.editor
+    const template = (approvers: string[], steps: string[]) => ({ kind: 'approval-templates' as const, value: { name: 'By name', policy: { ...DEFAULT_APPROVAL_POLICY, approvers, steps: [{ id: 'first', name: 'First', order: 1, approverRoles: [], approvers: steps, required: 1 }] } } })
+    const eddie = { kind: 'members' as const, id: userId, as: 'eddie', value: {} }
+    const { settings } = await check([eddie, template(['@eddie'], ['@eddie']), template(['@eddie'], ['@nobody'])])
+    expect(settings.map((s) => [s.what, s.isTried, s.problem?.details ?? null])).toEqual([
+      ['nothing', true, null],
+      ['create', true, null],
+      ['nothing', false, [{ path: 'body.value.policy.steps[].approvers', message: 'names @nobody, which stands nowhere before it' }]],
+    ])
+  })
 
   test('new settings that point at each other by a name of the question are tried one after the other, and none of them is there afterwards', async () => {
     const who = await everything()

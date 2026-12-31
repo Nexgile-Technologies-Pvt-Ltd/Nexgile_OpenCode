@@ -11761,6 +11761,7 @@
                               "role-holders",
                               "guests",
                               "company-domain",
+                              "single-sign-on",
                               "git",
                               "git-connections",
                               "git-sign-ins",
@@ -11997,12 +11998,108 @@
                           "why": {
                             "type": "string",
                             "maxLength": 400
+                          },
+                          "readAs": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "organization",
+                                  "time-zone",
+                                  "messages",
+                                  "invitations",
+                                  "members",
+                                  "groups",
+                                  "roles",
+                                  "role-holders",
+                                  "guests",
+                                  "company-domain",
+                                  "single-sign-on",
+                                  "git",
+                                  "git-connections",
+                                  "git-sign-ins",
+                                  "repositories",
+                                  "signing-keys",
+                                  "comment-commands",
+                                  "reviews",
+                                  "approval-rules",
+                                  "wiki",
+                                  "repository-wikis",
+                                  "repository-templates",
+                                  "repository-names",
+                                  "secrets",
+                                  "network",
+                                  "network-systems",
+                                  "containers",
+                                  "previews",
+                                  "addresses",
+                                  "ai-connections",
+                                  "ai-use",
+                                  "ai-policy",
+                                  "ai-models",
+                                  "ai-hosted-model",
+                                  "dictation",
+                                  "helpers",
+                                  "cowork-specs",
+                                  "web-search",
+                                  "pictures",
+                                  "skills-library",
+                                  "knowledge-connections",
+                                  "knowledge-sources",
+                                  "person-sources",
+                                  "outside-actions",
+                                  "publish-targets",
+                                  "data-connections",
+                                  "chat-programs",
+                                  "chat-rooms",
+                                  "ticket-answers",
+                                  "ticket-starts",
+                                  "budgets",
+                                  "group-budgets",
+                                  "budget-raises",
+                                  "group-choices",
+                                  "agent-limits",
+                                  "rule-sets",
+                                  "rule-places",
+                                  "message-rules",
+                                  "message-rules-for-all",
+                                  "personal-data",
+                                  "secret-files",
+                                  "recordings",
+                                  "real-test-data",
+                                  "accept-one-by-one",
+                                  "labels",
+                                  "label-defaults",
+                                  "approval-templates",
+                                  "spec-templates",
+                                  "requirement-cases",
+                                  "spec-terms",
+                                  "spec-topics",
+                                  "quality-entries",
+                                  "standards",
+                                  "security",
+                                  "security-sources",
+                                  "security-projects",
+                                  "public-code",
+                                  "security-searches",
+                                  "environments",
+                                  "machine-pools",
+                                  "automation-pause",
+                                  "automations",
+                                  "incident-agents"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
                           "name",
                           "page",
-                          "why"
+                          "why",
+                          "readAs"
                         ],
                         "additionalProperties": false
                       }
@@ -12125,6 +12222,7 @@
                               "role-holders",
                               "guests",
                               "company-domain",
+                              "single-sign-on",
                               "git",
                               "git-connections",
                               "git-sign-ins",
@@ -12367,6 +12465,7 @@
                             "role-holders",
                             "guests",
                             "company-domain",
+                            "single-sign-on",
                             "git",
                             "git-connections",
                             "git-sign-ins",
@@ -12472,7 +12571,7 @@
                   },
                   "whole": {
                     "default": [],
-                    "maxItems": 82,
+                    "maxItems": 83,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -12487,6 +12586,7 @@
                         "role-holders",
                         "guests",
                         "company-domain",
+                        "single-sign-on",
                         "git",
                         "git-connections",
                         "git-sign-ins",
@@ -12639,6 +12739,99 @@
               "type": "string",
               "maxLength": 60
             }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "organization",
+                "time-zone",
+                "messages",
+                "invitations",
+                "members",
+                "groups",
+                "roles",
+                "role-holders",
+                "guests",
+                "company-domain",
+                "single-sign-on",
+                "git",
+                "git-connections",
+                "git-sign-ins",
+                "repositories",
+                "signing-keys",
+                "comment-commands",
+                "reviews",
+                "approval-rules",
+                "wiki",
+                "repository-wikis",
+                "repository-templates",
+                "repository-names",
+                "secrets",
+                "network",
+                "network-systems",
+                "containers",
+                "previews",
+                "addresses",
+                "ai-connections",
+                "ai-use",
+                "ai-policy",
+                "ai-models",
+                "ai-hosted-model",
+                "dictation",
+                "helpers",
+                "cowork-specs",
+                "web-search",
+                "pictures",
+                "skills-library",
+                "knowledge-connections",
+                "knowledge-sources",
+                "person-sources",
+                "outside-actions",
+                "publish-targets",
+                "data-connections",
+                "chat-programs",
+                "chat-rooms",
+                "ticket-answers",
+                "ticket-starts",
+                "budgets",
+                "group-budgets",
+                "budget-raises",
+                "group-choices",
+                "agent-limits",
+                "rule-sets",
+                "rule-places",
+                "message-rules",
+                "message-rules-for-all",
+                "personal-data",
+                "secret-files",
+                "recordings",
+                "real-test-data",
+                "accept-one-by-one",
+                "labels",
+                "label-defaults",
+                "approval-templates",
+                "spec-templates",
+                "requirement-cases",
+                "spec-terms",
+                "spec-topics",
+                "quality-entries",
+                "standards",
+                "security",
+                "security-sources",
+                "security-projects",
+                "public-code",
+                "security-searches",
+                "environments",
+                "machine-pools",
+                "automation-pause",
+                "automations",
+                "incident-agents"
+              ]
+            }
           }
         ],
         "responses": {
@@ -12667,6 +12860,7 @@
                               "role-holders",
                               "guests",
                               "company-domain",
+                              "single-sign-on",
                               "git",
                               "git-connections",
                               "git-sign-ins",
@@ -12751,6 +12945,10 @@
                             "type": "string",
                             "maxLength": 60
                           },
+                          "title": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
                           "name": {
                             "anyOf": [
                               {
@@ -12795,14 +12993,19 @@
                               "at"
                             ],
                             "additionalProperties": false
+                          },
+                          "mayChange": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
                           "kind",
                           "id",
                           "page",
+                          "title",
                           "name",
-                          "mark"
+                          "mark",
+                          "mayChange"
                         ],
                         "additionalProperties": false
                       }
@@ -12914,6 +13117,7 @@
                 "role-holders",
                 "guests",
                 "company-domain",
+                "single-sign-on",
                 "git",
                 "git-connections",
                 "git-sign-ins",
@@ -320361,6 +320565,192 @@
         "x-all-scopes": true
       }
     },
+    "/api/v1/orgs/{orgId}/config/single-sign-on": {
+      "get": {
+        "operationId": "settingsApi.list.single-sign-on",
+        "summary": "The domains of the organisation and the identity provider at which people sign in: read page by page",
+        "description": "Not here: it can only be read: it could lock everybody out, so an owner sets it on the page.",
+        "security": [
+          {
+            "bearerAuth": [
+              "settings_people:read",
+              "settings_people:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "settings_people:read",
+          "settings_people:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "$ref": "#/components/schemas/Setting.single-sign-on"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{orgId}/config/single-sign-on/{id}": {
+      "get": {
+        "operationId": "settingsApi.get.single-sign-on",
+        "summary": "The domains of the organisation and the identity provider at which people sign in: read one",
+        "description": "Not here: it can only be read: it could lock everybody out, so an owner sets it on the page.",
+        "security": [
+          {
+            "bearerAuth": [
+              "settings_people:read",
+              "settings_people:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "settings_people:read",
+          "settings_people:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "org"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Setting.single-sign-on"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/orgs/{orgId}/config/git": {
       "get": {
         "operationId": "settingsApi.list.git",
@@ -334411,7 +334801,7 @@
       "get": {
         "operationId": "settingsApi.list.data-connections",
         "summary": "Databases that can be asked, and for whom they are open: read page by page",
-        "description": "Written and never read back: way, secret. Set when it is made, and never changed: system.",
+        "description": "Written and never read back: secret. Set when it is made, and never changed: system.",
         "security": [
           {
             "bearerAuth": [
@@ -334517,7 +334907,7 @@
       "post": {
         "operationId": "settingsApi.create.data-connections",
         "summary": "Databases that can be asked, and for whom they are open: make one; what is there already answers 409 with its id",
-        "description": "Written and never read back: way, secret. Set when it is made, and never changed: system.",
+        "description": "Written and never read back: secret. Set when it is made, and never changed: system.",
         "security": [
           {
             "bearerAuth": [
@@ -334580,8 +334970,7 @@
                           "oauth",
                           "access_key",
                           "certificate"
-                        ],
-                        "writeOnly": true
+                        ]
                       },
                       "settings": {
                         "type": "object",
@@ -334909,7 +335298,7 @@
       "get": {
         "operationId": "settingsApi.get.data-connections",
         "summary": "Databases that can be asked, and for whom they are open: read one",
-        "description": "Written and never read back: way, secret. Set when it is made, and never changed: system.",
+        "description": "Written and never read back: secret. Set when it is made, and never changed: system.",
         "security": [
           {
             "bearerAuth": [
@@ -334984,7 +335373,7 @@
       "patch": {
         "operationId": "settingsApi.change.data-connections",
         "summary": "Databases that can be asked, and for whom they are open: change the fields that are given",
-        "description": "Written and never read back: way, secret. Set when it is made, and never changed: system.",
+        "description": "Written and never read back: secret. Set when it is made, and never changed: system.",
         "security": [
           {
             "bearerAuth": [
@@ -335064,8 +335453,7 @@
                           "oauth",
                           "access_key",
                           "certificate"
-                        ],
-                        "writeOnly": true
+                        ]
                       },
                       "settings": {
                         "type": "object",
@@ -335384,7 +335772,7 @@
       "delete": {
         "operationId": "settingsApi.delete.data-connections",
         "summary": "Databases that can be asked, and for whom they are open: delete one",
-        "description": "Written and never read back: way, secret. Set when it is made, and never changed: system.",
+        "description": "Written and never read back: secret. Set when it is made, and never changed: system.",
         "security": [
           {
             "bearerAuth": [
@@ -355679,6 +356067,52 @@
           }
         }
       },
+      "Setting.single-sign-on": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "id",
+          "value",
+          "about",
+          "etag",
+          "managedByCode"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "single-sign-on"
+          },
+          "id": {
+            "type": "string",
+            "const": "org"
+          },
+          "value": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false,
+            "required": []
+          },
+          "about": {
+            "type": "object",
+            "description": "What the page says about it besides, and nobody sets."
+          },
+          "etag": {
+            "type": "string",
+            "description": "For If-Match: another one as soon as the value is another one."
+          },
+          "managedByCode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SettingKeptInCode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "Setting.git": {
         "type": "object",
         "additionalProperties": false,
@@ -358704,6 +359138,17 @@
                   "sqlserver"
                 ]
               },
+              "way": {
+                "type": "string",
+                "enum": [
+                  "password",
+                  "key_pair",
+                  "key",
+                  "oauth",
+                  "access_key",
+                  "certificate"
+                ]
+              },
               "settings": {
                 "type": "object",
                 "propertyNames": {
@@ -358959,6 +359404,7 @@
               "name",
               "about",
               "system",
+              "way",
               "settings",
               "relaySystemId",
               "seen",

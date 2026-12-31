@@ -17,6 +17,7 @@ export const KIND_WORDS: Readonly<Record<SettingsKind, { title: string; why?: st
   'role-holders': { title: 'Who has such a role: a person, a group, a group of the directory or a service token', why: 'who has it does not change: take it away and give it to somebody else' },
   guests: { title: 'Whether people from outside may be let in, from where, for how long, and what they may do' },
   'company-domain': { title: 'With which role people of the company’s own domain come in' },
+  'single-sign-on': { title: 'The domains of the organisation and the identity provider at which people sign in', why: 'it can only be read: it could lock everybody out, so an owner sets it on the page' },
   git: { title: 'With whose name agents commit, and what they may read with the access of a person' },
   'git-connections': { title: 'Git servers that are connected with an access token or through a relay', why: 'GitHub is connected by a person who installs the app there' },
   'git-sign-ins': { title: 'The apps with which people sign in to a Git server of their own' },
@@ -96,6 +97,8 @@ export interface NotByCode {
   /** The settings page where a person does it. */
   page: string | null
   why: string
+  /** The kind in which a token can read it nevertheless. */
+  readAs?: SettingsKind
   routes: readonly RouteId[]
   /** Every route whose id begins like this. */
   starts?: readonly string[]
@@ -106,7 +109,8 @@ export const NOT: readonly NotByCode[] = [
   {
     name: 'Single sign-on, the domains of the organisation and the link to its directory',
     page: 'sso',
-    why: 'it could lock everybody out: an owner who has just signed in does it and tries it before it holds. Reading it needs a person too',
+    why: 'it could lock everybody out: an owner who has just signed in does it and tries it before it holds',
+    readAs: 'single-sign-on',
     routes: ['sso.domains.create', 'sso.domains.verify', 'sso.domains.delete', 'sso.providers.create', 'sso.providers.update', 'sso.providers.delete', 'sso.providers.test', 'sso.providers.activate', 'sso.providers.disable', 'sso.settings.update', 'sso.directory.token', 'sso.directory.forget'],
   },
   { name: 'Closing, restoring and handing over the organisation', page: 'general', why: 'an owner who has just signed in does it, and types the name of the organisation: it cannot be taken back by a program', routes: ['orgs.delete', 'orgs.restore', 'orgs.transfer'] },

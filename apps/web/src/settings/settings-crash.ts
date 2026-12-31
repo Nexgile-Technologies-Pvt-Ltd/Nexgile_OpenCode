@@ -8,7 +8,7 @@
  * what was reported (WEB-07's leak scan).
  */
 import type { CrashReporter } from '@/host/types'
-import { codeOf, requestIdOf, statusOf } from '../shell/errors'
+import { codeOf, requestIdOf, statusOf, wasCanceled } from '../shell/errors'
 import { webCrashReporter } from '../host/shell-host'
 
 export const SETTINGS_REPORTS_GLOBAL = '__nexgileSettingsReports'
@@ -35,6 +35,8 @@ const keepReports = Boolean(import.meta.env?.DEV) || import.meta.env?.MODE === '
 
 /** Reports `error` of page `page`; a test passes its own reporter. */
 export function reportSettingsProblem(error: unknown, page: string, reporter: Pick<CrashReporter, 'captureException'> = webCrashReporter): void {
+  // the person was asked and left it as it is: nothing went wrong
+  if (wasCanceled(error)) return
   const report = settingsReportOf(error, page)
   if (keepReports && typeof window !== 'undefined') {
     const kept = window as unknown as Record<string, SettingsReport[] | undefined>

@@ -5,8 +5,10 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
+import { z } from 'zod'
 import { API_TOKEN_SCOPES, ROUTES, SETTINGS_KIND_NAMES, type RouteId } from '@nexgile/platform-client'
 import { SETTINGS_VALUES, settingsKind } from '@nexgile/platform-client/schemas/settings-kinds'
+import { SETTING_REQUESTS, settingChangedBy } from '@nexgile/platform-client/schemas/settings-requests'
 import { SETTINGS_GUIDE, settingsGuide } from '../../../../scripts/settings-kinds.ts'
 import { DRIVERS } from '../kinds/index.ts'
 import { ELSEWHERE, KIND_WORDS, NOT } from '../kinds/words.ts'
@@ -51,6 +53,32 @@ const DOING: Record<string, readonly RouteId[]> = {
   'this API itself': ['settingsApi.create', 'settingsApi.change', 'settingsApi.delete', 'settingsApi.check', 'settingsApi.unmark'],
 }
 
+/** Ids of what is made elsewhere: a relay, an application at another company, a workspace, and what is in a project of Specs. */
+const NO_SETTING = new Set(['connectionId', 'clientId', 'workspaceId', 'workspaceIds', 'projectId', 'projectIds', 'onlyProjects', 'specId', 'phaseId', 'themeId', 'documentId', 'knowledgeFileId'])
+interface JsonSchema {
+  format?: string
+  $ref?: string
+  $defs?: Record<string, JsonSchema>
+  properties?: Record<string, JsonSchema>
+  items?: JsonSchema
+  anyOf?: JsonSchema[]
+  oneOf?: JsonSchema[]
+}
+/** Where a value holds an id: `people[]`, `policy.steps[].approvers[]`. */
+function idsIn(schema: z.ZodType): string[] {
+  const whole = z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' }) as JsonSchema
+  const found = new Set<string>()
+  const walk = (at: JsonSchema, path: string): void => {
+    if (at.$ref) walk(whole.$defs![at.$ref.split('/').at(-1)!]!, path)
+    if (at.format === 'uuid') found.add(path)
+    for (const [name, inner] of Object.entries(at.properties ?? {})) walk(inner, path ? `${path}.${name}` : name)
+    if (at.items) walk(at.items, `${path}[]`)
+    for (const one of [...(at.anyOf ?? []), ...(at.oneOf ?? [])]) walk(one, path)
+  }
+  walk(whole, '')
+  return [...found]
+}
+
 const named = (kind: (typeof SETTINGS_KIND_NAMES)[number]): RouteId[] => Object.values(DRIVERS[kind].routes).flat()
 const byKind = new Set(SETTINGS_KIND_NAMES.flatMap(named))
 const byPerson = new Set(NOT.flatMap((n) => n.routes))
@@ -81,6 +109,12 @@ describe('every setting of an organisation', () => {
     for (const { starts = [] } of NOT) expect(starts.filter((s) => !changing.some((id) => id.startsWith(s)))).toEqual([])
   })
 
+  test('the web app knows the requests that change or delete one, and each of them changes one kind', () => {
+    const called = Object.fromEntries(SETTINGS_KIND_NAMES.map((kind) => [kind, [...new Set([...(DRIVERS[kind].routes.change ?? []), ...(DRIVERS[kind].routes.delete ?? [])])]]))
+    expect(SETTING_REQUESTS as Record<string, readonly string[]>).toEqual(called)
+    for (const kind of SETTINGS_KIND_NAMES) for (const route of SETTING_REQUESTS[kind]) expect([route, settingChangedBy(route)]).toEqual([route, kind])
+  })
+
   test('each page of the settings holds a kind, or a reason', () => {
     const text = readFileSync(new URL('../../../../../web/src/settings/pages/index.ts', import.meta.url), 'utf8')
     const pages = [...text.matchAll(/registerOrgSettingsPage\(\{ id: '([^']+)'/g)].map((m) => m[1]!)
@@ -98,11 +132,21 @@ describe('every setting of an organisation', () => {
       const info = settingsKind(kind)
       const fields = Object.keys(SETTINGS_VALUES[kind].shape)
       expect({ kind, title: KIND_WORDS[kind].title.length > 10, tried: Boolean(SAMPLES[kind]) !== Boolean(OUTSIDE[kind]) }).toEqual({ kind, title: true, tried: true })
-      expect({ kind, unknown: [...(info.fixed ?? []), ...(info.writeOnly ?? []), ...(info.sets ?? []), ...Object.keys(info.refs ?? {})].filter((f) => !fields.includes(f)) }).toEqual({ kind, unknown: [] })
+      expect({ kind, unknown: [...(info.fixed ?? []), ...(info.writeOnly ?? []), ...(info.sets ?? [])].filter((f) => !fields.includes(f)) }).toEqual({ kind, unknown: [] })
       if (info.key && !info.key.startsWith('about.')) expect({ kind, key: fields.includes(info.key) }).toEqual({ kind, key: true })
       // what cannot be done says why, except where the page cannot do it either because there is one of it from the start
-      if (!info.one && info.may.length < 3) expect({ kind, why: KIND_WORDS[kind].why !== undefined }).toEqual({ kind, why: true })
+      if (info.may.length < (info.one ? 1 : 3)) expect({ kind, why: KIND_WORDS[kind].why !== undefined }).toEqual({ kind, why: true })
       for (const to of Object.values(info.refs ?? {})) expect(to in SETTINGS_VALUES || fields.includes(to) ? to : `${kind} points at ${to}`).toBe(to)
+    }
+  })
+
+  test('each id in a value says of which setting it is, or belongs to something that is no setting', () => {
+    for (const kind of SETTINGS_KIND_NAMES) {
+      const refs = Object.keys(settingsKind(kind).refs ?? {})
+      const ids = idsIn(SETTINGS_VALUES[kind])
+      const isElsewhere = (path: string) => NO_SETTING.has(path.split('.').at(-1)!.replace('[]', ''))
+      expect({ kind, unsaid: ids.filter((path) => !refs.includes(path) && !refs.includes(path.replace(/\[\]$/, '')) && !isElsewhere(path)) }).toEqual({ kind, unsaid: [] })
+      expect({ kind, gone: refs.filter((path) => !ids.includes(path) && !ids.includes(`${path}[]`) && !(path in SETTINGS_VALUES[kind].shape)) }).toEqual({ kind, gone: [] })
     }
   })
 
