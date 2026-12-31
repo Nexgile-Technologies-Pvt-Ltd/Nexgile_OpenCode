@@ -136303,13 +136303,14 @@
                                     "example",
                                     "link",
                                     "read",
-                                    "object"
+                                    "object",
+                                    "variant"
                                   ]
                                 },
                                 "id": {
                                   "type": "string",
                                   "minLength": 1,
-                                  "maxLength": 64
+                                  "maxLength": 129
                                 },
                                 "title": {
                                   "type": [
@@ -156307,7 +156308,8 @@
                 "example",
                 "link",
                 "read",
-                "object"
+                "object",
+                "variant"
               ]
             }
           },
@@ -156404,13 +156406,14 @@
                               "example",
                               "link",
                               "read",
-                              "object"
+                              "object",
+                              "variant"
                             ]
                           },
                           "id": {
                             "type": "string",
                             "minLength": 1,
-                            "maxLength": 64
+                            "maxLength": 129
                           },
                           "title": {
                             "type": "string"
@@ -156556,7 +156559,8 @@
                                   "example",
                                   "link",
                                   "read",
-                                  "object"
+                                  "object",
+                                  "variant"
                                 ]
                               },
                               "count": {
@@ -156698,13 +156702,14 @@
                                   "example",
                                   "link",
                                   "read",
-                                  "object"
+                                  "object",
+                                  "variant"
                                 ]
                               },
                               "id": {
                                 "type": "string",
                                 "minLength": 1,
-                                "maxLength": 64
+                                "maxLength": 129
                               }
                             },
                             "required": [
@@ -156912,13 +156917,14 @@
                               "example",
                               "link",
                               "read",
-                              "object"
+                              "object",
+                              "variant"
                             ]
                           },
                           "id": {
                             "type": "string",
                             "minLength": 1,
-                            "maxLength": 64
+                            "maxLength": 129
                           },
                           "why": {
                             "type": "string",
@@ -157016,13 +157022,14 @@
                             "example",
                             "link",
                             "read",
-                            "object"
+                            "object",
+                            "variant"
                           ]
                         },
                         "id": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 64
+                          "maxLength": 129
                         },
                         "digest": {
                           "type": "string",
@@ -157618,13 +157625,14 @@
                                       "example",
                                       "link",
                                       "read",
-                                      "object"
+                                      "object",
+                                      "variant"
                                     ]
                                   },
                                   "id": {
                                     "type": "string",
                                     "minLength": 1,
-                                    "maxLength": 64
+                                    "maxLength": 129
                                   },
                                   "why": {
                                     "type": "string",
@@ -157888,13 +157896,14 @@
                                 "example",
                                 "link",
                                 "read",
-                                "object"
+                                "object",
+                                "variant"
                               ]
                             },
                             "id": {
                               "type": "string",
                               "minLength": 1,
-                              "maxLength": 64
+                              "maxLength": 129
                             }
                           },
                           "required": [
@@ -158135,13 +158144,14 @@
                                       "example",
                                       "link",
                                       "read",
-                                      "object"
+                                      "object",
+                                      "variant"
                                     ]
                                   },
                                   "id": {
                                     "type": "string",
                                     "minLength": 1,
-                                    "maxLength": 64
+                                    "maxLength": 129
                                   },
                                   "why": {
                                     "type": "string",
@@ -158466,13 +158476,14 @@
                                       "example",
                                       "link",
                                       "read",
-                                      "object"
+                                      "object",
+                                      "variant"
                                     ]
                                   },
                                   "id": {
                                     "type": "string",
                                     "minLength": 1,
-                                    "maxLength": 64
+                                    "maxLength": 129
                                   },
                                   "why": {
                                     "type": "string",
@@ -158685,7 +158696,8 @@
                               "example",
                               "link",
                               "read",
-                              "object"
+                              "object",
+                              "variant"
                             ]
                           },
                           "name": {
@@ -158997,13 +159009,14 @@
                               "example",
                               "link",
                               "read",
-                              "object"
+                              "object",
+                              "variant"
                             ]
                           },
                           "id": {
                             "type": "string",
                             "minLength": 1,
-                            "maxLength": 64
+                            "maxLength": 129
                           },
                           "at": {
                             "type": "integer",
@@ -159312,7 +159325,8 @@
                 "example",
                 "link",
                 "read",
-                "object"
+                "object",
+                "variant"
               ]
             },
             "example": "action"
@@ -159324,7 +159338,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 64
+              "maxLength": 129
             },
             "example": "refund"
           }
@@ -159346,13 +159360,14 @@
                         "example",
                         "link",
                         "read",
-                        "object"
+                        "object",
+                        "variant"
                       ]
                     },
                     "id": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 64
+                      "maxLength": 129
                     },
                     "title": {
                       "type": "string"
@@ -159547,13 +159562,14 @@
                               "example",
                               "link",
                               "read",
-                              "object"
+                              "object",
+                              "variant"
                             ]
                           },
                           "id": {
                             "type": "string",
                             "minLength": 1,
-                            "maxLength": 64
+                            "maxLength": 129
                           },
                           "title": {
                             "type": [
@@ -160079,6 +160095,7 @@
                           "no_source",
                           "not_complete",
                           "last_day_is_over",
+                          "rule_first",
                           "you_did",
                           "nothing_to_approve"
                         ]
@@ -160089,6 +160106,28 @@
                       "enum": [
                         "back",
                         "out"
+                      ]
+                    },
+                    "decides": {
+                      "type": "string",
+                      "enum": [
+                        "all",
+                        "variant",
+                        "nothing"
+                      ]
+                    },
+                    "rule": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "null"
+                        }
                       ]
                     },
                     "history": {
@@ -160228,6 +160267,8 @@
                     "ownerPerson",
                     "blocks",
                     "rejectMeans",
+                    "decides",
+                    "rule",
                     "history",
                     "olderHistory"
                   ],
@@ -160363,6 +160404,10 @@
                     "no_right"
                   ],
                   "rejectMeans": "back",
+                  "decides": "all",
+                  "rule": {
+                    "amount": "1200.00"
+                  },
                   "history": [
                     {
                       "id": "01a2b3c4-7a10-7373-8fe4-aa373fe4aa00",
@@ -160455,7 +160500,8 @@
                 "example",
                 "link",
                 "read",
-                "object"
+                "object",
+                "variant"
               ]
             },
             "example": "action"
@@ -160467,7 +160513,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 64
+              "maxLength": 129
             },
             "example": "refund"
           },
@@ -161436,13 +161482,14 @@
                               "example",
                               "link",
                               "read",
-                              "object"
+                              "object",
+                              "variant"
                             ]
                           },
                           "id": {
                             "type": "string",
                             "minLength": 1,
-                            "maxLength": 64
+                            "maxLength": 129
                           },
                           "title": {
                             "type": "string"
@@ -196137,13 +196184,14 @@
                                       "example",
                                       "link",
                                       "read",
-                                      "object"
+                                      "object",
+                                      "variant"
                                     ]
                                   },
                                   "id": {
                                     "type": "string",
                                     "minLength": 1,
-                                    "maxLength": 64
+                                    "maxLength": 129
                                   },
                                   "title": {
                                     "type": [
@@ -196201,13 +196249,14 @@
                                     "example",
                                     "link",
                                     "read",
-                                    "object"
+                                    "object",
+                                    "variant"
                                   ]
                                 },
                                 "id": {
                                   "type": "string",
                                   "minLength": 1,
-                                  "maxLength": 64
+                                  "maxLength": 129
                                 },
                                 "title": {
                                   "type": [

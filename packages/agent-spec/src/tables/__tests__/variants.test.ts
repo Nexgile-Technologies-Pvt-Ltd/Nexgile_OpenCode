@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import type { Json } from '../../expr/index.ts'
 import { fixture } from '../../schema/__tests__/fixtures.ts'
+import type { ObjectData } from '../../schema/data.ts'
 import { type Rule, RuleSchema, type Table, type Variants } from '../../schema/rules.ts'
-import { basisDecides, checkRule, checkTable, differenceFrom, evaluateRule, heldCells, inputFor, inputOf, type RuleResult, tableOf, variantFor } from '../index.ts'
-import { allInOne, BASIS, COUNTRIES, ruleWith, variantOf } from './countries.ts'
+import { basisDecides, checkRule, checkTable, differenceFrom, evaluateRule, fieldsOfChoice, heldCells, inputFor, inputOf, type RuleResult, tableOf, variantFor } from '../index.ts'
+import { allInOne, BASIS, COUNTRIES, INPUT, ruleWith, variantOf } from './countries.ts'
 
 const run = { id: 'run-1', caseId: 'case-1', startedAt: '2027-03-27T23:30:00Z', timeZone: 'Europe/Berlin' }
 const ready = (rule: Rule) => {
@@ -271,4 +272,26 @@ test('a table without variants is read as before, and says nothing of a variant'
   }
   const said = ready(ruleWith(BASIS))({ customer: { region: 'AT' }, amount: '350.00', reason: 'broken' })
   expect(said).toEqual({ ok: true, output: { result: 'pay' }, row: 'small' })
+})
+
+test('the fields that can choose a variant: texts, whole numbers and yes or no, also inside of a group, and as deep as a table looks', () => {
+  const text = { type: 'string' } as const
+  const group = (properties: ObjectData['properties'], title?: string) => ({ type: 'object' as const, properties, ...(title !== undefined && { title }) })
+  const input = group({
+    region: { ...text, title: 'Region' }, amount: { type: 'string', format: 'decimal' }, day: { type: 'string', format: 'date' }, stores: { type: 'array', items: text }, isNew: { type: 'boolean' }, tier: { type: 'integer' },
+    customer: group({ plan: text, address: group({ country: text, more: group({ four: text, deep: group({ five: text }) }) }) }, 'Customer'),
+  })
+  const found = fieldsOfChoice(input)
+  expect(found.map(({ by }) => by)).toEqual(['region', 'isNew', 'tier', 'customer.plan', 'customer.address.country', 'customer.address.more.four'])
+  expect(found.find(({ by }) => by === 'customer.plan')!.titles).toEqual(['Customer', 'plan'])
+  // each of them is one that the check takes, and none of the others is
+  const errors = (by: string) => {
+    const read = RuleSchema.safeParse({
+      ...ruleWith(BASIS), input: { ...input, properties: { ...INPUT.properties, ...input.properties } },
+      table: { ...BASIS, variants: { by, of: [{ id: 'one', title: 'One', values: by === 'tier' ? [1] : by === 'isNew' ? [true] : ['x'], state: 'draft' }] } },
+    })
+    return read.success ? errorsOf(read.data) : read.error.issues.map(({ message }) => message)
+  }
+  for (const { by } of found) expect([by, errors(by)]).toEqual([by, []])
+  for (const by of ['amount', 'day', 'stores', 'customer', 'customer.address.more.deep.five']) expect([by, errors(by).length > 0, found.some((one) => one.by === by)]).toEqual([by, true, false])
 })

@@ -87,7 +87,7 @@ export function joinVariants(joined: TableDraft, { was, ours, now, wereIn, colum
     return {
       id,
       title: said('title'),
-      values: pick(before.values, own.values, other.values, (theirs) => about(id, 'values', theirs.join(', '))),
+      values: pick(before.values, own.values, other.values, (theirs) => about(id, 'values', theirs.join('\n'))),
       note: said('note'),
       owner: said('owner'),
       changed,

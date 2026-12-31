@@ -18,7 +18,7 @@ export interface BothChanged {
   row: string | null
   /** The place in the columns of the result, `columns.length` for the note, or null for the whole row. */
   column: number | null
-  /** What the other person wrote. Null: they took the row, or the variant, out. */
+  /** What the other person wrote, and of values one on each line. Null: they took the row, or the variant, out. */
   theirs: string | null
   /** It is about this variant, and not about the basis. Without a row and a part: about the whole variant. */
   variant?: string

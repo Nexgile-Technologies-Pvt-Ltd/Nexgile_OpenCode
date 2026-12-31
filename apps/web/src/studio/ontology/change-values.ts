@@ -17,6 +17,8 @@ type Content = Readonly<Record<string, unknown>>
 
 /** Its id never changes, and another owner is a decision of its own. */
 const NOT_HERE = new Set(['id', 'owner', 'title', 'description', 'valid'])
+/** Which rule a variant belongs to and which field chooses it is said by the rule. */
+const OF_THE_RULE = new Set(['rule', 'by', 'owner_of_rule'])
 /** What decides comes first; how a program calls the system comes last. */
 const FIRST: Readonly<Record<StudioMapKind, readonly string[]>> = {
   object: ['questions', 'fields'],
@@ -25,11 +27,12 @@ const FIRST: Readonly<Record<StudioMapKind, readonly string[]>> = {
   link: ['from', 'to', 'many', 'when'],
   read: ['object', 'use', 'needs_all'],
   rule: ['expressions', 'table', 'decided_by'],
+  variant: ['values', 'cells', 'rows', 'without', 'otherwise', 'note'],
   action: ['object', 'effect', 'limit', 'approval', 'check'],
 }
 
 export function valueGroups(kind: StudioMapKind, content: Content): ValueGroup[] {
-  const names = Object.keys(content).filter((name) => !NOT_HERE.has(name))
+  const names = Object.keys(content).filter((name) => !NOT_HERE.has(name) && !(kind === 'variant' && OF_THE_RULE.has(name)))
   const order = [...FIRST[kind].filter((name) => names.includes(name)), ...names.filter((name) => !FIRST[kind].includes(name))]
   return order.map((field) => ({ field, values: valuesIn(content[field], [field]) })).filter(({ values }) => values.length > 0)
 }

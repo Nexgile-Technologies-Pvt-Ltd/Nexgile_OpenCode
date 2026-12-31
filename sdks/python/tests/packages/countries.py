@@ -64,7 +64,7 @@ by_country = rule(
                     state="approved",
                     approved=approved(
                         person("anna@acme.test"), "2028-02-29T09:00:00Z",
-                        "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", tested=False,
+                        "sha256:c08e823730cef48d3fa8e31aa311eb99c09e10d92a5701c5b98e3602622c3ef0", tested=False,
                     ),
                 ),
                 decide.variant(

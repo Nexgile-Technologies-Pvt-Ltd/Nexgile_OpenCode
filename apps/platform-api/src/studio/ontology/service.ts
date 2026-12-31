@@ -7,30 +7,39 @@
  *
  * A decision holds the project first and the map after it, as every save does. Of two people who decide at the same moment, the second one
  * finds another `revision` than they saw and gets 409.
+ *
+ * A rule whose table has variants and each of its variants are entries of their own in one file (STP-2). A decision about one of them writes only its
+ * part of the file, and afterwards the others are taken over from the file again: a rule that has lost a variant has no entry for it any more.
  */
 import type { OrgTx } from '@nexgile/db'
-import { aloneBecause, approve, dropDraft, dropProposal, markOutdated, takeProposal, type Actor, type EntryContent, type MapEntry } from '@nexgile/agent-ontology/entry'
+import {
+  aloneBecause, approve, contentText, dropDraft, dropProposal, entryKey, markOutdated, ruleFileWith, takeProposal, variantOfEntry, withState, type Actor, type EntryContent, type MapEntry,
+} from '@nexgile/agent-ontology/entry'
 import { writeFile } from '@nexgile/agent-spec/files'
-import { OwnerSchema } from '@nexgile/agent-spec/schema'
+import { OwnerSchema, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
+import { bodiesOf, headsOf, partId, partOfId, partsOfRuleFile, withBody, type JsonGroup } from '@nexgile/agent-spec/tables'
 import {
   STUDIO_MAP_LIMITS as L, StudioMapDecide, type StudioFileInput, type StudioMadeBy, type StudioMapApprove, type StudioMapApproved, type StudioMapConflict, type StudioMapDecided, type StudioMapEntry, type StudioMapHistory, type StudioMapKey, type StudioMapList, type StudioMapQuery,
   type StudioMapRefusal, type StudioMapReviewers, type StudioMapSettings, type StudioMapState,
 } from '@nexgile/platform-client'
 import type { z } from 'zod'
-import type { ProjectStanding } from '../../authz/studio-project.ts'
+import { allowsInProject, type ProjectStanding } from '../../authz/studio-project.ts'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import { refuseChange } from '../branches/check.ts'
 import { holdProject, openProject, saveVersion, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { readFiles, type ProjectRow } from '../projects/store.ts'
-import { approvesIn, releaseApprovalOf } from '../rights.ts'
-import { currentMap, fileOf, holdMap, known, partOfKind, personOf, writtenAs } from './catch-up.ts'
+import { AuthzRefusal } from '../../authz/authorize.ts'
+import { packageReading } from '../reading/index.ts'
+import { approvesIn, noProjectRight, releaseApprovalOf } from '../rights.ts'
+import { currentMap, fileOf, holdMap, known, partOfKind, personOf, takeOver, writtenAs } from './catch-up.ts'
 import {
-  approvalsOf, approvedBy, approvedSince, countEntries, countFiltered, decisionsOf, digestOf, facetsOf, insertDecisions, itemJson, listEntries, readEntries, readEntry, reviewersOf, setHead, writeEntries, type ListFilter, type ListPlace, type MapHead, type MapRow,
+  approvalsOf, approvedBy, approvedSince, countEntries, countFiltered, decisionsOf, digestOf, facetsOf, insertDecisions, itemJson, listEntries, readEntries, readEntry, readVariants, reviewersOf, setHead, writeEntries, type ListFilter, type ListPlace, type MapHead, type MapRow,
   type NewDecision, type NewRow,
 } from './store.ts'
+import { isGroup } from './file-content.ts'
 import { UNKNOWN, writersOf } from './writers.ts'
-import { alsoApproved, blocksOf, earliestToday, entryJson, mayDecide, nameInPackage, neededFor, ownerPersonOf, problemsOf, rejectMeans, type Caller } from './view.ts'
+import { alsoApproved, blocksOf, decides, earliestToday, entryJson, mayDecide, nameInPackage, neededFor, ownerPersonOf, problemsOf, rejectMeans, waitsForRule, type Caller } from './view.ts'
 
 type Decide = z.output<typeof StudioMapDecide>
 /** A person: nothing else decides about the map. */
@@ -140,6 +149,8 @@ export async function setMap(env: StudioEnv, tx: OrgTx, actor: MapActor, project
 interface Outcome {
   row: NewRow
   version: number | null
+  /** Other entries that change with it: the variants of a rule that waits outside the package. */
+  with?: NewRow[]
 }
 
 interface Situation {
@@ -152,34 +163,66 @@ interface Situation {
   key: StudioMapKey
   row: MapRow
   at: Date
+  /** Whether the caller may decide about everything, or about this variant alone. */
+  may: 'all' | 'variant'
+  /** The files that this decision wrote. */
+  saved: Array<{ path: string; content: string | null }>
+}
+
+/**
+ * After the rows of a decision are written: a rule and its variants stand in one file, so the others follow what it says now. `updatedBy` is the
+ * person who decided, as for every change of a file.
+ */
+async function takeOverRules({ tx, project, caller, at, saved }: Situation): Promise<void> {
+  const rules = saved.filter(({ path }) => path.startsWith('ontology/rules/'))
+  if (rules.length > 0) await takeOver(tx, { id: project.id, updatedBy: caller.userId, updatedAt: at }, rules)
 }
 
 /** Saves the package with what these entries say now, or without the file of one. The title stands in the message, as in every version of a person. */
 async function save(
-  { env, tx, actor, project }: Pick<Situation, 'env' | 'tx' | 'actor' | 'project'>, change: { files: StudioFileInput[] } | { gone: string }, message: string, madeBy: StudioMadeBy, writtenBy: readonly string[] = [],
+  { env, tx, actor, project, saved: files }: Pick<Situation, 'env' | 'tx' | 'actor' | 'project' | 'saved'>, change: { files: StudioFileInput[] } | { gone: string }, message: string, madeBy: StudioMadeBy, writtenBy: readonly string[] = [],
 ): Promise<number> {
   const saved = await saveVersion(env, tx, actor, project.id, {
     base: project.version, message: [...message].slice(0, 500).join(''), files: 'files' in change ? change.files : [], deleted: 'gone' in change ? [change.gone] : [],
   }, madeBy, [...new Set(writtenBy)])
-  // this change of the package came from the map, so there is nothing to take over
+  // this change of the package came from the map, so there is nothing to take over, but for what stands in a file beside the entry (`takeOverRules`)
   await setHead(tx, project.id, { version: saved.version.version })
+  files.push(...('files' in change ? change.files : [{ path: change.gone, content: null }]))
   return saved.version.version
 }
 
 const ownerOf = ({ content: { owner } }: MapEntry): string | undefined => (typeof owner === 'string' ? owner : undefined)
-const isDraft = (entry: MapEntry) => entry.state === 'draft' || entry.state === 'tested'
 
-/** The entry's file: with its approval, as an outdated entry, or as a draft that may still miss something. */
-async function fileWith({ tx, project, key, row }: Pick<Situation, 'tx' | 'project' | 'key' | 'row'>, entry: MapEntry): Promise<StudioFileInput> {
-  const path = fileOf(key.kind, key.id)
-  const before = row.inPackage ? (await readFiles(tx, project.id, project.version, [path]))[0]?.content : undefined
-  const value = { ...entry.content, state: entry.state, ...(entry.approved && !isDraft(entry) && { approved: entry.approved }) }
-  const written = writeFile(partOfKind(key.kind), key.id, value, before, { draft: entry.state !== 'approved' })
-  if (!written.ok) refuse({ reason: 'not_complete', problems: written.problems.slice(0, L.problems).map(({ path, message }) => ({ path: path.map(String), message })) })
-  return { path, content: written.text }
+const incomplete = (problems: readonly { path: readonly (string | number)[]; message: string }[]): never =>
+  refuse({ reason: 'not_complete', problems: problems.slice(0, L.problems).map(({ path, message }) => ({ path: path.map(String), message })) })
+
+/** The files of these entries: each with its approval, as an outdated entry, or as a draft that may still miss something. Several can stand in one. */
+async function filesWith({ tx, project }: Pick<Situation, 'tx' | 'project'>, entries: readonly { entry: MapEntry; inPackage: boolean }[]): Promise<StudioFileInput[]> {
+  const files: StudioFileInput[] = []
+  for (const [path, here] of Map.groupBy(entries, ({ entry }) => fileOf(entry.kind, entry.content.id))) {
+    const [{ entry }] = here as [(typeof here)[number]]
+    const { kind, content: { id } } = entry
+    const before = here.some(({ inPackage }) => inPackage) ? (await readFiles(tx, project.id, project.version, [path]))[0]?.content : undefined
+    const value = kind === 'rule' || kind === 'variant' ? await ruleWith(tx, project.id, path, before, here.map((one) => one.entry)) : withState(entry)
+    const hasVariants = bodiesOf(value).size > 0
+    // what is wrong with another variant is no reason against this one. Each was looked at when somebody decided about it
+    const written = writeFile(partOfKind(kind), kind === 'variant' ? partOfId(id)!.rule : id, value, before, { draft: hasVariants || kind === 'variant' || entry.state !== 'approved' })
+    files.push({ path, content: written.ok ? written.text : incomplete(written.problems) })
+  }
+  return files
+}
+const fileWith = async (at: Situation, entry: MapEntry): Promise<StudioFileInput> => (await filesWith(at, [{ entry, inPackage: at.row.inPackage }]))[0]!
+
+/** A rule with what these entries of it say now: itself, some of its variants, or both. Everything else stays as it stands in the file. */
+async function ruleWith(tx: OrgTx, projectId: string, path: string, before: string | undefined, entries: readonly MapEntry[]): Promise<JsonGroup> {
+  const [read] = before === undefined ? [] : await packageReading().values([{ path, content: before }])
+  const rule = entries.find(({ kind }) => kind === 'rule')
+  const known = new Map(rule ? (await readVariants(tx, projectId, [rule.content.id])).map(({ entry }) => [entry.content.id, entry]) : [])
+  // its rule is not there, or nobody can read its file. `waitsForRule` says so before somebody comes here
+  return ruleFileWith(isGroup(read) ? read : null, entries, (id) => known.get(id)) ?? incomplete([{ path: ['rule'], message: 'Its rule is not in the package.' }])
 }
 
-const titled = (entry: MapEntry): string => `"${typeof entry.content.title === 'string' && entry.content.title.trim() !== '' ? entry.content.title : entry.content.id}"`
+const titled = ({ kind, content }: MapEntry): string => `"${typeof content.title === 'string' && content.title.trim() !== '' ? content.title : content.id}"${kind === 'variant' ? ` of the table ${partOfId(content.id)!.rule}` : ''}`
 
 /**
  * A changed content: in the package as a new version, outside of it only in the map. `put`: who had put in the words that this person took.
@@ -189,7 +232,7 @@ async function rewrite(at: Situation, entry: MapEntry, message: string, put: str
   const { saysApproved: _says, writers: _writers, ...rest } = row
   const next: NewRow = { ...rest, entry, restart: true }
   const wrote = [...(await writersOf(tx, project.id, key, row)), ...(put === null ? [] : [put])]
-  if (!row.inPackage) return { row: { ...next, writers: [...wrote, caller.userId] }, version: null }
+  if (!row.inPackage) return { row: { ...next, writers: [...wrote, caller.userId] }, version: null, with: key.kind === 'variant' ? await inRuleOutside(at, entry) : await variantsOutside(at, entry.content) }
   return {
     row: { ...next, ...(entry.state === 'approved' && { saysApproved: true as const }) },
     version: await save(at, { files: [await fileWith(at, entry)] }, message, 'person', wrote.filter((id) => id !== UNKNOWN)),
@@ -202,9 +245,8 @@ export async function rewriteAll(
 ): Promise<{ rows: NewRow[]; version: number | null }> {
   const inPackage = changed.filter(({ row }) => row.inPackage)
   const of = ({ row }: (typeof changed)[number]) => ({ tx, project, key: { kind: row.entry.kind, id: row.entry.content.id }, row })
-  const files: StudioFileInput[] = []
-  for (const one of inPackage) files.push(await fileWith(of(one), one.entry))
-  const version = files.length > 0 ? await save({ env, tx, actor, project }, { files }, messageFor(titled(inPackage[0]!.entry), files.length - 1), 'person') : null
+  const files = await filesWith({ tx, project }, inPackage.map(({ entry }) => ({ entry, inPackage: true })))
+  const version = files.length > 0 ? await save({ env, tx, actor, project, saved: [] }, { files }, messageFor(titled(inPackage[0]!.entry), inPackage.length - 1), 'person') : null
   const rows: NewRow[] = []
   const decisions: NewDecision[] = []
   for (const one of changed) {
@@ -220,10 +262,10 @@ export async function rewriteAll(
   return { rows, version }
 }
 
-/** What an approval of this person makes of the entry: its file, or no file yet while somebody else has to approve it too. */
+/** What an approval of this person makes of the entry. It is not complete while somebody else has to approve it too, and then no file says it. */
 interface Approval {
   row: NewRow
-  file: StudioFileInput | null
+  isComplete: boolean
   /** This person counts for what they approve: they wrote it outside of the package, or nobody knows who did. */
   own: boolean
   /** Everybody whose words come in with it. */
@@ -233,8 +275,8 @@ interface Approval {
 }
 
 /** Changes nothing. Refuses when this person cannot approve the entry, or when it is not what they saw. */
-async function approvalOf(at: Situation, body: { seen: string; note: string }): Promise<Approval> {
-  const { env, tx, caller, project, head, key, row } = at
+async function approvalOf(at: Situation, body: { seen: string; note: string }, together: ReadonlySet<string> = new Set()): Promise<Approval> {
+  const { env, tx, caller, project, head, key, row, may } = at
   if (row.digest !== null && body.seen !== row.digest) refuse({ reason: 'changed', last: await lastDecision(at) })
   const responsible = ownerOf(row.entry)
   const owner = responsible?.startsWith('person:') ? await ownerPersonOf(tx, project.id, responsible) : null
@@ -242,13 +284,15 @@ async function approvalOf(at: Situation, body: { seen: string; note: string }): 
   const problems = await problemsOf(tx, project.id, row.entry)
   const today = earliestToday(env.now())
   const needed = neededFor(row.entry, await peopleForFinal(tx, head))
-  const [block] = blocksOf(row, caller, { today, problems, owner, given, needed })
+  // a rule that is approved in the same moment is one that comes first
+  const ruleFirst = !(key.kind === 'variant' && together.has(entryKey('rule', partOfId(key.id)!.rule))) && (await waitsForRule(tx, project.id, row.entry, owner))
+  const [block] = blocksOf(row, caller, { today, problems, owner, given, needed, decides: may, ruleFirst })
   if (block) refuse({ reason: block, ...(block === 'not_complete' && { problems }), ...(block === 'nothing_to_approve' && { last: await lastDecision(at) }) })
   // who has written this draft and approves it now has written it all the same: only an approval of somebody else's words is no change
-  const writers = await writersOf(tx, project.id, key, row)
+  const writers = [...(await writersOf(tx, project.id, key, row)), ...(await writersOfVariants(at))]
   const wrote = writers.includes(UNKNOWN) ? [...writers.filter((id) => id !== UNKNOWN), ...given.map(({ personId }) => personId), caller.userId] : writers
   const counted = { given: given.length + 1, needed, own: wrote.includes(caller.userId), wrote }
-  if (counted.given < needed) return { row, file: null, ...counted }
+  if (counted.given < needed) return { row, isComplete: false, ...counted }
 
   // the owner is one of those who approved, whichever way the package writes their address, or a role that the Runtime gives to people
   const id = owner ? (responsible as `person:${string}`) : nameInPackage(caller)
@@ -257,12 +301,20 @@ async function approvalOf(at: Situation, body: { seen: string; note: string }): 
   const approved = await approve(row.entry, { by: { kind: 'person', id, roles: [responsible!] }, at: at.at.toISOString(), today, seen: body.seen, ...(note !== '' && { note: note.slice(-L.note) }) })
   if (!approved.ok) throw new Error(`${key.kind}/${key.id}: ${approved.code}`)
   const { writers: _writers, ...rest } = row
-  return { row: { ...rest, entry: approved.entry, inPackage: true, saysApproved: true }, file: await fileWith(at, approved.entry), ...counted }
+  return { row: { ...rest, entry: approved.entry, inPackage: true, saysApproved: true }, isComplete: true, ...counted }
+}
+
+/** A rule that comes into the package brings its variants in with it, as drafts: whoever wrote them is an author too. */
+async function writersOfVariants({ tx, project, key, row }: Situation): Promise<string[]> {
+  if (key.kind !== 'rule' || row.inPackage) return []
+  const writers: string[] = []
+  for (const one of await readVariants(tx, project.id, [key.id])) if (!one.removed && !one.inPackage) writers.push(...(await writersOf(tx, project.id, { kind: 'variant', id: one.entry.content.id }, one)))
+  return writers
 }
 
 async function approveEntry(at: Situation, body: Extract<Decide, { decision: 'approve' }>): Promise<Outcome & Approval> {
   const approval = await approvalOf(at, body)
-  const version = approval.file ? await save(at, { files: [approval.file] }, `Approved ${titled(at.row.entry)}`, approval.own ? 'person' : 'review', approval.wrote) : null
+  const version = approval.isComplete ? await save(at, { files: [await fileWith(at, approval.row.entry)] }, `Approved ${titled(at.row.entry)}`, approval.own ? 'person' : 'review', approval.wrote) : null
   return { ...approval, version }
 }
 
@@ -275,35 +327,114 @@ async function rejectEntry(at: Situation, body: Extract<Decide, { decision: 'rej
   if (body.means === 'back') {
     const back = dropDraft(row.entry, me, at.at.toISOString())
     if (!back.ok) throw new Error(back.code)
+    onlyItsOwn(at, back.entry.content)
     return { ...(await rewrite(at, back.entry, `Rejected the change of ${titled(row.entry)}`)), back: true }
   }
-  const { saysApproved: _says, ...rest } = row
-  const next: NewRow = { ...rest, inPackage: false, removed: { at: at.at.toISOString(), by: me }, restart: true }
-  return { row: next, version: row.inPackage ? await save(at, { gone: fileOf(at.key.kind, at.key.id) }, `Rejected ${titled(row.entry)}`, 'person') : null, back: false }
+  // for whom there are other rules is said by the table, and so is that there are none any more
+  if (at.may === 'variant') throw notTheTable()
+  const next = takenOut(row, me, at.at)
+  const message = `Rejected ${titled(row.entry)}`
+  if (at.key.kind === 'variant') {
+    if (!row.inPackage) return { row: next, version: null, with: await inRuleOutside(at, null), back: false }
+    return { row: next, version: await save(at, { files: await withoutVariant(at) }, message, 'person'), back: false }
+  }
+  if (!row.inPackage) return { row: next, version: null, with: await variantsOutside(at, null), back: false }
+  return { row: next, version: await save(at, { gone: fileOf(at.key.kind, at.key.id) }, message, 'person'), back: false }
+}
+
+const takenOut = ({ saysApproved: _says, ...rest }: MapRow, by: Extract<Actor, { kind: 'person' }>, at: Date): NewRow => ({ ...rest, inPackage: false, removed: { at: at.toISOString(), by }, restart: true })
+
+// ── a rule and its variants ──────────────────────────────────────────────────
+
+const notTheTable = (): AuthzRefusal =>
+  new AuthzRefusal('studio.entry.approve', 'variant_only', 'forbidden', {
+    message: 'You decide about this variant, and not about its name, for whom it holds or who approves it. Ask somebody who may approve the table.', details: { reason: 'variant_only' },
+  })
+
+/** What the basis says about a variant, which somebody approves together with the basis. */
+const ofBasis = ({ title, values, owner, owner_of_rule: isOfRule, by }: EntryContent): string => JSON.stringify([title, values, isOfRule === true ? null : owner, by])
+/** Refuses what the owner of a variant alone may not decide. */
+function onlyItsOwn({ may, row }: Situation, content: EntryContent): void {
+  if (may === 'variant' && ofBasis(content) !== ofBasis(row.entry.content)) throw notTheTable()
+}
+
+/** The file of the rule without this variant. */
+async function withoutVariant({ tx, project, key }: Situation): Promise<StudioFileInput[]> {
+  const { rule: id, variant } = partOfId(key.id)!
+  const path = fileOf('rule', id)
+  const before = (await readFiles(tx, project.id, project.version, [path]))[0]!.content
+  const [value] = await packageReading().values([{ path, content: before }])
+  const written = writeFile('rules', id, withBody(value as JsonGroup, variant, null), before, { draft: true })
+  return [{ path, content: written.ok ? written.text : incomplete(written.problems) }]
+}
+
+/** The row of a rule that waits outside the package, with what this variant says now in its basis, or without the variant. */
+async function inRuleOutside({ tx, project, key, caller, at }: Situation, now: MapEntry | null): Promise<NewRow[]> {
+  const { rule: id, variant } = partOfId(key.id)!
+  const row = await readEntry(tx, project.id, { kind: 'rule', id })
+  if (!row || row.removed || row.inPackage) return []
+  const content = withHeads(withBody(row.entry.content, variant, now && variantOfEntry({ content: now.content, state: 'draft' }), now?.content.by) as EntryContent)
+  if (contentText(content) === contentText(row.entry.content)) return []
+  return [{ ...row, entry: writtenAs(row.entry, content, personOf(caller.userId), at.toISOString()), restart: true, writers: [...(await writersOf(tx, project.id, { kind: 'rule', id }, row)), caller.userId] }]
+}
+const withHeads = (content: EntryContent): EntryContent => partsOfRuleFile(content).basis as JsonGroup & EntryContent
+
+/** For a rule outside the package: its variants that it does not name any more are out, and all of them when it is out itself (`content` null). */
+async function variantsOutside({ tx, project, key, caller, at }: Situation, content: EntryContent | null): Promise<NewRow[]> {
+  if (key.kind !== 'rule') return []
+  const named = new Set(content === null ? [] : headsOf(content).map((head) => partId(key.id, String(head.id))))
+  return (await readVariants(tx, project.id, [key.id])).filter((row) => !row.removed && !row.inPackage && !named.has(row.entry.content.id)).map((row) => takenOut(row, personOf(caller.userId), at))
+}
+
+/** An entry that was out is a draft again, whatever somebody approved before. */
+async function backAsDraft({ tx, project, caller }: Situation, row: MapRow, inPackage: boolean): Promise<NewRow> {
+  const { removed: _removed, ...rest } = row
+  const { approved: _approved, inUse: _inUse, outdated: _outdated, checks: _checks, ...bare } = row.entry
+  const key = { kind: row.entry.kind, id: row.entry.content.id }
+  return { ...rest, entry: { ...bare, state: 'draft' }, inPackage, restart: true, ...(!inPackage && { writers: [...(await writersOf(tx, project.id, key, row)), caller.userId] }) }
+}
+
+/** It waits outside the package again, and a rule brings its variants with it. A variant is a part of its rule, so it is there where the rule is. */
+async function bringBack(at: Situation): Promise<Outcome> {
+  const { tx, project, key, row } = at
+  if (key.kind === 'variant') {
+    const rule = await readEntry(tx, project.id, { kind: 'rule', id: partOfId(key.id)!.rule })
+    if (!rule || rule.removed) return incomplete([{ path: ['rule'], message: 'Its rule is out. Bring the rule back first.' }])
+    if (headsOf(rule.entry.content).length >= PACKAGE_LIMITS.variants) return incomplete([{ path: ['rule'], message: `A table has at most ${PACKAGE_LIMITS.variants} variants.` }])
+    const back = await backAsDraft(at, row, rule.inPackage)
+    if (!rule.inPackage) return { row: back, version: null, with: await inRuleOutside(at, back.entry) }
+    const files = await filesWith(at, [{ entry: back.entry, inPackage: true }])
+    return { row: back, version: await save(at, { files }, `Brought ${titled(row.entry)} back`, 'person', (await writersOf(tx, project.id, key, row)).filter((id) => id !== UNKNOWN)) }
+  }
+  const named = key.kind === 'rule' ? new Set(headsOf(row.entry.content).map((head) => partId(key.id, String(head.id)))) : null
+  const variants = named?.size ? (await readVariants(tx, project.id, [key.id])).filter((one) => one.removed && named.has(one.entry.content.id)) : []
+  return { row: await backAsDraft(at, row, false), version: null, with: await Promise.all(variants.map((one) => backAsDraft(at, one, false))) }
 }
 
 /** The content with what the page sent. The id stays, and so does the source, which a person cannot make up here. */
 function changedContent(entry: MapEntry, sent: Record<string, unknown>): EntryContent {
   const { id, source: _source, state: _state, approved: _approved, version: _version, ...fields } = sent
   if (id !== undefined && id !== entry.content.id) refuse({ reason: 'changed' })
-  const { source, version } = entry.content
-  return { id: entry.content.id, ...fields, title: typeof fields.title === 'string' ? fields.title : '', ...(source !== undefined && { source }), ...(version !== undefined && { version }) }
+  const { source, version, rule, by } = entry.content
+  return { id: entry.content.id, ...fields, ...(entry.kind === 'variant' && { rule, by }), title: typeof fields.title === 'string' ? fields.title : '', ...(source !== undefined && { source }), ...(version !== undefined && { version }) }
 }
 
-/** Refuses an owner that nobody could be: a person who is not here, or who may not approve in this project. */
-export async function checkOwner(tx: OrgTx, projectId: string, owner: string): Promise<void> {
+/** Refuses an owner that nobody could be: a person who is not here, or who may not approve in this project. The owner of a variant only has to see it. */
+export async function checkOwner(tx: OrgTx, projectId: string, owner: string, kind?: StudioMapKey['kind']): Promise<void> {
   if (!OwnerSchema.safeParse(owner).success) refuse({ reason: 'no_such_owner' })
   if (!owner.startsWith('person:')) return
   const person = await ownerPersonOf(tx, projectId, owner)
   if (!person) refuse({ reason: 'no_such_owner' })
-  if (!mayDecide(person)) refuse({ reason: 'owner_may_not' })
+  if (!(kind === 'variant' ? allowsInProject(person, 'studio.project.view') : mayDecide(person))) refuse({ reason: 'owner_may_not' })
 }
 
 async function giveEntry(at: Situation, owner: string): Promise<Outcome> {
   const { tx, row } = at
-  if (owner === row.entry.content.owner) refuse({ reason: 'same_owner' })
-  await checkOwner(tx, at.project.id, owner)
-  return rewrite(at, writtenAs(row.entry, { ...row.entry.content, owner }, personOf(at.caller.userId), at.at.toISOString()), `${titled(row.entry)} has another owner`)
+  const { owner_of_rule: isOfRule, ...content } = row.entry.content
+  if (owner === content.owner && isOfRule !== true) refuse({ reason: 'same_owner' })
+  if (at.may === 'variant') throw notTheTable()
+  await checkOwner(tx, at.project.id, owner, at.key.kind)
+  return rewrite(at, writtenAs(row.entry, { ...content, owner }, personOf(at.caller.userId), at.at.toISOString()), `${titled(row.entry)} has another owner`)
 }
 
 async function stopEntry(at: Situation, reason: string): Promise<Outcome> {
@@ -333,6 +464,13 @@ const AUDITED = {
   change: 'studio.entry.changed', give: 'studio.entry.given', take: 'studio.entry.changed', turn_down: 'studio.entry.proposal_turned_down', bring_back: 'studio.entry.brought_back', stop: 'studio.entry.stopped',
 } as const
 
+/** Refuses whoever may not decide about this entry. The route has asked for the right to approve before, but for a variant that belongs to the caller. */
+async function mayHere(tx: OrgTx, projectId: string, key: StudioMapKey, caller: Caller): Promise<'all' | 'variant'> {
+  const may = await decides(tx, projectId, key, caller)
+  if (may === 'nothing') throw noProjectRight('studio.entry.approve', projectId)
+  return may
+}
+
 export async function decide(env: StudioEnv, tx: OrgTx, actor: MapActor, caller: Caller, projectId: string, key: StudioMapKey, body: Decide): Promise<StudioMapDecided> {
   const project = await holdProject(tx, projectId)
   const head = await holdMap(tx, project)
@@ -340,7 +478,7 @@ export async function decide(env: StudioEnv, tx: OrgTx, actor: MapActor, caller:
   // also a decision that changes the map alone: it would change the file the next time
   await refuseChange(env, tx, actor, projectId, [fileOf(key.kind, key.id)])
   const at = new Date(env.now())
-  const now: Situation = { env, tx, actor, caller, project, head, key, row, at }
+  const now: Situation = { env, tx, actor, caller, project, head, key, row, at, may: await mayHere(tx, projectId, key, caller), saved: [] }
   await sameAsSeen(now, body.revision)
   const me = personOf(caller.userId)
   const entryName = `${key.kind}/${key.id}`
@@ -370,6 +508,7 @@ export async function decide(env: StudioEnv, tx: OrgTx, actor: MapActor, caller:
         const content = changedContent(row.entry, body.content)
         // the same words again: nothing is decided
         if (row.digest !== null && (await digestOf({ kind: key.kind, content })) === row.digest) return { version: null, entry: await answer() }
+        onlyItsOwn(now, content)
         outcome = await rewrite(now, writtenAs(row.entry, content, me, at.toISOString()), `Changed ${titled(row.entry)}`)
       } else if (body.decision === 'give') { outcome = await giveEntry(now, body.owner); note ||= body.owner.startsWith('role:') ? body.owner : '' }
       else if (body.decision === 'take') {
@@ -382,9 +521,8 @@ export async function decide(env: StudioEnv, tx: OrgTx, actor: MapActor, caller:
       } else if (body.decision === 'bring_back') {
         if (!row.removed) refuse({ reason: 'changed', last: await lastDecision(now) })
         if ((await countEntries(tx, projectId)) >= L.entries) throw mapIsFull()
-        const { removed: _removed, ...rest } = row
-        const { approved: _approved, inUse: _inUse, outdated: _outdated, checks: _checks, ...bare } = row.entry
-        outcome = { row: { ...rest, entry: { ...bare, state: 'draft' }, inPackage: false, restart: true, writers: [...(await writersOf(tx, projectId, key, row)), caller.userId] }, version: null }
+        if (now.may === 'variant') throw notTheTable()
+        outcome = await bringBack(now)
       } else outcome = await stopEntry(now, body.note)
       const decision = decisionOf(now, body.decision, outcome, note)
       decision.digestAfter = await digestOf(outcome.row.entry)
@@ -392,7 +530,8 @@ export async function decide(env: StudioEnv, tx: OrgTx, actor: MapActor, caller:
       await record(env, tx, actor, AUDITED[body.decision], projectId, { entry: entryName, digest: row.digest, digestAfter: decision.digestAfter, version: outcome.version })
     }
   }
-  await writeEntries(tx, projectId, [outcome.row], at)
+  await writeEntries(tx, projectId, [outcome.row, ...(outcome.with ?? [])], at)
+  await takeOverRules(now)
   return { version: outcome.version, entry: await answer() }
 }
 
@@ -407,21 +546,22 @@ export async function approveTogether(env: StudioEnv, tx: OrgTx, actor: MapActor
   const head = await holdMap(tx, project)
   await refuseChange(env, tx, actor, projectId, body.entries.map(({ kind, id }) => fileOf(kind, id)))
   const at = new Date(env.now())
-  const rows = new Map((await readEntries(tx, projectId, body.entries.map(({ kind, id }) => ({ kind, id })))).map((row) => [fileOf(row.entry.kind, row.entry.content.id), row]))
+  const rows = new Map((await readEntries(tx, projectId, body.entries.map(({ kind, id }) => ({ kind, id })))).map((row) => [entryKey(row.entry.kind, row.entry.content.id), row]))
+  const saved: Situation['saved'] = []
   const refused: Array<StudioMapKey & { reason: StudioMapRefusal }> = []
-  const approvals: Array<Approval & { file: StudioFileInput; now: Situation }> = []
+  const approvals: Array<Approval & { now: Situation }> = []
   for (const { kind, id, seen, revision } of body.entries) {
     const key = { kind, id }
-    const row = rows.get(fileOf(kind, id))
+    const row = rows.get(entryKey(kind, id))
     if (!row) { refused.push({ ...key, reason: 'not_there' }); continue }
-    const now: Situation = { env, tx, actor, caller, project, head, key, row, at }
+    const now: Situation = { env, tx, actor, caller, project, head, key, row, at, may: await mayHere(tx, projectId, key, caller), saved }
     if (aloneBecause(row.entry) !== null) { refused.push({ ...key, reason: 'alone' }); continue }
     try {
       await sameAsSeen(now, revision)
-      const approval = await approvalOf(now, { seen, note: body.note })
+      const approval = await approvalOf(now, { seen, note: body.note }, new Set(rows.keys()))
       // only an action can need a second person, and an action is never here
-      if (!approval.file) throw new Error(`${kind}/${id} needs somebody else`)
-      approvals.push({ ...approval, file: approval.file, now })
+      if (!approval.isComplete) throw new Error(`${kind}/${id} needs somebody else`)
+      approvals.push({ ...approval, now })
     } catch (error) {
       if (!(error instanceof MapRefused)) throw error
       refused.push({ ...key, reason: error.reason })
@@ -431,11 +571,13 @@ export async function approveTogether(env: StudioEnv, tx: OrgTx, actor: MapActor
   const together = approvals.length
   const [first] = approvals
   const message = together === 1 ? `Approved ${titled(first!.row.entry)}` : `Approved ${together} entries of the map, such as ${titled(first!.row.entry)}`
-  const version = await save({ env, tx, actor, project }, { files: approvals.map(({ file }) => file) }, message, approvals.some(({ own }) => own) ? 'person' : 'review', approvals.flatMap(({ wrote }) => wrote))
+  const files = await filesWith({ tx, project }, approvals.map(({ row, now }) => ({ entry: row.entry, inPackage: now.row.inPackage })))
+  const version = await save({ env, tx, actor, project, saved }, { files }, message, approvals.some(({ own }) => own) ? 'person' : 'review', approvals.flatMap(({ wrote }) => wrote))
   await insertDecisions(tx, projectId, approvals.map(({ now, row }) => decisionOf(now, 'approve', { row, version }, body.note)))
   for (const { now, given, needed } of approvals) await record(env, tx, actor, 'studio.entry.approved', projectId, { entry: `${now.key.kind}/${now.key.id}`, digest: now.row.digest!, version, people: given, needed, together })
   await markFast(first!.now, together)
   await writeEntries(tx, projectId, approvals.map(({ row }) => row), at)
+  await takeOverRules(first!.now)
   return { approved: approvals.map(({ now }) => now.key), version }
 }
 
