@@ -12,7 +12,8 @@
  *
  * And some are bad ones for good: a plan that is made for nobody's values counts on one row where a project has thousands, and then
  * reads all of its documents for each of its designs (1.7 s in place of 0.02 s, for a question that every page of a project asks). So when a
- * statement answers late, its next run is planned for its values. If that is much faster, this statement alone is planned anew from there on.
+ * statement answers late twice, its next run is planned for its values. If that is much faster, this statement alone is planned anew from there on.
+ * The first run on a connection says nothing: it also plans, and reads what PostgreSQL knows of the tables, which takes 0.2 s after a start.
  */
 const KEEPS_PLANS = /^(?:(?:authz|route)\.)?specs\./
 
@@ -30,8 +31,18 @@ const FASTER = 3
 /** Then the kept plan is tried again: the project that was large may be gone. */
 const ANEW_ONE_MS = 60 * 60_000
 
-/** A statement whose kept plan answered late. `tried`: its next run says whether planning helps; `anew`: it does; `left`: it does not. */
-type Late = { is: 'tried'; keptMs: number } | { is: 'anew' | 'left'; until: number }
+/** Connections whose statements are remembered: more than the pools of a process have. The oldest one is forgotten first. */
+const CONNECTIONS = 200
+
+/** A statement whose kept plan answered late: `once`, or twice (`tried`: its next run says whether planning helps; `anew`: it does; `left`: it does not). */
+type Late = { is: 'once'; keptMs: number } | { is: 'tried'; keptMs: number } | { is: 'anew' | 'left'; until: number }
+
+/** A run of a statement that ended: how long it took by itself, whether it was planned for its values, and the connection it ran on. */
+export interface StatementRun {
+  ms: number
+  wasAnew: boolean
+  connection: number | undefined
+}
 
 export type PlanMode = 'auto' | 'force_generic_plan' | 'force_custom_plan'
 
@@ -39,6 +50,8 @@ export class KeptPlans {
   #anewUntil = Number.NEGATIVE_INFINITY
   /** By the text of the statement in the code, which is one object for all of its runs. */
   readonly #late = new WeakMap<object, Late>()
+  /** What each connection has run. */
+  readonly #connections = new Map<number, WeakSet<object>>()
 
   constructor(private readonly now: () => number = () => performance.now()) {}
 
@@ -64,8 +77,9 @@ export class KeptPlans {
     return late !== undefined && (late.is === 'tried' || (late.is === 'anew' && this.now() < late.until))
   }
 
-  /** Told how long a statement took by itself, and how it was planned. A time: how long it had taken with its kept plan, and it is planned anew from here on. */
-  answered(statement: object, ms: number, wasAnew: boolean): number | null {
+  /** Told of each run that ended well. A time: how long it had taken with its kept plan, and it is planned anew from here on. */
+  answered(statement: object, { ms, wasAnew, connection }: StatementRun): number | null {
+    if (connection === undefined || this.#isFirst(statement, connection)) return null
     const late = this.#late.get(statement)
     if (wasAnew) {
       if (late?.is !== 'tried') return null
@@ -74,7 +88,20 @@ export class KeptPlans {
       return helps ? late.keptMs : null
     }
     // others that began with the kept plan end after it was said
-    if (ms >= LATE_MS && (late === undefined || (late.is !== 'tried' && this.now() >= late.until))) this.#late.set(statement, { is: 'tried', keptMs: ms })
+    if (late !== undefined && (late.is === 'tried' || (late.is !== 'once' && this.now() < late.until))) return null
+    if (ms < LATE_MS) this.#late.delete(statement)
+    else this.#late.set(statement, late?.is === 'once' ? { is: 'tried', keptMs: Math.min(late.keptMs, ms) } : { is: 'once', keptMs: ms })
     return null
+  }
+
+  #isFirst(statement: object, connection: number): boolean {
+    let ran = this.#connections.get(connection)
+    if (ran === undefined) {
+      if (this.#connections.size >= CONNECTIONS) this.#connections.delete(this.#connections.keys().next().value!)
+      this.#connections.set(connection, (ran = new WeakSet()))
+    }
+    if (ran.has(statement)) return false
+    ran.add(statement)
+    return true
   }
 }

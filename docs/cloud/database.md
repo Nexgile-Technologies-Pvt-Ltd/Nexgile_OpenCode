@@ -3037,9 +3037,9 @@ Channels in use:
   So after a statement that took 5 s or more with its kept plan, all of them are planned anew for three minutes (`db_plans_anew`,
   `packages/db/src/kept-plans.ts`). And some kept plans are bad ones for good: with the row policies PostgreSQL counts on one row for a project,
   so it may read all documents of the project again for each of its specs or designs. One such question, which every page of a project asks,
-  took 1.7 s with 1,000 features and 1,000 designs, and 0.02 s with a plan for its values. So the next run of a statement that took 100 ms or
-  more is planned for its values, and when that is at least three times as fast, this statement alone gets such plans for an hour
-  (`db_plan_anew`); otherwise it is left in peace for a quarter of an hour. **When you write a statement for Specs, think of the plan for any
+  took 1.7 s with 1,000 features and 1,000 designs, and 0.02 s with a plan for its values. So when a statement took 100 ms or more twice in a
+  row, its next run is planned for its values, and when that is at least three times as fast, this statement alone gets such plans for an hour
+  (`db_plan_anew`); otherwise it is left in peace for a quarter of an hour. The first run on a connection does not count: it also plans. **When you write a statement for Specs, think of the plan for any
   values:**
   - Two long lists of a project that are joined (its features and their designs) are read one by one through an index that is unique, or
     asked in two questions and put together in the code.

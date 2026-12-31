@@ -159,6 +159,8 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     },
   })
 
+  /** The server's number for the connection of a transaction: known with its first answer. */
+  const connections = new WeakMap<SQL, number>()
   /** Plans a statement for its values that answers late with its kept plan, and nothing else of the transaction. */
   const planOne = (raw: SQL, watch: QueryWatch): QueryPlans => {
     const set = (query: PromiseLike<unknown>) => {
@@ -182,7 +184,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
             const now = performance.now()
             const ms = now - Math.max(asked, lastAnswer)
             lastAnswer = now
-            const keptMs = failed ? null : plans.answered(statement, ms, isAnew)
+            const keptMs = failed ? null : plans.answered(statement, { ms, wasAnew: isAnew, connection: connections.get(raw) })
             if (keptMs !== null) observer?.onPlanAnew?.(statementName, keptMs, ms)
           },
         }
@@ -327,9 +329,9 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
           watch.answered()
           try {
             // it goes out with the first question of `fn`, which PostgreSQL answers after it: one way there and back less. If it fails, so does what follows
-            const isSet = watch.ask(raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('app.reader_id', ${partsOf}, true), set_config('app.model', ${modelSetting(model)}, true), set_config('app.left_out', ${leftOutSetting(leftOut, model)}, true), set_config('app.private_reader', ${areasSetting(privateAreas)}, true), set_config('app.own_roles', ${ownRolesSetting([orgId, guest?.orgId])}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true), set_config('jit', 'off', true), set_config('plan_cache_mode', ${plans.modeOf(name)}, true),
+            const isSet = watch.ask(raw`select pg_backend_pid() as connection, set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('app.reader_id', ${partsOf}, true), set_config('app.model', ${modelSetting(model)}, true), set_config('app.left_out', ${leftOutSetting(leftOut, model)}, true), set_config('app.private_reader', ${areasSetting(privateAreas)}, true), set_config('app.own_roles', ${ownRolesSetting([orgId, guest?.orgId])}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true), set_config('jit', 'off', true), set_config('plan_cache_mode', ${plans.modeOf(name)}, true),
               case when current_setting('app.lets_go', true) is distinct from ${String(letGoMs)} then concat(${letGoPart(raw, letGoMs)}, set_config('app.lets_go', ${String(letGoMs)}, false)) end`)
-            isSet.catch(() => {})
+            isSet.then((rows) => connections.set(raw, (rows as Array<{ connection: number }>)[0]!.connection), () => {})
             let value: T
             try {
               if (guest) await watch.ask(raw`select set_config('app.guest_org_id', ${guest.orgId}, true), set_config('app.guest_user_id', ${guest.userId}, true)`)
