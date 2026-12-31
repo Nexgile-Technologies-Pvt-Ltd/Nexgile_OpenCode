@@ -22,8 +22,9 @@ import { platform } from '../../shell/platform'
 import { spaceWording } from '../../shell/space-wording'
 import {
   createTokenBody,
-  EXPIRY_DAY_CHOICES,
+  DEFAULT_EXPIRY_DAYS,
   expiryDateBounds,
+  expiryDayChoices,
   initialTokenForm,
   offeredScopes,
   scopeAllowed,
@@ -31,6 +32,7 @@ import {
   TOKEN_NAME_MAX,
   tokenFormProblems,
   tokenProblem,
+  withScopes,
   type CreatedToken,
   type TokenFormProblems,
   type TokenFormValues,
@@ -88,6 +90,7 @@ export function CreateTokenDialog({ orgId, space, who, scopes = API_TOKEN_SCOPES
   const studio = studioOn && studioTokens
   const machines = useSetFlag('cloud.own_machines', orgId)
   const threads = useSetFlag('cloud.start_outside', orgId)
+  const settings = useSetFlag('cloud.settings_api', orgId)
   const [values, setValues] = useState<TokenFormValues>(() => typed ?? { ...initialTokenForm(), scopes: [...chosen] })
   const change = (next: Partial<TokenFormValues>) => {
     const changed = { ...values, ...next }
@@ -138,8 +141,9 @@ export function CreateTokenDialog({ orgId, space, who, scopes = API_TOKEN_SCOPES
   const nameError = fieldProblem('name')
   const scopesError = fieldProblem('scopes')
   const expiryError = fieldProblem('expiry')
+  const dayChoices = expiryDayChoices(values.scopes)
   const expiryValue = values.expiry.kind === 'days' ? String(values.expiry.days) : 'date'
-  const groups = scopeGroups(offeredScopes(scopes, { studio, machines, threads }))
+  const groups = scopeGroups(offeredScopes(scopes, { studio, machines, threads, settings }))
   const available = groups.flatMap(group => group.scopes).filter(info => scopeAllowed(info, who))
   const firstScope = available[0]
   const selected = available.filter(info => values.scopes.includes(info.scope)).length
@@ -207,10 +211,10 @@ export function CreateTokenDialog({ orgId, space, who, scopes = API_TOKEN_SCOPES
               data-create-token-expiry=""
               className={TOKEN_FIELD}
             >
-              {EXPIRY_DAY_CHOICES.map(days => (
+              {dayChoices.map(days => (
                 <option key={days} value={String(days)}>{t('web.apiTokens.create.days', { count: days })}</option>
               ))}
-              <option value="date">{t('web.apiTokens.create.onDate')}</option>
+              {dayChoices.includes(DEFAULT_EXPIRY_DAYS) && <option value="date">{t('web.apiTokens.create.onDate')}</option>}
             </select>
             {values.expiry.kind === 'date' && (
               <input
@@ -265,7 +269,7 @@ export function CreateTokenDialog({ orgId, space, who, scopes = API_TOKEN_SCOPES
                           checked={allowed && values.scopes.includes(info.scope)}
                           aria-labelledby={`${box}-name`}
                           aria-describedby={allowed ? `${box}-description` : `${box}-description ${box}-locked`}
-                          onChange={event => change({ scopes: event.target.checked ? [...values.scopes, info.scope] : values.scopes.filter(s => s !== info.scope) })}
+                          onChange={event => change(withScopes(values, event.target.checked ? [...values.scopes, info.scope] : values.scopes.filter(s => s !== info.scope), new Date()))}
                         />
                         <span className="min-w-0 flex-1 wrap-anywhere">
                           <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">

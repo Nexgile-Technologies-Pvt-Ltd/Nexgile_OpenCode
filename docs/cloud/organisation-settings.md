@@ -408,6 +408,11 @@ organisation's own changes, and threads and tasks that finished or failed in wor
   access list). Others never receive it.
 - A finished thread links to the workspace, on the thread's session, when you can open it.
 
+## Settings that are kept in code
+
+A program with an API token can read and write what these pages set ([settings through the API](settings-api.md)), while the switch
+`cloud.settings_api` is on. The audit log names the token of each change.
+
 ## Knowledge, Connections and Files nobody can read
 
 - **Knowledge**: files and notes that every project of the organisation can use, such as a glossary or coding rules, and what

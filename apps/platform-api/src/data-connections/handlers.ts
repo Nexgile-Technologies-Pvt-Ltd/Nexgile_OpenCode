@@ -10,6 +10,7 @@ import type { AuditEventInput } from '../audit/sink.ts'
 import { AuthzRefusal, isServiceToken, memberIdOf } from '../authz/authorize.ts'
 import { standingIn } from '../authz/own-roles.ts'
 import { memberAllows } from '../authz/policy.ts'
+import { actingPerson, actsAsPerson } from '../http/acting.ts'
 import type { HandlerDef } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -72,10 +73,7 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)): { [Id
     const isPerson = !isServiceToken(ctx.principal)
     return { userId: isPerson ? memberIdOf(ctx.principal) : null, manages: ctx.org !== undefined && memberAllows(ctx.org.standing, 'data.manage'), isPerson: ctx.principal.kind === 'user' }
   }
-  const person = (ctx: RequestContext): string => {
-    if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
-    return ctx.principal.userId
-  }
+  const person = actingPerson
   const inOrg = <T>(ctx: RequestContext, orgId: string, name: string, run: (tx: OrgTx) => Promise<T>): Promise<T> => {
     const { userId } = viewer(ctx)
     return deps.db.withOrg(orgId, run, { name: `data.${name}`, ...(userId ? { userId } : {}) })
@@ -114,7 +112,7 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)): { [Id
       ...read,
       handle: (ctx, { params }) => inOrg(ctx, params.orgId, 'list', async (tx) => {
         const who = viewer(ctx)
-        return { items: await connectionViews(tx, await store.connectionsFor(tx, who), who, now()), may: { manage: who.manages && who.isPerson }, mayBePlain: mayBePlain && who.manages }
+        return { items: await connectionViews(tx, await store.connectionsFor(tx, who), who, now()), may: { manage: who.manages && actsAsPerson(ctx) }, mayBePlain: mayBePlain && who.manages }
       }),
     },
     'data.create': {

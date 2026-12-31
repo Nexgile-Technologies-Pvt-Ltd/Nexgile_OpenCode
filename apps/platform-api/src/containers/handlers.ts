@@ -1,6 +1,7 @@
 /** Docker in the workspaces of an organisation (MCH-5; schemas: `@nexgile/platform-client` schemas/containers.ts). Every member reads whether they have it, owners and admins say so. */
 import type { ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
+import { actingPerson } from '../http/acting.ts'
 import type { HandlerDef } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -37,8 +38,7 @@ export function containersHandlers(deps: AppDeps): { [Id in ContainersRouteId]: 
       rateLimit: WRITES,
       audit: { none: 'recorded as org.containers_changed when it changed' },
       async handle(ctx, { params: { orgId }, body }) {
-        if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
-        const { userId } = ctx.principal
+        const userId = actingPerson(ctx)
         const { tx } = orgScope(ctx)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const before = await settingsOf(tx)

@@ -5,6 +5,7 @@
  */
 import type { ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
+import { actingPerson } from '../../http/acting.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -34,6 +35,9 @@ const ASKS: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 3600 }
 const SETTING_WRITES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 
 const signedIn = async (ctx: RequestContext) => (ctx.principal.kind === 'user' ? 'allow' : 'deny') as 'allow' | 'deny'
+
+/** Who changes the setting: the signed-in person, or the one of a token that keeps the settings in code. */
+const changerOf = (ctx: RequestContext): Actor => ({ userId: actingPerson(ctx), requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) })
 
 function actorOf(ctx: RequestContext): Actor & { sessionId: string } {
   if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
@@ -155,8 +159,8 @@ export function companyHandlers(deps: AppDeps): {
         const { tx } = orgScope(ctx)
         await requireSsoFeature(deps.usage.quotas, tx)
         requireRecentAuth(ctx, SSO_RECENT_AUTH_SECONDS)
-        const role = await orgs.setDomainJoinRole(tx, actorOf(ctx), body.role)
-        return { role, onlyHere: body.onlyHere === undefined ? await orgs.onlyHere(tx) : await orgs.setOnlyHere(tx, actorOf(ctx), body.onlyHere) }
+        const role = await orgs.setDomainJoinRole(tx, changerOf(ctx), body.role)
+        return { role, onlyHere: body.onlyHere === undefined ? await orgs.onlyHere(tx) : await orgs.setOnlyHere(tx, changerOf(ctx), body.onlyHere) }
       },
     },
 

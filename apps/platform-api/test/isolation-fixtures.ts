@@ -6324,6 +6324,17 @@ const personSource = (more: (s: PersonSourceRow) => { params: Record<string, str
   },
 })
 
+/** CLI-10: a setting of A: one of its groups. It is reached by a person of B in A's organisation, and by its id in B's own. */
+const settingFixture = (more: (s: { id: string; name: string }) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown; namesNothing?: true }): IsolationFixture => ({
+  setup: async (ctx) => {
+    const [id, name] = [Bun.randomUUIDv7(), `A secret group ${++n}`]
+    await ctx.world.t.admin`insert into org_groups (id, org_id, name, description) values (${id}, ${A(ctx)}, ${name}, 'secret')`
+    const { params, namesNothing, ...rest } = more({ id, name })
+    const input = (orgId: string) => ({ params: { orgId, ...params }, ...rest })
+    return { input: input(A(ctx)), ids: [id, name], ...(!namesNothing && { mixed: input(B(ctx)) }) }
+  },
+})
+
 const KNOWLEDGE_UPLOAD_BODY = { files: [{ name: 'added-by-b.md', contentType: 'text/markdown', sizeBytes: 5, sha256: createHash('sha256').update('hello').digest('hex') }] }
 
 export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
@@ -7145,6 +7156,16 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx), systemId: s.id }, query: {} }, ids: s.ids, mixed: { params: { orgId: B(ctx), systemId: s.id }, query: {} } }
     },
   },
+  // CLI-10: the settings through one API; each kind asks the route of its page, which has its own fixture
+  'settingsApi.kinds': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'settingsApi.managed': settingFixture(() => ({ namesNothing: true, query: {} })),
+  'settingsApi.list': settingFixture(() => ({ namesNothing: true, params: { kind: 'groups' }, query: {} })),
+  'settingsApi.create': settingFixture(({ name }) => ({ namesNothing: true, params: { kind: 'groups' }, body: { value: { name, description: 'By B', people: [] } } })),
+  'settingsApi.check': settingFixture(({ id }) => ({ namesNothing: true, body: { settings: [{ kind: 'groups', id, value: { description: 'By B' } }], whole: ['groups'] } })),
+  'settingsApi.get': settingFixture(({ id }) => ({ params: { kind: 'groups', id } })),
+  'settingsApi.change': settingFixture(({ id }) => ({ params: { kind: 'groups', id }, body: { value: { description: 'By B' } } })),
+  'settingsApi.delete': settingFixture(({ id }) => ({ params: { kind: 'groups', id } })),
+  'settingsApi.unmark': settingFixture(({ id }) => ({ params: { kind: 'groups', id } })),
   // PLT-06: B's people get 404 for A's organisation, and B's admin in B for A's connection, before any host is called
   'git.connections.create': {
     setup: async (ctx) => ({

@@ -451,6 +451,18 @@ whoever may manage them gives sets of rules to repositories, groups, workspaces,
 - **How to see that it works**: `runner_rules_refused` in the platform's log says that a machine did not take an answer, and why; the machine then goes on
   with the rules that it had.
 
+### cloud.settings_api
+
+Not a kill switch: the rollout of the settings through the API (CLI-10, [the guide](../cloud/settings-api.md)), off by default. While it is on for an
+organisation, a token with the scopes of the settings reads and writes what Owners and Admins set on the pages, and the pages say what is kept in code.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.settings_api --enabled true --allow-org <slug> …`.
+- **Turn it off when** a program changes settings that nobody asked for. Revoking its token is better, because the pages and other programs go on:
+  the audit log names the token of each change. `bun run admin flags kill cloud.settings_api …`, or `--remove-allow-org <slug>` for one organisation.
+- **What stops**: 403 `feature_disabled` for every route below `/config`, at once, and the pages say nothing about code any more. What was set stays as it
+  is, and people change it on the pages as before.
+- **How to see that it works**: the rows of the audit log whose actor is an API token, and `settings.marked` for a setting that is kept in code.
+
 ### cloud.message_rules
 
 Not a kill switch: the rollout of the rules for messages (CTL-13, [the guide](../cloud/message-rules.md)), off by default. While it is on for an

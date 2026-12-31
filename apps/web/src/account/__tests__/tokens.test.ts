@@ -15,6 +15,7 @@ import {
   expiresInDays,
   expiresSoon,
   expiryDateBounds,
+  expiryDayChoices,
   initialTokenForm,
   isTokenForm,
   loadMyTokens,
@@ -26,6 +27,7 @@ import {
   tokenFormProblems,
   tokenPlaces,
   tokenProblem,
+  withScopes,
   tokensOf,
   TOKEN_LIST_PAGES_MAX,
   type TokenFormValues,
@@ -144,27 +146,55 @@ describe('the form', () => {
 
   test('scope groups follow the areas, each scope once', () => {
     const groups = scopeGroups()
-    expect(groups.map(g => g.area)).toEqual(['organization', 'members', 'repositories', 'workspaces', 'audit', 'usage', 'specs', 'studio', 'machines'])
+    expect(groups.map(g => g.area)).toEqual(['organization', 'members', 'repositories', 'workspaces', 'audit', 'usage', 'specs', 'studio', 'machines', 'settings'])
     // the token of the company's directory is made under Single sign-on, not here
     expect(groups.flatMap(g => g.scopes).map(info => info.scope).sort()).toEqual(API_TOKEN_SCOPES.map(info => info.scope).filter(scope => scope !== 'directory:sync').sort())
   })
 
   test('the scopes of own machines are offered while the organisation has these (MCH-9)', () => {
-    const names = offeredScopes(API_TOKEN_SCOPES, { studio: true, machines: false, threads: true }).map(({ scope }) => scope)
+    const names = offeredScopes(API_TOKEN_SCOPES, { studio: true, machines: false, threads: true, settings: true }).map(({ scope }) => scope)
     expect(API_TOKEN_SCOPES.map(({ scope }) => scope).filter(scope => !names.includes(scope))).toEqual(['machines:read', 'machines:write'])
   })
 
   test('the scopes of threads are offered while threads can be started from outside the app (DOR-2)', () => {
-    const names = offeredScopes(API_TOKEN_SCOPES, { studio: true, machines: true, threads: false }).map(({ scope }) => scope)
+    const names = offeredScopes(API_TOKEN_SCOPES, { studio: true, machines: true, threads: false, settings: true }).map(({ scope }) => scope)
     const gone = API_TOKEN_SCOPES.map(({ scope }) => scope).filter(scope => !names.includes(scope))
     expect(gone).toEqual(['threads:read', 'threads:write'])
     expect(API_TOKEN_SCOPES.filter(({ scope }) => isForThreads({ scopes: [scope] })).map(({ scope }) => scope)).toEqual(gone)
   })
 
+  test('the scopes of the settings are offered while a program may keep them (CLI-10)', () => {
+    const names = offeredScopes(API_TOKEN_SCOPES, { studio: true, machines: true, threads: true, settings: false }).map(({ scope }) => scope)
+    const gone = API_TOKEN_SCOPES.map(({ scope }) => scope).filter(scope => !names.includes(scope))
+    expect(gone.length).toBe(19)
+    expect(gone.every(scope => scope.startsWith('settings_'))).toBe(true)
+  })
+
+  test('a permission that a token has for a day at most leaves one day to choose, and the usual days come back without it (CLI-10)', () => {
+    const form: TokenFormValues = { name: 'Settings', scopes: ['settings_network:write'], expiry: { kind: 'date', date: '2027-03-01' } }
+    expect(expiryDayChoices(form.scopes)).toEqual([7, 30, 90, 180, 366])
+    const day = withScopes(form, ['settings_network:write', 'settings_protected:write'], NOW)
+    expect(day.expiry).toEqual({ kind: 'days', days: 1 })
+    expect(expiryDayChoices(day.scopes)).toEqual([1])
+    expect(createTokenBody(day, { role: 'admin' }, NOW)).toEqual({ name: 'Settings', scopes: ['settings_network:write', 'settings_protected:write'], expiresInDays: 1 })
+    // another permission besides changes nothing of that, and a date of tomorrow becomes the one day that can be chosen
+    expect(withScopes(day, [...day.scopes, 'org:read'], NOW).expiry).toEqual({ kind: 'days', days: 1 })
+    expect(withScopes({ ...form, expiry: { kind: 'date', date: '2026-12-02' } }, day.scopes, NOW).expiry).toEqual({ kind: 'days', days: 1 })
+    expect(withScopes(day, ['settings_network:write'], NOW).expiry).toEqual({ kind: 'days', days: 90 })
+    expect(withScopes(form, ['settings_network:write', 'org:read'], NOW).expiry).toEqual(form.expiry)
+    // what was kept by a page before the permission was chosen is refused here too, as the server refuses it
+    const late: TokenFormValues = { ...day, expiry: { kind: 'days', days: 7 } }
+    expect(tokenFormProblems(late, { role: 'admin' }, NOW)).toEqual({ expiry: 'web.apiTokens.create.expiryTooLong' })
+    expect(CreatePersonalTokenBody.safeParse({ name: 'x', scopes: late.scopes, expiresInDays: 7 }).success).toBe(false)
+    expect(CreatePersonalTokenBody.safeParse({ name: 'x', scopes: late.scopes, expiresInDays: 1 }).success).toBe(true)
+    // a viewer cannot have it: their form is about the others
+    expect(tokenFormProblems({ ...late, scopes: ['org:read', 'settings_protected:write'] }, { role: 'viewer' }, NOW)).toEqual({})
+  })
+
   test("Studio's scopes are offered while Studio takes tokens, and never for a service token, which belongs to nobody (OPN-1)", () => {
     const names = (scopes: typeof API_TOKEN_SCOPES) => scopes.map(({ scope }) => scope)
-    expect(names(offeredScopes(API_TOKEN_SCOPES, { studio: true, machines: true, threads: true }))).toEqual(names(API_TOKEN_SCOPES))
-    const without = names(offeredScopes(API_TOKEN_SCOPES, { studio: false, machines: true, threads: true }))
+    expect(names(offeredScopes(API_TOKEN_SCOPES, { studio: true, machines: true, threads: true, settings: true }))).toEqual(names(API_TOKEN_SCOPES))
+    const without = names(offeredScopes(API_TOKEN_SCOPES, { studio: false, machines: true, threads: true, settings: true }))
     expect(names(API_TOKEN_SCOPES).filter(scope => !without.includes(scope))).toEqual([...STUDIO_SCOPES])
     expect(names(SERVICE_TOKEN_SCOPES)).toEqual(without)
     for (const scope of STUDIO_SCOPES) expect(CreateServiceTokenBody.safeParse({ name: 'x', scopes: [scope], role: 'admin' }).success).toBe(false)

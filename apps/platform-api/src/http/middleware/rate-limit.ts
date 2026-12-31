@@ -9,6 +9,7 @@ import type { MiddlewareHandler } from 'hono'
 import type { AppEnv, Principal } from '../context.ts'
 import { ApiError } from '../errors.ts'
 import { INTERNAL_AGENT_CLIENT_ID } from '../../modules/oauth/internal-agent-client.ts'
+import type { Logger } from '../../observability/logger.ts'
 import type { Counter } from '../../observability/metrics.ts'
 
 export type RateLimitKey = 'ip' | 'user' | 'org' | 'token' | 'runner' | 'global'
@@ -227,6 +228,45 @@ function isCaller(callers: NonNullable<RateLimitRule['callers']>, principal: Pri
   return callers === 'agents' ? own : !own
 }
 
+interface Counted {
+  rule: RateLimitRule
+  result: RateLimitResult
+}
+
+/** Counts a request for every rule of a route. The rule that has the least left; a rule that has nothing left throws 429 `rate_limited`. */
+export async function countRequest(
+  route: Pick<AnyRouteDef, 'id'>,
+  rules: readonly RateLimitRule[],
+  { store, refusals, principal, clientIp, log }: { store: RateLimitStore; refusals: Counter; principal: Principal; clientIp: string; log: Logger },
+): Promise<Counted | null> {
+  let tightest: Counted | null = null
+  let refused: Counted | null = null
+  for (const rule of rules) {
+    if (rule.callers && !isCaller(rule.callers, principal)) continue
+    // a rule for some callers counts apart from one for every caller with the same key and window
+    const key = `rl|${route.id}|${rule.key}${rule.callers ? `.${rule.callers}` : ''}|${rule.windowSeconds}|${rateLimitSubject(rule, principal, clientIp)}`
+    const result = await store.hit(key, rule.limit, rule.windowSeconds)
+    if (!result.allowed) {
+      if (!refused || result.resetAt > refused.result.resetAt) refused = { rule, result }
+    } else if (!tightest || result.remaining < tightest.result.remaining) {
+      tightest = { rule, result }
+    }
+  }
+  if (!refused) return tightest
+  const retryAfter = Math.max(1, Math.ceil((refused.result.resetAt - Date.now()) / 1000))
+  refusals.inc({ route: route.id })
+  log.warn('Rate limit reached', { event: 'rate_limited', route: route.id, reason: refused.rule.key, retry_after_s: retryAfter })
+  throw new ApiError('rate_limited', undefined, {
+    headers: {
+      'Retry-After': String(retryAfter),
+      'RateLimit-Limit': String(refused.rule.limit * (store.factor ?? 1)),
+      'RateLimit-Remaining': '0',
+      'RateLimit-Reset': String(retryAfter),
+    },
+    details: { retryAfterSeconds: retryAfter },
+  })
+}
+
 export function rateLimitMiddleware(
   route: AnyRouteDef,
   rules: readonly RateLimitRule[],
@@ -235,41 +275,12 @@ export function rateLimitMiddleware(
 ): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     if (rules.length === 0) return next()
-    const principal = c.get('principal')
-    const clientIp = c.get('clientIp')
-    let tightest: { rule: RateLimitRule; result: RateLimitResult } | null = null
-    let refused: { rule: RateLimitRule; result: RateLimitResult } | null = null
-    for (const rule of rules) {
-      if (rule.callers && !isCaller(rule.callers, principal)) continue
-      // a rule for some callers counts apart from one for every caller with the same key and window
-      const key = `rl|${route.id}|${rule.key}${rule.callers ? `.${rule.callers}` : ''}|${rule.windowSeconds}|${rateLimitSubject(rule, principal, clientIp)}`
-      const result = await store.hit(key, rule.limit, rule.windowSeconds)
-      if (!result.allowed) {
-        if (!refused || result.resetAt > refused.result.resetAt) refused = { rule, result }
-      } else if (!tightest || result.remaining < tightest.result.remaining) {
-        tightest = { rule, result }
-      }
-    }
+    const tightest = await countRequest(route, rules, { store, refusals, principal: c.get('principal'), clientIp: c.get('clientIp'), log: c.get('log') })
     const now = Date.now()
-    const factor = store.factor ?? 1
-    if (refused) {
-      const retryAfter = Math.max(1, Math.ceil((refused.result.resetAt - now) / 1000))
-      refusals.inc({ route: route.id })
-      c.get('log').warn('Rate limit reached', { event: 'rate_limited', route: route.id, reason: refused.rule.key, retry_after_s: retryAfter })
-      throw new ApiError('rate_limited', undefined, {
-        headers: {
-          'Retry-After': String(retryAfter),
-          'RateLimit-Limit': String(refused.rule.limit * factor),
-          'RateLimit-Remaining': '0',
-          'RateLimit-Reset': String(retryAfter),
-        },
-        details: { retryAfterSeconds: retryAfter },
-      })
-    }
     await next()
     if (tightest) {
       try {
-        c.res.headers.set('RateLimit-Limit', String(tightest.rule.limit * factor))
+        c.res.headers.set('RateLimit-Limit', String(tightest.rule.limit * (store.factor ?? 1)))
         c.res.headers.set('RateLimit-Remaining', String(tightest.result.remaining))
         c.res.headers.set('RateLimit-Reset', String(Math.max(0, Math.ceil((tightest.result.resetAt - now) / 1000))))
       } catch {

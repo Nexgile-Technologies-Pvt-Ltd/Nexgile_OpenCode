@@ -1,0 +1,337 @@
+# Settings through the API
+
+What Owners and Admins set on the pages of **Settings** can be read and written by a program (CLI-10): people and roles, Git, secrets,
+network, sources and tools, budgets, rules, environments and automations. One shape holds for all of it. With it a company keeps its
+settings in files, looks at a change before it is made, and sees on the page which settings come from there.
+
+The routes work behind the switch `cloud.settings_api`, which is off ([kill switches](../runbooks/kill-switches.md#cloudsettings_api)).
+They follow the [conventions of the REST API](rest-api.md); each kind has its own paths with its fields in the
+[OpenAPI document](rest-api.md#openapi).
+
+## A first change
+
+Make an [API token](api-tokens.md) with the permission `settings_people:write` (in the group **Settings** of the window for a new token), then:
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" "https://<host>/api/v1/orgs/$ORG/config/groups"
+```
+
+```json
+{
+  "items": [
+    {
+      "kind": "groups",
+      "id": "01a2…",
+      "value": { "name": "Platform", "description": "", "people": ["01a1…"] },
+      "about": { "fromDirectory": false, "projects": 2, "createdAt": "2026-12-01T09:00:00.000Z" },
+      "etag": "\"3f…\"",
+      "managedByCode": null
+    }
+  ],
+  "nextCursor": null
+}
+```
+
+`value` is what is set, and what you send back to change it. `about` is what the page says about it besides, and nobody sets.
+
+```bash
+curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -H 'If-Match: "3f…"' \
+  -d '{ "value": { "description": "Runs the build machines" }, "managedByCode": true }' \
+  "https://<host>/api/v1/orgs/$ORG/config/groups/01a2…"
+```
+
+## The routes
+
+All of them live under `/api/v1/orgs/:orgId/config`. `:kind` is a name of [the list below](#every-kind).
+
+| Route | What it does |
+| --- | --- |
+| `GET …/config` | Every kind: its scopes, what a token can do, which fields are never read back, how one finds the same thing in another organisation (`key`, `refs`), and what only a person sets, with the reason |
+| `GET …/config/:kind` | The settings of a kind, page by page (`limit` up to 100, `cursor`) |
+| `POST …/config/:kind` | Makes one: `{ "value": { … }, "managedByCode": true }`. 201 with the whole setting. What is there already answers 409 with `details: { reason: "exists", kind, id }`, so a program that starts again goes on with that one |
+| `GET …/config/:kind/:id` | One, with its `ETag`. Of what an organisation has once, such as `time-zone`, the id is `org` |
+| `PATCH …/config/:kind/:id` | Changes the fields that are given, and leaves the others. Needs `If-Match` |
+| `DELETE …/config/:kind/:id` | Deletes one (204). Needs `If-Match` |
+| `POST …/config/check` | Says [what a whole set would change](#look-before-you-write), and changes nothing |
+| `GET …/config/managed` | What is kept in code, for the pages (`?page=` for one of them) |
+| `DELETE …/config/managed/:kind/:id` | Says that a setting is not kept in code any more |
+
+- **`If-Match`** is the `etag` that you read. Did somebody change the setting since, on the page or with another token, then nothing is
+  written: 412 `precondition_failed` with `details: { reason: "changed_meanwhile", etag }`. `*` stands for whatever is there. A
+  request without the header answers 400.
+- **The same request again** is no change: where the setting stands as asked for already, the answer is the setting, nothing is written
+  and the audit log gets no row, also with the tag of before. So a program that lost an answer sends its request again.
+- **A field that is only written**, such as the value of a secret, is in no answer. Sent again it is written again, because nobody can
+  tell whether it is the same.
+- **A field that is set once** (`fixed` in the list of kinds) cannot change: 400 names it. Delete the setting and make another one.
+- **Unknown fields** are refused with their name.
+- **What a page refuses, the API refuses**: a setting is written by the code of its page, with the same checks, limits, messages
+  and rows of the audit log. The limits of how often count for both together.
+- **How often**: 120 changes, 600 reads and 20 checks a minute for each person. 429 `rate_limited` says in `Retry-After` when to go on.
+
+## Rights
+
+A token never does more than its person may on the page, and a service token never more than its role.
+
+- **Scopes**: a pair for each area, `settings_<area>:read` and `settings_<area>:write`. Whoever may write may read. A missing one
+  answers 403 with its name in `details.requiredScopes`. None of them is part of another scope, and a token that was made before has
+  none of them.
+- **What the page asks a fresh sign-in for** needs the scope `settings_protected:write` besides. It lasts a day at most, no button
+  of the page selects it with the others, and a pipeline makes such a token for one run.
+- **Who owns the organisation** is decided on the page only. No token makes an owner, takes one away, changes the role of its own person or
+  makes a token.
+- **A right that was taken away** counts from the next request.
+- **A token of the organisation** is an admin at most. Where the Git host says who reads a repository, it stands for nobody: it does not
+  see the wikis, the searches and the projects of scanners of private repositories. Use the token of a person for these.
+
+## Look before you write
+
+`POST …/config/check` takes up to 500 settings and answers for each one what would happen:
+
+```json
+{
+  "settings": [
+    { "kind": "groups", "as": "platform", "value": { "name": "Platform", "description": "" } },
+    { "kind": "group-budgets", "value": { "groupId": "@platform", "share": "shared", "work": "all", "period": "month", "amountUsd": 600, "warnPercent": 80, "ownerId": null } },
+    { "kind": "time-zone", "value": { "timeZone": "Europe/Zurich" } },
+    { "kind": "roles", "id": "01a3…", "gone": true }
+  ],
+  "whole": ["groups"]
+}
+```
+
+- `as` gives a setting a name, and `@name` stands for its id in the settings after it, also when it does not exist yet.
+- `gone` asks what deleting it would do. `whole` names kinds of which the set holds everything: what it leaves out would be deleted.
+- A setting without an `id` is found by what names it (`key`), or else by everything that never changes about it.
+
+The answer has one line for each: `what` (`create`, `change`, `delete`, `nothing`), `differences` with the old and the new value
+(of a secret only that it is written), and `problem` with the code and the words of the refusal that the change would meet.
+
+It is a real try: every setting is written by its page in one transaction, one after the other, and then everything is taken back. Nothing
+of it stays, neither in the audit log. Where a page asks another system first (a Git host, a warehouse), the value is only compared with
+what is there; `isTried` is false then.
+
+## Kept in code
+
+A program that sends `managedByCode: true` says that the setting is kept in code. The page then says so beside it, with the name of the token
+and the time, and asks before somebody changes it by hand. It does not forbid it: a change by hand stands until the next run, which sees it as
+a difference. `managedByCode: false`, the button on the page, deleting the setting or revoking the token end it.
+
+## Every kind
+
+<!-- begin kinds: bun scripts/settings-kinds.ts -->
+
+### The organisation
+
+Scopes: `settings_general:read` and `settings_general:write`.
+
+| Kind | What it is | A token can | Never read back | What only a person does |
+| --- | --- | --- | --- | --- |
+| `organization` | The name and the address of the organisation | read, change |  |  |
+| `time-zone` | The time zone in which a day starts, also for budgets | read, change |  |  |
+| `messages` | Which messages go to the devices of people | read, change |  |  |
+
+### People, groups and roles
+
+Scopes: `settings_people:read` and `settings_people:write`.
+
+| Kind | What it is | A token can | Never read back | What only a person does |
+| --- | --- | --- | --- | --- |
+| `invitations` | Who is invited, and with which role (several) | read, make, delete | `sendEmail` | An invitation does not change: delete it and make another one. |
+| `members` | The role of each member, the end of their time, and who approves in Studio or reads the audit log (several) | read, change, delete |  | Nobody becomes a member without wanting to: invite them. |
+| `groups` | Groups of people (several) | read, make, change, delete |  | A group that comes from the directory of the company is changed there. |
+| `roles` | Roles that the organisation puts together itself (several) | read, make, change, delete |  |  |
+| `role-holders` | Who has such a role: a person, a group, a group of the directory or a service token (several) | read, make, delete |  | Who has it does not change: take it away and give it to somebody else. |
+| `guests` | Whether people from outside may be let in, from where, for how long, and what they may do | read, change |  |  |
+| `company-domain` | With which role people of the company’s own domain come in | read, change, with `settings_protected:write` |  |  |
+
+### Git, repositories and reviews
+
+Scopes: `settings_git:read` and `settings_git:write`.
+
+| Kind | What it is | A token can | Never read back | What only a person does |
+| --- | --- | --- | --- | --- |
+| `git` | With whose name agents commit, and what they may read with the access of a person | read, change |  |  |
+| `git-connections` | Git servers that are connected with an access token or through a relay (several) | read, make, change, delete | `access`, `cloneUrls` | GitHub is connected by a person who installs the app there. |
+| `git-sign-ins` | The apps with which people sign in to a Git server of their own (several) | read, make, change, delete | `clientSecret` |  |
+| `repositories` | The repositories that the connected Git servers show (several) | read, delete |  | They are what the Git server shows: change it there. Only one of a server that cannot be asked can be taken away here. |
+| `signing-keys` | The key that signs commits of agents, and the one that takes its place (several) | read, make, change, delete | `privateKey`, `changesAt` | A person enters its public half at the Git server and tries it from the page. |
+| `comment-commands` | Whether a comment on a pull request gives work to an agent, in which repository, and for whom it works (several) | read, change |  | Every connected repository has these settings from the start. |
+| `reviews` | Automatic review of the pull requests of a repository (several) | read, change |  | Every repository has these settings from the start. |
+| `approval-rules` | When an agent may approve a pull request (several) | read, make, change, delete, with `settings_protected:write` |  |  |
+| `wiki` | What all wikis of repositories together may cost | read, change |  |  |
+| `repository-wikis` | The wiki of a repository: whether it is kept, how often, and for whom it is written (several) | read, change |  | Every repository has these settings from the start. |
+| `repository-templates` | Repositories from which new ones are made (several) | read, make, change, delete |  |  |
+| `repository-names` | How new repositories are called | read, change |  |  |
+
+### Secrets
+
+Scopes: `settings_secrets:read` and `settings_secrets:write`.
+
+| Kind | What it is | A token can | Never read back | What only a person does |
+| --- | --- | --- | --- | --- |
+| `secrets` | Variables and secrets of all workspaces. Values can be written and never read (several) | read, make, change, delete | `value` |  |
+
+### Network
+
+Scopes: `settings_network:read` and `settings_network:write`.
+
+| Kind | What it is | A token can | Never read back | What only a person does |
+| --- | --- | --- | --- | --- |
+| `network` | The hosts that workspaces may reach | read, change |  |  |
+| `network-systems` | For whom a system behind a relay is open (several) | read, change |  | The systems are written in the file of the relay. |
+| `containers` | Whether agents may use containers in a workspace, and how large these may be | read, change |  |  |
+| `previews` | How far people may share an app that runs in a workspace | read, change |  |  |
+| `addresses` | The network addresses from which the organisation can be reached | read, change, with `settings_protected:write` |  |  |
+
+### AI, sources and connected systems
+
+Scopes: `settings_tools:read` and `settings_tools:write`.
+
+| Kind | What it is | A token can | Never read back | What only a person does |
+| --- | --- | --- | --- | --- |
+| `ai-connections` | Providers of AI models with their keys. A key can be written and never read (several) | read, make, change, delete | `apiKey` |  |
+| `ai-use` | Whether the organisation uses AI at all | read, change |  |  |
+| `ai-policy` | Which models are allowed, which one is the default, and how agents may work | read, change |  |  |
+| `ai-models` | Which model is used for “fast”, “standard” and “thorough” | read, change |  |  |
+| `ai-hosted-model` | Whether the model that comes with the platform is offered | read, change |  |  |
+| `dictation` | Where spoken words become text | read, change |  |  |
+| `helpers` | Whether agents may have helpers, and how many | read, change |  |  |
+| `cowork-specs` | Whether agents in a workspace see the specifications | read, change |  |  |
+| `web-search` | Whether agents search the web while they write specifications | read, change |  |  |
+| `pictures` | Whether pictures in documents are described for the search | read, change |  |  |
+| `skills-library` | Whether a skill is looked at by a person before others can use it | read, change, with `settings_protected:write` |  |  |
+| `knowledge-connections` | Document systems and trackers that are read. A key can be written and never read (several) | read, make, change, delete | `credential`, `acceptExcessRights` |  |
+| `knowledge-sources` | Libraries whose files are read: how often, who may see them, and how much they are trusted (several) | read, change |  | A library is added on the page, which counts first what would be copied; and a person says when files go for good, or with their library. |
+| `person-sources` | Whether agents use a system with the account of each person (several) | read, change | `client` | Such a system stands here as soon as a workspace has it. |
+| `outside-actions` | What an automation may do outside of the organisation | read, change |  |  |
+| `publish-targets` | Places outside where specifications are published (several) | read, make, change, delete | `credential` | Only its credential changes: for another place delete it and make another one. |
+| `data-connections` | Databases that can be asked, and for whom they are open (several) | read, make, change, delete | `way`, `secret` |  |
+| `chat-programs` | Chat programs that are connected (several) | read, change, delete |  | A chat program asks the person who connects it, in the browser. |
+| `chat-rooms` | What a channel of a chat program is for, and who may start a thread there (several) | read, change |  | A channel stands here as soon as somebody writes to the agent there. |
+| `ticket-answers` | What is written back to a ticket | read, change |  |  |
+| `ticket-starts` | Whether a ticket starts a thread, for whom and in which repository (several) | read, change |  | Every connected tracker of a project has these settings from the start. |
+
+### Budgets and limits
+
+Scopes: `settings_budgets:read` and `settings_budgets:write`.
+
+| Kind | What it is | A token can | Never read back | What only a person does |
+| --- | --- | --- | --- | --- |
+| `budgets` | Budgets of the organisation and of single people (several) | read, make, change, delete |  |  |
+| `group-budgets` | Budgets of groups (several) | read, make, change, delete |  |  |
+| `budget-raises` | What people may add to their budget by themselves | read, change |  |  |
+| `group-choices` | In which of their groups the use of a person counts (several) | read, change |  | It is there for people who are in several groups with a budget for each person. |
+| `agent-limits` | How long and how much an agent may work by itself | read, change |  |  |
+
+### Rules, data and templates
+
+Scopes: `settings_rules:read` and `settings_rules:write`.
+
+| Kind | What it is | A token can | Never read back | What only a person does |
+| --- | --- | --- | --- | --- |
+| `rule-sets` | Sets of rules that differ from those of the organisation (several) | read, make, change, delete |  |  |
+| `rule-places` | Where such a set holds: a repository, a group, a workspace and others (several) | read, make, delete |  | A place does not change: take the set away there and give it to another place. |
+| `message-rules` | What is looked for in messages, files and results before they go to a model (several) | read, make, change, delete |  | The secret of a service of your own is shown once, to the person who makes a new one on the page. |
+| `message-rules-for-all` | What holds for all rules for messages: whom to ask, and what everybody may read | read, change |  |  |
+| `personal-data` | What happens to personal data in files that are read | read, change |  |  |
+| `secret-files` | Whether a file that holds a secret is refused | read, change |  |  |
+| `recordings` | Whether recordings are kept after they became text | read, change |  |  |
+| `real-test-data` | Whether tests may use real data | read, change |  |  |
+| `accept-one-by-one` | Whether suggestions are accepted one by one only | read, change |  |  |
+| `labels` | Labels of files, and what agents may do with them (several) | read, make, change, delete |  |  |
+| `label-defaults` | What holds for a file without a label | read, change |  |  |
+| `approval-templates` | Ready rules for who approves a specification (several) | read, make, change, delete |  |  |
+| `spec-templates` | The texts from which specifications and other documents begin (several) | read, change |  | Every kind of document has one from the start. |
+| `requirement-cases` | Which cases every requirement is asked about | read, change |  |  |
+| `spec-terms` | The words of the organisation: what they mean, and which ones not to use (several) | read, make, change, delete |  |  |
+| `spec-topics` | What else every project is asked about (several) | read, make, change, delete |  |  |
+| `quality-entries` | Which quality targets are offered, and in which words (several) | read, make, change, delete |  |  |
+| `standards` | Whether specifications are compared with the standards of the organisation | read, change |  |  |
+| `security` | How findings in the code are repaired by agents | read, change |  |  |
+| `security-sources` | Scanners whose findings are read. A key can be written and never read (several) | read, make, change, delete | `key` |  |
+| `security-projects` | Which projects of a scanner are read, and which repository each one is (several) | read, change |  | The projects are what the scanner shows. |
+| `public-code` | What happens when new code is like public code, by the kind of its licence, and whose code may be used | read, change |  |  |
+| `security-searches` | How often a repository is searched for weaknesses (several) | read, change |  | Every repository has these settings from the start. |
+
+### Environments, machines and automations
+
+Scopes: `settings_workspaces:read` and `settings_workspaces:write`.
+
+| Kind | What it is | A token can | Never read back | What only a person does |
+| --- | --- | --- | --- | --- |
+| `environments` | What is made ready for the workspaces of a repository (several) | read, make, change, delete |  |  |
+| `machine-pools` | Who may use which of the organisation’s own machines (several) | read, make, change, delete | `accepted` |  |
+| `automation-pause` | Whether all automations are paused | read, change |  |  |
+| `automations` | Automations of projects (several) | read, make, change, delete |  |  |
+| `incident-agents` | Which agent looks into an incident, in which repositories, and where it reports (several) | read, make, change, delete | `address` |  |
+
+<!-- end kinds -->
+
+## What only a person sets
+
+<!-- begin person: bun scripts/settings-kinds.ts -->
+
+| What | Why |
+| --- | --- |
+| Single sign-on, the domains of the organisation and the link to its directory | It could lock everybody out: an owner who has just signed in does it and tries it before it holds. Reading it needs a person too. |
+| Closing, restoring and handing over the organisation | An owner who has just signed in does it, and types the name of the organisation: it cannot be taken back by a program. |
+| Making an owner | Only an owner does it, on the page. A token can give every other role that its person may give. |
+| API tokens | A token that makes tokens would give itself more time and more rights: a person who has just signed in makes them. |
+| Hosts that are called when a thread from outside ends | Its key is shown once, to the person who gives it to the other side. |
+| Opening and closing the lock of the approvals by agents | It is the emergency stop: whoever opens it again has looked at what happened. |
+| The webhook of a Git server | Its key is shown once, to the person who enters it at the Git server. |
+| A new secret for a service of your own that checks messages | It is shown once, to the person who enters it at the service. |
+| An outside service that is asked whether new code is like public code | Fingerprints of the code go there: a person who has just signed in reads what goes there and agrees to it. |
+| Taking a library away, and the rule that deletes files which are gone at their source | Files go for good with it: an Owner or Admin decides it on the page. |
+| Installing the app on GitHub | GitHub asks the person who installs it, in the browser. |
+| Connecting a chat program, and whose account is whose there | The chat program asks the person who connects it, in the browser. |
+| Plan and payment | It is a purchase: a person makes it at the payment provider, and says where the invoices go. |
+| Opening a new part of Studio, and who is in charge of Studio | Whoever opens a part says why, and that stands beside it. |
+| What Studio keeps for itself: its units, Runtimes, content rules, signatures and the hosted Runtime | The people in charge of Studio set it there, and for much of it a second person signs. A program works in Studio with the scopes studio:read and studio:write. |
+| How the emails of Studio look | A second person signs a design before it is used. |
+| What the words and columns of a connected library mean | They are known only once its files were read, and a person who knows the library says what they mean. |
+| The Word template and the standards of the organisation | They are files, which a person uploads and reads through. |
+| Adding a folder or a space of a connected system to the library | What would be copied is counted first, and a person who saw the numbers starts it. |
+| Lists of demands and regulations that all projects are compared with | They are read out of files, and a person goes through what was found in them. |
+| Handing a step of the setup to a colleague | It is a message from one person to another. |
+| Exporting all data of the organisation | There is nothing to set, and an owner or admin who has just signed in asks for it. |
+
+<!-- end person -->
+
+## What has a scope of its own
+
+Nothing is set there, or it had its routes before:
+
+<!-- begin elsewhere: bun scripts/settings-kinds.ts -->
+
+| What | Scope |
+| --- | --- |
+| Taking the audit log out | `audit:read` |
+| The organisation’s own machines | `machines:write` |
+| Changing many people at once | `members:write` |
+| A library that a script fills, and its files | `knowledge:write` |
+
+<!-- end elsewhere -->
+
+## Good to know
+
+- **An empty organisation** is set up in the order of the list of kinds: what a kind points at stands before it. People cannot be made
+  members, only invited; what names somebody who has not come yet is refused, so run the program again afterwards.
+- **`members`, `reviews`, `chat-rooms`** and other kinds that a token cannot make are there as soon as the person, the repository or the room is.
+- **Signing in with the company's account** is part of some plans: a kind that needs it answers 402 `quota_exceeded` without it.
+- **`publish-targets`**: `place` is read back as the address of the place that the system gave.
+- **`requirement-cases`**: name every case that comes with the platform, with `on: false` for one that is not asked about.
+- **`secrets`**: the names are read, never a value.
+
+## How it is built
+
+`apps/platform-api/src/modules/settings-api/`: a kind is a small driver (`kinds/`) that names the routes of its page and turns their
+answers into one value. `call.ts` calls these routes in the process with everything that the binder does for a request from outside: switch,
+right, scope, checks and limits. `run.ts` is the same for all kinds: comparing, tags, marks and `check`. What a value looks like is in
+`packages/platform-client/src/schemas/settings-kinds.ts`, made of the schemas of the pages.
+
+**A new setting** needs a kind. `__tests__/every-setting.test.ts` fails when a route that changes something for the organisation is neither
+named by a kind nor by `kinds/words.ts` with the reason why only a person does it. The new kind then gets a sample in `__tests__/samples.ts`,
+and the tests of rights, scopes, secrets and `check` go over it by themselves. The lists above are written by
+`cd apps/platform-api && bun scripts/settings-kinds.ts`.

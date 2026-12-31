@@ -30,6 +30,7 @@
 import type { ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import { memberAllows } from '../../authz/policy.ts'
+import { actingPerson } from '../../http/acting.ts'
 import { WithStatus, type HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -54,8 +55,7 @@ const RUNNER_FETCHES: RateLimitRule = { key: 'runner', limit: 120, windowSeconds
 const OWN_AUDIT = 'the AI settings service writes its own audit rows (ai_connection.*, ai_policy.updated, ai_use.updated, ai_hosted_model.updated, ai_model_words.updated, ai_dictation.updated) in the transaction of the change'
 
 function actorOf(ctx: RequestContext): AiSettingsActor {
-  if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
-  return { userId: ctx.principal.userId, requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }
+  return { userId: actingPerson(ctx), requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }
 }
 
 const noStore = (ctx: RequestContext) => ctx.responseHeaders.set('Cache-Control', 'no-store')
