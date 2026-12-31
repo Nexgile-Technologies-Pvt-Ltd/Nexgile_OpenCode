@@ -179,6 +179,7 @@ describe("prefix registry", () => {
       "specs.controls.file.parts.*": "apps/platform-api/src/specs/controls/auditor-export.ts",
       "specs.controls.result.*": "apps/platform-api/src/specs/controls/auditor-export.ts",
       "specs.variants.checks.*": "packages/spec-model/src/checks.ts",
+      "web.budgets.work.*": "apps/platform-api/src/notifications/email/templates/index.ts",
       "specs.recovery.report.*": "packages/spec-model/src/run-report-words.ts",
       "specs.tries.cost.*": "apps/web/src/specs/connection-tries/tries-model.ts",
       "specs.tries.costs.*": "apps/web/src/specs/connection-tries/tries-model.ts",

@@ -535,6 +535,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'specs.agent.chat.helpers.*': 'apps/web/src/specs/agent/chat/helpers.ts',
   // TIM-1: the card of an answer that writes for longer, by what it counts and by why it ended before all was there.
   'specs.agent.chat.work.*': 'apps/web/src/specs/agent/chat/work.ts',
+  // CTL-1: the kinds of work that a budget counts, by the kind that the e-mail names.
+  'web.budgets.work.*': 'apps/platform-api/src/notifications/email/templates/index.ts',
   // WHL-5: the sentences that the report of a long run and its file have in common, by why, what and who.
   'specs.recovery.report.*': 'packages/spec-model/src/run-report-words.ts',
   // DFT-3: the names of the sides of a difference in a sentence, what a side says when it says nothing, and why an answer was not kept.
