@@ -221,7 +221,7 @@
 .frame-panel .frame-tabs[data-depth]:is([data-marked='0'], [data-marked='1']) > button { padding-inline: .4375rem; }
 @container panel-head (width < 30rem) {
   .frame-panel .frame-tabs[data-depth] > button[aria-selected=false]:is([data-frame-tab=connections], [data-frame-tab=history]),
-  .frame-panel .frame-tabs[data-depth]:has(> :is([data-frame-tab=connections], [data-frame-tab=history])[aria-selected=true]) > button[aria-selected=false] {
+  .frame-panel:is([data-tab=connections], [data-tab=history]) .frame-tabs[data-depth] > button[aria-selected=false] {
     padding-inline: .375rem;
     flex-grow: var(--picture-grow, 0);
     max-width: var(--picture-most, none);

@@ -266,7 +266,7 @@ describe('readOffByDefault (STU-1)', () => {
 })
 
 describe('the routes a flag gates', () => {
-  test('a new workspace is cloud.workspace.create, Security cloud.findings, the searches cloud.weakness_search, the incidents cloud.incident_agent, the wikis cloud.repository_wiki, the kept answers cloud.data_agent, the pull requests cloud.pull_request_page, a link of a chat program cloud.chat_programs, the Specs area specs.enabled and Studio studio.enabled; no other page has a flag yet', () => {
+  test('a new workspace is cloud.workspace.create, Security cloud.findings, the searches cloud.weakness_search, the incidents cloud.incident_agent, the wikis cloud.repository_wiki, the kept answers cloud.data_agent, the pull requests cloud.pull_request_page, all work cloud.handoff, the published creations cloud.published_creations, a link of a chat program cloud.chat_programs, the Specs area specs.enabled and Studio studio.enabled; no other page has a flag yet', () => {
     const flagged = SHELL_ROUTES.filter(r => r.flag).map(r => [r.name, r.flag])
     expect(flagged).toEqual([
       ['agentsNew', 'cloud.workspace.create'],
@@ -276,12 +276,14 @@ describe('the routes a flag gates', () => {
       ['wiki', 'cloud.repository_wiki'],
       ['dataAnswers', 'cloud.data_agent'],
       ['pullRequests', 'cloud.pull_request_page'],
+      ['allWork', 'cloud.handoff'],
+      ['published', 'cloud.published_creations'],
       ['connectChat', 'cloud.chat_programs'],
       ['specs', 'specs.enabled'],
       ['studio', 'studio.enabled'],
     ])
-    // Security, the searches, the incidents, the wikis, the kept answers, the pull requests, the link of a chat program and Studio are off by default, so their pages wait for the answer
-    expect(SHELL_ROUTES.filter(r => r.flagOffByDefault).map(r => r.name)).toEqual(['security', 'searches', 'incidents', 'wiki', 'dataAnswers', 'pullRequests', 'connectChat', 'studio'])
+    // Security, the searches, the incidents, the wikis, the kept answers, the pull requests, all work, the published creations, the link of a chat program and Studio are off by default, so their pages wait for the answer
+    expect(SHELL_ROUTES.filter(r => r.flagOffByDefault).map(r => r.name)).toEqual(['security', 'searches', 'incidents', 'wiki', 'dataAnswers', 'pullRequests', 'allWork', 'published', 'connectChat', 'studio'])
     for (const r of SHELL_ROUTES) if (r.flag) expect(FLAG_KEYS as readonly string[]).toContain(r.flag)
   })
 })

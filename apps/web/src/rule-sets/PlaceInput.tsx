@@ -62,6 +62,7 @@ export function PlaceInput({ orgId, words, value, onChange }: { orgId: string; w
           aria-controls={`${id}-list`}
           aria-activedescendant={isOpen && chosen ? `${id}-${chosen.id}` : undefined}
           autoComplete="off"
+          enterKeyHint="done"
           spellCheck={false}
           placeholder={t('web.settings.ruleSets.here.placeHint')}
           value={typed ?? value?.name ?? ''}

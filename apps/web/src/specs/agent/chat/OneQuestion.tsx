@@ -120,7 +120,7 @@ export function OneQuestion(props: OneQuestionProps) {
 
   const { n, more } = props.stand(at)
   return (
-    <div ref={root} className="flex min-w-0 flex-col gap-3" data-one-question={q.id} data-one-question-at={at + 1}>
+    <div ref={root} className="chat-one-question flex min-w-0 flex-col gap-3" data-one-question={q.id} data-one-question-at={at + 1}>
       {!isPlan && <CourseLine n={n} more={more} locale={locale} />}
       <QuestionBody id={id} q={q} pick={pick} isLocked={busy} isAsking={isAsking} locale={locale} titleRef={title} onPick={choose} onTake={take} />
       {isAsking && props.ask ? (

@@ -69035,6 +69035,7 @@
   "web.budgets.groups.form.changeTitle": "Change the budget of a group",
   "web.budgets.groups.form.each": "Each of them",
   "web.budgets.groups.form.eachHint": "Every person of the group has this amount, in place of what everybody else has.",
+  "web.budgets.groups.form.full": "There are {{max}} budgets for groups, and no more fit. Remove one that nobody needs.",
   "web.budgets.groups.form.groupGone": "This group is not there any more. Choose another one.",
   "web.budgets.groups.form.groupMissing": "Choose a group.",
   "web.budgets.groups.form.more_one": "This is the first group. Search for the others by name.",
