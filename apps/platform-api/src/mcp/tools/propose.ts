@@ -178,7 +178,7 @@ import { draftableFeature, linksOfFeature, neededBy, neededText, rulesOfDrafts }
 import { readCase } from '../../testing/store.ts'
 import { agentTurnOf, checkTurnWrite, type AgentTurnRef } from '../agent-turn.ts'
 import { sourcesNamedInRun } from '../run-reads.ts'
-import { requireRulesRead } from '../turn-rules.ts'
+import { requireRulesRead, writingOf } from '../turn-rules.ts'
 import { McpToolFailure } from '../errors.ts'
 import type { McpOrganisation } from '../store.ts'
 import { refuseSecrets } from './create-knowledge-note.ts'
@@ -321,7 +321,7 @@ const DOCUMENT_TYPE_RULES: Record<string, SkillRuleAction | null> = {
   note: 'knowledge.write',
   product: null,
   steering: null,
-  // GRN-1.2: a living feature document (DOC-1) has no writing rules of its own
+  // GRN-1.2: a living feature document (DOC-1) has no writing rules of its own; DPH-4: in full depth it has those of requirements
   feature: null,
 }
 
@@ -393,7 +393,7 @@ async function askedDocument(
       const made = await documentProposal(tx)
       // the card of a new change writes nothing yet
       if (made.change) return made
-      await requireRulesRead(deps, ctx, tx, place.projectId, DOCUMENT_TYPE_RULES[input.type])
+      await requireRulesRead(deps, ctx, tx, place.projectId, DOCUMENT_TYPE_RULES[input.type] ?? writingOf(deps, ctx, tx.orgId, input.type))
       const fullDepth = made.documentType === 'feature' && fullDepthOn(deps.app.flags, tx.orgId, ctx.principal.userId)
       if (fullDepth) ruleIds.markdown = await inFormOfTemplate(tx, made.title)
       if (made.documentType === 'feature' && ruleIdsOn(deps, ctx, place.org.id)) {
@@ -1010,12 +1010,12 @@ function targetRefOf(input: { spec?: string | undefined; document?: string | und
   return { ref: { type: 'comment', id: input.comment ?? '' }, what: `A comment ${input.comment ?? ''} that you made` }
 }
 
-/** SSK-2.2: the kind of writing a new title is: a work item's, or a project document's by its kind (a spec's title is none). */
+/** SSK-2.2: the kind of writing a new title is: a work item's, or a project document's by its kind (a spec's title is none, nor is a feature's). */
 async function renameRuleOf(tx: OrgTx, target: { type: string; id: string }): Promise<SkillRuleAction | null> {
   if (target.type === 'work_item') return 'work_items.write'
   if (target.type !== 'document') return null
   const rows = await tx.named('mcp.propose.document_kind')<{ kind: string }>`select kind from spec_documents where org_id = ${tx.orgId} and id = ${target.id}`
-  return rows[0] ? skillRuleActionOfKind(rows[0].kind) : null
+  return rows[0] ? skillRuleActionOfKind(rows[0].kind, false) : null
 }
 
 export const proposeRenameTool = defineSpecsTool('propose_rename', async (deps, input, ctx) => {

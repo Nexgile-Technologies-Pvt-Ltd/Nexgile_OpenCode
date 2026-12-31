@@ -44,11 +44,15 @@ import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import {
   askForSpecAgentAnswer,
   checkSpecAgentJobRequest,
+  goOnWith,
   holdsSpecAgentAnswer,
+  joinParts,
   specAgentAnswerTag,
   specAgentJobSourceSlug,
   SPEC_AGENT_DIFF_STAT_PLACEHOLDER,
+  SPEC_AGENT_PARTS_MAX,
   SPEC_AGENT_RAW_REPLY_MAX_CHARS,
+  writesInParts,
   type SpecAgentJobError,
   type SpecAgentJobRequest,
   type SpecAgentJobResult,
@@ -418,6 +422,8 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
 
     void (async () => {
       let reply: string | undefined
+      /** DPH-4: of an answer in parts, what is whole when the time or the money ends in the middle of a later part. */
+      let wholeSoFar: string | undefined
       let failure: unknown
       const waits = { idleMs: req.timeoutMs + WAIT_GRACE_MS, maxMs: req.timeoutMs + WAIT_GRACE_MS, mayGoOn: () => !stopReason }
       const say = (text: string) => waitForTurnReply(sessions, sessionId, () => sessions.sendMessage(sessionId, text), waits)
@@ -426,11 +432,24 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
         // Nobody watches this turn who could ask for the answer that is missing. One more message, in the same time and
         // for the same money; when it brings none either, platform-api words the first one
         const tag = specAgentAnswerTag(prompt)
+        const inParts = writesInParts(prompt)
         if (tag && !stopReason && !holdsSpecAgentAnswer(reply, tag)) {
           log.info(`SPECS_AGENT_JOB: job ${req.jobId} ended without its answer (${reply.length} characters) and is asked for it`)
           const second = await say(askForSpecAgentAnswer(tag)).catch(() => '')
           if (holdsSpecAgentAnswer(second, tag)) reply = second
         }
+        // DPH-4: the next requirements of its plan, or the rest of an answer that was cut, until the document is whole.
+        // A part that does not come leaves what is there; platform-api says what is missing
+        for (let part = 2; inParts && !stopReason && part <= SPEC_AGENT_PARTS_MAX; part++) {
+          const more = goOnWith(reply)
+          if (!more) break
+          reply = wholeSoFar = more.whole
+          log.info(`SPECS_AGENT_JOB: job ${req.jobId} goes on with part ${part} (${reply.length} characters so far)`)
+          const joined = joinParts(more, await say(more.ask).catch(() => ''))
+          if (joined === null || joined.length > SPEC_AGENT_RAW_REPLY_MAX_CHARS) break
+          reply = joined
+        }
+        if (inParts) reply = goOnWith(reply)?.whole ?? reply
       } catch (err) {
         failure = err
       } finally {
@@ -442,7 +461,8 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
       end(usage)
       let result: SpecAgentJobResult
       if (!stopReason && usage.costUsd >= req.maxCostUsd) stopReason = 'cost_limit'
-      if (stopReason) result = { jobId: req.jobId, sessionId, ok: false, error: stopReason, usage }
+      if (wholeSoFar !== undefined && reply !== undefined && stopReason !== 'canceled') result = { jobId: req.jobId, sessionId, ok: true, reply, usage }
+      else if (stopReason) result = { jobId: req.jobId, sessionId, ok: false, error: stopReason, usage }
       else if (failure !== undefined || reply === undefined) result = { jobId: req.jobId, sessionId, ok: false, error: 'turn_failed', detail: modelAway ? SPEC_AGENT_MODEL_AWAY : failureDetail(failure), usage }
       else if (reply.length > SPEC_AGENT_RAW_REPLY_MAX_CHARS) result = { jobId: req.jobId, sessionId, ok: false, error: 'turn_failed', detail: 'reply_too_large', usage }
       else result = { jobId: req.jobId, sessionId, ok: true, reply, usage }

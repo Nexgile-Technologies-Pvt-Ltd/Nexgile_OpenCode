@@ -43,7 +43,6 @@
 import { SUGGESTION_LIMITS } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { documentByteLimit, suggestionsIn } from '@nexgile/spec-editor'
-import { skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { secretIn } from '../../knowledge/hide-secrets.ts'
 import { unconnectedNamesIn, unconnectedSentence } from '../../specs/design-docs/proposal-links.ts'
 import type { SuggestedSources } from '../../specs/requirement-sources.ts'
@@ -55,7 +54,7 @@ import { fullDepthOn } from '../../specs/full-depth.ts'
 import { otherPlacesNote, type SuggestedText } from '../../specs/value-changes/for-agent.ts'
 import { suggestionJson, createBlockSuggestion, makeSuggestion, SuggestionTrialDone, trialEnv, withdrawOwn, type MadeSuggestion, type SuggestionsEnv } from '../../specs/suggestions.ts'
 import { agentTurnOf, checkTurnWrite, withTurnWrite } from '../agent-turn.ts'
-import { checkTurnRules } from '../turn-rules.ts'
+import { checkTurnRules, writingOf } from '../turn-rules.ts'
 import { McpToolFailure } from '../errors.ts'
 import type { McpOrganisation } from '../store.ts'
 import type { SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
@@ -100,7 +99,7 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
   if (!where) throw new McpToolFailure('not_found', `The document ${input.document} was not found, or you cannot open it.`)
   await checkTurnWrite(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId })
   // SSK-2.2: a turn suggests on a kind of document once it read the skills tied to it (turn-rules.ts)
-  await checkTurnRules(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId, action: skillRuleActionOfKind(found.hit.kind) })
+  await checkTurnRules(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId, action: writingOf(deps, ctx, found.org.id, found.hit.kind) })
   // what looks like a credential is refused before anything is written, as in a comment: a suggestion is stored, and read by everybody who opens the document
   const secret = secretIn(input.text ?? '') ?? secretIn(input.note)
   if (secret) throw new McpToolFailure('secret_found', 'The text looks like it holds a credential, so nothing was suggested: write where the credential is kept instead.', { rule: secret.rule })

@@ -283,7 +283,7 @@ rules: [requirements.write, design.write]
   kind, under "The team's writing rules", which win over Nexgile's own guidance where the two differ. A steering
   document has none.
 - **Not held:** comments, moves and deletions (they write no content of a kind), a product, steering or feature
-  document, and MCP clients other than the Specs agent (a coding agent writes as before). An automation's suggestion
+  document (a feature's page is while requirements are [written in full depth](#requirements-in-full-depth)), and MCP clients other than the Specs agent (a coding agent writes as before). An automation's suggestion
   that waits for a person's approval is checked before it is kept; once approved, it is made as approved.
 - Rules widen nothing: a skill cannot give the agent a tool, a right or a source, and its text reaches the model only
   inside its `<skill>` tag, never a log line or an audit entry.
@@ -294,6 +294,38 @@ On a skill's page, **Writing rules** in the section **Skill** says what the skil
 press **Change writing rules** to choose the kinds in a dialog (a checkbox each); **Save rules** writes the `rules`
 line, `rules: []` for none. The Skills page says on each tied skill "Writing rules for: Requirements". A word the app
 does not know in `rules` is listed as `SKILL_RULES_UNKNOWN` in the section **Checks** and is ignored.
+
+## Requirements in full depth
+
+While the switch `specs.full_depth` is on for an organisation (off by default), whatever an agent of ours writes as a requirement follows the same
+rules, however somebody asked for it (DPH-4, issue #2239):
+
+- **A part of its own in the rules.** The requirements writing rules (version 7) and Reverse engineering (version 42) have a section
+  **In full depth**: first the list of the requirements, then each one through the project's
+  [list of cases](templates.md#the-cases), what no source answers as an open question at its requirement, a source for each
+  criterion, story and criteria also on the page of a feature, and a long page in parts. It stands in the text of the skill, so a team reads and
+  edits it like the rest. While the switch is off, the agent gets the skill without that section, word for word as it was before.
+- **An older copy has it too.** A project whose copy is older than the section gets Nexgile's one, below the shipped text that the copy keeps and
+  above the team's own lines, which win. **Update** is offered as for every new version.
+- **The list stands under the rules** as the project has it now. When somebody changes it while an answer is written, the agent reads it again
+  before it goes on.
+- **The page of a feature is held to them.** With the switch on, "Requirements" in the table above also means a feature's page: a new one, a
+  suggestion on its requirements, and the pages that a [long run](recovery-runs.md) writes. A page whose rules are one line each keeps them so when
+  one of them changes, unless somebody asks for the new form.
+
+| Way in | How the rules reach the agent |
+|---|---|
+| A question in the chat, also with a picture or a file | It reads them before it may write (`rules_not_read`) |
+| A question about the page that is open beside the chat | In front of the question |
+| A new change, from one or two sentences | In front of the first draft |
+| Draft and Refine, also of a spec made from feedback | In the prompt |
+| A part of the code in a long run, and a branch of its approved tree | In the prompt |
+| What a decision of a [meeting](knowledge.md#what-a-decision-needs) needs besides its own sentence | Its own words, with the same list |
+| The second agent that [checks how complete a page is](checks.md#is-it-complete) | Its own words, with the same list |
+
+The table is a list in the code (`apps/platform-api/src/specs/requirement-ways.ts`), beside every tool, job and step of a run with what it does to
+requirements. `requirement-ways.integration.ts` goes through all of them and reads what the model gets: a new tool or job that nobody put on the
+list fails it.
 
 ## Built-in skills
 
@@ -337,7 +369,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 
 | Built-in skill | Story that writes it | Shipped |
 |---|---|---|
-| Writing rules (three) | SSK-2 (#662) | Yes: requirements at version 6, design at 4 (since DGN-2 with the pages of the whole system: a part that runs and a shared piece, each with an example), work items at 8 |
+| Writing rules (three) | SSK-2 (#662) | Yes: requirements at version 7 (since DPH-4 with a part for [requirements in full depth](#requirements-in-full-depth)), design at 4 (since DGN-2 with the pages of the whole system: a part that runs and a shared piece, each with an example), work items at 8 |
 | Agent operating guide | CAG-3 (#790) | Yes, version 1 |
 | Plan | SSK-3.3 (#668), used by GRN-7 (#690) | Yes, version 1 |
 | Get started | GRN-1.2 (#672), in GRN-1 (#670) | Yes, version 12 (WHL-7, #2250: with more than one feature it offers to have the whole product written in one go; version 11, HLP-2, #1888: the section "A new change", by which the page **New change** is answered; version 8, #1111: starts from the project's description, and a proposed document has a row for each measure; version 4, RPL-4, #1040: a product partly built, partly new; before it GRN-1.3, #673: work items in phases, with assignees, and GRN-1, #670: the answer's text before each card) |
@@ -356,7 +388,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Link requirements to goals | SCP-14 (#1065) | Yes, version 2 |
 | Describe AI behaviour | DSI-7 (#1103) | Yes, version 3 (it knows the project's test sets for the answers of an AI, with their last run) |
 | Parity | RPL-1 (#1037) | Yes, version 1 |
-| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 13 (RUL-1.3, #995: each rule names the lines of code that decide it; RPO-6, #977: a repository indexed in part; RUL-2, #996: what no line says is called concluded, with the reason); version 14 (DBR-4.2, #1015: asks the code graph what reads and writes a feature's tables), version 15 (RPO-5.2, #976: areas by repository, and the links between repositories), version 16 (CIX-7, #959: what is standard, configured and code on SAP and Salesforce), version 17 (RUL-4, #1000: a rule that an old spec contradicts becomes an open point), version 18 (CIX-8, #960: each row of a decision table and each condition of a process is a rule of its own), version 19 (RPO-7.3, #981: offers a long recovery run for a large product), version 20 (CIX-10, #962: a figure is followed back through the report, the view and the load that compute it), and version 21 (DBR-2, #1009: a number that stands in a configuration table is read there, and its row is a source of the rule), version 22 (DBR-9, #1020: rules from exports of ServiceNow, Power Platform and SAP, each with the object's id and the day of the export), version 23 (LNG-4, #952: names in another language become the project's terms, and an abbreviation that nothing explains is asked about), version 24 (DBR-7, #1018: what the tests of a feature say), version 25 (DBR-5, #1016: of two ways behind a feature flag the live one is the rule), version 28 (CIX-6, #958: on a mainframe it starts with the jobs, and knows paragraphs, copybooks and job steps), version 29 (DBR-6, #1017: with the plan of a night batch, one chain of jobs is one area, and each job has rules of its own), and version 30 (#1120: the options of its first card speak to the person who reads them) |
+| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 13 (RUL-1.3, #995: each rule names the lines of code that decide it; RPO-6, #977: a repository indexed in part; RUL-2, #996: what no line says is called concluded, with the reason); version 14 (DBR-4.2, #1015: asks the code graph what reads and writes a feature's tables), version 15 (RPO-5.2, #976: areas by repository, and the links between repositories), version 16 (CIX-7, #959: what is standard, configured and code on SAP and Salesforce), version 17 (RUL-4, #1000: a rule that an old spec contradicts becomes an open point), version 18 (CIX-8, #960: each row of a decision table and each condition of a process is a rule of its own), version 19 (RPO-7.3, #981: offers a long recovery run for a large product), version 20 (CIX-10, #962: a figure is followed back through the report, the view and the load that compute it), and version 21 (DBR-2, #1009: a number that stands in a configuration table is read there, and its row is a source of the rule), version 22 (DBR-9, #1020: rules from exports of ServiceNow, Power Platform and SAP, each with the object's id and the day of the export), version 23 (LNG-4, #952: names in another language become the project's terms, and an abbreviation that nothing explains is asked about), version 24 (DBR-7, #1018: what the tests of a feature say), version 25 (DBR-5, #1016: of two ways behind a feature flag the live one is the rule), version 28 (CIX-6, #958: on a mainframe it starts with the jobs, and knows paragraphs, copybooks and job steps), version 29 (DBR-6, #1017: with the plan of a night batch, one chain of jobs is one area, and each job has rules of its own), version 30 (#1120: the options of its first card speak to the person who reads them), and version 42 (DPH-4, #2239: a part for [requirements in full depth](#requirements-in-full-depth)) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 4 (RPO-5, #976; #1112: a repository that cannot be read does not keep it from the others) |
 | What is left to build | BRN-5 (#716) | Yes, version 3 (RPO-5, #976) |
 | Import from Jira or old documents | BRN-6 (#717) | Yes, version 3 (JSY-1, #1088: from the connection, group by group; JSY-3, #1092: with the comments of the tickets) |

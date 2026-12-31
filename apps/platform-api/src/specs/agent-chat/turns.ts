@@ -75,7 +75,7 @@ import {
   agentChatStandardLines,
 } from '@nexgile/shared/specs/agent-chat-prompt'
 import { featureTemplateLines } from '@nexgile/spec-model/feature-template'
-import { readSkillFrontMatter, skillInstructionsOf, skillRuleActionOfKind } from '@nexgile/spec-model/skills'
+import { readSkillFrontMatter, skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { termsPromptLines } from '@nexgile/spec-model/terms'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
 import { asksToWrite, plansToWrite } from '@nexgile/spec-model/writing-request'
@@ -120,9 +120,10 @@ import { questionAttachments } from './attachments.ts'
 import { codeNotWhole } from '../code-repositories.ts'
 import { noteNotWhole, noteWait } from './code-read.ts'
 import { promptReferencesOf } from './references.ts'
-import { isSkillRead, recordSkillReads, ruleSkillsOf, turnSkillReads, type RuleSkill, type SkillRead } from './skill-rules.ts'
+import { ruleForPrompt, rulesWithText } from './rules-with-text.ts'
+import { isSkillRead, recordSkillReads, ruleSkillsOf, turnSkillReads, type SkillRead } from './skill-rules.ts'
 import { recordAnswerUses } from '../skill-uses/record.ts'
-import { promptChosenSkill, promptSkillsOf, readablePlanSkill, readableSkill, recordChosenSkill, skillFactsOf, type SkillWithText } from './skills.ts'
+import { promptChosenSkill, promptSkillsOf, readablePlanSkill, readableSkill, recordChosenSkill, skillFactsOf, skillWords } from './skills.ts'
 import { configuredAgentChatEnv } from './env.ts'
 import { helpersAtOnce } from './helpers.ts'
 import { choiceOfChat, connectionOfTurn, modelByWord, namedModel, quickModelOf, type NamedModel, type TurnConnection } from './models.ts'
@@ -155,7 +156,6 @@ import { hasRepositoryTemplates } from '../repository-templates.ts'
 import { fitText } from '../fit-text.ts'
 import { decidedSince, leftOutOf } from '../restricted/held.ts'
 import { FULL_DEPTH_FLAG, fullDepthOf } from '../full-depth.ts'
-import { withCases } from '../requirement-cases/agent.ts'
 import { onePageFacts } from '../one-page/agent.ts'
 import { featureTemplateOf, projectWritingStandard } from '../templates.ts'
 import { promptTerms, textsIn } from '../terms.ts'
@@ -627,19 +627,15 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       // SSK-2.2: the skills tied to each kind of writing, and the whole text of those tied to the kind of the document
       // the question is about (read again as the person), unless a kill switch is off
       const rulesOn = skillsOn && env.flagEnabled('specs.skill_rules', { orgId: turn.orgId, userId: turn.userId }) && allowed.includes('document.read')
-      const ruleSkills = rulesOn ? await ruleSkillsOf(tx, project.id, deps.toolFlag(FULL_DEPTH_FLAG, { orgId: turn.orgId, userId: turn.userId })) : []
-      const writingRules = chatWritingRules(ruleSkills)
-      const contextAction = context?.kind === 'document' ? skillRuleActionOfKind(context.document.kind) : null
-      const contextRules: Array<SkillWithText & Pick<RuleSkill, 'cases'>> = []
-      for (const k of contextAction ? ruleSkills.filter((r) => r.rules.includes(contextAction)) : []) {
-        const read = await readableSkill(tx, reader, k.id)
-        if (read) contextRules.push({ ...read, cases: k.cases })
-      }
-      const asRule = (k: (typeof contextRules)[number]) => ({ id: k.id, name: k.name, title: k.title, instructions: withCases(skillInstructionsOf(k.markdown), k.cases) })
+      const deep = deps.toolFlag(FULL_DEPTH_FLAG, { orgId: turn.orgId, userId: turn.userId })
+      const ruleSkills = rulesOn ? await ruleSkillsOf(tx, project.id, deep) : []
+      const writingRules = chatWritingRules(ruleSkills, deep)
+      const contextAction = context?.kind === 'document' ? skillRuleActionOfKind(context.document.kind, deep) : null
+      const contextRules = await rulesWithText(tx, reader, ruleSkills, contextAction, deep)
       const skillInput = {
-        rules: contextRules.map(asRule),
+        rules: contextRules.map(ruleForPrompt),
         documentKind: context?.kind === 'document' ? context.document.kind : '',
-        chosen: chosen ? promptChosenSkill(chosen) : null,
+        chosen: chosen ? promptChosenSkill(chosen, deep) : null,
         chosenUnavailable: chosenId !== null && chosen === null,
       }
       const included = new Set(agentChatTurnSkillLines(skillInput, true).includedRules)
@@ -649,7 +645,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const lastAnswer = [...all].reverse().find((m) => m.role === 'agent' && m.id !== answer.id && m.createdAt <= answer.createdAt)
       const held = contextRules.length > 0 && lastAnswer?.status === 'done' ? await turnSkillReads(tx, { chatId: chat.id, messageId: lastAnswer.id }) : {}
       const followRules = contextRules.filter((k) => !isSkillRead(held, k))
-      const followUpLines = agentChatTurnSkillLines(skillInput, true, followRules.map(asRule)).lines
+      const followUpLines = agentChatTurnSkillLines(skillInput, true, followRules.map(ruleForPrompt)).lines
       const referenceLines = (withTools: boolean, budget: number) =>
         agentChatReferenceLines(added, { toolsAvailable: withTools, knowledgeAvailable: withTools && knowledge, unavailable: refs.unavailable + files.unavailable, keptByLabel, budget })
       const messages: AgentChatTurnMessage[] = conversationOf(
@@ -740,7 +736,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       // GRN-7: a Plan first turn ends with options and a card; the answers to that card carry the pick out (or, skipped,
       // change nothing)
       const planLines = (withTools: boolean) =>
-        planOnly ? agentChatPlanFirstLines({ toolsAvailable: withTools, questionsAvailable: questions, plan: planSkill ? { name: planSkill.name, title: planSkill.title, instructions: skillInstructionsOf(planSkill.markdown) } : null }) : []
+        planOnly ? agentChatPlanFirstLines({ toolsAvailable: withTools, questionsAvailable: questions, plan: planSkill ? { name: planSkill.name, title: planSkill.title, instructions: skillWords(planSkill, deep) } : null }) : []
       const planned = question.answers ? all.find((m) => m.id === question.answers?.messageId && m.role === 'agent') : undefined
       const carryOutLines = (withTools: boolean) =>
         question.answers && planned?.planOnly ? agentChatCarryOutPlanLines({ toolsAvailable: withTools, writesAvailable: writes, skipped: question.answers.skipped }) : []
@@ -932,6 +928,7 @@ async function prepareRecovery(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn
         questions: tools && deps.toolFlag('specs.agent_questions', who),
         securityFindings: tools && deps.toolFlag('specs.security_findings', who),
         fullDepth: writes && deps.toolFlag(FULL_DEPTH_FLAG, who),
+        rules: env.flagEnabled('specs.skill_rules', who) && env.flagEnabled('specs.agent_chat_skills', who),
         sources: {
           knowledge: tools && deps.toolFlag('specs.knowledge', who),
           tickets: tools && deps.toolFlag('specs.agent_tracker_items', who) && deps.toolFlag('specs.tracker_comments', who),
@@ -942,7 +939,7 @@ async function prepareRecovery(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn
         maxChars: deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS,
       })
       if (!made) return { kind: 'gone', detail: 'repository_not_read' }
-      const { skillId, ...prompt } = made
+      const { skillId, skillReads = [], ...prompt } = made
       return {
         kind: 'go',
         request: {
@@ -967,7 +964,7 @@ async function prepareRecovery(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn
         notRead: [],
         chosenSkillId: null,
         workSkillId: skillId ?? null,
-        skillReads: [],
+        skillReads,
         model: connection.model,
       }
     },

@@ -21,14 +21,14 @@ import {
   type AgentChatTurnMessage,
   type AgentChatWriteLimits,
 } from '@nexgile/shared/specs/agent-chat-prompt'
-import type { SkillRuleAction } from '@nexgile/spec-model/skills'
+import { skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 
 /** SSK-2.2: the kinds of writing the chat's tools write, in the order the instructions list their rules. */
 export const CHAT_RULE_ACTIONS: readonly SkillRuleAction[] = ['requirements.write', 'design.write', 'work_items.write', 'knowledge.write']
 
-/** SSK-2.2: the skills tied to each kind of writing the chat's tools write (kinds with none left out). */
-export function chatWritingRules(skills: ReadonlyArray<{ name: string; title: string; rules: readonly string[] }>): AgentChatPromptRule[] {
-  return CHAT_RULE_ACTIONS.map((action) => ({ action, skills: skills.filter((k) => k.rules.includes(action)).map((k) => ({ name: k.name, title: k.title })) })).filter((r) => r.skills.length > 0)
+/** SSK-2.2: the skills tied to each kind of writing the chat's tools write (kinds with none left out). DPH-4: in full depth those of requirements hold for the page of a feature too. */
+export function chatWritingRules(skills: ReadonlyArray<{ name: string; title: string; rules: readonly string[] }>, fullDepth: boolean): AgentChatPromptRule[] {
+  return CHAT_RULE_ACTIONS.map((action) => ({ action, ...(fullDepth && action === skillRuleActionOfKind('feature', true) ? { withFeatures: true } : {}), skills: skills.filter((k) => k.rules.includes(action)).map((k) => ({ name: k.name, title: k.title })) })).filter((r) => r.skills.length > 0)
 }
 
 export interface AgentChatTurnSkillInput {

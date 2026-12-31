@@ -504,6 +504,87 @@ describe('specs:runAgentJob', () => {
     })
   })
 
+  describe('an answer in parts (DPH-4)', () => {
+    const PARTS = `${PROMPT}\n\n## In parts\n\nA few at a time.\n\n## Answer\n\nAnswer with exactly one fenced code block tagged \`markdown\` that holds the whole of the requirements document, and nothing after it.\n`
+    const TITLES = ['Pay by card', 'Pay later', 'Give money back', 'Show the price', 'Send the bill', 'Remind of a bill']
+    const one = (n: number) => `### Requirement ${n}: ${TITLES[n - 1]}\n\n#### Acceptance Criteria\n\n1. WHEN case ${n} comes up THE SYSTEM SHALL do step ${n}.`
+    const HEAD = '# Requirements Document\n\n## Requirements'
+    const fence = (body: string) => `\`\`\`markdown\n${body}\n\`\`\`\n`
+    const PLAN = `\`\`\`plan\n${TITLES.join('\n')}\n\`\`\`\n`
+    const FIRST = PLAN + fence([HEAD, one(1), one(2), one(3), one(4)].join('\n\n'))
+    const SECOND = fence([one(5), one(6)].join('\n\n'))
+    const saying = (...replies: Array<string | ((t: FakeTurn) => void)>) => {
+      let n = 0
+      return (t: FakeTurn) => {
+        const reply = replies[n++]
+        t.setUsage({ inputTokens: 100 * n, outputTokens: 10 * n, costUsd: 0.1 * n })
+        if (typeof reply === 'string') t.finish(reply)
+        else if (reply) reply(t)
+        else t.fail()
+      }
+    }
+    const run = async (turn: (t: FakeTurn) => void, extra: Record<string, unknown> = {}) => {
+      const h = harness(turn)
+      await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ prompt: PARTS, ...extra }))
+      return h
+    }
+    const titlesIn = (reply: string | undefined) => [...(reply ?? '').matchAll(/^### Requirement \d+: (.+)$/gm)].map(m => m[1])
+
+    it('is asked for the next requirements of its plan in the same session, and is one document in the end', async () => {
+      const h = await run(saying(FIRST, SECOND))
+      const result = await h.finished()
+      expect(result).toMatchObject({ ok: true, usage: { inputTokens: 200, costUsd: 0.2 } })
+      expect(result.reply!.match(/```markdown/g)).toHaveLength(1)
+      expect(titlesIn(result.reply)).toEqual(TITLES)
+      expect(h.sent.map(x => x.id)).toEqual(['s1', 's1'])
+      expect(h.sent[1]!.message).toContain('- Send the bill\n- Remind of a bill')
+      expect(h.logs.join('\n')).not.toContain('Send the bill')
+    })
+
+    it('that was cut goes on from the heading where it was cut', async () => {
+      const whole = [HEAD, ...TITLES.map((_, i) => one(i + 1))].join('\n\n')
+      const cut = `\`\`\`markdown\n${whole.slice(0, whole.indexOf('case 4'))}`
+      const h = await run(saying(cut, fence([one(4), one(5), one(6)].join('\n\n'))))
+      expect(titlesIn((await h.finished()).reply)).toEqual(TITLES)
+      expect(h.sent[1]!.message).toContain('cut in the section "### Requirement 4: Show the price"')
+    })
+
+    it('keeps what is whole when the next part does not come, or the time or the money ends in it', async () => {
+      for (const [turn, extra] of [
+        [saying(FIRST), {}],
+        [saying(FIRST, 'I have nothing more to say.'), {}],
+        [saying(FIRST, () => {}), { maxCostUsd: 0.15 }],
+        [saying(FIRST, () => {}), { timeoutMs: 1_000 }],
+      ] as const) {
+        const h = await run(turn, extra)
+        const result = await h.finished()
+        expect(result).toMatchObject({ ok: true })
+        expect(titlesIn(result.reply)).toEqual(TITLES.slice(0, 4))
+        expect(h.sent).toHaveLength(2)
+      }
+    })
+
+    it('ends canceled when a person stops it in the second part, and at the cost cap when it is reached in the first', async () => {
+      const canceled = await run(saying(FIRST, () => {}))
+      while (canceled.sent.length < 2) await Bun.sleep(2)
+      await canceled.call(RPC_CHANNELS.specs.CANCEL_AGENT_JOB, WORKSPACE_ID, JOB)
+      expect(await canceled.finished()).toMatchObject({ ok: false, error: 'canceled' })
+      const dear = await run(saying(() => {}), { maxCostUsd: 0.05 })
+      expect(await dear.finished()).toMatchObject({ ok: false, error: 'cost_limit' })
+    })
+
+    it('is not gone on with for a prompt that does not say so, and an agent that never ends is asked at most 19 times', async () => {
+      const before = harness(saying(FIRST, 'never asked'))
+      await before.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ prompt: PARTS.replace('## In parts', '') }))
+      expect(await before.finished()).toMatchObject({ ok: true, reply: FIRST })
+      expect(before.sent).toHaveLength(1)
+      let n = 0
+      const endless = await run(t => t.finish(n++ === 0 ? `${HEAD}\n\`\`\`markdown\n${HEAD}\n\n### Part 0\n\nText.\n\n### Part 1\n\nTe` : `\`\`\`markdown\n### Part ${n - 1}\n\nText.\n\n### Part ${n}\n\nTe`))
+      expect(await endless.finished()).toMatchObject({ ok: true, reply: expect.stringContaining('### Part 19\n\nText.\n```') })
+      expect(endless.sent).toHaveLength(20)
+    })
+  })
+
   posixFolderIt('refuses a bad request, an unknown workspace and a missing folder before any session', async () => {
     const h = harness(() => {})
     await expect(h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ permissionMode: 'allow-all' }))).rejects.toThrow('unknown field: permissionMode')

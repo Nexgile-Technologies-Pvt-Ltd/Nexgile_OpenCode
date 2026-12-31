@@ -7,12 +7,12 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { AGENT_CHAT_LIMITS, RECOVERY_LIMITS } from '@nexgile/platform-client'
-import { agentChatFeatureTemplateLines, agentChatLanguageLines, renderAgentChatQuestions, type AgentChatPromptChosenSkill, type AgentChatTurnMessage, type AgentChatWriteLimits } from '@nexgile/shared/specs/agent-chat-prompt'
+import { agentChatFeatureTemplateLines, agentChatLanguageLines, agentChatRulesLines, renderAgentChatQuestions, type AgentChatPromptRuleSkill, type AgentChatPromptChosenSkill, type AgentChatTurnMessage, type AgentChatWriteLimits } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
 import { designPageScope, designPageTemplateLines } from '@nexgile/spec-model/design-pages'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { featureTemplateLines } from '@nexgile/spec-model/feature-template'
-import { skillInstructionsOf } from '@nexgile/spec-model/skills'
+import { skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import { noteFiles } from '../../knowledge/labels/kept.ts'
 import { shippedSkillOf } from '../builtin-skills.ts'
@@ -43,7 +43,9 @@ import { readDocuments, type RecoveryDocumentKind, type RecoveryTurn } from '../
 import { featureTemplateOf, projectTemplateText, projectWritingStandard } from '../templates.ts'
 import { UNUSED_CODE_FLAG, unusedFiles } from '../unused-code/service.ts'
 import type { AgentChatEnv } from './service.ts'
-import { projectSkill, promptChosenSkill } from './skills.ts'
+import { ruleForPrompt, rulesWithText } from './rules-with-text.ts'
+import { ruleSkillsOf, type SkillRead } from './skill-rules.ts'
+import { projectSkill, promptChosenSkill, skillWords } from './skills.ts'
 import type { AgentChatMessageRow } from './store.ts'
 import { agentChatTurnPrompts, type AgentChatTurnBase } from './turn-prompt.ts'
 
@@ -51,14 +53,14 @@ export const RECOVERY_SKILL_SOURCE = 'builtin/reverse-engineering'
 /** Features of the project that the common list has at most. */
 const PROJECT_FEATURES = 2_000
 
-async function recoverySkill(tx: OrgTx, projectId: string): Promise<{ words: AgentChatPromptChosenSkill; ownId: string | null }> {
+async function recoverySkill(tx: OrgTx, projectId: string, fullDepth: boolean): Promise<{ words: AgentChatPromptChosenSkill; ownId: string | null }> {
   const [copy] = await tx.named('specs.recovery.skill')<{ id: string }>`
     select id from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'skill' and skill_source = ${RECOVERY_SKILL_SOURCE} and deleted_at is null
     order by created_at, id limit 1`
   const own = copy ? await projectSkill(tx, projectId, { id: copy.id }) : null
-  if (own) return { words: promptChosenSkill(own), ownId: own.id }
+  if (own) return { words: promptChosenSkill(own, fullDepth), ownId: own.id }
   const shipped = shippedSkillOf(RECOVERY_SKILL_SOURCE)!
-  return { words: { id: shipped.source, name: shipped.name, title: shipped.title, instructions: skillInstructionsOf(shipped.markdown) }, ownId: null }
+  return { words: { id: shipped.source, name: shipped.name, title: shipped.title, instructions: skillWords(shipped, fullDepth) }, ownId: null }
 }
 
 /**
@@ -140,8 +142,10 @@ export interface RecoveryPromptInput {
   writes: boolean
   questions: boolean
   securityFindings: boolean
-  /** DPH-2: the features it writes start with the project's template (`specs.full_depth`). */
+  /** DPH-2: the features it writes start with the project's template (`specs.full_depth`). DPH-4: and follow its rules for requirements in full depth. */
   fullDepth: boolean
+  /** SSK-2.2: writes are held to the skills tied to them. */
+  rules: boolean
   /** SOU-1: what the switches leave of what people wrote. */
   sources: SourceSwitches
   maxChars: number
@@ -168,6 +172,8 @@ export interface RecoveryTurnPrompts {
   securityFindings: boolean
   /** DPH-2: what the page of a feature starts with (`featureTemplateLines`), behind what it is told. */
   featureTemplate?: readonly string[]
+  /** DPH-4: the project's rules for requirements, with its list of cases: what the answer writes on the page of a feature is held to them. */
+  rules?: readonly AgentChatPromptRuleSkill[]
   /** What the answer is told (recovery/prompt.ts); `continued`: its session holds the chat already. */
   lines(continued: boolean): string[]
   maxChars: number
@@ -177,6 +183,7 @@ export interface RecoveryTurnPrompts {
 export function recoveryTurnPrompts(o: RecoveryTurnPrompts) {
   const template = agentChatFeatureTemplateLines(o.featureTemplate ?? [])
   const language = agentChatLanguageLines({ project: o.language, document: null, featureTemplate: template.length > 0 })
+  const rules = agentChatRulesLines(o.rules ?? [], { documentKind: 'feature', toolsAvailable: true, ofRun: true }).lines
   return agentChatTurnPrompts({
     base: { ...o.base, ...o.repositories, context: null, documents: [], knowledgeAvailable: false, attachmentsAvailable: false, skills: [], writingRules: [], webSearch: 'off', feedbackAvailable: false, securityFindingsAvailable: o.securityFindings },
     writes: o.writes,
@@ -185,8 +192,8 @@ export function recoveryTurnPrompts(o: RecoveryTurnPrompts) {
     testCases: false,
     itemChanges: false,
     messages: o.messages,
-    skill: () => [...language, ...o.lines(false), ...template],
-    followUpSkill: [...language, ...o.lines(true), ...template],
+    skill: () => [...language, ...rules, ...o.lines(false), ...template],
+    followUpSkill: [...language, ...rules, ...o.lines(true), ...template],
     references: () => [],
     contextNow: null,
     maxChars: Math.min(o.maxChars, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS),
@@ -196,6 +203,8 @@ export function recoveryTurnPrompts(o: RecoveryTurnPrompts) {
 type RecoveryPrompt = Pick<SpecAgentChatRequest, 'prompt' | 'promptWithoutTools' | 'followUp' | 'workingDirectory' | 'repositories' | 'reads'> & {
   /** The project's own copy of the skill it works by. */
   skillId?: string | null
+  /** The rules whose whole text is in its prompt: the answer has read them. */
+  skillReads?: SkillRead[]
 }
 
 type PromptsOf = (o: { writes: boolean; questions: boolean; repositories: Pick<AgentChatTurnBase, 'repositories' | 'repositoriesOnDemand'>; lines: (continued: boolean) => string[] }) => Pick<SpecAgentChatRequest, 'prompt' | 'promptWithoutTools' | 'followUp'>
@@ -296,7 +305,7 @@ export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: Recove
   const said: AgentChatTurnMessage[] = messages.map((m) => ({ role: m.role, text: m.questions ? [m.text.trim(), renderAgentChatQuestions(m.questions)].filter(Boolean).join('\n\n') : m.text }))
   const { language } = await projectWritingStandard(tx, work.projectId)
   const writeLimits = { suggestions: env.config.chatSuggestionsPerTurn, documents: env.config.chatDocumentsPerTurn, comments: env.config.chatCommentsPerTurn, proposals: AGENT_CHAT_LIMITS.proposalsPerMessage, mentions: AGENT_CHAT_LIMITS.mentionsPerComment }
-  const prompts = (o: { writes: boolean; questions: boolean; repositories: Pick<AgentChatTurnBase, 'repositories' | 'repositoriesOnDemand'>; featureTemplate?: readonly string[]; lines: (continued: boolean) => string[] }) =>
+  const prompts = (o: { writes: boolean; questions: boolean; repositories: Pick<AgentChatTurnBase, 'repositories' | 'repositoriesOnDemand'>; featureTemplate?: readonly string[]; rules?: readonly AgentChatPromptRuleSkill[]; lines: (continued: boolean) => string[] }) =>
     recoveryTurnPrompts({ ...o, base: input.base, language, messages: said, writeLimits, securityFindings: input.securityFindings, maxChars: input.maxChars })
 
   if (work.kind === 'merge') {
@@ -345,13 +354,18 @@ export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: Recove
   const branch = await linesOfBranch(tx, work)
   const decided = branch ? decidedLines(await decidedSince(tx, work, input.userId, null), false) : []
   const p: AreaPrompt = { system, area, severalRepositories: input.several, onDemand: kept === undefined, questions: input.questions, unused, technical, list: branch ? [] : await commonList(tx, work), ...(sources ? { sources } : {}), ...(branch ? { branch, decided } : {}) }
-  const skill = await recoverySkill(tx, work.projectId)
+  const skill = await recoverySkill(tx, work.projectId, input.fullDepth)
+  // the page of a feature has rules in full depth only (`skillRuleActionOfKind`)
+  const rules = input.fullDepth && input.rules ? await rulesWithText(tx, { userId: input.userId, projectId: work.projectId }, await ruleSkillsOf(tx, work.projectId, true), skillRuleActionOfKind('feature', true), true) : []
+  const whole = new Set(agentChatRulesLines(rules.map(ruleForPrompt), { documentKind: 'feature', toolsAvailable: true, ofRun: true }).included)
   return {
     skillId: skill.ownId,
+    skillReads: rules.filter((k) => whole.has(k.id)).map((k) => ({ id: k.id, revision: k.revision, cases: k.cases })),
     ...prompts({
       writes: input.writes,
       questions: input.questions,
       repositories: kept ? { repositories: [name] } : { repositories: [], repositoriesOnDemand: [name] },
+      rules: rules.map(ruleForPrompt),
       ...(input.fullDepth ? { featureTemplate: featureTemplateLines((await featureTemplateOf(tx, work.projectId)).markdown) } : {}),
       lines: (continued) => areaPromptLines(p, skill.words, { continued }),
     }),
