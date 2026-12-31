@@ -20343,6 +20343,189 @@ export interface ApiRoutes {
     }
     answer: null
   }
+  /** Asks a maker of models which ones it has, for a connection that nobody has saved, with sizes and prices from the list of this Runtime. The key is used for this question alone and goes in a header to the address of the connection. Nothing is saved. What the rules of the organisation forbid is not asked. */
+  'models.look_at_maker': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      name: string
+      value: Record<string, unknown>
+      keys: Record<string, string>
+    }
+    answer: {
+      state: "list" | "no_list" | "not_allowed" | "failed"
+      maker: "google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | null
+      today: string | null
+      problem: {
+        code: string
+        message: string
+      } | null
+      notAllowed: {
+        labels: Array<string>
+        makers: Array<"google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | "anthropic" | "azure" | "amazon-bedrock" | "google-vertex">
+        places: Array<"eu" | "us" | "canada" | "china" | "others" | "unknown">
+      } | null
+      models: Array<{
+        model: string
+        title: string | null
+        reads: number | null
+        answers: number | null
+        tools: boolean | null
+        shape: boolean | null
+        pictures: boolean | null
+        price: {
+          input: string
+          output: string
+          source: {
+            day: string
+            page: string
+          } | null
+        } | null
+        now: {
+          input: string
+          output: string
+          cacheRead: string
+          cacheWrite: string
+          above: Array<{
+            inputTokens: number
+            input: string
+            output: string
+            cacheRead: string
+            cacheWrite: string
+          }>
+        } | null
+        ends: string | null
+        onlyTries: boolean
+        isKnown: boolean
+        notAllowed: {
+          labels: Array<string>
+          makers: Array<"google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | "anthropic" | "azure" | "amazon-bedrock" | "google-vertex">
+          places: Array<"eu" | "us" | "canada" | "china" | "others" | "unknown">
+        } | null
+      }>
+      others: number
+      isWhole: boolean
+      provesKey: boolean
+    }
+  }
+  /** Asks the maker behind a connection of the area which models it has now, with the key that the connection has. */
+  'models.look_again': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      state: "list" | "no_list" | "not_allowed" | "failed"
+      maker: "google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | null
+      today: string | null
+      problem: {
+        code: string
+        message: string
+      } | null
+      notAllowed: {
+        labels: Array<string>
+        makers: Array<"google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | "anthropic" | "azure" | "amazon-bedrock" | "google-vertex">
+        places: Array<"eu" | "us" | "canada" | "china" | "others" | "unknown">
+      } | null
+      models: Array<{
+        model: string
+        title: string | null
+        reads: number | null
+        answers: number | null
+        tools: boolean | null
+        shape: boolean | null
+        pictures: boolean | null
+        price: {
+          input: string
+          output: string
+          source: {
+            day: string
+            page: string
+          } | null
+        } | null
+        now: {
+          input: string
+          output: string
+          cacheRead: string
+          cacheWrite: string
+          above: Array<{
+            inputTokens: number
+            input: string
+            output: string
+            cacheRead: string
+            cacheWrite: string
+          }>
+        } | null
+        ends: string | null
+        onlyTries: boolean
+        isKnown: boolean
+        notAllowed: {
+          labels: Array<string>
+          makers: Array<"google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | "anthropic" | "azure" | "amazon-bedrock" | "google-vertex">
+          places: Array<"eu" | "us" | "canada" | "china" | "others" | "unknown">
+        } | null
+      }>
+      others: number
+      isWhole: boolean
+      provesKey: boolean
+    }
+  }
+  /** Asks one model of a connection that nobody has saved the questions of a test: whether it answers, calls a tool, answers in a shape, reads a picture, and sends its words while it writes them. Nothing of a case is in them. It costs a few tokens at the maker. The key is used for this alone, and nothing is saved. */
+  'models.try_model': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      name: string
+      value: Record<string, unknown>
+      keys: Record<string, string>
+      chosen: {
+        model: string
+        prices?: {
+          input: string
+          output: string
+          cacheRead?: string
+          cacheWrite?: string
+          above?: Array<{
+            inputTokens: number
+            input: string
+            output: string
+            cacheRead?: string
+            cacheWrite?: string
+          }>
+        }
+        contextTokens?: number
+        maxOutputTokens?: number
+        sees?: boolean
+      }
+    }
+    answer: {
+      state: "over" | "too_long" | "not_allowed"
+      notAllowed: {
+        labels: Array<string>
+        makers: Array<"google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | "anthropic" | "azure" | "amazon-bedrock" | "google-vertex">
+        places: Array<"eu" | "us" | "canada" | "china" | "others" | "unknown">
+      } | null
+      problem: {
+        code: string
+        message: string
+      } | null
+      ms: number | null
+      version: string | null
+      costUsd: string | null
+      lines: Array<{
+        question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts" | "pictures"
+        state: "yes" | "no" | "not_tested"
+        message: string | null
+        ms: number | null
+      }>
+    }
+  }
   /** Sends a harmless and a harmful text to the service of a cloud that the settings file names, both made up, and says what it found in each. Nothing of a case is in them, and nothing is changed. The area does not have to ask this service yet. */
   'checks.test': {
     params: {
@@ -31181,6 +31364,9 @@ models.list ~/models boua
 .connection ~/models/connections/{connection} a
 .save_connection =~/models/connections/{connection} a
 .give_key =~/models/connections/{connection}/key a
+.look_at_maker +~/models/look a
+.look_again +~/models/connections/{connection}/look a
+.try_model +~/models/try-unsaved a
 checks.test +~/checks/{check}/test a
 tools.list_changes ~/tool-changes
 .get_change ~/tool-changes/{package}/{kind}/{entry}

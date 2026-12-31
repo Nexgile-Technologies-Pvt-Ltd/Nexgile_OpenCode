@@ -163214,6 +163214,1464 @@
         "x-feature": "models"
       }
     },
+    "/api/v1/areas/{area}/models/look": {
+      "post": {
+        "operationId": "models.look_at_maker",
+        "summary": "Asks a maker of models which ones it has, for a connection that nobody has saved, with sizes and prices from the list of this Runtime. The key is used for this question alone and goes in a header to the address of the connection. Nothing is saved. What the rules of the organisation forbid is not asked.",
+        "description": "Needs the role administrator in the area. Not with an access key. Only where the area has the part \"models\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                  },
+                  "value": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "keys": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "maxLength": 100
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 200000
+                    }
+                  }
+                },
+                "required": [
+                  "name",
+                  "value",
+                  "keys"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "list",
+                        "no_list",
+                        "not_allowed",
+                        "failed"
+                      ]
+                    },
+                    "maker": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "google-gemini",
+                            "deepseek",
+                            "groq",
+                            "hugging-face",
+                            "nvidia-nim",
+                            "xai",
+                            "openai",
+                            "mistral",
+                            "cohere",
+                            "openrouter",
+                            "together"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "today": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "problem": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "notAllowed": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "labels": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "makers": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "google-gemini",
+                                  "deepseek",
+                                  "groq",
+                                  "hugging-face",
+                                  "nvidia-nim",
+                                  "xai",
+                                  "openai",
+                                  "mistral",
+                                  "cohere",
+                                  "openrouter",
+                                  "together",
+                                  "anthropic",
+                                  "azure",
+                                  "amazon-bedrock",
+                                  "google-vertex"
+                                ]
+                              }
+                            },
+                            "places": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "eu",
+                                  "us",
+                                  "canada",
+                                  "china",
+                                  "others",
+                                  "unknown"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "labels",
+                            "makers",
+                            "places"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "models": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "model": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "reads": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "answers": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "tools": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "shape": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "pictures": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "price": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "input": {
+                                    "type": "string"
+                                  },
+                                  "output": {
+                                    "type": "string"
+                                  },
+                                  "source": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "day": {
+                                            "type": "string"
+                                          },
+                                          "page": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "day",
+                                          "page"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "input",
+                                  "output",
+                                  "source"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "now": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "input": {
+                                    "type": "string"
+                                  },
+                                  "output": {
+                                    "type": "string"
+                                  },
+                                  "cacheRead": {
+                                    "type": "string"
+                                  },
+                                  "cacheWrite": {
+                                    "type": "string"
+                                  },
+                                  "above": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "inputTokens": {
+                                          "type": "number"
+                                        },
+                                        "input": {
+                                          "type": "string"
+                                        },
+                                        "output": {
+                                          "type": "string"
+                                        },
+                                        "cacheRead": {
+                                          "type": "string"
+                                        },
+                                        "cacheWrite": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "inputTokens",
+                                        "input",
+                                        "output",
+                                        "cacheRead",
+                                        "cacheWrite"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "input",
+                                  "output",
+                                  "cacheRead",
+                                  "cacheWrite",
+                                  "above"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "ends": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "onlyTries": {
+                            "type": "boolean"
+                          },
+                          "isKnown": {
+                            "type": "boolean"
+                          },
+                          "notAllowed": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "labels": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "makers": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "enum": [
+                                        "google-gemini",
+                                        "deepseek",
+                                        "groq",
+                                        "hugging-face",
+                                        "nvidia-nim",
+                                        "xai",
+                                        "openai",
+                                        "mistral",
+                                        "cohere",
+                                        "openrouter",
+                                        "together",
+                                        "anthropic",
+                                        "azure",
+                                        "amazon-bedrock",
+                                        "google-vertex"
+                                      ]
+                                    }
+                                  },
+                                  "places": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "enum": [
+                                        "eu",
+                                        "us",
+                                        "canada",
+                                        "china",
+                                        "others",
+                                        "unknown"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "labels",
+                                  "makers",
+                                  "places"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "model",
+                          "title",
+                          "reads",
+                          "answers",
+                          "tools",
+                          "shape",
+                          "pictures",
+                          "price",
+                          "now",
+                          "ends",
+                          "onlyTries",
+                          "isKnown",
+                          "notAllowed"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "others": {
+                      "type": "number"
+                    },
+                    "isWhole": {
+                      "type": "boolean"
+                    },
+                    "provesKey": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "maker",
+                    "today",
+                    "problem",
+                    "notAllowed",
+                    "models",
+                    "others",
+                    "isWhole",
+                    "provesKey"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "administrator"
+        ],
+        "x-feature": "models"
+      }
+    },
+    "/api/v1/areas/{area}/models/connections/{connection}/look": {
+      "post": {
+        "operationId": "models.look_again",
+        "summary": "Asks the maker behind a connection of the area which models it has now, with the key that the connection has.",
+        "description": "Needs the role administrator in the area. Not with an access key. Only where the area has the part \"models\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "list",
+                        "no_list",
+                        "not_allowed",
+                        "failed"
+                      ]
+                    },
+                    "maker": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "google-gemini",
+                            "deepseek",
+                            "groq",
+                            "hugging-face",
+                            "nvidia-nim",
+                            "xai",
+                            "openai",
+                            "mistral",
+                            "cohere",
+                            "openrouter",
+                            "together"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "today": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "problem": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "notAllowed": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "labels": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "makers": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "google-gemini",
+                                  "deepseek",
+                                  "groq",
+                                  "hugging-face",
+                                  "nvidia-nim",
+                                  "xai",
+                                  "openai",
+                                  "mistral",
+                                  "cohere",
+                                  "openrouter",
+                                  "together",
+                                  "anthropic",
+                                  "azure",
+                                  "amazon-bedrock",
+                                  "google-vertex"
+                                ]
+                              }
+                            },
+                            "places": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "eu",
+                                  "us",
+                                  "canada",
+                                  "china",
+                                  "others",
+                                  "unknown"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "labels",
+                            "makers",
+                            "places"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "models": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "model": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "reads": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "answers": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "tools": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "shape": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "pictures": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "price": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "input": {
+                                    "type": "string"
+                                  },
+                                  "output": {
+                                    "type": "string"
+                                  },
+                                  "source": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "day": {
+                                            "type": "string"
+                                          },
+                                          "page": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "day",
+                                          "page"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "input",
+                                  "output",
+                                  "source"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "now": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "input": {
+                                    "type": "string"
+                                  },
+                                  "output": {
+                                    "type": "string"
+                                  },
+                                  "cacheRead": {
+                                    "type": "string"
+                                  },
+                                  "cacheWrite": {
+                                    "type": "string"
+                                  },
+                                  "above": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "inputTokens": {
+                                          "type": "number"
+                                        },
+                                        "input": {
+                                          "type": "string"
+                                        },
+                                        "output": {
+                                          "type": "string"
+                                        },
+                                        "cacheRead": {
+                                          "type": "string"
+                                        },
+                                        "cacheWrite": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "inputTokens",
+                                        "input",
+                                        "output",
+                                        "cacheRead",
+                                        "cacheWrite"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "input",
+                                  "output",
+                                  "cacheRead",
+                                  "cacheWrite",
+                                  "above"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "ends": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "onlyTries": {
+                            "type": "boolean"
+                          },
+                          "isKnown": {
+                            "type": "boolean"
+                          },
+                          "notAllowed": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "labels": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "makers": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "enum": [
+                                        "google-gemini",
+                                        "deepseek",
+                                        "groq",
+                                        "hugging-face",
+                                        "nvidia-nim",
+                                        "xai",
+                                        "openai",
+                                        "mistral",
+                                        "cohere",
+                                        "openrouter",
+                                        "together",
+                                        "anthropic",
+                                        "azure",
+                                        "amazon-bedrock",
+                                        "google-vertex"
+                                      ]
+                                    }
+                                  },
+                                  "places": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "enum": [
+                                        "eu",
+                                        "us",
+                                        "canada",
+                                        "china",
+                                        "others",
+                                        "unknown"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "labels",
+                                  "makers",
+                                  "places"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "model",
+                          "title",
+                          "reads",
+                          "answers",
+                          "tools",
+                          "shape",
+                          "pictures",
+                          "price",
+                          "now",
+                          "ends",
+                          "onlyTries",
+                          "isKnown",
+                          "notAllowed"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "others": {
+                      "type": "number"
+                    },
+                    "isWhole": {
+                      "type": "boolean"
+                    },
+                    "provesKey": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "maker",
+                    "today",
+                    "problem",
+                    "notAllowed",
+                    "models",
+                    "others",
+                    "isWhole",
+                    "provesKey"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "administrator"
+        ],
+        "x-feature": "models"
+      }
+    },
+    "/api/v1/areas/{area}/models/try-unsaved": {
+      "post": {
+        "operationId": "models.try_model",
+        "summary": "Asks one model of a connection that nobody has saved the questions of a test: whether it answers, calls a tool, answers in a shape, reads a picture, and sends its words while it writes them. Nothing of a case is in them. It costs a few tokens at the maker. The key is used for this alone, and nothing is saved.",
+        "description": "Needs the role administrator in the area. Not with an access key. Only where the area has the part \"models\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                  },
+                  "value": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "keys": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "maxLength": 100
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 200000
+                    }
+                  },
+                  "chosen": {
+                    "type": "object",
+                    "properties": {
+                      "model": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048
+                      },
+                      "prices": {
+                        "type": "object",
+                        "properties": {
+                          "input": {
+                            "type": "string"
+                          },
+                          "output": {
+                            "type": "string"
+                          },
+                          "cacheRead": {
+                            "type": "string"
+                          },
+                          "cacheWrite": {
+                            "type": "string"
+                          },
+                          "above": {
+                            "default": [],
+                            "maxItems": 10,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "inputTokens": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
+                                },
+                                "input": {
+                                  "type": "string"
+                                },
+                                "output": {
+                                  "type": "string"
+                                },
+                                "cacheRead": {
+                                  "type": "string"
+                                },
+                                "cacheWrite": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "inputTokens",
+                                "input",
+                                "output"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "input",
+                          "output"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "contextTokens": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100000000
+                      },
+                      "maxOutputTokens": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100000000
+                      },
+                      "sees": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "model"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "name",
+                  "value",
+                  "keys",
+                  "chosen"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "over",
+                        "too_long",
+                        "not_allowed"
+                      ]
+                    },
+                    "notAllowed": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "labels": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "makers": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "google-gemini",
+                                  "deepseek",
+                                  "groq",
+                                  "hugging-face",
+                                  "nvidia-nim",
+                                  "xai",
+                                  "openai",
+                                  "mistral",
+                                  "cohere",
+                                  "openrouter",
+                                  "together",
+                                  "anthropic",
+                                  "azure",
+                                  "amazon-bedrock",
+                                  "google-vertex"
+                                ]
+                              }
+                            },
+                            "places": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "eu",
+                                  "us",
+                                  "canada",
+                                  "china",
+                                  "others",
+                                  "unknown"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "labels",
+                            "makers",
+                            "places"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "problem": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "ms": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "version": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "costUsd": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "question": {
+                            "type": "string",
+                            "enum": [
+                              "answers",
+                              "tool",
+                              "shape",
+                              "stream",
+                              "picture",
+                              "vectors",
+                              "sorts",
+                              "pictures"
+                            ]
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "yes",
+                              "no",
+                              "not_tested"
+                            ]
+                          },
+                          "message": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "ms": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "question",
+                          "state",
+                          "message",
+                          "ms"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "notAllowed",
+                    "problem",
+                    "ms",
+                    "version",
+                    "costUsd",
+                    "lines"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "administrator"
+        ],
+        "x-feature": "models"
+      }
+    },
     "/api/v1/areas/{area}/checks/{check}/test": {
       "post": {
         "operationId": "checks.test",

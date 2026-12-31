@@ -68,6 +68,7 @@ import type { EventStreams } from './http/event-streams.ts'
 import type { Outside } from './inbox-part.ts'
 import type { Workflows } from './interpreter-part.ts'
 import type { Log } from './log.ts'
+import type { MakerDesk } from './maker-desk.ts'
 import type { McpServers } from './mcp-servers.ts'
 import type { ModelConnections } from './model-connections.ts'
 import type { OtherAgentPages } from './other-agents-page.ts'
@@ -224,6 +225,8 @@ export interface Runtime {
   readonly wantedTests: WantedTests
   /** The connections to models that an administrator sets up on a page, with their keys. */
   readonly modelConnections: ModelConnections
+  /** What a maker of models has, before somebody saves a connection to it (BLD-1). */
+  readonly makers: MakerDesk
   /** The servers that check texts and actions for the company: how long they take, and a try. */
   readonly companyChecks: Pick<CompanyChecks, 'msOf' | 'test'>
   /** How often the model that judges is right about the rules in words (GRD-4). */

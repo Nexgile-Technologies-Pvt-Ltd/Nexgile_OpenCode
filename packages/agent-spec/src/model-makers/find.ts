@@ -113,7 +113,8 @@ function byAddress({ kind, address, maker, region, location }: WhereAsked, model
   if (kind === 'openai-compatible' || kind === 'google-gemini') {
     const known = address === undefined ? null : makerAt(address)
     if (known) return { maker: known.maker, places: known.places, sendsOn: known.id === 'hosted' }
-    return { maker: isMaker(maker) ? maker : kind === 'google-gemini' ? 'google-gemini' : null, places: ['unknown'] }
+    // a program of the customer's in front of the maker: that one sends the text on as before
+    return { maker: isMaker(maker) ? maker : kind === 'google-gemini' ? 'google-gemini' : null, places: ['unknown'], sendsOn: true }
   }
   const id = (OTHER_KINDS[kind] ?? null) as OtherMakerId | null
   if (kind === 'amazon-bedrock' && region !== undefined) return { maker: id, places: placesOfProfile(model) ?? [placeOfRegion(region)] }

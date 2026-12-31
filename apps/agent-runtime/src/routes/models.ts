@@ -25,6 +25,8 @@ import { ChangedBy, namesIn } from './people.ts'
 /** So long the answer waits for the end of a test. A model may think longer, and then the page asks again. */
 const WAITS_MS = 15_000
 
+export const ModelLine = z.object({ question: z.enum(MODEL_QUESTIONS), state: z.enum(['yes', 'no', 'not_tested']), message: z.string().nullable(), ms: z.number().nullable(), at: Time })
+
 const LeftOutValue = z.enum(['temperature', 'top_p'])
 const Test = z.object({
   /** Null: it was good. */
@@ -38,7 +40,7 @@ const Test = z.object({
   /** Null: the program by itself. */
   by: ChangedBy.nullable(),
   /** What each question brought. `not_tested`: nobody has asked it, or the answer said nothing about it. Questions that nobody has asked yet are missing. */
-  lines: z.array(z.object({ question: z.enum(MODEL_QUESTIONS), state: z.enum(['yes', 'no', 'not_tested']), message: z.string().nullable(), ms: z.number().nullable(), at: Time })),
+  lines: z.array(ModelLine),
 })
 
 const Source = z.object({ day: z.string(), page: z.string() }).nullable()

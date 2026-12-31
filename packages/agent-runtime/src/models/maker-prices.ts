@@ -167,7 +167,7 @@ const CHOSEN_BY_IT: ReadonlySet<string> = new Set(['fastest', 'cheapest', 'prefe
  * `who` null: Hugging Face chooses who answers, so nobody knows it before. Then the highest price counts, and the smallest sizes, and it can only what all of
  * them can. Null: nobody with this name answers for the model.
  */
-function ofHuggingFace(row: string, who: string | null): MakerModel | null {
+export function ofHuggingFace(row: string, who: string | null): MakerModel | null {
   const [head, all] = row.split('|') as [string, string]
   const [model, can] = head.split(' ') as [string, string]
   const each = all.split(', ').map((one) => {

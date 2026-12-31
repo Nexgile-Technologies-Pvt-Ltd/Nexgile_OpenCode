@@ -38,6 +38,14 @@ export interface AskedOfMaker {
   chat: { model: string; messages: Array<{ role: string; content: unknown; tool_calls?: unknown; tool_call_id?: unknown }>; tools?: unknown }
 }
 
+/** Passes the test of a model (`models/questions.ts`), as a good one does. Undefined: something else was asked. */
+export function goodAtItsTest({ chat }: AskedOfMaker): MadeUpAnswer | undefined {
+  const asked = JSON.stringify(chat.messages)
+  if (asked.includes('Call the tool \\"note\\"')) return { calls: [{ name: 'note', input: { word: 'ready' } }] }
+  if (asked.includes('Which number stands in the picture?')) return { text: '47' }
+  return asked.includes('The order A-17 has 3 items') ? { text: ['{"order":"A-17",', '"items":3,', '"paid":true}'] } : undefined
+}
+
 export interface MadeUpMakers {
   /** `http://127.0.0.1:<port>`. */
   origin: string
@@ -51,6 +59,10 @@ export interface MadeUpMakers {
   plan(maker: MakerId, ...next: Array<MadeUpAnswer | MadeUpTrouble>): void
   /** What a request gets that has no plan. Undefined: a text. */
   otherwise?: ((asked: AskedOfMaker) => MadeUpAnswer | undefined) | undefined
+  /** Another answer than its usual list, for whoever asks a maker for its models. Undefined: the usual one. */
+  onList?: ((maker: MakerId, usual: Loose) => { status: number; body: unknown; headers?: Record<string, string> } | undefined) | undefined
+  /** Which keys came with a question for a list. Null: none. */
+  askedForList: Array<{ maker: MakerId; key: string | null }>
   /** What the maker writes on its bill until now, in US dollars. */
   billOf(maker: MakerId): string
   seen: AskedOfMaker[]
@@ -332,6 +344,19 @@ function whyNot(maker: MakerId, model: MadeUpModel, name: string, body: Loose): 
 }
 
 /** The list of a maker, in its own form. */
+/** They give it to everybody, also to somebody with a wrong key. */
+const LISTS_FOR_ALL: ReadonlySet<MakerId> = new Set<MakerId>(['openrouter', 'hugging-face', 'nvidia-nim'])
+
+/** Two makers give their list page by page: 50 models of Google at once, and 20 of Cohere, when nobody asks for more. */
+export function pageOf(maker: MakerId, list: Loose, asked: URLSearchParams): Loose {
+  const names = { 'google-gemini': ['pageSize', 'pageToken', 'nextPageToken', 50], cohere: ['page_size', 'page_token', 'next_page_token', 20] } as const
+  if (maker !== 'google-gemini' && maker !== 'cohere') return list
+  const [size, token, next, usual] = names[maker]
+  const [from, many] = [Number(asked.get(token) ?? 0), Math.min(Number(asked.get(size) ?? usual), 1_000)]
+  const all = listOf(list.models)
+  return { models: all.slice(from, from + many), ...(from + many < all.length && { [next]: String(from + many) }) }
+}
+
 function listAt(maker: MakerId): unknown {
   const models = Object.entries(MODELS[maker])
   switch (maker) {
@@ -399,6 +424,7 @@ export async function startMakers({ port = 0 }: { port?: number } = {}): Promise
       const digits = (bills.get(maker) ?? 0n).toString().padStart(13, '0')
       return `${digits.slice(0, -12)}.${digits.slice(-12)}`.replace(/\.?0+$/, '') || '0'
     },
+    askedForList: [],
     seen: [],
     refused: [],
     now: () => new Date(),
@@ -420,10 +446,16 @@ export async function startMakers({ port = 0 }: { port?: number } = {}): Promise
     if (!maker) return say({ status: 404, body: { error: 'nobody is here' } })
     const given = maker === 'google-gemini' ? request.headers['x-goog-api-key'] : request.headers.authorization?.replace(/^Bearer /, '')
     if (searchParams.has('key')) return no('the key stands in the address', refusal(maker, 400, 'made up: a key does not belong into an address'))
-    if (given !== makers.keyOf(maker)) return say(WRONG_KEY[maker] ?? refusal(maker, 401, 'Incorrect API key provided.', 'invalid_api_key'))
     const place = pathname.slice(maker.length + 1)
-    // the list of Cohere stands beside its own interface
-    if (request.method === 'GET' && (place.endsWith('/models') || (maker === 'cohere' && place === '/v1/models'))) return say({ status: 200, body: listAt(maker) })
+    // the list of Cohere stands beside the interface that is like OpenAI's
+    const isList = request.method === 'GET' && (maker === 'cohere' ? place === '/v1/models' : place.endsWith('/models'))
+    if (isList) makers.askedForList.push({ maker, key: given === undefined ? null : String(given) })
+    if (given !== makers.keyOf(maker) && !(isList && LISTS_FOR_ALL.has(maker))) return say(WRONG_KEY[maker] ?? refusal(maker, 401, 'Incorrect API key provided.', 'invalid_api_key'))
+    if (isList) {
+      const list = listAt(maker) as Loose
+      const other = makers.onList?.(maker, list)
+      return say(other ?? { status: 200, body: pageOf(maker, list, searchParams) })
+    }
 
     const body = JSON.parse(text) as Loose
     const isGemini = maker === 'google-gemini'
