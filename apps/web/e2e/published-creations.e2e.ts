@@ -405,7 +405,16 @@ test.describe('what a visitor sees', () => {
     consoleGuard.allow(TRIES)
     test.setTimeout(120_000)
     await publishedOn(org)
-    await world(page)
+    // The answers come from inside the page: `page.route` would take every file of the app through the test, and none from the browser's cache
+    await page.addInitScript(({ name, published, html, type }) => {
+      const real = window.fetch.bind(window)
+      window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+        const what = /\/publications\/(open|page|rows)$/.exec(new URL(input instanceof Request ? input.url : input, location.href).pathname)?.[1]
+        if (!what || !location.pathname.endsWith(name)) return real(input, init)
+        const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } })
+        return Promise.resolve(what === 'open' ? json({ state: 'open', page: published }) : what === 'rows' ? json({ rev: 1, collections: [] }) : new Response(html, { headers: { 'content-type': type } }))
+      }) as typeof fetch
+    }, { name: NAME, published: PAGE, html: notesPage('Orders and visitors'), type: PUBLISHED_PAGE_TYPE })
     await gotoReady(page, `/p/${NAME}`, () => expect(inside(page).getByRole('heading', { level: 1 })).toBeVisible())
     const { value: samples } = await alone(async () => {
       const took: number[] = []

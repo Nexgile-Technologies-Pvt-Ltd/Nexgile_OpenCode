@@ -865,7 +865,7 @@ describe('a body that is not right', () => {
       ['PATCH', url, {}, 'revision'], ['PATCH', url, { revision: '1' }, 'revision'], ['PATCH', url, { revision: 1, people: 'all' }, 'people'], ['PATCH', url, { revision: 1, days: 1.5 }, 'days'], ['PATCH', url, { revision: 1, url: 'x' }, 'url'],
       ['PUT', `/api/v1/orgs/${A}/publication-rules`, { reach: 'world', days: 30, asksModel: false }, 'reach'], ['PUT', `/api/v1/orgs/${A}/publication-rules`, { reach: 'org', days: 0, asksModel: false }, 'days'],
       ['POST', '/api/v1/me/publications/open', {}, 'name'], ['POST', '/api/v1/me/publications/open', { name: 'short' }, 'name'], ['POST', '/api/v1/publications/open', { name: `${name}x` }, 'name'],
-      ['POST', '/api/v1/me/publications/page', { name }, 'version'], ['POST', '/api/v1/publications/page', { name, version: -1 }, 'version'], ['POST', '/api/v1/me/publications/rows', { name, rev: 'new' }, 'rev'],
+      ['POST', '/api/v1/me/publications/page', { name }, 'version'], ['POST', '/api/v1/publications/page', { name, version: -1 }, 'version'], ['POST', '/api/v1/me/publications/rows', { name, rev: 'new' }, 'rev'], ['POST', '/api/v1/publications/rows', { name, rev: 'new' }, 'rev'],
       ['POST', '/api/v1/me/publications/write', { name, writes: [] }, 'writes'], ['POST', '/api/v1/me/publications/write', { name, writes: [{ op: 'drop', collection: 'a' }] }, 'writes'],
       ['POST', '/api/v1/publications/write', { name, writes: [{ op: 'add', collection: '../a', data: 1 }] }, 'collection'], ['POST', '/api/v1/me/publications/ask', { name, prompt: '' }, 'prompt'],
     ]
