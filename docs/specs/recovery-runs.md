@@ -47,6 +47,9 @@ under what was read. At most 500 files and 100 sources can be left out.
 **After a run** the page shows it. **Go on with what is new** plans the next one, which looks for what changed since then; **Go on with what is left** goes on after a run that ended early. What
 you typed stays in this tab until you send it, also when you sign in again.
 
+**Take over first what you want to keep.** A run knows the pages of the project only. When pages of an earlier run still wait for somebody, the start says how many and leads
+to them: a new run writes them once more, and they cost the same again.
+
 A project whose only code belongs to an old system can start no run for a product of its own before it has code of that product or its old system is removed.
 
 ## Who

@@ -499,6 +499,8 @@ export const RecoveryStart = z.strictObject({
   hasMachines: z.boolean(),
   /** What the last run that ended left: a run from now on writes only what is new since, or what it did not reach. Null: there was none. */
   last: z.strictObject({ runId: Id, state: z.enum(RECOVERY_RUN_STATES), endedAt: Timestamp }).nullable(),
+  /** Pages of the newest run that has any that nobody took over: a new run does not know them and writes them once more. Null: there are none. */
+  waiting: z.strictObject({ runId: Id, pages: z.number().int().min(1) }).nullable(),
 })
 export type RecoveryStart = z.infer<typeof RecoveryStart>
 /** `start` null: the switch is off, or the person may start no run in the project. */

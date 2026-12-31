@@ -4,7 +4,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CodeXml, FileText, Lock, Play, Ticket, type LucideIcon } from 'lucide-react'
+import { CodeXml, FileText, Inbox, Lock, Play, Ticket, type LucideIcon } from 'lucide-react'
 import { createIdempotencyKey, OLD_SYSTEM_LIMITS, RECOVERY_LIMITS, trackerName, type RecoveryRun, type RecoveryRunList, type RecoveryStart, type RecoveryStartRead } from '@nexgile/platform-client'
 import { EARS_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import { formatDate, formatList, formatNumber } from '../../format'
@@ -21,7 +21,7 @@ import { useSendOf } from '../hooks/use-send'
 import { useModelWords } from '../model-words/use-model-words'
 import { oldSystemProblem } from '../old-system/model'
 import { describedBy, Field } from '../parity/parts'
-import { knowledgePath, oldSystemStepPath, projectSettingsPath, templatesPath } from '../paths'
+import { knowledgePath, oldSystemStepPath, projectSettingsPath, takeOverPath, templatesPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { AmountInput, useAmountFault, type ProjectParams } from './dialogs'
 import { recoveryProblem, usd } from './model'
@@ -74,6 +74,17 @@ function Part({ title, icon: Icon, children, ...data }: { title: string; icon: L
       <h3 id={id} className="flex items-center gap-2 text-label font-semibold"><Icon aria-hidden="true" className="size-4 shrink-0 text-secondary" />{title}</h3>
       {children}
     </section>
+  )
+}
+
+/** Pages of an earlier run that nobody took over: the next run would write them, and somebody pay for them, once more. */
+function Waiting({ waiting, place }: { waiting: NonNullable<RecoveryStart['waiting']>; place: StartPlace }) {
+  const { t } = useTranslation()
+  return (
+    <Part title={t('specs.wholeProduct.waiting.title', { count: waiting.pages, n: formatNumber(waiting.pages) })} icon={Inbox} data-start-waiting={waiting.pages}>
+      <p className="text-label-sm wrap-anywhere">{t('specs.wholeProduct.waiting.says')}</p>
+      <ShellLink href={takeOverPath(place.orgSlug, place.project.key, { run: waiting.runId })} className={`${LINK} text-label-sm`} data-start-take-over="">{t('specs.wholeProduct.waiting.read')}</ShellLink>
+    </Part>
   )
 }
 
@@ -195,6 +206,7 @@ export function StartForm({ client, params, userId, place, start, may, onStale, 
       data-start-form={answers.purpose}
     >
       <WhatItDoes hasCode={start.repositories.length > 0} />
+      {start.waiting && !isOld && <Waiting waiting={start.waiting} place={place} />}
       {!canStart && <Missing missing={missing} start={start} place={place} />}
       {canStart && asks.purpose && <Purpose id={`${id}-purpose`} answers={answers} busy={busy} start={start} place={place} onChange={set} />}
       {canStart && isOld && (
