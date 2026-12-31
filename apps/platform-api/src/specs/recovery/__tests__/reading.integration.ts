@@ -1345,7 +1345,22 @@ describe('something odd (WLK-2)', () => {
     expect(t.read.some((r) => r.otherProduct)).toBe(false)
     expect(await leftOut(id)).toEqual([])
 
-    // whoever may not open the file does not hear of it; the code is for everybody of the project
+    // words of the code are for whoever can open its repository, where the organisation asks that
+    const seen = async () => (await treeFor(s, id, P.viewer)).orders?.map((o) => o.who).toSorted()
+    clearPersonAccessCache()
+    await w.t.admin`insert into org_git_settings (org_id, agent_reads_person_access, updated_by, updated_at) values (${A}, true, ${P.owner.userId}, now()) on conflict (org_id) do update set agent_reads_person_access = true`
+    try {
+      expect(await seen()).toEqual(['file'])
+      clearPersonAccessCache()
+      await w.t.admin`update repositories set private = false where id = ${git[SERVICE]!}`
+      expect(await seen()).toEqual(['code', 'file'])
+    } finally {
+      await w.t.admin`update repositories set private = true where org_id = ${A}`
+      await w.t.admin`update org_git_settings set agent_reads_person_access = false where org_id = ${A}`
+      clearPersonAccessCache()
+    }
+
+    // whoever may not open the file does not hear of it; the code is for everybody of the project otherwise
     await readByOnly(w.t.admin, { orgId: A, projectId: s.projectId, fileId: handbook, people: [P.editor.userId] })
     expect((await treeFor(s, id)).orders?.map((o) => o.who).toSorted()).toEqual(['code', 'file'])
     expect((await treeFor(s, id, P.viewer)).orders?.map((o) => o.who)).toEqual(['code'])

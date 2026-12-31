@@ -124,15 +124,23 @@ export async function keepOrders(tx: OrgTx, run: Pick<RunRow, 'id'>, messageId: 
   return kept
 }
 
+export interface OrdersReader {
+  userId: string
+  /** BRN-4: the repositories (lower-case ids) that they can open at the Git host; null: it is not asked. Only called for words that stand in the code. */
+  readable: () => Promise<ReadonlySet<string> | null>
+}
+
 /** Those that this person may see, each with where it opens. */
-export async function ordersFor(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId'>, userId: string): Promise<RecoveryOrder[]> {
+export async function ordersFor(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId'>, { userId, readable }: OrdersReader): Promise<RecoveryOrder[]> {
   const rows = await readOrders(tx, run.id)
   if (rows.length === 0) return []
   const files = rows.flatMap((r) => r.fileId ?? [])
   const open = files.length > 0 ? await readableKnowledgeFiles(tx, userId, files, { countingIn: run.projectId, whenUnchecked: 'leave_out' }) : new Map<string, { name: string }>()
   const trackers = rows.some((r) => r.trackerId !== null) ? await trackersOf(tx, run.projectId) : []
   const addresses = await codeAddresses(tx, rows.flatMap((r) => r.repositoryId ?? []))
-  const repositories = rows.some((r) => r.repositoryId !== null) ? await readRepositories(tx, run.id) : []
+  const hasCode = rows.some((r) => r.repositoryId !== null)
+  const repositories = hasCode ? await readRepositories(tx, run.id) : []
+  const mayRead = hasCode ? await readable() : null
   return rows.flatMap((r): RecoveryOrder[] => {
     const own = { id: r.id, words: r.quote }
     if (r.fileId !== null) {
@@ -145,6 +153,7 @@ export async function ordersFor(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId'>
     }
     const repository = repositories.find((x) => x.id === r.repositoryId)
     const address = addresses.get(r.repositoryId!)
+    if (mayRead && !(address && mayRead.has(address.gitRepositoryId.toLowerCase()))) return []
     const inOther = repositories.length > 1 && repository ? `${repository.fullName}: ` : ''
     return [{ ...own, who: 'code', name: `${inOther}${r.path}${r.line === null ? '' : `:${r.line}`}`, file: null, url: address ? filePage(address, { path: r.path!, commit: repository?.commitSha ?? null, ...(r.line === null ? {} : { from: r.line }) }) : null }]
   })
