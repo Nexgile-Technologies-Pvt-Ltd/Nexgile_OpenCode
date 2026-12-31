@@ -3,6 +3,7 @@ import { MB, noise } from '@nexgile/agent-runtime/files/testing'
 import { workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Program } from '../program.ts'
+import { ALL_ON } from './all-parts.ts'
 import { addKey, addPerson, call, NOBODY, type TestCaller } from './callers.ts'
 import { activate } from './orders.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
@@ -49,6 +50,8 @@ const form = async (...sizes: number[]) => {
   const response = await fetch(`${program.url}${AREA}/workflows/returns/runs/with-files`, { method: 'POST', headers: shop.headers, body })
   return { status: response.status, body: (await response.json()) as any }
 }
+/** What the sender of an event hears that begins no run: with the part for addresses of events, 422 says that the others are not to come again either (docs/agents/event-addresses.md). */
+const REFUSED = ALL_ON ? 422 : 400
 const event = (...sizes: number[]) => call(program, shop, 'POST', '/api/v1/events/finance.orders.returns.archived', { order: crypto.randomUUID(), papers: sizes.map((size, at) => `http://127.0.0.1:${archive.port}/${at}.pdf?size=${size}`) })
 const change = async (value: object, who = ada, area = AREA) => {
   const { body } = await call(program, ada, 'GET', `${area}/settings`)
@@ -67,7 +70,7 @@ describe('an area that has said nothing', () => {
     expect(saidOf(await start({ invoice: await given(50 * MB) }))).toEqual([201])
     expect(saidOf(await start({ papers: [await given(25 * MB + 1)] }))).toEqual([400, 'input_wrong', 'papers.0: file_too_large'])
     expect(saidOf(await form(51 * MB))).toEqual([413, 'file_too_large', 'papers: file_too_large'])
-    expect(saidOf(await event(26 * MB))).toEqual([400, 'input_wrong', 'papers.0: file_too_large'])
+    expect(saidOf(await event(26 * MB))).toEqual([REFUSED, 'input_wrong', 'papers.0: file_too_large'])
   }, 60_000)
 })
 
@@ -86,14 +89,14 @@ describe('an area for large files', () => {
     expect(saidOf(await form(100 * MB))).toEqual([201])
     expect(saidOf(await event(100 * MB))).toEqual([202])
     expect(saidOf(await form(100 * MB + 1))).toEqual([413, 'file_too_large', 'papers: file_too_large'])
-    expect(saidOf(await event(100 * MB + 1))).toEqual([400, 'input_wrong', 'papers.0: file_too_large'])
+    expect(saidOf(await event(100 * MB + 1))).toEqual([REFUSED, 'input_wrong', 'papers.0: file_too_large'])
   }, 90_000)
 
   test('takes no more for one start than it says, in all three ways', async () => {
     const [one, two] = [await given(100 * MB), await given(61 * MB)]
     expect(saidOf(await start({ invoice: one, papers: [two] }))).toEqual([400, 'input_wrong', 'papers.0: files_too_large'])
     expect(saidOf(await form(100 * MB, 61 * MB))).toEqual([413, 'files_too_large', 'papers: files_too_large'])
-    expect(saidOf(await event(100 * MB, 61 * MB))).toEqual([400, 'input_wrong', expect.stringMatching(/^papers\.[01]: files_too_large$/)])
+    expect(saidOf(await event(100 * MB, 61 * MB))).toEqual([REFUSED, 'input_wrong', expect.stringMatching(/^papers\.[01]: files_too_large$/)])
     expect(saidOf(await start({ invoice: one, papers: [one] }))).toEqual([201])
   }, 90_000)
 

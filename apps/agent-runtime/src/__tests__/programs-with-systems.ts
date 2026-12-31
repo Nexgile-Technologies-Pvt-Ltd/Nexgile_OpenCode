@@ -78,6 +78,12 @@ async function agree(program: Program, admin: TestCaller, name: string, account:
   if (done.status !== 200) throw new Error(`${name}: ${done.status} ${String(done.body).slice(0, 500)}`)
 }
 
+/**
+ * For `fallWhile`: three programs that fall for less than a minute, each as soon as something is on its way, or after four seconds. A call that was killed goes again after 70 seconds,
+ * and after its third time a run says that nothing happened, or asks a person to look.
+ */
+export const LESS_THAN_A_MINUTE = { copies: 3, patienceMs: 4_000, mostMs: 55_000 }
+
 export class ProgramsWithSystems extends FallingPrograms {
   private readonly ways: Array<Awaited<ReturnType<typeof cable>>> = []
   private front: { stop(isNow: boolean): unknown } | null = null
@@ -176,6 +182,8 @@ export class ProgramsWithSystems extends FallingPrograms {
    * it lives before that, at most. `mostMs`: on a slow machine they stop to fall after this time, once all the work was begun. `copies`: so many programs at once.
    */
   async fallWhile(kills: number, work: () => Promise<unknown>, { patienceMs = 1_500, lifeMs = 300, mostMs = Infinity, copies = 2 } = {}): Promise<number> {
+    // the last ones of a round before are still there. They would do the work, while the new ones fall beside it
+    await this.stopAll()
     let falls = 0
     let working = true
     const began = Date.now()

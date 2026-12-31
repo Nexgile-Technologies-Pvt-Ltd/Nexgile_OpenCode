@@ -7,9 +7,9 @@ import { type FakeApps, startFakeApps } from '../../../../infra/dev/fake-apps.ts
 import { names, runsOf } from './falling-programs.ts'
 import { actionWorkflow } from './google-office.ts'
 import { CHANGED, free, HAS_LEVEL, hub, HUB_KEY, hubFiles, IS_OUT, NAME, NUMBER, READS } from './hubspot-office.ts'
-import { ProgramsWithSystems, type SlowLine, slowLine } from './programs-with-systems.ts'
+import { LESS_THAN_A_MINUTE, ProgramsWithSystems, type SlowLine, slowLine } from './programs-with-systems.ts'
 
-setDefaultTimeout(560_000)
+setDefaultTimeout(1_500_000)
 
 const WORK = ['quote', 'level', 'letter', 'product', 'call'] as const
 const MOST = 20
@@ -105,19 +105,23 @@ async function whenDone(all: readonly Work[], withinMs?: number): Promise<void> 
   expect(await programs.unknown()).toEqual([])
 }
 
-test('two programs are killed 50 times while they make quotes, bring contacts up to date, send newsletters, make products and write calls down: each happens once', async () => {
-  let falls = 0
-  for (const sign of ['K', 'L']) {
+test('three programs are killed more than 50 times while they make quotes, bring contacts up to date, send newsletters, make products and write calls down: each happens once', async () => {
+  let [falls, runs] = [0, 0]
+  // For less than a minute at a time: a call that was killed goes again after 70 seconds, and after its third time a run ends and says that nothing happened
+  for (const sign of ['K', 'L', 'M', 'N', 'O', 'P']) {
+    if (falls > 50) break
     const works = await worksOf(sign, 6)
-    falls += await programs.fallWhile(26, () => Promise.all(works.all.map(async (one) => (await Bun.sleep(Math.random() * 65_000), begin(one)))))
+    runs += works.all.length
+    falls += await programs.fallWhile(26, () => Promise.all(works.all.map(async (one) => (await Bun.sleep(Math.random() * 35_000), begin(one)))), LESS_THAN_A_MINUTE)
     await whenDone(works.all, 300_000)
     works.check()
     // no contact was changed by more than one request
     expect(((await order('requests', {})) as { twice: number }).twice).toBe(0)
   }
+  expect(falls).toBeGreaterThan(50)
   // else nothing was tried
   expect(line.cut.before + line.cut.after).toBeGreaterThan(5)
-  console.log(`${falls} falls, 60 runs, ${line.cut.before} calls cut on their way, ${line.cut.after} answers cut on their way back`)
+  console.log(`${falls} falls, ${runs} runs, ${line.cut.before} calls cut on their way, ${line.cut.after} answers cut on their way back`)
   await programs.stopAll()
 })
 

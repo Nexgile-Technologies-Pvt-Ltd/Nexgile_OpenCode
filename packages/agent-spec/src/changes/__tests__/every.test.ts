@@ -23,4 +23,5 @@ test('every field has its key: nothing changes without a word, and every key com
     'values turned', 'votes gone', 'when_missed gone', 'where turned', 'without_gain gone',
   ])
   expect([...met].sort()).toEqual(CHANGE_KEYS.flatMap(({ key, kinds }) => kinds.map((kind) => `${key} ${kind}`)).sort())
-}, 120_000)
+  // thousands of packages are compared twice: 80 seconds alone, and more beside other tests. How long it takes is not what is tested here
+}, 300_000)
