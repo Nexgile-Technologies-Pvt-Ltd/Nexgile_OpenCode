@@ -193,7 +193,9 @@ export async function write(env: RegistryEnv, tx: OrgTx, by: Writer, reader: Rea
     const nameKey = field?.nameKey ?? registryKeyOf(name)
     const now = rows.get(`${db.refKey(of)} ${nameKey}`) ?? null
     if (isSameValue(now ?? EMPTY, kept)) return []
-    if (revision !== null && revision !== (now?.revision ?? 0)) stale.push({ name: 'outsideId' in of ? outside.get(of.outsideId)!.name : of.agent, by: now })
+    // whoever saw nothing there writes over nothing when somebody took it away meanwhile, or long ago
+    const sawIt = revision === null || revision === (now?.revision ?? 0) || (revision === 0 && isEmpty(now ?? EMPTY))
+    if (!sawIt) stale.push({ name: 'outsideId' in of ? outside.get(of.outsideId)!.name : of.agent, by: now })
     return [{
       id: now?.id ?? Bun.randomUUIDv7(), projectId: 'outsideId' in of ? null : of.projectId, agent: 'outsideId' in of ? null : of.agent, outsideId: 'outsideId' in of ? of.outsideId : null,
       name: field?.name ?? now?.name ?? name, nameKey, vals: kept.vals, personId: kept.personId, revision: (now?.revision ?? 0) + 1,

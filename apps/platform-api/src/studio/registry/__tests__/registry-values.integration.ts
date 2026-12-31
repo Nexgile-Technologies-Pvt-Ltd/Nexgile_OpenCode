@@ -92,6 +92,15 @@ describe('a note of one agent', () => {
     expect((await notes()).history).toHaveLength(2)
   })
 
+  test('a note that somebody took away can be noted again, by whoever sees nothing there, and with the number of before nobody writes over it', async () => {
+    ok(await set(r.editor, change(book(), 'Room', ['4711'])))
+    ok(await set(r.editor, change(book(), 'Room', [], 1)))
+    ok(await set(r.admin, change(book(), 'Room', ['4712'])))
+    expect(await noted('Room')).toMatchObject({ revision: 3, value: { values: ['4712'] } })
+    expect(why(await set(r.editor, change(book(), 'Room', ['4713'], 1)))).toEqual([409, 'conflict', 'changed'])
+    expect(why(await set(r.editor, change(book(), 'Room', ['4713'])))).toEqual([409, 'conflict', 'changed'])
+  })
+
   test('letters of every writing, an emoji, markup and 2,000 characters stay as they are; more, nothing, hidden signs and a key are refused', async () => {
     const start = '漢字 Grüße 👩‍🚀 مرحبا <b>x</b> & "y"\n=1+1 '
     // a sign that takes two places is one
