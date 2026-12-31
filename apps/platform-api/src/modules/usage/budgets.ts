@@ -157,7 +157,8 @@ async function isHere(tx: OrgTx, userId: string): Promise<boolean> {
 }
 
 /**
- * Whose budget work in a workspace counts in. A runner names the person who started the turn, or an automation, whose owner answers for it; a workspace cannot
+ * Whose budget work in a workspace counts in. A runner names the person who started the turn, a cloud run, whose requester answers for it, or an automation,
+ * whose owner does; a workspace cannot
  * name somebody who has nothing to do with it. What names nobody, or somebody it cannot, counts for the owner of the workspace, so that no name is a way
  * around a budget. Somebody who left costs the organisation, and nobody else.
  */
@@ -168,6 +169,12 @@ export async function payerIn(tx: OrgTx, workspaceId: string, payer: string | nu
     from workspaces w join workspaces home on home.org_id = w.org_id and home.id = coalesce(w.thread_of, w.id)
     where w.org_id = ${tx.orgId} and w.id = ${workspaceId}`
   let named = payer
+  if (payer?.startsWith('run:')) {
+    const [run] = await tx.named('spend.payer_run')<{ userId: string | null }>`select requested_by::text as "userId" from work_item_runs where org_id = ${tx.orgId} and id = ${payer.slice('run:'.length)} and workspace_id = ${workspaceId}`
+    // The platform itself knows who asked for it, also when they may not open the workspace any more
+    if (run?.userId && (await isHere(tx, run.userId))) return run.userId
+    named = run?.userId ?? null
+  }
   if (payer?.startsWith('automation:')) {
     const id = payer.slice('automation:'.length)
     const [automation] = isUuid(id) ? await tx.named('spend.payer_automation')<{ userId: string | null }>`select run_as_user_id::text as "userId" from automations where org_id = ${tx.orgId} and id = ${id}` : []
@@ -182,11 +189,14 @@ export async function payerIn(tx: OrgTx, workspaceId: string, payer: string | nu
   return isOwn && (await isHere(tx, workspace.ownerId)) ? workspace.ownerId : null
 }
 
-/** The automatic review of pull requests (PRQ-1) is an agent's job like those of Specs for its runner; the workspace says which it is. */
-async function workIn(tx: OrgTx, workspaceId: string, work: SpendWork): Promise<SpendWork> {
-  if (work !== 'specs') return work
-  const [workspace] = await tx.named('spend.work_workspace')<{ kind: string }>`select kind from workspaces where org_id = ${tx.orgId} and id = ${workspaceId}`
-  return workspace?.kind === 'review_agent' ? 'review' : work
+const WORK_OF_KIND: Readonly<Record<string, SpendWork>> = { specs_agent: 'specs', studio_agent: 'studio', review_agent: 'review' }
+
+/** What kind of work it is. The workspaces of the platform's own agents do one kind each, whatever their runner calls it. */
+export async function workIn(tx: OrgTx, workspaceId: string, said: SpendWork): Promise<SpendWork> {
+  const [workspace] = await tx.named('spend.workspace_kind')<{ kind: string }>`select kind from workspaces where org_id = ${tx.orgId} and id = ${workspaceId}`
+  // The machine of a thread (MCH-1) does what the thread does, which can be an automation's
+  if (workspace?.kind === 'thread' && said === 'chat') return 'thread'
+  return (workspace && WORK_OF_KIND[workspace.kind]) ?? said
 }
 
 export function createBudgetService(o: BudgetServiceOptions): BudgetService {
@@ -276,7 +286,8 @@ export function createBudgetService(o: BudgetServiceOptions): BudgetService {
         o.metrics.budgetAsks.inc({ state: answer.state })
       }
       await tx.named('spend.purse_keep')`
-        update spend_purses set told_microusd = ${purse.told}, measured_microusd = ${purse.measured}, most_microusd = ${purse.most}, granted_microusd = ${purse.granted}, seen_at = ${now}, runner_instance_id = ${runner.runnerInstanceId}, closed_at = ${asked.done ? now : null}
+        update spend_purses set told_microusd = ${purse.told}, measured_microusd = ${purse.measured}, most_microusd = ${purse.most}, granted_microusd = ${purse.granted}, seen_at = ${now}, runner_instance_id = ${runner.runnerInstanceId}, closed_at = ${asked.done ? now : null},
+          ended_at = ${answer.state === 'ended' ? now : null}::timestamptz
         where org_id = ${tx.orgId} and id = ${purse.id}`
       answers.push({ id: purse.id, grantedMicrousd: purse.granted, ...answer })
     }

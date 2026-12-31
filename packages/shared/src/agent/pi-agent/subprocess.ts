@@ -277,6 +277,8 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
       piAuth = { ...piAuth, credential: { type: 'iam', accessKeyId: keyGrant.token, secretAccessKey: KEY_PROXY_PLACEHOLDER_AWS_SECRET, ...(region ? { region } : {}) } };
     }
     if (legacyApiKey) legacyApiKey = keyGrant.token;
+    // An endpoint without a key: the token says whose requests these are, and goes no further than the proxy (CTL-1)
+    else if (!piAuth) legacyApiKey = keyGrant.token;
   }
 
   // Derive AWS env vars from the piAuth credential (single fetch, no race).
@@ -553,8 +555,9 @@ async function grantProviderKey(this: PiAgent, opts: {
   interceptor: boolean;
 }): Promise<AgentKeyGrant | null> {
   const broker = getAgentKeyBroker();
-  if (!broker || !opts.hasCredential) return null;
+  if (!broker || (!opts.hasCredential && !broker.keyless?.())) return null;
   const slug = this.config.connectionSlug;
+  if ((!slug || !opts.interceptor) && !opts.hasCredential) return null;
   if (!slug) throw new KeyBrokerRefusal('The cloud runs agents only with an AI connection whose key it holds.');
   // Without the interceptor nothing would send the provider's requests to the proxy
   if (!opts.interceptor) throw new KeyBrokerRefusal('The cloud cannot start this agent: its network interceptor, which sends provider requests through the key proxy, is missing.');

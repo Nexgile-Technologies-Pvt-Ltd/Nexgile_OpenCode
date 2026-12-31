@@ -24,10 +24,24 @@ import type { ManagedSession } from './managed-session.ts'
 /** The person a turn works for, that there are several (or it is unclear which one), or that nobody known asked. */
 export type TurnPerson = { kind: 'person'; id: string } | { kind: 'several' } | { kind: 'nobody' }
 
-/** What is kept of a session: for whom its last turn worked (null: somebody unknown), and for whom it works by itself. */
+/** What kind of work a session does, as a budget and the page of the use name it (CTL-1; the cloud runner's `SpendWork`). */
+export type SessionWorkKind = 'chat' | 'thread' | 'automation' | 'cloud_run' | 'review' | 'scan' | 'specs' | 'studio'
+/** `askedBy`: what started it when that is no person of the chat, but something of which the platform knows the person (`run:<id>`, `automation:<id>`). */
+export interface SessionWork {
+  kind: SessionWorkKind
+  askedBy?: string
+  /**
+   * Who goes on with it after the end of a budget, when that is not the session itself (`budget-end.ts`): the project whose thread it is, or whoever sent
+   * the message, and sends it again then (the platform for Specs and Studio, a project's coordinator, the parent of a sub-task).
+   */
+  goesOnBy?: 'thread' | 'sender'
+}
+
+/** What is kept of a session: for whom its last turn worked (null: somebody unknown), for whom it works by itself, and what kind of work it does. */
 export interface KeptTurnPersons {
   turn: Array<string | null>
   worksFor: string | null
+  work?: SessionWork
 }
 export interface TurnPersonsStore {
   read(sessionId: string): KeptTurnPersons | undefined
@@ -41,7 +55,7 @@ export function keepTurnPersonsIn(next: TurnPersonsStore | null): void {
   store = next
 }
 
-type Persons = Pick<ManagedSession, 'id' | 'turnPersons' | 'worksFor'>
+type Persons = Pick<ManagedSession, 'id' | 'turnPersons' | 'worksFor' | 'work'>
 type Words = Pick<SendMessageOptions, 'author' | 'actsFor' | 'sender' | 'hidden'>
 
 /** Whether the app adds this to the work that is going on, in nobody's name. */
@@ -61,9 +75,10 @@ function recall(managed: Persons): void {
   if (!kept) return
   managed.turnPersons = new Set(kept.turn)
   managed.worksFor = kept.worksFor ?? undefined
+  managed.work ??= kept.work
 }
 
-const keep = (managed: Persons): void => store?.write(managed.id, { turn: [...managed.turnPersons ?? []], worksFor: managed.worksFor ?? null })
+const keep = (managed: Persons): void => store?.write(managed.id, { turn: [...managed.turnPersons ?? []], worksFor: managed.worksFor ?? null, ...(managed.work ? { work: managed.work } : {}) })
 
 /** Who is behind each message that arrived while the server runs. 'work before': it goes on with that. */
 const behind = new WeakMap<Message, ReadonlyArray<string | null> | 'work before'>()
@@ -72,6 +87,12 @@ const behind = new WeakMap<Message, ReadonlyArray<string | null> | 'work before'
 export function noteMessagePersons(managed: Persons, message: Message, options: SendMessageOptions | undefined): void {
   recall(managed)
   behind.set(message, goesOn(options ?? {}) ? 'work before' : personsOf(managed, options ?? {}))
+}
+
+/** A message that no turn has read yet, after a restart: it is of those whom the session worked for when it arrived, as the server wrote it down. */
+export function noteWaitingPersons(managed: Persons, message: Message): void {
+  recall(managed)
+  if (!behind.has(message)) behind.set(message, [...managed.turnPersons ?? [managed.worksFor ?? null]])
 }
 
 /** A turn begins with these messages; see the head of this file for one that only goes on with the work before it. */
@@ -91,10 +112,11 @@ export function noteSteerPerson(managed: Persons, options?: SendMessageOptions):
   keep(managed)
 }
 
-/** From now on the session works for this person by itself (undefined: for nobody known). */
-export function setWorksFor(managed: Persons, person: string | undefined): void {
+/** From now on the session works for this person by itself (undefined: for nobody known), and does this kind of work. */
+export function setWorksFor(managed: Persons, person: string | undefined, work: SessionWork | undefined = managed.work): void {
   managed.worksFor = person
-  if (person !== undefined || managed.turnPersons) keep(managed)
+  managed.work = work
+  if (person !== undefined || work || managed.turnPersons) keep(managed)
 }
 
 /** The session was deleted. */
@@ -117,3 +139,19 @@ export function actsForOf(managed: Persons): readonly string[] {
 
 /** Whom a session works for that this session makes now, when that is one known person. */
 export const worksForOf = (managed: Persons | undefined): string | undefined => (managed ? actsForOf(managed)[0] : undefined)
+
+/**
+ * Whose budget the session's work counts for, and as what (CTL-1): the person it works for now, the one who began the turn when there are several; else
+ * what started it. Null: nobody known. A session that another one made does that one's work.
+ */
+export function spendingOf(managed: Persons & Pick<ManagedSession, 'triggeredBy' | 'parentSessionId'>, of: (sessionId: string) => ManagedSession | undefined, depth = 0): { payer: string | null; work: SessionWorkKind } {
+  recall(managed)
+  const above = managed.parentSessionId && depth < 20 ? of(managed.parentSessionId) : undefined
+  const parent = above && above.id !== managed.id ? spendingOf(above, of, depth + 1) : undefined
+  const person = [...managed.turnPersons ?? [managed.worksFor ?? null]].find(one => one !== null)
+  const automation = managed.triggeredBy?.automationId
+  return {
+    payer: person ?? managed.work?.askedBy ?? (automation ? `automation:${automation}` : undefined) ?? parent?.payer ?? null,
+    work: managed.work?.kind ?? (managed.triggeredBy ? 'automation' : parent?.work ?? 'chat'),
+  }
+}

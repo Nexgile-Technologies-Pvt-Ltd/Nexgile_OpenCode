@@ -20,7 +20,8 @@ export const TRY_NOW_WORDS = 'Go on now: somebody who follows this run says that
 
 const CALL_TIMEOUT_MS = 10_000
 
-const waits = (run: RunRow): boolean => cloudRunAiWait(run) !== null && run.threadId !== null && run.runnerProjectId !== null
+/** One whose budget is used up asks by itself when somebody raises it, and its workspace may sleep until then. */
+const waits = (run: RunRow): boolean => !['ai_budget', null].includes(cloudRunAiWait(run)) && run.threadId !== null && run.runnerProjectId !== null
 
 /** Whether `userId`, who may change the item, can have the model asked now. */
 export async function mayTryNow(tx: OrgTx, run: RunRow, userId: string): Promise<boolean> {

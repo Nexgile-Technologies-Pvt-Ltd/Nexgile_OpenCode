@@ -52,6 +52,7 @@ import type { SessionManager } from '../SessionManager'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
 import { isWorkflowRunCommand } from '@nexgile/shared/tasks'
 import { handleWorkflowRunMessage } from './workflow-command'
+import { budgetEndBefore, refuseAtBudget, sendWithUnread } from './budget-end'
 import { costLimitRefusal, translated } from './project-usage'
 import { chatCostRefusal } from './chat-cost-limit'
 import { UNFINISHED_TURN_REMINDER } from './unfinished-turn'
@@ -569,6 +570,25 @@ export async function sendAdmittedMessage(
       endAdmission()
       onAck?.(userMessage.id, 'started')
       await refuseTurn.call(this, managed, refusal, translated('chat.costLimit.refusedTitle', 'Limit reached'))
+      return
+    }
+  }
+
+  // A budget in money at its end (CTL-1): the turn waits for the next one
+  if (!_isAuthRetry && !activationResend) {
+    const sentIds = existingMessageId ? managed.replayMergedIds?.get(existingMessageId) ?? [existingMessageId] : [userMessage.id]
+    const sent = managed.messages.filter(({ id }) => sentIds.includes(id))
+    const end = await budgetEndBefore(managed, sent)
+    if (!end && sendWithUnread(this, managed, userMessage, { message, attachments, storedAttachments, options, messageId: userMessage.id, optimisticMessageId: options?.optimisticMessageId })) {
+      endAdmission()
+      onAck?.(userMessage.id, 'started')
+      return
+    }
+    if (end) {
+      sessionLog.info(`sendMessage: ${sessionId} refused, a budget is used up`)
+      endAdmission()
+      onAck?.(userMessage.id, 'started')
+      await refuseAtBudget.call(this, managed, sent, options, end)
       return
     }
   }

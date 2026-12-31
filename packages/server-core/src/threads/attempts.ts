@@ -12,7 +12,7 @@
 
 import { getDefaultLlmConnection, getLlmConnection, getLlmConnections, piModelPricing, type LlmConnection } from '@nexgile/shared/config'
 import type { ModelPricing } from '@nexgile/shared/config/models'
-import { profileModelPrices } from '@nexgile/shared/config/profile-settings'
+import { modelPricesOf } from '@nexgile/shared/config/profile-settings'
 import { listSessions } from '@nexgile/shared/sessions'
 import { SIDE_BY_SIDE_DIFF_MAX, SIDE_BY_SIDE_STEPS, type SideBySideColumn, type UsageSample } from '@nexgile/shared/threads/attempts'
 import { threadSteps, type StepMessage } from '@nexgile/shared/threads/pane'
@@ -24,7 +24,7 @@ import { folderChanges } from './verify'
 
 /** A connection's model prices, USD per million tokens, when known. */
 export function connectionPricing(connection: LlmConnection, modelId: string | undefined): ModelPricing | undefined {
-  const own = profileModelPrices(connection.modelSettings)
+  const own = modelPricesOf(connection, modelId)
   if (own) return { input: own.input, output: own.output, cacheRead: own.cacheReads, cacheWrite: own.cacheWrites }
   if (!modelId) return undefined
   const listed = (connection.models ?? []).find(m => typeof m !== 'string' && m.id === modelId)

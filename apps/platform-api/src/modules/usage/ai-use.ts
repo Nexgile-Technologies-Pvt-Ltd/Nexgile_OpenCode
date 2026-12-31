@@ -6,7 +6,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { SpendWork } from '@nexgile/platform-client'
 import type { SpendPayer } from '@nexgile/platform-client/internal'
-import { payerIn, type BudgetService } from './budgets.ts'
+import { payerIn, workIn, type BudgetService } from './budgets.ts'
 import { METERS, type Meter } from './meters.ts'
 import type { UsageRecorder } from './record.ts'
 import { recordSpend } from './spend.ts'
@@ -20,6 +20,8 @@ export interface AiUse {
   connectionKind: 'byok' | 'platform'
   tokens: { input: number; output: number; cacheRead: number; cacheWrite: number }
   costUsd: number
+  /** What it counts in the budgets, where that is something else. */
+  budgetUsd?: number
   /** Whether a price is known. Left out (a runner of a release before budgets): one that cost something has one. */
   priced?: boolean
   /** The person of the usage page: who asked. */
@@ -60,9 +62,8 @@ async function countedFor(tx: OrgTx, use: AiUse, now: Date): Promise<Counted> {
   }
   const from = new Date(now.getTime() - OLDEST_REPORT_MS)
   if (use.workspaceId === null) return { userId: use.userId, work: use.work ?? 'chat', from, purseId: null }
-  const [workspace] = await tx.named('spend.workspace_kind')<{ kind: string }>`select kind from workspaces where org_id = ${tx.orgId} and id = ${use.workspaceId}`
-  const usual: SpendWork = workspace?.kind === 'specs_agent' ? 'specs' : workspace?.kind === 'studio_agent' ? 'studio' : workspace?.kind === 'review_agent' ? 'review' : use.threadId || workspace?.kind === 'thread' ? 'thread' : 'chat'
-  return { userId: await payerIn(tx, use.workspaceId, use.payer ?? use.userId), work: use.work ?? usual, from, purseId: null }
+  const work = await workIn(tx, use.workspaceId, use.work ?? (use.threadId ? 'thread' : 'chat'))
+  return { userId: await payerIn(tx, use.workspaceId, use.payer ?? use.userId), work, from, purseId: null }
 }
 
 /** Without `budgets` only the meters are written. */
@@ -99,6 +100,7 @@ export function createAiUseRecorder(o: { recorder: UsageRecorder; budgets: Budge
       if (budgets) {
         const now = o.now()
         const counted = await countedFor(tx, use, now)
+        const spent = use.budgetUsd === undefined ? microusd : Math.max(0, Math.round(use.budgetUsd * 1e6) || 0)
         const used = tokens.input + tokens.output + tokens.cacheRead + tokens.cacheWrite > 0
         const isNew = await recordSpend(tx, {
           key: use.key,
@@ -111,11 +113,11 @@ export function createAiUseRecorder(o: { recorder: UsageRecorder; budgets: Budge
           model: use.model,
           connectionKind: use.connectionKind,
           // More than the meter takes is a mistake, or somebody's hand; what it can take counts
-          microusd: Math.min(microusd, METERS['ai.cost_estimate_microusd'].cap),
-          priced: use.priced ?? (microusd > 0 || !used),
+          microusd: Math.min(spent, METERS['ai.cost_estimate_microusd'].cap),
+          priced: use.priced ?? (spent > 0 || !used),
           purseId: counted.purseId,
         })
-        if (isNew && microusd > 0) await budgets.tell(tx, counted)
+        if (isNew && spent > 0) await budgets.tell(tx, counted)
       }
       return recorded
     },

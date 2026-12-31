@@ -177,7 +177,7 @@ export interface PartEnd {
 export type NextStep = ({ goes: 'now' } | { goes: 'later'; waitMs: number } | { ends: AgentWorkEnd }) & Pick<StoredWork, 'quiet' | 'failures'>
 
 /** The ends of a part that another part cannot mend. */
-const FINAL: Partial<Record<AgentChatErrorCode, AgentWorkEnd>> = { feature_disabled: 'stopped', limit_reached: 'day', running_limit: 'failed', runner_time_limit: 'plan', plan_limit: 'plan', code_unavailable: 'failed' }
+const FINAL: Partial<Record<AgentChatErrorCode, AgentWorkEnd>> = { feature_disabled: 'stopped', limit_reached: 'day', running_limit: 'failed', runner_time_limit: 'plan', plan_limit: 'plan', budget_ended: 'budget', code_unavailable: 'failed' }
 
 /** What follows the part of `work` that ended. The limits of time and money are the caller's (`goOnIn`): this says whether there is anything to go on with. */
 export function afterPart(work: Pick<StoredWork, 'kind' | 'part' | 'seen' | 'quiet' | 'failures'>, end: PartEnd, seen: Seen): NextStep {

@@ -9,7 +9,7 @@
  *   another instance is seen in the database within two seconds. When this instance goes away, the job of service.ts ends the answer.
  */
 import { isDbUnavailable, throughOutage } from '@nexgile/db'
-import { SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
+import { SPEC_AGENT_BUDGET_ENDED, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
 import { ApiError } from '../../http/errors.ts'
 import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { MAX_STARTING_MS, RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
@@ -290,6 +290,7 @@ function endOfError(event: SpecAgentChatEvent): Ended {
   const usage = usageOf(event)
   if (event.error === 'canceled') return { status: 'canceled', usage }
   if (event.toolsUnreachable) return { status: 'failed', errorCode: 'tools_unreachable', usage }
+  if (event.detail === SPEC_AGENT_BUDGET_ENDED) return { status: 'failed', errorCode: SPEC_AGENT_BUDGET_ENDED, usage }
   const errorCode = event.error === 'cost_limit' || event.error === 'timeout' || event.error === 'context_full' ? event.error : 'turn_failed'
   return { status: 'failed', errorCode, usage }
 }

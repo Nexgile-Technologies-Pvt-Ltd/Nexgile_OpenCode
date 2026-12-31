@@ -74,9 +74,14 @@ export function threadState(thread: Pick<ThreadRecord, 'resolvedAt' | 'needsYou'
   return 'working'
 }
 
-/** Whether a thread takes one of the project's places (Threads at once): working, not waiting on the person. */
-export function takesPlace(thread: Parameters<typeof threadState>[0]): boolean {
-  return threadState(thread) === 'working'
+/** Whether a thread waits for money, because a budget is used up (CTL-1): Working, but nothing of it runs until the next day, week or month. */
+export function waitsForBudget(thread: Partial<Pick<ThreadRecord, 'retry' | 'running' | 'resolvedAt'>>): boolean {
+  return !!thread.running && !thread.resolvedAt && thread.retry?.kind === 'budget'
+}
+
+/** Whether a thread takes one of the project's places (Threads at once): working, not waiting on the person nor for money. */
+export function takesPlace(thread: Parameters<typeof threadState>[0] & Partial<Pick<ThreadRecord, 'retry'>>): boolean {
+  return threadState(thread) === 'working' && !waitsForBudget(thread)
 }
 
 /** How many threads are in each state. */

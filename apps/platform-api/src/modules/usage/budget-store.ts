@@ -249,10 +249,16 @@ export async function ownBudgetsJson(tx: OrgTx, userId: string, rows: readonly B
   }
 }
 
-/** Runners hear of a change with their next heartbeat, and ask again before their next call. The new amount may warn, and end, again. */
+/**
+ * Runners hear of a change with their next heartbeat, and ask again before their next call. The new amount may warn, and end, again. A workspace that sleeps
+ * until there is money again is woken, so that what waits in it asks too.
+ */
 export async function budgetChanged(tx: OrgTx, budgetId: string | null): Promise<number> {
   await tx.named('budgets.version_up')`
     insert into spend_orgs (org_id, version) values (${tx.orgId}, 1) on conflict (org_id) do update set version = spend_orgs.version + 1`
   if (budgetId) await tx.named('budgets.notices_again')`delete from spend_notices where org_id = ${tx.orgId} and budget_id = ${budgetId}`
+  await tx.named('budgets.wake_waiting')`
+    update workspaces set next_wake_at = now() where org_id = ${tx.orgId} and state = 'stopped' and desired_state = 'stopped' and next_wake_at > now()
+      and id in (select workspace_id from spend_purses where org_id = ${tx.orgId} and ended_at is not null and workspace_id is not null)`
   return budgetsVersion(tx)
 }

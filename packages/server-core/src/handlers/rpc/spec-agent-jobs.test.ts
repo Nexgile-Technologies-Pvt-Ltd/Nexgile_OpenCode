@@ -12,6 +12,7 @@
  * read-only), removed with the session after success, failure, cancel and timeout; no source when the server does not
  * answer, when the source cannot be made, or for a job canceled meanwhile; leftovers of a restarted runner removed.
  */
+import type { BudgetEndNotice } from '@nexgile/core/types'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
@@ -46,7 +47,7 @@ let root: string
 let checkout: string
 let brokenRoot: string
 
-interface Completion { sessionId: string; workspaceId: string; reason: 'complete' | 'interrupted' | 'error' | 'timeout'; finalText?: string }
+interface Completion { sessionId: string; workspaceId: string; reason: 'complete' | 'interrupted' | 'error' | 'timeout'; finalText?: string; errorText?: string; refused?: true; budgetEnd?: BudgetEndNotice }
 
 /** A session manager double: each sendMessage runs `turn`, which decides when and how the turn ends. */
 function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
@@ -75,6 +76,8 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
         setUsage: (u) => usage.set(id, { ...usage.get(id)!, ...u }),
         finish: (finalText) => complete({ sessionId: id, workspaceId: WORKSPACE_ID, reason: 'complete', finalText }),
         fail: () => complete({ sessionId: id, workspaceId: WORKSPACE_ID, reason: 'error' }),
+        /** A budget in money is used up (CTL-1): before the turn, or in the middle of it. */
+        endAtBudget: (refused) => complete({ sessionId: id, workspaceId: WORKSPACE_ID, budgetEnd: { scope: 'person', work: 'all', period: 'day', amountUsd: 25, resetsAt: '2027-01-05T00:00:00.000Z', timeZone: 'UTC' }, ...(refused ? { reason: 'error', refused: true, finalText: 'A budget is used up.' } : { reason: 'interrupted', errorText: 'A budget is used up.' }) }),
         activity: (event) => { for (const l of watchers.get(id) ?? []) l(event) },
       })
     },
@@ -103,6 +106,7 @@ interface FakeTurn {
   setUsage(u: Partial<{ inputTokens: number; outputTokens: number; costUsd: number }>): void
   finish(finalText?: string): void
   fail(): void
+  endAtBudget(refused?: boolean): void
   /** An event of the session, as its agent sends it. */
   activity(event: unknown): void
 }
@@ -432,6 +436,14 @@ describe('specs:runAgentJob', () => {
     expect(await endOf(said('billing_error'))).toBe('turn_failed turn_error')
     expect(await endOf(said('service_error'), { type: 'text_delta', text: 'Here' })).toBe('turn_failed turn_error')
     expect(await endOf(said('service_error'), said('billing_error'))).toBe('turn_failed turn_error')
+  })
+
+  it('CTL-1: says when a budget in money ended the job, before it began or in the middle', async () => {
+    for (const refused of [true, false]) {
+      const h = harness(t => { setTimeout(() => t.endAtBudget(refused), 5) })
+      await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request())
+      expect(await h.finished()).toMatchObject({ ok: false, error: 'turn_failed', detail: 'budget_ended' })
+    }
   })
 
   it('refuses an answer over 1,000,000 characters', async () => {

@@ -59,7 +59,7 @@ import {
   type SpecAgentJobStart,
   type SpecAgentJobStop,
 } from '@nexgile/shared/specs'
-import { saysModelAway, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_MODEL_AWAY, SPEC_AGENT_READ_TOOL_PATTERNS, SPEC_AGENT_WRITE_TOOLS_NAMED_LIKE_READS } from '@nexgile/shared/specs/agent-chat-runner'
+import { saysModelAway, SPEC_AGENT_BUDGET_ENDED, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_MODEL_AWAY, SPEC_AGENT_READ_TOOL_PATTERNS, SPEC_AGENT_WRITE_TOOLS_NAMED_LIKE_READS } from '@nexgile/shared/specs/agent-chat-runner'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import {
   prepareAgentJobCheckout,
@@ -71,9 +71,10 @@ import {
 } from '../../services/code-index'
 import type { HandlerDeps } from '../handler-deps'
 import type { ISessionManager } from '../session-manager-interface'
+import { personBehind } from '../message-author'
 import { keepSpecAgentSessionApart, SPEC_AGENT_SESSION_NAMES, sweepSpecAgentSessions } from './spec-agent-sessions'
 import { makeSpecsMcpSource, probeSpecsMcp, removeSpecsMcpSource, SPECS_MCP_PROBE_MS, sweepSpecsMcpSources, type McpProbe } from './specs-mcp-source'
-import { waitForTurnReply } from './tasks'
+import { TurnEndedAtBudget, waitForTurnReply } from './tasks'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.specs.RUN_AGENT_JOB,
@@ -97,7 +98,7 @@ const CANCEL_USAGE_WAIT_MS = 3_000
 const SOURCE_PREFIX = 'specs-job-'
 const TAG = 'SPECS_AGENT_JOB'
 
-type AgentJobSessions = Pick<ISessionManager, 'bookTurn' | 'createSession' | 'sendMessage' | 'cancelProcessing' | 'deleteSession' | 'getSessions' | 'getSessionSnapshot' | 'onSessionComplete' | 'onSessionActivity'>
+type AgentJobSessions = Pick<ISessionManager, 'bookTurn' | 'createSession' | 'sendMessage' | 'cancelProcessing' | 'deleteSession' | 'getSessions' | 'getSessionSnapshot' | 'onSessionComplete' | 'onSessionActivity' | 'setWork'>
 
 export interface SpecAgentJobHandlerOptions {
   /** Cost read interval; tests pass a short one. */
@@ -147,6 +148,7 @@ function usageOf(sessions: AgentJobSessions, sessionId: string, fallbackModel?: 
 
 /** A short code for a failed turn, never the error's text (which may quote the model or a provider). */
 function failureDetail(err: unknown): string {
+  if (err instanceof TurnEndedAtBudget) return SPEC_AGENT_BUDGET_ENDED
   const message = err instanceof Error ? err.message : ''
   if (/stalled/i.test(message)) return 'turn_stalled'
   if (/timed out/i.test(message)) return 'turn_timeout'
@@ -211,7 +213,7 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
     if (req.workingDirectory && !(existsSync(req.workingDirectory) && statSync(req.workingDirectory).isDirectory())) {
       throw new Error('The agent job\'s working directory does not exist on this runner.')
     }
-    const start = startJob(ctx.clientId, workspace.id, workspace.rootPath, workspaceId, req)
+    const start = startJob(ctx.clientId, workspace.id, workspace.rootPath, workspaceId, req, personBehind(ctx.principal))
     starting.set(req.jobId, start)
     try {
       return await start
@@ -297,7 +299,7 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
     return true
   }
 
-  async function startJob(clientId: string, engineWorkspaceId: string, root: string, workspaceId: string, req: SpecAgentJobRequest): Promise<SpecAgentJobStart> {
+  async function startJob(clientId: string, engineWorkspaceId: string, root: string, workspaceId: string, req: SpecAgentJobRequest, askedBy: string | undefined): Promise<SpecAgentJobStart> {
     if (!sessionsSwept.has(root)) {
       sessionsSwept.add(root)
       const kept = (sessionId: string) => [...running.values()].some((job) => job.sessionId === sessionId)
@@ -377,6 +379,7 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
       throw err
     }
     const sessionId = session.id
+    sessions.setWork?.(sessionId, { kind: 'specs', goesOnBy: 'sender', ...(askedBy ? { askedBy } : {}) })
     setSessionForSpecsAgent(sessionId, true)
     // what other people asked and read on this machine is not this job's to read
     keepSpecAgentSessionApart(sessionId, true)
@@ -462,7 +465,7 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
       end(usage)
       let result: SpecAgentJobResult
       if (!stopReason && usage.costUsd >= req.maxCostUsd) stopReason = 'cost_limit'
-      if (wholeSoFar !== undefined && reply !== undefined && stopReason !== 'canceled') result = { jobId: req.jobId, sessionId, ok: true, reply, usage }
+      if (wholeSoFar !== undefined && reply !== undefined && (stopReason as SpecAgentJobError | null) !== 'canceled') result = { jobId: req.jobId, sessionId, ok: true, reply, usage }
       else if (stopReason) result = { jobId: req.jobId, sessionId, ok: false, error: stopReason, usage }
       else if (failure !== undefined || reply === undefined) result = { jobId: req.jobId, sessionId, ok: false, error: 'turn_failed', detail: modelAway ? SPEC_AGENT_MODEL_AWAY : failureDetail(failure), usage }
       else if (reply.length > SPEC_AGENT_RAW_REPLY_MAX_CHARS) result = { jobId: req.jobId, sessionId, ok: false, error: 'turn_failed', detail: 'reply_too_large', usage }

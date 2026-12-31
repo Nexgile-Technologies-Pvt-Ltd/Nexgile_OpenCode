@@ -5,6 +5,7 @@
  */
 import type { DraftModel, DraftModelRequest } from '@nexgile/agent-ontology/from-sql'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/shared/specs'
+import { SPEC_AGENT_BUDGET_ENDED } from '@nexgile/shared/specs/agent-chat-runner'
 import type { StudioAnswerError } from '@nexgile/platform-client'
 import type { RunnerCallDeps, RunnerCallTarget } from '../../modules/runners/call-runner.ts'
 import { unreachableCode } from '../../specs/agent-jobs/runner-workspace.ts'
@@ -121,6 +122,7 @@ export function runnerModel({ runnerCalls, target, workspace, userId, leftUsd, d
         // no answer that can be read: the piece is asked again in halves
         if (detail === 'reply_too_large') return { text: '', ...said }
         if (error === 'cost_limit' || error === 'timeout') throw new ReadingEnded(error)
+        if (detail === SPEC_AGENT_BUDGET_ENDED) throw new ReadingEnded(SPEC_AGENT_BUDGET_ENDED)
         // a model that is overloaded for a moment
         if (tries >= 2) throw new ReadingEnded('turn_failed')
       }

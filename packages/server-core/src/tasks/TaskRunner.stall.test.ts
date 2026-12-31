@@ -81,6 +81,9 @@ class Host implements ConductorSessionHost {
     const evt: SessionCompletionEvent = { sessionId, workspaceId: 'ws', reason: 'complete', finalText: opts.finalText, backgroundWorkRunning: opts.backgroundWorkRunning };
     for (const l of [...this.listeners]) l(evt);
   }
+  end(evt: Omit<SessionCompletionEvent, 'workspaceId'>): void {
+    for (const l of [...this.listeners]) l({ workspaceId: 'ws', ...evt });
+  }
   complete(sessionId: string, opts: { finalText?: string; reason?: SessionCompletionEvent['reason']; fromUser?: boolean } = {}): void {
     const evt: SessionCompletionEvent = { sessionId, workspaceId: 'ws', reason: opts.reason ?? 'complete', finalText: opts.finalText, fromUser: opts.fromUser };
     for (const l of [...this.listeners]) l(evt);
@@ -128,6 +131,35 @@ describe('TaskRunner stall watchdog', () => {
     host.complete(sid!, { reason: 'interrupted' });
     await wait(5);
     expect(r.getRunState('st', 'r1')!.nodes[0]!.state).toBe('failed');
+  });
+
+  it('a step whose budget is used up waits, its time stands still, and the turn after it completes it (CTL-1)', async () => {
+    saveTaskSpec(root, specOf({ id: 'money', title: 'Money', goal: 'g', nodes: [{ id: 'a', prompt: 'do a', timeout: 0.1 }, { id: 'b', prompt: 'do b with ${nodes.a.output}', depends_on: ['a'] }] }));
+    const r = runner();
+    r.run('money', { runId: 'r1' });
+    await wait(5);
+    const [sid] = host.sessionsOf('a');
+    host.end({ sessionId: sid!, reason: 'error', refused: true, finalText: 'used', budgetEnd: {} as never, goesOn: true });
+    await wait(250); // longer than its time, twice
+    expect(r.getRunState('money', 'r1')!.nodes.map((n) => n.state)).toEqual(['running', 'pending']);
+    expect(host.cancelled).toEqual([]);
+    expect(host.sessionsOf('a')).toHaveLength(1);
+    expect(readRunLog(root, 'money', 'r1').find((e) => e.kind === 'node-waiting')).toMatchObject({ nodeId: 'a', reason: 'budget' });
+    // Cut in the middle, too
+    host.end({ sessionId: sid!, reason: 'interrupted', budgetEnd: {} as never, goesOn: true });
+    host.complete(sid!, { finalText: 'A is done' });
+    await wait(5);
+    expect(r.getRunState('money', 'r1')!.nodes.map((n) => n.state)).toEqual(['done', 'running']);
+    expect(host.sent.at(-1)!.message).toContain('A is done');
+  });
+
+  it('a step that nothing goes on with fails, with the reason', async () => {
+    saveTaskSpec(root, specOf({ id: 'gone', title: 'Gone', goal: 'g', nodes: [{ id: 'a', prompt: 'do a' }] }));
+    const r = runner();
+    r.run('gone', { runId: 'r1' });
+    await wait(5);
+    host.end({ sessionId: host.sessionsOf('a')[0]!, reason: 'error', refused: true, budgetEnd: {} as never });
+    expect(r.getRunState('gone', 'r1')!.nodes[0]!.state).toBe('failed');
   });
 
   it('keeps a slow step that shows activity running, and completes it', async () => {

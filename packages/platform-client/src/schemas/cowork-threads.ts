@@ -79,7 +79,7 @@ export const COWORK_THREAD_ERRORS = [
 export type CoworkThreadError = (typeof COWORK_THREAD_ERRORS)[number]
 
 /** Why a thread that is `working` does nothing for a while: its AI model did not answer, and it asks again by itself. */
-export const COWORK_THREAD_PAUSES = ['ai_limit', 'ai_failed'] as const
+export const COWORK_THREAD_PAUSES = ['ai_limit', 'ai_failed', 'ai_budget'] as const
 
 export const CoworkThreadQuestion = z.strictObject({
   needs: z.enum(COWORK_THREAD_NEEDS),

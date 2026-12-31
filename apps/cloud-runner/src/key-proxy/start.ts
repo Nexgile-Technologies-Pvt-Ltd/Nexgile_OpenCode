@@ -6,7 +6,7 @@
 import { setAgentKeyBroker } from '@nexgile/shared/agent/key-broker'
 import type { LlmConnection } from '@nexgile/shared/config'
 import { createRunnerKeyBroker, type RunnerKeyBrokerOptions } from './broker.ts'
-import { startKeyProxy, type AwsCredentials, type KeyProxy, type KeyProxyOutcome, type PeerEnviron } from './proxy.ts'
+import { startKeyProxy, type AwsCredentials, type KeyProxy, type KeyProxyOptions, type KeyProxyOutcome, type PeerEnviron } from './proxy.ts'
 import { withStandIns, type StandIns } from './stand-ins.ts'
 
 export interface RunnerKeyProxyOptions {
@@ -23,6 +23,8 @@ export interface RunnerKeyProxyOptions {
   /** RUN-23 tests: provider hosts answered by local stand-ins (`NEXGILE_TEST_PROVIDER_STANDINS`). */
   standIns?: StandIns
   onOutcome?: (outcome: KeyProxyOutcome) => void
+  /** Budgets in money (CTL-1): `isOn` while uses of models are counted, so that connections without a key come this way too. */
+  spending?: { isOn: () => boolean; pass: NonNullable<KeyProxyOptions['spending']> }
   /** For tests: how a connection's process is found (default: `/proc` on Linux). */
   peerEnviron?: PeerEnviron | false
 }
@@ -39,6 +41,7 @@ export async function startRunnerKeyProxy(opts: RunnerKeyProxyOptions): Promise<
   const proxy = await startKeyProxy({
     ...(opts.standIns?.size ? { fetch: withStandIns(fetch, opts.standIns) } : {}),
     ...(opts.onOutcome ? { onOutcome: opts.onOutcome } : {}),
+    ...(opts.spending ? { spending: opts.spending.pass } : {}),
     ...(opts.peerEnviron !== undefined ? { peerEnviron: opts.peerEnviron } : {}),
   })
   const broker = createRunnerKeyBroker({
@@ -51,6 +54,7 @@ export async function startRunnerKeyProxy(opts: RunnerKeyProxyOptions): Promise<
     ...(opts.httpHosts ? { httpHosts: opts.httpHosts } : {}),
     ...(opts.standIns ? { standIns: opts.standIns } : {}),
     ...(opts.signIns ? { signIns: opts.signIns } : {}),
+    ...(opts.spending ? { keyless: opts.spending.isOn } : {}),
   })
   setAgentKeyBroker(broker)
   let stopped = false

@@ -7,6 +7,7 @@
  */
 
 import type { WebSearchProvider, WebSearchResult } from '../types.ts';
+import { googleUse, type OnSearchUse } from '../use.ts';
 
 /**
  * Google's replacement for gemini-2.5-flash, which now only redirects here. Grounding needs a paid-tier
@@ -28,7 +29,7 @@ interface GroundingMetadata {
 export class GoogleSearchProvider implements WebSearchProvider {
   name = 'Google';
 
-  constructor(private apiKey: string) {}
+  constructor(private apiKey: string, private onUse?: OnSearchUse) {}
 
   async search(query: string, count: number): Promise<WebSearchResult[]> {
     const url = `${API_BASE}/${GROUNDING_MODEL}:generateContent`;
@@ -51,6 +52,8 @@ export class GoogleSearchProvider implements WebSearchProvider {
     }
 
     const data = (await response.json()) as any;
+    const use = googleUse(data, GROUNDING_MODEL);
+    if (use) this.onUse?.(use);
     const candidate = data.candidates?.[0];
     if (!candidate?.content?.parts?.length) {
       throw new Error(`Google Search returned no results for "${query}"`);

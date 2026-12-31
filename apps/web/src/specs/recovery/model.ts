@@ -163,6 +163,7 @@ const AREA_ERROR_KEYS: Readonly<Record<string, string>> = {
   context_full: 'specs.recovery.failed.contextFull',
   repository_removed: 'specs.recovery.failed.repositoryRemoved',
   running_limit: 'specs.recovery.failed.runningLimit',
+  budget_ended: 'specs.recovery.failed.budgetEnded',
   canceled: 'specs.recovery.failed.canceled',
 }
 /** The same for a page of the design, which nobody can split. */

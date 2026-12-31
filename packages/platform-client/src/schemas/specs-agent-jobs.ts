@@ -61,6 +61,8 @@ export const AGENT_JOB_ERRORS = {
   runner_time_limit: 'specs.agent.errors.runnerTimeLimit',
   /** The agent's workspace could not start because of another limit of the plan. */
   plan_limit: 'specs.agent.errors.planLimit',
+  /** A budget in money of the person or the organisation is used up (CTL-1). */
+  budget_ended: 'specs.agent.errors.budgetEnded',
   /** The model or the runner failed the turn (`errorDetail` holds the provider's or runner's code only). */
   turn_failed: 'specs.agent.errors.turnFailed',
   /** The turn reached the job's cost cap and was stopped. */

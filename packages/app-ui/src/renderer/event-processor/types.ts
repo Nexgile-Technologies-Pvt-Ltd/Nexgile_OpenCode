@@ -337,6 +337,8 @@ export interface InfoEvent {
   level?: 'info' | 'warning' | 'error' | 'success'
   /** Timestamp from main process for consistent ordering */
   timestamp?: number
+  /** A budget in money was used up (CTL-1). */
+  budgetEnd?: Message['budgetEnd']
 }
 
 /**

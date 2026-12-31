@@ -42,5 +42,6 @@ export const FAILED: Readonly<Record<StudioAnswerError, { key: string; goOn: boo
   running_limit: { key: 'studio.assistant.failed.running', goOn: true },
   runner_time_limit: { key: 'studio.assistant.failed.runnerTime', goOn: false },
   plan_limit: { key: 'studio.assistant.failed.plan', goOn: false },
+  budget_ended: { key: 'studio.assistant.failed.budget', goOn: true },
   feature_disabled: { key: 'studio.assistant.failed.off', goOn: false },
 }

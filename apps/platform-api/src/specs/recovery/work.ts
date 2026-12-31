@@ -73,7 +73,7 @@ import { endRun, RECOVERY_FLAG, said, type DayLimit } from './service.ts'
 import { isAwayForGood, MODEL_AWAY, modelSaid, modelsOfRun, withAway, withEnded, withStarted } from './step-models.ts'
 import { readArea, readAreas, readRun, readRunMap, writeArea, writeRun, writeRunMap, type AreaRow, type RunRow } from './store.ts'
 import { hasOpenFeatures } from './tree-store.ts'
-import { answersInLine, endJob, enqueueWork, insertJob, lockOrgRecovery, readDocuments, readJobs, RECOVERY_WORK_JOB, recoverySpendToday, renewLease, withoutMachine, NO_MACHINE, type JobRow } from './work-store.ts'
+import { answersInLine, endJob, enqueueWork, insertJob, lockOrgRecovery, readDocuments, readJobs, RECOVERY_WORK_JOB, recoverySpendToday, renewLease, withoutMachine, isForLater, type JobRow } from './work-store.ts'
 import { budgetEnded } from '../../modules/usage/budget-gate.ts'
 
 export interface RecoveryWorkEnv extends BranchEnv {
@@ -285,7 +285,7 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   const choose = await modelsOfRun(tx, run, { switchOn: env.flagEnabled, hosted: agent.hostedModel, at })
   const jobs = await readJobs(tx, run.id)
   const without = withoutMachine(jobs)
-  if (without && at.getTime() < without.finishedAt!.getTime() + Math.min(jobs.length - 1 - jobs.findLastIndex((j) => j.error !== NO_MACHINE), NO_MACHINE_WAITS) * FAILED_WAIT_MS) return plan
+  if (without && at.getTime() < without.finishedAt!.getTime() + Math.min(jobs.length - 1 - jobs.findLastIndex((j) => !isForLater(j.error)), NO_MACHINE_WAITS) * FAILED_WAIT_MS) return plan
   const failedAt = Math.max(0, ...jobs.filter((j) => j.state === 'failed').map((j) => j.finishedAt!.getTime()))
   if (run.failures > 0 && at.getTime() < failedAt + run.failures * FAILED_WAIT_MS) return plan
   // one at a time asks whether a machine is free by now
@@ -447,7 +447,7 @@ async function settle(tx: OrgTx, run: RunRow, job: JobRow, message: Ended, at: D
     const changed: AreaRow = { ...area, suggested: area.suggested + suggested, costUsd: usd(area.costUsd + costUsd), documents: own.length, questions: area.questions + (message?.questions?.length ?? 0), commitSha: job.commitSha ?? area.commitSha }
     if (calledOff) changed.state = 'waiting'
     // neither says anything about the area
-    else if (error === NO_MACHINE || error === MODEL_AWAY) Object.assign(changed, { state: 'waiting', lastError: error } satisfies Partial<AreaRow>)
+    else if (isForLater(error) || error === MODEL_AWAY) Object.assign(changed, { state: 'waiting', lastError: error } satisfies Partial<AreaRow>)
     else if (!error) {
       Object.assign(changed, { state: 'done', tries: area.tries + 1, lastError: null, finishedAt: at } satisfies Partial<AreaRow>)
       next.failures = 0
@@ -478,8 +478,8 @@ async function tryHasRoom(tx: OrgTx, run: RunRow, area: AreaRow, job: JobRow, co
   return before.length + 1 < ROUNDS_PER_TRY && limit - spent >= limit * ROUND_LEAST
 }
 
-/** An answer that failed, and not only because there was no machine or no model for it. */
-const isTry = (job: JobRow): boolean => job.state === 'failed' && job.error !== NO_MACHINE && job.error !== MODEL_AWAY
+/** An answer that failed, and not only because there was no machine, no model or no money for it. */
+const isTry = (job: JobRow): boolean => job.state === 'failed' && !isForLater(job.error) && job.error !== MODEL_AWAY
 
 /**
  * SOU-1: texts are left that no answer laid beside the pages of the run (compare.ts), or, before the first of these answers, something that no

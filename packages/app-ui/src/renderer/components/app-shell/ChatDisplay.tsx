@@ -102,6 +102,7 @@ import { isMarkdownReviewPath } from "@/lib/markdown-review"
 import { GitAccountCard } from "./chat-display/GitAccountCard"
 import { HookConfirmCard } from "./chat-display/HookConfirmCard"
 import { SkillProposalCard } from "./chat-display/SkillProposalCard"
+import { BudgetEndCard } from "./chat-display/BudgetEndCard"
 import { MemoizedMessageBubble } from "./chat-display/MessageBubble"
 import { useResponseReactions, useToggleSessionReaction } from "@/components/reactions/use-session-reactions"
 import { ProcessingIndicator, statusParts } from "./chat-display/ProcessingIndicator"
@@ -1504,6 +1505,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     if (!session) return []
     return groupMessagesByTurn(session.messages, { isSessionProcessing: session.isProcessing })
   }, [session?.messages, session?.isProcessing])
+  // The last word about a budget: only it can still be waited for (CTL-1)
+  const lastBudgetEnd = React.useMemo(() => session?.messages.findLast((message) => message.budgetEnd)?.id, [session?.messages])
 
   // Keep ref in sync for scroll handler
   totalTurnCountRef.current = allTurns.length
@@ -1938,6 +1941,21 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                           isAnyMatch={isAnyMatch}
                         >
                           <SkillProposalCard message={turn.message} sessionId={session?.id} />
+                        </TurnFrame>
+                      )
+                    }
+
+                    // A budget in money is used up (CTL-1)
+                    if (turn.type === 'system' && turn.message.budgetEnd) {
+                      return (
+                        <TurnFrame
+                          key={turnKey}
+                          turnKey={turnKey}
+                          registerRef={registerTurnRef}
+                          isCurrentMatch={isCurrentMatch}
+                          isAnyMatch={isAnyMatch}
+                        >
+                          <BudgetEndCard message={turn.message} sessionId={session?.id} wait={session?.budgetWait} isLast={turn.message.id === lastBudgetEnd} />
                         </TurnFrame>
                       )
                     }

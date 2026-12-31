@@ -34,6 +34,8 @@ import type { SessionBundle, DispatchMode } from '@nexgile/shared/sessions'
 import type { PersonGitHost } from '@nexgile/shared/git/person-git'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import type { EventSink } from '../transport'
+import type { WentOn } from '../sessions/session-manager/budget-end'
+import type { SessionWork } from '../sessions/session-manager/turn-persons'
 
 /** Answers a `/workflow-run` chat command: the user-facing result line. */
 export type WorkflowCommandHandler = (input: { sessionId: string; workspaceId: string; message: string }) => Promise<{ ok: boolean; message: string }>
@@ -180,12 +182,18 @@ export interface ISessionManager {
 
   getSessions(workspaceId?: string): Session[]
   getSession(sessionId: string): Promise<Session | null>
+  /** What kind of work a session does, and who asked for it when no person of the chat did (CTL-1). */
+  setWork?(sessionId: string, work: SessionWork): void
+  /** CTL-1: goes on with a session that waits because a budget in money was used up, unless one still is. */
+  goOnWith?(sessionId: string): Promise<WentOn>
+  /** CTL-1: it does not go on by itself; the next message goes with those that waited. */
+  leaveBudgetWait(sessionId: string): void
   /** Creates a session and (unless `internal.emitCreatedEvent === false`) announces it to the
    *  renderer so it hydrates full metadata instead of fabricating a "New Chat" placeholder. */
   createSession(
     workspaceId: string,
     options?: CreateSessionOptions,
-    internal?: { emitCreatedEvent?: boolean; worksFor?: string; permissionModeAtMost?: PermissionMode },
+    internal?: { emitCreatedEvent?: boolean; worksFor?: string; permissionModeAtMost?: PermissionMode; work?: SessionWork },
   ): Promise<Session>
   /** For whom this session works now, by user id (turn-persons.ts): one person, or nobody when it is unclear. What it
    *  has the app write to another session is sent for them (`SendMessageOptions.actsFor`). */

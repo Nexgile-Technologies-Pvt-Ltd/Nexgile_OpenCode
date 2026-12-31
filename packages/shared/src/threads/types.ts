@@ -393,8 +393,10 @@ export const threadDoneWhenTurnSchema = z.object({ at: isoTime, lines: z.array(n
 /** The person's words a thread's record keeps (`personSaid`), and the longest each one is kept. */
 export const THREAD_PERSON_SAID_KEPT = 10
 export const THREAD_PERSON_SAID_MAX = 2_000
-/** THR-24: a thread trying its failed request again by itself. */
-export const THREAD_RETRY_KINDS = ['failed', 'provider_limit'] as const
+/** CTL-1: which budget in money is used up, as a project's files say it: without its amount, which is one person's to know. */
+export const threadBudgetEndSchema = z.object({ scope: z.enum(['organization', 'person']), work: z.string().max(40), period: z.enum(['day', 'week', 'month']), resetsAt: isoTime, timeZone: z.string().max(100), person: z.string().max(100).optional(), isCut: z.boolean().optional() })
+/** THR-24: a thread trying its failed request again by itself; CTL-1 (`budget`): one that waits because a budget in money is used up. */
+export const THREAD_RETRY_KINDS = ['failed', 'provider_limit', 'budget'] as const
 export const threadRetrySchema = z.object({
   kind: z.enum(THREAD_RETRY_KINDS),
   /** This try's number, from 1 (`failed`: at most `THREAD_RETRY_ATTEMPTS`). */
@@ -405,6 +407,8 @@ export const threadRetrySchema = z.object({
   until: isoTime,
   /** What the provider or the app said, cut. */
   detail: z.string().optional(),
+  /** `budget`: which one, without its amount. */
+  budgetEnd: threadBudgetEndSchema.optional().catch(undefined),
 })
 export type ThreadRetry = z.infer<typeof threadRetrySchema>
 
@@ -735,7 +739,8 @@ export const threadRecordSchema = z.object({
   /**
    * THR-24: its last request failed and it tries again by itself (it stays Working): `failed`
    * up to three times (Retrying automatically (n/3)), `provider_limit` while the provider's limit
-   * resets (Waiting for the provider limit to reset), for about a day from `since`.
+   * resets (Waiting for the provider limit to reset), for about a day from `since`; `budget` until the
+   * next day, week or month of a budget in money (it takes none of the project's places meanwhile).
    */
   retry: threadRetrySchema.optional().catch(undefined),
   /**
@@ -797,6 +802,8 @@ export const threadsIndexSchema = z.object({
    * answers them any more.
    */
   coordinatorOwes: z.object({ messages: z.array(nonEmpty), answering: z.boolean().optional(), pid: z.number().int() }).optional(),
+  /** CTL-1: a budget in money is used up, and the coordinator goes on with what waits then (a workspace that sleeps is woken for it). */
+  coordinatorWaitsUntil: isoTime.optional().catch(undefined),
   /** THR-24: the chat this project continues (Continue This Chat as a Project). */
   continuedFrom: z.object({ sessionId: nonEmpty, title: z.string(), at: isoTime }).optional(),
   /**
@@ -1103,8 +1110,10 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     event: z.enum([
       'first_look', 'coordinator_failed', 'update_from_base', 'coordinator_restarted', 'coordinator_stopped', 'insights_offer', 'folder_added', 'pr_watch', 'messaging_loop', 'moved_to_thread', 'moved_to_folder', 'folder_answer',
       'daily_cap', 'cost_limit', 'idle_wake', 'paused', 'resumed', 'continued_from_chat', 'attempt_kept',
-      'rewound', 'rewind_undone', 'app_port', 'work_item_run',
+      'rewound', 'rewind_undone', 'app_port', 'work_item_run', 'budget_end',
     ]),
+    /** CTL-1 `budget_end`: the coordinator waits for money (`detail`: the same in words, for an app that is older). */
+    budgetEnd: threadBudgetEndSchema.optional().catch(undefined),
     folder: z.string().optional(),
     detail: z.string().optional(),
     /** `coordinator_stopped`, `coordinator_failed`: the person's message the reply was for; the line stands under it. */

@@ -2,6 +2,7 @@
  * The runner's side of Ask the agent against a session manager double, for its tests (spec-agent-chat.test.ts,
  * agent-helpers.test.ts): the handlers with their events, logs and probes, and a turn that the test plays.
  */
+import type { BudgetEndNotice } from '@nexgile/core/types'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { PushTarget } from '@nexgile/shared/protocol'
 import type { SpecAgentChatEvent } from '@nexgile/shared/specs/agent-chat-runner'
@@ -11,7 +12,7 @@ import { registerSpecAgentChatHandlers, type McpProbe, type SpecAgentChatHandler
 
 export const CHAT_WORKSPACE_ID = 'ws-sag09-test'
 
-interface Completion { sessionId: string; workspaceId: string; reason: 'complete' | 'interrupted' | 'error' | 'timeout'; finalText?: string }
+interface Completion { sessionId: string; workspaceId: string; reason: 'complete' | 'interrupted' | 'error' | 'timeout'; finalText?: string; errorText?: string; refused?: true; budgetEnd?: BudgetEndNotice }
 type Activity = (event?: unknown) => void
 
 export interface FakeTurn {
@@ -21,6 +22,7 @@ export interface FakeTurn {
   activity(event: Record<string, unknown>): void
   finish(finalText?: string): void
   fail(): void
+  endAtBudget(refused?: boolean): void
 }
 
 type Admission = 'started' | 'queued' | 'steered'
@@ -75,6 +77,8 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
         activity: (e) => { for (const l of [...(activity.get(id) ?? [])]) l(e) },
         finish: (finalText) => complete({ sessionId: id, workspaceId: CHAT_WORKSPACE_ID, reason: 'complete', finalText }),
         fail: () => complete({ sessionId: id, workspaceId: CHAT_WORKSPACE_ID, reason: 'error' }),
+        /** A budget in money is used up (CTL-1): before the turn, or in the middle of it. */
+        endAtBudget: (refused) => complete({ sessionId: id, workspaceId: CHAT_WORKSPACE_ID, budgetEnd: { scope: 'person', work: 'all', period: 'day', amountUsd: 25, resetsAt: '2027-01-05T00:00:00.000Z', timeZone: 'UTC' }, ...(refused ? { reason: 'error', refused: true, finalText: 'A budget is used up.' } : { reason: 'interrupted', errorText: 'A budget is used up.' }) }),
       })
     },
     async cancelProcessing(id: string, _silent?: boolean, options?: { ownEnd?: boolean }) {

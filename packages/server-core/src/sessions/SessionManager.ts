@@ -46,7 +46,7 @@ import type {
 } from '@nexgile/shared/protocol'
 import type { CheckpointFileEntry, TurnBaseline } from '@nexgile/shared/checkpoints'
 
-import type { HookConfirmState, Message, MessageAuthor, SkillProposalCard, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
+import type { BudgetEndNotice, HookConfirmState, Message, MessageAuthor, SkillProposalCard, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
 import type { SkillProposalAction, SkillProposalReview, SkillProposalScope } from '@nexgile/shared/skills/proposals/types'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { AutoLabelMatch } from '@nexgile/shared/labels/auto'
@@ -69,7 +69,8 @@ import * as reactions from './session-manager/reactions'
 import * as coworkSpecs from './session-manager/cowork-specs'
 import * as personGit from './session-manager/person-git'
 import { lookForRepositoryWiki, takeRepositoryWikiNote, type RepositoryWikiHost } from './session-manager/repository-wiki'
-import { actsForOf } from './session-manager/turn-persons'
+import { goOnAfterBudget, goOnWith, leaveBudgetWait, type WentOn, nextBudgetWait, stopTurnAtBudget } from './session-manager/budget-end'
+import { actsForOf, setWorksFor, spendingOf, type SessionWork, type SessionWorkKind } from './session-manager/turn-persons'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { PersonGitHost } from '@nexgile/shared/git/person-git'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
@@ -510,6 +511,42 @@ export class SessionManager implements ISessionManager {
     return managed ? actsForOf(managed) : []
   }
 
+  /** A turn of this session asked for a model, and a budget in money is used up (CTL-1). */
+  stopTurnAtBudget(sessionId: string, end: BudgetEndNotice): Promise<void> {
+    return stopTurnAtBudget.call(this, sessionId, end)
+  }
+
+  /** Goes on with the chats that waited for money; `isAll`: a budget was changed. */
+  goOnAfterBudget(isAll = false): Promise<number> {
+    return goOnAfterBudget.call(this, isAll)
+  }
+
+  /** Goes on with one session that waits for money. */
+  goOnWith(sessionId: string): Promise<WentOn> {
+    return goOnWith.call(this, sessionId)
+  }
+
+  /** It does not go on by itself any more. */
+  leaveBudgetWait(sessionId: string): void {
+    leaveBudgetWait.call(this, sessionId)
+  }
+
+  /** When the first of the chats that wait for money goes on. */
+  nextBudgetWait(): number | null {
+    return nextBudgetWait(this.sessions.values())
+  }
+
+  setWork(sessionId: string, work: SessionWork): void {
+    const managed = this.sessions.get(sessionId)
+    if (managed) setWorksFor(managed, managed.worksFor, work)
+  }
+
+  /** Whose budget a session's work counts for, and as what (CTL-1). */
+  spendingOf(sessionId: string): { payer: string | null; work: SessionWorkKind } {
+    const managed = this.sessions.get(sessionId)
+    return managed ? spendingOf(managed, id => this.sessions.get(id)) : { payer: null, work: 'chat' }
+  }
+
   connectCoworkSpecs(managed: ManagedSession): Promise<void> {
     return coworkSpecs.connectCoworkSpecs.call(this, managed)
   }
@@ -942,7 +979,7 @@ export class SessionManager implements ISessionManager {
     // pass `{ emitCreatedEvent: false }`: the `sessions:create` RPC tells every client but the
     // caller, which adds the session from the return value. `startedBy` is the RPC caller's
     // token `sub` on a cloud runner (RUN-06), never taken from the client's options.
-    internal?: { emitCreatedEvent?: boolean; startedBy?: string; worksFor?: string; triggeredBy?: ManagedSession['triggeredBy']; permissionModeAtMost?: PermissionMode },
+    internal?: { emitCreatedEvent?: boolean; startedBy?: string; worksFor?: string; triggeredBy?: ManagedSession['triggeredBy']; permissionModeAtMost?: PermissionMode; work?: SessionWork },
   ): Promise<Session> {
     return createSessionModule.createSession.call(this, workspaceId, options, internal)
   }

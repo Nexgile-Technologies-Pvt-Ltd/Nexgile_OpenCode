@@ -10,7 +10,7 @@ import { basename } from 'path'
 import type { PermissionMode, AuthRequest } from '@nexgile/shared/agent'
 import type { AgentBackend } from '@nexgile/shared/agent/backend'
 import type { Workspace } from '@nexgile/shared/config'
-import type { AgentEventUsage, ContextUsageSnapshot } from '@nexgile/core/types'
+import type { AgentEventUsage, BudgetEndNotice, ContextUsageSnapshot } from '@nexgile/core/types'
 import {
   getSessionPath as getSessionStoragePath,
   type StoredSession,
@@ -20,7 +20,7 @@ import {
 import { getSourceCredentialManager, TokenRefreshManager } from '@nexgile/shared/sources'
 import { McpClientPool, McpPoolServer } from '@nexgile/shared/mcp'
 import type { Session, FileAttachment, SendMessageOptions, BoundPr, PrMonitorState } from '@nexgile/shared/protocol'
-import type { SpecReviewRecord } from '@nexgile/shared/sessions'
+import type { BudgetWait, SpecReviewRecord } from '@nexgile/shared/sessions'
 import { endsStopped } from '@nexgile/shared/sessions/turn-stopped'
 import type { TurnInFlight } from './unfinished-turn'
 import { tokenUsageNow } from './turn-usage-count'
@@ -32,6 +32,7 @@ import type { ActingAt } from '@nexgile/shared/git/person-git'
 import type { TurnSpecs } from '@nexgile/shared/specs/cowork-specs'
 import type { IntentDetection } from '@nexgile/shared/agent/intent'
 import type { HookChat } from './hook-chats'
+import type { SessionWork } from './turn-persons'
 import { sessionLog } from './runtime'
 
 /** Agent type - unified backend interface for all providers */
@@ -197,6 +198,8 @@ export interface ManagedSession {
   startedBy?: string
   /** For whom the session works while nobody wrote to it: who made it, or the person whose request had an agent make it (turn-persons.ts). */
   worksFor?: string
+  /** What kind of work it does, when the one who made it said so (turn-persons.ts). */
+  work?: SessionWork
   // Working directory for this session (used by agent for bash commands)
   workingDirectory?: string
   /** More folders the session works in besides workingDirectory (multi-root, E2-10) */
@@ -266,6 +269,10 @@ export interface ManagedSession {
   specReviews?: Record<string, SpecReviewRecord>
   // A turn is under way, in this process or (after a start) in one that stopped in the middle of it (persisted)
   turnInFlight?: TurnInFlight
+  /** A budget in money was used up, and the chat goes on when there is money again (`budget-end.ts`). */
+  budgetWait?: BudgetWait
+  /** The budget that stopped the running turn. */
+  turnBudgetEnd?: BudgetEndNotice
   // Spec mode: the document the user last asked to keep refining, by absolute path, as a hash:
   // spec_checkpoint refuses it unchanged (per session object, like planKeptAt)
   specKeptForRevision?: Map<string, string>

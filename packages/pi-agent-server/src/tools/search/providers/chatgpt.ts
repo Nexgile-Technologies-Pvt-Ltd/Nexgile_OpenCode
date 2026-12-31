@@ -10,6 +10,7 @@
  */
 
 import type { WebSearchProvider, WebSearchResult } from '../types.ts';
+import { responsesUse, type OnSearchUse } from '../use.ts';
 import { parseResponsesApiResults, type ResponsesApiResponse } from './responses-api-parser.ts';
 import { isModelRejectionError } from '../../../model-resolution.ts';
 import { stripPiPrefix } from '../../../custom-endpoint-models.ts';
@@ -80,7 +81,7 @@ export class ChatGPTBackendSearchProvider implements WebSearchProvider {
   constructor(
     private accessToken: string,
     private accountId: string,
-    private options?: { model?: string },
+    private options?: { model?: string; onUse?: OnSearchUse },
   ) {}
 
   async search(query: string, count: number): Promise<WebSearchResult[]> {
@@ -137,6 +138,8 @@ export class ChatGPTBackendSearchProvider implements WebSearchProvider {
         if (response.ok) {
           try {
             const data = await parseResponsePayload(response);
+            const use = responsesUse(data, model);
+            if (use) this.options?.onUse?.(use);
             return parseResponsesApiResults(data, query, count);
           } catch (parseError) {
             const parseMessage = parseError instanceof Error ? parseError.message : String(parseError);

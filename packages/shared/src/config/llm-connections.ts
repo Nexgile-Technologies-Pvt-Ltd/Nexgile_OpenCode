@@ -19,6 +19,7 @@ import {
 import { toPiProviderId } from './pi-provider-ids.ts';
 import { PI_PREFERRED_DEFAULTS } from './preferred-models.ts';
 import type { CredentialManager } from '../credentials/manager.ts';
+import type { TokenPrices } from './model-prices.ts';
 import type { ProfileModelSettings } from './profile-settings.ts';
 import type { ProviderOptions } from './provider-options.ts';
 import { VERTEX_DEFAULT_REGION, type FoundryConnectionConfig, type VertexConnectionConfig } from './provider-catalog.ts';
@@ -288,6 +289,12 @@ export interface LlmConnection {
    * before profiles existed, which then behave exactly as before.
    */
   modelSettings?: ProfileModelSettings;
+
+  /**
+   * What the organisation's contract with the provider says that its models cost (CTL-1), by the provider's name of the
+   * model. Set by the cloud runner on connections that the organisation shares; it replaces the provider's list.
+   */
+  modelPrices?: Record<string, TokenPrices>;
 
   /**
    * Slug of the profile whose sign-in this one uses. Set by "Add Profile", which

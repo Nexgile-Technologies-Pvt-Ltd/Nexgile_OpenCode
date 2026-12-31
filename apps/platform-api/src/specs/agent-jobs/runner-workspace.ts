@@ -8,6 +8,7 @@ import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import { ApiError } from '../../http/errors.ts'
 import { planLimitOf } from '../../modules/runners/errors.ts'
 import { RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
+import { BUDGET_ENDED } from '../../modules/usage/runner-spending.ts'
 
 export interface RunnerWorkspace {
   /** The engine workspace's id on the runner. */
@@ -26,8 +27,9 @@ export function forgetRunnerWorkspace(workspaceId?: string): void {
   else cache.clear()
 }
 
-/** The code a job or an answer ends with when its runner could not be reached: what the person can do differs when the plan refused the start. */
-export function unreachableCode(err: unknown): 'running_limit' | 'runner_time_limit' | 'plan_limit' | 'runner_unavailable' {
+/** The code a job or an answer ends with when its runner could not be reached: what the person can do differs when the plan, or a budget in money (CTL-1), refused the start. */
+export function unreachableCode(err: unknown): 'budget_ended' | 'running_limit' | 'runner_time_limit' | 'plan_limit' | 'runner_unavailable' {
+  if (err instanceof RunnerCallError && err.detail === BUDGET_ENDED) return BUDGET_ENDED
   const limit = planLimitOf(err)
   if (limit === null) return 'runner_unavailable'
   return limit === 'runners.running.max' ? 'running_limit' : limit === 'runner.seconds.monthly' ? 'runner_time_limit' : 'plan_limit'

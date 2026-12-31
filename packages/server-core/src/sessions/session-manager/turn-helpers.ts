@@ -8,7 +8,7 @@ import type { MidStreamBehavior } from '@nexgile/shared/config'
 import type { RedirectMetadata } from '@nexgile/shared/agent/backend'
 import type { FileAttachment, SendMessageOptions } from '@nexgile/shared/protocol'
 import { outsideMessageNote } from '@nexgile/shared/threads/outside'
-import type { Message, StoredAttachment, TokenUsage } from '@nexgile/core/types'
+import type { BudgetEndNotice, Message, StoredAttachment, TokenUsage } from '@nexgile/core/types'
 
 export interface AutoRetryPendingHost {
   autoRetryPending?: {
@@ -139,6 +139,10 @@ export interface SessionCompletionEvent {
    * (the time limit of one turn). A turn that a person stopped has none.
    */
   errorText?: string
+  /** A budget in money was used up (CTL-1): the turn did not begin (`refused`) or was stopped. The work can go on at `resetsAt`. */
+  budgetEnd?: BudgetEndNotice
+  /** With `budgetEnd`: it goes on by itself then, with another turn. Its work is not over. */
+  goesOn?: boolean
   /** With `reason` `error`: what kind of error it was, as its row names it. */
   errorCode?: string
   /**

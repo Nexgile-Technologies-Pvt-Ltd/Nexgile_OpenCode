@@ -296,7 +296,7 @@ export interface OutsideThreadChange {
   question?: { needs: OutsideNeeds; text: string; choices: string[] }
   /** Its last report. */
   report?: string
-  /** Why it stopped, or why it does nothing for a while (`ai_limit`, `ai_failed`). */
+  /** Why it stopped, or why it does nothing for a while (`ai_limit`, `ai_failed`, `ai_budget`). */
   stopReason?: string
   pr?: Pick<ThreadPr, 'url' | 'number' | 'state' | 'checks'>
   branch?: string
