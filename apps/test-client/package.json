@@ -1,5 +1,5 @@
 {
-  "name": "@nexgile/cli",
+  "name": "@nexgile/test-client",
   "version": "0.15.11",
   "private": true,
   "license": "Apache-2.0",

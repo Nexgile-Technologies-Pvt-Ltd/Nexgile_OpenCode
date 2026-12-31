@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * nexgile-cli — Terminal client for Nexgile Code (internal test tool, not shipped).
+ * nexgile-test-client — Terminal client for Nexgile Code (internal test tool, not shipped).
  *
  * Connects over WebSocket (ws:// or wss://) to a running Nexgile Code headless server
  * and provides commands for listing resources, managing sessions, sending
@@ -729,7 +729,7 @@ async function cmdRun(args: CliArgs): Promise<void> {
     const session = (await client.invoke('sessions:create', workspaceId, {
       permissionMode: args.mode || 'allow-all',
       enabledSourceSlugs: args.sources.length > 0 ? args.sources : undefined,
-      // `nexgile-cli run` cannot answer permission prompts (sendAndStream ignores them).
+      // `nexgile-test-client run` cannot answer permission prompts (sendAndStream ignores them).
       unattended: true,
       // Only when asked: omitting it lets the workspace default apply
       ...(args.coding ? { codingMode: true } : {}),
@@ -1099,7 +1099,7 @@ export function getValidateSteps(): ValidateStep[] {
         // Auto-bootstrap a temp workspace for CI environments
         const { mkdtemp } = await import('fs/promises')
         const { tmpdir } = await import('os')
-        const tmpDir = await mkdtemp(`${tmpdir()}/nexgile-cli-validate-`)
+        const tmpDir = await mkdtemp(`${tmpdir()}/nexgile-test-client-validate-`)
         const ws = (await client.invoke('workspaces:create', tmpDir, 'validate-workspace')) as { id: string; rootPath?: string }
         ctx.workspaceId = ws.id
         ctx.workspaceRootPath = ws.rootPath ?? tmpDir
@@ -1425,7 +1425,7 @@ export function getValidateSteps(): ValidateStep[] {
 mkdir -p "${skillDir}" && cat > "${skillDir}/SKILL.md" << 'SKILLEOF'
 ---
 name: "CLI Validate Skill"
-description: "Validation skill created by nexgile-cli"
+description: "Validation skill created by nexgile-test-client"
 requiredSources:
   - "${sourceSlug}"
 ---
@@ -1945,10 +1945,10 @@ export async function runValidation(
 // ---------------------------------------------------------------------------
 
 function printHelp(): void {
-  process.stdout.write(`nexgile-cli — Terminal client for Nexgile Code
+  process.stdout.write(`nexgile-test-client — Terminal client for Nexgile Code
 
-Usage: nexgile-cli [options] <command> [args...]
-       (from the repository: bun run apps/cli/src/index.ts [options] <command> [args...])
+Usage: nexgile-test-client [options] <command> [args...]
+       (from the repository: bun run apps/test-client/src/index.ts [options] <command> [args...])
 
 Connection:
   --url <ws[s]://...>    Server URL (default: $NEXGILE_SERVER_URL)
@@ -1992,21 +1992,21 @@ Commands:
                          --verbose, -v       Show server stderr output
 
 Examples:
-  nexgile-cli run "What files are in the current directory?"
-  nexgile-cli run --source github "List open PRs"
-  nexgile-cli run --workspace-dir ./project "Summarize the README"
-  nexgile-cli run --provider openai --model gpt-6.2-sol "Summarize this repo"
-  OPENAI_API_KEY=sk-... nexgile-cli run --provider openai "Hello"
-  GOOGLE_API_KEY=... nexgile-cli run --provider google --model gemini-helium "Hello"
-  DEEPSEEK_API_KEY=sk-... nexgile-cli run --provider deepseek --model deepseek-flash "Hello"
-  echo "Analyze this code" | nexgile-cli run
-  nexgile-cli ping
-  nexgile-cli sessions
-  nexgile-cli send abc-123 "What files are in the current directory?"
-  echo "Summarize this" | nexgile-cli send abc-123
-  nexgile-cli --validate-server
-  nexgile-cli invoke system:homeDir
-  nexgile-cli --json workspaces | jq '.[].name'
+  nexgile-test-client run "What files are in the current directory?"
+  nexgile-test-client run --source github "List open PRs"
+  nexgile-test-client run --workspace-dir ./project "Summarize the README"
+  nexgile-test-client run --provider openai --model gpt-6.2-sol "Summarize this repo"
+  OPENAI_API_KEY=sk-... nexgile-test-client run --provider openai "Hello"
+  GOOGLE_API_KEY=... nexgile-test-client run --provider google --model gemini-helium "Hello"
+  DEEPSEEK_API_KEY=sk-... nexgile-test-client run --provider deepseek --model deepseek-flash "Hello"
+  echo "Analyze this code" | nexgile-test-client run
+  nexgile-test-client ping
+  nexgile-test-client sessions
+  nexgile-test-client send abc-123 "What files are in the current directory?"
+  echo "Summarize this" | nexgile-test-client send abc-123
+  nexgile-test-client --validate-server
+  nexgile-test-client invoke system:homeDir
+  nexgile-test-client --json workspaces | jq '.[].name'
 `)
 }
 

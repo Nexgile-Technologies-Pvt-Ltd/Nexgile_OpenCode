@@ -559,13 +559,13 @@ runner reads the file (`NEXGILE_RUNNER_DEV_TOKEN_FILE`). The token never reaches
 a log file: the stand-in's `NEXGILE_SERVER_TOKEN=` line is dropped and the value is replaced by
 `[redacted]` wherever else it would appear.
 
-Talk to it with the internal CLI (`docs/cli.md`):
+Talk to it with the internal test client (`docs/test-client.md`):
 
 ```bash
 TOKEN="$(cat infra/.data/runner-1/token)"
-bun run apps/cli/src/index.ts ping --url ws://127.0.0.1:9100 --token "$TOKEN"
-bun run apps/cli/src/index.ts session create --name stack-check --url ws://127.0.0.1:9100 --token "$TOKEN"
-bun run apps/cli/src/index.ts send <session id> "hello" --url ws://127.0.0.1:9100 --token "$TOKEN"
+bun run apps/test-client/src/index.ts ping --url ws://127.0.0.1:9100 --token "$TOKEN"
+bun run apps/test-client/src/index.ts session create --name stack-check --url ws://127.0.0.1:9100 --token "$TOKEN"
+bun run apps/test-client/src/index.ts send <session id> "hello" --url ws://127.0.0.1:9100 --token "$TOKEN"
 ```
 
 `send` prints the fake model's reply, "Hello from the fake model of the local stack. No real

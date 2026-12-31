@@ -8,7 +8,7 @@ Nexgile Code is built by Nexgile Technologies Pvt Ltd. It is **based on [Craft A
 
 ## Product scope
 
-The desktop app (macOS, Windows and Linux) is the product that ships today. It has no remote-server or server mode and no Telegram, WhatsApp or Lark messaging. The repository keeps a small headless server (`packages/server`) and CLI (`apps/cli`) as internal test tools for checking the RPC handlers (`--validate-server`); they are private packages and are not shipped in any release.
+The desktop app (macOS, Windows and Linux) is the product that ships today. The same agent without a window is `nexgile`, the program for the terminal ([docs/terminal](docs/terminal/README.md)). The app has no remote-server or server mode and no Telegram, WhatsApp or Lark messaging. The repository keeps a small headless server (`packages/server`) and a test client (`apps/test-client`) as internal test tools for checking the RPC handlers (`--validate-server`); they are private packages and are not shipped in any release.
 
 Two more products are being built in this repository: a **cloud** product (connect a Git repository and run agent tasks in a cloud workspace, as in the desktop app) and **collaborative specs** (several people build specs and create tasks together). Their folders (`apps/web`, `apps/cloud-runner`, `apps/platform-api` and the new packages below) are being filled in issue by issue (`apps/web` already runs the shared app in a browser on the headless server), and they are never bundled into the desktop app. See [docs/platform-restructure-plan.md](docs/platform-restructure-plan.md).
 
@@ -359,7 +359,8 @@ Nexgile_OpenCode/
 │   ├── platform-api/          # Products 2 and 3: control plane, specs service, MCP endpoint (scaffold)
 │   ├── agent-runtime/         # The agent Runtime as a program, for a customer's own cloud (scaffold)
 │   ├── agent-console/         # The Runtime's Console: approvals, live runs, stop button (scaffold)
-│   └── cli/                   # Internal test tool
+│   ├── terminal/              # nexgile, the program for the terminal
+│   └── test-client/           # Internal test tool
 ├── packages/
 │   ├── app-ui/                # The app's screens, shared by desktop and web
 │   │   └── src/
@@ -388,7 +389,7 @@ Nexgile_OpenCode/
 └── infra/                     # Cloud deployment files (scaffold)
 ```
 
-`apps/cli` and `packages/server` are internal test tools (private, never shipped).
+`apps/test-client` and `packages/server` are internal test tools (private, never shipped).
 
 ## Tech stack
 

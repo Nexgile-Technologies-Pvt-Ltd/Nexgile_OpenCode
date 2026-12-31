@@ -35,7 +35,7 @@ export interface SpawnServerOptions {
 
 function findServerEntry(): string {
   // Walk up from this file's directory to find the monorepo root.
-  // Expected layout: apps/cli/src/server-spawner.ts → root/packages/server/src/index.ts
+  // Expected layout: apps/test-client/src/server-spawner.ts → root/packages/server/src/index.ts
   let dir = import.meta.dir
   for (let i = 0; i < 10; i++) {
     const candidate = join(dir, 'packages', 'server', 'src', 'index.ts')

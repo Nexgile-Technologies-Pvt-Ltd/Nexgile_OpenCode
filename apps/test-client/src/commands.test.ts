@@ -468,20 +468,20 @@ async function helpOutput(argv: string[]): Promise<string> {
 }
 
 describe('help', () => {
-  it('names the tool nexgile-cli, for Nexgile Code, with no upstream Craft names', async () => {
+  it('names the tool nexgile-test-client, for Nexgile Code, with no upstream Craft names', async () => {
     const text = await helpOutput(['bun', 'index.ts', '--help'])
-    expect(text.split('\n')[0]).toBe('nexgile-cli — Terminal client for Nexgile Code')
-    expect(text).toContain('Usage: nexgile-cli [options] <command> [args...]')
+    expect(text.split('\n')[0]).toBe('nexgile-test-client — Terminal client for Nexgile Code')
+    expect(text).toContain('Usage: nexgile-test-client [options] <command> [args...]')
     // There is no installed command (the package has no bin), so the help also says how to run it
-    expect(text).toContain('bun run apps/cli/src/index.ts [options] <command> [args...]')
+    expect(text).toContain('bun run apps/test-client/src/index.ts [options] <command> [args...]')
     expect(text).not.toMatch(/craft/i)
   })
 
-  it('uses nexgile-cli in every example', async () => {
+  it('uses nexgile-test-client in every example', async () => {
     const text = await helpOutput(['bun', 'index.ts', '--help'])
     const examples = text.slice(text.indexOf('Examples:\n') + 'Examples:\n'.length).split('\n').filter(l => l.trim())
     expect(examples.length).toBeGreaterThan(10)
-    for (const line of examples) expect({ line, ok: line.includes('nexgile-cli ') }).toEqual({ line, ok: true })
+    for (const line of examples) expect({ line, ok: line.includes('nexgile-test-client ') }).toEqual({ line, ok: true })
   })
 
   it('shows the same help with no command', async () => {

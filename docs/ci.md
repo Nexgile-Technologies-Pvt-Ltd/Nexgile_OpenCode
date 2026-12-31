@@ -291,7 +291,7 @@ Seven differences were fixed in the tests instead, so they run on every Bun:
   a subfolder (about one run in twenty), so the test failed with no event. A watcher that reports nothing is
   replaced by a new one, at most twice. The test debounces with the app's own 300 ms: with 50 ms a busy macOS
   runner once reported the burst as two saves (DSK-12).
-- `apps/cli/src/client.test.ts` "connects over wss": once a TLS connection has read
+- `apps/test-client/src/client.test.ts` "connects over wss": once a TLS connection has read
   `NODE_TLS_REJECT_UNAUTHORIZED=0`, Bun 1.3.10 accepts any certificate for the rest of the process, even after the
   variable is deleted (1.4.4 refuses again), so a later file's "an unknown CA is refused"
   (`apps/platform-api/src/__tests__/server.test.ts`) failed. The client now connects from a child process of its own.
@@ -365,7 +365,7 @@ the unit tests listed in DSK-06 (#456) under "Tests that run only on Windows".
 | `cloud-path-guard.test.ts` "the deny list" and two `cloudFileToolRefusal` tests | The guard runs only in the cloud runner's Linux image, and its deny list is Linux paths (`/proc`, `/data/...`), which Windows resolves to `D:\data` and the like |
 | `host-parts.test.ts`'s link to `/proc/self/environ` | `/proc` exists only on Linux |
 | Two `spec-agent-jobs.test.ts` tests that pass a working folder | `specs:runAgentJob` runs only on the cloud runner (Linux) and takes a POSIX folder; a Windows temporary folder is refused as not absolute |
-| `apps/cli` `client.test.ts` "connects over wss:// with TLS" | The openssl on the runner's PATH cannot write its certificate to `/dev/stdout`, so the test returned at its first line on every Windows run; once that failing openssl took 8.6 s and the test timed out |
+| `apps/test-client` `client.test.ts` "connects over wss:// with TLS" | The openssl on the runner's PATH cannot write its certificate to `/dev/stdout`, so the test returned at its first line on every Windows run; once that failing openssl took 8.6 s and the test timed out |
 | `@img/sharp-win32-*` in the licence check of the cloud entries (`scripts/licenses/collect.test.ts`) | The images are Linux. sharp's Windows build carries libvips inside it (Apache-2.0 AND LGPL-3.0-or-later); no image installs it, and the Linux build loads libvips from `@img/sharp-libvips-*`, which the policy covers. `bun run licenses:check` on a Windows checkout still reports it |
 | The gzip budgets of `browser-safe.test.ts` (the minified budgets still hold) | Bun's gzip on Windows packs the same bundle about 5% less (350,117 bytes: 83,132 gzip on Linux, 87,125 on Windows); the budgets were measured on Linux |
 | `install-tool.test.ts` | Tests `install-tool.sh`, a POSIX shell script that runs only on Linux and macOS |
@@ -396,7 +396,7 @@ the whole unit run after 11 minutes (runs 46563891032 and 46570710604). The buil
 packages by their real path.
 
 **Awaited, not `expect().rejects`.** Under Bun 1.3.10 on Windows, `expect(promise).rejects` on a promise
-that waits for a socket's reply did not see the reply: `apps/cli`'s `client.test.ts` got the server's error
+that waits for a socket's reply did not see the reply: `apps/test-client`'s `client.test.ts` got the server's error
 only after the request's own timeout, and the Node inspector's answer to evaluating `missingName` in
 `debug-session.integration.test.ts` never came before the adapter's 15 s timeout, while plain `await`s just
 before it in the same tests worked. A 20 ms timer kept running did not help. Both tests now await the rejection
@@ -536,7 +536,7 @@ These checks keep CI covering the repository as it grows. They run in plain
   seconds in place of up to three minutes each.
   Since 30 December 2026 also `packages/shared`, `packages/server-core` and `packages/server` (with TypeScript 5 they
   had come to 4 to 5 GB, and Node takes 4 GB by itself on GitHub's machine, so Validate ended there), and what was slow:
-  `apps/electron` with its end-to-end tests, `apps/cli`, `apps/cloud-runner`, `apps/relay`, `packages/app-ui`,
+  `apps/electron` with its end-to-end tests, `apps/test-client`, `apps/cloud-runner`, `apps/relay`, `packages/app-ui`,
   `packages/protocol`, `packages/platform-client`, `packages/spec-editor`, `packages/browser-host` and
   `packages/pi-agent-server`. `packages/ui` stays with TypeScript 5 and gets 8 GB: it uses almost 4,
   and TypeScript 7 would need more settings there (`types`, `rootDir`, imports of CSS). TypeScript 7 knows no

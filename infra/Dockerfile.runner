@@ -32,7 +32,7 @@ COPY package.json bun.lock bunfig.toml ./
 COPY patches/ patches/
 COPY apps/agent-console/package.json apps/agent-console/
 COPY apps/agent-runtime/package.json apps/agent-runtime/
-COPY apps/cli/package.json apps/cli/
+COPY apps/test-client/package.json apps/test-client/
 COPY apps/cloud-runner/package.json apps/cloud-runner/
 COPY apps/electron/package.json apps/electron/
 COPY apps/own-machine/package.json apps/own-machine/
@@ -137,7 +137,7 @@ RUN set -eu; \
 RUN set -eu; \
     rm -rf node_modules apps/*/node_modules packages/*/node_modules .git; \
     mv apps/electron/dist/resources /tmp/resources; \
-    find apps/electron apps/cli apps/platform-api apps/web packages/app-ui packages/db \
+    find apps/electron apps/test-client apps/platform-api apps/web packages/app-ui packages/db \
       -mindepth 1 -maxdepth 1 ! -name package.json -exec rm -rf {} +; \
     rm -rf packages/agent-resources/resources packages/code-graph/vendor apps/cloud-runner/engine; \
     mkdir -p apps/electron/dist; \

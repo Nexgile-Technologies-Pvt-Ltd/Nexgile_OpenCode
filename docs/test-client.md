@@ -1,10 +1,11 @@
-# nexgile-cli — CLI Reference (internal test tool)
+# nexgile-test-client: the test client (internal test tool)
 
-> **Internal only.** Nexgile Code is a desktop app. This CLI and the headless
+> **Internal only.** The program for the terminal that people install is `nexgile`
+> ([its guide](terminal/README.md)). This test client and the headless
 > server it talks to (`packages/server`) are private packages kept for
 > developer testing (`--validate-server`). They are not part of any release.
 
-Terminal client for the internal headless server. Connects over WebSocket (`ws://` or `wss://`) to a running headless server.
+Client for the internal headless server, for tests. Connects over WebSocket (`ws://` or `wss://`) to a running headless server.
 
 ## Prerequisites
 
@@ -23,20 +24,20 @@ cd Nexgile_OpenCode
 bun install
 
 # Run directly from the repository
-bun run apps/cli/src/index.ts <command>
+bun run apps/test-client/src/index.ts <command>
 ```
 
-Nothing installs a `nexgile-cli` command (the package is private and has no `bin`). In this guide
-`nexgile-cli` stands for `bun run apps/cli/src/index.ts`. To type it as a command, add an alias:
+Nothing installs a `nexgile-test-client` command (the package is private and has no `bin`). In this guide
+`nexgile-test-client` stands for `bun run apps/test-client/src/index.ts`. To type it as a command, add an alias:
 
 ```bash
 # bash / zsh, from the repository root
-alias nexgile-cli="bun run $PWD/apps/cli/src/index.ts"
+alias nexgile-test-client="bun run $PWD/apps/test-client/src/index.ts"
 ```
 
 ```powershell
 # PowerShell, from the repository root
-$cli = "$PWD\apps\cli\src\index.ts"; function nexgile-cli { bun run $cli @args }
+$client = "$PWD\apps\test-client\src\index.ts"; function nexgile-test-client { bun run $client @args }
 ```
 
 ### Quick Start
@@ -45,7 +46,7 @@ The fastest way to try it out — no server setup needed:
 
 ```bash
 # Self-contained run (spawns a server automatically)
-ANTHROPIC_API_KEY=sk-... bun run apps/cli/src/index.ts run "Hello, world!"
+ANTHROPIC_API_KEY=sk-... bun run apps/test-client/src/index.ts run "Hello, world!"
 ```
 
 ## Connection Options
@@ -67,40 +68,40 @@ Flags take precedence over environment variables. If `--workspace` is omitted, t
 ### Info & Health
 
 ```bash
-nexgile-cli ping              # Verify connectivity (clientId + latency)
-nexgile-cli health            # Check credential store health
-nexgile-cli versions          # Show server runtime versions
+nexgile-test-client ping              # Verify connectivity (clientId + latency)
+nexgile-test-client health            # Check credential store health
+nexgile-test-client versions          # Show server runtime versions
 ```
 
 ### Resource Listing
 
 ```bash
-nexgile-cli workspaces        # List all workspaces
-nexgile-cli sessions          # List sessions in workspace
-nexgile-cli connections       # List LLM connections
-nexgile-cli sources           # List configured sources
+nexgile-test-client workspaces        # List all workspaces
+nexgile-test-client sessions          # List sessions in workspace
+nexgile-test-client connections       # List LLM connections
+nexgile-test-client sources           # List configured sources
 ```
 
 ### Session Operations
 
 ```bash
-nexgile-cli session create [--name <n>] [--mode <m>]  # Create session
-nexgile-cli session messages <id>                       # Print message history
-nexgile-cli session delete <id>                         # Delete session
-nexgile-cli cancel <id>                                 # Cancel processing
+nexgile-test-client session create [--name <n>] [--mode <m>]  # Create session
+nexgile-test-client session messages <id>                       # Print message history
+nexgile-test-client session delete <id>                         # Delete session
+nexgile-test-client cancel <id>                                 # Cancel processing
 ```
 
 ### Send Message (Streaming)
 
 ```bash
 # Send a message and stream the AI response in real time
-nexgile-cli send <session-id> <message>
+nexgile-test-client send <session-id> <message>
 
 # Pipe text from stdin
-echo "Summarize this file" | nexgile-cli send <session-id>
+echo "Summarize this file" | nexgile-test-client send <session-id>
 
 # Read from stdin explicitly
-cat document.txt | nexgile-cli send <session-id> --stdin
+cat document.txt | nexgile-test-client send <session-id> --stdin
 ```
 
 The `send` command subscribes to session events and streams them to stdout. The server pushes a session's events only to clients bound to its workspace, so without `--workspace` `send` binds the workspace the session belongs to (not the first one):
@@ -115,24 +116,24 @@ The `send` command subscribes to session events and streams them to stdout. The 
 
 ```bash
 # Raw RPC call — send any channel with JSON args
-nexgile-cli invoke <channel> [json-args...]
+nexgile-test-client invoke <channel> [json-args...]
 
 # Subscribe to push events (Ctrl+C to stop)
-nexgile-cli listen <channel>
+nexgile-test-client listen <channel>
 ```
 
 Examples:
 ```bash
-nexgile-cli invoke system:homeDir
-nexgile-cli invoke sessions:get '"workspace-123"'
-nexgile-cli listen session:event
+nexgile-test-client invoke system:homeDir
+nexgile-test-client invoke sessions:get '"workspace-123"'
+nexgile-test-client listen session:event
 ```
 
 ### Run (Self-Contained)
 
 ```bash
-nexgile-cli run <prompt>
-nexgile-cli run --workspace-dir ./project --source github "List open PRs"
+nexgile-test-client run <prompt>
+nexgile-test-client run --workspace-dir ./project --source github "List open PRs"
 ```
 
 The `run` command is fully self-contained — it spawns a headless server, creates a session, sends the prompt, streams the response, and exits. No separate server setup needed. An API key is resolved from `--api-key`, `$LLM_API_KEY`, or a provider-specific env var (e.g., `$ANTHROPIC_API_KEY`, `$OPENAI_API_KEY`).
@@ -157,25 +158,25 @@ The `run` command is fully self-contained — it spawns a headless server, creat
 
 ```bash
 # Multi-provider examples
-nexgile-cli run --provider openai --model gpt-6.2-sol "Summarize this repo"
-GOOGLE_API_KEY=... nexgile-cli run --provider google --model gemini-helium "Hello"
-nexgile-cli run --provider anthropic --base-url https://openrouter.ai/api/v1 --api-key $OR_KEY "Hello"
+nexgile-test-client run --provider openai --model gpt-6.2-sol "Summarize this repo"
+GOOGLE_API_KEY=... nexgile-test-client run --provider google --model gemini-helium "Hello"
+nexgile-test-client run --provider anthropic --base-url https://openrouter.ai/api/v1 --api-key $OR_KEY "Hello"
 ```
 
 Prompt can also be piped via stdin:
 ```bash
-echo "Summarize this file" | nexgile-cli run
-cat error.log | nexgile-cli run "What's causing these errors?"
+echo "Summarize this file" | nexgile-test-client run
+cat error.log | nexgile-test-client run "What's causing these errors?"
 ```
 
 ### Validate Server
 
 ```bash
 # Against a running server
-nexgile-cli --validate-server --url ws://127.0.0.1:9100 --token <token>
+nexgile-test-client --validate-server --url ws://127.0.0.1:9100 --token <token>
 
 # Self-contained (auto-spawns a server)
-nexgile-cli --validate-server
+nexgile-test-client --validate-server
 ```
 
 When no `--url` is provided, `--validate-server` automatically spawns a local headless server (same as the `run` command), runs the validation, and shuts it down.
@@ -210,22 +211,22 @@ Runs a 21-step integration test covering the full server lifecycle including sou
 
 ```bash
 # Get workspace IDs
-WORKSPACES=$(nexgile-cli --json workspaces | jq -r '.[].id')
+WORKSPACES=$(nexgile-test-client --json workspaces | jq -r '.[].id')
 
 # Count sessions per workspace
 for ws in $WORKSPACES; do
-  COUNT=$(nexgile-cli --json --workspace "$ws" sessions | jq length)
+  COUNT=$(nexgile-test-client --json --workspace "$ws" sessions | jq length)
   echo "$ws: $COUNT sessions"
 done
 
 # Create a session and capture its ID
-SESSION_ID=$(nexgile-cli --json session create --name "CI Run" | jq -r '.id')
+SESSION_ID=$(nexgile-test-client --json session create --name "CI Run" | jq -r '.id')
 
 # Send a message and wait for completion
-nexgile-cli send "$SESSION_ID" "Run the test suite and report results"
+nexgile-test-client send "$SESSION_ID" "Run the test suite and report results"
 
 # Clean up
-nexgile-cli session delete "$SESSION_ID"
+nexgile-test-client session delete "$SESSION_ID"
 ```
 
 ## TLS / wss://
@@ -234,10 +235,10 @@ For remote servers with TLS:
 
 ```bash
 # Trusted certificate (Let's Encrypt, etc.)
-nexgile-cli --url wss://server.example.com:9100 ping
+nexgile-test-client --url wss://server.example.com:9100 ping
 
 # Self-signed certificate
-nexgile-cli --url wss://server.example.com:9100 --tls-ca /path/to/ca.pem ping
+nexgile-test-client --url wss://server.example.com:9100 --tls-ca /path/to/ca.pem ping
 ```
 
 The `--tls-ca` flag sets `NODE_EXTRA_CA_CERTS` before connecting. You can also set `NEXGILE_TLS_CA` in your environment.

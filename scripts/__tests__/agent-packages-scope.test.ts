@@ -86,7 +86,7 @@ describe('the repository', () => {
     const names = [...folders].map(folder => (JSON.parse(readFileSync(join(ROOT, folder, 'package.json'), 'utf8')) as { name: string }).name)
     const root = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as Record<string, Record<string, string> | undefined>
     expect(Object.keys({ ...root.dependencies, ...root.devDependencies }).filter(name => names.includes(name))).toEqual([])
-    for (const folder of ['apps/electron', 'apps/cli', 'apps/cloud-runner', 'packages/shared', 'packages/server-core', 'packages/server', 'packages/app-ui', 'packages/ui', 'packages/core', 'packages/db']) {
+    for (const folder of ['apps/electron', 'apps/test-client', 'apps/cloud-runner', 'packages/shared', 'packages/server-core', 'packages/server', 'packages/app-ui', 'packages/ui', 'packages/core', 'packages/db']) {
       const { dependencies, devDependencies, peerDependencies, optionalDependencies } = JSON.parse(readFileSync(join(ROOT, folder, 'package.json'), 'utf8')) as Record<string, Record<string, string> | undefined>
       expect({ folder, takes: Object.keys({ ...dependencies, ...devDependencies, ...peerDependencies, ...optionalDependencies }).filter(name => names.includes(name)) }).toEqual({ folder, takes: [] })
     }
