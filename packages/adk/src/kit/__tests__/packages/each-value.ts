@@ -84,6 +84,11 @@ export const [byItsWords, byItsMeaning] = (['words', 'meaning'] as const).map((b
   read(`by-its-${by}`, { connection: 'papers', call: ({ input }) => ({ search: input.partId, by, limit: 3 }), use: 'explain', input: PART_ID, output: list('text'), state: 'approved', ...OWNED, source: FOUND }),
 )
 
+/** How much the age of a document counts, and by which day. "a_little" and the day of the last change stand in ./knowledge.ts, and a field for the day in the package with every field. */
+export const [byAnyAge, byTheNewest] = ([{ counts: 'not_at_all' }, { counts: 'much', day: 'made' }] as const).map((age, index) =>
+  read(`by-age-${index}`, { connection: 'rules', call: ({ input }) => ({ search: input.partId, age, limit: 3 }), use: 'explain', input: PART_ID, output: list('text'), state: 'approved', ...OWNED, source: FOUND }),
+)
+
 /** Each kind of value with which a field of a document is compared, and that it can have. Yes and no stands in the package with every field. */
 export const byFields = read('by-fields', {
   connection: 'rules',
@@ -322,5 +327,5 @@ export default agentPackage({
   },
   connections: { stock: { kind: 'http', access: 'itself' }, carrier: { kind: 'a2a', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, code: { kind: 'git', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' }, papers: { kind: 'documents', access: 'itself' }, rules: { kind: 'knowledge', base: 'parts', access: 'itself' } },
   models: { main: { testedWith: 'maker/model-large-1' } },
-  contents: [byProgram, store, boxes, howManyBoxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, byFields, fieldsOfText, askParts, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, filePart, readChecks, tellCarrier, waits, judged, rowsBack, sameForAll, asker, ...manyRows, ...variants, ...wishes],
+  contents: [byProgram, store, boxes, howManyBoxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, byAnyAge!, byTheNewest!, byFields, fieldsOfText, askParts, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, filePart, readChecks, tellCarrier, waits, judged, rowsBack, sameForAll, asker, ...manyRows, ...variants, ...wishes],
 })
