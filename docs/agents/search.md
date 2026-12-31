@@ -263,6 +263,8 @@ TEST_DATABASE_URL=postgres://… bun run apps/agent-runtime/scripts/measure-sear
 
 The vector of the question is made once for all bases, and takes the most of it. To sort again takes longer over the fourteen, because these bases are small: one alone has often fewer than the ten parts that the model reads.
 
+**A small base beside a very large one.** Three of the bases, with eight or nine parts each, were searched as one with a fourth of 100,000 documents, made of the same words and with vectors near to theirs. For the 80 questions of the three, the right part was among the first five 79 times without the large base, and 73 times beside it. 95 of 100 searches took 200 ms, and one in the large base alone 121 ms.
+
 **What does the agent read?** One tool over 14 bases is 395 letters for a model, a tool for each of them 4,787, and those of two bases 685.
 
 ## What stays open
