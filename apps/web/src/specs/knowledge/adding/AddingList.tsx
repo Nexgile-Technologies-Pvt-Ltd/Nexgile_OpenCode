@@ -17,7 +17,7 @@ import { SPECS_LINK_WRAP, SPECS_PANEL } from '../../components/specs-styles'
 import { FilePassword } from '../FilePassword'
 import { sizeWords } from '../model'
 import { DecideForAllDialog } from './DecideForAllDialog'
-import { countsOf, donePercent, headingOf, needGroups, needOf, PACE_OVER_MS, sampleOf, stateWords, timeLeft, type NeedGroup, type Phase, type Sample } from './entry-words'
+import { countsOf, donePercent, folderWords, headingOf, needGroups, needOf, PACE_OVER_MS, sampleOf, sharedAbove, stateWords, timeLeft, type NeedGroup, type Phase, type Sample } from './entry-words'
 import { isUnsent, type AddEntry, type AddLine, type AddLineState } from './line'
 import type { FilesElsewhere } from './lines'
 
@@ -78,7 +78,7 @@ export function AddingList(props: AddingListProps) {
       )}
       <div className={`flex min-w-0 flex-col gap-3 ${hasSide ? '@3xl:flex-row-reverse @3xl:items-start' : ''}`}>
         {hasSide && (
-          <aside ref={side} tabIndex={-1} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 p-4 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent @3xl:w-2/5 @3xl:max-w-md @3xl:shrink-0`} aria-label={t('specs.knowledge.adding.side')} data-knowledge-adding-side="">
+          <aside ref={side} tabIndex={-1} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 p-4 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent @3xl:w-80 @3xl:shrink-0`} aria-label={t('specs.knowledge.adding.side')} data-knowledge-adding-side="">
             {groups.length > 0 && <Needs {...props} groups={groups} onDecideAll={setDeciding} />}
             {same > 0 && (
               <section className="flex flex-col items-start gap-2" data-knowledge-adding-same={same}>
@@ -288,7 +288,7 @@ function Named({ entries, children }: { entries: readonly AddEntry[]; children(e
 
 // ── every file ───────────────────────────────────────────────────────────────
 
-const COLUMNS = '@xl:grid @xl:grid-cols-[minmax(0,5fr)_minmax(0,3fr)_5rem_minmax(8rem,3fr)] @xl:items-center @xl:gap-x-3'
+const COLUMNS = '@lg:grid @lg:grid-cols-[minmax(0,5fr)_minmax(0,3fr)_4.5rem_minmax(8.25rem,3fr)] @lg:items-center @lg:gap-x-3'
 
 function EntryTable({ now: { entries }, locale, hrefOf, folderOf }: AddingListProps) {
   const { t } = useTranslation()
@@ -297,12 +297,15 @@ function EntryTable({ now: { entries }, locale, hrefOf, folderOf }: AddingListPr
   const page = useListInPage(list, isLong)
   const rows = useVirtualizer({ count: entries.length, enabled: isLong, estimateSize: () => ROW_HEIGHT, getScrollElement: page.scroller, scrollMargin: page.margin, overscan: 12, getItemKey: (i) => entries[i]!.id })
   page.window.current = rows
+  const pathOf = (entry: AddEntry) => entry.path ?? (entry.file ? folderOf(entry.file) : [])
+  const above = sharedAbove(entries.map(pathOf))
   const draw = (entry: AddEntry, index: number, start?: number) => (
     <EntryRow
       key={entry.id}
       entry={entry}
       index={index}
-      folder={(entry.path ?? (entry.file ? folderOf(entry.file) : [])).join(' / ')}
+      path={pathOf(entry)}
+      above={above}
       href={entry.file && hrefOf && entry.state === 'sent' ? hrefOf(entry.file) : null}
       size={sizeWords(entry.size, locale)}
       {...(start === undefined ? {} : { start, measure: rows.measureElement })}
@@ -312,7 +315,7 @@ function EntryTable({ now: { entries }, locale, hrefOf, folderOf }: AddingListPr
   return (
     <div className={`${SPECS_PANEL} @container min-w-0 flex-1 px-4 pb-2 text-label-sm`} role="table" aria-label={t('specs.knowledge.adding.table')} aria-rowcount={entries.length + 1} data-knowledge-adding-table="">
       <div role="rowgroup">
-        <div role="row" aria-rowindex={1} className={`${COLUMNS} border-b border-border py-2.5 text-foreground/70 @max-xl:sr-only`}>
+        <div role="row" aria-rowindex={1} className={`${COLUMNS} border-b border-border py-2.5 text-foreground/70 @max-lg:sr-only`}>
           {heads.map((head) => <span key={head} role="columnheader">{t(`specs.knowledge.adding.heads.${head}`)}</span>)}
         </div>
       </div>
@@ -331,25 +334,24 @@ const SIGNS: Partial<Record<Phase, ReactNode>> = {
   out: <Minus aria-hidden="true" className="size-4 shrink-0 text-foreground/60" />,
 }
 
-function EntryRow({ entry, index, folder, href, size, start, measure }: { entry: AddEntry; index: number; folder: string; href: string | null; size: string; start?: number; measure?(element: HTMLElement | null): void }) {
+function EntryRow({ entry, index, path, above, href, size, start, measure }: { entry: AddEntry; index: number; path: readonly string[]; above: number; href: string | null; size: string; start?: number; measure?(element: HTMLElement | null): void }) {
   const { t } = useTranslation()
   const { phase, words } = stateWords(entry)
   // the name that it has here: another folder may have one of the same name
   const name = entry.file && entry.state === 'sent' ? entry.file.name : entry.name
-  const wasFolder = folder !== ''
   return (
     <div
       ref={measure}
       role="row"
       aria-rowindex={index + 2}
       data-index={index}
-      className={`${COLUMNS} relative border-b border-border py-2.5 last:border-b-0 pointer-coarse:py-3.5 @max-xl:flex @max-xl:flex-wrap @max-xl:gap-x-3 @max-xl:gap-y-1`}
+      className={`${COLUMNS} relative border-b border-border py-2.5 last:border-b-0 pointer-coarse:py-3.5 @max-lg:flex @max-lg:flex-wrap @max-lg:gap-x-3 @max-lg:gap-y-1`}
       style={start === undefined ? undefined : { position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${start}px)` }}
       data-knowledge-adding-entry={phase}
     >
       {/* the whole row is the link */}
-      <span role="cell" className="min-w-0 font-medium wrap-anywhere @max-xl:basis-full">{href ? <ShellLink href={href} className={`${SPECS_LINK_WRAP} after:absolute after:inset-0`}>{name}</ShellLink> : name}</span>
-      <span role="cell" className={`min-w-0 text-foreground/70 wrap-anywhere ${wasFolder ? '' : '@max-xl:hidden'}`} data-knowledge-adding-folder="">{folder}</span>
+      <span role="cell" className="min-w-0 font-medium wrap-anywhere @max-lg:basis-full">{href ? <ShellLink href={href} className={`${SPECS_LINK_WRAP} after:absolute after:inset-0`}>{name}</ShellLink> : name}</span>
+      <span role="cell" className={`min-w-0 text-foreground/70 wrap-anywhere ${path.length > 0 ? '' : '@max-lg:hidden'}`} title={above > 0 ? path.join(' / ') : undefined} data-knowledge-adding-folder="">{folderWords(path, above)}</span>
       <span role="cell" className="text-foreground/70 tabular-nums">{size}</span>
       <span role="cell" className={`inline-flex min-w-0 items-center gap-2 ${phase === 'need' ? 'text-destructive' : ''}`} data-knowledge-adding-state="">
         {SIGNS[phase]}

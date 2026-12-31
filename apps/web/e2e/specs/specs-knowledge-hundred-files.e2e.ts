@@ -117,8 +117,10 @@ test('a folder with 90 files in 7 folders: the person goes on working, drops 30 
     await expect(head(page)).toContainText('of 90')
     await expect(page.locator('[data-knowledge-adding-hidden]')).toHaveText(en('specs.knowledge.adding.hidden_other', { count: 2 }))
     await expect(page.locator('[data-knowledge-adding-keep-open]')).toBeVisible()
-    // the folders that it had
-    await expect(entries(page).filter({ hasText: 'Overview.md' }).first().locator('[data-knowledge-adding-folder]')).toHaveText('Old handbook / 1 Chapter')
+    // the folders that it had; the one that all are in need not be said each time
+    const its = entries(page).filter({ hasText: 'Overview.md' }).first().locator('[data-knowledge-adding-folder]')
+    await expect(its).toHaveText('1 Chapter')
+    await expect(its).toHaveAttribute('title', 'Old handbook / 1 Chapter')
     await expectNoSeriousViolations(page)
   })
 
