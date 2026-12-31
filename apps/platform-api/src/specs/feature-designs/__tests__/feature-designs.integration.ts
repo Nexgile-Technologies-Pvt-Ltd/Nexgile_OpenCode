@@ -1010,6 +1010,22 @@ describe('in full depth the design says first what nobody decided (DGN-3)', () =
     expect(await settled()).toBe(0)
   })
 
+  test('a value was changed in the design after somebody asked: the decision still finds its paragraph', async () => {
+    const { projectId, feature } = await aWrittenFeature()
+    const asks = 'Are 30 days long enough for a basket?'
+    const thread = await aFlag(projectId, feature.id, asks, 'keep the basket for some days')
+    script = (p) => ({ reply: `${answer(INSIDE)}${points({ flag: keyOf(p, asks), today: 'It is kept for 30 days', otherwise: 'A job takes the older ones away' })}` })
+    const design = await asked(projectId, feature.id)
+    expect(await acceptAll(design)).toContain(asks)
+    // the design and the comment that asks differ in the value now
+    await w.t.admin`update spec_comments set body = ${asks.replace('30', '20')} where thread_id = ${thread}`
+    await decided(thread, 'For 90 days.')
+    expect(await settled()).toBe(2)
+    const text = await acceptAll(design)
+    expect(text).not.toContain('Not settled yet')
+    expect(text).toContain('For 90 days.')
+  })
+
   test('decided before it is written: the prompt says what was decided, and nothing stands as open', async () => {
     const { projectId, feature } = await aWrittenFeature()
     await decided(await aFlag(projectId, feature.id, DAYS, 'keep the basket for some days'), 'For 90 days.')

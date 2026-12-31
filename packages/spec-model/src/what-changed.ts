@@ -9,7 +9,7 @@ import { splitRuleRef } from './feature-rules.ts';
 import { swappedNames } from './name-places.ts';
 import { hasPlaceholder } from './placeholders.ts';
 import { sourceAnchorsOf } from './source-anchors.ts';
-import { changedPieces, likeness, numberOf, refsOf, sentenceAt, stemsIn, swappedValues, textPieces, valueLanguageOf, type TextPiece } from './value-places.ts';
+import { changedPieces, likeness, numberOf, refsOf, sentenceAt, stemsIn, swappedValues, textPieces, valueLanguageOf, withoutValues, type TextPiece } from './value-places.ts';
 import { termKey } from './terms.ts';
 import { valueKey, valuesIn, type ValueLanguage, type WrittenValue } from './written-values.ts';
 
@@ -102,8 +102,6 @@ export function whatChanged(before: string, after: string, { kind, known = [], l
   const found = [...out.values()].slice(0, CHANGES_MAX);
   return [...found, ...goneRules(before, after, kind, next, changed.flatMap((c) => (c.before && !c.after ? [c.before] : [])))];
 }
-
-const withoutValues = (text: string): string => valuesIn(text).reduceRight((left, v) => `${left.slice(0, v.from)}0${left.slice(v.to)}`, text);
 
 /**
  * Whether a page changed in more than what `whatChanged` tells: a rule that is new, or one that says something else beside its values and names.

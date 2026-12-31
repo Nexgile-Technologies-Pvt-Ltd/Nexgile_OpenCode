@@ -265,6 +265,8 @@ const idLength = (text: string): number => {
   // "5.000 EUR" and "1.5 seconds" begin with a value; "1.5 The system …" does not
   return id === '' || (/^\d/.test(id) && /^(?:\p{Ll}|\p{Lu}{3}\b)/u.test(text.slice(id.length)) && valuesIn(text).some((v) => v.from === 0 && v.unit !== '')) ? 0 : id.length;
 };
+/** A text in which every value is the same one. */
+export const withoutValues = (text: string): string => valuesIn(text).reduceRight((left, v) => `${left.slice(0, v.from)}0${left.slice(v.to)}`, text);
 /** The number at the beginning of a piece, "AC-LED-004.2"; null without one. */
 export const numberOf = (text: string): string | null => text.slice(0, idLength(text)).replace(/[:.)]?\s+$/, '') || null;
 const withoutId = (text: string, s: { from: number; to: number }, before: number): { from: number; to: number } => {
