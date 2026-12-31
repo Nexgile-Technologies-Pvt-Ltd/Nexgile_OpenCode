@@ -929,6 +929,37 @@ describe('a second run says only what is new (WLK-3)', () => {
     expect(requests.map((r) => JSON.stringify(r)).join('\n')).not.toMatch(/What the pages know already|told on P/)
   })
 
+  test('what the guide and the code said differently when the page was written is known: no line of the report, until one of them changes', async () => {
+    const { s, pages } = await wroteOnce()
+    // the agent of the tree sees whose page the returns are
+    script = (r) => {
+      const asked = askedOf(r.prompt)
+      if (asked.step !== 'tree') return undefined
+      const isOrders = (p: { name: string }) => p.name === 'Orders'
+      return makesTree({ ...asked, pages: asked.pages.filter((p) => !isOrders(p)) }, { 'ORD-RET': { page: asked.pages.find(isOrders)!.key } })
+    }
+    const GUIDE = 'The guide says 14 days'
+    const later = async (body: object = {}) => {
+      const id = await readAll(s, body)
+      const back = byCode(await treeOf(id)).get('ORD-RET') ?? (await treeOf(id)).features.find((f) => f.documentId === pages.ORD)!
+      expect(back).toMatchObject({ documentId: pages.ORD, differences: [{ kind: 'differs', text: expect.stringContaining(GUIDE) }] })
+      await w.t.admin`update recovery_runs set state = 'done', ended_at = now(), started_at = now() where id = ${id}`
+      const report = ok(await app.call(P.viewer, 'GET', `${s.runs}/${id}/report`), RecoveryReport)
+      await w.t.admin`update recovery_runs set state = 'stopped' where id = ${id}`
+      return [back.differences[0]!.known ?? false, report.lines.filter((l) => l.title.includes(GUIDE)).length]
+    }
+    expect(await later()).toEqual([true, 0])
+    // something else of the feature is new, and neither of the two sides
+    await push(OWN, { 'src/orders/gift.ts': 'export const gift = 1\n' })
+    expect(await later()).toEqual([true, 0])
+    // everything is asked again
+    expect(await later({ withCovered: true })).toEqual([false, 1])
+    await push(OWN, { 'src/orders/returns.ts': 'export const RETURN_DAYS = 14\n' })
+    expect(await later()).toEqual([false, 1])
+    await fill(OWN, { ...SHOP[SERVICE], 'README.md': `${SHOP[SERVICE]['README.md']}\nWrite to us first.\n` })
+    expect(await later()).toEqual([false, 1])
+  })
+
   test('nothing is left out of a first run, of one that takes everything again, when the page is gone, and when nobody can say what changed', async () => {
     const { s, first, pages } = await wroteOnce()
     expect(Object.values(seen(await treeOf(first)))).toEqual(['in', 'in', 'in', 'in', 'in'])

@@ -126,6 +126,8 @@ export const RecoveryTreeDifference = z.strictObject({
   text: z.string().min(1).max(1_000),
   /** WHL-7: a document asks for it, and nothing that was found in the code does it. */
   notBuilt: z.literal(true).optional(),
+  /** WLK-3: the feature has its page, and both sides are as the last run read them: the report of an earlier run has it, and that of this one does not name it again. */
+  known: z.literal(true).optional(),
 })
 export type RecoveryTreeDifference = z.infer<typeof RecoveryTreeDifference>
 

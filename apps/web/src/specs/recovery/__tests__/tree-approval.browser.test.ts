@@ -93,6 +93,33 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
     })
   }, 60_000)
 
+  test('what differed when the pages were written is counted beside what is new, stands last in its sheet, and asks nobody again (WLK-3)', async () => {
+    await open('', async (page) => {
+      const { features } = await page.evaluate(() => (window as unknown as InPage).service.now)
+      const markKnown = (version: number, isKnown: (code: string, i: number) => boolean) => features.map((f) => ({ ...f, version: f.version + version, differences: f.differences.map((d, i) => (isKnown(f.code, i) ? { ...d, known: true as const } : d)) }))
+      const card = page.locator('[data-tree-card="differences"]')
+      expect(await page.locator('[data-tree-known]').count()).toBe(0)
+      await put(page, { features: markKnown(1, (code, i) => code === 'FUL-S' || (code === 'BSK' && i === 0)), version: 2 })
+      await page.locator('[data-tree-known="2"]').waitFor()
+      expect(await card.getAttribute('data-tree-differences')).toBe('3')
+      expect(await card.innerText()).toContain('2 more are between documents and code that did not change since an earlier run.')
+      await card.locator('summary').click()
+      expect(await card.innerText()).toContain('The handbook allows 50 of one product, the code 99.')
+      expect(await card.innerText()).not.toContain('The handbook keeps a basket for 7 days')
+      expect(await row(page, 'BSK').locator('[data-tree-differs]').textContent()).toBe('99 or 50')
+      expect(await row(page, 'FUL-S').locator('[data-tree-differs]').count()).toBe(0)
+      // the sheet has all of it, the new one first
+      await act(page, 'BSK', 'show')
+      const inSheet = page.locator('[data-tree-difference]')
+      await inSheet.first().waitFor()
+      expect(await inSheet.evaluateAll((all) => all.map((one) => [one.textContent!.includes('50 of one product'), one.querySelector('[data-tree-difference-known]') !== null]))).toEqual([[true, false], [false, true]])
+      // nothing new: one quiet line and no card
+      await put(page, { features: markKnown(2, () => true), version: 3 })
+      await page.locator('[data-tree-known="5"]').waitFor()
+      expect(await card.count()).toBe(0)
+    })
+  }, 60_000)
+
   test('what pages tell already is left out with these pages, and taking it back is one click (WLK-3)', async () => {
     await open('', async (page) => {
       const { features } = await page.evaluate(() => (window as unknown as InPage).service.now)

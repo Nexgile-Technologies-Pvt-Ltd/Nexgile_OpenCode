@@ -219,13 +219,15 @@ export function WhatNobodyWrote({ needs }: { needs: readonly string[] }) {
   )
 }
 
-export function WhereTheyDiffer({ found, isKept = false, onShow }: { found: readonly FoundDifference[]; /** Nothing is written, so nothing gets a flag. */ isKept?: boolean; onShow(id: string): void }) {
+export function WhereTheyDiffer({ found, known = 0, isKept = false, onShow }: { found: readonly FoundDifference[]; /** So many that earlier runs found: their reports have them. */ known?: number; /** Nothing is written, so nothing gets a flag. */ isKept?: boolean; onShow(id: string): void }) {
   const { t } = useTranslation()
-  if (found.length === 0) return null
+  const earlier = known > 0 && <p className="text-label-sm text-secondary wrap-anywhere" data-tree-known={known}>{t('specs.recovery.tree.differences.known', { count: known, number: formatNumber(known) })}</p>
+  if (found.length === 0) return earlier || null
   return (
     <section className="flex min-w-0 flex-col gap-2 rounded-xl border border-info/50 bg-info-tint p-4" aria-label={t('specs.recovery.tree.differences.label')} data-tree-card="differences" data-tree-differences={found.length}>
       <h3 className="flex min-w-0 items-start gap-2 text-label font-semibold"><TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-info" /><span className="min-w-0 wrap-anywhere">{t('specs.recovery.tree.differences.title', { count: found.length, number: formatNumber(found.length) })}</span></h3>
       <p className="text-label-sm">{t(isKept ? 'specs.recovery.tree.built.differ' : 'specs.recovery.tree.differences.text')}</p>
+      {earlier}
       <details className="min-w-0 text-label-sm">
         <summary className="cursor-pointer py-1.5 font-medium">{t('specs.recovery.tree.differences.show')}</summary>
         <ul className="flex min-w-0 flex-col divide-y divide-border">

@@ -216,6 +216,11 @@ changes or a new document speaks of it: *Take back in* asks for it again. In dou
 - a document speaks of it that came after the last run, or one of the repository that changed since asks for something that is not built;
 - one of its parts stays, or its repository cannot be compared, for example because its history was rewritten.
 
+**What differed already is not asked again.** An agent finds each time where documents and code say different things, and in other words each time, so nobody could tell by the words that you
+decided it. Where the feature has its page and both sides are as the last run read them, the tree marks it: it has no badge in the row, *Where the sources differ* counts it in one line below what is
+new, the sheet of the feature shows it last, and the report of the run leaves it out, because the report of the earlier run says what differed then. Where only one side is named ("nothing in the code does it"),
+every file and document of the feature, and every file that its page names, has to be as it was. In doubt it is new. With *Read files again that a document describes already* all of them are.
+
 The last run is the newest one that was finished or wrote a page: one that was stopped before does not count. What somebody left out of it at its start, a file or a
 repository, is compared with the newest run before it that read it (of the last ten), when each feature of that run has its page. Of a repository with more than 200 files that
 are other than before, each of these counts as changed. With *Read files again that a document
@@ -967,7 +972,7 @@ that wrote none of their pages is not there (`report-part.ts`).
 | What | From |
 | --- | --- |
 | **Contradicts**, **Differs**, **Missing**, **Unclear**, **Written twice** | [a flag](comments.md#flags) at a sentence of a page of the run: one that waits with the page ([decided here](#decide-before-you-accept-a-page)), or a comment on the page that is there, whoever raised it. Also one that this run found on [a page of an earlier run](#what-is-new-since-the-last-run) |
-| **Contradicts**, **Differs** | a difference that the tree names; **Contradicts** also a rule for which no check found words that the code bears out, an open point with two sides on a page of the run |
+| **Contradicts**, **Differs** | a difference that the tree names, but for one that [was there already](#how-the-tree-is-made) when an earlier run wrote the page; **Contradicts** also a rule for which no check found words that the code bears out, an open point with two sides on a page of the run |
 | **Only on paper** | a promise of a document or a ticket that no area found in the code |
 | **Written twice** | two features that the agent would put together |
 | **Missing**, **Unclear** | a question of an area without an answer: without one that the agent holds for right it is missing, with one it is unclear |

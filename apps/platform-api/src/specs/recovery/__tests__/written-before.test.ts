@@ -1,8 +1,8 @@
 /** WLK-3: what of a second run's tree the pages of the project tell already. */
 import { describe, expect, test } from 'bun:test'
 import type { TreeAnswer, TreeFeature, TreeFinding } from '@nexgile/spec-model/product-reading'
-import type { FoundThing, PlacedFeature, PlacedPath } from '../tree-places.ts'
-import { changedFiles, droppedBefore, foundFeatures, leftOutAgain, toldFindings, treeAfterBefore, withNewFeatures, writtenBefore, type CodeNow, type ToldCode } from '../written-before.ts'
+import type { FoundThing, PlacedDifference, PlacedFeature, PlacedPath } from '../tree-places.ts'
+import { changedFiles, droppedBefore, foundFeatures, knownDifferences, leftOutAgain, toldFindings, treeAfterBefore, withNewFeatures, writtenBefore, type CodeNow, type ToldCode } from '../written-before.ts'
 
 const CODE = ['README.ts', 'src/basket/basket.ts', 'src/basket/merge.ts', 'src/basket/deep/limits.ts', 'src/orders/number.ts', 'src/orders/place.ts', 'src/stock/told.ts', 'src/routes.ts']
 const at = (path: string, over: Partial<PlacedPath> = {}): PlacedPath => ({ repositoryId: 'shop', path, files: 1, ...over })
@@ -50,6 +50,63 @@ describe('what a person left out of the last tree', () => {
     const beside = [...all, feature('BSK', [at('src/basket/basket.ts')], { under: 'SHP' })]
     const both = told({ 'src/basket/basket.ts': { b: 3 } }, { dropped: t.dropped })
     expect(Object.fromEntries(writtenBefore(beside, now(), both, droppedBefore(beside, now(), both)))).toEqual({ SHP: ['Shopping basket'], BSK: ['Shopping basket'] })
+  })
+})
+
+describe('what differed already when the pages were written', () => {
+  const HANDBOOK = { kind: 'knowledge' as const, id: 'handbook', title: 'handbook.md' }
+  const differs = (paths: string[], over: Partial<PlacedDifference> = {}, sources: PlacedFeature['sources'] = [HANDBOOK]): PlacedDifference => ({ kind: 'differs', short: '', text: '7 days or 30', a: 'handbook.md', b: 'code', rests: { sources, files: paths.map((path) => ({ repositoryId: 'shop', path })) }, ...over })
+  const basket = (of: PlacedDifference[], over: Partial<PlacedFeature> = {}) => feature('BSK', [at('src/basket/')], { page: 'P1', sources: [HANDBOOK], differs: of, ...over })
+  const known = (f: PlacedFeature, n = now(), t = told(BASKET), leftOut: Parameters<typeof knownDifferences>[4] = []) => Object.fromEntries([...knownDifferences([f], n, t, new Map([['P1', 'b'], ['P2', 'o']]), leftOut)].map(([code, list]) => [code, [...list]]))
+  const changed = (...paths: string[]) => now({ changed: new Set(paths.map((path) => `shop:${path}`)) })
+  const MERGE = differs(['src/basket/merge.ts'])
+  const BOTH = [MERGE, differs(['src/basket/basket.ts'])]
+
+  test('is known while both sides are as they were: a change beside it makes only that one new', () => {
+    expect(known(basket(BOTH))).toEqual({ BSK: [0, 1] })
+    expect(known(basket(BOTH), changed('src/basket/merge.ts'))).toEqual({ BSK: [1] })
+    expect(known(basket(BOTH), changed('src/basket/merge.ts', 'src/basket/basket.ts'))).toEqual({})
+    expect(known(basket(BOTH), changed('src/routes.ts'))).toEqual({ BSK: [0, 1] })
+  })
+
+  test('is new when a document came or changed since, also one of two that disagree with each other', () => {
+    const minutes = { kind: 'knowledge' as const, id: 'minutes', title: 'minutes.md' }
+    expect(known(basket([differs([], {}, [HANDBOOK, minutes]), differs([], {}, [HANDBOOK, { ...HANDBOOK, id: 'letter' }])], { sources: [HANDBOOK, minutes] }))).toEqual({ BSK: [1] })
+    // a guide in the repository
+    const readme = { kind: 'repository' as const, id: 'shop', title: 'README.ts' }
+    expect(known(basket([differs(['src/basket/merge.ts'], {}, [readme])]))).toEqual({ BSK: [0] })
+    expect(known(basket([differs(['src/basket/merge.ts'], {}, [readme])]), changed('README.ts'))).toEqual({})
+  })
+
+  test('with one side only, "nothing in the code does it", all of the feature and of what its page names has to be as it was', () => {
+    const missing = basket([differs([], { b: null, notBuilt: true })])
+    expect(known(missing)).toEqual({ BSK: [0] })
+    expect(known(missing, changed('src/routes.ts'))).toEqual({ BSK: [0] })
+    // built since, in a file of the feature
+    expect(known(missing, changed('src/basket/deep/limits.ts'))).toEqual({})
+    // in one that only its page names
+    expect(known(missing, changed('src/orders/place.ts'), told({ ...BASKET, 'src/orders/place.ts': { b: 1 } }))).toEqual({})
+    expect(known(missing, changed('src/orders/place.ts'), told({ ...BASKET, 'src/orders/place.ts': { o: 1 } }))).toEqual({ BSK: [0] })
+    // and one that the page names and that is gone
+    expect(known(missing, now(), told({ ...BASKET, 'src/basket/gone.ts': { b: 1 } }))).toEqual({})
+    // a test that it names was never read, and is there
+    const tests = told({ ...BASKET, 'src/basket/test/basket.test.ts': { b: 1 } })
+    expect(known(missing, now(), tests, [{ places: [at('src/basket/test/')] }])).toEqual({ BSK: [0] })
+    expect(known(missing, now(), tests, [{ places: [at('src/orders/test/'), at('src/basket/test/', { repositoryId: 'app' })] }])).toEqual({})
+    // left out by a person or an agent, and changed: that is code
+    expect(known(missing, changed('src/basket/merge.ts'), told(BASKET), [{ places: [at('src/basket/')] }])).toEqual({})
+    expect(known(basket([differs([], { b: null })], { sources: [HANDBOOK, { ...HANDBOOK, id: 'minutes' }] }))).toEqual({})
+    // the agent named neither side
+    expect(known(basket([differs([], { a: null, b: null }, [])]))).toEqual({ BSK: [0] })
+    expect(known(basket([differs([], { a: null, b: null }, [])]), changed('src/basket/merge.ts'))).toEqual({})
+  })
+
+  test('in doubt it is new: no page yet, a side that nobody can look up, a file that was not there, code that nobody compared', () => {
+    expect(known(basket(BOTH, { page: null }))).toEqual({})
+    expect(known(basket([{ ...MERGE, rests: null }]))).toEqual({})
+    expect(known(basket([differs(['src/basket/not-there.ts'])]))).toEqual({})
+    expect(known(basket(BOTH), now({ compared: new Set() }))).toEqual({})
+    expect(known(basket([]))).toEqual({})
   })
 })
 

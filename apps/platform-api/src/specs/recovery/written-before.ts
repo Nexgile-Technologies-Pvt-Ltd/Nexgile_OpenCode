@@ -405,3 +405,35 @@ export function writtenBefore(features: readonly PlacedFeature[], now: CodeNow, 
   for (const f of below.get(null) ?? []) look(f)
   return out
 }
+
+/**
+ * What differs of features that have their page, and was there when that page was written: by the codes of the features, the places in their lists.
+ * Both sides are as the last run read them. Where only one side is named, "nothing in the code speaks of it" for one, all of the feature and all that its
+ * page names has to be as it was; a test that it names has only to be there, because nobody compares tests, and they say nothing of what is built. An
+ * agent words a difference anew in each run, so nobody could tell by its words that a person decided it already. In doubt it is new. `pageOf`: the
+ * documents by the keys that the tree has for them; `leftOut`: what of the files nobody reads. Pure.
+ */
+export function knownDifferences(features: readonly PlacedFeature[], now: CodeNow, told: ToldCode, pageOf: ReadonlyMap<string, string>, leftOut: ReadonlyArray<{ places: readonly PlacedPath[] }>): Map<string, ReadonlySet<number>> {
+  const out = new Map<string, ReadonlySet<number>>()
+  const paged = features.filter((f) => f.page !== null && f.differs.length > 0)
+  if (paged.length === 0) return out
+  const there = new Set(now.repositories.flatMap(({ repositoryId, code }) => code.map((path) => fileKey(repositoryId, path))))
+  const isAsBefore = (key: string): boolean => there.has(key) && !now.changed.has(key)
+  const unread = new Set(leftOut.flatMap((l) => l.places.map((p) => fileKey(p.repositoryId, p.path))))
+  const isUnread = (key: string): boolean => {
+    const [, repositoryId, path] = /^([^:]*):(.*)$/s.exec(key)!
+    return !there.has(key) && [...placesOfFile(path!)].some((place) => unread.has(fileKey(repositoryId!, place)))
+  }
+  const files = filesOfPlaces(paged.flatMap((f) => f.places.map((p) => [f.code, p] as const)), now.repositories)
+  const isWholeAsBefore = (f: PlacedFeature): boolean =>
+    f.places.every((p) => now.compared.has(p.repositoryId)) && (files.get(f.code) ?? []).every(isAsBefore) && f.sources.every((s) => isRead(s, now, told))
+    && ![...told.pages].some(([key, by]) => by.has(pageOf.get(f.page!)!) && !isAsBefore(key) && !isUnread(key))
+  for (const f of paged) {
+    const known = f.differs.flatMap(({ a, b, rests }, i) => {
+      const areAsBefore = rests !== null && rests.sources.every((s) => isRead(s, now, told)) && rests.files.every(({ repositoryId, path }) => now.compared.has(repositoryId) && isAsBefore(fileKey(repositoryId, path)))
+      return areAsBefore && ((a !== null && b !== null) || isWholeAsBefore(f)) ? [i] : []
+    })
+    if (known.length > 0) out.set(f.code, new Set(known))
+  }
+  return out
+}

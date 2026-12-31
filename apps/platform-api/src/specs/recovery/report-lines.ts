@@ -317,7 +317,7 @@ const asTheTreeSays = (flags: readonly FlagLine[], features: readonly ProductFea
     return found.length === 0 ? flag : { ...flag, kind: TREE_KIND[found[0]!.kind] }
   })
 
-/** What the tree names, but for what became a flag when the page of the feature was written. */
+/** What the tree names, but for what became a flag when the page of the feature was written, and what was there when an earlier run wrote it (WLK-3): the report of that run has it. */
 async function tree(tx: OrgTx, run: RunRow, features: readonly ProductFeature[], flags: readonly FlagLine[], pages: readonly ReportPage[]): Promise<Unread[]> {
   if (features.length === 0) return []
   const pageOfFeature = (f: { name: string; documentId: string | null }): NonNullable<RunLine['page']> => {
@@ -337,6 +337,7 @@ async function tree(tx: OrgTx, run: RunRow, features: readonly ProductFeature[],
   }
   return features.flatMap((f) =>
     f.differences.flatMap((d, n): Unread[] => {
+      if (d.known) return []
       const { text, files } = withoutFiles(d.text)
       // the names of its files are no words of the question: "02-at-a-glance.md" holds a number that no flag has
       if (flags.some((flag) => isFlagOf(flag, f, text))) return []
