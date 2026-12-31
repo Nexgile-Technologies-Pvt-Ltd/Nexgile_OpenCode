@@ -434,6 +434,7 @@ const WORK_ERROR_KEYS: Readonly<Record<string, string>> = {
   runner_time_limit: 'specs.agent.errors.runnerTimeLimit',
   plan_limit: 'specs.agent.errors.planLimit',
   budget_ended: 'specs.agent.errors.budgetEnded',
+  mistakes: 'specs.agent.errors.mistakes',
   invalid_target: 'specs.automations.runErrors.invalidTarget',
   refused: 'specs.automations.runErrors.refused',
   // the project's agent has no AI connection it can use (ACC-2's readiness)
@@ -650,6 +651,7 @@ const AGENT_ANSWER_ERROR_KEYS: Readonly<Record<string, string>> = {
   runner_time_limit: 'specs.agent.errors.runnerTimeLimit',
   plan_limit: 'specs.agent.errors.planLimit',
   budget_ended: 'specs.agent.errors.budgetEnded',
+  mistakes: 'specs.agent.errors.mistakes',
   limit_reached: 'specs.automations.runErrors.agentFailed',
   model_away: 'specs.automations.runErrors.modelAway',
   code_unavailable: 'specs.agent.errors.codeUnavailable',

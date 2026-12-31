@@ -165,6 +165,7 @@ The work ends when all that was planned is there. It ends earlier, and says why,
 | the agents of the organisation may not cost more today, or the plan has nothing left this month | the same, or wait for the next day |
 | you may no longer write in the project, or signed out on all devices | sign in again, or ask an admin of the project |
 | nothing new came of it, twice in a row | say what it should do differently |
+| its steps failed 20 times one after another, and nothing was written in between | **Go on**, or choose another model. The number is the "Error & Repetition Limit" of the AI connection, when it has one |
 | the AI model or the workspace did not answer several times | **Go on** later |
 
 **Go on** keeps the pages: the agent reads what is there and writes what is missing on the same card.

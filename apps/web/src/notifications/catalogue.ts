@@ -236,6 +236,7 @@ const AGENT_WORK_KEYS: Readonly<Record<string, string>> = {
   rights: 'web.notifications.inbox.agentWork.rights',
   signed_out: 'web.notifications.inbox.agentWork.signedOut',
   stuck: 'web.notifications.inbox.agentWork.stuck',
+  mistakes: 'web.notifications.inbox.agentWork.mistakes',
   failed: 'web.notifications.inbox.agentWork.failed',
 }
 

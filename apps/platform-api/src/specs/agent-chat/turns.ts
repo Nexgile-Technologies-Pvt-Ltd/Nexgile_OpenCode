@@ -81,7 +81,7 @@ import { termsPromptLines } from '@nexgile/spec-model/terms'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
 import { asksToWrite, plansToWrite } from '@nexgile/spec-model/writing-request'
 import { isOlderThanHelperModels } from '@nexgile/shared/specs/agent-helpers'
-import { SPEC_AGENT_BUDGET_ENDED, SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, SPEC_AGENT_MODEL_AWAY, isOlderThanHelpers, isOlderThanParts, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatLimits, type SpecAgentChatLimitsSet, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
+import { SPEC_AGENT_BUDGET_ENDED, SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, SPEC_AGENT_MISTAKES, SPEC_AGENT_MODEL_AWAY, isOlderThanHelpers, isOlderThanParts, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatLimits, type SpecAgentChatLimitsSet, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
 import { agentChatAskedToWriteLines, agentChatWorkGoesOnLines } from '@nexgile/shared/specs/agent-chat-work'
 import { SPEC_AGENT_HELPER_PROMPT_MAX_CHARS, type SpecAgentChatHelpers, type SpecAgentChatHelperStopped } from '@nexgile/shared/specs/agent-helpers'
 import type { JobRegistry } from '../../jobs/registry.ts'
@@ -1667,7 +1667,7 @@ function endOfError(e: SpecAgentChatEvent, turn: AgentChatTurnStart): Omit<Finis
   const common = { usage: usageOf(e), toolsUnreachable: e.toolsUnreachable === true }
   if (e.error === 'canceled') return { status: 'canceled', ...common }
   if (e.error === 'cost_limit' || e.error === 'timeout' || e.error === 'context_full') return { status: 'failed', errorCode: e.error, ...common }
-  if (e.detail === SPEC_AGENT_BUDGET_ENDED) return { status: 'failed', errorCode: SPEC_AGENT_BUDGET_ENDED, ...common }
+  if (e.detail === SPEC_AGENT_BUDGET_ENDED || e.detail === SPEC_AGENT_MISTAKES) return { status: 'failed', errorCode: e.detail, ...common }
   // TIM-3: a long run waits for its model; a person asks again
   if (turn.recovery && e.detail === SPEC_AGENT_MODEL_AWAY && fullDepthOf(turn.orgId)) return { status: 'failed', errorCode: MODEL_AWAY, ...common }
   return { status: 'failed', errorCode: 'turn_failed', ...common }

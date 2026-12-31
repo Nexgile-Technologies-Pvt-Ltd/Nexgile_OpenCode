@@ -513,6 +513,8 @@ export async function onProcessingStopped(
       managed.turnLimitNotice = undefined
       const budgetEnd = managed.turnBudgetEnd
       managed.turnBudgetEnd = undefined
+      const mistakes = managed.turnMistakes
+      managed.turnMistakes = undefined
       const waitsFor = waitsForSignIn(managed)
       const turnFinalMessageId = didReceiveNewFinalMessage ? currentFinalMessageId : undefined
       this.emitSessionComplete({
@@ -526,6 +528,7 @@ export async function onProcessingStopped(
           : undefined),
         ...(reason === 'error' ? { errorText: lastErrorText(managed.messages), errorCode: lastError(managed.messages)?.errorCode } : reason !== 'complete' && limitNotice ? { errorText: limitNotice } : {}),
         ...(reason !== 'complete' && budgetEnd ? { budgetEnd, ...(managed.budgetWait ? { goesOn: true } : {}) } : {}),
+        ...(reason !== 'complete' && mistakes ? { mistakes } : {}),
         ...(waitsFor && !managed.signInNotice ? { waitsFor } : {}),
         backgroundWorkRunning: this.countRunningBackgroundWork(managed),
         fromUser: managed.turnFromUser !== false,

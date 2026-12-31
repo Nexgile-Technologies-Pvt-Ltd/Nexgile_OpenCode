@@ -633,6 +633,24 @@ describe('where it ends, and what it says then', () => {
     expect(m.work!.pages[0]!.written).toBeGreaterThanOrEqual(2)
   })
 
+  test('#2417: calls that fail again and again: once more from a new beginning after a part that wrote something, and then it says so', async () => {
+    const parts: number[] = []
+    const mistakes = (t: Turn) => t.push({ kind: 'error', error: 'turn_failed', detail: 'mistakes', usage: { inputTokens: 1000, outputTokens: 100, costUsd: 0.05, model: 'deepseek-chat', toolCalls: 20 } })
+    const m = await ended(P.editor, await asked(P.editor, async (t) => {
+      parts.push(t.part)
+      if (t.part === 1) await t.call('propose_document', page('Twenty mistakes', pieceOf(0, 2), { outline: TITLES.slice(0, 5) }))
+      mistakes(t)
+    }))
+    expect(parts).toEqual([1, 2])
+    expect(m).toMatchObject({ status: 'failed', errorCode: 'mistakes', work: { part: 2, endedWhy: 'mistakes', pages: [{ written: 2, planned: 5 }] } })
+    // what it wrote stays, to go on with
+    expect(titlesOf(cards(m)[0]!.markdown)).toEqual(TITLES.slice(0, 2))
+
+    const nothing = await ended(P.editor, await asked(P.editor, (t) => (parts.push(t.part), mistakes(t))))
+    expect(parts).toEqual([1, 2, 1])
+    expect(nothing).toMatchObject({ status: 'failed', errorCode: 'mistakes', work: { part: 1, endedWhy: 'mistakes', pages: [] } })
+  })
+
   test('nothing new in two parts one after the other', async () => {
     const a = await asked(P.editor, async (t) => {
       if (t.part === 1) await t.call('propose_document', page('Stuck', pieceOf(0, 1), { outline: TITLES.slice(0, 5) }))

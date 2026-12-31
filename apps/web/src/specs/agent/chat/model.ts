@@ -200,6 +200,8 @@ export function answerProblemKey(message: Pick<AgentChatMessage, 'status' | 'err
       return 'specs.agent.errors.codeUnavailable'
     case 'context_full':
       return 'specs.agent.chat.errors.contextFull'
+    case 'mistakes':
+      return 'specs.agent.errors.mistakes'
     case 'model_away':
       return 'specs.agent.chat.errors.modelAway'
     default:

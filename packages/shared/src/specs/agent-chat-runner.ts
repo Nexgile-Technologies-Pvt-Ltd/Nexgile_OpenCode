@@ -168,6 +168,8 @@ export type SpecAgentChatError = 'cost_limit' | 'timeout' | 'canceled' | 'turn_f
 export const SPEC_AGENT_MODEL_AWAY = 'model_away';
 /** `detail` of a `turn_failed` whose turn did not begin, or stopped, because a budget in money is used up (CTL-1). */
 export const SPEC_AGENT_BUDGET_ENDED = 'budget_ended';
+/** `detail` of a `turn_failed` that was stopped because the agent's calls failed again and again, one after another. */
+export const SPEC_AGENT_MISTAKES = 'mistakes';
 /** Errors of a request to the model that say so, after the session asked it again by itself. A bill that nobody paid is none of them: waiting changes nothing. */
 const MODEL_AWAY_ERRORS: ReadonlySet<unknown> = new Set(['rate_limited', 'service_error', 'service_unavailable', 'network_error', 'proxy_error', 'provider_error', 'invalid_model']);
 export const saysModelAway = (code: unknown): boolean => MODEL_AWAY_ERRORS.has(code);

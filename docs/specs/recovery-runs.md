@@ -696,6 +696,7 @@ with the others: `turn_failed` (the model or the workspace answered with an erro
 started again in the middle), `no_documents` (it proposed nothing), `page_not_whole` (sections of a [page of the design](#the-pages-of-the-design) are not written), `tools_unreachable`, `code_unavailable` (the agent's
 workspace could not get the repository, most often because its sign-in no longer works: no model is asked, so nothing is spent),
 `context_full` (the files of the area fill the model's context window: split it, or use a model with a larger one),
+`mistakes` (20 calls of the agent failed one after another, so it was stopped: another model may help),
 `repository_removed` (the repository is no longer connected). What an earlier try proposed stays, and the next one is told of it.
 
 A repository that the workspace is still copying for the first time is no failure: the area waits for it, up to 11 minutes, and its

@@ -478,6 +478,41 @@ test.describe('Ask the agent with runner containers', () => {
     console.log(`[kb-1] scripted chat: ${bodies.length} model requests, tool ${toolName}, result ${toolResult.length} characters`)
   })
 
+  test('#2417: a model that makes the same broken call again and again is stopped after twenty, and the person reads why', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+    test.setTimeout(480_000)
+    const question = 'Write the page for borrowing a tool.'
+    let calls = 0
+    let isMended = false
+    const model = await scriptedModel(body => {
+      if (!JSON.stringify(body?.messages ?? []).includes(question)) return undefined
+      if (isMended) return { content: 'A tool is lent for a week.' }
+      const name = offeredToolName(body, /propose_document$/)
+      if (!name) return { content: 'propose_document was not offered.' }
+      calls++
+      return { toolCalls: [{ name, arguments: { type: 'feature', title: 'Borr' } }] }
+    }, { reply: 'ok' })
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
+    allowNetworkChanges(team, consoleGuard)
+    await shareConnection(team, model)
+    const target: EditorSpec = await editorSpec(team, { [ANA]: 'editor' }, 'BC')
+    const ana = team.people[ANA]!.page
+    await openDocument(ana, team, target, 'requirements')
+    await openPanel(ana, 'agent-chat')
+    await ask(ana, question)
+    await expect(answer(ana)).toHaveAttribute('data-answer-status', 'failed', { timeout: 300_000 })
+    await expect(answer(ana)).toContainText('failed again and again, so it was stopped before it cost more')
+    // the twenty-first request was not sent, and none comes after the end
+    expect(calls).toBe(20)
+    await ana.waitForTimeout(3_000)
+    expect(calls).toBe(20)
+
+    // the chat is not broken by it: the next question is answered
+    isMended = true
+    await ask(ana, `${question} For a week.`)
+    await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done', { timeout: 120_000 })
+    await expect(answer(ana)).toContainText('A tool is lent for a week.')
+  })
+
   test('KB-1: a real model asked what the checkout screen shows describes it', async ({ browser, specsTeam, realModel, consoleGuard }) => {
     test.setTimeout(600_000)
     const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])

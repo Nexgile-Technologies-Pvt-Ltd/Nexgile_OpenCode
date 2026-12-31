@@ -441,6 +441,8 @@ export interface ManagedSession {
   cutOffByStop?: boolean
   /** Main-agent tool calls that failed in a row in this request (the profile's error limit, PRV-04). */
   consecutiveToolErrors?: number
+  /** The error limit stopped the turn: how many calls had failed in a row. Taken once, when the turn's end is told. */
+  turnMistakes?: number
   /**
    * Runtime-only: Pi SDK message id → Craft assistant message id.
    * Populated when a `text_complete` arrives carrying `sdkMessageId`, and read
