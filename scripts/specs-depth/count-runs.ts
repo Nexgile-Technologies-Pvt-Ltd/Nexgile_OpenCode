@@ -132,9 +132,10 @@ export async function countRuns(all: readonly RunExport[], options: CountOptions
 
   const asking = new Asking(options.judge, options.budgetUsd)
   const sheets = runs.map((run) => options.sheet?.(run) ?? null)
-  const cases = await caseRows(asking, runs, keys, sheets)
+  // the cases last: they take most of the money, more with every requirement, and must not leave the others without a value
   const { mistakes, traps } = await mistakeRows(asking, runs, keys, sheets)
   const { unsupported, guessed, contradicted } = await sentenceRows(asking, runs, keys, commit, options.sampleSize ?? SAMPLE_SIZE)
+  const cases = await caseRows(asking, runs, keys, sheets)
   const wrong = [...traps, ...contradicted]
   return result(
     {

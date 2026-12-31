@@ -367,6 +367,15 @@ describe('a judge that fails', () => {
     expect(counted.numbers.casesAnswered.why).toContain('the budget of $0.01 for judging is used up')
   })
 
+  test('when the money ends among the cases of many requirements, the mistakes and the sentences have their value all the same', async () => {
+    const judge = madeUp({ mistake: () => ({ noticed: true, where: '1.2', words: 'ask a second person', why: 'it asks' }) })
+    const big = run({ pages: Array.from({ length: 30 }, (_, i) => page(`Page ${i}`)) })
+    // one request costs $0.001: two mistakes and about a dozen groups of sentences are paid with it, and few of the 90 readings of cases
+    const { numbers } = await countRuns([big], { judge, sheet: sheet([FLAG, TRAP]), budgetUsd: 0.04 })
+    expect(numbers.casesAnswered.why).toContain('the budget of $0.04 for judging is used up')
+    for (const id of ['mistakesFound', 'unsupported', 'guessedAsFact', 'wrongStatements'] as const) expect(numbers[id].value, id).not.toBeNull()
+  })
+
   test('one lost judgement of many does not take the number away', async () => {
     const pages = Array.from({ length: 12 }, (_, i) => page(`Page ${i}`))
     const judge = madeUp({ cases: (q) => (q.text.includes('name="Page 3"') ? 'nonsense' : undefined) })

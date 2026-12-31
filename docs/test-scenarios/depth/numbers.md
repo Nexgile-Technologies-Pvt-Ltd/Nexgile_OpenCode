@@ -12,8 +12,9 @@ bun run specs:depth judge-check                       # does the judge still agr
 ```
 
 The judge is a second model, DeepSeek's quick one. It needs `DEEPSEEK_API_KEY` in the environment. Without the key, the
-four numbers that need it say "not judged", and the others are there all the same. `--budget=<dollars>` ends the
-judging at that cost (1.50 when nobody says otherwise).
+six numbers that need it say "not judged", and the others are there all the same. `--budget=<dollars>` ends the
+judging at that cost (3.00 when nobody says otherwise). The planted mistakes and the sentences are judged first, and the 13
+cases of every requirement last, because they cost most: when the money ends, only the numbers of the cases have no value.
 
 ## What each number means
 
