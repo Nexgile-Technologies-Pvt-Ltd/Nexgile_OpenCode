@@ -14,6 +14,8 @@ import { inScopes } from '../../knowledge/shared/rule.ts'
 
 /** How often the answer has to search what it did not read, before it asks. */
 export const SEARCHES_BEFORE_ASKING = 3
+/** When the search itself does not work, nobody is kept from the question for it: after as many tries, failed ones too, the card comes. */
+const TRIES_BEFORE_ASKING = SEARCHES_BEFORE_ASKING * 2
 
 export interface NotLookedAt {
   /** Files that the answer read in part. */
@@ -26,11 +28,11 @@ export interface NotLookedAt {
 /** What the answer that is being written did not read of the Knowledge that `userId` may read for the project; null when it read or searched enough. */
 export async function notLookedAt(tx: OrgTx, answer: { messageId: string; projectId: string; userId: string }): Promise<NotLookedAt | null> {
   const { messageId, projectId, userId } = answer
-  const [searched] = await tx.named('specs.agent_chat.searches')<{ n: number }>`
-    select count(*)::int as n from spec_agent_chat_steps
-    where org_id = ${tx.orgId} and message_id = ${messageId}::uuid and tool = 'search_knowledge' and state <> 'failed'`
+  const [searched] = await tx.named('specs.agent_chat.searches')<{ n: number; tries: number }>`
+    select count(*) filter (where state <> 'failed')::int as n, count(*)::int as tries from spec_agent_chat_steps
+    where org_id = ${tx.orgId} and message_id = ${messageId}::uuid and tool = 'search_knowledge'`
   const searches = searched!.n
-  if (searches >= SEARCHES_BEFORE_ASKING) return null
+  if (searches >= SEARCHES_BEFORE_ASKING || searched!.tries >= TRIES_BEFORE_ASKING) return null
   const scopes = await knowledgeReadScopes(tx, userId, projectId)
   if (!scopes.org && !scopes.projectId) return null
   const [other] = await tx.readFilesAs({ userId }, () => tx.named('specs.agent_chat.files_not_opened')<{ n: number }>`

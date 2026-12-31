@@ -496,6 +496,15 @@ describe('before the first question of a chat the agent looks in Knowledge', () 
     expect(card.questions).toHaveLength(1)
   })
 
+  test('while the search does not work the card comes all the same, after some tries', async () => {
+    const { messageId, ask } = await begun((id) => add(id, 'Handbook.md', chaptersOf(12)))
+    for (let at = 1; at <= 5; at++) await searched(messageId, at, 'failed')
+    expect(refusal(await ask())).toBe('invalid_input')
+    await searched(messageId, 6, 'failed')
+    expect((await ask()).isError).toBeFalsy()
+    await end(messageId)
+  })
+
   test('the second question of the chat needs no search, nor does one that is only about going on', async () => {
     const { projectId, chatId, messageId, ask } = await begun((id) => add(id, 'Handbook.md', chaptersOf(12)))
     const { topic: _, ...goingOn } = APPROVES
