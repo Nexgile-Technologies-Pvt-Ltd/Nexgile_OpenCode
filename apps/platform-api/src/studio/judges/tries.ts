@@ -8,7 +8,7 @@ import { judgeOf } from '@nexgile/agent-spec/judges'
 import { JudgeSchema, rangeOfScale } from '@nexgile/agent-spec/schema'
 import { StudioLinkJudged, StudioLinkJudgedRuns } from '@nexgile/agent-spec/studio-link'
 import type { OrgTx } from '@nexgile/db'
-import { STUDIO_JUDGE_PROGRAM_LIMITS as L, type StudioJudgeRuns, type StudioJudgeTry, type StudioJudgeTryNew } from '@nexgile/platform-client'
+import { STUDIO_JUDGE_PROGRAM_LIMITS as L, type StudioJudgeRuns, type StudioJudgeTry, type StudioJudgeTryMade, type StudioJudgeTryNew } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
 import { openProject } from '../projects/service.ts'
@@ -87,7 +87,7 @@ function readFile({ name, file, code }: Pick<z.output<typeof StudioJudgeTryNew>,
   return { file: data, judge, looks: { name, of: data.of ?? null, sees: judge.sees } }
 }
 
-export async function startTry(env: JudgeEnv, tx: OrgTx, by: Writer, projectId: string, input: z.output<typeof StudioJudgeTryNew>): Promise<StudioJudgeTry> {
+export async function startTry(env: JudgeEnv, tx: OrgTx, by: Writer, projectId: string, input: z.output<typeof StudioJudgeTryNew>): Promise<StudioJudgeTryMade> {
   const project = await openProject(tx, projectId)
   const { file, judge, looks } = readFile(input)
   const files = await filesOf(tx, project)
@@ -124,7 +124,7 @@ export async function startTry(env: JudgeEnv, tx: OrgTx, by: Writer, projectId: 
     orgId: tx.orgId, actor: by.audit, action: 'studio.judge.tried', target: { type: 'studio_project', id: projectId }, outcome: 'success', ...by.meta,
     details: { orderId, from: input.from, answers: asked.length, language: code.language, version: project.version },
   }, tx)
-  return viewOf(env, tx, projectId, orderId)
+  return { id: orderId }
 }
 
 const beginningOf = (text: string): string => (text.length <= L.shown ? text : `${text.slice(0, L.shown).toWellFormed()}…`)

@@ -1727,7 +1727,7 @@ test.skipIf(!hasOpenssl)('a judge that is a program: it judges the tests of a dr
     expect(StudioJudgeRuns.parse(await tries('GET', '', 200))).toMatchObject({ tests: { runs: 2, leftOut: 0 }, tries: 0 })
     asked = 0
     const text = DAYS.replace('"It names no day."', '"Nobody can say when."')
-    const start = async () => StudioJudgeTry.parse(await tries('POST', '', 201, { name: 'names-a-day', file: DAYS_FILE, code: { language: 'python', text }, from: 'tests', ...place })).id
+    const start = async (): Promise<string> => (await tries('POST', '', 201, { name: 'names-a-day', file: DAYS_FILE, code: { language: 'python', text }, from: 'tests', ...place })).id
     const now = async (id: string) => StudioJudgeTry.parse(await tries('GET', `/${id}`, 200))
     const isOver = async (id: string) => !['waiting', 'running'].includes((await now(id)).state)
     const refused = await start()
