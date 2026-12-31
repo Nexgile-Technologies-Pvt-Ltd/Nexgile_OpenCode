@@ -3,10 +3,10 @@ import { describe, expect, test } from 'bun:test'
 import { readShort } from '@nexgile/agent-spec/short-table'
 import { jsonSchemaOf, type Lists, type ObjectData } from '@nexgile/agent-spec/schema'
 import { createContentChecks, MemoryHiddenValues, parseContentPolicy } from '../../content-checks/index.ts'
-import type { Json, ModelMessage, ModelRequest, RunEvent } from '../../contracts/index.ts'
+import type { Json, ModelClient, ModelMessage, ModelRequest, RunEvent } from '../../contracts/index.ts'
 import { compileSchema, readAnswer } from '../answer.ts'
 import { MAX_TOOL_TEXT, markAsData } from '../data-text.ts'
-import { type AgentStepServices, runAgentStep } from '../index.ts'
+import { type AgentStepServices, runAgentStep, type StepHelper } from '../index.ts'
 import { ShortLists } from '../short-lists.ts'
 import { calls, KeptRecord, nothingKept, PlayedGateway, PlayedModel, readInvoice, says, services, stepRequest, TestContext } from './support.ts'
 
@@ -64,6 +64,13 @@ describe('what goes to the model', () => {
       expect(text.length).toBeLessThanOrEqual(JSON.stringify(rows).length)
       expect(lists[0]!.tokens).toBeLessThanOrEqual(lists[0]!.asJson)
     }
+    // the table in it is shorter, and what goes deep beside it needs more spaces than JSON needs brackets
+    const deep = Array.from({ length: 60 }).reduce<Json>((inner) => ({ a: inner }), 'end')
+    const text = JSON.stringify({ rows: Array.from({ length: 11 }, () => ({ a: 1 })), deep })
+    const both = (['itself', 'table'] as const).map((as) => sent({ as }, ofTool('read a', text)))
+    expect(both.map(({ lists }) => lists[0]!.form)).toEqual(['json', 'table'])
+    expect(inside(both[0]!.request.messages[0]!.text)).toBe(text)
+    expect(inside(both[1]!.request.messages[0]!.text).length).toBeGreaterThan(text.length)
   })
 
   test('only what the step itself gives it: a file, a page and a text that looks like a mark stay as they are', () => {
@@ -146,6 +153,15 @@ describe('a step of an agent', () => {
     expect(events(record, 'lists.sent')).toMatchObject([{ order: Object.keys(invoices(1)[0]!) }])
   })
 
+  test('the record names a list once, and counts it in every call that has it', async () => {
+    const model = new PlayedModel([look, look, says(JSON.stringify(DECIDED))])
+    const { record } = await step({ as: 'itself' }, model, invoices(40))
+    const [first, second] = events(record, 'lists.sent')
+    expect(model.requests).toHaveLength(3)
+    expect([first!.lists.length, first!.of, second!.lists.length, second!.of]).toEqual([1, 1, 1, 2])
+    expect([second!.tokens, second!.asJson]).toEqual([first!.tokens * 2, first!.asJson * 2])
+  })
+
   test('without the setting, every byte that the model gets is the one of before', async () => {
     const [before, after] = [new PlayedModel([look, says(JSON.stringify(DECIDED))]), new PlayedModel([look, says(JSON.stringify(DECIDED))])]
     const { record } = await step(undefined, before, invoices(40))
@@ -200,6 +216,21 @@ describe('a step of an agent', () => {
     const long = await whole(2000, { as: 'itself' })
     expect(long).toContain('characters are left out here')
     expect(long.length).toBeLessThan(MAX_TOOL_TEXT + 1000)
+  })
+
+  test('so is a long answer of a helper, as the agent that asked wants it', async () => {
+    const requestFor = ({ key }: { key: string }) => ({ ...stepRequest({ id: 'clerk', role: 'You find invoices.', tools: [], outputSchema: { type: 'object' } }), key })
+    const helper: StepHelper = { agentId: 'clerk', name: 'ask-clerk', description: 'Finds invoices.', input: { type: 'object', properties: {}, additionalProperties: false }, takes: { type: 'object', properties: {} }, writes: false, handsOver: [], requestFor }
+    const ofHelper = async (lists?: Lists) => {
+      const [lead, clerk] = [new PlayedModel([says('', calls(['ask-clerk', {}])), says(JSON.stringify(DECIDED))]), new PlayedModel([says(JSON.stringify({ rows: invoices(500) }))])]
+      const models: ModelClient = { highestCost: () => lead.highestCost(), call: (request, signal) => (request.instructions.includes('You find invoices.') ? clerk : lead).call(request, signal) }
+      const request = stepRequest({ tools: [], team: { helpers: [helper], atOnce: 1 }, output: OUTPUT, outputSchema: jsonSchemaOf(OUTPUT), ...(lists && { lists }) })
+      expect(await runAgentStep(request, { ...services(lead, new PlayedGateway({})), models })).toMatchObject({ kind: 'done' })
+      const { text } = lead.requests[1]!.messages.at(-1)!
+      return inside(text.slice(text.indexOf('<data-')))
+    }
+    expect(await ofHelper()).toContain('characters are left out here')
+    expect(readShort(await ofHelper({ as: 'itself' }))).toMatchObject({ ok: true, value: { rows: invoices(500) } })
   })
 
   test('one that was kept whole and then cannot have its short form is cut before it goes out', () => {

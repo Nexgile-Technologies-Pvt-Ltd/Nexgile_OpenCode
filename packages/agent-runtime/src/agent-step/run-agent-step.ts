@@ -964,7 +964,7 @@ class AgentStep {
 
   /** The lists of its own work in the form that the agent wants. What is asked beside that work has other instructions, which say nothing of a short form. */
   private writeShort(asked: ModelRequest, checked: CheckedRequest): void {
-    if (this.shortLists === null || asked.instructions !== this.system || checked.note.verdict !== 'pass') return
+    if (this.shortLists === null || asked.instructions !== this.system) return
     const { request, lists } = this.shortLists.sent(checked.request)
     const shorterBy = lists.reduce((sum, { tokens, asJson }) => sum + asJson - tokens, 0)
     checked.request = { ...request, ...(shorterBy > 0 && { shorterBy }) }
