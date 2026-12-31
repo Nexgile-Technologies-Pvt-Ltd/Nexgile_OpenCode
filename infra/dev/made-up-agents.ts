@@ -17,6 +17,7 @@ import { isRepairer, repairer } from './made-up-repairer.ts'
 import { isJudge, playJudge } from './made-up-judge.ts'
 import { type Company, playCommentWriter, playVisitWriter } from './made-up-sales.ts'
 import { playBookkeeper, playShopWriter } from './made-up-shop.ts'
+import { asksForTopics, playMadeUpTopics } from './made-up-topics.ts'
 import { playTurnover } from './made-up-turnover.ts'
 import { messageText, offeredToolName, type FakeResponder, type FakeTurn } from '../../apps/electron/e2e/support/fake-llm-server.ts'
 
@@ -217,6 +218,9 @@ export const playMadeUpAgents: FakeResponder = (body) => {
   if (messages.some((message) => message.role !== 'user' && isJudge(messageText(message)))) return playJudge(messageText(messages.find(({ role }) => role === 'user') ?? {}), String(input.map((one) => (typeof one === 'string' ? one : JSON.stringify(one))).at(-1) ?? ''))
   const call = (name: string, values: Record<string, unknown>): FakeTurn => ({ toolCalls: [{ name, arguments: values }] })
   const say = (output: Record<string, unknown>): FakeTurn => ({ content: JSON.stringify(output) })
+
+  // an agent, or a program that asks for the checks, stays on its topics
+  if (messages.some((message) => message.role !== 'user' && asksForTopics(messageText(message)))) return { content: playMadeUpTopics(messageText(messages.findLast(({ role }) => role === 'user') ?? {})) }
 
   // the test of a model (docs/agents/models.md, "The test of a model"): it is one that agents can work with
   const [note, word] = [tool('^note$'), /^Call the tool "note" with the word "(\w+)"\.$/.exec(messageText(messages.at(-1) ?? {}).trim())?.[1]]
