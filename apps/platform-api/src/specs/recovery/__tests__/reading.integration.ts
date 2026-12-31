@@ -1527,7 +1527,11 @@ describe('a product without code', () => {
   test('a worker that is killed anywhere, and a database that is away, lose nothing and ask nobody twice', async () => {
     const s = await written({ papers: BOTH })
     const id = await created(s)
-    await whileKilled((name, i) => (name.startsWith('specs.recovery') && i % 5 === 4 && i < 60 ? (i % 2 === 0 ? 'before' : 'after') : null), () => settleLater(3))
+    // the run's own steps are counted, so that a step more somewhere else moves no kill. Not `keep_reading`: whoever is killed there
+    // writes nothing after it, and here it would go on (a database that is away at it: "PostgreSQL is away for a moment")
+    let at = 0
+    const kills = await whileKilled((name) => (/^specs\.recovery\.(?!keep_reading)/.test(name) && ++at % 3 === 0 && at < 30 ? (at % 2 === 0 ? 'before' : 'after') : null), () => settleLater(3))
+    expect(kills).toBe(9)
     await settleLater()
     expect((await get(s, id)).state).toBe('planned')
     expect(planned().toSorted()).toEqual(['compare', 'read', 'tree'])
