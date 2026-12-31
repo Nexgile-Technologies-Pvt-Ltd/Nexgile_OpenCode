@@ -26,7 +26,7 @@ import { JobRegistry } from '../../../jobs/registry.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
 import { startCollab } from '../../collab/index.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
-import { putProjectCases, readCaseList, resetProjectCases } from '../../requirement-cases/list.ts'
+import { casesFor, putProjectCases, readCaseList, resetProjectCases } from '../../requirement-cases/list.ts'
 import { agentChatEnvOf, configureAgentChat } from '../env.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, type AgentChatEnv } from '../service.ts'
 import { agentChatTurns, agentChatTurnsIdle, registerAgentChatTurnJobs, type AgentChatTurnsDeps } from '../turns.ts'
@@ -584,8 +584,11 @@ describe('where it ends, and what it says then', () => {
   })
 
   test('ten requests of ten people at the same moment never cost more than the day', async () => {
-    const people = await Promise.all(Array.from({ length: 10 }, (_, i) => w.signIn(`tim-ten-${i}-${Date.now().toString(36)}@a.test`)))
-    for (const who of people) {
+    const people: Person[] = []
+    // one after another: ten sign-ins at once wait longer for a connection than a sign-in may
+    for (let i = 0; i < 10; i++) {
+      const who = await w.signIn(`tim-ten-${i}-${Date.now().toString(36)}@a.test`)
+      people.push(who)
       await addMember(w, A, who, 'editor')
       await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, { userId: P.owner.userId, source: 'person' }, projectId, who.userId, 'editor'), { userId: P.owner.userId })
     }
@@ -767,17 +770,19 @@ describe('something does not answer', () => {
   })
 
   test('the server is gone before the first word: another one asks again, and the person waits for the same answer', async () => {
+    let begun = false
     const a = await asked(P.editor, async (t) => {
       if (t.part === 1) {
-        nobodyHolds = true
+        begun = true
         return
       }
       await t.call('propose_document', page('Gone at once', pieceOf(0, 2), { outline: TITLES.slice(0, 2) }))
       t.done('Both are there.', 0.05)
     })
+    // not while it still reads the rules: the next part counts on what this one read
+    await until(() => begun, Boolean, 'the first part to begin')
     ahead = 95_000
     await look(a.messageId)
-    nobodyHolds = false
     const m = await ended(P.editor, a)
     expect(m).toMatchObject({ status: 'done', work: { part: 2, endedWhy: 'done', pages: [{ written: 2, planned: 2 }] } })
     expect(partsOf(a.messageId)).toHaveLength(2)
@@ -917,6 +922,35 @@ describe('requirements that say too little (DPH-4)', () => {
     const [first] = cards(m)
     expect(first!.markdown.match(/^### /gm)).toHaveLength(3)
     expect(first!.markdown.match(/of Compare ends/g)).toHaveLength(10)
+  })
+
+  test('what the agent says of the cases counts: what nothing answers is named, and a short requirement with an answer to each case is left alone', async () => {
+    const { cases } = await w.t.db.withOrg(A, (tx) => casesFor(tx, projectId), { userId: P.owner.userId })
+    const all = Object.fromEntries(cases.map((c, i) => [c.id, i === 0 ? '1' : i % 2 === 1 ? '?' : 'it cannot come up here']))
+    const a = await asked(P.editor, async (t) => {
+      const text = (n: number) => `# Pay invoices\n\n## Requirements\n\n${block('REQ-PAY-001', 'Pay', n)}\n`
+      const some = await t.call('propose_document', feature('Pay invoices', text(4), { cases: { Pay: { ...all, taken_back: '9', no_right: null } } }))
+      expect(some.isError, some.text).toBe(false)
+      const [right, back] = ['no_right', 'taken_back'].map((id) => cases.find((c) => c.id === id)!.name)
+      expect(some.text).toContain(`${NOT_DEEP} Nothing answers these cases: of "Pay" "${right}" and "${back}".`)
+      expect(some.text).not.toContain('are usual')
+      const whole = await t.call('propose_document', feature('Keep invoices', `# Keep invoices\n\n## Requirements\n\n${block('REQ-KEP-001', 'Keep', 2)}\n`, { cases: { 'REQ-KEP-001: Keep': all } }))
+      expect(whole.isError, whole.text).toBe(false)
+      expect(whole.text).not.toContain(NOT_DEEP)
+      // a page is not lost over how the cases are written down, and a page of another kind has none
+      for (const odd of [{ Send: 'all' }, { Send: { normal_way: ['1'], limits: { a: 1 } } }, { Send: [1, 2] }]) {
+        const made = await t.call('propose_document', feature('Send invoices', `# Send invoices\n\n## Requirements\n\n${block('REQ-SND-001', 'Send', 9)}\n`, { cases: odd }))
+        expect(made.isError, made.text).toBe(false)
+      }
+      const note = await t.call('propose_document', { type: 'note', title: 'The shop', markdown: '# The shop\n\n## Parts\n\nOne part.', summary: 'One part', cases: { Parts: {} } })
+      expect(note.isError, note.text).toBe(false)
+      expect(note.text).not.toContain(NOT_DEEP)
+      t.done('Three pages and a note.')
+    })
+    const m = await ended(P.editor, a)
+    expect(cards(m).map((p) => p.title)).toEqual(['Pay invoices', 'Keep invoices', 'Send invoices', 'The shop'])
+    // what it said of the cases is no part of the card
+    expect(JSON.stringify(cards(m))).not.toContain('it cannot come up here')
   })
 
   test('in a page that exists it is said of a requirement that is new, and not of a line that is changed', async () => {

@@ -84,6 +84,7 @@ export const JOBS_AND_REQUIREMENTS: Readonly<Record<string, RequirementWork>> = 
   weigh_report: FINDS,
   comment_checks: FINDS,
   group_feedback: FINDS,
+  match_tickets: FINDS,
   theme_verdict: FINDS,
   product_tree: nothing('It names the features of a product, before any page of them is written.'),
   change_feature_tree: nothing('It changes the names and places of features, before any page of them is written.'),
