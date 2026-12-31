@@ -84,3 +84,4 @@ Both runs went as far as the tree, with `deepseek-flash`, and were stopped there
 | A sentence beside a part of the map named the files that it was read in | The sentence stands without them. The page of the part has the places |
 | The report named the top of the repository as a folder: "1 file (/)" | It says "1 file" |
 | A second run in the same organisation stood still for minutes at "One agent now makes one tree", because each step of the first run took the place that got free before the second one looked again | A new job lets those that waited longer go first |
+| Each page of a run over code had a heading Rules with only its line of guidance under it, and the report said "9 pages have a heading with nothing below it" | A page of a run has no heading Rules or Words when nothing stands there, as in a run for a new product |
