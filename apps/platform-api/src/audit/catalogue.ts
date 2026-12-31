@@ -1539,6 +1539,30 @@ export const AUDIT_ACTIONS = {
     description: 'A person stopped a move before the chat was in the workspace, and what was sent was deleted (CLI-5).',
     sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', arrived_parts: 3, parts: 12 },
   },
+  'chat_move.out_begun': {
+    targetType: 'chat_move',
+    details: z.strictObject({ workspace_id: Uuid, chat_id: z.string().max(200) }),
+    description: 'A person began to bring a chat of a workspace to their computer (CLI-6). What the chat is called and holds is not written down.',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', chat_id: '261231-calm-river' },
+  },
+  'chat_move.out_taken': {
+    targetType: 'chat_move',
+    details: z.strictObject({ workspace_id: Uuid, size_bytes: Count, chat_id: z.string().max(200) }),
+    description: 'A chat of a workspace is on the computer of the person who asked for it, with its folder and its changes (CLI-6). The one in the workspace stays.',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', size_bytes: 4_300_000, chat_id: '261231-calm-river' },
+  },
+  'chat_move.out_failed': {
+    targetType: 'chat_move',
+    details: z.strictObject({ workspace_id: Uuid, failure: z.enum(CHAT_MOVE_FAILURES) }),
+    description: 'A workspace could not make the file of a chat that a person wanted on their computer (CLI-6): its disk is full (no_room), it runs an older version (outdated), it could not be started (workspace), the chat weighs too much (too_large), Git is in the middle of something in its folder (folder), the chat is gone (no_chat), or something else (failed).',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', failure: 'folder' },
+  },
+  'chat_move.out_dropped': {
+    targetType: 'chat_move',
+    details: z.strictObject({ workspace_id: Uuid }),
+    description: 'A person stopped to bring a chat to their computer, and what was stored of it was deleted (CLI-6).',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
   'preview.created': {
     targetType: 'preview',
     details: z.strictObject({ workspace_id: Uuid, port: z.number().int().min(1024).max(65_535), audience: z.enum(PREVIEW_AUDIENCES), names_visitors: z.boolean(), days: Count }),

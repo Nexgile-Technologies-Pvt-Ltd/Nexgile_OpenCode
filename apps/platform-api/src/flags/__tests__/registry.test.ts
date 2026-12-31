@@ -963,8 +963,11 @@ describe('the registry', () => {
       // CLI-5: a chat that goes on in the cloud (what is on its way can be thrown away while it is off)
       'chatMoves.ask',
       'chatMoves.begin',
+      'chatMoves.content',
       'chatMoves.finish',
       'chatMoves.get',
+      'chatMoves.look',
+      'chatMoves.out',
       'chatMoves.part',
       'chatMoves.targets',
       'codeSearches.continue',

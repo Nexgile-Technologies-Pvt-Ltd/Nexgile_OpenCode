@@ -98,6 +98,8 @@ export interface ManagedSession {
   turnLimitNotice?: string
   /** Set when user requests stop - allows event loop to drain before clearing isProcessing */
   stopRequested?: boolean
+  /** CLI-6: the chat is to go to a computer. The agent stops as soon as its step is done (moves.ts) */
+  endsAfterStep?: boolean
   lastMessageAt: number
   streamingText: string
   /** Identity of the unfinished assistant text, used for retry discard boundaries. */

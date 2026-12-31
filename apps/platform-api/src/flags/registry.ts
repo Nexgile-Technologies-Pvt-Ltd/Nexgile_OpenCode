@@ -503,8 +503,8 @@ export const FLAGS = [
     needsAi: true,
     created: '2026-12-31',
     expires: '2027-06-25',
-    gates: { routes: ['chatMoves.targets', 'chatMoves.ask', 'chatMoves.begin', 'chatMoves.part', 'chatMoves.finish', 'chatMoves.get'] },
-    enforcedIn: 'modules/chat-moves/service.ts (the job chat_moves.take), and the runner, through the heartbeat (apps/cloud-runner/src/chat-moves.ts)',
+    gates: { routes: ['chatMoves.targets', 'chatMoves.ask', 'chatMoves.begin', 'chatMoves.part', 'chatMoves.finish', 'chatMoves.get', 'chatMoves.look', 'chatMoves.out', 'chatMoves.content'] },
+    enforcedIn: 'modules/chat-moves/service.ts (the job chat_moves.take), out.ts (the file that a runner stores), and the runner, through the heartbeat (apps/cloud-runner/src/chat-moves.ts)',
   },
   {
     key: 'cloud.push',

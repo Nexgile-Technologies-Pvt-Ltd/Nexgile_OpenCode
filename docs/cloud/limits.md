@@ -72,11 +72,15 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `callbackHosts.list` (GET /api/v1/orgs/:orgId/callback-hosts) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
 | `callbackHosts.remove` (DELETE /api/v1/orgs/:orgId/callback-hosts/:hostId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
 | `callbackHosts.renew` (POST /api/v1/orgs/:orgId/callback-hosts/:hostId/secret) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-2 |
+| `chatMoves.arrived` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves/:moveId/arrived) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
 | `chatMoves.ask` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves/ask) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
 | `chatMoves.begin` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
+| `chatMoves.content` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves/:moveId/content) | person | 1,200 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
 | `chatMoves.drop` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves/:moveId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
 | `chatMoves.finish` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves/:moveId/finish) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
 | `chatMoves.get` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves/:moveId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
+| `chatMoves.look` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves/look) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
+| `chatMoves.out` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves/out) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
 | `chatMoves.part` (PUT /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves/:moveId/parts/:part) | person | 1,200 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
 | `chatMoves.targets` (POST /api/v1/orgs/:orgId/chat-moves/targets) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
 | `codeSearches.continue` (POST /api/v1/orgs/:orgId/code-searches/:searchId/continue) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-2 |
@@ -422,7 +426,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `roles.take` (DELETE /api/v1/orgs/:orgId/roles/:roleId/holders/:grantId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-3 |
 | `roles.update` (PATCH /api/v1/orgs/:orgId/roles/:roleId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-3 |
 | `runner.aiSettings` (GET /internal/v1/runner/ai-settings) | runner instance | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | WEB-17 |
+| `runner.chatMoves.begin` (POST /internal/v1/runner/chat-moves/:moveId/begin) | runner instance | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
 | `runner.chatMoves.content` (GET /internal/v1/runner/chat-moves/:moveId/content) | runner instance | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
+| `runner.chatMoves.finish` (POST /internal/v1/runner/chat-moves/:moveId/finish) | runner instance | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
+| `runner.chatMoves.part` (PUT /internal/v1/runner/chat-moves/:moveId/parts/:part) | runner instance | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
 | `runner.codeIndex.report` (POST /internal/v1/runner/code-index) | runner instance | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CIX-5 |
 | `runner.data` (POST /internal/v1/runner/data) | runner instance | 1,200 | 1 hour | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `runner.dataAsk` (POST /internal/v1/runner/data/ask) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | WIS-4 |
@@ -2701,6 +2708,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `auth.email.verify` | request | 4 KiB | — | 413 `payload_too_large` | PLT-03 |
 | A request body of `billing.webhook` | request | 1 MiB | — | 413 `payload_too_large` | PLT-16 |
 | A request body of `chatMoves.ask` | request | 2 MiB | — | 413 `payload_too_large` | CLI-5 |
+| A request body of `chatMoves.out` | request | 2 MiB | — | 413 `payload_too_large` | CLI-5 |
 | A request body of `chatMoves.part` | request | 5 MiB | — | 413 `payload_too_large` | CLI-5 |
 | A request body of `environments.create` | request | 256 KiB | — | 413 `payload_too_large` | MCH-3 |
 | A request body of `environments.update` | request | 256 KiB | — | 413 `payload_too_large` | MCH-3 |
@@ -2726,6 +2734,9 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `relay.part` | request | 2 MiB | — | 413 `payload_too_large` | RPO-9 |
 | A request body of `relay.systems` | request | 2 MiB | — | 413 `payload_too_large` | MCH-12 |
 | A request body of `relay.work` | request | 64 KiB | — | 413 `payload_too_large` | SRC-10 |
+| A request body of `runner.chatMoves.begin` | request | 1 MiB | — | 413 `payload_too_large` | CLI-5 |
+| A request body of `runner.chatMoves.finish` | request | 1 MiB | — | 413 `payload_too_large` | CLI-5 |
+| A request body of `runner.chatMoves.part` | request | 5 MiB | — | 413 `payload_too_large` | CLI-5 |
 | A request body of `runner.codeIndex.report` | request | 1 MiB | — | 413 `payload_too_large` | CIX-5 |
 | A request body of `runner.data` | request | 1 MiB | — | 413 `payload_too_large` | WIS-4 |
 | A request body of `runner.dataAsk` | request | 1 MiB | — | 413 `payload_too_large` | WIS-4 |

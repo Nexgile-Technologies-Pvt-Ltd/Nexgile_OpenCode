@@ -17,11 +17,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1020 channels.
+1023 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 804 | 0 |
+| Served by runner | 807 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 151 | |
@@ -1434,7 +1434,7 @@ Works in the cloud:
 
 ### chatMoves
 
-3 channels: 3 work.
+6 channels: 6 work.
 
 Works in the cloud:
 
@@ -1443,6 +1443,9 @@ Works in the cloud:
 | `chatMoves:prepare` | Served by runner | platform services only | CLI-5: which commits and sources of a chat that a person wants to move here the workspace has already, from platform-api's chat-moves service (runner only). |
 | `chatMoves:take` | Served by runner | platform services only | CLI-5: makes the chat, its folder and its changes from what the person sent, once for each move, from platform-api's chat-moves service (runner only). |
 | `chatMoves:drop` | Served by runner | platform services only | CLI-5: takes away what a move that did not end has made, from platform-api's chat-moves service (runner only). |
+| `chatMoves:look` | Served by runner | platform services only | CLI-6: what a chat of the workspace holds and which commits it builds on, for a computer that wants it, from platform-api's chat-moves service (runner only). |
+| `chatMoves:give` | Served by runner | platform services only | CLI-6: makes the file with which a chat goes to a person's computer and stores it, from platform-api's chat-moves service (runner only). |
+| `chatMoves:gone` | Served by runner | platform services only | CLI-6: writes into the chat that it is on a person's computer now, from platform-api's chat-moves service (runner only). |
 
 ### workbench
 

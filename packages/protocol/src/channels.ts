@@ -1030,7 +1030,7 @@ export const RPC_CHANNELS = {
     LINK: 'previews:link',
   },
   /**
-   * Chats that move here from a person's computer (CLI-5); answered only by a cloud runner and called only by platform-api's
+   * Chats that move here from a person's computer (CLI-5) and to it (CLI-6); answered only by a cloud runner and called only by platform-api's
    * chat-moves service. The arguments and answers are in platform-client/internal chat-moves.ts.
    */
   chatMoves: {
@@ -1040,6 +1040,12 @@ export const RPC_CHANNELS = {
     TAKE: 'chatMoves:take',
     // (ChatMovesDropArgs) → ChatMovesDropResult: takes away what a move that did not end has made
     DROP: 'chatMoves:drop',
+    // (ChatMovesLookArgs) → ChatMovesLookResult: what a chat of the workspace is, for a computer that wants it
+    LOOK: 'chatMoves:look',
+    // (ChatMovesGiveArgs) → ChatMovesGiveResult: makes the file of a chat and stores it; answers at once how far that is
+    GIVE: 'chatMoves:give',
+    // (ChatMovesGoneArgs) → ChatMovesGoneResult: the chat is on the person's computer, and the one here says so
+    GONE: 'chatMoves:gone',
   },
   /** Code editor and IDE views beside the chat: see protocol/workbench.ts */
   workbench: {

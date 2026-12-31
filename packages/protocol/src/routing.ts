@@ -1216,6 +1216,9 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.chatMoves.PREPARE,
   RPC_CHANNELS.chatMoves.TAKE,
   RPC_CHANNELS.chatMoves.DROP,
+  RPC_CHANNELS.chatMoves.LOOK,
+  RPC_CHANNELS.chatMoves.GIVE,
+  RPC_CHANNELS.chatMoves.GONE,
 
   // git — workspace filesystem
   // workbench — the editor reads and writes files where the workspace (and its sessions) live

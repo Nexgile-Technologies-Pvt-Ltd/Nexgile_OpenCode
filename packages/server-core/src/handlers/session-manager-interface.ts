@@ -540,14 +540,25 @@ export interface ISessionManager {
   ): Promise<import('@nexgile/shared/protocol').RemoteSessionTransferPayload | null>
 
   /** CLI-5: reads a chat that goes on at another computer; null when there is none here. */
-  chatToMove(sessionId: string, workspaceId: string): Promise<import('../sessions/session-manager/moves').ChatToMove | null>
+  chatToMove(sessionId: string, workspaceId: string, options?: { isLook?: boolean }): Promise<import('../sessions/session-manager/moves').ChatToMove | null>
+
+  /** CLI-6: lets the agent end its step and stops it then, or stops it now; null: it may go on. True once it does nothing. */
+  endStep(sessionId: string, how: 'after_step' | 'now' | null): Promise<boolean>
 
   /** The folders in which a chat works; null when there is no such chat here. */
   foldersOfChat(sessionId: string, workspaceId: string): string[] | null
 
   /** Makes the chat that came from another computer; it shows once everything is written. */
   makeMovedChat(workspaceId: string, chat: import('../chat-moves/take').NewChat, personId?: string): Promise<void>
-  hasMovedChat(sessionId: string): boolean
+  /** Whether a chat has all that this move brought. */
+  hasMovedChat(sessionId: string, moveId: string): boolean
+
+  /** CLI-6: the chat here that has a move in common with one that comes; what came is put to it, or thrown away. */
+  partnerOfMoves(workspaceId: string, moves: NonNullable<import('@nexgile/shared/chat-moves/types').PackedChat['moves']>): Promise<import('../chat-moves/take').Partner | null>
+  joinMovedChat(workspaceId: string, chat: import('../chat-moves/take').MoreOfChat): Promise<void>
+  forgetMove(sessionId: string, moveId: string): Promise<void>
+  /** Says in a chat that went on here that the other half of it came as a chat of its own. */
+  tellBeside(sessionId: string, mark: import('@nexgile/core/types').ChatMoveMark): Promise<void>
 
   /** Keeps with a chat that it went on elsewhere; null takes the mark away. */
   markChatMoved(sessionId: string, moveId: string, mark: import('@nexgile/core/types').ChatMoveMark | null): void
