@@ -346,7 +346,8 @@ afterAll(async () => {
   await Promise.all(streams.map((s) => s.close()))
   await agentChatTurnsIdle()
   configureAgentChat(null)
-  const logs = [...(w?.lines ?? []), ...apps.flatMap((a) => a.lines)].join('\n')
+  // each app of this file logs its 2,500 routes again: a line that says the same but for its time is read once (155 MB, more than a minute, before)
+  const logs = [...new Set([w?.lines ?? [], ...apps.map((a) => a.lines)].flatMap((lines) => lines.map((l) => l.replace(/^\{"ts":"[^"]*",/, '{'))))].join('\n')
   const audit = ((await w.t.admin`select details::text as t from audit_events where action like 'specs.agent_chat.%'`) as Array<{ t: string }>).map((r) => r.t).join('\n')
   const payloads = ((await w.t.admin`select payload::text as t from jobs where kind like 'agent_chat.%'`) as Array<{ t: string }>).map((r) => r.t).join('\n')
   const leaks = secretTexts.filter((s) => logs.includes(s) || audit.includes(s) || payloads.includes(s))
@@ -2233,7 +2234,8 @@ describe('the project and the instance', () => {
     for (let i = 0; i < 20; i++) {
       const startedAt = Date.now()
       const s = await sent(P.second, chatId, `Question ${i}.`, app)
-      await until(() => streamedText(stream, s.messageId), (t) => t.length > 0, 10_000, 'the first text')
+      // an answer that ended before the stream read it comes whole, with its end
+      await until(() => streamedText(stream, s.messageId) || (doneOf(stream, s.messageId)?.text ?? ''), (t) => t.length > 0, 10_000, 'the first text')
       times.push(Date.now() - startedAt)
       await ended(s.messageId)
     }
