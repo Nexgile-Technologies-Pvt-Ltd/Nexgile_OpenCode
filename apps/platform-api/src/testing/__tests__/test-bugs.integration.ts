@@ -526,6 +526,9 @@ describe('Promote to work item', () => {
     expect(purpose).toContain('2. Step 2 works')
     expect(purpose).toContain('Result: fail. Total stays 40.00')
     expect(made.description.acceptance).toEqual(['TC-1 passes when it is run again.'])
+    // the line that names the case has the case as its test, which failed; it does not say "No test"
+    const lines = await call(P.editor, 'GET', `${org()}/spec-projects/${p.id}/line-tests?item=${link.key}`)
+    expect(lines.body.items?.[0]?.lines).toMatchObject([{ criterion: null, text: 'TC-1 passes when it is run again.', state: 'failed', tests: [{ key: 'TC-1', changed: false, last: { result: 'fail' } }] }])
     const audit = (await auditRows(w.t.admin, A, 'specs.test_bug.updated')).filter((r) => r.target_id === bug.id)
     expect(audit.map((r) => r.details)).toEqual([{ projectId: p.id, bugId: bug.id, bug: 'BUG-1', fields: ['workItems', 'status'], statusFrom: 'unresolved', statusTo: 'planned', workItemId: link.id, workItemOrigin: 'created' }])
   })

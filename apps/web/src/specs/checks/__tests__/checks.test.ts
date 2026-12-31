@@ -612,6 +612,23 @@ describe('the checks of the open document', () => {
     expect(checkDecorationsKey.getState(editor.state)!.decorations.find(at, at + typed.length)).toEqual([])
   })
 
+  test('DPH-1: the requirements on the page of a feature are checked and underlined where the switch is on, and nothing is said about them where it is off', async () => {
+    const PAGE = '# Reserve a tool\n\n## Requirements\n\n### REQ-RT-001: Reserve a tool\n\n**User Story:** As a customer, I want to reserve a tool, so that it is there when I come.\n\n#### Acceptance Criteria\n\n1. WHEN a customer reserves a tool THEN THE shop SHALL quickly confirm it\n2. IF the tool is out THEN THE shop SHALL refuse the reservation\n'
+    const asked: unknown[] = []
+    const run = async (isOn: boolean) => {
+      const client = createChecksClient({ createWorker: fakeWorker().create })
+      const editor = standIn(PAGE)
+      const feature = { orgId: 'o', specId: null, documentId: `${DOCUMENT_ID}-${isOn}`, kind: 'feature' as const }
+      stop?.()
+      stop = startSpecChecks(editor as never, feature, { client: { ...client, run: (files, options) => (asked.push(options), client.run(files, options)) }, api: null, t, report: () => {}, depthOn: () => isOn })
+      await until(() => checksStore.get(feature.documentId).status === 'ready')
+      return { found: checksStore.get(feature.documentId).findings.map((f) => [f.line, f.code]), underlined: checkDecorationsKey.getState(editor.state)!.decorations.find().length }
+    }
+    expect(await run(true)).toEqual({ found: [[11, 'ANALYZE_AMBIGUITY']], underlined: 1 })
+    expect(await run(false)).toEqual({ found: [], underlined: 0 })
+    expect(asked).toEqual([{ featureRequirements: true }, {}])
+  })
+
   test('nothing is underlined before somebody wrote a word; the list has the findings, and the first sentence brings the underlines', async () => {
     const EMPTY = ['# Requirements Document: Visit reminders', '', '## Introduction', '', '<!-- Say what the feature is. -->', '', '## Requirements', ''].join('\n')
     const underlines = (editor: ReturnType<typeof standIn>) => checkDecorationsKey.getState(editor.state)!.decorations.find().length

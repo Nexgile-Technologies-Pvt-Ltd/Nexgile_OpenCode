@@ -78,7 +78,7 @@ export {
 } from './front-matter.ts'
 export { isSafeHref, isSafeImageSrc } from './links.ts'
 export { newItemsOf, type NewItem } from './new-items.ts'
-export { furtherBlocks, hasNewLines, newLinesPlace, type NewLinesPlace } from './new-lines.ts'
+export { furtherBlocks, hasNewLines, insertPlace, newLinesPlace, numberedFrom, ownWordsAt, type NewLinesPlace } from './new-lines.ts'
 export { EMBED_MARKER, embedLine, isEmbedHref, parseEmbedLine, type EmbedAttrs } from './embeds.ts'
 export { isTableAlign, TABLE_ALIGNS, type TableAlign } from './tables.ts'
 export { SpecDocumentEdgeKeys, toDocumentEdge } from './document-edges.ts'

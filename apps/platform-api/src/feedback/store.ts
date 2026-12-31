@@ -370,6 +370,17 @@ export async function listItems(tx: OrgTx, projectId: string, q: FeedbackListQue
   }
 }
 
+/** The new items that stand in no theme yet (the inbox's "New, not sorted yet"), the oldest first, and how many there are. */
+export async function unsortedItems(tx: OrgTx, projectId: string, limit: number): Promise<{ total: number; items: Array<{ key: string; title: string; sentAt: string }> }> {
+  const rows = await tx.named('feedback.items_unsorted')<{ number: number; title: string; createdAt: Date; total: number }>`
+    select i.number, i.title, i.created_at as "createdAt", (count(*) over ())::int as total
+    from feedback_items i
+    where i.org_id = ${tx.orgId} and i.project_id = ${projectId} and i.status = 'new' and i.theme_id is null
+    order by i.number
+    limit ${limit}`
+  return { total: rows[0]?.total ?? 0, items: rows.map((r) => ({ key: feedbackKey(r.number), title: r.title, sentAt: iso(r.createdAt) })) }
+}
+
 /** EAS-3: where an item stands in the inbox with these filters, and what stands around it: the list's own order, the newest first. */
 export async function itemsAround(tx: OrgTx, projectId: string, q: FeedbackAroundQuery, now: number): Promise<FeedbackAround> {
   const at = Number(q.at.slice(q.at.indexOf('-') + 1))

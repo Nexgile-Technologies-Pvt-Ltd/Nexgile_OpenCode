@@ -33,7 +33,9 @@ credential check. The same text gives the same findings in both.
   and the error's name only. The worker is started again on Retry, and by itself at most once a minute.
 - The project's terms ([terms.md](terms.md)) are read at most every 30 s while the document is open, and a list that
   changed starts another run. **Replace** under a word that is not to be used adds a suggestion with the agreed one; it
-  shows to people who may suggest. Feature and system design documents are checked for terms and placeholders only.
+  shows to people who may suggest. System design documents are checked for terms and placeholders only, and so is the page
+  of a feature, except for its numbered requirements: with `specs.full_depth` they are checked like those of a spec (the EARS
+  form, words without a measure, what is written twice, a requirement that says nothing about what goes wrong).
 - A vague word that the catalogue of quality targets has questions for ("fast", "secure") has **Set a target**, which
   opens [Choose quality targets](quality-targets.md) with that topic, for people who may edit the document. Which criteria
   have an Active test case is read when the document has a quality target, and again when a test case changes; until it is

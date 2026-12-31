@@ -59,6 +59,30 @@ async function openDialog(page: Page, team: SpecsTeam, key: string): Promise<voi
   await expect(nameField(page)).toBeFocused()
 }
 
+test('WLK-6: Copy project stands in the settings too, in the page and in its menu; not for somebody who may not make a project', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+  await createProject(team, { name: 'Checkout', key: 'CHK', visibility: 'organisation' })
+  const editor = team.people[EDITOR]!.page
+  team.people[EDITOR]!.consoleGuard.allow(/\/spec-projects\/by-key\/[A-Z0-9]+$/)
+  const settings = `${specsPaths.project(team.orgSlug, 'CHK')}/settings/general`
+  await editor.goto(settings)
+  await editor.locator('[data-copy-project-button]').click()
+  await expect(nameField(editor)).toHaveValue('Checkout (copy)')
+  await editor.keyboard.press('Escape')
+  await expect(dialog(editor)).toHaveCount(0)
+  await editor.locator('[data-page-bar-menu]').click()
+  await editor.getByRole('menuitem', { name: en('specs.project.copy.open'), exact: true }).click()
+  await expect(nameField(editor)).toHaveValue('Checkout (copy)')
+  await part(editor, 'templates').check()
+  await submit(editor).click()
+  await expect(dialog(editor).locator('[data-copy-open-new]')).toBeVisible({ timeout: 30_000 })
+  // somebody who only looks has neither
+  const viewer = team.people[VIEWER]!.page
+  await viewer.goto(settings)
+  await expect(viewer.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(viewer.locator('[data-copy-project-button]')).toHaveCount(0)
+})
+
 test('an organisation editor copies a project from its home: the dialog\'s parts, automations off and one left out, the new project opens with only what was chosen', async ({ page, browser, specsTeam }) => {
   test.setTimeout(120_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])

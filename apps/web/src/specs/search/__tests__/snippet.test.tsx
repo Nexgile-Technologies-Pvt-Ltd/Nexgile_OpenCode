@@ -59,8 +59,10 @@ describe('a snippet', () => {
     expect(shown('[[points]] module 44](design-44.md#parts) and more')).toBe('[[points]] module 44 and more')
     expect(shown('- [[[Loyalty]] points](design-[[loyalty]] … module-9.md) - the [[points]]')).toBe('- [[Loyalty]] points …  - the [[points]]')
     expect(markedWords(marked('[Weekly report](design-[[loyalty]].md) of [[points]]'))).toEqual(['points'])
+    // a table: its cells, without the line under its head
+    expect(shown('| Group | [[Deposit]] | | --- | :---: | | Hand tools | 20 |')).toBe('| Group | [[Deposit]] | | Hand tools | 20 |')
     // what only looks like one stays
-    for (const text of ['call handlers[name](event) and list[0] (see 4)', 'item # 5 of C# (new)', 'a [note] (not a link) and [x] done', '#1204 was closed']) expect(shown(text)).toBe(text)
+    for (const text of ['a --- b | c', 'call handlers[name](event) and list[0] (see 4)', 'item # 5 of C# (new)', 'a [note] (not a link) and [x] done', '#1204 was closed']) expect(shown(text)).toBe(text)
     // code is shown as it is written
     expect(snippetParts(marked('## [a](b) **c** [[d]]'), { asWritten: true }).map((part) => part.text).join('')).toBe('## [a](b) **c** d')
     // the box's two lines never begin inside an address

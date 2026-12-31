@@ -39,13 +39,14 @@ export interface SnippetPart {
 
 /**
  * What Markdown writes beside the words, which a document does not show and a line of its text does not either: bold and code, the sign
- * of a heading, and the brackets and the address of a link. A snippet is one or two pieces of a text, and a piece can begin or end inside
+ * of a heading, the line under the head of a table, and the brackets and the address of a link. A snippet is one or two pieces of a text, and a piece can begin or end inside
  * a link. A bracket right behind a word is code (`handlers[name](event)`), and stays.
  */
 const PIECE = String.raw`(?:^| … )…?\s*`
 const PIECE_END = String.raw`(?=…?$| … )`
 const SIGNS: readonly RegExp[] = [
   /\*\*|`/g,
+  /(?<=^|\s)\|(?:\s*:?-{3,}:?\s*\|)+\s*/g,
   new RegExp(String.raw`${PIECE}(#{1,6}\s+)|(?<=\s)(#{2,6}\s+)`, 'g'),
   new RegExp(String.raw`(?<![\p{L}\p{N}_)\]])(!?\[)[^\[\]]+(\]\([^()\s…]*(?:\)|${PIECE_END}))`, 'gu'),
   // a piece that begins in the words of a link, and one that begins in its address

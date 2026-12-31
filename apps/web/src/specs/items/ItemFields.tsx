@@ -22,6 +22,7 @@ import { ModelWordButton } from '../model-words/ModelWordPicker'
 import type { ModelWordsHere } from '../model-words/use-model-words'
 import { fieldsToAdd, ITEM_FIELDS, shownFields, type ItemField } from './item-fields'
 import { useKept } from './item-memory'
+import { ItemKeyChoices, type ItemKeyChoice } from './ItemKeyChoices'
 import { ItemLink } from './ItemLink'
 import { emptied } from './item-pieces'
 import { assigneeWords, ITEM_TYPE_KEYS, parseLabels, PRIORITY_KEYS, setInJira, setInJiraWords, taskOwned, type ItemChange, type Ticketed } from './model'
@@ -52,6 +53,8 @@ export interface ItemFieldsProps {
   onChange(change: ItemChange, version?: number): void
   onAddDependency(key: string, done: () => void): void
   onRemoveDependency(key: string): void
+  /** The items that "Waits for" and "Part of" offer while they are written. */
+  findItems(words: string): Promise<readonly ItemKeyChoice[]>
   /** What else can be put on the item; a group each. */
   more: ReadonlyArray<ReadonlyArray<AddEntry | false>>
 }
@@ -137,7 +140,7 @@ export function Row({ field, name, forId = null, children }: { field: string; na
  * A field that is written, as text until it is pressed. `shown` is how it reads; with `isLink` that holds a link, and a small button
  * beside it opens the field.
  */
-export function WrittenField({ field, name, type = 'text', value, shown, isLink = false, canChange, isOpen, version, placeholder, onOpen, onDone, onSave, note }: {
+export function WrittenField({ field, name, type = 'text', value, shown, isLink = false, canChange, isOpen, version, placeholder, list, onOpen, onDone, onSave, note }: {
   field: string
   name: string
   type?: 'text' | 'date'
@@ -148,6 +151,8 @@ export function WrittenField({ field, name, type = 'text', value, shown, isLink 
   isOpen: boolean
   version: number
   placeholder?: string
+  /** The id of what the browser offers while it is written. */
+  list?: string
   onOpen(): void
   onDone(how: 'key' | 'away'): void
   onSave(next: string, version: number): void
@@ -158,7 +163,7 @@ export function WrittenField({ field, name, type = 'text', value, shown, isLink 
   if (isOpen && canChange) {
     return (
       <Row field={field} name={name} forId={id}>
-        <TextSave id={id} type={type} className="item-value-box" value={value} version={version} onSave={onSave} onLeave={onDone} autoFocus {...(placeholder ? { placeholder } : {})} data-item-field={field} />
+        <TextSave id={id} type={type} className="item-value-box" value={value} version={version} onSave={onSave} onLeave={onDone} autoFocus {...(placeholder ? { placeholder } : {})} {...(list ? { list } : {})} data-item-field={field} />
       </Row>
     )
   }
@@ -221,6 +226,7 @@ export function ItemFields(props: ItemFieldsProps) {
   const { orgSlug, projectKey, item, canChange, saving, people, phases, modelWords, me, onChange } = props
   const { t, i18n } = useTranslation()
   const uid = useId()
+  const keys = `${uid}-keys`
   const locale = i18n.language || 'en'
   /** The field that is being written: one of those that are shown, or a new one. */
   const [open, setOpen] = useState<ItemField | null>(() => (canChange && askedField() === 'assignee' ? 'assignee' : null))
@@ -287,7 +293,7 @@ export function ItemFields(props: ItemFieldsProps) {
       />
     )
   }
-  const written = (field: ItemField, props: { type?: 'date'; value: string; shown: ReactNode; isLink?: boolean; placeholder?: string; change(next: string): ItemChange }) => (
+  const written = (field: ItemField, props: { type?: 'date'; value: string; shown: ReactNode; isLink?: boolean; placeholder?: string; list?: string; change(next: string): ItemChange }) => (
     <WrittenField
       key={field}
       field={field}
@@ -336,7 +342,11 @@ export function ItemFields(props: ItemFieldsProps) {
     waitsFor: () => (
       <Row key="waitsFor" field="waitsFor" name={name('waitsFor')}>
         {item.waitsFor.length > 0 && <div data-item-waits-for=""><Dependencies items={item.waitsFor} orgSlug={orgSlug} projectKey={projectKey} canRemove={canChange} saving={saving} onRemove={key => { props.onRemoveDependency(key); rescue() }} name={name('waitsFor')} /></div>}
-        {open === 'waitsFor' && <AddDependency projectKey={projectKey} saving={saving} onAdd={props.onAddDependency} onDone={() => done('waitsFor')('key')} />}
+        {open === 'waitsFor' && (
+          <ItemKeyChoices id={keys} except={[item.key, ...item.waitsFor.map(one => one.key)]} find={props.findItems}>
+            <AddDependency projectKey={projectKey} list={keys} saving={saving} onAdd={props.onAddDependency} onDone={() => done('waitsFor')('key')} />
+          </ItemKeyChoices>
+        )}
       </Row>
     ),
     blocks: () => (
@@ -350,13 +360,17 @@ export function ItemFields(props: ItemFieldsProps) {
       const words = item.labels.map(label => label.name).join(', ')
       return written('labels', { value: words, shown: words, placeholder: t('specs.workItems.fields.labelsHint'), change: next => ({ labels: parseLabels(next) }) })
     },
-    parent: () => written('parent', {
-      value: item.parentKey ?? '',
-      isLink: true,
-      placeholder: `${projectKey}-1`,
-      shown: item.parentKey && <ItemLink orgSlug={orgSlug} projectKey={projectKey} itemKey={item.parentKey} className="underline-offset-2 hover:underline" data-item-parent={item.parentKey}>{item.parentKey}</ItemLink>,
-      change: next => ({ parent: next ? next.toUpperCase() : null }),
-    }),
+    parent: () => {
+      const row = written('parent', {
+        value: item.parentKey ?? '',
+        isLink: true,
+        placeholder: `${projectKey}-1`,
+        list: keys,
+        shown: item.parentKey && <ItemLink orgSlug={orgSlug} projectKey={projectKey} itemKey={item.parentKey} className="underline-offset-2 hover:underline" data-item-parent={item.parentKey}>{item.parentKey}</ItemLink>,
+        change: next => ({ parent: next ? next.toUpperCase() : null }),
+      })
+      return open === 'parent' && may('parent') ? <ItemKeyChoices key="parent" id={keys} except={[item.key]} find={props.findItems}>{row}</ItemKeyChoices> : row
+    },
     requirementIds: () => null,
   }
 
@@ -419,7 +433,7 @@ export function ItemFields(props: ItemFieldsProps) {
   )
 }
 
-function AddDependency({ projectKey, saving, onAdd, onDone }: { projectKey: string; saving: boolean; onAdd: ItemFieldsProps['onAddDependency']; onDone(): void }) {
+function AddDependency({ projectKey, list, saving, onAdd, onDone }: { projectKey: string; list: string; saving: boolean; onAdd: ItemFieldsProps['onAddDependency']; onDone(): void }) {
   const { t } = useTranslation()
   const [key, setKey] = useKept('dependency', '')
   return (
@@ -440,7 +454,7 @@ function AddDependency({ projectKey, saving, onAdd, onDone }: { projectKey: stri
         onDone()
       }}
     >
-      <input className="item-value-box" value={key} onChange={event => setKey(event.target.value)} onBlur={event => !key.trim() && !event.currentTarget.form?.contains(event.relatedTarget) && onDone()} autoFocus aria-label={t('specs.workItems.page.addDependency')} placeholder={`${projectKey}-1`} data-item-add-dependency="" />
+      <input className="item-value-box" value={key} onChange={event => setKey(event.target.value)} onBlur={event => !key.trim() && !event.currentTarget.form?.contains(event.relatedTarget) && onDone()} autoFocus aria-label={t('specs.workItems.page.addDependency')} placeholder={`${projectKey}-1`} list={list} data-item-add-dependency="" />
       <SecondaryButton type="submit" className="h-7 !px-2 text-label-sm" disabled={saving || !key.trim()}>{t('specs.workItems.page.add')}</SecondaryButton>
     </form>
   )

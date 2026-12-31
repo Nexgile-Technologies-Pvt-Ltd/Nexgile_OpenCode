@@ -661,6 +661,9 @@ The Features page and the left side of a feature's page show the same tree (DOC-
 asks first. The specs that changed the feature are kept, the feature drops out of their lists, its sub-features move up, and its name
 stays reserved for 30 days.
 
+The first line of the page follows a new name while it still says the old one, and so does the first line of the feature's design. A first line
+that says something else stays as it is, and so does the text of an approved page.
+
 So long, Admins and Owners can **Restore** it, under **Deleted specs and documents** at the end of the page Requirements: with its text, rules,
 confirmations, sources, comments and versions, and in the lists of its specs. It stands where it was, under its parent while that is there and
 has room below it, else last at the top. The sub-features that moved up are below it again, but not one that somebody put elsewhere since,

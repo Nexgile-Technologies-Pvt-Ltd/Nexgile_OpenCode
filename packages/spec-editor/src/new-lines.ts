@@ -9,6 +9,7 @@
  * several blocks in the document, one beside the other, and one list to its reader. For the same reason a new text for an
  * item that begins with another number is refused, and not written under the old one. Criteria that a program writes after
  * a line break without their numbers get the next free ones: as a soft line break they would become a part of the quoted one.
+ * At the heading of a requirement, which stands for all of it, a further criterion goes after its last one, not above its story.
  *
  * A quote of several lines (two items of a list) gets its new words line by line, each in the line it belongs to. In a
  * table the text is read as the Markdown it was written for: it takes the place of the quote in the table's Markdown, so
@@ -23,6 +24,7 @@ import { serializeSpecDoc } from './codec.ts'
 import { itemNumbers } from './serialize.ts'
 import { atxHeading, FENCE_OPEN, indentOf, isBlank, isQuoteLine, listMarker, taskLine } from './lines.ts'
 import { N } from './nodes.ts'
+import { requirementOfHeading } from './quality-section.ts'
 import { isSuggestionMark } from './suggestions.ts'
 import { splitTableRow } from './tables.ts'
 
@@ -315,6 +317,45 @@ function markedPlace(doc: ProseMirrorNode, input: { from: number; to: number; te
   return text.startsWith('|') ? 'inline' : { from: $from.before(1), to: $to.after(1), markdown: `${text}\n` }
 }
 
+/**
+ * The requirement whose heading is the block `index`: its list of criteria, the last numbered one that it has, and its last block. Null for
+ * every other block. What waits there as a suggestion belongs to it.
+ */
+function requirementAt(doc: ProseMirrorNode, index: number): { list: number | null; last: number } | null {
+  const heading = doc.child(index)
+  if (!requirementOfHeading(heading)) return null
+  const level = Number(heading.attrs.level ?? 1)
+  let list: number | null = null
+  let last = index
+  for (let i = index + 1; i < doc.childCount; i++) {
+    const block = doc.child(i)
+    if (block.type.name === N.heading && Number(block.attrs.level ?? 1) <= level) break
+    if (block.type.name === N.orderedList) list = i
+    last = i
+  }
+  return { list, last }
+}
+
+/** The items of a text whose first one has the number `given`, numbered from `next` on. */
+export const numberedFrom = (text: string, given: number, next: number): string => text.replace(/^( ?(?:[-*+] \[[ xX]\] )?)(\d{1,6})(?=[.)][ \t])/gm, (_, before: string, n: string) => `${before}${Number(n) - given + next}`)
+
+/** `newLinesPlace` of an insert; an item whose number is taken by now, or passed, gets the next free one. */
+export function insertPlace(doc: ProseMirrorNode, input: { from: number; to: number; text: string }): NewLinesPlace {
+  const place = newLinesPlace(doc, { kind: 'insert', ...input })
+  return place !== 'inline' && 'refused' in place && 'next' in place ? newLinesPlace(doc, { kind: 'insert', ...input, text: numberedFrom(input.text, place.number, place.next) }) : place
+}
+
+/**
+ * What somebody adds in words of their own to the passage at `to`, as a text to insert there: nothing goes on in the line of a heading, so
+ * it stands below it, and for a requirement it is a further criterion of it (`insertPlace` gives it its number).
+ */
+export function ownWordsAt(doc: ProseMirrorNode, to: number, text: string): string {
+  const $to = doc.resolve(to)
+  const words = text.trim()
+  if ($to.depth === 0 || $to.parent.type.name !== N.heading) return /^[\p{L}\p{N}("'„“«]/u.test(words) ? ` ${words}` : words
+  return startsBlock(words) || !requirementOfHeading($to.parent) ? `\n${words}` : `\n1. ${words.replace(/\s*\n\s*/g, ' ')}`
+}
+
 /** Where the text of an insert or a replacement goes whose quote was found at `from`..`to`. */
 export function newLinesPlace(doc: ProseMirrorNode, input: { kind: 'insert' | 'replace'; from: number; to: number; text: string }): NewLinesPlace {
   const $to = doc.resolve(input.to)
@@ -349,7 +390,8 @@ export function newLinesPlace(doc: ProseMirrorNode, input: { kind: 'insert' | 'r
     return { from: start, to: start + block.nodeSize, markdown: `${marks}${input.text.trim()}\n` }
   }
 
-  const criteria = isList ? criteriaOf(input.text) : null
+  const requirement = isList ? null : requirementAt(doc, index)
+  const criteria = isList || (requirement && requirement.list !== null) ? criteriaOf(input.text) : null
   const lines = criteria ? { markdown: '', first: criteria[0]! } : newLinesOf(input.text, block.type.name === N.heading)
   // its first line would go on in the quoted one, and a diagram or a list below it would become words of that line
   if (!lines) return furtherBlocks(input.text.replace(/^\r?\n/, '')) ? { refused: 'part_inserted' } : 'inline'
@@ -357,11 +399,12 @@ export function newLinesPlace(doc: ProseMirrorNode, input: { kind: 'insert' | 'r
   const number = numberOf(lines.first)
   let place = afterBlock(doc, index, start + block.nodeSize, lines.first)
   if (number !== null || criteria) {
-    // the list the item is for: the quoted one, or the one below the quoted heading
-    const list = isList ? index : place.next < doc.childCount && LISTS.includes(doc.child(place.next).type.name) ? place.next : null
+    // the list the item is for: the quoted one, that of the quoted requirement, or the one below the quoted heading
+    const list = isList ? index : requirement ? requirement.list : place.next < doc.childCount && LISTS.includes(doc.child(place.next).type.name) ? place.next : null
     const run = list === null ? { first: index, last: index } : listRun(doc, list)
     // a numbered item goes after the last one, also when the numbers of the list have a gap
     if (list !== null) place = afterBlock(doc, run.last, endOf(doc, run.last), lines.first)
+    else if (requirement) place = afterBlock(doc, requirement.last, endOf(doc, requirement.last), lines.first)
     const taken: number[] = []
     for (let i = run.first; i <= place.next && i < doc.childCount; i++) if (LISTS.includes(doc.child(i).type.name)) taken.push(...numbersOf(doc.child(i)))
     const free = Math.max(0, ...taken) + 1
