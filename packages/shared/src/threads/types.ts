@@ -263,6 +263,17 @@ export const threadPrSchema = z.object({
   review: z.enum(THREAD_PR_REVIEWS),
   /** Whether it merges into its base cleanly; absent or `unknown` while GitHub works it out. */
   mergeable: z.enum(['mergeable', 'conflicting', 'unknown']).optional(),
+  /**
+   * PRQ-8: what failed, while `checks` is `failing`: the jobs that have to be repaired, `count` of `of` (the first few by name; a host
+   * without jobs says its checks).
+   */
+  failing: z.object({
+    of: z.number().int().min(0),
+    count: z.number().int().min(0),
+    jobs: z.array(z.object({ name: z.string(), url: z.string().optional() })),
+  }).optional(),
+  /** PRQ-8: the right that the connection lacks to read the jobs and their logs, as its host names it: `Build (Read)`. */
+  logsLack: z.string().optional(),
   at: isoTime,
   /**
    * THR-16: the PR card's switch **Tell the thread about failing checks and review comments**,

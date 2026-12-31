@@ -10,7 +10,7 @@
  * - `lastToolCallName(body)`: the tool the model called last in a request's history (its answer to that call is
  *   the request's last message).
  * - `startThreadsWithoutAsking(page, route)`: the project's `startPolicy` set to `start`, as a person who chose
- *   "Start without asking" in Project settings (a new project proposes threads first).
+ *   "Start without asking" in Project settings (a new project proposes threads first), with `more` of the project's settings.
  * - `threadCard(page, title)`, `cardState(page, title)`: a thread's card in the project chat and its state.
  * - `SHOW_BRANCH`, `threadBranchIn(texts)`, `landingPush(body)` (#811): a scripted thread commits in one shell call that
  *   ends with `git branch --show-current`, and pushes in the next with `git push -u origin <its own branch>` alone,
@@ -59,12 +59,12 @@ export function lastToolCallName(body: unknown): string | undefined {
 }
 
 /** The project set to start threads without asking (a new project proposes them first), as golden-journey.e2e.ts does. */
-export async function startThreadsWithoutAsking(page: Page, route: string): Promise<void> {
-  await page.evaluate(async (projectSlug) => {
+export async function startThreadsWithoutAsking(page: Page, route: string, more: { prPollMinutes?: number } = {}): Promise<void> {
+  await page.evaluate(async ({ projectSlug, patch }) => {
     const api = (window as unknown as { electronAPI: { getWorkspaces(): Promise<Array<{ id: string }>>; threads: { updateProjectSettings(workspaceId: string, slug: string, patch: object): Promise<unknown> } } }).electronAPI
     const [workspace] = await api.getWorkspaces()
-    await api.threads.updateProjectSettings(workspace!.id, projectSlug, { startPolicy: 'start' })
-  }, route.split('/').at(-1)!)
+    await api.threads.updateProjectSettings(workspace!.id, projectSlug, patch)
+  }, { projectSlug: route.split('/').at(-1)!, patch: { startPolicy: 'start', ...more } })
 }
 
 export const threadCard = (page: Page, title: string) => page.locator('[data-chat-kind="thread-card"]').filter({ hasText: title })

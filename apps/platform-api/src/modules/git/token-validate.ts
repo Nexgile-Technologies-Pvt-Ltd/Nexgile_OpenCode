@@ -106,7 +106,7 @@ export async function validateConnection(deps: GitTokenDeps, orgId: string, inst
         const signIn = credentialOfStored(credential, read.token)
         checkCredential(signIn, now.getTime())
         const info = await inspectOrganisation(azureApi(deps, rulesOf(deps), credential.baseUrl, signIn, PATIENCE_JOB_MS), signIn)
-        verdict = { state: 'valid', result: 'valid', lastError: null, canPush: info.canPush }
+        verdict = { state: 'valid', result: 'valid', lastError: null, scopes: info.scopes, canPush: info.canPush }
       } else if (provider === 'bitbucket') {
         const at = { baseUrl: credential.baseUrl, host: credential.host }
         const info = await inspectPlace(bitbucketApi(deps, rulesOf(deps), at, read.token, 'job'), placeOfConnection({ ...at, ...read.installation }), read.atBitbucket, now.getTime(), null)

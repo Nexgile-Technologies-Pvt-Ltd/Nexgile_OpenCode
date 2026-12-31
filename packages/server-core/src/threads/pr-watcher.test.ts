@@ -184,6 +184,33 @@ describe('watching a thread\'s pull request', () => {
     expect(told()).toHaveLength(1) // told once, across reads
   })
 
+  it('brings the lines around the failure on a host whose logs the thread cannot read with a command, and names the jobs on the card (PRQ-8)', async () => {
+    const th = threadWithPr({ url: 'https://gitlab.com/acme/shop/-/merge_requests/7' })
+    const url = 'https://gitlab.com/acme/shop/-/jobs/41'
+    github.view = { ...github.view, url: th.pr!.url, statusCheckRollup: [{ name: 'test / unit', status: 'COMPLETED', conclusion: 'FAILURE', detailsUrl: url, ofRun: { id: '9921', jobs: 6 } }] }
+    let reads = 0
+    Object.assign(github, {
+      prJobs: async () => { reads++; return { jobs: [{ id: '41', name: 'unit', stage: 'test', state: 'failed', hasLog: true, url }] } },
+      prJobLog: async () => ({ part: { text: '✗ login keeps the session', lines: 1, isWhole: true }, tests: [] }),
+    })
+    await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
+    expect(told()).toHaveLength(1)
+    expect(told()[0]).toStartWith('GitLab: a check fails on merge request !7.')
+    expect(told()[0]).toContain('Read why each one fails (the logs below, and more of them with the tool failed_checks)')
+    expect(told()[0]).toEndWith('test / unit (job 41):\n<log of="GitLab">\n✗ login keeps the session\n</log>')
+    expect(get(th.id).pr).toMatchObject({ checks: 'failing', failing: { of: 6, count: 1, jobs: [{ name: 'test / unit', url }] } })
+    // the same failure is not read and not told again; once it is repaired the card names nothing
+    endTurn()
+    nowMs += 3 * 60_000
+    await watcher.poll('ws', projectId, th.id)
+    expect([reads, told().length]).toEqual([1, 1])
+    github.view.statusCheckRollup = [{ name: 'pipeline', status: 'COMPLETED', conclusion: 'SUCCESS', detailsUrl: 'https://gitlab.com/acme/shop/-/pipelines/9922' }]
+    nowMs += 3 * 60_000
+    await watcher.poll('ws', projectId, th.id)
+    expect(get(th.id).pr).not.toHaveProperty('failing')
+  })
+
   it('marks GitHub\'s news as from GitHub, for an idle thread it runs and for a working one', async () => {
     const th = threadWithPr()
     github.view.statusCheckRollup = [{ name: 'test', workflowName: 'CI', status: 'COMPLETED', conclusion: 'FAILURE', detailsUrl: 'https://github.com/acme/shop/actions/runs/9' }]

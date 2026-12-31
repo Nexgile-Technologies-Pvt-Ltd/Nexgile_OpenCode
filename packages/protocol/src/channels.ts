@@ -1381,6 +1381,8 @@ export const RPC_CHANNELS = {
     PR_ACTION: 'threads:prAction',
     /** THR-16: a PR card's switch: Tell the thread about failing checks and review comments, or Merge when ready. */
     SET_PR_SWITCH: 'threads:setPrSwitch',
+    /** PRQ-8: the lines around the failure of a job that a PR card names. */
+    GET_PR_JOB_LOG: 'threads:getPrJobLog',
     /** THR-20: Copy wake link of a project's scheduled task. */
     GET_WAKE_LINK: 'threads:getWakeLink',
     /** THR-10: the person's Approve or Deny for a thread at its budget. */

@@ -15,7 +15,7 @@ export type ThreadGitHost = Pick<
   ThreadGitHub,
   'prForBranch' | 'prCreate' | 'branchOnRemote' | 'prBody' | 'prEditBody' | 'prView' | 'prInlineComments' | 'viewerLogin' | 'mergeMethod' | 'prMerge'
 > &
-  Partial<Pick<ThreadGitHub, 'baseFailingChecks'>> & {
+  Partial<Pick<ThreadGitHub, 'baseFailingChecks' | 'prJobs' | 'prJobLog'>> & {
     /** Who opens and merges the requests of the repository at `cwd`: the thread with `gh` (`agent`, the default) or this host. */
     requestsBy?(cwd: string): Promise<RequestsBy>
   }
@@ -50,6 +50,16 @@ export function routedThreadGitHost(fallback: ThreadGitHost): ThreadGitHost {
       const host = pick()
       if (!host.baseFailingChecks) throw new Error('This Git host cannot tell what fails on the base branch.')
       return host.baseFailingChecks(cwd, pr, branch)
+    },
+    prJobs: async (cwd, pr) => {
+      const host = pick()
+      if (!host.prJobs) throw new Error('This Git host cannot list the jobs of a pull request.')
+      return host.prJobs(cwd, pr)
+    },
+    prJobLog: async (cwd, pr, job, lines) => {
+      const host = pick()
+      if (!host.prJobLog) throw new Error('This Git host cannot give the log of a job.')
+      return host.prJobLog(cwd, pr, job, lines)
     },
     requestsBy: cwd => requestsByOf(pick(), cwd),
   }

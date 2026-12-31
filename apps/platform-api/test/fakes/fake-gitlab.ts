@@ -23,6 +23,9 @@
  *   title or description), `/approvals`, `/discussions` (pages), and `PUT /merge_requests/:iid/merge` with `sha` and
  *   `squash`: 409 when `sha` is not the source branch's head, 405 when it is not open or is a draft, 406 when it
  *   conflicts or GitLab's status says it cannot merge; a seeded repository's target branch then gets a real merge commit.
+ *   PRQ-8: `/pipelines/:id/jobs` (the newest try of each job), `/trigger_jobs` and `/bridges` (the pipelines that a job started),
+ *   `/test_report`, and `/jobs/:id/trace` with the log as it is; 404 without one, 403 while `refuseLogs`
+ *   (https://docs.gitlab.com/api/jobs/, https://docs.gitlab.com/api/pipelines/, read 2026-12-31).
  *   Writing needs the `api` scope (`read_api` gets 403 `insufficient_scope`). The tests set the pipeline, approvals,
  *   notes and merge status (`setPipeline`, `approve`, `addNote`, `setMergeStatus`), make the next answers fail
  *   (`failNext`), and read what the API saw at most at once (`maxConcurrentApi`).
@@ -58,6 +61,7 @@ import { signatureEntry } from '../../src/modules/git/gitlab-webhook-signature.t
 import { advertisement, basicOf, type FakeRepository } from './fake-git-http.ts'
 import { createFakeGitLabPeople, fitsProtection, type FakeGitLabPeople } from './fake-gitlab-people.ts'
 import { createFakeLfs, type FakeLfs } from './fake-lfs.ts'
+import { logBytes, stateOfRun, type MadeUpJob } from './pipelines.ts'
 
 /** A new signing token as GitLab shows it (`whsec_` and base64 of 32 bytes), with its key. */
 export function newSigningToken(): { text: string; key: Uint8Array } {
@@ -177,7 +181,7 @@ export interface FakeGitLabMergeRequest {
   author: string
   /** The head when the project has no repository (else its source branch's head). */
   sha: string
-  pipeline: { id: number; status: string } | null
+  pipeline: { id: number; status: string; updatedAt: string } | null
   /** GitLab's `detailed_merge_status` when a test set it; else worked out (`not_open`, `draft_status`, `conflict`, `not_approved`, `mergeable`). */
   mergeStatus: string | null
   approvalsRequired: number
@@ -258,6 +262,14 @@ export interface FakeGitLab {
   addIssue(projectId: number, o: { title: string; description?: string; author?: string; confidential?: boolean }): number
   /** RUN-19: the head pipeline's status (`running`, `failed`, …), or null for none. */
   setPipeline(projectId: number, iid: number, status: string | null): void
+  /** PRQ-8: a new head pipeline with these jobs, whose state is theirs; its number. The merge request's earlier one stays readable. */
+  runPipeline(projectId: number, iid: number, jobs: MadeUpJob[]): number
+  /** PRQ-8: a job of the head pipeline is started again: it gets a new number, and the earlier try is in the list no more. */
+  retryJob(projectId: number, iid: number, name: string, job: Partial<MadeUpJob>): void
+  /** PRQ-8: the logs of jobs answer 403, as for a token whose role may not read them. */
+  refuseLogs(refused: boolean): void
+  /** PRQ-8: `/trigger_jobs` answers 404, as a GitLab before 19.2. */
+  oldTriggers(old: boolean): void
   approve(projectId: number, iid: number, username: string): void
   setApprovalsRequired(projectId: number, iid: number, count: number): void
   /** RUN-19: a note on a merge request (a diff note with `position`); its id. */
@@ -552,6 +564,13 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       if (!p || !reached(tok).includes(p)) return notFound()
       if (tok.kind === 'person' && personOf(tok)?.roles.get(p.id) !== 'maintainer') return forbidden()
       return page((m[2] === 'branches' ? branchRulesOf(p) : (p.protectedTags ?? [])).map((name, i) => ({ id: i + 1, name, push_access_levels: [{ access_level: 40 }], create_access_levels: [{ access_level: 40 }] })), url)
+    }
+    m = /^\/projects\/([^/]+)\/(?:pipelines\/(\d+)\/(jobs|trigger_jobs|bridges|test_report)|jobs\/(\d+)\/trace)$/.exec(api)
+    if (m) {
+      const p = projectOf(m[1]!)
+      if (!p || !reached(tok).includes(p)) return notFound()
+      if (req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
+      return m[4] === undefined ? pipelineRoute(url, p, Number(m[2]), m[3]!) : traceRoute(p, Number(m[4]))
     }
     // DBR-3.2: the merge requests of a commit, and issues
     m = /^\/projects\/([^/]+)\/(?:repository\/commits\/([^/]+)\/merge_requests|issues\/(\d+))$/.exec(api)
@@ -1018,7 +1037,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       web_url: `${web}/-/merge_requests/${mr.iid}`,
       references: { short: `!${mr.iid}`, relative: `!${mr.iid}`, full: `${fullPathOf(p)}!${mr.iid}` },
       head_pipeline: mr.pipeline
-        ? { id: mr.pipeline.id, iid: mr.pipeline.id, project_id: mr.projectId, sha: head, ref: mr.sourceBranch, status: mr.pipeline.status, source: 'push', web_url: `${web}/-/pipelines/${mr.pipeline.id}` }
+        ? { id: mr.pipeline.id, iid: mr.pipeline.id, project_id: mr.projectId, sha: head, ref: mr.sourceBranch, status: mr.pipeline.status, source: 'push', updated_at: mr.pipeline.updatedAt, web_url: `${web}/-/pipelines/${mr.pipeline.id}` }
         : null,
       detailed_merge_status: status,
       merge_status: status === 'mergeable' ? 'can_be_merged' : status === 'conflict' ? 'cannot_be_merged' : 'checking',
@@ -1119,6 +1138,53 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     }
   }
   const asBool = (v: unknown) => v === true || v === 'true'
+
+  // ─── PRQ-8: pipelines with jobs ───────────────────────────────────────────
+
+  interface KeptJob extends MadeUpJob {
+    id: number
+    childId?: number
+  }
+  const pipelines = new Map<number, { projectId: number; jobs: KeptJob[]; updatedAt: string }>()
+  let nextJobId = 9_000
+  let logsRefused = false
+  let hasOldTriggers = false
+  const GITLAB_STATUS = { failed: 'failed', passed: 'success', running: 'running', waiting: 'created', manual: 'manual', cancelled: 'canceled', skipped: 'skipped' } as const
+
+  function newPipeline(projectId: number, jobs: readonly MadeUpJob[]): number {
+    const id = nextPipelineId++
+    pipelines.set(id, { projectId, updatedAt: new Date().toISOString(), jobs: jobs.map((j) => ({ ...j, id: nextJobId++, ...(j.child ? { childId: newPipeline(j.child.projectId ?? projectId, j.child.jobs) } : {}) })) })
+    return id
+  }
+
+  function pipelineRoute(url: URL, p: FakeGitLabProject, id: number, what: string): Response {
+    const pipeline = pipelines.get(id)
+    if (pipeline?.projectId !== p.id) return notFound('Pipeline')
+    const web = `${baseUrl}/${fullPathOf(p)}`
+    const jobJson = (j: KeptJob) => ({
+      id: j.id, name: j.name, stage: j.stage ?? 'test', status: GITLAB_STATUS[j.state ?? 'passed'], allow_failure: j.allowedToFail === true, ref: 'change', tag: false, web_url: `${web}/-/jobs/${j.id}`,
+      created_at: pipeline.updatedAt, started_at: ['waiting', 'manual', 'skipped'].includes(j.state ?? 'passed') ? null : pipeline.updatedAt, finished_at: null, erased_at: null, archived: false,
+      ...(j.state === 'failed' ? { failure_reason: j.reason ?? 'script_failure' } : {}), pipeline: { id, project_id: p.id },
+    })
+    if (what === 'jobs') return page(pipeline.jobs.filter((j) => j.childId === undefined).map(jobJson), url)
+    if (what === 'test_report') {
+      const suites = pipeline.jobs.filter((j) => j.tests).map((j) => ({ name: j.name, total_count: j.tests!.length, failed_count: j.tests!.length, test_cases: j.tests!.map((t) => ({ status: 'failed', name: t.name, classname: j.name, execution_time: 0.1, system_output: t.message ?? null, stack_trace: null })) }))
+      return json({ total_count: suites.length, test_suites: suites })
+    }
+    if (what === 'trigger_jobs' && hasOldTriggers) return notFound('Not')
+    return page(pipeline.jobs.filter((j) => j.childId !== undefined).map((j) => {
+      const child = pipelines.get(j.childId!)!
+      const of = projects.get(child.projectId)!
+      return { ...jobJson(j), downstream_pipeline: { id: j.childId, project_id: child.projectId, status: GITLAB_STATUS[stateOfRun(child.jobs)], web_url: `${baseUrl}/${fullPathOf(of)}/-/pipelines/${j.childId}` } }
+    }), url)
+  }
+
+  function traceRoute(p: FakeGitLabProject, id: number): Response {
+    const job = [...pipelines.values()].find((x) => x.projectId === p.id && x.jobs.some((j) => j.id === id))?.jobs.find((j) => j.id === id)
+    if (!job) return notFound('Job')
+    if (logsRefused) return json({ message: '403 Forbidden' }, { status: 403 })
+    return job.log === null ? notFound('Job') : new Response(logBytes(job.log ?? ''), { headers: { 'content-type': 'text/plain' } })
+  }
 
   async function mergeRequestRoute(req: Request, url: URL, tok: FakeGitLabToken, p: FakeGitLabProject, iid: number | null, rest: string | null, noteId: number | null = null): Promise<Response> {
     const writes = req.method !== 'GET'
@@ -1462,8 +1528,30 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     },
     setPipeline(projectId, iid, status) {
       const mr = mrOrThrow(projectId, iid)
-      mr.pipeline = status === null ? null : { id: mr.pipeline?.id ?? nextPipelineId++, status }
+      const id = mr.pipeline?.id ?? newPipeline(projectId, [])
+      mr.pipeline = status === null ? null : { id, status, updatedAt: new Date().toISOString() }
       touch(mr)
+    },
+    runPipeline(projectId, iid, jobs) {
+      const mr = mrOrThrow(projectId, iid)
+      const id = newPipeline(projectId, jobs)
+      mr.pipeline = { id, status: GITLAB_STATUS[stateOfRun(jobs)], updatedAt: new Date().toISOString() }
+      touch(mr)
+      return id
+    },
+    retryJob(projectId, iid, name, job) {
+      const mr = mrOrThrow(projectId, iid)
+      const pipeline = pipelines.get(mr.pipeline?.id ?? 0)
+      if (!pipeline?.jobs.some((j) => j.name === name)) throw new Error(`no job ${name} in the pipeline of !${iid}`)
+      pipeline.jobs = pipeline.jobs.map((j) => (j.name === name ? { ...j, ...job, id: nextJobId++ } : j))
+      mr.pipeline = { id: mr.pipeline!.id, status: GITLAB_STATUS[stateOfRun(pipeline.jobs)], updatedAt: new Date(Date.now() + pipelines.size + nextJobId).toISOString() }
+      touch(mr)
+    },
+    refuseLogs(refused) {
+      logsRefused = refused
+    },
+    oldTriggers(old) {
+      hasOldTriggers = old
     },
     approve(projectId, iid, username) {
       const mr = mrOrThrow(projectId, iid)

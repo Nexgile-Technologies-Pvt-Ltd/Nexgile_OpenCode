@@ -752,7 +752,8 @@ works there). On GitLab:
   - state: `opened` and `locked` are open (draft when `draft`), then `merged`, `closed`;
   - checks: `head_pipeline.status` as one check named "pipeline": `success` and `skipped` pass, `failed` fails,
     `canceled` is done without failing (as a cancelled GitHub check), every other status (`running`, `pending`,
-    `manual`, `scheduled`, an unknown one) is pending, and no pipeline is none;
+    `manual`, `scheduled`, an unknown one) is pending, and no pipeline is none. The failed jobs of a failed pipeline
+    stand in the place of that check, see **Why a check failed**;
   - review: GitLab's "Request changes" is changes requested, approvals still needed are review required, an approval
     is approved;
   - mergeable, from `detailed_merge_status`: `mergeable` can merge, `conflict` conflicts, `need_rebase` is behind,
@@ -760,7 +761,8 @@ works there). On GitLab:
     `not_approved`, `discussions_not_resolved`, …) blocks, so Merge when ready waits for GitLab.
 - **The watcher** (THR-16's `ThreadPrWatcher`, every 2 minutes or the project's **Check pull requests every**) reads a
   merge request with 3 calls: the merge request (with its pipeline), its approvals and its discussions (all pages);
-  the project's settings are read once in 10 minutes, so the first read makes 4. With the card's **Tell the thread
+  the project's settings are read once in 10 minutes, so the first read makes 4, and the jobs of a failed pipeline once
+  for each state of it (2 more). With the card's **Tell the thread
   about failing checks and review comments** on, a failed pipeline (with its address) and a new note go to the thread,
   in the same "GitHub:" message as for GitHub. GitLab does not say what a note's author may do in the project, so a
   note counts as a member's only on a private project or when its author approved the merge request; others are never
@@ -771,6 +773,18 @@ works there). On GitLab:
   branch changed after it was read", nothing is merged, and Merge when ready tries again when the merge request
   changes. A draft (405) and a conflict (406) are said in GitLab's words. After the merge the card reads it again and
   the thread is resolved, as for GitHub.
+- **Why a check failed** (PRQ-8, #2322; `packages/shared/src/threads/{failed-jobs,host-jobs,check-logs,read-job-log}.ts`,
+  `packages/server-core/src/threads/failed-checks.ts`). `ThreadGitHost.prJobs` and `prJobLog` give the jobs of a
+  request's newest commit and the log of one, on every host: GitLab `GET …/pipelines/:id/{jobs,trigger_jobs,test_report}`
+  (`bridges` before 19.2) and `…/jobs/:id/trace`; Azure DevOps `_apis/build/builds/{id}/timeline`, `…/logs/{id}` and the
+  test runs of the build; Bitbucket Cloud `…/pipelines/{uuid}/steps`, `…/steps/{uuid}/log` and its test report; GitHub
+  through `gh api …/actions/jobs/<id>/logs`. For the builds of a Bitbucket server, which run elsewhere, there is the
+  address only. Only jobs that failed and may not fail count. A log is read as it comes and never kept: `LogReader`
+  holds the places with a sign of a failure and the end, at most 12,000 characters leave it, and secrets are hidden by
+  their form first. The agent asks with the tool `failed_checks`, for the requests of its own session only; the text is
+  marked as the host's data. **Fix CI** and the watcher's message bring 3,000 characters of the first three jobs. The
+  card (`threads:getPrJobLog`) shows 2,500. A connection without the right falls back to the one check of the pipeline,
+  and the card and the tool name the right.
 - **The chat chip** (`services/pr-watch`): the runner sets `setExtraRemoteHosts` with its GitLab hosts (so
   `group/sub/project` remotes parse) and `setMergeRequestWatchClient`, which reads the branch's merge request with 3
   calls (the branch's merge requests, approvals, discussions). The chip says "GitLab", counts a `canceled` pipeline as

@@ -9,18 +9,24 @@
  * - `prView`: the pull request in `gh pr view`'s shape; `prInlineComments`: the comments on lines, from the read `prView`
  *   just made when it is at most 15 s old.
  * - `prMerge`: merges at the head that was read, so a push after the read is never merged unread.
+ * - `prJobs` and `prJobLog` (PRQ-8): the jobs of the checks of the newest commit, and why one of them failed.
  * - `requestsBy`: the host: the thread has no command line for it.
  *
  * Each error is an `Error` whose message the card shows ("Could not open a pull request from <branch>: …").
  */
 import type { CommandRunner, PrAddress, ThreadGitHost } from '@nexgile/server-core/github-host-hooks'
 import type { ChecksRollup, MergeState, PrState, ReviewDecision } from '@nexgile/shared/protocol'
+import type { LogReader } from '@nexgile/shared/threads/check-logs'
+import type { FailedTest, HostJob, JobLog, LogLines, RequestJobs } from '@nexgile/shared/threads/failed-jobs'
 import { checkFailed, summarizePr, type BaseFailures, type PrInlineComment, type PrView } from '@nexgile/shared/threads/pr-watch'
 import { HOST_WORDS, type RequestHost, type RequestsBy } from '@nexgile/shared/threads/pull-requests'
+import { readJobLog } from '@nexgile/shared/threads/read-job-log'
 import type { ThreadMergeMethod, ThreadPr } from '@nexgile/shared/threads/types'
-import { HostRequestError } from './host-rest.ts'
+import { HostRequestError, type HostStreamed } from './host-rest.ts'
 
 export const READ_FRESH_MS = 15_000
+/** How long the failed jobs that a card names are kept, while its checks say the same. */
+export const FAILED_FRESH_MS = 5 * 60_000
 const SHA = /^[0-9a-f]{40}$/
 
 /** `R` names a repository, `F` is a pull request with all that is shown of it. */
@@ -43,6 +49,13 @@ export interface PullRequestHost<R extends { fullName: string }, F> {
   mergeMethod(r: R, number: number): Promise<ThreadMergeMethod>
   /** Merges at the commit `head` or not at all. A rule of the branch is never overridden. */
   merge(r: R, number: number, o: { method: ThreadMergeMethod; head: string }): Promise<void>
+  /** PRQ-8: the jobs of the newest runs of the pull request's newest commit, read now. */
+  jobs(r: R, facts: F): Promise<RequestJobs>
+  log(r: R, job: HostJob, open: () => LogReader): Promise<HostStreamed<LogReader>>
+  /** The failed tests of the report that the host keeps of a job; none without a report. */
+  failedTests(r: R, job: HostJob): Promise<FailedTest[]>
+  /** The right that a refused read of jobs, logs or tests lacks, as the host's settings name it; null for another failure. */
+  lacks(error: unknown): string | null
   viewOf(facts: F): PrView
   inlineCommentsOf(facts: F): PrInlineComment[]
   /** As the chat's chip shows it. */
@@ -222,6 +235,16 @@ export class ThreadPullRequests<R extends { fullName: string }, F> implements Th
     } catch (error) {
       throw this.host.failed(error, this.host.moved(error) ? `${not}: its branch changed after it was read, so it was left for the next read` : not)
     }
+  }
+
+  async prJobs(_cwd: string, pr: PrAddress): Promise<RequestJobs> {
+    const r = this.repositoryOfPr(pr)
+    return this.saying(`Could not read the checks of ${this.named(pr)}`, async () => this.host.jobs(r, await this.host.read(r, pr.number)))
+  }
+
+  async prJobLog(_cwd: string, pr: PrAddress, job: HostJob, lines?: LogLines): Promise<JobLog> {
+    const r = this.repositoryOfPr(pr)
+    return readJobLog({ host: HOST_WORDS[this.host.name].name, log: open => this.host.log(r, job, open), failedTests: () => this.host.failedTests(r, job), lacks: error => this.host.lacks(error) }, job, lines)
   }
 
   /** What fails on the base branch is not read (no call): none known. */

@@ -1575,6 +1575,8 @@ export interface ElectronAPI {
     prAction(workspaceId: string, projectIdOrSlug: string, threadId: string, action: import('@nexgile/shared/threads/pull-requests').ThreadPrButton): Promise<{ openUrl?: string; asked?: true; pr?: import('@nexgile/shared/threads/types').ThreadPr }>
     /** THR-16: a PR card's switch: `watch` (Tell the thread about failing checks and review comments) or `mergeWhenReady`. */
     setPrSwitch(workspaceId: string, projectIdOrSlug: string, threadId: string, name: 'watch' | 'mergeWhenReady', on: boolean): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
+    /** PRQ-8: the lines around the failure of a job that the PR card names (`ThreadPr.failing`); `folder`: the card of another repository of the thread. */
+    getPrJobLog(workspaceId: string, projectIdOrSlug: string, threadId: string, job: { number: number; name: string; url?: string; folder?: string }): Promise<import('@nexgile/shared/threads/failed-jobs').ShownJobLog>
     /** THR-20: Copy wake link: the link a script opens to start a run of the project's scheduled task. */
     /** THR-20: a scheduled task's wake link, or with kind 'thread' a thread's own. */
     getWakeLink(workspaceId: string, projectIdOrSlug: string, id: string, kind?: 'task' | 'thread'): Promise<string>

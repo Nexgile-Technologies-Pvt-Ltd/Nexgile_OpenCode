@@ -9,9 +9,14 @@
  *   of a task, which is read until it ends or 20 seconds have passed. The next look at the pull request shows how it ended.
  * - Whether it can be merged comes from Bitbucket's own list of checks, which has a limit of calls of its own. Without an
  *   answer nobody knows, and nothing is merged by itself.
+ * - PRQ-8: the steps of a commit's pipelines, their logs and reports of tests need the scope `pipeline`
+ *   (https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pipelines/, read 2026-12-31). A log that is kept for long is at
+ *   another address, which gets no token.
  */
 import { bitbucketBuildsOf, bitbucketCloudMergeChecksOf } from '@nexgile/shared/threads/host-checks'
-import { cutText, type HostAnswer, type HostMethod } from '../host-rest.ts'
+import type { FailedTest, HostJob } from '@nexgile/shared/threads/failed-jobs'
+import { bitbucketFailedCasesOf, bitbucketPipelinesOf, bitbucketReasonOf, bitbucketStepsOf } from '@nexgile/shared/threads/host-jobs'
+import { cutText, type HostAnswer, type HostMethod, type HostTextReader } from '../host-rest.ts'
 import {
   BITBUCKET_DESCRIPTION_CUT, BITBUCKET_DESCRIPTION_MAX, BITBUCKET_MERGE_READS, BITBUCKET_TITLE_MAX, BitbucketApiError, obj, text, valuesOf,
   type BitbucketBuild, type BitbucketClient, type BitbucketComment, type BitbucketMergeChecks, type BitbucketPerson, type BitbucketPr, type BitbucketRepoRef, type BitbucketRest,
@@ -24,6 +29,9 @@ const STATES = { OPEN: 'open', MERGED: 'merged', DECLINED: 'closed', SUPERSEDED:
 const COMMENT_PAGES = 3
 /** The whole ids of commits that are kept. */
 const COMMITS_KEPT = 1_000
+/** Pipelines of one commit whose steps are read, and failed tests whose reason is asked for. */
+const PIPELINES_READ = 5
+const REASONS_READ = 10
 
 const numberOf = (number: number): number => {
   if (!Number.isInteger(number) || number <= 0) throw new BitbucketApiError('pr', null, `#${number} is not a pull request.`)
@@ -34,6 +42,8 @@ function personOf(v: unknown): BitbucketPerson {
   const o = obj(v)
   return { id: text(o.uuid) ?? '', login: text(o.nickname) ?? text(o.display_name) ?? 'somebody', program: o.type !== 'user' }
 }
+
+const stepAt = (job: HostJob): string => `/pipelines/${enc(String(job.at?.run))}/steps/${enc(job.at?.step ?? '')}`
 
 /** A text of a query, in quotes. */
 const quoted = (value: string) => `"${value.replace(/[\\"]/g, '\\$&')}"`
@@ -153,6 +163,32 @@ export class BitbucketCloudClient implements BitbucketClient {
       if (error instanceof BitbucketApiError && (error.code === 'scope' || error.status === 403)) return null
       throw error
     }
+  }
+
+  readonly pipelines = {
+    jobs: async (r: BitbucketRepoRef, sha: string): Promise<HostJob[]> => {
+      const a = await this.request('pipelines', r, 'GET', `/pipelines?target.commit.hash=${enc(sha)}&sort=-created_on&pagelen=50`)
+      const newest = bitbucketPipelinesOf(a.json).slice(0, PIPELINES_READ)
+      const steps = await Promise.all(newest.map(async p => bitbucketStepsOf((await this.request('pipeline_steps', r, 'GET', `/pipelines/${enc(p.uuid)}/steps?pagelen=100`)).json, p, `https://bitbucket.org/${r.fullName}/pipelines/results/${p.number}`)))
+      return steps.flat()
+    },
+    log: <T extends HostTextReader>(r: BitbucketRepoRef, job: HostJob, open: () => T) => this.api.stream('job_log', r, `${this.at(r)}${stepAt(job)}/log`, open),
+    failedTests: async (r: BitbucketRepoRef, job: HostJob): Promise<FailedTest[]> => {
+      let cases: ReturnType<typeof bitbucketFailedCasesOf>
+      try {
+        cases = bitbucketFailedCasesOf((await this.request('test_cases', r, 'GET', `${stepAt(job)}/test_reports/test_cases?pagelen=100`)).json)
+      } catch (error) {
+        // a step without a report
+        if (error instanceof BitbucketApiError && error.status === 404) return []
+        throw error
+      }
+      return Promise.all(cases.map(async (c, i) => {
+        const why = c.uuid && i < REASONS_READ
+          ? await this.request('test_reasons', r, 'GET', `${stepAt(job)}/test_reports/test_cases/${enc(c.uuid)}/test_case_reasons`).then(a => bitbucketReasonOf(a.json), () => null)
+          : null
+        return { name: c.name, ...(why ? { message: why } : {}) }
+      }))
+    },
   }
 
   private async prOf(op: string, r: BitbucketRepoRef, a: HostAnswer): Promise<BitbucketPr> {

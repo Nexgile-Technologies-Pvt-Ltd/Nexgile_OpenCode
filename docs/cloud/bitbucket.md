@@ -37,10 +37,12 @@ leave.
 | Pull requests: **Read** | `pullrequest` | To read pull requests, and to write the result of a drift check on them: Bitbucket needs no other permission for a build status and a comment |
 | Repositories: **Write** | `repository:write` | To push the branch of an export, and what a workspace commits |
 | Pull requests: **Write** | `pullrequest:write` | To open, update and merge the pull requests of exports and workspaces |
+| Pipelines: **Read** | `pipeline` | To say which step of a pipeline failed, and to read its log. Leave it out when you use no Bitbucket Pipelines. |
 
-Give no more than these. Nexgile never needs **Admin**, **Delete**, **Pipelines** or **Runners**. An API token has other names
-for the same: `read:repository:bitbucket`, `read:pullrequest:bitbucket`, `write:repository:bitbucket` and
-`write:pullrequest:bitbucket`. With an API token, choose all four, because there writing does not include reading.
+Give no more than these. Nexgile never needs **Admin**, **Delete**, **Runners** or the right to write **Pipelines**. An API token
+has other names for the same: `read:repository:bitbucket`, `read:pullrequest:bitbucket`, `write:repository:bitbucket`,
+`write:pullrequest:bitbucket` and `read:pipeline:bitbucket`. With an API token, choose all five, because there writing does not
+include reading.
 
 ## Make the token
 
@@ -62,7 +64,7 @@ Atlassian describes this for
 ### For a person
 
 In the settings of your Atlassian account, open **Security**, **Create and manage API tokens**, and select
-**Create API token with scopes**. Choose the day it ends, then **Bitbucket**, then the four scopes above. Atlassian describes
+**Create API token with scopes**. Choose the day it ends, then **Bitbucket**, then the five scopes above. Atlassian describes
 it in [Create an API token](https://support.atlassian.com/bitbucket-cloud/docs/create-an-api-token/). An API token without
 scopes does not work with Bitbucket, and Bitbucket no longer takes app passwords.
 
@@ -177,6 +179,10 @@ restricted. So nothing is pushed in a person's name to the main branch, the deve
   request with its state, its builds and its reviews. It opens one, and merges it when a person selects **Merge it**. Branch
   restrictions and merge checks count as they do for everybody. Git works over HTTPS there, not over SSH; submodules whose address
   is one for SSH are read as well, when their repository is in this connection too.
+- **Why a step failed.** The card of a pull request names the failed steps of its newest pipelines, with a link to each, and **Show
+  log** opens the lines around the failure. **Fix CI** gives the agent the same lines, and the agent can ask for more of a log.
+  Passwords, tokens and keys that Nexgile knows by their form are hidden. Bitbucket deletes old logs, and then Nexgile says so.
+  Without the permission the card names it, and the rest works as before. The builds of other programs are named with their address.
 - A push refreshes the code search, checks the links to code again and starts the automations that wait for it: at once with the
   [webhook](#let-bitbucket-tell-nexgile-what-happens), and within 15 minutes without it, then only for the default branch.
 - **Work items follow their pull requests.** A pull request that names a work item, such as `SHOP-12`, is linked to it, and the item
@@ -199,6 +205,7 @@ agent does not see it; Git gets it from Nexgile when it asks.
 | --- | --- |
 | Links to code, the path search, coverage, imports, and workspaces that only read | Repositories: **Read** |
 | Exports, and workspaces that push and open pull requests | Repositories: **Write** and Pull requests: **Write** |
+| Why a step of a pipeline failed | Pipelines: **Read** |
 | Drift checks on pull requests | Pull requests: **Read**, and the webhook |
 
 ## What the check does

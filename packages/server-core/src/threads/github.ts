@@ -21,10 +21,15 @@
  */
 
 import { spawn } from 'node:child_process'
+import type { LogReader } from '@nexgile/shared/threads/check-logs'
+import type { HostJob, JobLog, LogLines, RequestJobs } from '@nexgile/shared/threads/failed-jobs'
+import { jobsOfChecks } from '@nexgile/shared/threads/host-jobs'
+import { readJobLog } from '@nexgile/shared/threads/read-job-log'
 import { prRepoOf } from '@nexgile/shared/threads/pull-requests'
 import {
   PR_VIEW_FIELDS,
   PR_VIEW_OPTIONAL_FIELDS,
+  failingOf,
   latestChecks,
   parseInlineComments,
   parsePrView,
@@ -44,13 +49,23 @@ export interface CommandResult {
   missing?: boolean
 }
 
-export type CommandRunner = (command: string, args: readonly string[], options: { cwd: string; input?: string; timeoutMs: number }) => Promise<CommandResult>
+export interface CommandOptions {
+  cwd: string
+  input?: string
+  timeoutMs: number
+  /** Gets the output as it comes, which is then in no `stdout`; `false` ends the command: enough was read. */
+  onStdout?: (chunk: Uint8Array) => boolean
+}
+export type CommandRunner = (command: string, args: readonly string[], options: CommandOptions) => Promise<CommandResult>
 
 const VIEW_MS = 30_000
 const CREATE_MS = 120_000
+/** PRQ-8: reading a job's log, and how much of it at the most. */
+const LOG_MS = 90_000
+const LOG_BYTES_MAX = 128 * 1024 * 1024
 
 /** Runs a command with no shell, its output collected; never throws. */
-export const runCommand: CommandRunner = (command, args, { cwd, input, timeoutMs }) =>
+export const runCommand: CommandRunner = (command, args, { cwd, input, timeoutMs, onStdout }) =>
   new Promise((done) => {
     let stdout = ''
     let stderr = ''
@@ -71,7 +86,13 @@ export const runCommand: CommandRunner = (command, args, { cwd, input, timeoutMs
       child.kill('SIGTERM')
       finish({ code: null, stdout, stderr: `${stderr}\nTimed out after ${Math.round(timeoutMs / 1000)} s.`.trim() })
     }, timeoutMs)
-    child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString() })
+    child.stdout.on('data', (chunk: Buffer) => {
+      if (!onStdout) stdout += chunk.toString()
+      else if (!settled && !onStdout(chunk)) {
+        child.kill('SIGTERM')
+        finish({ code: 0, stdout, stderr })
+      }
+    })
     child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString() })
     child.on('error', (error: NodeJS.ErrnoException) => {
       const { missing, message } = startFailure(error, cwd)
@@ -128,6 +149,7 @@ export function threadPrOf(pr: GhPr, at: string): ThreadPr {
     checks: checksOf(pr.statusCheckRollup),
     review: review === 'APPROVED' ? 'approved' : review === 'CHANGES_REQUESTED' ? 'changes_requested' : review === 'REVIEW_REQUIRED' ? 'review_required' : 'none',
     mergeable: mergeable === 'CONFLICTING' ? 'conflicting' : mergeable === 'MERGEABLE' ? 'mergeable' : 'unknown',
+    ...(checksOf(pr.statusCheckRollup) === 'failing' ? failingOf(pr) : {}),
     at,
   }
 }
@@ -155,6 +177,9 @@ export interface PrToCreate {
   body: string
   by?: PullRequestBy
 }
+
+/** PRQ-8: the right that reading a job's log needs, as GitHub's settings name it. */
+export const GITHUB_LOGS_RIGHT = 'the permission "Actions: Read"'
 
 const OWNER_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
 const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/
@@ -273,6 +298,34 @@ export class ThreadGitHub {
       if (!unknown || !PR_VIEW_OPTIONAL_FIELDS.includes(unknown) || this.unknownFields.has(unknown)) throw failure(result, `Could not read pull request #${pr.number}`)
       this.unknownFields.add(unknown)
     }
+  }
+
+  // ─── PRQ-8: why a check failed ──────────────────────────────────────────
+
+  /** The jobs of the newest checks of the PR's newest commit. Only a job of GitHub Actions has a log. */
+  async prJobs(cwd: string, pr: PrAddress): Promise<RequestJobs> {
+    return { jobs: jobsOfChecks((await this.prView(cwd, pr)).statusCheckRollup) }
+  }
+
+  /** `gh api repos/<repo>/actions/jobs/<id>/logs`, read as it comes: https://docs.github.com/en/rest/actions/workflow-jobs (2026-12-31). */
+  async prJobLog(cwd: string, pr: PrAddress, job: HostJob, lines?: LogLines): Promise<JobLog> {
+    const target = prTarget(pr)
+    const log = async (open: () => LogReader) => {
+      if (!/^\d+$/.test(job.id)) throw new GitHubCliError(`"${job.id}" is not a job of GitHub Actions.`)
+      const reader = open()
+      let bytes = 0
+      const result = await this.run(this.binary, ['api', ...target.hostArgs, `repos/${target.ownerName}/actions/jobs/${job.id}/logs`], {
+        cwd, timeoutMs: LOG_MS,
+        onStdout: (chunk) => {
+          reader.write(chunk)
+          return !reader.isEnough && (bytes += chunk.byteLength) < LOG_BYTES_MAX
+        },
+      })
+      if (result.code !== 0) throw Object.assign(failure(result, 'GitHub gave no log'), { status: Number(/\(HTTP (\d{3})\)/.exec(result.stderr)?.[1]) || null })
+      return { reader, isWhole: bytes < LOG_BYTES_MAX }
+    }
+    const lacks = (error: unknown) => ((error as { status?: unknown }).status === 403 ? GITHUB_LOGS_RIGHT : null)
+    return readJobLog({ host: 'GitHub', log, failedTests: async () => [], lacks }, job, lines)
   }
 
   /** The PR's inline review comments, every page (a `gh` older than `--slurp` reads the first hundred). */

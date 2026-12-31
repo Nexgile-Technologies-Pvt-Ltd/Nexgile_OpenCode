@@ -12,6 +12,7 @@
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gitlabWebhook, type FakeGitLab, type FakeGitLabMergeRequest, type FakeGitLabProject, type FakeGitLabToken } from '../../../apps/platform-api/test/fakes/fake-gitlab.ts'
+import { madeUpJobs } from '../../../apps/platform-api/test/fakes/pipelines.ts'
 import { parseSigningToken } from '../../../apps/platform-api/src/modules/git/gitlab-webhook-signature.ts'
 import { git } from '../fake-github/repos.ts'
 import { answerDev, BadCommand, need, type Commands } from '../made-up-server.ts'
@@ -216,8 +217,15 @@ export function gitLabControls(gitlab: () => FakeGitLab, dir: string): GitLabCon
       },
     },
     pipeline: {
-      takes: '{ project, iid, status: "running" | "success" | "failed" | … | null }: the pipeline of a merge request',
-      run: i => gitlab().setPipeline(projectOf(i.project).id, need(i.iid, 'iid'), i.status === null ? null : need(i.status, 'status')),
+      takes: '{ project, iid, status: "running" | "success" | "failed" | … | null }: the pipeline of a merge request; or { project, iid, jobs: [{ name, stage?, state?: "failed" | "passed" | "running" | "waiting" | "manual" | "cancelled" | "skipped", allowedToFail?, reason?, log?, tests?: [{ name, message? }], child?: { jobs } }] }: a new one with these jobs and their logs',
+      run: i => {
+        const [project, iid] = [projectOf(i.project).id, need(i.iid, 'iid')]
+        return i.jobs === undefined ? gitlab().setPipeline(project, iid, i.status === null ? null : need(i.status, 'status')) : { pipeline: gitlab().runPipeline(project, iid, madeUpJobs(i.jobs)) }
+      },
+    },
+    logs: {
+      takes: '{ refused: true | false }: the logs of jobs answer 403',
+      run: i => gitlab().refuseLogs(i.refused === true),
     },
     approval: {
       takes: '{ project, iid, by?: <user name>, required?: <number> }: approves a merge request, or says how many must',

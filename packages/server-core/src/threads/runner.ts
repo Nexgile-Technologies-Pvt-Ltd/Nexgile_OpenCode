@@ -126,7 +126,7 @@ import {
   type ThreadPrButton,
 } from '@nexgile/shared/threads/pull-requests'
 import { insightsReason, isPersonsWords } from '@nexgile/shared/threads/pane'
-import { THREAD_MERGE_GRANT_MS, openPr } from '@nexgile/shared/threads/pr-watch'
+import { THREAD_MERGE_GRANT_MS, openPr, threadPrTargets } from '@nexgile/shared/threads/pr-watch'
 import {
   approvedBudget,
   budgetReached,
@@ -179,6 +179,8 @@ import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import type { SessionWork } from '../sessions/session-manager/turn-persons'
 import { setSubtaskModels, type SubtaskModels } from '../sessions/subtask-models'
 import { git, gitText, ThreadWorktrees, type UpdateFromBaseResult } from './worktrees'
+import type { ShownJobLog } from '@nexgile/shared/threads/failed-jobs'
+import { cardJobLog, failedChecksAnswer, failedLogs, type CardJob, type OwnRequest } from './failed-checks'
 import { defaultThreadGitHost, requestsByOf, type ThreadGitHost } from './git-host'
 import { ThreadReviewGit } from './review'
 import { ThreadApps } from './apps'
@@ -1360,6 +1362,7 @@ export class ThreadRunner {
       },
       message: async (input) => this.messageProject(sessionId, input),
       progress: async (input) => this.doneWhenProgress(sessionId, input),
+      failedChecks: async (input) => ({ message: await failedChecksAnswer(this.github, this.ownRequests(live), input) }),
       requestFolder: async (input) => this.requestFolder(sessionId, input),
       runApp: async (input) => this.runAppFromThread(sessionId, input?.restart === true),
       journeysRan: (run) => this.noteRecordings(sessionId, run),
@@ -1383,7 +1386,7 @@ export class ThreadRunner {
    * turn starts is kept before the message goes; `turnStarted(threadId)` resolves once it is and
    * the message is handed over.
    */
-  private wake(workspaceId: string, project: LoadedProject, thread: ThreadRecord, message: string, options?: Pick<SendMessageOptions, 'sender' | 'author' | 'outside'>): boolean {
+  private wake(workspaceId: string, project: LoadedProject, thread: ThreadRecord, message: string, options?: Pick<SendMessageOptions, 'sender' | 'author' | 'outside' | 'turnNote'>): boolean {
     const sessionId = thread.sessionId!
     if (this.holdForBudget(workspaceId, project, thread, message)) return false
     // THR-24: while the project is paused the message waits; Resume runs the thread with it.
@@ -3066,6 +3069,27 @@ export class ThreadRunner {
     return this.prPlace(project, thread)
   }
 
+  /** PRQ-8: the threads whose Fix CI reads the logs now. */
+  private readonly readsLogs = new Set<string>()
+
+  /** PRQ-8: the pull requests of a thread as its record has them now, each with the folder of its checkout. */
+  private ownRequests(live: Pick<ThreadSession, 'workspaceId' | 'projectId' | 'threadId'>): OwnRequest[] {
+    const project = this.resolve(live.workspaceId, live.projectId)
+    const thread = this.threadOf(project, live.threadId)
+    return threadPrTargets(thread).flatMap((target) => {
+      const cwd = target.folder ? (target.worktree && existsSync(target.worktree) ? target.worktree : target.folder) : this.prPlace(project, thread)
+      return cwd ? [{ cwd, pr: target.pr }] : []
+    }).reverse()
+  }
+
+  /** PRQ-8: the lines around the failure of a job that a card of the thread names; `folder`: the card of another repository of its. */
+  async prJobLog(workspaceId: string, projectIdOrSlug: string, threadId: string, asked: CardJob): Promise<ShownJobLog> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const thread = this.threadOf(project, threadId)
+    const pr = asked.folder ? thread.repos?.find(r => r.folder === asked.folder)?.pr : thread.pr
+    return cardJobLog(this.github, this.ownRequests({ workspaceId, projectId: project.config.id, threadId }), { ...asked, repo: pr?.number === asked.number ? pr.repo : '' })
+  }
+
   private prPlace(project: LoadedProject, thread: ThreadRecord): string | undefined {
     if (thread.worktree && !thread.worktreeRemovedAt && existsSync(thread.worktree)) return thread.worktree
     const folder = (thread.folder || project.config.workingDirectory || '').trim()
@@ -3275,9 +3299,12 @@ export class ThreadRunner {
    */
   async prAction(workspaceId: string, projectIdOrSlug: string, threadId: string, action: ThreadPrButton, personId?: string): Promise<ThreadPrActionResult> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
-    const thread = this.threadOf(project, threadId)
-    const shown = threadPrButtons({ state: threadState(thread), pr: thread.pr, branch: thread.branch, pushed: thread.pushed })
-    if (!shown.includes(action)) throw new Error('That button is no longer on the thread\'s card: its pull request changed. Look at the card again.')
+    const withButton = () => {
+      const th = this.threadOf(project, threadId)
+      if (!threadPrButtons({ state: threadState(th), pr: th.pr, branch: th.branch, pushed: th.pushed }).includes(action)) throw new Error('That button is no longer on the thread\'s card: its pull request changed. Look at the card again.')
+      return th
+    }
+    const thread = withButton()
     const pr = thread.pr
     if (action === 'review_pr') {
       if (!isPrAddress(pr!.url)) throw new Error(`${pr!.url} is not the address of a pull request, so it was not opened.`)
@@ -3318,9 +3345,24 @@ export class ThreadRunner {
     }
     if (!thread.sessionId) throw new Error('This thread has no chat to send the instruction to.')
     const instruction = threadPrInstruction(action, pr, thread.base, requests)!
+    // PRQ-8: on a host whose logs the thread cannot read itself, Fix CI brings them, for this turn; the chat shows the person's words alone
+    let logs = ''
+    if (action === 'fix_ci' && requests !== 'agent' && cwd) {
+      const key = `${project.config.id}/${threadId}`
+      // pressed again while they are read: the first press asks the thread
+      if (this.readsLogs.has(key)) return { asked: true }
+      this.readsLogs.add(key)
+      try {
+        logs = await failedLogs(this.github, { cwd, pr }, { warn: text => this.host.log?.warn(`[threads] ${project.config.slug}: the logs of #${pr.number} could not be read: ${text}`) })
+      } finally {
+        this.readsLogs.delete(key)
+      }
+      // the request may have changed meanwhile
+      withButton()
+    }
     // THR-16: Merge it allows this one merge, of this PR, for an hour.
     if (action === 'merge_it') setThreadMergeGrant(thread.sessionId, { pr: pr.number, until: Date.now() + THREAD_MERGE_GRANT_MS })
-    if (this.wake(workspaceId, project, thread, instruction)) await this.turnStarted(threadId)
+    if (this.wake(workspaceId, project, thread, instruction, logs ? { turnNote: logs } : undefined)) await this.turnStarted(threadId)
     this.host.log?.info(`[threads] ${project.config.slug}: ${action} sent to thread ${threadId} for #${pr.number}`)
     return { asked: true }
   }

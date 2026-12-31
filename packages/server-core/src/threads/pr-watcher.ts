@@ -63,6 +63,7 @@ import {
 import { prBaseBranch, requestHostOf, THREAD_PR_SIGNATURE } from '@nexgile/shared/threads/pull-requests'
 import type { ThreadMergeMethod, ThreadPr, ThreadPrNews, ThreadRecord } from '@nexgile/shared/threads/types'
 import { atomicWriteFileSync } from '@nexgile/shared/utils'
+import { failedLogs } from './failed-checks'
 import type { ThreadGitHub } from './github'
 
 export const PR_WATCH_FILE = 'pr-watch.json'
@@ -78,7 +79,7 @@ export interface PrWatchFile {
 }
 
 /** What the watcher runs of `gh`. */
-export type PrWatchGitHub = Pick<ThreadGitHub, 'prView' | 'prInlineComments' | 'viewerLogin' | 'mergeMethod' | 'prMerge'> & Partial<Pick<ThreadGitHub, 'baseFailingChecks'>>
+export type PrWatchGitHub = Pick<ThreadGitHub, 'prView' | 'prInlineComments' | 'viewerLogin' | 'mergeMethod' | 'prMerge'> & Partial<Pick<ThreadGitHub, 'baseFailingChecks' | 'prJobs' | 'prJobLog'>>
 
 export interface PrWatcherHost {
   /** The projects the app has open now, each with its workspace. */
@@ -325,7 +326,11 @@ export class ThreadPrWatcher {
       const watching = pr.watch !== false
       const freshChecks = failedChecks(view).filter(check => !seen.has(check.key))
       const onBase = watching && freshChecks.length > 0 ? await this.baseFailures(cwd, pr, view.baseRefName, project) : undefined
-      this.tell(workspaceId, projectId, thread.id, watching, seen, freshChecks, fresh => where(prChecksMessage(pr.number, fresh, onBase, requestHostOf(pr.url))))
+      // PRQ-8: `gh` reads the logs of GitHub's jobs for the thread; those of the other hosts come with the message
+      const logs = watching && freshChecks.length > 0 && requestHostOf(pr.url)
+        ? await failedLogs(this.github, { cwd, pr }, { warn: text => this.host.log?.warn(`[threads] ${project.config.slug}: the logs of #${pr.number} could not be read: ${text}`) })
+        : ''
+      this.tell(workspaceId, projectId, thread.id, watching, seen, freshChecks, fresh => where(prChecksMessage(pr.number, fresh, onBase, requestHostOf(pr.url), logs)))
       const freshFeedback = prFeedback(view, inline, person).filter(item => !seen.has(item.key))
       this.tell(workspaceId, projectId, thread.id, watching, seen, freshFeedback, fresh => where(prFeedbackMessage(pr.number, fresh, THREAD_PR_SIGNATURE, requestHostOf(pr.url))))
 

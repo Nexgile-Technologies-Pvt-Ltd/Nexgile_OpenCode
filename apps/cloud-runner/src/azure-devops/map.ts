@@ -12,6 +12,8 @@
  *   pull request.
  */
 import { AZURE_POLICY, azureChecks, azureReview, azureUnmet } from '@nexgile/shared/threads/host-checks'
+import type { RequestJobs } from '@nexgile/shared/threads/failed-jobs'
+import { checksWithJobs } from '@nexgile/shared/threads/host-jobs'
 import type { PrComment, PrInlineComment, PrReview, PrView } from '@nexgile/shared/threads/pr-watch'
 import type { ThreadMergeMethod } from '@nexgile/shared/threads/types'
 import { watchedPrOf, type WatchedRequest } from '../host-pull-requests.ts'
@@ -30,6 +32,8 @@ export interface AzurePrFacts {
   visibility: string | null
   /** Who the connection signs in as, by id, and as its comments and `viewerLogin` name it. */
   viewer: { id: string; login: string } | null
+  /** PRQ-8: the jobs of the builds that failed. */
+  failed?: RequestJobs
 }
 
 export const reviewDecisionOf = (pr: AzurePr, policies: readonly AzurePolicy[]): string | null => azureReview(pr.votes.map(v => v.vote), policies)
@@ -92,7 +96,8 @@ export function prViewOf(f: AzurePrFacts): PrView {
     mergeable: merge.mergeable,
     mergeStateStatus: merge.mergeStateStatus,
     reviewDecision: reviewDecisionOf(pr, f.policies),
-    statusCheckRollup: azureChecks(f),
+    statusCheckRollup: checksWithJobs(azureChecks(f), f.failed?.jobs ?? []),
+    ...(f.failed?.lacks ? { logsLack: f.failed.lacks } : {}),
     comments,
     reviews,
     ...(pr.headSha ? { headRefOid: pr.headSha } : {}),
