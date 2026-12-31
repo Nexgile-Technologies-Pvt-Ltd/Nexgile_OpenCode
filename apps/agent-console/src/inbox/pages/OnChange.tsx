@@ -1,9 +1,11 @@
 /** What an agent wants to bring into a Git repository (TOL-5): the lines that change, what its tests have said, where it goes, and that it goes nowhere else. */
+import { useEffect } from 'react'
 import type { Answer } from '../../api/client.ts'
 import type { Times } from '../../runs/times.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import { areaPath } from '../../state/address.ts'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
+import { TryAgain } from '../../ui/Page.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
 import type { Approval } from '../words.ts'
@@ -13,16 +15,18 @@ import { OutsideBox, Values } from './Values.tsx'
 
 export interface OnChangeProps {
   area: string
+  /** The changed lines stand there, or a sentence that says that nobody has them any more. */
+  onRead?(): void
   view: Approval & { push: NonNullable<Approval['push']> }
   times: Times
 }
 
-export function OnChange({ area, view, times }: OnChangeProps) {
+export function OnChange({ area, view, times, onRead }: OnChangeProps) {
   const { t } = useTexts()
   return (
     <Section title={t('inbox.change')}>
       <div className="space-y-3">
-        <ChangeOf area={area} view={view} times={times} />
+        <ChangeOf area={area} view={view} times={times} onRead={onRead} />
         {view.run.mayOpen && <p className="text-label"><Link to={areaPath(area, 'runs', view.run.id, 'workbench')} className="font-medium underline underline-offset-2">{t('inbox.change.bench')}</Link></p>}
         {/* without the words of the server above, its title and its text stand only here */}
         <details open={view.shows === null}>
@@ -34,16 +38,20 @@ export function OnChange({ area, view, times }: OnChangeProps) {
   )
 }
 
-/** On the page of the approval and in the card of the workbench. What was read of the commits never changes, so nobody asks for it again. */
-export function ChangeOf({ area, view: { id, push }, times }: Pick<OnChangeProps, 'area' | 'times'> & { view: Pick<OnChangeProps['view'], 'id' | 'push'> }) {
+/** On the page of the approval and in the card of the workbench. What was read of the commits never changes, so nobody asks for it again. After a mistake it does, by itself and with a press. */
+export function ChangeOf({ area, view: { id, push }, times, onRead }: Pick<OnChangeProps, 'area' | 'times' | 'onRead'> & { view: Pick<OnChangeProps['view'], 'id' | 'push'> }) {
   const { t } = useTexts()
-  const known = useAnswer('approvals.change', { params: { area, approval: id } }, { every: 60 * 60_000 })
+  const known = useAnswer('approvals.change', { params: { area, approval: id } }, { every: (last) => (last ? 60 * 60_000 : 10_000) })
   const { repository, branch, into } = push
   const where = { repository: visible(repository), branch: visible(branch), into: visible(into ?? '') }
   const isGone = known.error?.code === 'not_found'
+  const isRead = known.data !== undefined || isGone
+  useEffect(() => {
+    if (isRead) onRead?.()
+  }, [isRead])
   return (
     <div className="space-y-2">
-      {known.data ? <Difference area={area} approval={id} files={known.data.files} /> : isGone ? <p className="text-label">{t('inbox.change.gone')}</p> : known.error ? <ErrorNotice error={known.error} /> : <p className="text-label text-secondary">{t('inbox.change.loads')}</p>}
+      {known.data ? <Difference area={area} approval={id} files={known.data.files} /> : isGone ? <p className="text-label">{t('inbox.change.gone')}</p> : known.error ? <><ErrorNotice error={known.error} /><TryAgain error={known.error} refresh={known.refresh} /></> : <p className="text-label text-secondary">{t('inbox.change.loads')}</p>}
       <div className="space-y-1 text-label">
         {known.data && <Sum change={known.data} times={times} />}
         <p className="break-words">{t(into === null ? 'inbox.change.to' : 'inbox.change.into', where)}</p>

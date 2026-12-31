@@ -29,7 +29,7 @@ export function repairer({ told, answers }: Talk): Says {
     case 2: return run(`sed -i 's/net \\* 1\\.9)/net * 1.19)/' src/price.js && node --test 2>&1 | tail -n 8`)
     case 3: return { tool: 'commit', input: { message: 'The price of a lamp has the right tax\n\nThe tax was added as 90 percent. It is 19 percent now, and a test holds it.' } }
     case 4: return { tool: 'open_pull_request', input: { title: 'The price of a lamp has the right tax', text: 'The tax was added as 90 percent. It is 19 percent now.\n\nA new test holds the price of a lamp for 100.00 net at 119.00. It failed before the repair.' } }
-    case 5: return last.includes('/pull/') ? { tool: 'read_checks', input: {} } : DONE(false, `The pull request was not opened: ${/person/i.test(last) ? 'a person has said no' : 'the server did not take it'}. The repair stands in the folder of the workbench.`)
+    case 5: return /\/(pull|merge_requests)\//.test(last) ? { tool: 'read_checks', input: {} } : DONE(false, `The pull request was not opened: ${/person/i.test(last) ? 'a person has said no' : 'the server did not take it'}. The repair stands in the folder of the workbench.`)
   }
   const isGreen = /checks? (is|are) green/i.test(last)
   if (isGreen || !answers.some((text) => /checks? (is|are) red/i.test(text))) return DONE(isGreen, 'The tax was added as 90 percent in "src/price.js". It is 19 percent now, and a test holds the price.')

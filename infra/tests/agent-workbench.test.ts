@@ -59,7 +59,8 @@ describe('the images of the workbench', () => {
     const tools: Record<string, string> = { general: 'git jq rg curl unzip sqlite3 patch make', python: 'python3 pip git', node: 'node npm npx git', java: 'java javac mvn git' }
     expect(sh(`for one in ${tools[name]}; do command -v $one > /dev/null || echo no $one; done`)).toBe('')
     expect(sh('find / -xdev -perm /6000 -type f')).toBe('')
-    expect(sh('id -u; pwd')).toBe('65531\n/work')
+    // a PostgreSQL that the tests of a repository bring with them starts only for somebody with a name
+    expect(sh('id -u; id -un; pwd')).toBe('65531\nagent\n/work')
     const notices = sh('cat /usr/share/doc/nexgile/THIRD_PARTY_LICENSES.txt')
     expect(notices.length).toBeGreaterThan(5_000)
     expect(notices).toContain('git')
