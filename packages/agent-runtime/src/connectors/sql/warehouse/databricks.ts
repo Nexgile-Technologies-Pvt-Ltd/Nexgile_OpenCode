@@ -14,6 +14,7 @@ import { Rows, tooLarge, tooSlow } from '../guard.ts'
 import type { Dialect, Made, Place, TableColumn } from '../plain.ts'
 import type { DatabaseSecret } from '../secret.ts'
 import { MOST_SECONDS, type SettingsOf } from '../settings.ts'
+import { databricksBytes } from '../stated.ts'
 import type { SimpleKind } from '../values.ts'
 import type { Words } from '../words.ts'
 import { afterSending, beforeAsking, endLater, keptFor, labelParts, looked, wokenUp } from './asked.ts'
@@ -170,6 +171,17 @@ export class Databricks implements Warehouse {
     this.around.kept.set('awake', this.now)
     const ms = Math.round(performance.now() - begin + wokenMs)
     return { ...answer, used: { statedBytes: null, readBytes: sending.isCounted ? await this.readBytes(id, signal) : null, ms } }
+  }
+
+  /** The plan is made by the warehouse itself, which has to be awake for it. */
+  async estimate(made: Made, label: ReadLabel, signal: AbortSignal): Promise<number | null> {
+    const sending: Sending = { rows: 10, timeoutMs: OWN_MS, withinMs: OWN_MS + WAKE_WITHIN_MS, label, isCounted: false }
+    const begin = performance.now()
+    await this.wake(sending, signal)
+    this.wokenMs += performance.now() - begin
+    const { rows } = await this.run({ ...made, text: `explain cost ${made.text}` }, sending, signal)
+    this.around.kept.set('awake', this.now)
+    return databricksBytes(rows.map(([line]) => line ?? '').join('\n'))
   }
 
   back({ kind }: TableColumn): ((text: string) => string) | null {

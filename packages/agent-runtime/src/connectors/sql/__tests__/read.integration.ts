@@ -7,6 +7,7 @@ import { systemOf } from '../systems.ts'
 import { ATTACKS } from './attacks.ts'
 import { expectFortyReads } from './forty-reads.ts'
 import { expectReadsLikeAList, madeRows } from './random-reads.ts'
+import { estimateOf, expectOwnLine, withSession } from './own-line-tests.ts'
 import { AROUND, BY_ID, ROWS, SECRET, callOf, openShop, rows, type Shop } from './world.ts'
 
 let shop: Shop
@@ -507,6 +508,35 @@ describe('a database that is not as it was', () => {
     expect(codeOf(await read(BY_ID, { id: 'r-1' }))).toBe('done')
     await shop.admin.query(`select pg_terminate_backend(pid) from pg_stat_activity where usename = $1`, [shop.reader])
     expect(codeOf(await read(BY_ID, { id: 'r-1' }))).toBe('done')
+  })
+})
+
+test('a line that somebody else opens is used, and what they say when there is none is said', async () => {
+  const settings = SqlSettingsSchema.parse(shop.settings)
+  await expectOwnLine(settings, { password: SECRET }, { host: settings.host!, port: settings.port! })
+})
+
+test('how much a query would read is said before it runs, and nothing is read for it', async () => {
+  await shop.admin.query(`create table shop.big as select n, repeat('x', 1000) as filler from generate_series(1, 20000) n; create index on shop.big (n); analyze shop.big;
+    create view shop.big_view as select n from shop.big; create table shop.nothing (n int); grant select on shop.big, shop.big_view, shop.nothing to ${shop.reader}`)
+  const settings = SqlSettingsSchema.parse(shop.settings)
+  await withSession(settings, { password: SECRET }, {}, async (session) => {
+    const { rows: [size] } = await shop.admin.query<{ bytes: string }>("select pg_relation_size('shop.big') as bytes")
+    const whole = Number(size!.bytes)
+    expect(await estimateOf(session, 'select count(*) from shop.big')).toBe(whole)
+    expect(await estimateOf(session, 'select count(filler) from shop.big_view v join shop.big b on b.n = v.n')).toBeGreaterThanOrEqual(whole)
+    expect(await estimateOf(session, 'select filler from shop.big where n = 7')).toBeLessThan(100_000)
+    // this one fails as soon as it runs
+    expect(await estimateOf(session, 'select 1 / (n - n) from shop.big')).toBe(whole)
+    // two columns with one name, and one without: a parser has read it
+    expect(await estimateOf(session, 'select n, n, 1 from shop.nothing')).toBe(0)
+    expect(await estimateOf(session, 'select 1 as one')).toBe(0)
+    expect(await estimateOf(session, 'select nn from shop.big')).toBe('refused no_column')
+    expect(await estimateOf(session, 'select 1 from shop.bigger')).toBe('refused no_table')
+    expect(await estimateOf(session, 'select salary from shop.orders')).toBe('refused no_access')
+    expect(await estimateOf(session, 'selec 1')).toBe('refused bad_query')
+    // after each of them the connection is as it was
+    expect(session.usable).toBe(true)
   })
 })
 

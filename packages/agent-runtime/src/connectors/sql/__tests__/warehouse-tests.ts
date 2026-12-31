@@ -8,7 +8,8 @@ import { EMPTY_MAP } from '@nexgile/agent-ontology/entry'
 import type { AskedQuestion, Fault, FaultOrder } from '../../../../../../infra/dev/fake-warehouses/core.ts'
 import type { JsonObject, ToolCall, ToolOutcome } from '../../../contracts/index.ts'
 import type { ConnectedCatalogue } from '../index.ts'
-import { createSqlConnector } from '../index.ts'
+import { createSqlConnector, SqlSettingsSchema, systemOf } from '../index.ts'
+import { secretOf } from '../secret.ts'
 import { book, codeOf as resultOf, gatewayWorld, STOP, type GatewayWorld } from '../../../gateway/__tests__/world.ts'
 import { refundsPackage } from '../../../gateway/__tests__/package.ts'
 import { openConnections } from '../../../store/testing/index.ts'
@@ -101,6 +102,29 @@ export function warehouseTests(special: WarehouseSpecial, theShop: () => AnyWare
         expect(outcome).toMatchObject({ kind: 'done', used: { statedBytes: special.saysBytes ? 1_500_000 : null, readBytes: 900_000, ms: expect.any(Number) } })
       } finally {
         fake.sizes.clear()
+      }
+    })
+
+    test('how much a question would read is said before it runs, with the words of what is wrong with it, and nothing runs for it', async () => {
+      const { fake, settings, secret, t } = theShop()
+      fake.sizes.set('shop.orders', { stated: 6_000_000_000_000, read: 6_000_000_000_000 })
+      const parsed = SqlSettingsSchema.parse(settings)
+      const { signal } = new AbortController()
+      const session = await systemOf(parsed).open(parsed, secretOf(parsed, secret), signal, { fetch, now: () => new Date(), kept: new Map(), area: 'sales' })
+      const asked = (sql: string) => session.estimate!({ kind: 'query', parts: [sql], values: new Map(), isRead: true }, [], signal)
+      try {
+        const reading = () => fake.questions().filter(({ text, readBytes }) => readBytes > 0 && text.includes('orders')).length
+        const before = reading()
+        const bytes = await asked(`select count(*) as n from ${t('shop.orders')}`)
+        // of a plan it is what the warehouse guesses, to the row
+        expect(Math.abs(bytes! - 6_000_000_000_000)).toBeLessThan(60_000_000_000)
+        expect(await asked('select 1 as n')).toBeLessThan(1_000)
+        for (const [sql, code] of [[`select nothing_like_it from ${t('shop.orders')}`, 'no_column'], [`select * from ${t('shop.not_there')}`, 'no_table']] as const) expect(await asked(sql).then(() => 'none', ({ code: said }: { code: string }) => said)).toBe(code)
+        expect(reading()).toBe(before)
+        expect(session.usable).toBe(true)
+      } finally {
+        fake.sizes.clear()
+        session.destroy()
       }
     })
 

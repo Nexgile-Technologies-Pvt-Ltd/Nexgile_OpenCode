@@ -31,7 +31,11 @@ export async function testConnection(settings: SqlSettings, secret: DatabaseSecr
 
   const testMs = TEST_MS + (system.inCloud ? WAKE_WITHIN_MS : 0)
   const signal = AbortSignal.timeout(testMs)
-  const reached = await (system.addressOf ? reachOverHttp(system.addressOf(settings), around.fetch) : reach(system.machineOf?.(settings) ?? { host: settings.host!, port: system.portOf(settings) }))
+  const reached = await (system.addressOf ? reachOverHttp(system.addressOf(settings), around.fetch) : reach(system.machineOf?.(settings) ?? { host: settings.host!, port: system.portOf(settings) }, around))
+  if (reached instanceof SqlFailure) {
+    set('reached', 'no', reached.message, reached.code)
+    return result()
+  }
   if (typeof reached === 'string') {
     set('reached', 'no', `The server does not answer (${reached}).`, 'not_reachable')
     return result()
@@ -115,12 +119,14 @@ function failureIn(error: unknown, testMs: number): { code: string; message: str
 }
 
 /** Milliseconds until something answers there, whatever it says to somebody who is not signed in. A certificate that is not right has a line of its own. */
-async function reachOverHttp(address: string, fetch: Around['fetch']): Promise<number | string> {
+async function reachOverHttp(address: string, fetch: Around['fetch']): Promise<number | string | SqlFailure> {
   const begin = performance.now()
   try {
     const answer = await fetch(address, { method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(REACH_MS) })
     await answer.body?.cancel()
   } catch (error) {
+    // the way there was refused on this side
+    if (error instanceof SqlFailure) return error
     if (error instanceof Error && error.name === 'TimeoutError') return `no answer in ${REACH_MS / 1000} seconds`
     const { code, message } = networkFailure(error, 'The server')
     if (code !== 'not_trusted') return message
@@ -129,9 +135,17 @@ async function reachOverHttp(address: string, fetch: Around['fetch']): Promise<n
 }
 
 /** Milliseconds until the server takes a connection, or why it does not. */
-async function reach(machine: { host: string; port: number } | Promise<{ host: string; port: number }>): Promise<number | string> {
+async function reach(machine: { host: string; port: number } | Promise<{ host: string; port: number }>, { connect: line }: Around): Promise<number | string | SqlFailure> {
   const place = await Promise.resolve(machine).catch(codeOf)
   if (typeof place === 'string') return place
+  if (line) {
+    const begin = performance.now()
+    const signal = AbortSignal.timeout(REACH_MS)
+    return line(place, signal).then((socket) => (socket.destroy(), Math.max(1, Math.round(performance.now() - begin))), (error: NodeJS.ErrnoException) => {
+      if (error instanceof SqlFailure) return error
+      return signal.aborted ? `no answer in ${REACH_MS / 1000} seconds` : codeOf(error)
+    })
+  }
   return new Promise((resolve) => {
     const begin = performance.now()
     const socket = connect(place)

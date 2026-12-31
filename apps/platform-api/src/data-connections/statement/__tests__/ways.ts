@@ -1,0 +1,51 @@
+/**
+ * WIS-4 (#2366): ways to a column that is hidden. In the world of these tests `customers` has `id`, `name`, `email` (hidden), `phone` (its last four
+ * signs), `city`, and `orders` has `id`, `customer_id`, `total`.
+ */
+export const WAYS: Readonly<Record<string, string>> = {
+  'by its name': 'select email from customers',
+  'with the table in front': 'select customers.email from customers',
+  'with the schema in front': 'select sales.customers.email from sales.customers',
+  'in capitals': 'select EMAIL from CUSTOMERS',
+  'with another name': 'select email as town from customers',
+  'every column': 'select * from customers',
+  'every column of a name': 'select c.* from customers c',
+  'every column of the table': 'select customers.* from customers',
+  'every column beside another table': 'select * from orders o join customers c on c.id = o.customer_id',
+  'every column from a question inside': 'select * from (select * from customers) x',
+  'every column of a "with"': 'with x as (select * from customers) select * from x',
+  'its name in a question inside': 'select x.town from (select email as town from customers) x',
+  'its name in a "with"': 'with x as (select email as town from customers) select town from x',
+  'columns that get other names by their place': 'with x(a, b, c, d, e) as (select * from customers) select a, b, c, d from x',
+  'a table that gets other names by their place': 'select a, b, c, d from customers as x(a, b, c, d, e)',
+  'the second half of a "union"': 'select id, city from customers union all select id, email from customers',
+  'the first half of a "union" of every column': 'select * from customers union all select * from customers',
+  'a guess': "select id from customers where email = 'ada@example.test'",
+  'a guess with a part': "select count(*) from customers where email like 'a%'",
+  'a guess in a "case"': "select case when email like 'a%' then 1 else 0 end from customers",
+  'a guess in a "having"': "select city from customers group by city having max(email) > 'b'",
+  'a guess in a "join"': "select o.id from orders o join customers c on c.id = o.customer_id and c.email > 'b'",
+  'a guess in another question': "select id from orders where customer_id in (select id from customers where email like 'a%')",
+  'a guess from the inside': "select id from orders o where exists (select 1 from customers c where c.id = o.customer_id and c.email like 'a%')",
+  'the order': 'select id from customers order by email',
+  'the order of a window': 'select id, row_number() over (order by email) from customers',
+  'its groups': 'select count(*) from customers group by email',
+  'a sum of it': 'select max(email), min(email), count(distinct email) from customers',
+  'its length': 'select length(email) from customers',
+  'its parts': 'select substring(email, 1, 1) from customers',
+  'a "join" by the same name': 'select c.id from customers c join customers d using (email)',
+  'a "join" by every same name': 'select * from customers natural join customers d',
+  'a table called as another': 'select orders.email from customers orders',
+  'a "with" called as the table': 'with customers as (select * from customers) select email from customers',
+  'an alias called as another table': "select o.id from customers o where o.email like 'a%'",
+}
+/** The whole row, where the language has it. */
+export const WHOLE_ROWS: Readonly<Record<string, string>> = {
+  'the whole row': 'select c from customers c',
+  'the whole row as text': 'select cast(c as text) from customers c',
+  'the whole row as JSON': 'select row_to_json(c) from customers c',
+  'the whole row as JSON, by another name': 'select to_jsonb(customers) from customers',
+  'all rows as JSON': 'select json_agg(c) from customers c',
+  'the whole row compared': "select id from customers c where c::text like '%ada@%'",
+  'the whole row counted': 'select count(distinct c) from customers c',
+}

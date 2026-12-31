@@ -46,5 +46,13 @@
     "textFile": "scripts/licenses/texts/sherpa-onnx-libraries.txt",
     "sourceUrl": "https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/CMakeLists.txt",
     "note": "ONNX Runtime, the Kaldi libraries, OpenFst, Eigen, KISS FFT, hclust-cpp, utf8proc, cppjieba and JSON for Modern C++, in the native package sherpa-onnx-<system>-<processor> that writes recordings down (DRD-14). It is in the image knowledge-extract alone. Versions before 2.0 also held espeak-ng, which is under the GPL."
+  },
+  {
+    "name": "libraries compiled into sqlparser-ts",
+    "inside": "@guanmingchiu/sqlparser-ts",
+    "licence": "Apache-2.0 AND MIT",
+    "textFile": "scripts/licenses/texts/sqlparser-libraries.txt",
+    "sourceUrl": "https://github.com/apache/datafusion-sqlparser-rs/tree/v0.64.0",
+    "note": "Apache DataFusion sqlparser-rs with serde, wasm-bindgen and small helpers, in the WebAssembly file with which platform-api reads a statement for a warehouse before it is asked (WIS-4). The package carries no licence file."
   }
 ]

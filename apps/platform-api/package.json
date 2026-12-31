@@ -29,6 +29,7 @@
     "@expo-google-fonts/noto-sans-mono": "0.4.2",
     "@expo-google-fonts/noto-sans-sc": "0.4.4",
     "@expo-google-fonts/noto-sans-symbols-2": "0.4.1",
+    "@guanmingchiu/sqlparser-ts": "0.64.0",
     "@hyzyla/pdfium": "3.0.1",
     "@modelcontextprotocol/sdk": "1.32.3",
     "@myriaddreamin/typst-ts-web-compiler": "0.7.0",
