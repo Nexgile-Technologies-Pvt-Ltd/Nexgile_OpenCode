@@ -56,7 +56,8 @@ async function toTheEnd(n: number, stepMs = 61_000): Promise<void> {
     if (rows.length > 0 && rows.every((r) => !['queued', 'running'].includes(r.status))) return void (await world.settle())
     world.skew += stepMs
   }
-  throw new Error(`the review of #${n} did not end`)
+  const jobs = await world.w.t.admin`select kind, status, attempts, run_at as at, last_error as error from jobs where kind like 'review.%' and status in ('queued', 'failed', 'running') order by run_at limit 5`
+  throw new Error(`the review of #${n} did not end: ${JSON.stringify({ rows: await world.rows(n), jobs, now: new Date(world.now()) })}`)
 }
 
 describe('the model', () => {
@@ -381,6 +382,27 @@ describe('the service', () => {
     console.log(`[review] ${taken} of 30 were in the middle when the service was killed`)
     expect(taken).toBeGreaterThan(5)
   }, 180_000)
+
+  test('a copy that looked after its own review, and is killed after that, is noticed too', async () => {
+    world.look = () => null
+    const pr = await world.open(change())
+    await world.settle({ idle: false })
+    await world.until(() => world.requests.length === 1, 'the agent began')
+    // the review takes long: the job that looks whether somebody has it comes to the copy that has it, more than once
+    for (let i = 0; i < 3; i++) {
+      world.skew += 61_000
+      // it said in the meantime that it still has it
+      await world.until(async () => ((await world.w.t.admin`select 1 from pull_request_reviews where pr_number = ${pr} and held_until > ${new Date(world.now() + 30_000)}`) as unknown[]).length === 1, 'the hold was renewed')
+      await world.settle({ idle: false })
+    }
+    expect((await world.rows(pr))[0]).toMatchObject({ status: 'running', takenOver: 0 })
+    resetReviewsForTests(true)
+    const [jobId, turn] = [...world.turns][0]!
+    turn.result = { jobId, sessionId: turn.sessionId, ok: true, reply: fencedJson({ summary: '', findings: [], earlier: [] }), usage: { model: 'deepseek-chat', inputTokens: 10, outputTokens: 1, costUsd: 0.02 }, checkout: { commit: world.head(pr) } }
+    await toTheEnd(pr)
+    expect((await world.rows(pr))[0]).toMatchObject({ status: 'completed', takenOver: 1 })
+    expect(world.requests).toHaveLength(1)
+  })
 
   test('it stops for a new release: the other copy goes on at once, with the same question', async () => {
     world.look = () => null

@@ -83,7 +83,8 @@ const later = (env: ReviewEnv, ms: number): Date => new Date(env.now() + ms)
 /** Somebody looks at the review again once nobody can hold it any more. The times lie on a grid, so that two who ask are one. */
 async function watchAfter(env: ReviewEnv, tx: OrgTx, reviewId: string, heldUntil: Date): Promise<void> {
   const grid = Math.max(1, Math.round(env.limits.holdMs / 3))
-  const n = Math.floor(heldUntil.getTime() / grid) + 1
+  // never the time of the job that asks now, also when the clocks of two copies differ by some seconds: that one is done in a moment, and nobody would look
+  const n = Math.floor(Math.max(heldUntil.getTime(), env.now() + grid / 2) / grid) + 1
   await enqueueRun(tx, reviewId, `watch:${n}`, new Date(n * grid))
 }
 
@@ -182,7 +183,8 @@ async function mayBegin(env: ReviewEnv, tx: OrgTx, row: ReviewRow, repository: R
 }
 
 export async function runReview(env: ReviewEnv, orgId: string, reviewId: string): Promise<void> {
-  if (passes.has(reviewId)) return
+  // the look at a review that this process holds itself: it goes on, and somebody has to look again, for the case that this process ends
+  if (passes.has(reviewId)) return void (await env.db.withOrg(orgId, (tx) => watchAfter(env, tx, reviewId, holdUntil(env)), { name: 'review.watch' }))
   if (stopping) return void (await env.db.withOrg(orgId, (tx) => again(tx, reviewId, later(env, 1_000)), { name: 'review.not_here' }))
   const holder = Bun.randomUUIDv7()
   const taken = await take(env, orgId, reviewId, holder)
