@@ -278,8 +278,8 @@ export async function chatWorld<F extends ChatFake>(tag: string, make: (now: () 
   const flag: ChatWorld['flag'] = async (key, on) => {
     await changeFlag(w.t.db, key, () => ({ enabled: on, ...(on ? { allowOrgs: [A, T.c.orgB.id] } : {}) }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'DOR-4 test' })
     // the first may be a reading that began before the change: whoever asks meanwhile is given that one
-    await w.deps.flags.refresh()
-    await w.deps.flags.refresh()
+    await w.deps.flags.reread()
+    await w.deps.flags.reread()
   }
   await flag('cloud.chat_programs', true)
   await flag('cloud.start_outside', true)

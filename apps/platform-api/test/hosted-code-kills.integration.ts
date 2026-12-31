@@ -6,7 +6,7 @@
  * The clock runs 15 times as fast (helpers/fast-clock.ts), so that the claim of a killed program ends after four seconds. HOSTED_CODE_KILLS: how often one is
  * killed. 8 take a minute and a half; WIS-1 was closed after runs with 30, which take four.
  */
-import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -22,6 +22,9 @@ import type { Asked, Said } from './fixtures/hosted-code-process.ts'
 import { fastClock } from './helpers/fast-clock.ts'
 import { hostedCodeWorld, type HostedCodeWorld } from './helpers/hosted-code-world.ts'
 import { APP_DIR, baseEnv, spawnPlatform, type PlatformProcess } from './helpers/process.ts'
+
+// node starts and builds an index in most of these tests: five seconds do not last on a busy machine
+setDefaultTimeout(60_000)
 
 const KILLS = Number(process.env.HOSTED_CODE_KILLS ?? 8)
 const REPOSITORIES = 6
