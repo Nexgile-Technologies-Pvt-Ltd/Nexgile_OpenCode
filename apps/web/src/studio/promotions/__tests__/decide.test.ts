@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import type { StudioPromotionConflict } from '@nexgile/platform-client'
 import { stepTitles } from '../../changes/comparison'
-import { decisionOf, fieldName, keyOf, placeOf, shownOf, stepOf, withDecision, type Around, type Shown } from '../decide'
+import { besideOf, decisionOf, fieldName, keyOf, placeOf, shownOf, stepOf, withDecision, type Around, type Shown } from '../decide'
 import { conflictsOf, FILES, modelOf, SAMPLES, seen, withSample } from './conflicts'
 
 setupI18n()
@@ -70,6 +70,15 @@ describe('one place', () => {
     expect(changed.map(({ path, seen: words, take }) => [path[0], words, take])).toEqual([['title', seen(1), 'theirs'], ['timeout', seen(2), 'theirs']])
     // the second paragraph with the same first line is a place of its own
     expect(withDecision(changed, decisionOf({ ...one, nth: 1 }, 'mine'))).toHaveLength(3)
+  })
+
+  test('only what was decided about other places of the same file changes the words around a place', () => {
+    const [one, beside, elsewhere] = [conflict({ path: ['title'] }), conflict({ path: ['about'] }), conflict({ file: 'rules/other.yaml', path: ['title'] })]
+    const all = [decisionOf(one, 'mine'), decisionOf(beside, 'theirs'), decisionOf(elsewhere, 'mine')]
+    expect(besideOf(all, one)).toEqual([decisionOf(beside, 'theirs')])
+    // also a decision about other words that stood in this place before
+    expect(besideOf([decisionOf({ ...one, seen: seen(2) }, 'mine')], one)).toEqual([])
+    expect(besideOf(all, { ...one, nth: 1 })).toEqual([decisionOf(one, 'mine'), decisionOf(beside, 'theirs')])
   })
 
   test('names of fields are words, and what somebody named stays as it is', () => {

@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
-import { STUDIO_PROMOTION_LIMITS as L, type StudioBranch, type StudioPromotion, type StudioPromotionConflict, type StudioPromotionDecision, type StudioPromotionWay } from '@nexgile/platform-client'
+import { STUDIO_PROMOTION_LIMITS as L, type StudioBranch, type StudioPromotion, type StudioPromotionConflict, type StudioPromotionDecision, type StudioPromotionLook, type StudioPromotionWay } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { LoadingRows } from '../../shell/LoadingState'
 import { navigateShell } from '../../shell/router'
@@ -19,7 +19,7 @@ import { GoThrough } from './GoThrough'
 import { Look } from './Look'
 import { placeOf, type Around } from './decide'
 import type { PanelProps } from './Panel'
-import { useBody, useCompared, useLook, useTextsOf } from './use-look'
+import { useBody, useCompared, useHeld, useLook, useTextsOf } from './use-look'
 import { heldWords, Row, What } from './What'
 import { bringPath, promotionProblem, refusalOf, whyYes, yesWords } from './words'
 
@@ -81,11 +81,12 @@ export function Bring({ client, params, orgSlug, list, here, into, query, around
   const { message, decisions } = form
   const body = useBody({ into: into.id, decisions })
   const news = `${here.version} ${into.version}`
-  const looked = useLook(client, params, body, news)
+  const [through, setThrough] = useState<{ conflicts: StudioPromotionLook['conflicts']; total: number } | null>(null)
+  const asked = useHeld(body, through !== null)
+  const looked = useLook(client, params, asked, news)
   const { value: look, error, again, reading } = looked
-  const compared = useCompared(client, params, look && look.files.total > 0 ? body : null, news)
+  const compared = useCompared(client, params, look && look.files.total > 0 ? asked : null, news)
   const textsOf = useTextsOf(client, params, body)
-  const [through, setThrough] = useState<{ conflicts: NonNullable<typeof look>['conflicts']; total: number } | null>(null)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<unknown>(null)
   const once = useOnce()
@@ -187,7 +188,7 @@ export function Bring({ client, params, orgSlug, list, here, into, query, around
         )}
       </section>
       {through && <GoThrough conflicts={through.conflicts} total={through.total} names={names} around={around} files={files} decisions={decisions} textsOf={textsOf} onDecide={(next) => change({ decisions: next })} onClose={() => setThrough(null)} />}
-      {look && renderBelow((shown) => <Look client={client} params={params} orgSlug={orgSlug} at={{ into: into.id }} form={shown} query={query} look={look} compared={compared} body={body} titles={around.titles} />)}
+      {look && renderBelow((shown) => <Look client={client} params={params} orgSlug={orgSlug} at={{ into: into.id }} form={shown} query={query} look={look} compared={compared} body={asked} titles={around.titles} />)}
     </>
   )
 }
