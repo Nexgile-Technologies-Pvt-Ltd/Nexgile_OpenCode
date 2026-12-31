@@ -311,7 +311,12 @@ export async function openSpec(page: Page, team: Pick<SpecsTeam, 'orgSlug'> & Gu
   await commentsBeside(page)
 }
 
-/** The search over the tree. The tree of a document is folded in a narrow window: then the keys open it. */
+/** Whether `specs.full_depth` is on for the organisation of the test: a few places of the pages of before are elsewhere then. */
+export async function isInDepth(team: SpecsTeam): Promise<boolean> {
+  return (await clientOf(team).call('flags.org', { params: { orgId: team.orgId } })).flags['specs.full_depth'] === true
+}
+
+/** The search in the header of the window, or over the tree. The tree of a document is folded in a narrow window: then the keys open it. */
 export async function searchBox(page: Page): Promise<Locator> {
   const box = page.locator('[data-search-input]')
   if (!(await box.isVisible())) await page.keyboard.press('Control+Shift+F')
