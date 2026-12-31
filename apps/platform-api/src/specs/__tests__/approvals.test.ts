@@ -77,6 +77,8 @@ describe('the policy', () => {
     expect(UpdateApprovalPolicyBody.safeParse({ approverRoles: ['owner', 'owner'] }).success).toBe(false)
     for (const bad of [
       {},
+      // what it was made from is no change
+      { expected: { required: 1 } },
       { required: 0 },
       { required: 6 },
       { required: 1.5 },

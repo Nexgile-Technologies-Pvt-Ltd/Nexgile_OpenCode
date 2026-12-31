@@ -88,7 +88,7 @@ export async function listChecks(tx: OrgTx, projectId: string, limit: number, cu
   let after: { at: Date; id: string } | null = null
   if (cursor) {
     const m = CURSOR.exec(Buffer.from(cursor, 'base64url').toString('utf8'))
-    if (!m) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
+    if (!m || Number.isNaN(Date.parse(m[1]!))) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
     after = { at: new Date(m[1]!), id: m[2]! }
   }
   const ids = after
