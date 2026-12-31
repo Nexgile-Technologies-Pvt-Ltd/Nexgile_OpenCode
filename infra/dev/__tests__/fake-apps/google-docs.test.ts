@@ -190,7 +190,7 @@ describe('requests', () => {
     await refusedAs('Must specify at least one request.')
     await refusedAs('No request set', {})
     await refusedAs('No request set', { ...replace('a', 'b'), deleteTab: { tabId: 't.0' } })
-    await refusedAs('the made-up Docs does not play it', { insertInlineImage: { uri: 'https://acme.test/x.png', location: { index: 1 } } })
+    await refusedAs('the made-up Docs does not play it', { insertPerson: { personProperties: { email: 'kim@acme.test' }, location: { index: 1 } } })
     await refusedAs('must not be empty', replace('', 'x'))
     await refusedAs('The tab with ID t.9 does not exist', replace('a', 'b', { tabsCriteria: { tabIds: ['t.9'] } }))
     await refusedAs('at least one tab', { deleteTab: { tabId: 't.0' } })
@@ -217,10 +217,12 @@ describe('requests', () => {
     const otto = await asPerson('eddie', 'documents')
     expect(await refusal(call(otto, 'GET', `${V1}/${id}`))).toEqual([403, 'PERMISSION_DENIED'])
     expect(await refusal(call(otto, 'GET', `${V1}/nothing`))).toEqual([404, 'NOT_FOUND'])
+    await order('share_file', { file: id, with: 'eddie', role: 'reader' })
+    expect(await refusal(call(otto, 'GET', `${V1}/${id}?suggestionsViewMode=SUGGESTIONS_INLINE`))).toEqual([403, 'PERMISSION_DENIED'])
+    expect((await get(id, '', otto)).suggestionsViewMode).toBe('PREVIEW_WITHOUT_SUGGESTIONS')
     await order('share_file', { file: id, with: 'eddie', role: 'commenter' })
     const seen = await get(id, '', otto)
-    expect([seen.title, seen.revisionId, seen.suggestionsViewMode]).toEqual(['Offer', undefined, 'PREVIEW_WITHOUT_SUGGESTIONS'])
-    expect(await refusal(call(otto, 'GET', `${V1}/${id}?suggestionsViewMode=SUGGESTIONS_INLINE`))).toEqual([403, 'PERMISSION_DENIED'])
+    expect([seen.title, seen.revisionId, seen.suggestionsViewMode]).toEqual(['Offer', undefined, 'SUGGESTIONS_INLINE'])
     expect(await refusal(call(otto, 'POST', `${V1}/${id}:batchUpdate`, { requests: [replace('a', 'b')] }))).toEqual([403, 'PERMISSION_DENIED'])
     expect((await message(call(await asPerson('mia', 'documents.readonly'), 'POST', `${V1}/${id}:batchUpdate`, { requests: [replace('a', 'b')] })))[1]).toBe('PERMISSION_DENIED')
     // With drive.file: only what the app made itself
@@ -263,7 +265,7 @@ describe('files', () => {
     expect(html).toContain('<h1><span>Offer {{number}}</span></h1>')
     expect(html).toMatch(/<ul class="lst-[^"]+-0"><li><span>First {{item}}<\/span><\/li><li><span>Second<\/span><\/li><\/ul><ul class="lst-[^"]+-1"><li><span>Below<\/span><\/li><\/ul>/)
     expect(html).toContain('<table><tr><td><p><span>Item</span></p></td>')
-    expect(await refusal(exported('application/pdf'))).toEqual([400, 'badRequest'])
+    expect((await exported('application/pdf')).text).toMatch(/^%PDF-1\.4[^]*\(Offer {{number}}\) Tj[^]*%%EOF\n$/)
     expect(await refusal(exported('text/csv'))).toEqual([400, 'badRequest'])
   })
 
@@ -311,9 +313,9 @@ it('names what is wrong in a request, and changes nothing', async () => {
   expect(await notRefused([
     ['a flag that is none', () => call(mia, 'GET', `${V1}/${id}?includeTabsContent=yes`), 400, 'TYPE_BOOL'],
     ['a view that is not there', () => call(mia, 'GET', `${V1}/${id}?suggestionsViewMode=ALL`), 400, 'suggestions_view_mode'],
+    ['a mode that is not there', () => call(mia, 'POST', `${V1}/${id}:batchUpdate`, { requests: [{ insertText: { location: { index: 1 }, text: 'x' } }], writeControl: { writeMode: 'ASK' } }), 400, 'write_mode'],
     ['two revisions', () => call(mia, 'POST', `${V1}/${id}:batchUpdate`, { requests: [{ insertText: { location: { index: 1 }, text: 'x' } }], writeControl: { requiredRevisionId: 'a', targetRevisionId: 'b' } }), 400, 'oneof'],
-    ['suggestions', () => call(mia, 'POST', `${V1}/${id}:batchUpdate`, { requests: [{ insertText: { location: { index: 1 }, text: 'x' } }], writeControl: { writeMode: 'SUGGEST' } }), 400, 'does not play suggestions'],
-    ['a name in writeControl that is not there', () => call(mia, 'POST', `${V1}/${id}:batchUpdate`, { requests: [], writeControl: { revision: 'a' } }), 400, 'write_control'],
+['a name in writeControl that is not there', () => call(mia, 'POST', `${V1}/${id}:batchUpdate`, { requests: [], writeControl: { revision: 'a' } }), 400, 'write_control'],
     row('a request that is a text', { insertText: 'x' }, "Invalid value at 'requests[0].insertText'"),
     row('no tab named', { replaceAllText: { containsText: { text: 'x' }, replaceText: 'y', tabsCriteria: { tabIds: [] } } }, 'at least one tab'),
     row('a pattern', { replaceAllText: { containsText: { text: 'x', searchByRegex: true }, replaceText: 'y' } }, 'does not search by a pattern'),

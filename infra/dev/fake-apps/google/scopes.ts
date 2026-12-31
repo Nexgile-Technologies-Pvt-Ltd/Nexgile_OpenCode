@@ -13,7 +13,7 @@ gmail.settings.basic gmail.settings.filters gmail.settings.filters.readonly gmai
 calendar calendar.acls calendar.acls.readonly calendar.app.created calendar.calendarlist calendar.calendarlist.readonly calendar.calendars calendar.calendars.readonly calendar.events calendar.events.freebusy calendar.events.owned
 calendar.events.owned.readonly calendar.events.public.readonly calendar.events.readonly calendar.freebusy calendar.readonly calendar.settings calendar.settings.readonly
 drive drive.appdata drive.apps.readonly drive.file drive.meet.readonly drive.metadata drive.metadata.readonly drive.photos.readonly drive.readonly drive.scripts
-spreadsheets spreadsheets.readonly documents documents.readonly presentations presentations.readonly
+spreadsheets spreadsheets.readonly documents documents.readonly presentations presentations.readonly tasks tasks.readonly
 contacts contacts.other.readonly contacts.readonly directory.readonly user.addresses.read user.birthday.read user.emails.read user.gender.read user.organization.read user.phonenumbers.read userinfo.email userinfo.profile
 pubsub cloud-platform
 youtube youtube.channel-memberships.creator youtube.force-ssl youtube.readonly youtube.upload youtubepartner youtubepartner-channel-audit yt-analytics.readonly yt-analytics-monetary.readonly`.trim().split(/\s+/)
