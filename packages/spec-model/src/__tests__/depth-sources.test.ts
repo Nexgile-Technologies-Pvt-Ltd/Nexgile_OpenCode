@@ -57,6 +57,12 @@ describe('the notes', () => {
     expect(parseDepthRead('All is clear.', { sources: SOURCES, part: PART })).toBeNull()
     expect(parseDepthRead(rows([]), { sources: SOURCES, part: null })).toEqual([])
   })
+  test('two places that fit after all are no difference, and the same rule twice is one that says the same', () => {
+    const differ = (why: string) => parseDepthRead(rows([{ words: 'kept for 7 years', is: 'sources_differ', other: 'S2', other_words: 'keep them for 10 years', why }]), { sources: SOURCES, part: PART })!.length
+    expect(['Read together they are consistent: the approval stays.', 'No: not the same thing.', 'Sie sagen dasselbe.'].map(differ)).toEqual([0, 0, 0])
+    expect(['They agree on the amount and not on the currency.', 'Seven years here, ten years there.'].map(differ)).toEqual([1, 1])
+    expect(parseDepthRead(rows([{ words: 'after 3 days', is: 'twice', other: 'S1', other_words: 'does not answer in three days', why: 'They say the same.' }]), { sources: SOURCES, part: PART })!.length).toBe(1)
+  })
   test('of several readers each thing stands once, also when they found it from the two ends', () => {
     const a = note({ kind: 'sources_differ', words: 'kept for 7 years', other: { where: 'S2', words: 'for 10 years' }, why: 'Two.' })
     const b = note({ kind: 'sources_differ', where: 'S2', words: 'keep them for 10 years', other: { where: 'S1', words: 'Invoices are kept for 7 years' }, why: 'Which one?' })

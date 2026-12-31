@@ -9,7 +9,7 @@
  * Pure and browser-safe.
  */
 import {
-  answerNow, CASES_FOR_ONE_CRITERION, CASE_STATES_SAY, caseLines, cut, DEPTH_ANSWERS, DEPTH_CHARS, isSameFinding, isSameQuestion, keyOf, listOf, material, NO_FINDING, oneLine, onOneSentence, placesOf, record, string,
+  answerNow, CASES_FOR_ONE_CRITERION, CASE_STATES_SAY, caseLines, cut, DEPTH_ANSWERS, DEPTH_CHARS, isSameFinding, isSameQuestion, isTakenBack, keyOf, listOf, material, NO_FINDING, oneLine, onOneSentence, placesOf, record, string,
   type AskedCase, type DepthPage, type Places, type QuotedWords, type ShownPerson, type ShownRequirement, type ToLookAt,
 } from './depth-shown.ts';
 import { ruleKey } from './feature-rules.ts';
@@ -189,6 +189,7 @@ function readFinding(said: Record<string, unknown>, own: ShownRequirement, place
   // where sources differ and what they leave open is noted before (`depth-sources.ts`)
   if (!DEPTH_FINDING_KINDS.includes(kind) || kind === 'sources_differ' || kind === 'open') return null;
   const why = places.say(said.why);
+  if (isTakenBack(kind, why)) return null;
   if (kind === 'not_asked') return why ? { kind, where: own.key, words: '', other: null, why } : null;
   const on = kind === 'left_out' ? 'sources' : 'criteria';
   const at = places.find(on, keyOf(said.where), string(said.words, 2_000));

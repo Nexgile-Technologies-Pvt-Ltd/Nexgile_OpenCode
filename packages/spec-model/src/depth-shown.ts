@@ -211,6 +211,24 @@ export interface QuotedWords {
 }
 
 /** What no reader names, of the page and of the sources. */
+/**
+ * An agent decides that something does not fit before it writes why, and sees in 1 of 100 rows while it writes that it does: "No: not the same thing.
+ * Placeholder removed." Such a row stays in its answer, and nobody can decide it.
+ */
+const TAKEN_BACK = [
+  /^(?:no|wait|nein|halt)\s*[,:.;]/i,
+  /^not (?:a|an) (?:row|finding|contradiction|difference)\b/i,
+  /\bnot a (?:finding|row)\b|\bno finding\b/i,
+  /\b(?:no|not a) (?:real |actual )?contradiction\b/i,
+  /\bkein(?:en)? (?:echter |wirklicher )?(?:fund|befund|widerspruch)\b/i,
+  /\b(?:this (?:row|finding) (?:is|was)|placeholder(?: is| was)?) (?:removed|withdrawn|dropped|deleted|taken back)\b/i,
+];
+/** Of two places that shall not fit: they do. Of a rule that stands there twice it is the finding itself. */
+const FITS = /\bthey (?:are consistent|agree|say the same)\s*(?:[.:;]|$)|\bsie (?:stimmen überein|sagen dasselbe)\s*(?:[.:;]|$)/i;
+
+/** Whether the reason of a finding says that it is none. */
+export const isTakenBack = (kind: string, why: string): boolean => TAKEN_BACK.some((words) => words.test(why)) || ((kind === 'contradicts' || kind === 'sources_differ') && FITS.test(why));
+
 export const NO_FINDING = [
   '- An old value that a later decision replaced: when somebody decided a new value in a meeting or a message, the new one holds.',
   '- Something that was only proposed, or proposed and refused. It is no rule.',

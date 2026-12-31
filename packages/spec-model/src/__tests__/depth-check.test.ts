@@ -175,6 +175,25 @@ describe('the page beside its sources', () => {
     expect(findOf([])!.size).toBe(0)
     expect(parseDepthFind('It fits.', { page: PAGE })).toBeNull()
   })
+
+  // each of these stood in the answer of a real model
+  test('a finding whose own reason says that it is none is thrown away, and one that only sounds like it stays', () => {
+    const contradicts = (why: string) => findOf([{ requirement: 'R1', kind: 'unclear', where: 'R1.2', words: 'above 5,000 euros', why }])!.size
+    for (const why of [
+      'No: not the same thing. Placeholder removed.',
+      'No, this is a limit of approval and not of matching. Not a finding.',
+      'Not a row: the 2,500 euro figure is history from before 2024.',
+      'Same rule; no contradiction in fact — this row is removed below.',
+      'Nein, das ist dieselbe Grenze. Kein Widerspruch.',
+    ]) expect([why, contradicts(why)]).toEqual([why, 0])
+    for (const why of [
+      'No source says who that is.',
+      'Nobody says what happens when a row is deleted, and the table has no row for exactly 5,000 euros.',
+      'Not a word says whose manager it is.',
+      'Nothing says whether the two agree on the day.',
+      'Keine Quelle sagt, wer das ist.',
+    ]) expect([why, contradicts(why)]).toEqual([why, 1])
+  })
   test('at most twenty of one page', () => {
     const words = Array.from({ length: 30 }, (_, i) => `rule number ${i} about thing${i} word${i}`)
     const found = findOf(words.map((w, i) => ({ requirement: 'R1', kind: 'left_out', where: 'S1', words: w, why: `Why ${i}` })), { ...PAGE, sources: [{ ...PAGE.sources[0]!, text: words.join('\n') }] })!
