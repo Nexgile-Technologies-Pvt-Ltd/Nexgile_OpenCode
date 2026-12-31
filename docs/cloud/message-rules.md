@@ -79,7 +79,7 @@ why, and the person can run it.
 
 ### In the code editor
 
-[Suggestions while you type](code-completion.md) are asked for between two letters, so nobody is asked anything there. The model gets the code around the cursor
+Suggestions while you type are asked for between two letters, so nobody is asked anything there. The model gets the code around the cursor
 with signs. In a file that a rule names there are no suggestions, unless the rule only writes down, and the line above the code says so.
 
 ### In the quick chat
