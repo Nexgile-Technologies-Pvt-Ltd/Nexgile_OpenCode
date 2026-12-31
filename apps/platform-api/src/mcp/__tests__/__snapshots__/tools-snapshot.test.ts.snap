@@ -37663,10 +37663,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "additionalProperties": false,
       "properties": {
         "entries": {
-          "description": "The entries to read in full, such as object/invoice or action/pay_invoice. Leave it out for a list of names",
+          "description": "The entries to read in full, such as object/invoice, action/pay_invoice, or variant/refund.austria for one variant of a decision table. Leave it out for a list of names",
           "items": {
             "maxLength": 300,
-            "pattern": "^(object|link|number|read|rule|action)\\/[^/\\s]+$",
+            "pattern": "^(object|link|number|example|read|rule|variant|action)\\/[^/\\s]+$",
             "type": "string",
           },
           "maxItems": 30,

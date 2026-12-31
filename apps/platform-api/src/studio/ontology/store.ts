@@ -181,6 +181,15 @@ export async function sourcesOfCalls(tx: OrgTx, projectId: string, kinds: readon
   return rows.map(({ name, calls }) => ({ kind: name.slice(0, name.indexOf(' ')) as Source['kind'], ref: name.slice(name.indexOf(' ') + 1), calls }))
 }
 
+/** What the map knows about the variants of these rules, also about those that are out. */
+export async function readVariants(tx: OrgTx, projectId: string, rules: readonly string[]): Promise<MapRow[]> {
+  if (rules.length === 0) return []
+  const rows = await tx.named('studio.map.variants')<EntryRow>`
+    select ${entriesWith(tx)} where e.org_id = ${tx.orgId} and e.project_id = ${projectId} and e.kind = 'variant' and split_part(e.entry_id, '.', 1) = any(${textList(tx, rules)})
+    order by e.entry_id`
+  return rows.map(fromRow)
+}
+
 /** The links that have one of these objects on each side. */
 export async function linksAmong(tx: OrgTx, projectId: string, objects: readonly string[]): Promise<MapRow[]> {
   const rows = await tx.named('studio.map.links_among')<EntryRow>`

@@ -221,6 +221,54 @@ A variant has a `state` like an entry of the [business map](business-map.md), an
 rule. **A variant that nobody has approved decides nothing.** The step fails with `rule_not_in_use` and says which variant it is. The basis
 never decides in its place: it says what holds elsewhere, and somebody has said that it does not hold here. The other variants go on.
 
+Whoever approves the rule decides which variants there are, by which field they are chosen, for which values each holds, and who approves it. What
+is different inside of a variant is approved [by its own owner](map-review.md#a-variant-of-a-decision-table), who can approve nothing else.
+
+### On the page of a table
+
+**Variant** makes one: Studio asks for the field that chooses, the values, a name, and who approves it. A new variant begins as the basis is, or as
+another variant. Beside the table stands the list of all of them with the number of differences, and it leads to each one.
+
+- **A variant is shown as a whole table.** What is its own is marked, with the value of the basis beside it. Whoever types into a cell changes this
+  variant alone. A cell that says the same as the basis again, also written in another way (`> 500` and `> 500.00`), belongs to the basis again.
+  A deleted row is left out in this variant, and **Take it back in** brings it back.
+- **A change of the basis reaches every variant that says nothing else there.** Where one does, the page lists the cell with what the basis said
+  before and says now: **Look** goes there, one button keeps the own value, because it still holds, and one takes that of the basis in its place.
+  Both buttons name the value. The table can be saved before somebody has looked, and the list stays. A row that goes out of the basis stays in a variant that says something about it, and the page asks
+  whether it goes there too.
+- The columns, their order, the names of the rows and how the rows decide are those of the basis, for all variants.
+- **The row with the focus stands beside the table in all variants**, and **Compare two variants** lists what is different between any two of them.
+- **Try it** begins with a value of the variant that is shown, and says which variant decided, with which row, and what the basis says to the same case.
+- **What the check found** is about the shown variant as a whole table, and the list names every other variant in which it found something.
+- One save takes all variants. A mistake in one of them is named with a way to it.
+- When two people changed different variants, or one of them the basis, both changes hold. When both changed the same cell of a variant, its name,
+  its values or its owner, the page asks as it does for the table.
+
+### Taken in from Excel
+
+Ten countries usually stand in a workbook already. **Take in from Excel** reads it (`.xlsx`, `.xlsm`, `.csv`, `.tsv` or `.txt`, up to 20 MB) in one
+of two forms. Studio guesses which one it is, and you can say something else:
+
+- **One sheet for each variant.** Each sheet is a whole table with the columns of this one, in any order. Titles may stand above it. The basis is the
+  table on the page, or a sheet of the file that you choose; one that is called Basis, Base, Default or Standard is proposed. A line that begins with
+  *Otherwise* says what holds in all other cases.
+- **One column for each variant.** One sheet has a line for each row of the table, and beside it one column for each country. The values belong to one
+  column of the table, such as the amount or the result. A column `id` with the names of the rows says which row a line is about, or the other
+  columns of the table do. Without both, the first line is the first row, and the page says so. An empty cell is as in the basis.
+
+What the file says is laid over the basis, and only what is different becomes part of a variant:
+
+- A row of a sheet is the row of the basis with the same `id`, or the one that is most alike. Lines that are more, and rows that are missing, are rows of
+  the variant alone and rows that it leaves out.
+- A number alone takes the place of the number in the basis: `300` where the basis says `<= 500.00` is `<= 300`.
+- A column of the table that a sheet does not have is as in the basis.
+- A variant that is there already, by its name, its id or one of its values, gets what the file says and keeps its name, its values and its owner.
+  A new one is called as its sheet or its column. When no value of the field is called so, you choose the value.
+
+Before anything is taken, you see each variant with what is different in it, the cells that the table cannot read (`about 300`, a formula without a
+result), and the sheets, columns and lines that have no place in the table. You can leave single variants out. Taking them in is one step of the
+table, so **Undo** takes all of it back, and nothing is saved before you save the table. The file is read in the browser and is not kept.
+
 ### One test for all variants
 
 A test of a rule can run for several variants. The field that chooses the variant gets a value of each of them, and `but` says what is
