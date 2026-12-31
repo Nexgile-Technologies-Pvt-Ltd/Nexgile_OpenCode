@@ -91,6 +91,11 @@ export interface ToolCall {
   /** For so much longer the caller waits when the system was asleep and has to wake up first, such as a warehouse in the cloud. */
   wakeMs?: number
   /**
+   * A check of the connection reads (RDY-4, docs/agents/check-a-connection.md), and no run stands behind it. Its questions are those of this program, so it
+   * goes on with an account that may do too much, and says that. `forPerson` is an address already. Only the way of a check sets it, never a run.
+   */
+  isForCheck?: true
+  /**
    * For a read of documents: only these may be in the answer, each in exactly this version. Every other one that the person may read is
    * named in `documents`, and nothing of its text is anywhere in the outcome. Not there: every document. A connector that reads no documents
    * does not look at it.

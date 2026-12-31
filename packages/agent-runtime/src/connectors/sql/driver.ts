@@ -103,6 +103,12 @@ export interface Session {
    * when the database let it. Then the table is taken away again.
    */
   tryToWrite(table: string, signal: AbortSignal): Promise<boolean>
+  /**
+   * Runs one statement that changes something: for `connection:prove` alone, whose user gives a second login that may make a schema for the check (RDY-4,
+   * docs/agents/check-a-connection.md). The Runtime never calls it, which `scripts/__tests__/agent-gateway.test.ts` holds. For a database of documents it
+   * is one command as JSON.
+   */
+  change(statement: string, signal: AbortSignal): Promise<void>
   /** Ends the connection at once, also in the middle of a read. */
   destroy(): void
   /** False when the connection cannot be used for another read. */
@@ -124,3 +130,5 @@ export interface AccountReport {
 export const MAX_ANSWER_BYTES = 4 * 1024 * 1024
 /** The longest time that a database works on one read. */
 export const MAX_READ_MS = 5_000
+/** 100,000 rows of the check are written in one statement. */
+export const MAX_CHANGE_MS = 120_000

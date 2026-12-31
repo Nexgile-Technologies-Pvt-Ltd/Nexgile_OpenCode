@@ -79,6 +79,7 @@ export function luceneStore(dialect: Dialect): IndexStore<HttpLine> {
   return {
     title,
     can: (place) => ({ words: place.look.fields.some(({ name, words }) => name === place.fields.text && words) ? 'ranked' : null, meaning: vectorField(place) !== null, write: true }),
+    version: async (line, signal) => loose(loose((await line.ask({ method: 'GET', path: '/' }, signal)).answer).version).number,
     async look(line, index, signal) {
       const [mapping, count] = await Promise.all([
         line.ask({ method: 'GET', path: `${at(index)}/_mapping` }, signal),

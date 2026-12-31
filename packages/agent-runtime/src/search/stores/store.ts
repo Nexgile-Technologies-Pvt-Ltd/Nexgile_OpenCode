@@ -220,6 +220,8 @@ export interface IndexStore<Line> {
   one(line: Line, place: IndexPlace, id: string, signal: AbortSignal): Promise<IndexHit | null>
   /** Rights of the account that the Runtime does not need for this use, in the words of the vendor. Only for a store where an account can ask what it may do. */
   tooMuch?(line: Line, use: 'read' | 'write', signal: AbortSignal): Promise<string[]>
+  /** Which version answers there, in its own words. A service of a cloud has none, and is without this one. */
+  version?(line: Line, signal: AbortSignal): Promise<unknown>
   readonly own?: OwnIndex<Line>
   /** In place of `own`. */
   readonly ownFiles?: OwnFiles<Line>

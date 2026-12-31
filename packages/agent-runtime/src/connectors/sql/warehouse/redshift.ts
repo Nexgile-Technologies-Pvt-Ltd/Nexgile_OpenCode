@@ -215,6 +215,15 @@ export class Redshift implements Warehouse {
     }
   }
 
+  async change(statement: string, signal: AbortSignal): Promise<void> {
+    const line = await this.ready(signal)
+    try {
+      await this.within(line, signal, line.client.query(statement))
+    } catch (error) {
+      throw error instanceof SqlFailure || signal.aborted ? error : failureOf(error)
+    }
+  }
+
   close(): void {
     this.line?.destroy()
     this.line = null

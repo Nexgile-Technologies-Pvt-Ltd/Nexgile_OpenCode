@@ -1,0 +1,13 @@
+/** The checks of connections to databases, indexes, models and services that look at texts (RDY-4, docs/agents/check-a-connection.md). */
+export { type Apart, type Facts, MORE_WHYS, PROOF_KINDS, type ProofKind, type ProofReport, type ProofWhy, type StepName, type StepResult, STEPS } from './results.ts'
+export { countsOf, Proof, type ProofOptions, type ProofPlan, type ProofSaid } from './proof.ts'
+export { KIND_WORDS, proofText, sayApart, sayFacts, sayStep, sayWhyNot } from './report.ts'
+export { inOrder, TRIED, type Tried, TRIED_WITH, triedBy, triedOf, type TriedWith, withTried } from './tried.ts'
+export { databaseDoor, databasePlan, newPlace, NotMade, statementsToDrop, statementsToMake, withSetup } from './databases/index.ts'
+export { proofWithSetup, type Setup } from './databases/with-setup.ts'
+export { indexDoor } from './indexes/connected.ts'
+export { type IndexDoor, indexPlan, MANY_PARTS } from './indexes/plan.ts'
+export { modelDoor } from './models/connected.ts'
+export { type ModelDoor, modelPlan } from './models/plan.ts'
+export { TEXT_TITLES } from './cloud-checks/connected.ts'
+export { type OwnText, type TextDoor, textPlan } from './cloud-checks/plan.ts'

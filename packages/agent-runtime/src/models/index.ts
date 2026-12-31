@@ -1,5 +1,5 @@
 /** The models of a Runtime (RTM-5): the customer's own connections, their prices, and a tested reserve. See docs/agents/models.md. */
-export { createModelClient, pricesFor, type LevelsQuestion, type ModelClientParts, type ModelNotice, type ReserveQuestion } from './client.ts'
+export { createModelClient, type HeardAnswer, pricesFor, type LevelsQuestion, type ModelClientParts, type ModelNotice, type ReserveQuestion } from './client.ts'
 export { azureTokens, type AzureTokens, signedInAs } from './azure.ts'
 export { tellOperators } from './operators.ts'
 export { listedModel, listedModels, type ModelOfList, PRICE_LIST } from './price-list.ts'
@@ -17,7 +17,7 @@ export { digestOfTest, placeOfTest, type TestedAs, testedAs } from './test-of.ts
 export { type GivenKeys, givenKeys, isOfMachine, partsToGive, problemOfKey } from './given-keys.ts'
 export { addressOf } from './kinds.ts'
 export { askOne, everyModel, modelsInOrder, type ModelFound, ModelTests, type ModelTestsParts, tryOne } from './tests.ts'
-export { callsTheTool, MODEL_QUESTIONS, type ModelLine, type ModelLines, type ModelQuestion, type ModelTried, PICTURE_QUESTION, SHAPE_QUESTION, TEST_QUESTION } from './questions.ts'
+export { type AskModel, callsTheTool, MODEL_QUESTIONS, type ModelLine, type ModelLines, type ModelQuestion, type ModelTried, PICTURE_QUESTION, SHAPE_QUESTION, TEST_QUESTION } from './questions.ts'
 export { callsTools, toolsIn, type ToolVerdict } from './calls-tools.ts'
 export { knownLeftOut, valuesOf } from './values.ts'
 export { ASKED_WITHIN_MS, type ModelStates, statesInMemory, statesInStore } from './states.ts'

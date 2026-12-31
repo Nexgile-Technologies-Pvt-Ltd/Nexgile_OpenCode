@@ -3,6 +3,8 @@ import type { PolicyDecider } from '../contracts/index.ts'
 import type { OutsideCheck } from '../content-checks/index.ts'
 import type { Fetch } from '../http/index.ts'
 import { googleAccess } from '../models/google-access.ts'
+import { textDoor } from '../proof/cloud-checks/connected.ts'
+import type { TextDoor } from '../proof/cloud-checks/plan.ts'
 import type { AreaChecks } from './area-checks.ts'
 import type { AccessParts } from './clouds/access.ts'
 import { cloudCheck } from './clouds/cloud-check.ts'
@@ -23,6 +25,8 @@ export interface CompanyChecks {
   msOf(id: string): number | null
   /** Sends a harmless and a harmful text to the service of a cloud, both made up. Null: there is none with this id. */
   test(areaId: string, id: string, signal: AbortSignal): Promise<CloudTest | null>
+  /** The same service for the check of everything that it has to find (RDY-4). Null: there is none with this id. */
+  doorTo(areaId: string, id: string): TextDoor | null
 }
 
 export type CompanyChecksOptions = { servers: readonly CheckServer[]; checksOf(areaId: string): AreaChecks; /** For the role of a machine at Google. */ env?: Record<string, string | undefined> } & AskParts & Pick<AccessParts, 'own' | 'readKey'> & TellParts
@@ -39,6 +43,10 @@ export function createCompanyChecks({ servers, checksOf, send, clock, env, own, 
     async test(areaId, id, signal) {
       const server = servers.find((one) => one.id === id)
       return server && isCloud(server) ? testCloud(server, cloudParts, areaId, signal) : null
+    },
+    doorTo(areaId, id) {
+      const server = servers.find((one) => one.id === id)
+      return server && isCloud(server) ? textDoor(server, cloudParts, areaId) : null
     },
   }
 }

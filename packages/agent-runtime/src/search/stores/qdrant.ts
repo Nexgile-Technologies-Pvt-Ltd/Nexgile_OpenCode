@@ -62,6 +62,7 @@ const near = (field: IndexField | null) => (score: unknown): number | null => li
 export const qdrant: IndexStore<HttpLine> = {
   title: TITLE,
   can: (place) => ({ words: place.look.fields.some(({ name, words }) => name === place.fields.text && words) ? 'found' : null, meaning: vectorField(place) !== null, write: true }),
+  version: async (line, signal) => loose((await line.ask({ method: 'GET', path: '/' }, signal)).answer).version,
   async look(line, index, signal) {
     const { result } = loose((await line.ask({ method: 'GET', path: at(index) }, signal)).answer)
     const { points_count: points, config, payload_schema: schema } = loose(result)

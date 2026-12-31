@@ -63,6 +63,7 @@ export interface Warehouse {
   tableAt(name: readonly string[], signal: AbortSignal, isFresh: boolean): Promise<TableAt>
   account(signal: AbortSignal, isThorough?: boolean): Promise<AccountReport>
   tryToWrite(table: string, signal: AbortSignal): Promise<boolean>
+  change(statement: string, signal: AbortSignal): Promise<void>
   /** The columns of an answer, from a service that says them without running the question. */
   columnsOf?(made: Made, signal: AbortSignal): Promise<Column[]>
   service?: Service
@@ -156,6 +157,10 @@ export class WarehouseSession implements Session {
 
   tryToWrite(table: string, signal: AbortSignal): Promise<boolean> {
     return this.warehouse.tryToWrite(table, signal)
+  }
+
+  change(statement: string, signal: AbortSignal): Promise<void> {
+    return this.warehouse.change(statement, signal)
   }
 
   /** The columns of a table are kept for a while. When the table has changed since, they are asked for once more. */

@@ -10,6 +10,7 @@ bun run connection:prove                    # the systems that can be checked, a
 bun run connection:prove todoist            # the whole round
 bun run connection:prove todoist --reads-only
 bun run connection:prove telegram-bot       # a bot in Telegram, Slack or Microsoft Teams
+bun run connection:prove database           # also index, model and cloud-check: what is no ready connection
 ```
 
 The command signs in, says whose account it is, tries each action that reads, each action that changes something, each [start](starts.md) and each choice of the catalogue, and takes everything that it made away again. At the end stands a report without anything of the account, which can go into an issue.
@@ -61,6 +62,82 @@ With `--reads-only` it makes nothing. It looks at what the account has: a list g
 **Telegram** knows one address for each bot. When the bot has another one already, somebody uses it: the check does not begin, and the address stays. At the end, the check takes its own address away.
 
 The differences from our copy, the report and the exit code are those of the systems. The tests for the differences lie in `scripts/connection-prove/__tests__/found/`.
+
+## A database, an index, a model or a check of texts
+
+The same command checks what an area connects by itself: a [database or warehouse](databases.md), an [index of the company](company-index.md), a [model](models.md), and a service in a cloud that [looks at texts](company-checks.md).
+
+```sh
+bun run connection:prove index                                                 # the systems of a kind
+bun run connection:prove database postgresql --settings reader.yaml            # the check
+bun run connection:prove model azure-openai --made-up                          # against our copy, without an account
+bun run connection:prove index qdrant --program                                # against the program itself, in a container
+```
+
+The file has the settings of the connection as they stand in the [settings of an area](area-settings.md). Without `--settings` the command shows an example. A secret does not belong into the file: the command asks for it and does not show it. Where the settings name a secret as `{ env: NAME }`, it takes the variable, or asks when there is none.
+
+| Kind | What is tried |
+| --- | --- |
+| Database, warehouse | Whether the login may only read. Every type with its smallest, its largest and no value. Times in two zones, and the hour that a clock has twice. 100,000 rows. Counts, sums, one row and the next page. An answer that is too large, a question that takes too long, and one that somebody stops. A question in the name of a person, with their own rights on rows |
+| Index | One of the company is only read: its fields, its words, its meaning, one part. One of our own is made, filled with 10,000 parts, searched, changed and taken away. Whether somebody finds what they may not see, and whether it answers while it writes |
+| Model | An answer, a tool, an answer in a shape, words that come one after the other, a picture. How many tokens it counts, beside what our count says. When you allow what costs more: its longest text, one that is longer, and questions until it takes no more |
+| Check of texts | For each rule a text that has to be found and one that only sounds so, in English and in German. Several at once, a text that is longer than the service takes, and texts of your own with `--found` and `--passes` |
+
+**A database needs a place for the tables of the check.** The login of the connection may only read, so there are three ways:
+
+- `--setup admin.yaml` names a second login that may make a schema. The check makes `nexgile_check_` with a number, and takes it away again. The login is used for this alone.
+- `--script` writes what an administrator runs, and what takes it away again. Then name the schema: `--schema nexgile_check_123456`. Nothing outside of it is read.
+- Without either, the check reads only values that stand in its own questions, and the report says what it could not try. So does `--reads-only`.
+
+In DynamoDB, the policy of the login that reads has to name the tables of the check too: `table/nexgile_check_*`.
+
+**It begins when you say so.** When the check makes something, you type the name of the place. When it only reads, one `y` is enough. A login that may write is named as a mistake of the setup. The check goes on and writes nothing with it.
+
+**The report** has the types, how long a value is, numbers and times. It never has a value, a text, the name of a table of yours or the address. [When it ends early](#when-it-ends-early), the same holds as for a ready connection.
+
+**What was tried how, when and with which version.** The command writes this table after a whole check in which nothing differed. A real account counts more than the program on a machine, and that more than our copy. "Not tried" says how many of its steps had nothing to try, such as rights on rows in a system that has none.
+
+<!-- tried -->
+| What | Kind | Tried with | On | Version | Worked | Not tried |
+|---|---|---|---|---|---|---|
+| BigQuery | database | a made-up copy | 31 December 2026 | it has none | 26 | 1 |
+| Databricks | database | a made-up copy | 31 December 2026 | 17.3.2 | 28 | 1 |
+| DynamoDB | database | a made-up copy | 31 December 2026 | it has none | 19 | 5 |
+| MariaDB | database | the program itself | 31 December 2026 | 10.6.28 | 26 | 2 |
+| MongoDB | database | the program itself | 31 December 2026 | 4.4.30 | 24 | 5 |
+| MySQL | database | the program itself | 31 December 2026 | 8.0.46 | 27 | 2 |
+| Oracle | database | the program itself | 31 December 2026 | 23.26.4.0.0 | 27 | 0 |
+| PostgreSQL | database | the program itself | 31 December 2026 | 16.16 | 39 | 0 |
+| Redshift | database | a made-up copy | 31 December 2026 | 1.0.127393 | 27 | 1 |
+| SQL Server | database | the program itself | 31 December 2026 | 16.0.4335.5 | 34 | 0 |
+| Snowflake | database | a made-up copy | 31 December 2026 | 9.38.1 | 25 | 1 |
+| ArangoDB | index | the program itself | 31 December 2026 | 3.12.15 | 11 | 6 |
+| Azure AI Search | index | a made-up copy | 31 December 2026 | it has none | 11 | 6 |
+| Elasticsearch | index | the program itself | 31 December 2026 | 9.2.3 | 11 | 6 |
+| Milvus | index | the program itself | 31 December 2026 | it has none | 11 | 6 |
+| MongoDB Atlas | index | the program itself | 31 December 2026 | 9.0.9 | 11 | 6 |
+| Neo4j | index | the program itself | 31 December 2026 | 2026.11.0 | 11 | 6 |
+| Neptune Analytics | index | a made-up copy | 31 December 2026 | it has none | 6 | 11 |
+| Neptune Database | index | a made-up copy | 31 December 2026 | 1.4.6.0 | 5 | 12 |
+| OpenSearch | index | the program itself | 31 December 2026 | 3.10.1 | 11 | 6 |
+| Pinecone | index | the program itself | 31 December 2026 | it has none | 11 | 6 |
+| PostgreSQL with pgvector | index | the program itself | 31 December 2026 | 1.0.0 | 11 | 6 |
+| Qdrant | index | the program itself | 31 December 2026 | 1.21.0 | 11 | 6 |
+| RAG Engine | index | a made-up copy | 31 December 2026 | it has none | 8 | 9 |
+| SingleStore | index | the program itself | 31 December 2026 | 10.10.0 | 11 | 6 |
+| Vertex AI Search | index | a made-up copy | 31 December 2026 | it has none | 12 | 5 |
+| Weaviate | index | the program itself | 31 December 2026 | 1.41.3 | 11 | 6 |
+| YugabyteDB | index | the program itself | 31 December 2026 | 2025.2.9.1 | 11 | 6 |
+| Amazon Bedrock | model | a made-up copy | 31 December 2026 | made-up-1 | 8 | 3 |
+| Anthropic | model | a made-up copy | 31 December 2026 | made-up-1-20260930 | 8 | 3 |
+| Azure OpenAI | model | a made-up copy | 31 December 2026 | made-up-1-20260930 | 8 | 3 |
+| Google Vertex AI | model | a made-up copy | 31 December 2026 | made-up-1-20260930 | 8 | 3 |
+| OpenAI and compatible services | model | a made-up copy | 31 December 2026 | made-up-1-20260930 | 8 | 3 |
+| Amazon Bedrock Guardrails | check of texts | a made-up copy | 31 December 2026 | 3 | 19 | 4 |
+| Azure AI Content Safety | check of texts | a made-up copy | 31 December 2026 | it has none | 19 | 4 |
+| Google Model Armor | check of texts | a made-up copy | 31 December 2026 | it has none | 19 | 4 |
+| NVIDIA NeMo Guardrails | check of texts | a made-up copy | 31 December 2026 | it has none | 19 | 4 |
+<!-- end of tried -->
 
 ## What comes out
 
@@ -143,6 +220,9 @@ For a bot, that page is also the chat program: write there as one of its people.
 | `packages/agent-connectors/src/proof/copies/<system>.json` | What our copy answers to each request: the fields and their types, without values. `bun run connection:copies` writes them |
 | `scripts/connection-prove/` | The command: the terminal, the ways to sign in, the journal on this disk |
 | `scripts/connection-prove/chat/` | The check of a bot: `bots.ts` has what differs between the chat programs, `chat-check.ts` drives the steps, and `copies/` holds what our copies answer and send |
+| `packages/agent-runtime/src/proof/` | The checks of databases, indexes, models and texts: `proof.ts` drives the steps, and each folder has the plan of a kind |
+| `packages/agent-runtime/src/proof/tried.json` | What was tried how. `connection:prove` writes it, and `bun run connection:table` makes the table above of it |
+| `scripts/connection-prove/kinds/` | The command for these four kinds |
 | `scripts/connection-prove/__tests__/` | Every round against its copy, the real program at a terminal, and a check that ends at any request |
 
 **A new system needs a round.** A test is red while an action, a start or a choice of the catalogue is in no round.

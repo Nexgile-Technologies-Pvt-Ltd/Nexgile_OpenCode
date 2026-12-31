@@ -143,15 +143,19 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
   }
 
   /** `signedOut`: a session that is open was refused, so nothing that is known of the account holds any more. */
-  async function poolOf(areaId: string, name: string): Promise<{ pool: SessionPool; tables: KnownTables; settings: SqlSettings; secrets: string[]; hasOld: boolean; signedOut: () => void }> {
+  async function poolOf(areaId: string, name: string, isForCheck = false): Promise<{ pool: SessionPool; tables: KnownTables; settings: SqlSettings; secrets: string[]; hasOld: boolean; signedOut: () => void }> {
     const { settings, secret, secrets, old } = await settingsOf(areaId, name)
-    const key = JSON.stringify([areaId, name])
+    // an agent never gets a connection whose rights only the check has overlooked
+    const key = JSON.stringify([areaId, name, isForCheck])
     const digest = createHash('sha256').update(JSON.stringify([settings, secret, old?.secret ?? null])).digest('hex')
     const before = pools.get(key)
     if (before?.digest === digest) return { pool: before.pool, tables: before.tables, settings, secrets, hasOld: old !== null, signedOut: before.signedOut }
     // what a system keeps for a while, such as a token, belongs to one of the two secrets
     const [around, aroundOld] = [aroundOf(areaId), aroundOf(areaId)]
-    const open = (isOld: boolean, signal: AbortSignal) => (isOld && old ? openChecked(settings, old.secret, signal, aroundOld) : openChecked(settings, secret, signal, around))
+    const open = (isOld: boolean, signal: AbortSignal) => {
+      const [own, its] = isOld && old ? [old.secret, aroundOld] : [secret, around]
+      return isForCheck ? systemOf(settings).open(settings, own, signal, its) : openChecked(settings, own, signal, its)
+    }
     const signedOut = () => [around, aroundOld].forEach(({ kept }) => kept.clear())
     const pool = new SessionPool(settings.at_once ?? DEFAULT_AT_ONCE, async (signal) => {
       if (!old) return open(false, signal)
@@ -183,7 +187,7 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
   }
 
   async function inWordsOfDatabase(call: ToolCall): Promise<string | null> {
-    if (call.forPerson === null || !addressOf) return call.forPerson
+    if (call.forPerson === null || call.isForCheck || !addressOf) return call.forPerson
     const address = await addressOf(call.areaId, call.forPerson)
     if (address === null) throw new SqlFailure('refused', 'no_address', 'A database knows a person by the email address, and the sign-in service gives none for this person, or does not say that it is verified.')
     return address
@@ -211,7 +215,7 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
       const forPerson = await untilOver(inWordsOfDatabase(call), over.signal)
       const written = operation && questionOf(operation, { input: call.input, forPerson, person: call.person })
       const person = written ? written.person : personOf(asks!, forPerson)
-      const found = await untilOver(poolOf(call.areaId, call.connection), over.signal)
+      const found = await untilOver(poolOf(call.areaId, call.connection, call.isForCheck), over.signal)
       secrets = found.secrets
       // before anything is asked: nobody has to wait for a no
       if (isOfDocuments(found.settings) && !(operation && 'columns' in operation)) throw noQueries(systemOf(found.settings).title)

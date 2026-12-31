@@ -6,7 +6,7 @@
  */
 import { ConnectionLost, ORACLE_FORMS, ORACLE_TIMEOUT, oracleCode, oracleConnectText, oracleFailure, rightsOf, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import type { Connection, FetchTypeResponse, Metadata as MetadataOf } from 'oracledb'
-import { MAX_ANSWER_BYTES, MAX_READ_MS, type AccountReport, type Column, type Question, type RawAnswer, type ReadRequest, type Session } from './driver.ts'
+import { MAX_ANSWER_BYTES, MAX_CHANGE_MS, MAX_READ_MS, type AccountReport, type Column, type Question, type RawAnswer, type ReadRequest, type Session } from './driver.ts'
 import { ifGoneBefore, ownCertificateFailure, SqlFailure } from './failure.ts'
 import { shortest } from './fit.ts'
 import { connectionLost, guarded, openedInTime, Rows, tooLarge, tooSlow } from './guard.ts'
@@ -288,6 +288,13 @@ class OracleSession implements Session {
       }
       await this.connection.execute(`drop table ${quoted(table.toUpperCase())} purge`)
       return true
+    })
+  }
+
+  change(statement: string, signal: AbortSignal): Promise<void> {
+    return this.guarded(signal, MAX_CHANGE_MS, async () => {
+      this.connection.callTimeout = MAX_CHANGE_MS
+      await this.connection.execute(statement, [], { autoCommit: true })
     })
   }
 

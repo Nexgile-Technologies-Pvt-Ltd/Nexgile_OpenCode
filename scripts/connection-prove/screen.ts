@@ -97,7 +97,7 @@ export function writeDown({ report, name, way, left, terminal, folder, tests }: 
 }
 
 /** Nothing of an earlier check of this day is written over. */
-function freeName(folder: string, name: string, ending: string): string {
+export function freeName(folder: string, name: string, ending: string): string {
   for (let time = 1; ; time++) {
     const path = join(folder, `${name}${time === 1 ? '' : `-${time}`}${ending}`)
     if (!existsSync(path)) return path

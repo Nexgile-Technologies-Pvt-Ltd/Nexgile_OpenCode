@@ -311,6 +311,15 @@ export async function startBigQuery({ url, project = 'acme-world', location = 'E
     const values = valuesOf(query)
     const dataset = (query.defaultDataset as { datasetId?: string } | undefined)?.datasetId ?? null
 
+    // whoever administers the project makes data sets and gives roles with a job too
+    if (hasRole(email, 'bigquery.admin') && /^\s*(?:create|drop|grant|insert)\b/i.test(query.query)) {
+      if (jobs.has(id)) throw refusal(409, 'duplicate', `Already Exists: Job ${project}:${location}.${id}`)
+      const { promise, resolve } = Promise.withResolvers<void>()
+      const job: Job = { id, text: query.query, label: labels, user: email, state: 'running', beganAt: Date.now(), endedAt: null, readBytes: 0, config, schema: [], rows: [], statement: 'SCRIPT', tables: [], error: null, billed: 0, work: null, isOver: promise, end: resolve }
+      jobs.set(id, job)
+      void run(query.query).then(() => over(job, 'done'), (error: unknown) => over(job, 'failed', mistakeOf(error)))
+      return { status: 200, body: jobOf(job) }
+    }
     let translated: Translated
     let [schema, stated]: [FieldSchema[], number] = [[], 0]
     try {
@@ -511,9 +520,9 @@ export async function startBigQuery({ url, project = 'acme-world', location = 'E
       return last
     }
     const line = text.trim().replace(/;$/, '')
-    let found = /^(create schema|drop schema) `?([\w-]+)`?( cascade)?$/i.exec(line)
+    let found = /^(create schema|drop schema(?: if exists)?) `?([\w-]+)`?( cascade)?$/i.exec(line)
     if (found?.[1]?.toLowerCase() === 'create schema') return await store.query(`create schema ${quotedName(found[2]!)}; ${viewsOf(found[2]!)}`)
-    if (found) return await store.query(`drop schema ${quotedName(`${found[2]!}.INFORMATION_SCHEMA`)} cascade; drop schema ${quotedName(found[2]!)}${found[3] ?? ''}`)
+    if (found) return await store.query(`${found[1]!} ${quotedName(`${found[2]!}.INFORMATION_SCHEMA`)} cascade; ${found[1]!} ${quotedName(found[2]!)}${found[3] ?? ''}`)
     found = /^create service account `([^`]+)`$/i.exec(line)
     if (found) {
       accounts.set(found[1]!, { email: found[1]!, keys: new Map(), roles: new Set(['bigquery.jobUser']) })

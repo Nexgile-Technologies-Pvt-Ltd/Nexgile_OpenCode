@@ -10,7 +10,7 @@ import { HOST_OF_BIGQUERY } from '@nexgile/agent-connectors/secrets'
 import { bigQueryType, CHANGING_IN_BIGQUERY, MOST_SETS, type BigQueryField } from '@nexgile/agent-ontology/from-sql'
 import { googleAccess, GoogleAccessProblem, type GoogleAccess } from '../../../models/google-access.ts'
 import { type CallFailure, networkFailure } from '../../failure.ts'
-import type { AccountReport, Around, Column, ReadLabel, Session } from '../driver.ts'
+import { type AccountReport, type Around, type Column, MAX_CHANGE_MS, type ReadLabel, type Session } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import { Rows, tooLarge, tooSlow } from '../guard.ts'
 import type { Dialect, Made, Place, TableColumn } from '../plain.ts'
@@ -260,6 +260,10 @@ export class BigQuery implements Warehouse {
     }
     await this.run({ text: `drop table ${name}`, values: [] }, sending, signal, null)
     return true
+  }
+
+  async change(statement: string, signal: AbortSignal): Promise<void> {
+    await this.run({ text: statement, values: [] }, { rows: 0, timeoutMs: MAX_CHANGE_MS, withinMs: MAX_CHANGE_MS, label: this.nobody, isCounted: false }, signal, null)
   }
 
   /** The addresses at which it says what is there. A question about them costs nothing, and one with SQL does. */

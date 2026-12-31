@@ -283,6 +283,10 @@ class PostgresSession implements Session {
     })
   }
 
+  change(statement: string, signal: AbortSignal): Promise<void> {
+    return this.guarded(signal, async () => { await this.run(statement) })
+  }
+
   catalog(text: string, values: ReadonlyArray<string | number>, signal: AbortSignal, timeoutMs = MAX_READ_MS): Promise<Array<Record<string, unknown>>> {
     return this.guarded(signal, async () => {
       await this.run('begin isolation level repeatable read read only')
