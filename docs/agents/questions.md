@@ -406,7 +406,7 @@ fields:
 
 **A draft** comes from the documents, because MongoDB has no list of its fields. The Runtime looks at up to 1,000 of them, the oldest and the newest ones, and at the rule for
 documents (`$jsonSchema`) when the collection has one. It offers each list as a table, and writes beside the entry what a person has to know: "1,000 documents were looked at: "total"
-is a text in 12, "shippedAt" is missing in 204." Without a model the names of the fields are the titles, and somebody puts them into words.
+is a text in 12, "shippedAt" is missing in 204." Without a model the names of the fields are the titles, and somebody puts them into words. An administrator can also make one [in the Console](#in-the-console).
 
 ### From the question to the pipeline
 
@@ -612,6 +612,32 @@ which the page takes in.
 does the known answer still come out? A column that was renamed in the database shows there, with the numbers that use it. In an area for the real
 work, the [watch of the sources](map-watch.md) does this by itself.
 
+## In the Console
+
+The page of a database under **Connections** leads to **Questions in plain language** (`connections/all/<name>/questions`), when the area has the switch
+`questions`. Administrators, operators, builders and auditors see on it what the active packages say about this database, and ask an agent beside it:
+
+- **What each table means:** its fields in words, what agents may never ask, which rows each role sees, and the numbers with one meaning. A collection of
+  MongoDB and the lists in its documents stand together, because they are one thing for the people who work with it. All of it comes out of the signed packages. The Console
+  changes nothing of it: people write and approve it in Studio.
+- **Ask a question** is a conversation like every other one, with an agent that has a read of the kind `question` for this database. It needs the part `chat`, and a role that
+  may talk to the agent. The answer has its chart or its lines, **How this was asked**, and [Was that right?](#was-that-right) under it. **Whole conversation** opens it on its own page.
+- **A JSON file becomes tables** shows the [lists of a file](#lists-in-a-file-of-json) with their first rows, on the computer of the person and before anything
+  leaves it. A list that is not ticked is taken out of the file. **Ask about it** puts the rest into the next message, for an agent that [takes files of people](#files-that-people-add-to-a-conversation). It needs the
+  part `files`. The file may have 20 MB, and the area often allows less for a message.
+
+**Look what is there** is for administrators. **Look now** asks the database for its tables or collections, with the account of the connection and nothing else: names, how many rows, and which lists
+are in the documents. They choose up to 50 of them, and **Make a draft** gives a first description. Of a collection the program looks at up to 1,000 documents, and
+says at each field what a person should know: "text in 12" when it is an amount in the others, "missing in 204" when some documents do not have it. A field whose name holds a point or
+begins with `$` is named among the open points, because no question can ask for it. **Change the words** is for what the fields
+are called and what they mean, and **Save as a file** gives `map-<connection>.json`, which Studio takes in on the [business map](business-map.md) of a project, as it takes the file of
+[`nexgile-agents map draft`](command-line.md).
+
+- **Nothing of a draft is kept,** and nobody can ask about it. Whoever leaves the page without the file loses it, and the page says so before.
+- No model sees anything of it. Studio can [ask a model for the words](#draft-from-the-database).
+- Each look stands in the record of the area as `connection.tables_looked_at`, with who it was, before the database hears of it. One runs at a time for each database, and the page waits at most 90 seconds for it.
+- A database that [takes no questions](#why-dynamodb-takes-no-questions) has the page too. It says why.
+
 ## What the check says
 
 [The check of a package](checks.md#questions-about-tables) finds what does not fit together before anything is approved: a number over a table
@@ -630,4 +656,5 @@ nine databases from this tree. For MongoDB `writePipeline` beside it writes the 
 `packages/agent-runtime/src/own-tables/answer.ts` works the same tree out row by row without SQL, for tables from files, and `asked-tests.ts` and `asked-documents.ts` in
 `packages/agent-runtime/src/ontology-checks/__tests__` hold the others against it on every database. `packages/agent-spec/src/own-tables` reads what
 people have written into the cells of a sheet, finds the lists in a file of JSON (`json.ts`), and holds the file of a package against its business object.
+`apps/agent-runtime/src/table-desk` and `apps/agent-console/src/asking` are the page of the Console.
 `packages/agent-spec/src/testing/question-attacks.ts` has the attacks that must never come through. Whoever adds a word to the language adds it to all of them.

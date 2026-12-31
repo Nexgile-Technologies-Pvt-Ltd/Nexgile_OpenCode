@@ -1,6 +1,6 @@
 /** The tables in a file of JSON (KNW-6): which lists become tables, what their columns are called, and which row belongs to which. */
 import { describe, expect, test } from 'bun:test'
-import { type JsonRead, type JsonTable, linkUp, noteWords, problemWords, readJsonTable, tablesOfJson } from '../index.ts'
+import { type JsonRead, type JsonTable, linkUp, noteWords, problemWords, readJsonTable, tablesOfJson, withoutLists } from '../index.ts'
 import type { FoundTable } from '../read.ts'
 
 const READING = { zone: 'Europe/Berlin', whenOdd: 'text' } as const
@@ -235,10 +235,36 @@ describe('against the reader of the language', () => {
   })
 })
 
+describe('a file without some of its lists', () => {
+  const pathsOf = (text: string) => read(text).map(({ path }) => path)
+  const TEXT = '[{"no":1,"big":12345678901234567890,"lines":[{"sku":"S-1","parts":[{"p":1.50}]}],"tags":["a","b"],"to":{"stops":[{"at":"Köln \\u0041"}]}},\n {"no":2,"lines":{"sku":"S-2"},"tags":[]}]'
+
+  test('has the tables that are left, and each of their values as it was written', () => {
+    expect(pathsOf(TEXT)).toEqual([null, 'lines', 'lines.parts', 'tags', 'to.stops'])
+    const less = withoutLists(TEXT, new Set(['lines', 'to.stops']))
+    // a list goes with the ones inside of it, and also where one item has a single value in its place
+    expect(less).toBe('[{"no":1,"big":12345678901234567890,"tags":["a","b"],"to":{}},{"no":2,"tags":[]}]')
+    expect(pathsOf(less)).toEqual([null, 'tags'])
+    expect(pathsOf(withoutLists(TEXT, new Set(['lines.parts'])))).toEqual([null, 'lines', 'tags', 'to.stops'])
+    expect(withoutLists(TEXT, new Set(['lines.parts']))).toContain('"Köln \\u0041"')
+  })
+
+  test('stays as it is when all of them are wanted, and keeps one object for each line', () => {
+    expect(withoutLists(TEXT, new Set())).toBe(TEXT)
+    const lines = '{"a":1,"l":[1,2]}\n{"a":2,"l":[3]}\n'
+    expect(withoutLists(lines, new Set(['l']))).toBe('{"a":1}\n{"a":2}')
+    expect(pathsOf(withoutLists(lines, new Set(['l'])))).toEqual([null])
+    // of an object with two lists one can go
+    expect(pathsOf(withoutLists('{"returns":[{"a":1}],"customers":[{"b":2}]}', new Set(['customers'])))).toEqual(['returns'])
+  })
+})
+
 test('a file of 16 MB on one line, with signs that are written in another way only at its end, is read in seconds', () => {
   const text = `[${Array.from({ length: 100_000 }, (_, index) => JSON.stringify({ no: `R-${index}`, customer: { name: `Customer ${index % 500}`, city: 'Köln' }, total: index * 1.25, at: '2027-03-01', lines: [{ sku: `S-${index % 40}`, pieces: index % 7 }, { sku: 'S-1', pieces: 2 }] })).join(',')},{"no":"R-x\\n","lines":[]}]`
   const from = performance.now()
   const tables = read(text)
   expect(tables.map(({ rows }) => rows.length)).toEqual([100_001, 200_000])
   expect(performance.now() - from).toBeLessThan(15_000)
+  expect(read(withoutLists(text, new Set(['lines']))).map(({ rows }) => rows.length)).toEqual([100_001])
+  expect(performance.now() - from).toBeLessThan(30_000)
 }, 60_000)

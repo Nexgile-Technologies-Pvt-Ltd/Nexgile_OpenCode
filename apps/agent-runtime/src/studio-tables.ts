@@ -75,7 +75,7 @@ type WorkOf<K extends TablesWork['do']> = Extract<TablesWork, { do: K }>
 const counted = (done: TablesListed | TablesDrafted | TablesChecked): Record<string, number | string> =>
   'tables' in done ? { tables: done.tables.length + done.more } : 'finds' in done ? { finds: done.finds.length, missed: done.missed.length, costUsd: done.costUsd } : { entries: done.entries.length }
 
-async function listTables({ reader, title }: Database): Promise<TablesListed> {
+export async function listTables({ reader, title }: Database): Promise<TablesListed> {
   const { tooMuch } = await reader.account()
   const tables = await reader.list()
   // no name of a package is so long, so nobody could draft it

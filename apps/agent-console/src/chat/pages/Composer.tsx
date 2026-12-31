@@ -38,6 +38,8 @@ export interface ComposerProps<Taken> {
   draft: string
   /** A text that the person has chosen for the field. */
   wanted?: { text: string } | null
+  /** A file that the person has chosen beside the field, for the next message. */
+  given?: { file: File } | null
   /** The person has come here to write. */
   isFirst?: boolean
   /** Null: it was taken, and only the conversation says so. */
@@ -60,7 +62,7 @@ export function moveDraft(from: string, to: string): void {
 }
 export const hasDraft = (place: string): boolean => (drafts.get(place) ?? '').trim() !== ''
 
-export function Composer<Taken>({ area, agent, files: rules, send, newest, at, draft, wanted = null, isFirst = false, onTaken, onFailed, children }: ComposerProps<Taken>) {
+export function Composer<Taken>({ area, agent, files: rules, send, newest, at, draft, wanted = null, given = null, isFirst = false, onTaken, onFailed, children }: ComposerProps<Taken>) {
   const { t } = useTexts()
   const { voice } = useConsole()
   const id = useId()
@@ -151,6 +153,13 @@ export function Composer<Taken>({ area, agent, files: rules, send, newest, at, d
     setNote(hasFolder ? t('sending.note.folder') : fitting.length < chosen.length ? t('sending.note.tooMany', { count: MOST_FILES }) : null)
     setKeys([...keys, ...fitting.map((file) => desk.files.add(file, limits))])
   }
+  const hasTaken = useRef<{ file: File } | null>(null)
+  useEffect(() => {
+    if (!given || !desk || hasTaken.current === given) return
+    hasTaken.current = given
+    take([given.file])
+    field.current?.focus()
+  }, [given, desk])
   const remove = (key: string): void => {
     desk?.files.remove(key)
     setKeys(keys.filter((one) => one !== key))

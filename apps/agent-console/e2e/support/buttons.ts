@@ -1786,6 +1786,24 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, written, words: 'When do you open?', button: () => page.getByRole('button', { name: 'Send', exact: true }), shows: () => expect(page.getByRole('list', { name: 'Messages' }).getByText('When do you open?')).toBeVisible(), count: async () => (await get('conversations')).conversations.length }
     },
   },
+  'a question to a database, on its own page': {
+    route: 'conversations.begin',
+    hears: /^Your message was sent\./,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const area = 'figures-six'
+      await bench.tell('figures', { area })
+      await bench.signInAs(context, unique('Mia'), { [area]: ['builder', 'finance-lead'] })
+      const page = await context.newPage()
+      await page.goto(`${bench.address}/areas/${area}/connections/all/warehouse/questions`)
+      const written = (): Locator => page.getByRole('textbox', { name: /^Write to/ })
+      await written().fill('Turnover by country, please')
+      return {
+        page, written, words: 'Turnover by country, please', button: () => page.getByRole('button', { name: 'Send', exact: true }), shows: () => expect(page.getByRole('list', { name: 'Messages' }).getByText('Turnover by country, please')).toBeVisible(),
+        count: async () => (await (await context.request.get(`${bench.address}/api/v1/areas/${area}/conversations`)).json()).conversations.length,
+      }
+    },
+  },
   'another name for a conversation': {
     route: 'conversations.rename',
     hears: /^The conversation has another name now\./,

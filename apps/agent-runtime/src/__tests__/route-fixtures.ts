@@ -270,6 +270,12 @@ async function savedConnection({ runtime }: Program): Promise<string> {
   if (answer.kind !== 'saved' && !(answer.kind === 'refused' && answer.code === 'unknown')) throw new Error(JSON.stringify(answer))
   return name
 }
+/** The same one for each route that changes nothing of it: an area has room for 300. */
+const sameOnes = new WeakMap<Program, Promise<string>>()
+const sameConnection = (program: Program): Promise<string> => {
+  if (!sameOnes.has(program)) sameOnes.set(program, savedConnection(program))
+  return sameOnes.get(program)!
+}
 
 const SECRETS = '/api/v1/areas/finance/secrets'
 const MIA = { kind: 'person', id: 'mia' } as const
@@ -738,6 +744,11 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'proofs.clean_up': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/checks-of-everything/database/none/clean-up', body: { id: crypto.randomUUID() } }) },
   'proofs.file': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: `/api/v1/areas/finance/checks-of-everything/database/none/${crypto.randomUUID()}/file` }) },
   'connections.uses': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/uses` }) },
+  // of a connection that leads to no database: `connection-tables.integration.ts` has one that does
+  'connections.questions': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await sameConnection(program)}/questions` }) },
+  'connections.questions.table': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await sameConnection(program)}/questions/table?place=trade.orders` }) },
+  'connections.questions.look': { who: ['administrator'], keys: false, status: 409, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await sameConnection(program)}/questions/look`, body: {} }) },
+  'connections.questions.draft': { who: ['administrator'], keys: false, status: 409, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await sameConnection(program)}/questions/drafts`, body: { tables: [{ schema: 'trade', name: 'orders' }] } }) },
   'connections.changes': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/changes` }) },
   'connections.put_secret': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/secret`, body: { value: 'made-up' } }) },
   'connections.set_secret_end': { who: ['administrator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/secret/end`, body: { endsAt: null } }) },

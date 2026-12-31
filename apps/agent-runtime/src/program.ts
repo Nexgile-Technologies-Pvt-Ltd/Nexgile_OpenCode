@@ -139,6 +139,7 @@ import { createKnowledge } from './knowledge-part.ts'
 import { CompanyIndexes } from './company-indexes.ts'
 import { IndexDesk } from './index-desk.ts'
 import { FactGraphs } from './fact-graphs.ts'
+import { dayOf } from '@nexgile/agent-runtime/ledger'
 import { GraphDesk } from './graph-desk.ts'
 import { createStudio, createStudioRules, studioPart } from './studio-part.ts'
 import { createStudioTrust } from './studio-trust-part.ts'
@@ -147,6 +148,7 @@ import { StudioImproving } from './studio-improving.ts'
 import { createStudioJudging } from './studio-judging.ts'
 import { createStudioFields } from './studio-fields.ts'
 import { createStudioTables } from './studio-tables.ts'
+import { TableDesk } from './table-desk/index.ts'
 import { OrderPrograms } from './studio-program.ts'
 import { createStudioRounds } from './studio-rounds.ts'
 import { createStudioText } from './studio-text.ts'
@@ -697,6 +699,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const savedConnections = new SavedConnections({ now: connectionsNow, store, desk: settingsDesk, secrets, folder: settings.folder, kept: keptSecrets, connectors, clock })
     const indexDesk = new IndexDesk({ indexes, writer: knowledge.ownIndexes, saved: savedConnections, desk: settingsDesk, store, clock })
     const graphDesk = new GraphDesk({ graphs, writer: knowledge.factGraphs, saved: savedConnections, desk: settingsDesk, store, clock, log })
+    const tableDesk = new TableDesk({ releases, store, connectors, clock, log, dayIn: (area) => dayOf(clock.now(), settings.areas.find(({ id }) => id === area)?.timeZone ?? 'UTC') })
     const otherAgents = new OtherAgentPages({ settings, now: connectionsNow, rules, connectors, kept: keptSecrets, clock })
     const savedAlerts = new SavedAlerts({ settings, areaSettings, store, desk: settingsDesk, alerts, clock })
     const savedChannels = new SavedChannels({ settings, areaSettings, store, desk: settingsDesk, secrets, channels, setAsking, clock })
@@ -714,7 +717,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
       const active = await releases.activeRelease(area, name)
       const shape = active?.pkg.workflows[workflow]?.kept?.[of]
       return shape ? { shape, release: active!.digest } : null
-    } }), code, calculations, computers, workbenches, record, recordCheck, engine, secrets, keptSecrets, connectors, mcpServers, savedChannels, alerts, savedAlerts, runQuestions, runFiles, otherAgents, savedConnections, secretDesk, indexDesk, graphDesk, documentSystems: systems, personAccess, areaAccess, readyConnections, tries, connectionChecks, connectionProofs, repairs, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, plans, outside, content, meanings, stops, switches, installation, recoveries, identities, releases, network, models, pictureModels, modelConnections, modelTests, wantedTests, companyChecks, files, starts, schedules, repeats, series, eventDoor, addressDoor, eventAddresses, appAsker, appEventDoor, appEvents, workflows, workers, tasks, door, budgets, usage, useReports, reportSender, guard, quality, qualityRounds, caseTests, caseSets, conversations, live, streams, asked: new Asked({ store, clock, log, keys: settings.encryptionKeys }), channels, programs, search, bases: knowledge.bases, searching: knowledge.searching, questionsOfBases: knowledge.questions, measurements: knowledge.measurements, basesAsOne: knowledge.asOne, facts: knowledge.facts, factsChangedThere: knowledge.changedThere, sourcesOfBases: knowledge.sources, ...(browser && { hasBrowser: () => browser.isThere() }), studio, studioRules, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, release: options.release ?? (() => ({ version: VERSION, releases: LIBRARY_RELEASES })), parts, grpc: null, stopping: false }
+    } }), code, calculations, computers, workbenches, record, recordCheck, engine, secrets, keptSecrets, connectors, mcpServers, savedChannels, alerts, savedAlerts, runQuestions, runFiles, otherAgents, savedConnections, secretDesk, indexDesk, graphDesk, tableDesk, documentSystems: systems, personAccess, areaAccess, readyConnections, tries, connectionChecks, connectionProofs, repairs, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, plans, outside, content, meanings, stops, switches, installation, recoveries, identities, releases, network, models, pictureModels, modelConnections, modelTests, wantedTests, companyChecks, files, starts, schedules, repeats, series, eventDoor, addressDoor, eventAddresses, appAsker, appEventDoor, appEvents, workflows, workers, tasks, door, budgets, usage, useReports, reportSender, guard, quality, qualityRounds, caseTests, caseSets, conversations, live, streams, asked: new Asked({ store, clock, log, keys: settings.encryptionKeys }), channels, programs, search, bases: knowledge.bases, searching: knowledge.searching, questionsOfBases: knowledge.questions, measurements: knowledge.measurements, basesAsOne: knowledge.asOne, facts: knowledge.facts, factsChangedThere: knowledge.changedThere, sourcesOfBases: knowledge.sources, ...(browser && { hasBrowser: () => browser.isThere() }), studio, studioRules, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, release: options.release ?? (() => ({ version: VERSION, releases: LIBRARY_RELEASES })), parts, grpc: null, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION })

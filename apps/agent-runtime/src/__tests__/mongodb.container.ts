@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { figureRows, grownDocuments } from '@nexgile/agent-runtime/testing'
 import type { Program } from '../program.ts'
+import { addPerson, call } from './callers.ts'
 import { FigureDocumentsWorld, placedIn } from './figures-documents-world.ts'
 import { asker, asks, figuresClock, figuresIn } from './figures-world.ts'
 import type { Says, Talker } from './helpdesk.ts'
@@ -95,6 +96,36 @@ describe('a question about documents', () => {
       expect(heard.join()).toMatch(why)
       expect(await eventsOf(answer.run, 'database.asked')).toEqual([])
     }
+  })
+
+  test('the page of the connection shows a collection with the lists in its documents, and describes one that nobody has described out of 1,000 documents', async () => {
+    const ONE = '/api/v1/areas/finance/connections/warehouse/questions'
+    const ada = await addPerson(program, 'Ada', { finance: ['administrator'] }, { endsAt: new Date(program.runtime.clock.now().getTime() + 86_400_000) })
+    const ask = async (method: string, path: string, body?: unknown) => { const answer = await call(program, ada, method, `${ONE}${path}`, body); expect(answer.status).toBe(200); return answer.body }
+    const db = world.database
+    expect(await ask('GET', '')).toMatchObject({ system: 'mongodb', title: 'MongoDB', isOfDocuments: true, whyNot: null })
+    const { tables } = await ask('GET', '/table?place=orders')
+    expect(tables.map(({ id, place }: any) => [id, place])).toEqual([['order', 'orders'], ['order-line', 'orders.lines[]']])
+
+    // an old program has kept some of these as texts, and one field came later
+    await world.server.admin.db(db).collection('returns').insertMany(Array.from({ length: 1_204 }, (_, at) => ({
+      no: `R-${at}`, customer: { name: `Customer ${at % 40}`, mail: `someone${at}@acme.test` }, total: at % 100 === 7 ? `${at}.50` : at + 0.5, ...(at % 5 !== 0 && { arrived: new Date(Date.UTC(2026, 0, 1 + (at % 300))) }),
+      lines: [{ sku: `A-${at % 9}`, count: at % 4 }],
+    })))
+    const { seen: list, problem } = await ask('POST', '/look', {})
+    expect(problem).toBeNull()
+    expect(list.tables.map(({ schema, name }: any) => `${schema}.${name}`)).toContain(`${db}.returns.lines[]`)
+    const { seen } = await ask('POST', '/drafts', { tables: [{ schema: db, name: 'returns' }, { schema: db, name: 'returns.lines[]' }] })
+    expect(seen.entries.map(({ kind, content }: any) => [kind, content.id, content.table])).toEqual([['object', 'return', `${db}.returns`], ['object', 'return-line', `${db}.returns.lines[]`], ['link', 'return-line-return', undefined]])
+    expect(seen.entries[0].content.fields.total).toEqual({ type: 'string', format: 'decimal', nullable: true, agents_may: ['show', 'add_up'] })
+    // the half of them that is oldest and the half that is newest
+    const [first, last] = [Array.from({ length: 500 }, (_, at) => at), Array.from({ length: 500 }, (_, at) => 704 + at)]
+    const count = (isSo: (at: number) => boolean): number => [...first, ...last].filter(isSo).length
+    expect(seen.seen).toMatchObject([
+      { place: `${db}.returns`, documents: 1_000, fields: { total: { missing: 0, others: [{ kind: 'text', count: count((at) => at % 100 === 7) }], mostly: 'decimal' }, arrived: { missing: count((at) => at % 5 === 0), others: [] } } },
+      { place: `${db}.returns.lines[]`, documents: 1_000 },
+    ])
+    expect(JSON.stringify([list, seen])).not.toMatch(/Customer \d|@acme|R-\d/)
   })
 })
 

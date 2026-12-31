@@ -31,6 +31,8 @@ internal static class Api
         secrets.take POST /api/v1/areas/{area}/secrets/{secret}/take
         secrets.drop POST /api/v1/areas/{area}/secrets/{secret}/drop
         secrets.end_old POST /api/v1/areas/{area}/secrets/{secret}/end-old
+        connections.questions GET /api/v1/areas/{area}/connections/{connection}/questions
+        connections.questions.table GET /api/v1/areas/{area}/connections/{connection}/questions/table
         mcp_servers.list GET /api/v1/areas/{area}/mcp-servers
         other_agents.list GET /api/v1/areas/{area}/other-agents
         other_agents.get GET /api/v1/areas/{area}/other-agents/{connection}

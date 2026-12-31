@@ -2032,6 +2032,165 @@ export interface ApiRoutes {
       text: string
     }
   }
+  /** Which tables behind this connection the releases of the area describe for questions in plain language, and which agents answer them. */
+  'connections.questions': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      system: string | null
+      title: string | null
+      isOfDocuments: boolean
+      whyNot: "no_database" | "only_fixed_reads" | null
+      packages: Array<{
+        name: string
+        title: string
+        version: string
+      }>
+      tables: Array<{
+        package: string
+        id: string
+        title: string
+        place: string
+        fields: number
+        whyNot: string | null
+      }>
+      agents: Array<{
+        package: string
+        id: string
+        title: string
+        tables: Array<string>
+        takesFiles: boolean
+      }>
+      studio: string | null
+    }
+  }
+  /** What the releases say about one table, or about a collection with the lists in its documents: its fields in words, what agents may do with each, whose rows a role sees, and the numbers with one meaning. */
+  'connections.questions.table': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: {
+      place: string
+    }
+    body: undefined
+    answer: {
+      tables: Array<{
+        package: string
+        id: string
+        title: string
+        place: string
+        fields: number
+        whyNot: string | null
+        packageTitle: string
+        version: string
+        description: string | null
+        also: Array<string>
+        zone: string | null
+        key: Array<string>
+        described: Array<{
+          name: string
+          column: string
+          title: string | null
+          description: string | null
+          type: string
+          format: string | null
+          currency: string | null
+          isPersonal: boolean
+          may: Array<"show" | "group" | "add_up" | "join"> | null
+        }>
+        rows: Array<{
+          role: string
+          where: string | null
+        }>
+        numbers: Array<{
+          id: string
+          title: string
+          description: string | null
+          formula: string
+          where: string | null
+          unit: string | null
+        }>
+      }>
+    }
+  }
+  /** Asks the database which tables or collections it has, with the account of the connection. It reads names and counts, and no value. It stands in the record of the area. */
+  'connections.questions.look': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: Record<string, never>
+    answer: {
+      seen: {
+        system: string
+        warnings: Array<string>
+        tables: Array<{
+          schema: string
+          name: string
+          kind: "table" | "view"
+          columns: number
+          rows: number | null
+          readable: boolean
+          comment?: string
+        }>
+        more: number
+      } | null
+      problem: {
+        message: string
+      } | null
+    }
+  }
+  /** Makes a first description of some tables. Of documents it looks at up to 1,000 of each collection, and says which fields are missing in some and which have two kinds. Nothing is kept, and nobody can ask about a draft. */
+  'connections.questions.draft': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: {
+      tables: Array<{
+        schema: string
+        name: string
+      }>
+    }
+    answer: {
+      seen: {
+        entries: Array<{
+          kind: string
+          content: Record<string, unknown>
+          open?: Array<Record<string, unknown>>
+        }>
+        seen: Array<{
+          place: string
+          documents: number
+          fields: Record<string, {
+            missing: number
+            others: Array<{
+              kind: string
+              count: number
+            }>
+            mostly?: string
+          }>
+        }>
+        leftOut: Array<{
+          place: string
+          why: string
+          message: string | null
+        }>
+        missed: Array<string>
+        broke: string | null
+      } | null
+      problem: {
+        message: string
+      } | null
+    }
+  }
   /** The connections of the area to MCP servers, and the well-known servers that it can add. */
   'mcp_servers.list': {
     params: {
@@ -29264,6 +29423,10 @@ proofs.begin POST ~/checks-of-everything/{kind}/{name} administrator
 proofs.stop POST ~/checks-of-everything/{kind}/{name}/stop administrator
 proofs.clean_up POST ~/checks-of-everything/{kind}/{name}/clean-up administrator
 proofs.file GET ~/checks-of-everything/{kind}/{name}/{check}/file administrator
+connections.questions GET ~/connections/{connection}/questions builder,operator,auditor,administrator
+connections.questions.table GET ~/connections/{connection}/questions/table builder,operator,auditor,administrator
+connections.questions.look POST ~/connections/{connection}/questions/look administrator
+connections.questions.draft POST ~/connections/{connection}/questions/drafts administrator
 mcp_servers.list GET ~/mcp-servers builder,operator,auditor,administrator
 mcp_servers.look POST ~/mcp-servers/look administrator
 mcp_servers.look_again POST ~/mcp-servers/{connection}/look builder,administrator

@@ -254,7 +254,7 @@ const failedAt = ({ state, at }: AnswerMessage): string | null => (state === 'fa
  * Reads out each answer once, when it is whole, and each new card. What was there when the page came is not read out. An answer is no aside of what the
  * person has just done: it can come in the same moment as "You said yes", and is what they wait for.
  */
-function useNewsHeard(messages: TalkState['messages'], agentTitle: string, place: TalkPlace): void {
+export function useNewsHeard(messages: TalkState['messages'], agentTitle: string, place: TalkPlace): void {
   const texts = useTexts()
   const { voice } = useConsole()
   const known = useRef<Map<number, { isOver: boolean; failedAt: string | null; heard: string; asked: Set<string> }> | null>(null)

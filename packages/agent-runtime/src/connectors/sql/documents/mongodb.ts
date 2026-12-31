@@ -18,7 +18,7 @@ import type { ColumnKind } from '../values.ts'
 import { bytesOf, labelText } from '../warehouse/asked.ts'
 import { askMongo } from './ask.ts'
 import { AS_KEPT, codeOf, docFrom, fieldOf } from './bson.ts'
-import { type Declared, fieldsIn } from './fields.ts'
+import { type Declared, fieldsIn, unnamedIn } from './fields.ts'
 import { type Filter, filterOf, having, onlyCompares, without } from './filter.ts'
 import { fieldsOfList, listsOfDocuments, rowsOfList } from './lists.ts'
 import { at, cellOf, Cells, type Doc } from './value.ts'
@@ -404,20 +404,20 @@ class MongoSession implements Session {
     if (list !== '') {
       const { columns, rows } = fieldsOfList(seen, list, declared)
       return {
-        ...table, name: `${name}.${list}`, columns, primaryKey: null, readable: true, ...known,
+        ...table, name: `${name}.${list}`, columns, primaryKey: null, readable: true, looked: seen.length, ...known,
         foreignKeys: isView ? [] : [{ name: 'document', columns: ['_id'], to: { schema: this.settings.database, name }, toColumns: ['_id'] }],
         rows: count === null || seen.length === 0 ? { count: null, how: 'unknown' } : { count: Math.round((count * rows) / seen.length), how: 'statistics' },
         list: { of: name, path: list, keys: isView ? [] : [['_id'], ...uniqueKeys], documents: count },
       }
     }
-    const lists = listsOfDocuments(seen)
+    const [lists, unnamed] = [listsOfDocuments(seen), unnamedIn(seen)]
     return {
       ...table,
       ...(typeof description === 'string' && description !== '' && { comment: description }),
       columns: fieldsIn(seen, declared),
       uniqueKeys,
       rows: count === null ? { count: null, how: 'unknown' } : { count, how: 'statistics' },
-      readable: true, ...known, ...(lists.length > 0 && { lists }),
+      readable: true, looked: seen.length, ...known, ...(lists.length > 0 && { lists }), ...(unnamed.length > 0 && { unnamed }),
     }
   }
 

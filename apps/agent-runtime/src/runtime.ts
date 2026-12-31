@@ -76,6 +76,7 @@ import type { SavedChannels } from './saved-channels.ts'
 import type { SavedConnections } from './saved-connections.ts'
 import type { SecretDesk } from './secrets/desk.ts'
 import type { GraphDesk } from './graph-desk.ts'
+import type { TableDesk } from './table-desk/index.ts'
 import type { IndexDesk } from './index-desk.ts'
 import type { Part } from './parts.ts'
 import type { ModelsBefore } from './models-before.ts'
@@ -136,6 +137,8 @@ export interface Runtime {
   readonly indexDesk: IndexDesk
   /** Where the facts of each knowledge base lie, for the page that says it (KNW-4). */
   readonly graphDesk: GraphDesk
+  /** What people can ask the databases of the area in plain language, for the page that says it (KNW-6). */
+  readonly tableDesk: TableDesk
   /** Where the owners of documents say which of them agents may decide with. */
   readonly pages: PageDesk
   /** What agents remember, for the people who look after it. */
