@@ -1112,8 +1112,8 @@ export class SessionManager implements ISessionManager {
   }
 
   /** Whether the runner has the memory for one more turn, which then counts as begun (idle-agents.ts). */
-  bookTurn(): boolean {
-    return idleAgents.bookTurn.call(this)
+  bookTurn(options?: idleAgents.BookTurnOptions): boolean {
+    return idleAgents.bookTurn.call(this, options)
   }
 
   tryRefreshAgentRuntime(managed: ManagedSession, reason: string): Promise<void> {
