@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STUDIO_TESTS_LIMITS, type StudioSetWithRelease, type StudioTestCase, type StudioTestSet } from '@nexgile/platform-client'
-import { formatBytes, formatDateTime, formatNumber } from '../../format'
+import { formatDateTime, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { ShellLink } from '../../shell/ShellLink'
@@ -16,7 +16,7 @@ import { testsProblem } from './problems'
 import { useKept } from './use-kept'
 
 /** For how many cases of test sets one run of the tests has room, in the language of the page. */
-export const roomWords = () => ({ most: formatNumber(STUDIO_TESTS_LIMITS.releaseCases), size: formatBytes(STUDIO_TESTS_LIMITS.releaseBytes) })
+export const roomWords = () => ({ most: formatNumber(STUDIO_TESTS_LIMITS.releaseCases), megabytes: formatNumber(STUDIO_TESTS_LIMITS.releaseBytes / 1024 / 1024) })
 
 interface Props {
   client: StudioClient
