@@ -44,9 +44,33 @@ async function expectAccessible(page: Page): Promise<void> {
 }
 
 const RULE = 'ontology/rules/refund-percent.yaml'
-const ROW = '{ id: damaged, title: Damaged on arrival, if: { reason: damaged, days: "<= 60" }, then: { percent: 100 } }'
+const ROW = '{ id: damaged, when: { reason: damaged, days: { at_most: 60 } }, then: { percent: 100 } }'
+const TABLE = `id: refund-percent
+title: How much of the price goes back
+input:
+  type: object
+  properties:
+    reason: { type: string, enum: [damaged, late, other] }
+    days: { type: integer }
+  required: [reason, days]
+output:
+  type: object
+  properties:
+    percent: { type: integer }
+  required: [percent]
+table:
+  fits: first
+  rows:
+    - ${ROW}
+    - { id: late, when: { reason: late }, then: { percent: 10 } }
+  otherwise: { percent: 0 }
+state: approved
+source: { kind: document, ref: refund-policy.pdf }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }
+`
 const [AGENT, FLOW] = ['agents/letter-reader.yaml', 'workflows/refund.yaml']
-const files = example('refund')
+const files = [...example('refund'), { path: RULE, content: TABLE }]
 const contentOf = (path: string): string => files.find((file) => file.path === path)!.content
 const written = (path: string, was: string, now: string): TextFile => {
   const content = contentOf(path)
@@ -75,7 +99,7 @@ const protect = (request: APIRequestContext, org: StudioOrg, project: Of) =>
 const gitOf = (org: StudioOrg, of: Of, query: Record<string, string> = {}): string => `${projectPath(org, of)}/git?${new URLSearchParams(query).toString()}`
 const panel = (page: Page): Locator => page.locator('[data-bring]')
 const one = (page: Page): Locator => page.locator('[data-one][data-ready]')
-const through = (page: Page): Locator => page.locator('[data-settings-dialog="studio-go-through"]')
+const through = (page: Page): Locator => page.locator('[data-settings-dialog="go-through"]')
 const bringIt = (page: Page): Locator => page.locator('[data-bring-it]')
 const openBring = async (page: Page, org: StudioOrg, from: Of, into: Of) => {
   await page.goto(gitOf(org, from, { into: into.id }))
@@ -98,7 +122,7 @@ test('a row that both changed is shown as this row, decided without the code, br
   await expect(page.locator('[data-branches-part][data-ready]')).toBeVisible()
   await page.locator('tr[data-branch="new-form"]').getByRole('link', { name: say('studio.promotions.bringOf', { source: 'new-form', target: 'main' }) }).click()
   await expect(panel(page)).toHaveAttribute('data-ready', '')
-  await expect(panel(page).locator('[data-open="1"]')).toContainText('Damaged on arrival')
+  await expect(panel(page).locator('[data-open="1"]')).toContainText('damaged')
   await expect(bringIt(page)).toBeDisabled()
   await expect(page.locator('[data-why]')).toHaveText(en('studio.promotions.held.both'))
   await expectAccessible(page)
@@ -108,8 +132,8 @@ test('a row that both changed is shown as this row, decided without the code, br
   const place = through(page).locator('[data-place]')
   await expect(place).toHaveAttribute('data-chosen', '')
   const row = place.locator('[data-row-of-both="1"]')
-  await expect(row.locator('[data-row-side="theirs"] [data-cell="percent"]')).toContainText('90')
-  await expect(row.locator('[data-row-side="mine"] [data-cell="percent"]')).toContainText('70')
+  await expect(row.locator('[data-row-side="theirs"] [data-cell="then.percent"]')).toContainText('90')
+  await expect(row.locator('[data-row-side="mine"] [data-cell="then.percent"]')).toContainText('70')
   await expect(row.locator('[data-row-side="mine"] [data-apart]')).toHaveCount(1)
   await expect(place.locator('[data-lines-of-both]')).toHaveCount(0)
   await expectAccessible(page)
@@ -238,7 +262,7 @@ test('a protected branch waits for a yes and says for whose; who may say it hear
   await page.goto(`/o/${org.slug}`)
   await page.goto(gitOf(org, main, { bring: new URL(address).searchParams.get('bring')! }))
   await expect(page.locator('[data-answer-it]')).toBeVisible()
-  await expect(one(page).locator('[data-decided="1"]')).toContainText('Damaged on arrival')
+  await expect(one(page).locator('[data-decided="1"]')).toContainText('damaged')
   await expectAccessible(page)
   await shot(page, 'waits')
   await page.locator('[data-answer-note]').fill('80 is enough')
@@ -284,7 +308,10 @@ test('a pull request on GitHub: made on the page, merged over there, seen here, 
   await bringIt(page).click()
   await expect(one(page)).toHaveAttribute('data-state', 'open')
   await expect(page.locator('[data-at-host="open"]')).toBeVisible(A_WHILE)
-  await page.locator('[data-at-host] summary').first().click()
+  await expect(page.locator('[data-at-host][open]')).toBeVisible()
+  // nobody has to say yes, so there is none to give
+  await expect(page.locator('[data-say="yes"]')).toBeDisabled()
+  await expect(page.locator('[data-no-yes]')).toHaveText(en('studio.promotions.answer.notNeeded'))
   await expectAccessible(page)
   await shot(page, 'request')
 
@@ -308,6 +335,10 @@ test('a pull request on GitHub: made on the page, merged over there, seen here, 
 
   // somebody closes the next one without merging it, and it can be brought in again
   await openBring(page, org, form, main)
+  // all of it comes again, so what both changed is asked again too
+  await page.locator('[data-go-through]').click()
+  await through(page).getByRole('radio').last().check()
+  await through(page).locator('[data-through-next]').click()
   await bringIt(page).click()
   await expect(page.locator('[data-at-host="open"]')).toBeVisible(A_WHILE)
   const [next] = (await fakeGithub.pullRequests(repo)).filter(({ state }) => state === 'open')
@@ -355,14 +386,14 @@ test('slow answers, errors, a lost line, another window and a sign-in that ends:
   await bringIt(page).click()
   await expect(panel(page).locator('[data-open="1"][data-decided="0"]')).toBeVisible()
   await page.locator('[data-go-through]').click()
-  await expect(through(page).locator('[data-row-side="theirs"] [data-cell="percent"]')).toContainText('85')
+  await expect(through(page).locator('[data-row-side="theirs"] [data-cell="then.percent"]')).toContainText('85')
   await through(page).getByRole('radio').last().check()
   await through(page).locator('[data-through-next]').click()
 
   await page.route('**/promotions', (route) => (route.request().method() === 'POST' ? route.fulfill(failure) : route.fallback()))
   await bringIt(page).click()
-  await expect(page.locator('[data-bring-refused]')).toBeVisible()
-  await expect(page.locator('main')).not.toContainText('a word of the service')
+  await expect(page.locator('[data-sonner-toast]').filter({ hasText: en('web.common.unexpected') })).toBeVisible()
+  await expect(page.locator('body')).not.toContainText('a word of the service')
   await page.unroute('**/promotions')
   await signInEnds(page, bringIt(page))
   await signInAs(page, org.owner.email, gitOf(org, form, { into: main.id }), { fresh: true })
@@ -377,7 +408,7 @@ test('slow answers, errors, a lost line, another window and a sign-in that ends:
     await route.abort()
   })
   await bringIt(page).click()
-  await expect(page.locator('[data-bring-refused]')).toBeVisible()
+  await expect(page.locator('[data-sonner-toast][data-type="error"]').last()).toBeVisible()
   await page.unroute('**/promotions')
   await bringIt(page).click()
   await expect(one(page)).toHaveAttribute('data-state', 'done')
@@ -390,7 +421,7 @@ test('200 changed files in two seconds, 1,000 entries in one, names of 200 lette
   test.setTimeout(240_000)
   const letter = (at: number, text: string): TextFile => ({ path: `documents/letter-${at}.md`, content: `---\nid: letter-${at}\ntitle: Letter ${at}\n---\n${`${text} ${at}. `.repeat(40)}\n` })
   const letters = (text: string) => Array.from({ length: 200 }, (_, at) => letter(at, text))
-  const main = await makeProject(page.request, org, `${'Donaudampfschifffahrt '.repeat(9)}<b>`, [...files, ...letters('Before')])
+  const main = await makeProject(page.request, org, `${'Donaudampfschifffahrt '.repeat(8)}größer <b>🚢 שלום`, [...files, ...letters('Before')])
   const long = `größer/${'x'.repeat(180)}שלום`
   const form = await branchOf(page.request, org, main, long)
   await save(page.request, org, form, letters('After'))
@@ -400,7 +431,8 @@ test('200 changed files in two seconds, 1,000 entries in one, names of 200 lette
     await expect(page.locator('[data-branches-part][data-ready]')).toBeVisible()
     const from = Date.now()
     await page.locator('tr[data-branch][data-here="true"]').getByRole('link', { name: say('studio.promotions.bringOf', { source: long, target: 'main' }) }).click()
-    await expect(panel(page)).toHaveAttribute('data-ready', '')
+    // with the words and the picture, which come after the files
+    await page.waitForFunction((reading) => !(document.querySelector('[data-bring][data-ready]')?.textContent ?? reading).includes(reading), en('studio.changes.reading'))
     took.push(Date.now() - from)
   }
   test.info().annotations.push({ type: 'what changes for 200 files, ms', description: took.join(', ') })
@@ -427,9 +459,12 @@ test('200 changed files in two seconds, 1,000 entries in one, names of 200 lette
     await page.goto(projectPath(org, main))
     const link = page.getByRole('link', { name: en('studio.project.views.git'), exact: true })
     await expect(link).toBeVisible()
+    // the page before it is there: what is measured is the way to the history alone
+    await expect(page.locator('[data-workflow-canvas]')).toBeVisible()
     const from = Date.now()
     await link.click()
-    await expect(page.locator('[data-history="1000"] [data-promotion]')).toHaveCount(50)
+    // looked at with every frame: `expect` waits up to half a second between two looks, and that is no time of the page
+    await page.waitForFunction(() => document.querySelectorAll('[data-history="1000"] [data-promotion]').length === 50)
     opened.push(Date.now() - from)
   }
   test.info().annotations.push({ type: 'the page with 1,000 entries, ms', description: opened.join(', ') })

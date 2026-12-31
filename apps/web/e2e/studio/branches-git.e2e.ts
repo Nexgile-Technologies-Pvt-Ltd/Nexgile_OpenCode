@@ -376,7 +376,8 @@ test('1,000 branches in Git alone: the page is there in a second, a field finds 
     await expect(link).toBeVisible()
     const start = Date.now()
     await link.click()
-    await expect(page.locator('[data-only-in-git="1000"]')).toBeVisible()
+    // looked at with every frame: `expect` waits up to half a second between two looks, and that is no time of the page
+    await page.waitForFunction(() => document.querySelector('[data-only-in-git="1000"]') !== null)
     times.push(Date.now() - start)
   }
   test.info().annotations.push({ type: 'page with 1,000 branches in Git, ms', description: times.join(', ') })

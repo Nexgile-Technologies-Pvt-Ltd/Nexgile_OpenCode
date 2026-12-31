@@ -57,6 +57,9 @@ async function makeWay(page: Page, org: StudioOrg, name: string): Promise<void> 
   await step(page, 1).locator('[data-step-branch-kind]').selectOption('named')
   await step(page, 1).locator('[data-step-branch-name]').fill('test')
   await step(page, 2).locator('[data-step-branch-kind]').selectOption('main')
+  // what the page proposes asks for tests before each step, which is another matter here
+  for (const at of [1, 2]) await step(page, at).locator('[data-needs-tests]').uncheck()
+  await step(page, 1).locator('[data-needs-second]').uncheck()
   await step(page, 2).locator('[data-needs-second]').check()
 }
 
@@ -99,7 +102,7 @@ test('an Owner makes a way, a project goes it, nothing is left out, and a value 
   const strip = page.locator('[data-way="How we go live"]')
   await expect(strip.locator('[data-way-step]')).toHaveCount(3)
   await expect(strip.locator('[data-way-step="Test"]')).toHaveAttribute('data-here', 'true')
-  await expect(strip.locator('[data-way-step="Test"] [data-step-waits]')).toHaveAttribute('data-step-waits', /[1-9]/)
+  await expect(strip.locator('[data-way-step="Live"] [data-step-waits]')).toHaveAttribute('data-step-waits', /[1-9]/)
 
   // the title is a value of the step from now on: Live keeps its own
   const values = page.locator('[data-step-values-table]')
@@ -136,8 +139,8 @@ test('what makes no sense is said at its field; two windows, an error of the ser
   await step(page, 1).locator('[data-step-branch-name]').fill('test')
   await page.route('**/studio/ways', (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'a word of the service', requestId: 'r-1' } } }) : route.fallback()))
   await page.locator('[data-save-way]').click()
-  await expect(page.locator('[data-way-refused]')).toBeVisible()
-  await expect(page.locator('main')).not.toContainText('a word of the service')
+  await expect(page.locator('[data-sonner-toast]').filter({ hasText: en('web.common.unexpected') })).toBeVisible()
+  await expect(page.locator('body')).not.toContainText('a word of the service')
   await page.unroute('**/studio/ways')
   await page.locator('[data-save-way]').dblclick()
   await expect(page.locator('[data-one-way="Ours"]')).toBeVisible()

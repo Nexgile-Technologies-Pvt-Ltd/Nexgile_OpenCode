@@ -60397,7 +60397,7 @@
   "studio.promotions.both.wasDecided_other": "A person decided about {{number}} places.",
   "studio.promotions.branchGone": "One of the two branches is deleted, so this can’t go on.",
   "studio.promotions.bringInto": "Bring into…",
-  "studio.promotions.bringOf": "Bring “{{source}}” into “{{target}}”",
+  "studio.promotions.bringOf": "Bring into… (“{{source}}” into “{{target}}”)",
   "studio.promotions.close": "Close this",
   "studio.promotions.done.asked": "You asked for it. It waits for a yes.",
   "studio.promotions.done.brought": "“{{source}}” is in “{{target}}” now, as version {{version}}.",
