@@ -29,6 +29,8 @@ const FEEDBACK_URL = process.env.NEXGILE_WEB_PUBLIC_FEEDBACK_URL || E2E_FEEDBACK
 
 const BETA_FLAG = 'cloud.beta_allowlist'
 const PERSON = 'owner@acme.test'
+// an organisation that stays: the one the person was in last may be another test's, which is deleted while this page asks for it
+const HOME = '/o/acme-dev/home'
 
 /** Answers `GET /api/v1/me/flags` with the platform's own answer and the beta flag set to `on`. */
 async function answerBeta(page: Page, on: boolean): Promise<void> {
@@ -51,7 +53,7 @@ async function headerLoaded(page: Page, flags: Promise<unknown>): Promise<void> 
 test.describe('the beta badge and "Send feedback" @smoke', () => {
   test('follow the platform\'s own answer for the signed-in person', async ({ page, signInAs }) => {
     const flags = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/me/flags' && r.status() === 200)
-    await signInAs(page, PERSON)
+    await signInAs(page, PERSON, HOME)
     await headerLoaded(page, flags)
     const answer = (await (await page.request.get(`${stack.web}/api/v1/me/flags`)).json()) as { flags: Record<string, boolean> }
     expect(Object.keys(answer.flags)).toContain(BETA_FLAG)
@@ -63,7 +65,7 @@ test.describe('the beta badge and "Send feedback" @smoke', () => {
   test('with the beta on: "Beta" after the product name, and "Send feedback" before "Terms and privacy"', async ({ page, signInAs }) => {
     await answerBeta(page, true)
     const flags = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/me/flags')
-    await signInAs(page, PERSON)
+    await signInAs(page, PERSON, HOME)
     await headerLoaded(page, flags)
 
     const header = page.getByRole('banner')
@@ -94,7 +96,7 @@ test.describe('the beta badge and "Send feedback" @smoke', () => {
   test('with the beta off: no badge and no "Send feedback"', async ({ page, signInAs }) => {
     await answerBeta(page, false)
     const flags = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/me/flags')
-    await signInAs(page, PERSON)
+    await signInAs(page, PERSON, HOME)
     await headerLoaded(page, flags)
     await expect(page.locator('[data-help-menu]')).toHaveAttribute('data-help-links', /\blegal\b/)
     await expect(badge(page)).toHaveCount(0)

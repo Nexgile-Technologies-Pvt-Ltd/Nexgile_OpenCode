@@ -6,6 +6,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { ProposedFlags, SpecCommentThreadList, type AgentChatApplied } from '@nexgile/platform-client'
+import type { ProductFeature } from '@nexgile/spec-model/product-tree'
 import { readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
 import { startCollab, type CollabService } from '../../collab/index.ts'
@@ -13,6 +14,7 @@ import { agentChatEnvOf } from '../../agent-chat/env.ts'
 import { finishFlags } from '../../agent-chat/service.ts'
 import { FLAGS_RAISE_JOB } from '../../flags/queue.ts'
 import { COMPARE_TEXT, SOURCES_TEXT } from '../prompt.ts'
+import { putFeatures } from '../tree-store.ts'
 import { codeOf, SourcesWorld, textOf, type Script, type Turn, type Who } from './sources-world.ts'
 
 setDefaultTimeout(60_000)
@@ -112,6 +114,25 @@ describe('what the answers after the areas get', () => {
     expect(pages).toContain('### refunds | Refunds\n- REQ-REF-001 | A customer gets their money back within 30 days. | src/refunds/limit.ts:3-4\n- REQ-REF-002 | A refund has a number. | src/refunds/limit.ts:3-4\nHeadings: Overview;')
     // it counts as read, also for the page of the run
     expect(Object.fromEntries((await s.sources(ids)).files.map((f) => [f.name, f.why ?? f.state]))).toEqual({ 'Handbook 2025.pdf': 'read', 'Draft.md': 'not_opened', 'Old.md': 'replaced' })
+  })
+
+  test('the features of its tree that have a page of before, or were left out, are named; the one that it writes and one that waits are not', async () => {
+    const p = await s.project()
+    await s.file(p.projectId, { name: 'Handbook 2025.pdf', text: HANDBOOK })
+    const before = Bun.randomUUIDv7()
+    await s.w.t.admin`insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes) values (${before}, ${s.orgId}, ${p.projectId}, 'feature', 'vouchers', 'Vouchers', '', ${'0'.repeat(64)}, 0)`
+    let runId = ''
+    const prompts: string[] = []
+    const ids = await run(p, async (t) => {
+      prompts.push(t.req.prompt)
+    }, async () => {
+      const [area] = (await s.w.t.admin`select run_id as "runId" from recovery_areas where project_id = ${p.projectId}`) as Array<{ runId: string }>
+      runId = area!.runId
+      const feature = (code: string, name: string, over: { state?: 'left_out'; documentId?: string } = {}): ProductFeature => ({ id: Bun.randomUUIDv7(), parentId: null, position: 1, code, name, sentence: 'What it does.', places: [], sources: [], differences: [], files: 1, requirements: 1, state: 'in', reason: null, leftWith: null, documentId: null, changed: [], changedBy: null, approvedAt: null, version: 1, ...over })
+      await s.inOrg((tx) => putFeatures(tx, { id: runId, projectId: p.projectId }, [feature('REF', 'Refunds'), feature('VOU', 'Vouchers', { documentId: before }), feature('LOY', 'Loyalty points', { state: 'left_out' }), feature('GIF', 'Gift cards')], new Date(s.w.clock.now)), 'editor')
+    })
+    expect([ids.runId, prompts.length]).toEqual([runId, 1])
+    expect(between(prompts[0]!, '<untrusted_features_elsewhere>', '</untrusted_features_elsewhere>').trim().split('\n').slice(1)).toEqual(['- Loyalty points', '- Vouchers'])
   })
 
   test('each answer gets a few pages, each text goes to one of them; one that failed counts for nothing', async () => {
