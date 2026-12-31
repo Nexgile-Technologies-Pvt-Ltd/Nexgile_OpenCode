@@ -399,11 +399,18 @@ test('a thousand messages: six runs, one message to its owner, and its page is t
     await page.goto(pageOf(ws, 'automations/scheduled'))
     const entry = page.getByText(name, { exact: true }).first()
     await expect(entry).toBeVisible({ timeout: 60_000 })
-    const pressed = Date.now()
+    // by the clock of the page: looking at it from outside comes at steps of up to half a second
+    const took = page.evaluate(() => new Promise<number>((resolve) => {
+      const isThere = () => document.querySelector<HTMLInputElement>('[name="perHour"]')?.value === '6' && document.querySelector('[data-testid="task-limits-full"]') && document.querySelector('[data-testid="task-starts"] [data-task-message]')
+      window.addEventListener('mousedown', () => {
+        const pressed = performance.now()
+        const look = () => (isThere() ? resolve(Math.round(performance.now() - pressed)) : void requestAnimationFrame(look))
+        look()
+      }, { capture: true, once: true })
+    }))
     await entry.click()
-    await expect(field(page, 'perHour')).toHaveValue('6')
-    await expect(page.getByTestId('task-starts').locator('[data-task-message]').first()).toBeVisible()
-    times.push(Date.now() - pressed)
+    times.push(await took)
+    await expect(field(page, 'perHour')).toBeVisible()
   }
   const p95 = times.sort((a, b) => a - b)[18]!
   test.info().annotations.push({ type: 'p95', description: `${p95} ms of ${times.join(', ')}` })
